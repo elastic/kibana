@@ -8,12 +8,11 @@
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
-import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { SliRetention } from '../../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
-import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
+import type { SLOConfig } from '../../../types';
+import { baseTaskConfig, createLicensedStartPlugins } from '../utils/task_fixtures.mock';
 import { runSliRetention } from './run_sli_retention';
 import { SliRetentionTask, TYPE } from './sli_retention_task';
 
@@ -23,34 +22,8 @@ const mockRunSliRetention = jest.mocked(runSliRetention);
 
 const TASK_ID = `${TYPE}:1.0.0`;
 
-const baseConfig: SLOConfig = {
-  sloOrphanSummaryCleanUpTaskEnabled: true,
-  tempSummaryCleanupTaskEnabled: true,
-  healthScanTaskEnabled: true,
-  staleInstancesCleanupTaskEnabled: false,
-  compositeSloSummaryTaskEnabled: true,
-  enabled: true,
-};
-
 const createTaskInstance = (id: string = TASK_ID) =>
   taskManagerMock.createTask({ id, taskType: TYPE, params: {}, state: {} });
-
-const createStartPlugins = () => {
-  const taskManager = taskManagerMock.createStart();
-  const licensing = licensingMock.createStart();
-  const setLicense = (type: 'platinum' | 'basic') => {
-    licensing.license$ = new BehaviorSubject(licensingMock.createLicense({ license: { type } }));
-  };
-  const setLicensePending = () => {
-    licensing.license$ = new Subject();
-  };
-  const setLicenseUnavailable = () => {
-    licensing.license$ = EMPTY;
-  };
-  setLicense('platinum');
-  const plugins = { licensing, taskManager } as unknown as SLOPluginStartDependencies;
-  return { plugins, taskManager, setLicense, setLicensePending, setLicenseUnavailable };
-};
 
 describe('SliRetentionTask', () => {
   let loggingSystem: ReturnType<typeof loggingSystemMock.create>;
@@ -67,7 +40,7 @@ describe('SliRetentionTask', () => {
       core,
       taskManager: taskManagerMock.createSetup(),
       logFactory: loggingSystem,
-      config: { ...baseConfig, ...config },
+      config: { ...baseTaskConfig, ...config },
     });
   };
 
@@ -96,7 +69,7 @@ describe('SliRetentionTask', () => {
 
   describe('start', () => {
     it('schedules the task every day', async () => {
-      const { plugins, taskManager } = createStartPlugins();
+      const { plugins, taskManager } = createLicensedStartPlugins();
 
       await createTask().start(plugins);
 
@@ -106,7 +79,7 @@ describe('SliRetentionTask', () => {
     });
 
     it('schedules the task without a platinum license, which is checked on each run', async () => {
-      const { plugins, taskManager, setLicense } = createStartPlugins();
+      const { plugins, taskManager, setLicense } = createLicensedStartPlugins();
       setLicense('basic');
 
       await createTask().start(plugins);
@@ -120,7 +93,7 @@ describe('SliRetentionTask', () => {
   describe('runTask', () => {
     const startTask = async (config: Partial<SLOConfig> = {}) => {
       const task = createTask(config);
-      const startPlugins = createStartPlugins();
+      const startPlugins = createLicensedStartPlugins();
       await task.start(startPlugins.plugins);
       return { task, ...startPlugins };
     };

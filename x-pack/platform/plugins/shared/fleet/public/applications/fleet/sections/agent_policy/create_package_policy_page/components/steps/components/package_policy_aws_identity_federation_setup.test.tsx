@@ -10,6 +10,7 @@ import { render, waitFor } from '@testing-library/react';
 
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import type { NewPackagePolicy, PackageInfo } from '../../../../../../types';
 
@@ -18,12 +19,13 @@ import { PackagePolicyAwsIdentityFederationSetup } from './package_policy_aws_id
 // Like the real setup, this reports its identity from an effect that runs again whenever the
 // `onConnectorIdChange` it was given changes, which is what makes a non-converging attach loop.
 let mockReportedConnectorId: string | undefined = 'connector-1';
+const mockSetupProps = jest.fn();
 jest.mock(
   '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
   () => ({
-    AwsIdentityFederationSetup: ({
-      onConnectorIdChange,
-    }: Pick<AwsIdentityFederationSetupProps, 'onConnectorIdChange'>) => {
+    AwsIdentityFederationSetup: (props: AwsIdentityFederationSetupProps) => {
+      const { onConnectorIdChange } = props;
+      mockSetupProps(props);
       useEffect(() => {
         onConnectorIdChange?.(mockReportedConnectorId, 'First');
       }, [onConnectorIdChange]);
@@ -32,6 +34,12 @@ jest.mock(
   })
 );
 jest.mock('../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors');
+jest.mock('../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector');
+const lookupAnswers = (data: unknown) =>
+  jest.mocked(useGetCloudConnector).mockReturnValue({
+    data,
+    isLoading: data === undefined,
+  } as unknown as ReturnType<typeof useGetCloudConnector>);
 
 const roleArn = 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity';
 const MAX_APPLIED_UPDATES = 5;
@@ -71,17 +79,22 @@ const Host = ({
   initialPolicy,
   onUpdate,
   onPolicy,
+  ...setupProps
 }: {
   packageInfo: PackageInfo;
   initialPolicy: NewPackagePolicy;
   onUpdate: UpdatePolicy;
   onPolicy: (policy: NewPackagePolicy) => void;
-}) => {
+} & Pick<
+  AwsIdentityFederationSetupProps,
+  'isEditPage' | 'newIdentityLaunch' | 'onNewIdentityLaunchChange'
+>) => {
   const [policy, setPolicy] = useState(initialPolicy);
   const appliedUpdates = useRef(0);
   onPolicy(policy);
   return (
     <PackagePolicyAwsIdentityFederationSetup
+      {...setupProps}
       packageInfo={packageInfo}
       packagePolicy={policy}
       updatePolicy={(update) => {
@@ -100,6 +113,8 @@ const Host = ({
 describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identity', () => {
   beforeEach(() => {
     mockReportedConnectorId = 'connector-1';
+    // By default an identity missing from the list does not exist any more.
+    lookupAnswers(null);
     jest.mocked(useGetCloudConnectors).mockReturnValue({
       data: [
         {
@@ -212,4 +227,262 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
       expect(onUpdate).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('queries the default account type of the setup when the host passes none (edit page)', async () => {
+    // The define step always passes an account type; this pins the adapter to the setup's
+    // own query for a host that omits it.
+    jest.mocked(useGetCloudConnectors).mockImplementation(
+      (filters) =>
+        (filters?.accountType === 'single-account'
+          ? {
+              data: [
+                {
+                  id: 'connector-1',
+                  name: 'First',
+                  cloudProvider: 'aws',
+                  accountType: 'single-account',
+                  vars: { role_arn: { type: 'text', value: roleArn } },
+                },
+              ],
+              isLoading: false,
+            }
+          : { data: undefined, isLoading: true }) as unknown as ReturnType<
+          typeof useGetCloudConnectors
+        >
+    );
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing while its identity list is still loading (edit page)', async () => {
+    // The setup's list can load a render before this one; until it has, a reported identity is
+    // not known to be missing.
+    jest.mocked(useGetCloudConnectors).mockReturnValue({
+      data: undefined,
+      isLoading: true,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  describe('a saved identity missing from the loaded list (a later page, or filtered out)', () => {
+    const otherIdentityOnly = () =>
+      jest.mocked(useGetCloudConnectors).mockReturnValue({
+        data: [{ id: 'connector-other', name: 'Other', cloudProvider: 'aws', vars: {} }],
+        isLoading: false,
+      } as unknown as ReturnType<typeof useGetCloudConnectors>);
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    it('keeps it when it is found by id', async () => {
+      otherIdentityOnly();
+      lookupAnswers({
+        id: 'connector-1',
+        name: 'First',
+        cloudProvider: 'aws',
+        vars: { role_arn: { type: 'text', value: roleArn } },
+      });
+      const onUpdate = jest.fn();
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={onUpdate}
+          onPolicy={() => {}}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+      expect(jest.mocked(useGetCloudConnector)).toHaveBeenLastCalledWith('connector-1', {
+        enabled: true,
+      });
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing while the lookup is pending', async () => {
+      otherIdentityOnly();
+      lookupAnswers(undefined);
+      const onUpdate = jest.fn();
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={onUpdate}
+          onPolicy={() => {}}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it('detaches it when the lookup finds nothing', async () => {
+      otherIdentityOnly();
+      lookupAnswers(null);
+      let latest: NewPackagePolicy | undefined;
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar('role_arn')}
+          initialPolicy={saved}
+          onUpdate={jest.fn()}
+          onPolicy={(policy) => {
+            latest = policy;
+          }}
+          isEditPage
+        />
+      );
+
+      await waitFor(() => expect(latest?.cloud_connector_id).toBeUndefined());
+    });
+  });
+
+  it('detaches a saved identity that no longer exists, so Save stays blocked (edit page)', async () => {
+    mockReportedConnectorId = 'deleted-connector';
+    let latest: NewPackagePolicy | undefined;
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'deleted-connector',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={jest.fn()}
+        onPolicy={(policy) => {
+          latest = policy;
+        }}
+        isEditPage
+      />
+    );
+
+    // No identity on the policy is what holds the edit page's Save (useIdentityFederationSaveGate).
+    await waitFor(() => expect(latest?.cloud_connector_id).toBeUndefined());
+  });
+
+  it('changes nothing when the policy already carries the reported identity (edit page)', async () => {
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('PackagePolicyAwsIdentityFederationSetup props', () => {
+  beforeEach(() => {
+    jest.mocked(useGetCloudConnectors).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
+  });
+
+  it('passes the edit page flag to the shared setup', () => {
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(expect.objectContaining({ isEditPage: true }));
+  });
+
+  it('reports the package policy editor as the telemetry surface', () => {
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ telemetrySurface: 'package_policy_editor' })
+    );
+  });
+
+  it('hands the launch the page holds, and its setter, to the setup', () => {
+    const newIdentityLaunch = {
+      integrationsKey: '[]',
+      iac: { iac_key: 'sha256:launched' },
+      connectorName: 'my-identity',
+    };
+    const onNewIdentityLaunchChange = jest.fn();
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+        newIdentityLaunch={newIdentityLaunch}
+        onNewIdentityLaunchChange={onNewIdentityLaunchChange}
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ newIdentityLaunch, onNewIdentityLaunchChange })
+    );
+  });
 });

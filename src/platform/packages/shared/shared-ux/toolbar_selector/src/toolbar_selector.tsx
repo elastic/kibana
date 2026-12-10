@@ -218,7 +218,6 @@ export const ToolbarSelector = ({
               size="s"
               data-test-subj={`${dataTestSubj}Button`}
               data-selected-value={dataSelectedValue}
-              aria-label={popoverTitle}
               label={buttonLabel}
               onClick={togglePopover}
               hasArrow={hasArrow}

@@ -52,4 +52,13 @@ describe('ImagePreviewModal', () => {
     expect(openFullScreen).toHaveAttribute('href', OBJECT_URL);
     expect(openFullScreen).toHaveAttribute('target', '_blank');
   });
+
+  it('shows the image with a subdued border and rounded corners', () => {
+    mockUseObjectUrl.mockReturnValue(undefined);
+    render();
+
+    const image = screen.getByRole('img', { name: 'photo.png' });
+    expect(image).toHaveStyleRule('border', expect.stringContaining('solid'));
+    expect(image).toHaveStyleRule('border-radius', '8px');
+  });
 });
