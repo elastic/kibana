@@ -22,6 +22,8 @@ export const EMPTY_VALUE = '—';
 const LIST_ROUTE_SUFFIX = '/_list';
 const VALUES_ROUTE_SUFFIX = '/_values';
 
+export const isListRoute = (route: string): boolean => route.endsWith(LIST_ROUTE_SUFFIX);
+
 /**
  * A short name of the request behind a recorded route: `host/_list` reads as `host list`, and
  * `host.name/_values` as `filter values: host.name`.

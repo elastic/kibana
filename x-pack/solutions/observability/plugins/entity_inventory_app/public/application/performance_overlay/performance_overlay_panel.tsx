@@ -11,7 +11,7 @@ import { EuiButton, EuiPortal, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import useObservable from 'react-use/lib/useObservable';
 import { getEbtProps } from '@kbn/ebt-click';
 import { ENTITY_INVENTORY_EBT_ACTIONS, ENTITY_INVENTORY_EBT_ELEMENTS } from '../../ebt_constants';
-import { formatMs, formatRequest } from './format';
+import { formatMs, formatRequest, isListRoute } from './format';
 import type { PerformanceRecorder } from './performance_recorder';
 import { PerformanceFlyout } from './performance_flyout';
 import { BADGE_LABEL, BADGE_TOOLTIP, BADGE_TOOLTIP_EMPTY } from './translations';
@@ -26,7 +26,7 @@ export const PerformanceOverlayPanel = ({ recorder }: PerformanceOverlayPanelPro
   const calls = useObservable(recorder.calls$, recorder.getCalls());
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
   // The recorder keeps the newest call first.
-  const latest = calls.find(({ list }) => list !== null) ?? calls[0];
+  const latest = calls.find(({ route }) => isListRoute(route)) ?? calls[0];
 
   const badgeCss = css`
     position: fixed;

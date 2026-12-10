@@ -110,6 +110,28 @@ describe('PerformanceOverlay', () => {
     );
   });
 
+  it('keeps the badge on a list call that failed, instead of an older one that worked', async () => {
+    const { recorder } = renderOverlay(true);
+
+    act(() => {
+      recordList(recorder, 61.26);
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10, 1),
+        browserMs: 25.5,
+        status: 'error',
+        serverMs: null,
+        errorMessage: 'boom',
+        list: null,
+      });
+      recordFilterValues(recorder, 340);
+    });
+
+    expect(await screen.findByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
+      'Inventory performance · 25.5 ms'
+    );
+  });
+
   it('appears and disappears as the flag flips', async () => {
     const { setEnabled } = renderOverlay(false);
     expect(screen.queryByTestId('entityInventoryPerformanceBadge')).not.toBeInTheDocument();
