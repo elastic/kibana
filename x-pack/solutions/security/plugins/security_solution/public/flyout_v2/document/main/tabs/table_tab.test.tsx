@@ -17,8 +17,16 @@ import {
   TABLE_TAB_SETTING_HIDE_EMPTY_FIELDS_TEST_ID,
   TABLE_TAB_SETTING_HIGHLIGHTED_FIELDS_ONLY_TEST_ID,
 } from '../../../shared/components/test_ids';
+import { TableId, tableDefaults } from '@kbn/securitysolution-data-table';
 import { TableTab } from './table_tab';
 import { noopCellActionRenderer } from '../../../shared/components/cell_actions';
+import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
+import { useRuleWithFallback } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
+import { useHighlightedFields } from '../hooks/use_highlighted_fields';
+import { FLYOUT_STORAGE_KEYS } from '../constants/local_storage';
+import { TimelineId } from '../../../../../common/types/timeline';
+import { timelineDefaults } from '../../../../timelines/store/defaults';
+import type { ColumnsProvider } from '../utils/table_tab_columns';
 
 const FIELD_NAME_ICON_TEST_ID = 'tableFieldNameIcon';
 
@@ -47,7 +55,7 @@ jest.mock('../../../../data_view_manager/hooks/use_data_view', () => ({
 }));
 
 jest.mock('../../../../detection_engine/rule_management/logic/use_rule_with_fallback', () => ({
-  useRuleWithFallback: () => ({ rule: undefined }),
+  useRuleWithFallback: jest.fn(() => ({ rule: undefined })),
 }));
 
 jest.mock('@kbn/entity-store/public', () => ({
@@ -70,11 +78,13 @@ jest.mock('../../../../common/hooks/use_selector', () => ({
 }));
 
 jest.mock('../hooks/use_highlighted_fields', () => ({
-  useHighlightedFields: () => ({}),
+  useHighlightedFields: jest.fn(() => ({})),
 }));
 
+const mockGetTableTabColumns = jest.fn();
 jest.mock('../utils/table_tab_columns', () => ({
-  getTableTabColumns: () => {
+  getTableTabColumns: (args: unknown) => {
+    mockGetTableTabColumns(args);
     const ReactLib = jest.requireActual('react');
     return [
       {
@@ -114,9 +124,23 @@ const hit = buildDataTableRecord({
   },
 } as EsHitRecord);
 
+type ColumnsProviderArgs = Parameters<ColumnsProvider>[0];
+const lastColumnsArgs = (): ColumnsProviderArgs => {
+  const { calls } = mockGetTableTabColumns.mock;
+  return calls[calls.length - 1][0];
+};
+const lastStoredState = () => {
+  const { calls } = mockSet.mock;
+  return calls[calls.length - 1][1];
+};
+
 describe('<TableTab />', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGet.mockReturnValue(undefined);
+    (useDeepEqualSelector as jest.Mock).mockImplementation(() => []);
+    (useRuleWithFallback as jest.Mock).mockReturnValue({ rule: undefined });
+    (useHighlightedFields as jest.Mock).mockReturnValue({});
   });
 
   it('should render table component', () => {
@@ -171,5 +195,154 @@ describe('<TableTab />', () => {
     expect(screen.getByTestId(TABLE_TAB_SETTING_HIGHLIGHTED_FIELDS_ONLY_TEST_ID)).toBeChecked();
     expect(screen.getByTestId(TABLE_TAB_SETTING_HIDE_EMPTY_FIELDS_TEST_ID)).not.toBeChecked();
     expect(screen.getByTestId(TABLE_TAB_SETTING_HIDE_ALERT_FIELDS_TEST_ID)).toBeChecked();
+  });
+
+  it('should default and persist the table state when nothing is stored', () => {
+    render(<TableTab hit={hit} renderCellActions={noopCellActionRenderer} />);
+
+    expect(mockGet).toHaveBeenCalledWith(FLYOUT_STORAGE_KEYS.TABLE_TAB_STATE);
+    expect(mockSet).toHaveBeenCalledWith(FLYOUT_STORAGE_KEYS.TABLE_TAB_STATE, {
+      pinnedFields: [],
+      showHighlightedFields: false,
+      hideEmptyFields: false,
+      hideAlertFields: false,
+    });
+  });
+
+  it('should pin and unpin fields and persist the result', () => {
+    mockGet.mockReturnValue({
+      pinnedFields: ['host.name'],
+      showHighlightedFields: false,
+      hideEmptyFields: true,
+      hideAlertFields: false,
+    });
+    render(<TableTab hit={hit} renderCellActions={noopCellActionRenderer} />);
+
+    act(() => {
+      lastColumnsArgs().onTogglePinned('kibana.alert.workflow_status', 'pin');
+    });
+    expect(lastStoredState()).toEqual({
+      pinnedFields: ['host.name', 'kibana.alert.workflow_status'],
+      showHighlightedFields: false,
+      hideEmptyFields: true,
+      hideAlertFields: false,
+    });
+
+    act(() => {
+      lastColumnsArgs().onTogglePinned('host.name', 'unpin');
+    });
+    expect(lastStoredState()).toEqual(
+      expect.objectContaining({ pinnedFields: ['kibana.alert.workflow_status'] })
+    );
+  });
+
+  it('should look up the rule from the alert rule uuid and pass its investigation fields', () => {
+    (useRuleWithFallback as jest.Mock).mockReturnValue({
+      rule: { investigation_fields: { field_names: ['user.name'] } },
+    });
+    const alertHit = buildDataTableRecord({
+      _id: 'alert-id',
+      _index: 'test-index',
+      fields: { 'event.kind': ['signal'], 'kibana.alert.rule.uuid': ['rule-uuid'] },
+    } as EsHitRecord);
+
+    render(<TableTab hit={alertHit} renderCellActions={noopCellActionRenderer} />);
+
+    expect(useRuleWithFallback).toHaveBeenCalledWith('rule-uuid');
+    expect(useHighlightedFields).toHaveBeenCalledWith({
+      hit: alertHit,
+      investigationFields: ['user.name'],
+    });
+    expect(lastColumnsArgs()).toEqual(
+      expect.objectContaining({ ruleId: 'rule-uuid', eventId: alertHit.id, scopeId: '' })
+    );
+  });
+
+  it('should look up the rule from the legacy signal rule id for non-alert documents', () => {
+    const eventHit = buildDataTableRecord({
+      _id: 'event-id',
+      _index: 'test-index',
+      fields: { 'event.kind': ['event'], 'signal.rule.id': ['legacy-rule-id'] },
+    } as EsHitRecord);
+
+    render(<TableTab hit={eventHit} renderCellActions={noopCellActionRenderer} />);
+
+    expect(useRuleWithFallback).toHaveBeenCalledWith('legacy-rule-id');
+    expect(useHighlightedFields).toHaveBeenCalledWith({ hit: eventHit, investigationFields: [] });
+  });
+
+  it('should highlight the rows of highlighted fields only', () => {
+    (useHighlightedFields as jest.Mock).mockReturnValue({
+      'kibana.alert.workflow_status': { values: ['open'] },
+    });
+    const { getByTestId } = render(
+      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+    );
+
+    expect(
+      getByTestId('flyout-table-row-kibana.alert.workflow_status').style.backgroundColor
+    ).not.toBe('');
+    expect(getByTestId('flyout-table-row-event.kind').style.backgroundColor).toBe('');
+  });
+
+  describe('column headers and link values', () => {
+    const linkHit = buildDataTableRecord({
+      _id: 'test-id',
+      _index: 'test-index',
+      fields: { 'host.name': ['my-host'], 'host.id': ['host-id-1'] },
+    } as EsHitRecord);
+    const columns = [{ id: 'host.name', linkField: 'host.id' }, { id: 'user.name' }];
+
+    const renderWithState = (scopeId: string, state: unknown) => {
+      let selected: unknown;
+      (useDeepEqualSelector as jest.Mock).mockImplementation((selector) => {
+        selected = selector(state);
+        return selected;
+      });
+      render(
+        <TableTab hit={linkHit} scopeId={scopeId} renderCellActions={noopCellActionRenderer} />
+      );
+      return () => selected;
+    };
+
+    it('should read the column headers of a timeline scope', () => {
+      const selected = renderWithState(TimelineId.active, {
+        timeline: { timelineById: { [TimelineId.active]: { columns } } },
+      });
+
+      expect(selected()).toEqual(columns);
+      const { getLinkValue } = lastColumnsArgs();
+      expect(getLinkValue('host.name')).toBe('host-id-1');
+      expect(getLinkValue('user.name')).toBeNull();
+      expect(getLinkValue('unknown.field')).toBeNull();
+    });
+
+    it('should read the column headers of a data table scope', () => {
+      const selected = renderWithState(TableId.alertsOnAlertsPage, {
+        dataTable: { tableById: { [TableId.alertsOnAlertsPage]: { columns } } },
+      });
+
+      expect(selected()).toEqual(columns);
+      expect(lastColumnsArgs().getLinkValue('host.name')).toBe('host-id-1');
+    });
+
+    it('should fall back to the timeline defaults for a timeline that is not in the store', () => {
+      const selected = renderWithState(TimelineId.active, { timeline: { timelineById: {} } });
+      expect(selected()).toEqual(timelineDefaults.columns);
+    });
+
+    it('should fall back to the table defaults for an unknown scope', () => {
+      const selected = renderWithState('unknown-scope', {});
+      expect(selected()).toEqual(tableDefaults.columns);
+    });
+
+    it('should return null when the link field has no value on the document', () => {
+      renderWithState(TimelineId.active, {
+        timeline: {
+          timelineById: { [TimelineId.active]: { columns: [{ id: 'a', linkField: 'missing' }] } },
+        },
+      });
+      expect(lastColumnsArgs().getLinkValue('a')).toBeNull();
+    });
   });
 });

@@ -252,7 +252,7 @@
   },
   "sources": {
     "common": {
-      "apiVersion": "1.3.1",
+      "apiVersion": "1.3.2",
       "fetchedAt": "2026-11-24T12:51:24.503Z",
       "format": "openapi",
       "url": "https://developer.sophos.com/assets/specs/common-v1.yaml"
@@ -264,8 +264,8 @@
       "url": "https://developer.sophos.com/assets/specs/detections-v1.yaml"
     },
     "endpoint": {
-      "apiVersion": "1.94.0",
-      "fetchedAt": "2026-11-24T12:51:24.509Z",
+      "apiVersion": "1.102.0",
+      "fetchedAt": "2026-12-07T11:17:19.851Z",
       "format": "openapi",
       "url": "https://developer.sophos.com/assets/specs/endpoint-v1.yaml"
     }

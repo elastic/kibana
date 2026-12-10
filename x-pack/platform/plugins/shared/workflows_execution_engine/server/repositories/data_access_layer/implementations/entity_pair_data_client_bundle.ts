@@ -24,7 +24,6 @@ import {
 import { WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS } from '../mappings/step_executions_mappings';
 import { WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS } from '../mappings/workflow_executions_mappings';
 import type {
-  DataClientBundle,
   EntityLifecycle,
   ExecutionStorageSource,
   StepExecutionsDataClient,
@@ -60,6 +59,7 @@ const createEntityPair = (
           indexName: WORKFLOWS_STEP_EXECUTIONS_INDEX,
           mappings: WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS,
           additionalIndexesToQuery: [WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM],
+          stampExecutionIoIds: true,
         }),
       };
     case 'data_stream':
@@ -77,6 +77,7 @@ const createEntityPair = (
           definition: STEP_EXECUTIONS_DATA_STREAM_DEFINITION,
           dateField: 'startedAt',
           additionalIndexesToQuery: [WORKFLOWS_STEP_EXECUTIONS_INDEX],
+          stampExecutionIoIds: true,
         }),
       };
     default: {
@@ -86,8 +87,8 @@ const createEntityPair = (
   }
 };
 
-/** Workflow and step entity clients for one storage source. */
-export class EntityPairDataClientBundle implements DataClientBundle {
+/** Workflow and step entity clients for one storage source. IO stays outside this pair. */
+export class EntityPairDataClientBundle {
   private readonly workflow: EntityLifecycle<WorkflowExecutionsDataClient>;
   private readonly step: EntityLifecycle<StepExecutionsDataClient>;
 

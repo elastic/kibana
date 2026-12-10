@@ -24,6 +24,8 @@ export interface PlainIndexEntityLifecycleDeps {
   mappings: MappingTypeMapping;
   /** Included in reads only. Writes stay on `indexName`. */
   additionalIndexesToQuery?: string[];
+  /** Step documents derive inputId and outputId from their id. Workflow documents do not. */
+  stampExecutionIoIds?: boolean;
 }
 
 /** Lifecycle for one plain-index execution entity. Index creation runs at start; setup has nothing to register. */
@@ -35,7 +37,9 @@ export class PlainIndexEntityLifecycle<TDoc extends { id: string }> implements E
 
   constructor(private readonly deps: PlainIndexEntityLifecycleDeps) {}
 
-  async initSetup(_coreSetup: CoreSetup): Promise<void> {}
+  initSetup(_coreSetup: CoreSetup): Promise<void> {
+    return Promise.resolve();
+  }
 
   async initStart(coreStart: CoreStart): Promise<void> {
     const esClient = createRetryingEsClient(
@@ -61,6 +65,7 @@ export class PlainIndexEntityLifecycle<TDoc extends { id: string }> implements E
       logger: this.deps.logger,
       indexName: this.deps.indexName,
       additionalIndexesToQuery: this.deps.additionalIndexesToQuery,
+      stampExecutionIoIds: this.deps.stampExecutionIoIds,
     });
   }
 

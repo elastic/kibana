@@ -10,6 +10,10 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
 import { getExecutionsByIds } from '../../lib/get_executions_by_ids';
+import {
+  attachExecutionIoIdsToHits,
+  withExecutionIoIds,
+} from '../../lib/with_execution_io_ids';
 import type {
   BulkRequestOptions,
   BulkResponse,
@@ -32,6 +36,8 @@ export interface PlainIndexDataClientDeps {
   /** Data streams (or other indexes) included in reads. Writes stay on `indexName`. */
   additionalIndexesToQuery?: string[];
   logger: Logger;
+  /** Step documents derive inputId and outputId from their id. Workflow documents do not. */
+  stampExecutionIoIds?: boolean;
 }
 
 export class PlainIndexDataClient<
@@ -46,20 +52,20 @@ export class PlainIndexDataClient<
   public async search(
     request: ExecutionsSearchRequest
   ): Promise<estypes.SearchResponse<TExecution>> {
-    if (this.additionalIndexesToQuery.length === 0) {
-      return this.deps.esClient.search<TExecution>({
-        ...request,
-        index: this.deps.indexName,
-      });
-    }
-
-    return this.deps.esClient.search<TExecution>({
-      ...request,
-      index: [this.deps.indexName, ...this.additionalIndexesToQuery],
-      ignore_unavailable: true,
-      allow_no_indices: true,
-      query: this.excludeDeleted(request.query),
-    });
+    const response =
+      this.additionalIndexesToQuery.length === 0
+        ? await this.deps.esClient.search<TExecution>({
+            ...request,
+            index: this.deps.indexName,
+          })
+        : await this.deps.esClient.search<TExecution>({
+            ...request,
+            index: [this.deps.indexName, ...this.additionalIndexesToQuery],
+            ignore_unavailable: true,
+            allow_no_indices: true,
+            query: this.excludeDeleted(request.query),
+          });
+    return this.deps.stampExecutionIoIds ? attachExecutionIoIdsToHits(response) : response;
   }
 
   public async count(request: ExecutionsCountRequest): Promise<estypes.CountResponse> {
@@ -89,6 +95,7 @@ export class PlainIndexDataClient<
       defaultIndex: this.deps.indexName,
       options,
       logger: this.deps.logger,
+      stampExecutionIoIds: this.deps.stampExecutionIoIds,
     });
     if (this.additionalIndexesToQuery.length === 0 || primary.missing.length === 0) {
       return primary;
@@ -111,8 +118,9 @@ export class PlainIndexDataClient<
     for (const hit of searchResponse.hits.hits) {
       if (hit._id && hit._source && !isSoftDeleted(hit._source) && !foundIds.has(hit._id)) {
         foundIds.add(hit._id);
+        const document = { ...hit._source, id: hit._id } as TExecution;
         items.push({
-          document: { ...hit._source, id: hit._id } as TExecution,
+          document: this.deps.stampExecutionIoIds ? withExecutionIoIds(document) : document,
           index: hit._index ?? '',
           seqNo: hit._seq_no,
           primaryTerm: hit._primary_term,

@@ -114,4 +114,12 @@ describe('fetchConnector', () => {
 
     expect(result).toMatchObject({ isInboundEventsEnabled: true });
   });
+
+  it('should encode the connector id in the request path', async () => {
+    http.get.mockResolvedValueOnce({});
+
+    await fetchConnector('test/../connector', { http });
+
+    expect(http.get).toHaveBeenCalledWith('/api/actions/connector/test%2F..%2Fconnector');
+  });
 });
