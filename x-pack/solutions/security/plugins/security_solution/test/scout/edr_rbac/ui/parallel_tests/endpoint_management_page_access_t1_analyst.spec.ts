@@ -8,13 +8,14 @@
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
 
-/**
- * The other artifact list pages are checked for this role by the `edr_artifacts` list suites
- * ("T1 analyst sees no privileges on the list page"); Trusted devices has no such check there.
- */
 const DENIED_PREFIXES: readonly string[] = [
   'policy_management_',
+  'trusted_applications_',
   'trusted_devices_',
+  'event_filters_',
+  'blocklist_',
+  'host_isolation_exceptions_',
+  'endpoint_exceptions_',
   'actions_log_management_',
 ];
 
