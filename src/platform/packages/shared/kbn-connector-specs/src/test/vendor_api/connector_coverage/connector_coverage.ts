@@ -11,7 +11,7 @@ import type { ConnectorSpec } from '../../../connector_spec';
 import { connectorSpecHasEvents } from '../../../connector_spec_has_events';
 import type { ExemptApiType, VendorApiExemption } from '../exemptions';
 import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isAglioFormat, isMarkdownFormat } from '../manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../manifest';
 
 export type CoverageDirection = 'outbound' | 'inbound' | 'both';
 
@@ -292,7 +292,7 @@ export type ApiTypeActions = Partial<Record<CoverageApiType, number>>;
 
 const toApiType = (format: ManifestSource['format']): CoverageApiType => {
   if (isMarkdownFormat(format)) return 'markdown';
-  if (isAglioFormat(format)) return 'html';
+  if (isHtmlFormat(format)) return 'html';
   return format;
 };
 

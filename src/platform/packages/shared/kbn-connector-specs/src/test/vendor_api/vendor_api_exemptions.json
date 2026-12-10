@@ -14,16 +14,6 @@
     "apiType": "no_public_spec",
     "reason": "Cisco publishes no public machine-readable spec for the ERS configuration API (/ers/config) or the Monitoring API (/admin/API/mnt) this connector calls; they are documented only as HTML on developer.cisco.com. An ISE node serves OpenAPI only behind an administrator login, and only for the /api/v1 surface, which this connector does not use."
   },
-  ".abuseipdb": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "AbuseIPDB publishes only HTML docs (https://docs.abuseipdb.com/) and no OpenAPI/Swagger. Common guessed spec URLs return 404/403. The only OpenAPI descriptions found are community-authored ones (api-evangelist/abuseipdb on GitHub), which are not mirrors of a vendor file, and the referenced raw path did not resolve."
-  },
-  ".alienvault-otx": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "AlienVault/LevelBlue OTX publishes no OpenAPI/Swagger for its DirectConnect API (otx.alienvault.com/api/v1). The only references are the HTML docs and the OTX-Python-SDK. /api/openapi.json just serves the SPA HTML."
-  },
   ".active_directory": {
     "category": "permanent",
     "apiType": "self_hosted",
@@ -70,12 +60,6 @@
     "apiType": "generic",
     "reason": "Generic connector: the endpoint and schema are whatever the user configures, so there is no vendor spec to pin"
   },
-  ".greynoise": {
-    "category": "temporary",
-    "blockedBy": 306705,
-    "apiType": "spec_mismatch",
-    "reason": "The connector calls the GreyNoise v2 endpoints (/v2/noise/context/{ip}, /v2/noise/quick/{ip}, /v2/riot/{ip}), which GreyNoise deprecated on 2025-07-28. The only official spec is https://api.greynoise.io/v3/openapi.yaml (OpenAPI 3.0.0, info.version 3.0.0), and it contains no /v2 paths. The connector needs to migrate to /v3/ip/{ip} (?quick=true) before it can be validated against that spec."
-  },
   ".inboundWebhook": {
     "category": "permanent",
     "apiType": "not_an_api_client",
@@ -121,12 +105,6 @@
     "apiType": "database",
     "reason": "Talks to Redis through the ioredis driver's RESP protocol, not an HTTP API"
   },
-  ".salesforce": {
-    "category": "temporary",
-    "blockedBy": 303330,
-    "apiType": "no_public_spec",
-    "reason": "No static, vendor-published OpenAPI for the core REST API (/services/data/v66.0/query, /search, /sobjects/{type}/{id}, /sobjects/{type}/describe, /sobjects/ContentVersion/{id}/VersionData). Salesforce's only OpenAPI for sObjects is a beta that each org generates on demand (POST /services/data/vXX.X/async/specifications/oas3), so it depends on the org and needs auth. The API host is also per-org (instanceUrl). APIs.guru has only salesforce.local:einstein, which is not relevant."
-  },
   ".servicenow_search": {
     "category": "temporary",
     "blockedBy": 303330,
@@ -147,18 +125,6 @@
     "category": "permanent",
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
-  },
-  ".urlvoid": {
-    "category": "temporary",
-    "blockedBy": 306705,
-    "apiType": "no_public_spec",
-    "reason": "APIVoid/URLVoid's legacy api1000 endpoint (api.urlvoid.com/api1000/{apiKey}/host/{domain}) puts the API key in the path and returns XML. The vendor publishes no OpenAPI/Swagger for it."
-  },
-  ".workday": {
-    "category": "temporary",
-    "blockedBy": 303330,
-    "apiType": "no_public_spec",
-    "reason": "Workday REST APIs (/ccx/api/common/v1, /recruiting/v4, /absenceManagement/v5, /holiday/v1 under a per-tenant host and tenant name) have no publicly downloadable OpenAPI. Workday's REST API directory and specs sit behind Workday Community login and are tenant-scoped. APIs.guru has no entry."
   },
   ".zabbix": {
     "category": "permanent",

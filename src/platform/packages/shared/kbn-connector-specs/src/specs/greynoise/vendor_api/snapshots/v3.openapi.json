@@ -1,0 +1,679 @@
+{
+  "components": {
+    "parameters": {
+      "ip": {
+        "in": "path",
+        "name": "ip",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workspaceLabels": {
+        "in": "query",
+        "name": "workspace_labels",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "ExceededLimit": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "BusinessServiceIntelligence": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "last_updated": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "trust_level": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorMessage": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "IPResponseV3": {
+        "properties": {
+          "business_service_intelligence": {
+            "$ref": "#/components/schemas/BusinessServiceIntelligence"
+          },
+          "internet_scanner_intelligence": {
+            "$ref": "#/components/schemas/InternetScannerIntelligence"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "request_metadata": {
+            "properties": {
+              "restricted_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "IPResponseV3Tags": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "intention": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recommend_block": {
+            "type": "boolean"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InternetScannerIntelligence": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "callback_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "classification": {
+            "enum": [
+              "benign",
+              "malicious",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "first_seen": {
+            "format": "date",
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "last_seen": {
+            "format": "date",
+            "type": "string"
+          },
+          "last_seen_benign": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen_malicious": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen_suspicious": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/MetadataV3"
+          },
+          "raw_data": {
+            "properties": {
+              "hassh": {
+                "items": {
+                  "properties": {
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "http": {
+                "properties": {
+                  "cookie_keys": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "host": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "ja4h": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "md5": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "path": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "request_authorization": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "request_cookies": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "request_header": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "request_origin": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "uri": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "useragent": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "ja3": {
+                "items": {
+                  "properties": {
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "scan": {
+                "items": {
+                  "properties": {
+                    "port": {
+                      "type": "integer"
+                    },
+                    "protocol": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "source": {
+                "properties": {
+                  "bytes": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "ssh": {
+                "properties": {
+                  "ja4ssh": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "key": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "tcp": {
+                "properties": {
+                  "ja4l": {
+                    "type": "string"
+                  },
+                  "ja4t": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "tls": {
+                "properties": {
+                  "cipher": {
+                    "type": "string"
+                  },
+                  "ja4": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "source_workspaces": {
+            "items": {
+              "enum": [
+                "greynoise",
+                "community",
+                "personal"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "spoofable": {
+            "type": "boolean"
+          },
+          "tag_volumes": {
+            "items": {
+              "properties": {
+                "session_count": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "tag_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/IPResponseV3Tags"
+            },
+            "type": "array"
+          },
+          "tor": {
+            "type": "boolean"
+          },
+          "vpn": {
+            "type": "boolean"
+          },
+          "vpn_service": {
+            "type": "string"
+          }
+        }
+      },
+      "MetadataV3": {
+        "properties": {
+          "asn": {
+            "type": "string"
+          },
+          "asn_subnet": {
+            "type": "string"
+          },
+          "carrier": {
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "isp",
+              "business",
+              "hosting",
+              "mobile",
+              "education"
+            ],
+            "type": "string"
+          },
+          "datacenter": {
+            "type": "string"
+          },
+          "destination_asns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destination_cities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destination_countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destination_country_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "boolean"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "rdns": {
+            "type": "string"
+          },
+          "rdns_parent": {
+            "type": "string"
+          },
+          "rdns_validated": {
+            "type": "boolean"
+          },
+          "region": {
+            "type": "string"
+          },
+          "sensor_count": {
+            "type": "integer"
+          },
+          "sensor_hits": {
+            "type": "integer"
+          },
+          "single_destination": {
+            "type": "boolean"
+          },
+          "source_city": {
+            "type": "string"
+          },
+          "source_country": {
+            "type": "string"
+          },
+          "source_country_code": {
+            "type": "string"
+          }
+        }
+      },
+      "QuickBusinessServiceIntelligence": {
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "trust_level": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "QuickInternetScannerIntelligence": {
+        "properties": {
+          "classification": {
+            "enum": [
+              "benign",
+              "malicious",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "QuickIpProfile": {
+        "properties": {
+          "business_service_intelligence": {
+            "$ref": "#/components/schemas/QuickBusinessServiceIntelligence"
+          },
+          "internet_scanner_intelligence": {
+            "$ref": "#/components/schemas/QuickInternetScannerIntelligence"
+          },
+          "ip": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeaderAuth": {
+        "in": "header",
+        "name": "key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "GreyNoise API"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/v3/ip/{ip}": {
+      "get": {
+        "operationId": "V3IP",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ip"
+          },
+          {
+            "in": "query",
+            "name": "quick",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/workspaceLabels"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IPResponseV3"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuickIpProfile"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IPResponseV3"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuickIpProfile"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/ExceededLimit"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "APIKeyHeaderAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.greynoise.io"
+    },
+    {
+      "url": "http://api.greynoise.io"
+    }
+  ]
+}

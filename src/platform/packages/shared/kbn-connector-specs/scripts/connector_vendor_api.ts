@@ -29,12 +29,12 @@ import {
 import { createGhIssueTracker } from '../src/test/vendor_api/drift/gh_issue_tracker';
 import { inspectVendorApi } from '../src/test/vendor_api/inspect/inspect_vendor_api';
 import type {
-  AglioSourceFormat,
+  HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
 } from '../src/test/vendor_api/manifest';
 import {
-  aglioSourceFormatSchema,
+  htmlSourceFormatSchema,
   markdownSourceFormatSchema,
   protocolSourceFormatSchema,
   SOURCE_NAME_PATTERN,
@@ -73,15 +73,15 @@ const parseNamed = (option: string, flag: string, value: string): [string, strin
 
 const parseFormat = (
   flag: string
-): [string, MarkdownSourceFormat | AglioSourceFormat | ProtocolFormat] => {
+): [string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat] => {
   const [name, format] = parseNamed('format', flag, 'format');
   const options = [
     ...markdownSourceFormatSchema.options,
-    ...aglioSourceFormatSchema.options,
+    ...htmlSourceFormatSchema.options,
     ...protocolSourceFormatSchema.options,
   ];
   const parsed = markdownSourceFormatSchema
-    .or(aglioSourceFormatSchema)
+    .or(htmlSourceFormatSchema)
     .or(protocolSourceFormatSchema)
     .safeParse(format);
   if (!parsed.success) {
@@ -411,8 +411,9 @@ run(
                      --drift, --surface or --coverage)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
-                     llms.txt index: databricks-markdown or brave-markdown. Or one that is an Aglio
-                     page, whose url is that page: threatq-html. Or graphql, whose url serves SDL
+                     llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
+                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html) or
+                     abuseipdb-html (Slate). Or graphql, whose url serves SDL
                      or an introspection result, or mcp, whose url serves a tools/list result.
                      Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql or mcp source; repeatable. Kept in
