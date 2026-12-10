@@ -20,6 +20,7 @@ import { SamlSessionManager } from '@kbn/test-saml-auth';
 import type { ScoutTestConfig } from '../../types';
 import type { Protocol } from '../../playwright/types';
 import type { ScoutLogger } from './logger';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../constants';
 
 // TODO: Add support for serverless projects with different tiers
 // ref https://github.com/elastic/kibana/pull/229919
@@ -62,6 +63,7 @@ export const createSamlSessionManager = (
     hostOptions: createKibanaHostOptions(config),
     log,
     isCloud: config.isCloud,
+    cloudLoginRetryBudgetMs: config.isCloud ? CLOUD_LOGIN_RETRY_BUDGET_MS : undefined,
     cloudHostName: config.cloudHostName,
     supportedRoles: {
       roles: supportedRoles,

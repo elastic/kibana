@@ -56,7 +56,6 @@ export const getBoostTestData = (namespace: string) => {
       type: 'indices',
       min_boost: 1,
       max_boost: 2,
-      availability: 'base',
       prewarm: true,
       pinned: false,
     },

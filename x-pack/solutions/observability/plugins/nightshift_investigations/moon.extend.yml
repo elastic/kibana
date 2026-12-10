@@ -1,0 +1,6 @@
+# These skills and helper scripts are used for local development.
+fileGroups:
+  default:
+    - '**/*'
+    - '!AGENTS.md'
+    - '!.agents/skills/**/*'

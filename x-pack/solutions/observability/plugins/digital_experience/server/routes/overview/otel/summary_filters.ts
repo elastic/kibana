@@ -13,7 +13,8 @@ import {
   type OverviewFilters,
 } from '../../../../common/overview_filters';
 import { environmentFilter } from '../../../lib/helpers/environment';
-import { SESSION_FACET_FIELDS, sessionOverlapFilters } from '../../sessions/list_sessions';
+import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 
 /**
  * The summary field of each Overview filter the session summaries have too, which they fill from
