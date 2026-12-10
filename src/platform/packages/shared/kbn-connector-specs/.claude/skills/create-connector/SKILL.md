@@ -299,7 +299,7 @@ of them. Write the tests its own surface needs instead.
 Every connector has a `vendor_api/` folder next to its spec, or an entry in `vendor_api_exemptions.json`;
 the contract test fails otherwise. The folder records the vendor operations each action calls and a cut-down
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
-"Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the file formats.
+"Vendor API artifacts" in the [`@kbn/connector-vendor-api` README](../../../../kbn-connector-vendor-api/README.md) for the file formats.
 
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
@@ -378,12 +378,12 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
 5. **No usable spec?** Add the connector to `vendor_api_exemptions.json` with a `category`, an `apiType`
    and a `reason` that names what is missing (no public spec, a database protocol rather than HTTP). Use
    `permanent` when no tooling could record it, or `temporary` with the issue it waits on in `blockedBy`
-   (a spec behind credentials). [Contract Tests](../../../src/test/vendor_api/README.md#contract-tests) in the vendor API README lists the API types. New connectors can be exempted
+   (a spec behind credentials). [Contract Tests](../../../../kbn-connector-vendor-api/README.md#contract-tests) in the vendor API README lists the API types. New connectors can be exempted
    in the PR that adds them, and reviewers check the entry. Connectors that already exist can't be added.
 6. **Run the contract test** and commit the whole `vendor_api/` folder:
 
    ```bash
-   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+   node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/record_connectors/connector_spec_vendor_api_contract.test.ts
    ```
 
 ### Self-review before handing off
@@ -392,7 +392,7 @@ First run the deterministic checks, and fix every failure for your connector:
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 ```
 
 They check that the docs page exists at the URL derived from the connector id, that it states the

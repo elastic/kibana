@@ -127,6 +127,7 @@ export {
 export { getMeta, setMeta, addMeta } from './src/connector_spec_ui';
 export type { BaseMetadata } from './src/connector_spec_ui';
 export { fromConnectorSpecSchema } from './src/lib/deserialize_connector_spec';
+export { getSchemaForAuthType } from './src/lib/get_schema_for_auth_type';
 export type { ConnectorZodSchema } from './src/lib/deserialize_connector_spec';
 export { narrowSecretsSchemaForAuthMode } from './src/lib/narrow_secrets_schema_for_auth_mode';
 export type {

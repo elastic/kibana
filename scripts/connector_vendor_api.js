@@ -8,4 +8,4 @@
  */
 
 require('@kbn/setup-node-env');
-require('@kbn/connector-specs/scripts/connector_vendor_api');
+require('@kbn/connector-vendor-api/scripts/connector_vendor_api');
