@@ -13,7 +13,10 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { uiSettings: { get: () => 'YYYY-MM-DD' } } }),
 }));
 
-it('shows a generic badge for an unknown cancellation code', () => {
-  render(<OnboardingCancellationBadge cancellation={{ code: 'future_code' }} />);
-  expect(screen.getByText('Onboarding canceled')).toBeInTheDocument();
-});
+it.each([undefined, { code: 'future_code' }])(
+  'shows Canceled for cancellation metadata %j',
+  (cancellation) => {
+    render(<OnboardingCancellationBadge cancellation={cancellation} />);
+    expect(screen.getByText('Canceled')).toBeInTheDocument();
+  }
+);

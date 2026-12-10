@@ -43,7 +43,7 @@ export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Status' }
 );
 
-export const getOnboardingCancellationLabel = (code: string): string => {
+export const getOnboardingCancellationLabel = (code?: string): string => {
   switch (code) {
     case 'invalid_query':
       return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidQuery', {
@@ -55,7 +55,7 @@ export const getOnboardingCancellationLabel = (code: string): string => {
       });
     default:
       return i18n.translate('xpack.nightshift.sources.onboardingCancellation.genericLabel', {
-        defaultMessage: 'Onboarding canceled',
+        defaultMessage: 'Canceled',
       });
   }
 };

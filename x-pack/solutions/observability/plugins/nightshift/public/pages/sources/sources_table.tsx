@@ -188,13 +188,11 @@ export function SourcesTable({
           case SignificantEventsWorkflowStatus.NotStarted:
             return '-';
           case SignificantEventsWorkflowStatus.Canceled:
-            return onboardingResult.cancellation ? (
+            return (
               <OnboardingCancellationBadge
                 cancellation={onboardingResult.cancellation}
                 finishedAt={onboardingResult.finishedAt}
               />
-            ) : (
-              '-'
             );
           case SignificantEventsWorkflowStatus.Completed:
             return <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden={true} />;

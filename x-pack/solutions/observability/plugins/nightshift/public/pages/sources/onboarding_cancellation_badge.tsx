@@ -14,18 +14,20 @@ import { useKibana } from '../../hooks/use_kibana';
 import { getOnboardingCancellationLabel } from './translations';
 
 interface OnboardingCancellationBadgeProps {
-  cancellation: SignificantEventsWorkflowCancellation;
+  cancellation?: SignificantEventsWorkflowCancellation;
   finishedAt?: string;
 }
 
 export const OnboardingCancellationBadge = ({
-  cancellation: { code, reason },
+  cancellation,
   finishedAt,
 }: OnboardingCancellationBadgeProps) => {
   const dateFormat = useKibana().services.uiSettings.get<string>('dateFormat');
-  const label = getOnboardingCancellationLabel(code);
+  const reason = cancellation?.reason;
+  const label = getOnboardingCancellationLabel(cancellation?.code);
+  const color = cancellation ? 'warning' : 'hollow';
   if (!reason && !finishedAt) {
-    return <EuiBadge color="warning">{label}</EuiBadge>;
+    return <EuiBadge color={color}>{label}</EuiBadge>;
   }
   return (
     <EuiToolTip
@@ -41,7 +43,7 @@ export const OnboardingCancellationBadge = ({
         </>
       }
     >
-      <EuiBadge color="warning" tabIndex={0}>
+      <EuiBadge color={color} tabIndex={0}>
         {label}
       </EuiBadge>
     </EuiToolTip>
