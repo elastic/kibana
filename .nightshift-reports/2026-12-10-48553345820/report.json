@@ -1,0 +1,82 @@
+{
+ "verdict": "pass",
+ "summary": "The unmodified stack script brought up serverless observability Elasticsearch, EIS and Kibana with `telemetry=yes` and `slack-stub=yes`. A manual investigation completed in 137.7 s with a real model answer and 11 ORCA tool calls. Both telemetry events were emitted, and the Slack stub question was answered by U0RELAYBOT. No product errors were seen.",
+ "approach": "Ran /tmp/stack-up.sh unmodified on main (480d8006f1), then started one manual investigation through the start API, read its telemetry events and conversation, posted a question to the Slack stub, and read the stub's messages and API calls.",
+ "setup": [
+  "Housekeeping: 6 nightshift-e2e/* branches were listed, all with tips under 3 hours old, so 0 were deleted.",
+  "stack-up.sh output: STEP OK river proxy 0s; stop default services 0s; elasticsearch 45s; eis 6s; write config 16s; kibana 81s; connector 39s; availability 0s.",
+  "CAPABILITIES: telemetry=yes (/tmp/ebt-events) slack-stub=yes (/tmp/slack-stub)",
+  "STACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200 (basic auth elastic_serverless:changeme), logs in /tmp/stack",
+  "No step failed and no retry was needed."
+ ],
+ "checks": [
+  {
+   "title": "Stack script brings up the stack",
+   "status": "pass",
+   "via": [
+    "script"
+   ],
+   "details": "All 8 steps printed STEP OK, then the CAPABILITIES and STACK READY lines.",
+   "evidence": "CAPABILITIES: telemetry=yes (/tmp/ebt-events) slack-stub=yes (/tmp/slack-stub)\nSTACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200 (basic auth elastic_serverless:changeme), logs in /tmp/stack"
+  },
+  {
+   "title": "(a) Start one investigation and wait for it",
+   "status": "pass",
+   "via": [
+    "api",
+    "script"
+   ],
+   "details": "POST /internal/nightshift/investigations with a manual subject and the message 'Is the checkout service healthy? Check recent errors and latency.' returned investigation c86869e1-d3e1-47f3-a24f-4b0f022bf32c. Its conversation reached status completed with 1 round, 15 tool_call steps (11 with connector_id orcabench-es) and 11 LLM calls on .anthropic-claude-5.5-sonnet-chat_completion. The answer says checkout was unhealthy from about 17:35Z to 19:20Z on 2026-04-24, names flagd failure-injection flags as the cause with timestamps, quotes concrete failure counts (PlaceOrder 27 of 35 at 18:30Z, 19 of 19 between 19:00 and 19:20Z) and error messages ('Invalid token', a Redis connect error). It is concrete and plausible.",
+   "evidence": "{\"status\":\"completed\",\"rounds\":1,\"types\":{\"model_reasoning\":9,\"pre_execution_workflow\":1,\"reasoning\":6,\"tool_call\":15},\"orca\":11}"
+  },
+  {
+   "title": "(a) Telemetry events for the investigation",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "/tmp/ebt-events nightshift-investigation-started nightshift-investigation-ended returned both events for the investigation. started at 13:17:19.552Z (trigger_type manual, entry_point start_api, subject_type manual, is_follow_up false). ended at 13:19:40.114Z with outcome completed, duration_ms 137685, llm_calls 11, input_tokens 382543, output_tokens 7215. The helper rejects a single event type with a 400, so both types were passed in one call.",
+   "evidence": "[{\"timestamp\":\"2026-12-10T13:17:19.552Z\",\"event_type\":\"nightshift-investigation-started\",\"context\":{\"isDev\":true,\"isDistributable\":false,\"version\":\"9.7.0\",\"branch\":\"main\",\"buildNum\":9007199254740991,\"buildSha\":\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"kibana_uuid\":\"99fb7b11-ba76-4284-a8d8-2b6fb69d2631\",\"pid\":6678,\"overall_status_level\":\"available\",\"overall_status_summary\":\"All services and plugins are available\",\"cloudId\":\"local-dev:ZG9ja2VyLmludGVybmFsOjkyMDAkaG9zdDo5MjAwJGtpYmFuYTo5MjAw\",\"organizationId\":\"org1234567890\",\"projectId\":\"abcdef12345678901234567890123456\",\"projectType\":\"observab"
+  },
+  {
+   "title": "(b) Slack stub question is answered",
+   "status": "pass",
+   "via": [
+    "script"
+   ],
+   "details": "/tmp/slack-stub post 'Is checkout healthy?' at 13:17:07 returned thread ts 1796908627.000001. At the first poll, 13:18:11 (about 64 s later), the thread already held a U0RELAYBOT message with a plan block of 4 completed steps and a rich-text answer. The stub's own message timestamp (…000002) carries no real timing, so the delay is an upper bound of about 64 s. The answer reads: 'No, checkout was unhealthy when the data ends: 54% of its orders failed in the last hour on record, 19:00–19:29 UTC on 2026-04-24. There is no telemetry after 19:29 UTC that day, so I can't tell you how it looks right now (2026-12-10).' It also notes the orcabench-es connector's 403 on listing remote clusters, which is expected.",
+   "evidence": "No, checkout was unhealthy when the data ends: 54% of its orders failed in the last hour on record, 19:00–19:29 UTC on 2026-04-24. There is no telemetry after 19:29 UTC that day, so I can't tell you how it looks right now (2026-12-10)."
+  },
+  {
+   "title": "(c) Slack stub API calls",
+   "status": "pass",
+   "via": [
+    "script"
+   ],
+   "details": "/tmp/slack-stub calls lists the Relay's Slack API calls, starting with oauth.v2.access, auth.test, users.conversations, conversations.info and a chat.postMessage announcing the connection to the channel.",
+   "evidence": "[{\"method\":\"oauth.v2.access\",\"args\":{\"client_id\":\"stub-client-id\",\"client_secret\":\"stub-client-secret\",\"redirect_uri\":\"http://localhost:3000/slack/oauth/callback\",\"code\":\"stub-code-B5C2CC801B99\"}},{\"method\":\"auth.test\",\"args\":{\"token\":\"xoxb-stub-CB7E3EEC2043\"}},{\"method\":\"users.conversations\",\"args\":{\"types\":\"public_channel\",\"exclude_archived\":\"true\",\"limit\":\"200\"}},{\"method\":\"conversations.info\",\"args\":{\"channel\":\"C0GENERAL\"}},{\"method\":\"chat.postMessage\",\"args\":{\"channel\":\"C0GENERAL\",\"text\":\"Elastic `dev-deployment` (`localhost:5601`) is connected to this channel and ready. Mention <@U0RELAY"
+  }
+ ],
+ "findings": [
+  {
+   "kind": "positive",
+   "title": "Investigation, telemetry and Slack stub all work end to end",
+   "details": "The investigation produced a genuine model answer from ORCA data in 137.7 s, both telemetry events carried the expected fields, and the Slack stub question received an answer from U0RELAYBOT."
+  },
+  {
+   "kind": "note",
+   "title": "Unrelated startup errors in the Kibana dev log",
+   "details": "/tmp/stack/kibana.log holds ERROR lines from the first minute after startup: synthetics 'manifestUrl is not configured', actions 'Missing required CA Certificate while running actions:connector_usage_reporting', and a security 're-authentication is not possible' for user [elastic]. They come from the local dev configuration (no synthetics manifest, no usage-reporting CA) and do not involve Nightshift. No error appeared in the logs for the investigation or the Slack flow."
+  }
+ ],
+ "environmentChanges": [
+  "Elasticsearch, EIS and Kibana keep running in the background.",
+  "One investigation (c86869e1-d3e1-47f3-a24f-4b0f022bf32c) and one Slack stub thread exist."
+ ],
+ "notCovered": [
+  "Slack notification delivery for an investigation (notificationDestinations) was not exercised.",
+  "What real Slack renders (Block Kit layout, buttons) is not available in the sandbox.",
+  "The Nightshift UI was not opened in a browser."
+ ],
+ "smoke": false
+}
