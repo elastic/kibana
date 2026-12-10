@@ -15,7 +15,7 @@ export const DataMapStepTypeId = 'data.map';
 export const ConfigSchema = lazySchema(() =>
   z.object({
     // Usually a whole reference to earlier data (`${{ steps.x.output }}`); optional in the schema.
-    items: z.unknown().meta({ advanced: false, preferData: true }),
+    items: z.unknown().meta({ workflowForm: { advanced: false, preferData: true } }),
   })
 );
 
@@ -93,7 +93,7 @@ const FieldsNodeSchema: z.ZodType<FieldsNode> = z.lazy(() =>
 // `keyValue`: the form edits this map as name/value rows (nested values stay JSON).
 export const InputSchema = lazySchema(() =>
   z.object({
-    fields: z.record(z.string(), FieldsNodeSchema).meta({ keyValue: true }),
+    fields: z.record(z.string(), FieldsNodeSchema).meta({ workflowForm: { keyValue: true } }),
   })
 );
 

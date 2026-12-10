@@ -13,7 +13,7 @@ import {
   LoopStepPropsSchema,
   resolveKibanaStepTypeAlias,
 } from '@kbn/workflows';
-import type { ConnectorContractUnion } from '@kbn/workflows';
+import type { ConnectorContractUnion, WorkflowFormLanguage } from '@kbn/workflows';
 import { isValidDuration } from '@kbn/workflows/common/utils/duration/duration';
 import { unwrapSchema } from '@kbn/workflows/common/utils/zod';
 import { isReferenceValue, parseTemplateString } from '@kbn/workflows-yaml';
@@ -38,11 +38,8 @@ export type StepFieldKind =
   | 'variants'
   | 'switch-cases'
   | 'parallel-branches';
-/**
- * `json-liquid` is JSON text that may hold Liquid (`{{ }}` / `{% %}`): it is stored as a string,
- * never parsed into an object, because it is only valid JSON once the engine has rendered it.
- */
-export type StepFieldLanguage = 'json' | 'kuery' | 'plaintext' | 'esql' | 'json-liquid';
+/** The language a code field is edited in (see `WorkflowFormLanguage`). */
+export type StepFieldLanguage = WorkflowFormLanguage;
 
 /**
  * One way a value can be written, for a field whose schema is a union of scalars and objects
@@ -87,14 +84,14 @@ export interface StepFormField {
   /**
    * The field usually holds a reference to earlier data, so it opens on Data when empty:
    * `list` fields whose items aren't typed text, or any field whose schema says
-   * `.meta({ preferData: true })`.
+   * `.meta({ workflowForm: { preferData: true } })`.
    */
   readonly preferData?: boolean;
   /** `variants` fields: the ways the value can be written. */
   readonly variants?: readonly FormVariant[];
   /**
    * `false` when the engine reads the value exactly as typed (e.g. a loop cap), so the form
-   * must not offer references for it. Declared with `.meta({ templatable: false })`.
+   * must not offer references for it. Declared with `.meta({ workflowForm: { templatable: false } })`.
    */
   readonly templatable?: false;
   /**
@@ -179,7 +176,10 @@ const readMetaLabel = (schema: z.ZodType): string | undefined => {
 const resolveFieldLabel = (key: string, schema: z.ZodType): string =>
   readMetaLabel(schema) ?? prettifyCatalogKey(key);
 
-/** The `.meta()` keys the form reads; a value of another type is ignored. */
+/**
+ * What the form reads from a schema's `.meta()`: the `workflowForm` hints, and the `title` and
+ * `label` keys. A value of another type is ignored.
+ */
 interface StepFormMeta {
   readonly title?: string;
   readonly label?: string;
@@ -207,27 +207,61 @@ const stringOrUndefined = (value: unknown): string | undefined =>
 const booleanOrUndefined = (value: unknown): boolean | undefined =>
   typeof value === 'boolean' ? value : undefined;
 
-const readFieldMeta = (schema: z.ZodType): StepFormMeta | undefined => {
-  for (const candidate of [schema, unwrapSchema(schema)]) {
-    const meta = candidate.meta();
-    if (meta) {
-      return {
-        title: stringOrUndefined(meta.title),
-        label: stringOrUndefined(meta.label),
-        advanced: booleanOrUndefined(meta.advanced),
-        language: isStepFieldLanguage(meta.language) ? meta.language : undefined,
-        preferData: booleanOrUndefined(meta.preferData),
-        templatable: booleanOrUndefined(meta.templatable),
-        keyValue: booleanOrUndefined(meta.keyValue),
-      };
-    }
+/** A schema and the schemas it wraps, outermost first, as `unwrapSchema` peels them. */
+const wrapperLayers = (schema: z.ZodType): z.ZodType[] => {
+  const layers: z.ZodType[] = [];
+  let current = schema;
+  layers.push(current);
+  while (
+    current instanceof z.ZodOptional ||
+    current instanceof z.ZodDefault ||
+    current instanceof z.ZodNullable ||
+    current instanceof z.ZodLazy
+  ) {
+    current = current.unwrap() as z.ZodType;
+    layers.push(current);
   }
-  return undefined;
+  return layers;
+};
+
+const readMetaLayer = (meta: Readonly<Record<string, unknown>>): StepFormMeta => {
+  const { workflowForm } = meta;
+  const form: Readonly<Record<string, unknown>> =
+    typeof workflowForm === 'object' && workflowForm !== null
+      ? (workflowForm as Record<string, unknown>)
+      : {};
+  return {
+    title: stringOrUndefined(meta.title),
+    label: stringOrUndefined(form.label) ?? stringOrUndefined(meta.label),
+    advanced: booleanOrUndefined(form.advanced),
+    language: isStepFieldLanguage(form.language) ? form.language : undefined,
+    preferData: booleanOrUndefined(form.preferData),
+    templatable: booleanOrUndefined(form.templatable),
+    keyValue: booleanOrUndefined(form.keyValue),
+  };
+};
+
+/**
+ * The meta of a schema, merged over its wrappers: `.describe()` and `.optional()` each add a layer,
+ * so a hint can sit on any of them. Where layers disagree the outer one wins.
+ */
+const readFieldMeta = (schema: z.ZodType): StepFormMeta | undefined => {
+  const layers = wrapperLayers(schema).flatMap((layer) => {
+    const meta = layer.meta();
+    return meta ? [readMetaLayer(meta)] : [];
+  });
+  if (layers.length === 0) return undefined;
+  return layers.reduceRight<StepFormMeta>((merged, layer) => {
+    const defined = Object.fromEntries(
+      Object.entries(layer).filter(([, value]) => value !== undefined)
+    );
+    return { ...merged, ...defined };
+  }, {});
 };
 
 /**
  * Curated `with.*` keys that belong in Advanced until schemas carry meta.
- * TODO: migrate into schema `.meta({ advanced: true })` and delete this map.
+ * TODO: migrate into schema `.meta({ workflowForm: { advanced: true } })` and delete this map.
  *
  * For types listed here, every other key is treated as `advanced: false`
  * (promoted into Configuration) so essential optionals (e.g. http url/method)
@@ -318,12 +352,16 @@ const isNestedStepsSchema = (schema: z.ZodType): boolean => {
 
 const isNeverSchema = (schema: z.ZodType): boolean => unwrapSchema(schema) instanceof z.ZodNever;
 
+/** A member of a union that is plain text to the form: text, or fixed words (`z.literal`, `z.enum`). */
+const isStringLikeMember = (member: z.ZodType): boolean =>
+  member instanceof z.ZodString || member instanceof z.ZodLiteral || member instanceof z.ZodEnum;
+
 const isStringLikeSchema = (schema: z.ZodType): boolean => {
   const inner = unwrapSchema(schema);
   if (inner instanceof z.ZodString) return true;
   if (inner instanceof z.ZodUnion) {
     const members = (inner.options as z.ZodType[]).map(unwrapSchema);
-    return members.every((m) => m instanceof z.ZodString || m instanceof z.ZodLiteral);
+    return members.every(isStringLikeMember);
   }
   return false;
 };
@@ -417,7 +455,7 @@ const resolveKind = (
 
   const inner = unwrapSchema(schema);
 
-  // Schema-level `.meta({ language })` annotation takes priority over name-based overrides,
+  // Schema-level `.meta({ workflowForm: { language } })` annotation takes priority over name-based overrides,
   // so step types can declare their language without a hardcoded entry in this file.
   const metaLanguage = readFieldMeta(schema)?.language;
   if (metaLanguage) {
@@ -452,12 +490,12 @@ const resolveKind = (
   if (inner instanceof z.ZodString) return { kind: 'text' };
   if (inner instanceof z.ZodUnion) {
     const members = (inner.options as z.ZodType[]).map(unwrapSchema);
-    if (members.every((m) => m instanceof z.ZodString || m instanceof z.ZodLiteral)) {
+    if (members.every(isStringLikeMember)) {
       return { kind: 'text' };
     }
   }
   // Maps of scalars (headers, labels…) are edited as name/value rows, and so is a map whose schema
-  // opts in with `.meta({ keyValue: true })` (its non-text values stay JSON cells). Maps of
+  // opts in with `.meta({ workflowForm: { keyValue: true } })` (its non-text values stay JSON cells). Maps of
   // anything else are arbitrary documents and stay JSON, as do objects, arrays and mixed unions.
   if (
     inner instanceof z.ZodRecord &&
@@ -763,7 +801,7 @@ const fieldsFromObject = (
           }
         : resolveKind(stepType, key, fieldSchema);
       const advanced = resolveAdvancedHint(stepType, key, fieldSchema);
-      // A schema can also say a field usually holds a reference: `.meta({ preferData: true })`.
+      // A schema can also say a field usually holds a reference: `.meta({ workflowForm: { preferData: true } })`.
       const startsOnData = preferData || readFieldMeta(fieldSchema)?.preferData === true;
       return {
         key,
@@ -1134,8 +1172,19 @@ export const getMissingRequiredFields = (
   if (typeof type !== 'string') return [];
   const schema = getStepFormSchema(type, connectors);
   const fields = getActiveFields([stepNameField(), ...(schema?.fields ?? [])], step);
-  return fields.filter((f) => f.required && isEmptyFieldValue(readPath(step, f.path)));
+  return fields.filter(
+    (f) =>
+      f.required &&
+      isEmptyFieldValue(readPath(step, f.path)) &&
+      !isUnderReferenceValue(step, f.path)
+  );
 };
+
+/** A field under a value that is a reference as a whole (`with: "${{ inputs.request }}"`) is read at run time. */
+const isUnderReferenceValue = (step: Record<string, unknown>, path: readonly string[]): boolean =>
+  path
+    .slice(0, -1)
+    .some((_key, index) => isReferenceValue(readPath(step, path.slice(0, index + 1))));
 
 /**
  * Applied-state config warning for the canvas badge.
