@@ -17,11 +17,11 @@ export const customIconSchema = lazySchema(() =>
       }),
       svg: z.string().meta({ description: 'SVG markup of the icon.' }),
       label: z.string().meta({ description: 'Display name of the icon.' }),
-      cutoff: z.number().meta({
+      cutoff: z.number().min(0).max(1).meta({
         description:
           'Fraction of the icon, between 0 and 1, treated as the signed distance field cutoff when the SVG is rendered as a map symbol.',
       }),
-      radius: z.number().meta({
+      radius: z.number().min(0).max(1).meta({
         description:
           'Fraction of the icon, between 0 and 1, used as the signed distance field radius when the SVG is rendered as a map symbol.',
       }),
@@ -50,7 +50,8 @@ export const settingsSchema = lazySchema(() =>
         description: 'Set to true to hide the tooltip control and disable feature tooltips.',
       }),
       hide_toolbar_overlay: z.boolean().optional().meta({
-        description: 'Set to true to hide the toolbar overlay, which contains the map tools.',
+        description:
+          'Set to true to hide the toolbar overlay, displayed in the top left corner of the map below the zoom controls.',
       }),
       hide_layer_control: z.boolean().optional().meta({
         description: 'Set to true to hide the layer control, which contains the layer legend.',
@@ -114,7 +115,7 @@ export const settingsSchema = lazySchema(() =>
       show_timeslider_toggle_button: z.boolean().optional().meta({
         description: 'Set to true to display the button that toggles the time slider.',
       }),
-      spatial_filters_alpa: z.number().optional().meta({
+      spatial_filters_alpa: z.number().min(0).max(1).optional().meta({
         description: 'Opacity of spatial filter shapes, between 0 and 1.',
       }),
       spatial_filters_fill_color: z.string().optional().meta({
