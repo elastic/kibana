@@ -70,6 +70,38 @@ describe('createEventReader', () => {
     expect(client.fleet.search).not.toHaveBeenCalled();
   });
 
+  it('reads up to the checkpoint only, once it is visible to search', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockResolvedValue(searchResponse([]));
+
+    await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 });
+
+    expect(client.fleet.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        wait_for_checkpoints: [9],
+        allow_partial_search_results: false,
+        query: {
+          bool: {
+            filter: [{ term: { topic: 'orders' } }, { range: { _seq_no: { gt: 2, lte: 9 } } }],
+          },
+        },
+        sort: [{ _seq_no: 'asc' }],
+      })
+    );
+  });
+
+  it.each([
+    [-2, 4],
+    [Number.NaN, 4],
+    [1, 2.5],
+  ])('rejects the positions after %s and upTo %s', async (after, upTo) => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+
+    await expect(createEventReader(client).read({ topic: 'orders', after, upTo })).rejects.toThrow(
+      'Positions must be integers'
+    );
+  });
+
   it.each([0, -1, 1.5, MAX_READ_PAGE_SIZE + 1])('rejects a page size of %s', async (size) => {
     const client = elasticsearchClientMock.createElasticsearchClient();
 

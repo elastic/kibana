@@ -29,6 +29,8 @@ const createFakeEventsIndex = () => {
   let checkpoint = -1;
   let waiting: WaitingRequest[] = [];
   const failures: Error[] = [];
+  let holdingReads = false;
+  let heldReads: Array<() => void> = [];
 
   const answer = (value: number, timedOut = false): estypes.FleetGlobalCheckpointsResponse => ({
     global_checkpoints: [value],
@@ -42,6 +44,10 @@ const createFakeEventsIndex = () => {
         return Promise.reject(failure);
       }
       const [after = -1] = checkpoints;
+      if (!waitForAdvance && holdingReads) {
+        const seen = answer(checkpoint);
+        return new Promise((resolve) => heldReads.push(() => resolve(seen)));
+      }
       if (!waitForAdvance || checkpoint > after) {
         return Promise.resolve(answer(checkpoint));
       }
@@ -82,8 +88,29 @@ const createFakeEventsIndex = () => {
         () => true,
         () => answer(checkpoint, true)
       ),
+    /** Fails the open long polls, as when the shard closes. */
+    failLongPolls: (error: Error) => {
+      const failed = waiting;
+      waiting = [];
+      failed.forEach((request) => request.reject(error));
+    },
+    /** Sets the checkpoint without answering anyone, e.g. to a lower value after a recreation. */
+    setCheckpoint: (to: number) => {
+      checkpoint = to;
+    },
     failNextRequest: (error: Error) => failures.push(error),
     openLongPolls: () => waiting.length,
+    /** Reads without waiting are answered on release, with the checkpoint seen when they arrived. */
+    holdReads: () => {
+      holdingReads = true;
+    },
+    heldReads: () => heldReads.length,
+    releaseHeldReads: () => {
+      holdingReads = false;
+      const released = heldReads;
+      heldReads = [];
+      released.forEach((resolve) => resolve());
+    },
   };
 };
 
@@ -168,6 +195,66 @@ describe('createCheckpointWatcher', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('connect ECONNREFUSED'));
   });
 
+  it('starts again from the current checkpoint after a long poll fails, even if it is lower', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(5);
+    const seen = collect(watch(fake));
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    fake.setCheckpoint(-1);
+    fake.failLongPolls(new Error('index_not_found_exception'));
+    await waitFor(() => seen.length === 2);
+    await waitFor(() => fake.openLongPolls() === 1);
+    fake.advance(0);
+    await waitFor(() => seen.length === 3);
+
+    expect(seen).toEqual([5, -1, 0]);
+  });
+
+  it('ignores a backup answer that arrives after a newer one', async () => {
+    const fake = createFakeEventsIndex();
+    fake.advance(5);
+    const seen = collect(watch(fake, { backupIntervalMs: 10 }));
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    fake.holdReads();
+    await waitFor(() => fake.heldReads() === 1);
+    fake.advance(6);
+    await waitFor(() => seen.length === 2);
+    fake.releaseHeldReads();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(seen).toEqual([5, 6]);
+  });
+
+  it('backs off longer after each consecutive error, and starts over after a success', async () => {
+    const fake = createFakeEventsIndex();
+    const retryDelayMs = jest.fn(() => 0);
+    [1, 2].forEach(() =>
+      fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'))
+    );
+    collect(watch(fake, { retryDelayMs }));
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    fake.failLongPolls(new esErrors.ConnectionError('connect ECONNREFUSED'));
+    await waitFor(() => retryDelayMs.mock.calls.length === 3);
+
+    expect(retryDelayMs.mock.calls).toEqual([[1], [2], [1]]);
+  });
+
+  it('logs every error once the interval has passed', async () => {
+    const fake = createFakeEventsIndex();
+    const logger = loggerMock.create();
+    [1, 2, 3].forEach(() =>
+      fake.failNextRequest(new esErrors.ConnectionError('connect ECONNREFUSED'))
+    );
+    collect(watch(fake, { logger, errorLogIntervalMs: 0 }));
+
+    await waitFor(() => fake.openLongPolls() === 1);
+
+    expect(logger.warn).toHaveBeenCalledTimes(3);
+  });
+
   it('logs repeated errors at most once per interval', async () => {
     const fake = createFakeEventsIndex();
     const logger = loggerMock.create();
@@ -228,9 +315,13 @@ describe('createCheckpointWatcher', () => {
       watcher.checkpoint$.subscribe({ complete: () => (completedAfterStop = true) })
     );
 
+    const callsAtStop = fake.client.fleet.globalCheckpoints.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
     expect(completed).toBe(true);
     expect(completedAfterStop).toBe(true);
     expect(fake.openLongPolls()).toBe(0);
+    expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(callsAtStop);
   });
 
   it('catches an advance the long poll missed on the next backup read', async () => {

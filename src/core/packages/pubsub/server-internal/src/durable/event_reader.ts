@@ -36,7 +36,10 @@ export interface ReadEventsRequest {
 
 export type ReadEventsResult =
   | { readonly type: 'events'; readonly events: readonly StoredEvent[] }
-  /** The position is past the checkpoint, e.g. after restoring an older snapshot of the index. */
+  /**
+   * The position is past the checkpoint. A new primary may not have caught up yet, or the index
+   * was recreated or restored from an older snapshot: no event is read until the caller decides.
+   */
   | {
       readonly type: 'position_ahead_of_checkpoint';
       readonly position: number;
@@ -48,10 +51,17 @@ export interface EventReader {
   read(request: ReadEventsRequest): Promise<ReadEventsResult>;
 }
 
-const assertPageSize = (size: number): void => {
+const isPosition = (value: number): boolean => Number.isSafeInteger(value) && value >= -1;
+
+const assertRequest = ({ after, upTo, size }: Required<ReadEventsRequest>): void => {
   if (!Number.isInteger(size) || size < 1 || size > MAX_READ_PAGE_SIZE) {
     throw new Error(
       `Page size must be an integer between 1 and ${MAX_READ_PAGE_SIZE}, got ${size}.`
+    );
+  }
+  if (!isPosition(after) || !isPosition(upTo)) {
+    throw new Error(
+      `Positions must be integers of at least -1, got after ${after} and upTo ${upTo}.`
     );
   }
 };
@@ -63,7 +73,7 @@ export const createEventReader = (client: ElasticsearchClient): EventReader => {
     upTo,
     size = DEFAULT_READ_PAGE_SIZE,
   }: ReadEventsRequest): Promise<ReadEventsResult> => {
-    assertPageSize(size);
+    assertRequest({ topic, after, upTo, size });
     if (after > upTo) {
       return { type: 'position_ahead_of_checkpoint', position: after, checkpoint: upTo };
     }
