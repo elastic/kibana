@@ -1,0 +1,200 @@
+{
+  "verdict": "partial",
+  "summary": "Triaged 136 merged pull requests and tested three risk areas on the pinned commit. A manual investigation and a follow-up each completed with genuine model answers that cite ORCA data, Semantic Memory was written and then retrieved by the second run, and the Nightshift UI, connector flyout and workflow execution views loaded with no console or HTTP errors. The new Context Engine export route returns an empty file for the Nightshift memory and wiki AI indices because their documents have no `id` field (documented behaviour, filed as a concern). Startup logs one warning about the managed failure-sweep workflow being installed after `ready()`.",
+  "approach": "Triage of the 136 merged PRs by file path, then three charters. (1) Investigation end to end: start two manual investigations through the API (covers HTTP, security, inference/EIS, Agent Builder conversation and callback delivery, managed workflows, ORCA connector, sandbox) and check the answers, steps and UI. (2) Context Engine and Semantic Memory: Nightshift registers three AI indices and recalls memory through them; PRs #310163, #310110, #310314, #310040, #310094, #309860 touched this surface. (3) Workflows step input/output storage (#302486) plus Nightshift UI surfaces (landing, onboarding label #310476, connector edit flyout #309814, settings, knowledge pages) driven in headless Chromium.",
+  "setup": [
+    "Deleted 0 old nightshift-e2e/* branches: the three that existed had tips about 13 minutes, 52 minutes and just over 2 hours old, none past the 3-hour limit.",
+    "Checked out ee1d75db3efa2b7cd1c153209adb3255d6e27b2d and ran the stack-up script once; every step passed (Elasticsearch 48s, EIS 2s, Kibana 29s, connector 41s, availability immediate).",
+    "Turned on the advanced settings contextEngine:enabled and contextEngine:memoryEnabled (the latter globally) so the Context Engine routes answer; both are off by default.",
+    "A first agent-browser session stalled after a reload; I used Playwright scripts for the remaining UI checks."
+  ],
+  "checks": [
+    {
+      "title": "Stack: Nightshift availability after startup",
+      "status": "pass",
+      "via": [
+        "api",
+        "script"
+      ],
+      "details": "`GET /internal/nightshift/investigations/availability` returned `available: true`. Setup script created the orcabench-es connector, bound the Slack stub workspace and #general.",
+      "evidence": "STACK READY: Kibana http://localhost:5601 ... STEP OK availability 0s"
+    },
+    {
+      "title": "Investigation e2e: start a manual investigation and get a model answer",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "POST /internal/nightshift/investigations returned an investigation id. The Agent Builder conversation completed in about 1m30s with 14 steps: pre_execution_workflow, two nightshift_sandbox_view_file calls and five orcabench-es tool calls that returned data. The answer ranks services by error rate (`ad` 2.50%, `recommendation` 1.94%, `flagd` 1.38%) with span and error counts per service, a per-12h-bucket breakdown and an honest 'not checked' list. The conclusion says the cause is not confirmed because only failure rates were measured, which fits the data it had. The 403 on /_remote/info is the expected missing privilege.",
+      "evidence": "title: ORCA Telemetry Highest Error Rate Services; rounds=1; status=completed; verdict: Cause not confirmed: `ad` has the highest error rate in the range ...",
+      "screenshots": [
+        {
+          "file": "shots/01-landing.png",
+          "caption": "Landing page showing the running investigation"
+        }
+      ]
+    },
+    {
+      "title": "Investigation e2e: managed workflows complete",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Both executions (the refusing-direct-runs wrapper and system-nightshift-investigation) finished `completed`, including notify_started, investigate, emit_investigation_completed, notify_completed and classify_for_online_evals. The UI execution view shows Result Success, 1m 28s, run as nightshift_agent."
+    },
+    {
+      "title": "Investigation e2e: investigation flyout renders conclusion, chart and proposed actions",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Opening the card shows status, severity, 'What's happened', the trigger question, an error-rate line chart, a conclusion, a hypothesis tree (3 hypotheses) and a proposed action. No console errors other than sandbox certificate failures for external hosts and a pre-login 401 on the feature-flags route.",
+      "screenshots": [
+        {
+          "file": "shots/02-flyout.png",
+          "caption": "Investigation flyout with the model's conclusion and chart"
+        }
+      ]
+    },
+    {
+      "title": "Investigation e2e: follow-up round with memory retrieval",
+      "status": "pass",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "After round one, memory extraction wrote two pages ('ORCA per-service span error rates baseline' and 'ORCA telemetry Elasticsearch connector layout'). Their `context` holds the plain user question without the alert/Slack framing, which is what #310163 intends. A second manual investigation then logged 'Memory search matched 2 page(s)' and 'Materialized 2 Semantic Memory page(s) into the sandbox workspace (search)', and completed with a relevant answer about the recommendation errors.",
+      "evidence": "Memory edits completed: standalone=2, merged=0, archived=0, writeFailures=0 / Memory search matched 2 page(s)"
+    },
+    {
+      "title": "Context Engine and memory: AI index registration and Nightshift pages",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "GET /api/context_engine/ai_index lists elastic, nightshift-decision-trees, nightshift-semantic-memory and nightshift-wiki. The Knowledge > Memory page shows the 2 memories with a tag treemap and no errors."
+    },
+    {
+      "title": "Context Engine: AI index export of the Nightshift memory and wiki indices",
+      "status": "warn",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "GET /internal/context_engine/ai_index/{id}/_export with version 1 returns 200 gzip. For `elastic` it returns the 1 item. For `nightshift-semantic-memory` (2 documents) and `nightshift-wiki` (3 documents) it returns `{\"end\":{\"items\":0}}` even well past the 1-minute as_of margin, while `_query` returns the 2 memory rows. The documents carry no `id` field (only the Elasticsearch `_id`), and the export pages by `id`. The plugin README states a document without `id` is left out, so this is documented, but it means the export route (used by aifs to fill a mount) cannot mirror Nightshift's own AI indices.",
+      "evidence": "memory index: _search hits=2, _source keys [@timestamp, attributes, content, description, tags, title, type]; _export -> {\"snapshot\":...}{\"end\":{\"items\":0}}"
+    },
+    {
+      "title": "Context Engine: session memory remember, list and recall YAML format",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "With the memory setting on globally: _remember without an AI index returned 202 and an id, GET /api/context_engine/memory?session_id=... listed it, _recall with format yaml returned a `context` string and format json returned `results`. _remember into the managed `nightshift-semantic-memory` index returned 403 'managed AI indices do not take memories', which is the intended guard."
+    },
+    {
+      "title": "Workflows: step input/output stored apart from the step record (#302486)",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "The step list under `/api/workflows/executions/{id}/steps` returns inputSize/outputSize with null payloads, and `GET /api/workflows/executions/{id}?includeInput=true&includeOutput=true` returns the real payloads (for example resolve_model input and output, kibana.request responses). In the UI, opening ensure_investigation_agent in the execution panel shows Input (agent_id) and Output (space_id, agent_id) tables. No errors.",
+      "screenshots": [
+        {
+          "file": "shots/04-workflow-exec.png",
+          "caption": "Managed workflow execution, Success, all steps listed"
+        },
+        {
+          "file": "shots/05-workflow-step.png",
+          "caption": "Step selected in the execution panel"
+        }
+      ]
+    },
+    {
+      "title": "Nightshift UI: onboarding step label (#310476)",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "The onboarding page lists 'Run your first investigation' as step 4.",
+      "screenshots": [
+        {
+          "file": "shots/06-onboarding.png",
+          "caption": "Onboarding steps with the renamed step"
+        }
+      ]
+    },
+    {
+      "title": "Nightshift UI: settings, automations and connector edit flyout (#309814)",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Settings General (connectors, Slack channels), Investigations (run limits show 2 manual investigations started today), Automations and Knowledge pages loaded with no console or HTTP errors. The Edit connector flyout for orcabench_es opens with its Configuration, Rules and Test tabs.",
+      "screenshots": [
+        {
+          "file": "shots/03-connector-edit.png",
+          "caption": "Edit connector flyout from the settings page"
+        }
+      ]
+    },
+    {
+      "title": "Startup log: managed workflow install",
+      "status": "warn",
+      "via": [
+        "log"
+      ],
+      "details": "Kibana logs a WARN at the first Nightshift start: 'Managed workflows: system-nightshift-investigation-failure-sweep-default ... installed by plugin nightshiftInvestigations after ready(). Static workflows should be installed before calling ready().' The workflow was installed and the sweep is listed, so nothing broke.",
+      "evidence": "[WARN ][plugins.workflowsManagement] Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow ...) installed by plugin 'nightshiftInvestigations' after ready()."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Export skips Nightshift AI indices",
+      "title": "The new AI index export returns no items for the Nightshift memory and wiki AI indices",
+      "details": "On the pinned commit `GET /internal/context_engine/ai_index/nightshift-semantic-memory/_export` and `.../nightshift-wiki/_export` return an empty snapshot (`items: 0`) while `_query` returns 2 and 3 rows. The Nightshift stores write documents with `type`, `title`, `description`, `content`, `tags` and `attributes` but no top-level `id` (the Elasticsearch `_id` is `default:memory_<slug>`), and the export pages by `id`. The README says such documents are left out, so this may be accepted, but any client that mirrors Nightshift's AI indices through the export (aifs) would see them empty. Steps: run a manual investigation so memory pages exist, wait over a minute, call the export route with `elastic-api-version: 1` and `contextEngine:enabled` on.",
+      "area": "context-engine",
+      "suspectedPrs": [
+        310110,
+        310314
+      ],
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "concern",
+      "short": "Managed workflow installed after ready",
+      "title": "Startup warning: failure-sweep workflow installed after ready()",
+      "details": "Workflows management logs a WARN that the static workflow system-nightshift-investigation-failure-sweep is installed by nightshiftInvestigations after ready() and suggests lifecycle 'dynamic' or installing during start(). It appears on every start in this run. I did not check whether it predates the sweep's introduction (#301491).",
+      "area": "investigations",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "positive",
+      "title": "Investigation, memory and workflow storage hold up end to end",
+      "details": "Two investigations completed with ORCA evidence, memory was extracted without the framing text and retrieved by the next run, and workflow step payloads hydrate on request after the storage split."
+    },
+    {
+      "kind": "note",
+      "title": "Sandbox noise",
+      "details": "Seen and not product problems: 401 on the feature-flags route before login, ERR_CERT_AUTHORITY_INVALID for external hosts, ProductDocBase install fetch failure, telemetry endpoint unreachable, 403 on GET /_remote/info for the ORCA key."
+    }
+  ],
+  "environmentChanges": [
+    "Advanced settings contextEngine:enabled and contextEngine:memoryEnabled set to true on the local stack.",
+    "Two completed manual investigations, two Semantic Memory pages and one session memory (e2e-1) left in the local Elasticsearch.",
+    "Elasticsearch, EIS and Kibana still running in the sandbox."
+  ],
+  "notCovered": [
+    "#309526 (Open and Close in the investigation card menu): merged at 11:37:54Z, after the pinned commit, so it is not in the checkout. The card menu on the pinned commit offers Copy link and Delete only.",
+    "#307172 and #307933 (Slack delivery status, Relay dev container): Slack is not available in the sandbox. The slack_deliveries route returned an empty list for investigations without Slack destinations.",
+    "#310310 (Agent Builder stops delivering round_complete on the callback): no Nightshift code reads round_complete from the callback and investigations completed, but the callback payload itself was not inspected.",
+    "#310211, #309933, #309842, #309534, #309179, #308893 and the seven 'Update workflow step schema' PRs (Workflows editor and schema changes): not exercised beyond opening a managed workflow execution.",
+    "#308414 (Actions OAuth redirects), #310291 (HTTP/2 keepalive), #310154 and #300369 (dagre and zod dependency bumps): no Nightshift path used them directly in this run.",
+    "Security Solution, Fleet, Cases, Discover, Entity Analytics, ResponseOps, Scout and CI PRs (the rest of the 136): unrelated to Nightshift."
+  ],
+  "smoke": false
+}
