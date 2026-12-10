@@ -27,6 +27,7 @@ import type {
   PreconfiguredAgentPolicy,
 } from '../types';
 import {
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
   LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
   PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
 } from '../constants';

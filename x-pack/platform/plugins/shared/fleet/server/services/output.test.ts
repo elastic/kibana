@@ -808,7 +808,7 @@ describe('Output Service', () => {
         mockedPackagePolicyService.list.mockResolvedValue(
           mockedPackagePolicyWithFleetServerResolvedValue
         );
-        mockedAgentPolicyService.getByIds.mockResolvedValue(
+        mockedAgentPolicyService.getByIDs.mockResolvedValue(
           (await mockedAgentPolicyWithFleetServerResolvedValue).items
         );
 

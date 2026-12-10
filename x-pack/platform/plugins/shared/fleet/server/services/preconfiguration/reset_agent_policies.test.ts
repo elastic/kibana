@@ -177,7 +177,6 @@ describe('reset agent policies', () => {
       expect(mockedAuditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
         action: 'delete',
         id: 'pkgPolicy1',
-        name: 'pkgPolicy1',
         savedObjectType: 'ingest-package-policies',
       });
       expect(mockedSetupFleet).toBeCalled();

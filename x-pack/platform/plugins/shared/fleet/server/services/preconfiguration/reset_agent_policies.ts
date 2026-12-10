@@ -86,7 +86,6 @@ async function _deleteGhostPackagePolicies(
         auditLoggingService.writeCustomSoAuditLog({
           action: 'delete',
           id: packagePolicy.id,
-          name: packagePolicy.name,
           savedObjectType: packagePolicySavedObjectType,
         });
         return soClient.delete(packagePolicySavedObjectType, packagePolicy.id).catch((err) => {
