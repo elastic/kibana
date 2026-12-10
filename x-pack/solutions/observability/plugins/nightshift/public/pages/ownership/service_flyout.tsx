@@ -131,6 +131,21 @@ export const ServiceFlyout = ({
   const { services: investigationCounts } = useFetchInvestigationServices();
   const { acceptService, dismissService, patchService } = useOwnershipApiActions();
   const { data: teamList } = useOwnershipTeams();
+  // A service with an owner team is covered by that team's one source, not one of its own.
+  const ownerTeam = service?.owner
+    ? teamList?.teams.find(({ slug }) => slug === service.owner?.team)
+    : undefined;
+  const ownerTeamSource = ownerTeam
+    ? {
+        label: ownerTeam.name,
+        services: ownerTeam.services
+          .filter(({ status }) => status !== 'dismissed')
+          .map(({ name }) => ({
+            name,
+            seen: list?.services.find((candidate) => candidate.name === name)?.seen_in_data,
+          })),
+      }
+    : undefined;
   // "Manage with the API" and "View as code" show in place of the body.
   const [codeTab, setCodeTab] = useState<Exclude<EditTab, 'form'>>();
   const decide = useDecideSuggestion();
@@ -503,6 +518,7 @@ export const ServiceFlyout = ({
             <DetectionsSection
               scope="service"
               services={[{ name: service.name, seen: service.seen_in_data }]}
+              teamSource={ownerTeamSource}
             />
           </>
         ) : undefined

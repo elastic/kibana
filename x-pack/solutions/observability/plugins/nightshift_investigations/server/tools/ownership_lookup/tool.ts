@@ -345,6 +345,11 @@ const teamOutput = (
     state,
     ...(state === 'suggested' ? { note: SUGGESTED_NOTE } : {}),
     contacts: contactsOf(team, now),
+    // Other names the sources use for this team, so a reply says "also called X" and not "a
+    // second team". Paths are relative to the Kibana base path: copy them, never build them.
+    ...(team.aliases.length > 0 ? { names_in_sources: team.aliases } : {}),
+    team_url: `/app/nightshift/teams?team=${encodeURIComponent(team.slug)}`,
+    wiki_url: `/app/nightshift/knowledge/wiki?teamFilter=${encodeURIComponent(team.slug)}&view=explore`,
     services: serviceNames.slice(0, MAX_LOOKUP_SERVICES),
     where_to_look: rankPointers([
       ...metaPointers(team.meta, team.suggestions, `Team ${team.name}`),

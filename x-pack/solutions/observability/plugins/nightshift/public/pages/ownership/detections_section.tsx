@@ -128,11 +128,14 @@ export const DetectionsSection = ({
   scope,
   services,
   label,
+  teamSource,
 }: {
   scope: 'service' | 'team';
   services: readonly DetectionScope[];
   /** What the suggested source is called for: the team or service name. */
   label?: string;
+  /** The owner team of a service: its one source covers the service and the team's others. */
+  teamSource?: { label: string; services: readonly DetectionScope[] };
 }) => {
   const navigation = useContext(ObjectFlyoutContext);
   const { application } = useKibana().services;
@@ -141,7 +144,12 @@ export const DetectionsSection = ({
   const { euiTheme } = useEuiTheme();
   const { data: sources = [] } = useFetchSources({ showErrorToast: false });
   const summary = summariseDetections(services, sources);
-  const suggestion = suggestedSource(label ?? services[0]?.name ?? '', services, sources);
+  const suggestion =
+    teamSource && teamSource.services.length > 1
+      ? suggestedSource(teamSource.label, teamSource.services, sources)
+      : suggestedSource(label ?? services[0]?.name ?? '', services, sources);
+  const otherTeamServices =
+    teamSource && teamSource.services.length > 1 ? teamSource.services.length - 1 : 0;
   const createHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/sources/new' });
   const title = i18n.translate('xpack.nightshift.detectionsSection.title', {
     defaultMessage: 'Detections',
@@ -212,6 +220,19 @@ export const DetectionsSection = ({
               values: { title: suggestion.title },
             })}
           </EuiText>
+          {teamSource && otherTeamServices > 0 ? (
+            <EuiText size="xs" color="subdued" data-test-subj="nightshiftDetectionsTeamNote">
+              {i18n.translate('xpack.nightshift.detectionsSection.teamNote', {
+                defaultMessage:
+                  'Covers {service} and {count} other {team} {count, plural, one {service} other {services}}',
+                values: {
+                  service: services[0]?.name ?? '',
+                  count: otherTeamServices,
+                  team: teamSource.label,
+                },
+              })}
+            </EuiText>
+          ) : null}
           <EuiButtonEmpty
             size="xs"
             flush="left"

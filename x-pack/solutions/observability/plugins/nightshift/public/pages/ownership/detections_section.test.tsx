@@ -91,4 +91,37 @@ describe('DetectionsSection suggested source', () => {
       expect.objectContaining({ esql: 'FROM logs-* | WHERE service.name IN ("a", "b")' })
     );
   });
+
+  it('offers a service with an owner team the team source, and says what else it covers', () => {
+    const openSource = jest.fn();
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <ObjectFlyoutContext.Provider value={{ open: jest.fn(), openSource }}>
+            <DetectionsSection
+              scope="service"
+              services={[{ name: 'a', seen: logs }]}
+              teamSource={{
+                label: 'Payments',
+                services: [
+                  { name: 'a', seen: logs },
+                  { name: 'b', seen: logs },
+                ],
+              }}
+            />
+          </ObjectFlyoutContext.Provider>
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.getByTestId('nightshiftDetectionsSuggested')).toHaveTextContent(
+      'Suggested source: Payments logs'
+    );
+    expect(screen.getByTestId('nightshiftDetectionsTeamNote')).toHaveTextContent(
+      'Covers a and 1 other Payments service'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftDetectionsReviewSuggested'));
+    expect(openSource).toHaveBeenCalledWith(
+      expect.objectContaining({ esql: 'FROM logs-* | WHERE service.name IN ("a", "b")' })
+    );
+  });
 });

@@ -188,6 +188,8 @@ describe('the ownership lookup tool', () => {
     });
     expect(team.services).toContain('cart');
     expect(team.where_to_look[0].url).toContain('pagerduty.com');
+    expect(team.team_url).toBe('/app/nightshift/teams?team=checkout');
+    expect(team.wiki_url).toBe('/app/nightshift/knowledge/wiki?teamFilter=checkout&view=explore');
   });
 
   it('caps the services and strips credentials from links', async () => {
