@@ -47,6 +47,7 @@ A change that also touches code Nightshift doesn't own alone is never Low, even 
 5. **Prompt changes need evidence.** Expect eval results (for example the `writeup` eval or an ORCA run) or a stated reason none apply. Check that removed instructions and added length are intentional.
 6. **Outbound messages:** check for duplicate sends on retry, and that nothing leaks beyond the intended space or channel.
 7. **Sandbox:** check that no credential or host path reaches the container unintentionally.
+8. **Relay (Slack app) changes:** a change to the Relay API or UI may also need a change in `ecp-synthetics-monitors/projects/relay-service` (outside this repo). Flag it if the PR doesn't say.
 
 ## Checks for Medium changes
 

@@ -41,7 +41,11 @@ const at = (offsetSeconds: number) => new Date(range.from.getTime() + offsetSeco
 const collect = (
   withSessionId: boolean,
   includeRawAttribution: boolean = false,
-  { scale = 1, timeRange = range }: { scale?: number; timeRange?: Timerange } = {}
+  {
+    scale = 1,
+    timeRange = range,
+    backendSpans = false,
+  }: { scale?: number; timeRange?: Timerange; backendSpans?: boolean } = {}
 ) =>
   generateEdotBrowserSessions(timeRange, {
     environment: 'test',
@@ -52,6 +56,7 @@ const collect = (
     environments: false,
     geo: false,
     edgeCases: false,
+    backendSpans,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'typical',
@@ -61,11 +66,32 @@ const collect = (
     // Pin the seed so the minimums the tests rely on don't depend on the range's start
     seed: 'digital-experience-test',
     frustration: true,
+    idleRequests: true,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
   );
 
 describe('digital experience apps', () => {
+  describe('backend spans', () => {
+    const isBackend = (doc: EdotBrowserDocument) => 'kind' in doc && doc.kind === 'Server';
+
+    it('continues requests of each app in the server spans of its API, and changes nothing else', () => {
+      const without = collect(true);
+      const withBackend = collect(true, false, { backendSpans: true });
+      const backend = withBackend.filter(isBackend);
+
+      expect(without.filter(isBackend)).toEqual([]);
+      expect(backend.length).toBeGreaterThan(0);
+      for (const doc of backend) {
+        const { attributes } = (doc as { resource: { attributes: Record<string, unknown> } })
+          .resource;
+        expect(String(attributes['service.name'])).toMatch(/-web-api$/);
+      }
+      // The data of the browser is the same: the backend spans come on top of it
+      expect(withBackend.filter((doc) => !isBackend(doc))).toEqual(without);
+    });
+  });
+
   describe('parseDigitalExperienceScenarioOpts', () => {
     it('defaults to session.id, no raw attribution, one environment, no edge cases and scale 1', () => {
       expect(parseDigitalExperienceScenarioOpts(undefined, FROM)).toEqual({
@@ -75,6 +101,7 @@ describe('digital experience apps', () => {
         environments: false,
         geo: true,
         edgeCases: false,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -83,7 +110,17 @@ describe('digital experience apps', () => {
         scale: 1,
         seed: getDefaultSeed(FROM),
         frustration: true,
+        idleRequests: true,
       });
+    });
+
+    it('accepts the day-long session length, and names it among the lengths it rejects others for', () => {
+      expect(parseDigitalExperienceScenarioOpts({ sessionLength: 'day' }, FROM).sessionLength).toBe(
+        'day'
+      );
+      expect(() => parseDigitalExperienceScenarioOpts({ sessionLength: 'week' }, FROM)).toThrow(
+        /typical, long, marathon, day/
+      );
     });
 
     it('accepts typed values', () => {
@@ -103,6 +140,7 @@ describe('digital experience apps', () => {
             ongoingSessions: false,
             scale: 3,
             frustration: false,
+            idleRequests: false,
           },
           FROM
         )
@@ -113,6 +151,7 @@ describe('digital experience apps', () => {
         environments: true,
         geo: false,
         edgeCases: true,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -121,6 +160,7 @@ describe('digital experience apps', () => {
         scale: 3,
         seed: getDefaultSeed(FROM),
         frustration: false,
+        idleRequests: false,
       });
     });
 
@@ -136,6 +176,7 @@ describe('digital experience apps', () => {
             edgeCases: 'true',
             scale: '2.5',
             frustration: 'false',
+            idleRequests: 'false',
           },
           FROM
         )
@@ -146,6 +187,7 @@ describe('digital experience apps', () => {
         environments: true,
         geo: false,
         edgeCases: true,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -154,7 +196,21 @@ describe('digital experience apps', () => {
         scale: 2.5,
         seed: getDefaultSeed(FROM),
         frustration: false,
+        idleRequests: false,
       });
+    });
+
+    it('gives the apps a backend only when asked to', () => {
+      expect(parseDigitalExperienceScenarioOpts(undefined, FROM).backendSpans).toBe(false);
+      expect(parseDigitalExperienceScenarioOpts({ backendSpans: true }, FROM).backendSpans).toBe(
+        true
+      );
+      expect(parseDigitalExperienceScenarioOpts({ backendSpans: 'true' }, FROM).backendSpans).toBe(
+        true
+      );
+      expect(() => parseDigitalExperienceScenarioOpts({ backendSpans: 'some' }, FROM)).toThrow(
+        'backendSpans must be true or false'
+      );
     });
 
     it('accepts a seed as a string or a number', () => {
@@ -609,12 +665,14 @@ describe('digital experience apps', () => {
           withSessionId = true,
           scale = 1,
           frustration = true,
+          idleRequests = true,
         }: {
           timeRange?: Timerange;
           from?: number;
           withSessionId?: boolean;
           scale?: number;
           frustration?: boolean;
+          idleRequests?: boolean;
         } = {}
       ) =>
         generateEdotBrowserSessions(timeRange, {
@@ -626,6 +684,7 @@ describe('digital experience apps', () => {
           environments: false,
           geo: false,
           edgeCases: false,
+          backendSpans: false,
           replayRate: 0,
           errorReplayRate: 0,
           replaySize: 'typical',
@@ -635,6 +694,7 @@ describe('digital experience apps', () => {
           // Like the scenarios, without a seed option the parser defaults it to the run's start
           seed: parseDigitalExperienceScenarioOpts(seed === undefined ? {} : { seed }, from).seed,
           frustration,
+          idleRequests,
         }).flatMap((generator) =>
           Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
         );
@@ -837,6 +897,20 @@ describe('digital experience apps', () => {
           });
         });
 
+        it('leaves out the requests of expired tabs, and nothing else, without idleRequests', () => {
+          const withoutIdle = generate('seed-a', {
+            timeRange: hour,
+            from: 0,
+            scale: 3,
+            idleRequests: false,
+          });
+          const inSessions = docs.filter((doc) => attribute(doc, 'session.id'));
+
+          expect(docs.some((doc) => !attribute(doc, 'session.id'))).toBe(true);
+          expect(withoutIdle.some((doc) => !attribute(doc, 'session.id'))).toBe(false);
+          expect(withoutIdle).toEqual(inSessions);
+        });
+
         it('never writes after the end of the run', () => {
           docs.forEach((doc) => {
             expect(Number(doc['@timestamp'])).toBeLessThan(hour.to.getTime());
@@ -951,6 +1025,7 @@ describe('digital experience apps', () => {
         environments,
         geo: false,
         edgeCases,
+        backendSpans: false,
         replayRate: 0,
         errorReplayRate: 0,
         replaySize: 'typical',
@@ -959,6 +1034,7 @@ describe('digital experience apps', () => {
         scale: 2,
         seed: 'digital-experience-test',
         frustration: true,
+        idleRequests: true,
       }).flatMap((generator) =>
         Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
       );
@@ -1264,6 +1340,7 @@ describe('digital experience apps', () => {
           environments: false,
           geo: false,
           edgeCases: true,
+          backendSpans: false,
           replayRate: 0,
           errorReplayRate: 0,
           replaySize: 'typical',
@@ -1272,6 +1349,7 @@ describe('digital experience apps', () => {
           scale: 1,
           seed: 'digital-experience-test',
           frustration: true,
+          idleRequests: true,
         }).flatMap((generator) =>
           Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
         );

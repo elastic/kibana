@@ -252,10 +252,40 @@ describe('workflow:resume task runner event fields', () => {
     const result = await runner.run();
 
     expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(result).toEqual({
+      runAt: expect.any(Date),
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect((result as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(
       before + WORKFLOW_PARKED_RUNNER_DELAY_MS
     );
+  });
+
+  it('parks the immediate runner at Standard priority during a fast resume', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-parked-fast';
+    mockResumeWorkflow.mockResolvedValue({});
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-parked',
+      spaceId: 'default',
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
   });
 
   it('deletes the immediate runner when the resumed execution is terminal', async () => {
@@ -345,6 +375,54 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
       getWorkflowImmediateResumeTaskId('interactive')
+    );
+  });
+
+  it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_child',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('fast-parent'),
+          params: { workflowRunId: 'fast-parent', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.UserInteractive });
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('fast-parent'),
+      { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
+    );
+  });
+
+  it('stops requesting immediate claims on wake polls once the fast-resume deadline has passed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() - 1 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('reparked-gate'),
+          params: { workflowRunId: 'reparked-gate', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('reparked-gate')
     );
   });
 
@@ -444,7 +522,11 @@ describe('workflow:resume task runner event fields', () => {
 
     const result = await runner.run();
 
-    expect(result).toEqual({ runAt: idleTimeoutResumeAt, state: {} });
+    expect(result).toEqual({
+      runAt: idleTimeoutResumeAt,
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
   });
 

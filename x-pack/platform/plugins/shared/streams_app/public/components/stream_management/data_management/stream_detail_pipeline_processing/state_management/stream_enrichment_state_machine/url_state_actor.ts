@@ -7,7 +7,7 @@
 
 import { fromCallback } from 'xstate';
 import type { ActionArgs } from 'xstate';
-import { withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { CUSTOM_SAMPLES_DATA_SOURCE_STORAGE_KEY_PREFIX } from '../../../../../../../common/url_schema/common';
 import type {
   CustomSamplesDataSource,

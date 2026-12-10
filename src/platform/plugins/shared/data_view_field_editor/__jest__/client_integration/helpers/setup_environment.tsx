@@ -9,6 +9,10 @@
 
 // eslint-disable-next-line max-classes-per-file
 import './jest.mocks';
+// Load EUI and Monaco, through the mocks in jest.mocks, with the test file rather than inside the
+// first test that renders the editor, where loading counts against the test's timeout.
+import '@elastic/eui';
+import '@kbn/code-editor';
 
 import type { FunctionComponent, ReactNode } from 'react';
 import React from 'react';

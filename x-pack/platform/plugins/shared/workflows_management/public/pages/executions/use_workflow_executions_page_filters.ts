@@ -38,7 +38,9 @@ export const useWorkflowExecutionsPageFilters = () => {
     const persisted = urlStorage.get<FilterControlConfig[] | undefined>(
       EXECUTION_FILTERS_URL_PARAM_KEY
     );
-    return persisted ? persisted.map(convertCamelCasedKeysToSnakeCase) : undefined;
+    return persisted
+      ? persisted.map((config) => convertCamelCasedKeysToSnakeCase(config))
+      : undefined;
   }, [urlStorage]);
 
   const setControlsUrlState = useCallback(
