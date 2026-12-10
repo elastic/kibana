@@ -109,6 +109,7 @@ import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
 import { askOwnersFromGithub, MANAGE_SERVICES_PROMPT } from './ask_missing';
 import { SuggestionStrip, countGithubServicesNeedingOwner } from './suggestion_strip';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 const OWNER_LABEL = i18n.translate('xpack.nightshift.servicesList.ownerFilter', {
@@ -150,6 +151,11 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const { acceptService, dismissService, recordSeenService } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
+  const discover = {
+    onTalk: ask ? () => ask(MANAGE_SERVICES_PROMPT) : undefined,
+    onCopy: () => copy(MANAGE_SERVICES_PROMPT, 'owners'),
+  };
   const { toConnector, resolve } = useConnectedSources();
   const history = useHistory();
   const { params, set } = useUrlParams();
@@ -643,17 +649,17 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       ) : null}
       <SuggestionStrip
         suggestionCount={suggestions.length}
-        ownerCount={ask ? countGithubServicesNeedingOwner(rows) : 0}
+        ownerCount={countGithubServicesNeedingOwner(rows)}
         onReview={
           view === 'known' && known.length > 0 ? () => switchView('suggestions') : undefined
         }
-        onFindOwners={ask ? () => ask(askOwnersFromGithub()) : undefined}
+        findOwners={{
+          onTalk: ask ? () => ask(askOwnersFromGithub()) : undefined,
+          onCopy: () => copy(askOwnersFromGithub(), 'owners'),
+        }}
       />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
-        <EmptySuggestions
-          noun="service"
-          onDiscover={ask ? () => ask(MANAGE_SERVICES_PROMPT) : undefined}
-        />
+        <EmptySuggestions noun="service" discover={discover} />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="service"
@@ -661,7 +667,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
           onAdd={canManage ? onAdd : undefined}
-          onDiscover={ask ? () => ask(MANAGE_SERVICES_PROMPT) : undefined}
+          discover={discover}
         />
       ) : (
         <>

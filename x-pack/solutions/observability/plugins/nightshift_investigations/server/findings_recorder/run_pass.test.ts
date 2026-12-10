@@ -473,6 +473,36 @@ describe('runFindingsPass', () => {
       expect(ownership.setServiceOwner).not.toHaveBeenCalled();
     });
 
+    it('keeps the link to the file the owner was read in', async () => {
+      const { deps, memory, ownership } = withOwnership({
+        answers: [
+          answerWith({
+            ...output,
+            ownership: [
+              {
+                service: 'agentless-controller',
+                team: 'managed-inputs',
+                evidence: 'catalog-info.yaml in elastic/agentless-controller',
+              },
+            ],
+          }),
+        ] as unknown[],
+        teams: [],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      // No link was given, but the file and repository are named, so the file is linked.
+      expect(ownership.observe).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({
+          value: 'managed-inputs',
+          evidence_source: 'github',
+          url: 'https://github.com/elastic/agentless-controller/blob/HEAD/catalog-info.yaml',
+        })
+      );
+    });
+
     it('reports the services on its Services line as seen, not as owned', async () => {
       const { deps, memory, ownership } = withOwnership({
         answers: [

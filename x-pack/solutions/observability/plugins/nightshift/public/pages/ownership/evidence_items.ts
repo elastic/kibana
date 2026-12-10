@@ -107,6 +107,20 @@ export const methodLabel = (method: EvidenceMethod): string => {
   }
 };
 
+/** Systems with a page for what was read: a row from one of them without a link is a gap. */
+const needsLink = (id: string) => ['github', 'pagerduty', 'rootly'].includes(id);
+
+const openIn = (link: EvidenceLink, system: string | undefined): EvidenceLink =>
+  link.url && system
+    ? {
+        ...link,
+        label: i18n.translate('xpack.nightshift.evidenceItems.openIn', {
+          defaultMessage: 'Open in {source}',
+          values: { source: system },
+        }),
+      }
+    : link;
+
 const isMark = (key: string) =>
   key === 'mark' || key === 'created' || key === 'previously_dismissed';
 const isLeftOut = (key: string) =>
@@ -164,6 +178,13 @@ export const toEvidenceItems = (
         continue;
       }
       const shown = found ? resolve(found.id) : undefined;
+      const markSource = found
+        ? {
+            id: found.id,
+            label: knownSource(found.id).known ? found.label : shown!.name,
+            icon: shown!.icon,
+          }
+        : undefined;
       merged.set(row.key, {
         key: row.key,
         title: row.title ?? row.text,
@@ -184,7 +205,11 @@ export const toEvidenceItems = (
               })
             : undefined),
         at: row.at,
-        links: [],
+        links: row.links.map((link) => linkOf(openIn(link, markSource?.label))),
+        ...(row.detail ? { detail: row.detail } : {}),
+        ...(markSource && needsLink(markSource.id) && row.links.length === 0
+          ? { missingLink: true }
+          : {}),
       });
       continue;
     }
@@ -205,6 +230,9 @@ export const toEvidenceItems = (
           }),
         at: row.at,
         links: row.links.map((link) => linkOf(link)),
+        ...((row.detail ?? row.observed?.evidence)
+          ? { detail: row.detail ?? row.observed?.evidence }
+          : {}),
       });
       continue;
     }
@@ -265,8 +293,8 @@ export const toEvidenceItems = (
     const key = observed
       ? `${source.id}|${observed.field}|${observed.value}`.toLowerCase()
       : row.key;
-    const detail =
-      observed?.evidence && observed.evidence.trim() !== title ? observed.evidence : undefined;
+    const rawDetail = observed?.evidence ?? row.detail;
+    const detail = rawDetail && rawDetail.trim() !== title ? rawDetail : undefined;
     const connector = observed?.connectorName?.trim() || observed?.connectorId?.trim() || undefined;
     const item: EvidenceItem = {
       key,
@@ -284,6 +312,8 @@ export const toEvidenceItems = (
       detail,
       at: row.at,
       links,
+      // GitHub, PagerDuty and Rootly always have a page: say so when none was recorded.
+      ...(needsLink(source.id) && links.length === 0 ? { missingLink: true } : {}),
     };
     const before = merged.get(key);
     if (!before) {

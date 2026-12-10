@@ -34,6 +34,8 @@ import {
 } from '../../../data/source_scan/scan_summary';
 import { useIsStartingSourceScan } from '../../../data/source_scan/use_source_scan';
 import { presetOf } from './http_presets';
+import { AgentActionMenu } from '../../ui/agent_action_menu';
+import type { AgentHandlers } from '../../ui/agent_action_menu';
 
 const TYPE_LABELS: Readonly<Record<string, string>> = {
   '.github': 'GitHub',
@@ -250,7 +252,8 @@ export function ConnectorScanActions({
   connector: SandboxConnector;
   source: ScanSource | undefined;
   scan: ConnectorScans | undefined;
-  onAsk: (() => void) | undefined;
+  /** The sparkles "Guide Nightshift" button: talk to the agent, or copy instructions. */
+  onAsk: AgentHandlers;
   onRescan: () => void;
   onStop: () => void;
   isBusy: boolean;
@@ -277,18 +280,22 @@ export function ConnectorScanActions({
   );
   return (
     <EuiFlexGroup gutterSize="none" responsive={false} justifyContent="flexEnd">
-      {onAsk && (
-        <EuiFlexItem grow={false}>
-          {button(
-            i18n.translate('xpack.nightshift.connectorScan.ask', {
-              defaultMessage: 'Guide Nightshift to gather context',
-            }),
-            'sparkles',
-            onAsk,
-            'Ask'
-          )}
-        </EuiFlexItem>
-      )}
+      <EuiFlexItem grow={false}>
+        <AgentActionMenu
+          onTalk={onAsk.onTalk}
+          onCopy={onAsk.onCopy}
+          button={(toggle) =>
+            button(
+              i18n.translate('xpack.nightshift.connectorScan.ask', {
+                defaultMessage: 'Guide Nightshift to gather context',
+              }),
+              'sparkles',
+              toggle,
+              'Ask'
+            )
+          }
+        />
+      </EuiFlexItem>
       {state === 'running' && scan && (
         <EuiFlexItem grow={false}>
           {button(

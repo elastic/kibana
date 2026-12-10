@@ -18,6 +18,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import type { Automation } from '../../../data/automations/use_automations';
 import { useOwnershipServices, useOwnershipTeams } from '../../../data/ownership/use_ownership_api';
+import { useCopyInstructions } from '../../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../../knowledge/wiki/use_ask_nightshift';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { buildSuggestAutomationsPrompt } from '../utils/suggest_automations_prompt';
@@ -115,7 +117,9 @@ export const TeamEmptyPrompt = ({
 }) => {
   const { data } = useOwnershipTeams();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const name = data?.teams.find(({ slug }) => slug === teamSlug)?.name ?? teamSlug;
+  const prompt = buildSuggestAutomationsPrompt({ teams: [{ name, slug: teamSlug }] });
 
   return (
     <EuiEmptyPrompt
@@ -135,20 +139,22 @@ export const TeamEmptyPrompt = ({
               variant="filled"
             />
           </EuiFlexItem>
-          {ask && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="s"
-                iconType="sparkles"
-                onClick={() =>
-                  ask(buildSuggestAutomationsPrompt({ teams: [{ name, slug: teamSlug }] }))
-                }
-                data-test-subj="automationsTeamEmptyHelp"
-              >
-                {teamEmptyLabels.helpSetUp}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-          )}
+          <EuiFlexItem grow={false}>
+            <AgentActionMenu
+              onTalk={ask ? () => ask(prompt) : undefined}
+              onCopy={() => copy(prompt, 'automations')}
+              button={(toggle) => (
+                <EuiButtonEmpty
+                  size="s"
+                  iconType="sparkles"
+                  onClick={toggle}
+                  data-test-subj="automationsTeamEmptyHelp"
+                >
+                  {teamEmptyLabels.helpSetUp}
+                </EuiButtonEmpty>
+              )}
+            />
+          </EuiFlexItem>
         </EuiFlexGroup>
       }
       data-test-subj="automationsTeamEmptyState"
@@ -172,7 +178,12 @@ const serviceEmptyLabels = {
 export const ServiceEmptyPrompt = ({ service }: { service: string }) => {
   const { data } = useOwnershipServices();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const owner = data?.services.find(({ name }) => name === service)?.owner;
+  const prompt = buildSuggestAutomationsPrompt({
+    services: [service],
+    teams: owner ? [{ name: owner.name, slug: owner.team }] : [],
+  });
   return (
     <EuiEmptyPrompt
       iconType="sparkles"
@@ -181,23 +192,20 @@ export const ServiceEmptyPrompt = ({ service }: { service: string }) => {
       title={<h3>{serviceEmptyLabels.title(service)}</h3>}
       body={<p>{serviceEmptyLabels.body}</p>}
       actions={
-        ask ? (
-          <EuiButtonEmpty
-            size="s"
-            iconType="sparkles"
-            onClick={() =>
-              ask(
-                buildSuggestAutomationsPrompt({
-                  services: [service],
-                  teams: owner ? [{ name: owner.name, slug: owner.team }] : [],
-                })
-              )
-            }
-            data-test-subj="automationsServiceEmptyHelp"
-          >
-            {teamEmptyLabels.helpSetUp}
-          </EuiButtonEmpty>
-        ) : undefined
+        <AgentActionMenu
+          onTalk={ask ? () => ask(prompt) : undefined}
+          onCopy={() => copy(prompt, 'automations')}
+          button={(toggle) => (
+            <EuiButtonEmpty
+              size="s"
+              iconType="sparkles"
+              onClick={toggle}
+              data-test-subj="automationsServiceEmptyHelp"
+            >
+              {teamEmptyLabels.helpSetUp}
+            </EuiButtonEmpty>
+          )}
+        />
       }
       data-test-subj="automationsServiceEmptyState"
     />

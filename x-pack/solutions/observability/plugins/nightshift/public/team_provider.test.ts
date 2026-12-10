@@ -19,6 +19,11 @@ const mockOpenOwnershipObject = jest.fn();
 jest.mock('./pages/ownership/ownership_flyout_host', () => ({
   openOwnershipObject: (...args: unknown[]) => mockOpenOwnershipObject(...args),
 }));
+const mockCopyToClipboard = jest.fn();
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  copyToClipboard: (text: string) => mockCopyToClipboard(text),
+}));
 jest.mock('@kbn/react-kibana-mount', () => ({ toMountPoint: (node: unknown) => node }));
 
 const addSuccess = jest.fn();
@@ -196,5 +201,19 @@ describe('registerNightshiftTeamProvider confirm', () => {
 
     await expect(provider.confirmTeam!('a')).rejects.toThrow('no');
     expect(addSuccess).not.toHaveBeenCalled();
+  });
+
+  it('copies instructions for a local harness, naming this Kibana, and says so', () => {
+    const { provider } = setup(undefined, { basePath: { get: () => '/s/ops' } });
+
+    provider.copyInstructions!('Help me find the owner of frontend');
+
+    expect(mockCopyToClipboard).toHaveBeenCalledWith(
+      expect.stringContaining(`${window.location.origin}/s/ops`)
+    );
+    expect(mockCopyToClipboard).toHaveBeenCalledWith(
+      expect.stringContaining('Help me find the owner of frontend')
+    );
+    expect(addSuccess).toHaveBeenCalledWith('Instructions copied');
   });
 });

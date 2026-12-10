@@ -7,6 +7,8 @@
 
 import dateMath from '@kbn/datemath';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
+import type { ServiceRecord } from '@kbn/nightshift-investigations-plugin/common';
+import { serviceState } from '../ownership/ownership_model';
 
 /** What the heatmap's rows are. None of them needs tags. */
 export type HeatmapRows = 'severity' | 'service' | 'trigger';
@@ -47,6 +49,8 @@ export interface HeatmapSeries {
   total: number;
   /** The busiest cell, for the summary line. */
   busiest?: HeatmapCell;
+  /** With a fixed set of rows: how many there are in all, of which `rows` is one window. */
+  totalRows?: number;
 }
 
 const emptySeverity = (): Record<HeatmapSeverity, number> => ({
@@ -132,12 +136,19 @@ export const buildHeatmapSeries = ({
   rangeFrom,
   rangeTo,
   rows,
+  fixedRows,
   now = new Date(),
 }: {
   investigations: InvestigationSummary[];
   rangeFrom: string;
   rangeTo: string;
   rows: HeatmapRows;
+  /**
+   * Service rows that are listed whether or not they have investigations (a team's known and
+   * confirmed services). Only these are rows: others are left out, not folded into "Other". They
+   * are ranked by how many investigations they have, then how severe, and `window` picks a page.
+   */
+  fixedRows?: { keys: readonly string[]; offset: number; limit: number };
   now?: Date;
 }): HeatmapSeries => {
   const from = dateMath.parse(rangeFrom, { forceNow: now })?.valueOf();
@@ -187,14 +198,42 @@ export const buildHeatmapSeries = ({
   }
 
   let rowKeys: string[];
-  if (rows === 'severity') {
+  let totalRows: number | undefined;
+  if (fixedRows) {
+    const worst = (key: string): number => {
+      let top: HeatmapSeverity | undefined;
+      for (const cell of perRow.get(key)?.values() ?? []) {
+        if (cell.topSeverity) {
+          top = higher(top, cell.topSeverity);
+        }
+      }
+      return top === undefined ? HEATMAP_SEVERITY_ROWS.length : SEVERITY_ORDER.get(top)!;
+    };
+    const ranked = [...new Set(fixedRows.keys)].sort(
+      (a, b) =>
+        (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || worst(a) - worst(b) || a.localeCompare(b)
+    );
+    totalRows = ranked.length;
+    rowKeys = ranked.slice(fixedRows.offset, fixedRows.offset + fixedRows.limit);
+  } else if (rows === 'severity') {
     // Always the full scale, so an empty severity is visible as empty.
     rowKeys = [...HEATMAP_SEVERITY_ROWS];
   } else {
+    // The worst severity a row has seen: with services as rows, the service in trouble comes first.
+    const worstOf = (key: string): number => {
+      let worst: HeatmapSeverity | undefined;
+      for (const cell of perRow.get(key)?.values() ?? []) {
+        if (cell.topSeverity) {
+          worst = higher(worst, cell.topSeverity);
+        }
+      }
+      return worst === undefined ? HEATMAP_SEVERITY_ROWS.length : SEVERITY_ORDER.get(worst)!;
+    };
     const ranked = [...totals.entries()].sort(
       (a, b) =>
         // Keep the "(no service)" row last: it says where tagging is missing, not where it is busy.
         Number(a[0] === NO_SERVICE_ROW) - Number(b[0] === NO_SERVICE_ROW) ||
+        (rows === 'service' ? worstOf(a[0]) - worstOf(b[0]) : 0) ||
         b[1] - a[1] ||
         a[0].localeCompare(b[0])
     );
@@ -208,6 +247,9 @@ export const buildHeatmapSeries = ({
   const shown = new Set(rowKeys);
   const merged = new Map<string, Map<number, HeatmapCell>>();
   for (const [key, row] of perRow) {
+    if (fixedRows && !shown.has(key)) {
+      continue;
+    }
     const target = shown.has(key) ? key : OTHER_ROW;
     const into = merged.get(target) ?? new Map<number, HeatmapCell>();
     merged.set(target, into);
@@ -260,7 +302,16 @@ export const buildHeatmapSeries = ({
     };
   });
 
-  return { rows: heatmapRows, cells, buckets, bucketMs, maxCount, total, busiest };
+  return {
+    rows: heatmapRows,
+    cells,
+    buckets,
+    bucketMs,
+    maxCount,
+    total,
+    busiest,
+    ...(totalRows !== undefined ? { totalRows } : {}),
+  };
 };
 
 /** Whether an investigation belongs to a clicked cell. */
@@ -276,4 +327,41 @@ export const matchesHeatmapCell = (
   return rowKeysOf(investigation, cell.rows).some((key) =>
     cell.rowKey === OTHER_ROW ? !knownRowKeys.has(key) || key === OTHER_ROW : key === cell.rowKey
   );
+};
+
+/**
+ * The service rows for a chosen team: its known and confirmed services (a suggestion is only a
+ * guess), plus any known or confirmed service the team's investigations mention, so a service
+ * shows even when it has none.
+ */
+export const teamServiceRowKeys = ({
+  services,
+  teams,
+  investigations,
+}: {
+  services: readonly ServiceRecord[];
+  teams: readonly string[];
+  investigations: readonly InvestigationSummary[];
+}): string[] => {
+  const keep = new Set<string>();
+  const trusted = new Set<string>();
+  for (const service of services) {
+    const state = serviceState(service);
+    if (service.no_record || (state !== 'confirmed' && state !== 'known')) {
+      continue;
+    }
+    const name = service.name.trim().toLowerCase();
+    trusted.add(name);
+    if (service.owner && teams.includes(service.owner.team)) {
+      keep.add(name);
+    }
+  }
+  for (const investigation of investigations) {
+    for (const name of servicesOf(investigation)) {
+      if (trusted.has(name)) {
+        keep.add(name);
+      }
+    }
+  }
+  return [...keep];
 };

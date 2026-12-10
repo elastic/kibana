@@ -14,6 +14,9 @@ import type {
   ListTeamsResponse,
   ServiceRecord,
 } from '@kbn/nightshift-investigations-plugin/common';
+import { copyToClipboard } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { buildLocalHarnessInstructions } from './common/local_harness_instructions';
 import { createPath, servicePath, teamPath } from './common/ownership_urls';
 import {
   announceOwnershipChange,
@@ -176,6 +179,20 @@ export const registerNightshiftTeamProvider = (
           );
         }
       : undefined,
+    copyInstructions: (message) => {
+      copyToClipboard(
+        buildLocalHarnessInstructions({
+          task: message,
+          kibanaUrl: `${window.location.origin}${http.basePath.get()}`,
+          topic: 'owners',
+        })
+      );
+      coreStart.notifications.toasts.addSuccess(
+        i18n.translate('xpack.nightshift.teamProvider.instructionsCopied', {
+          defaultMessage: 'Instructions copied',
+        })
+      );
+    },
     setServiceOwner: async (service, team) => {
       await http.put(
         `/internal/nightshift/ownership/services/${encodeURIComponent(service)}/owner`,

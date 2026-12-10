@@ -35,6 +35,8 @@ import { HeaderSources, HeaderUpdated } from './header_badges';
 import { ObjectFlyoutContext, type ObjectRef } from './object_navigation';
 import { OpenEvidenceContext } from './signal_badges';
 import type { EditTab } from './record_edit_tabs';
+import { AgentActionPopover } from '../../components/ui/agent_action_menu';
+import type { AgentHandlers } from '../../components/ui/agent_action_menu';
 
 export { HeaderBadge, HeaderSources, HeaderUpdated } from './header_badges';
 import type { KnowledgeFilter } from './knowledge_card';
@@ -170,6 +172,19 @@ export interface ObjectFooterAction {
   testSubject: string;
 }
 
+/**
+ * A sparkles action that opens the agent: Talk to Nightshift, or Copy instructions to a local
+ * harness. It is its own footer button; when the footer's one secondary slot is taken (Cancel,
+ * Dismiss) it moves into the Actions menu instead.
+ */
+export interface ObjectAgentAction {
+  label: string;
+  testSubject: string;
+  /** Absent when Agent Builder is not available: Talk shows disabled. */
+  onTalk?: () => void;
+  onCopy: () => void;
+}
+
 export interface ObjectFlyoutLayoutProps {
   onClose: () => void;
   /** The flyout's own test subject; the header, tabs, body and footer are named after it. */
@@ -189,8 +204,10 @@ export interface ObjectFlyoutLayoutProps {
   onTabChange?: (id: string) => void;
   /** The body, or the selected tab's content. */
   children?: React.ReactNode;
-  /** The footer's secondary button: "Help me update", or Cancel while writing a report. */
+  /** The footer's secondary button, such as Cancel while writing a report. */
   secondaryAction?: ObjectFooterAction;
+  /** "Help me update" or "Onboard this team": the Actions menu's sparkles item. */
+  agentAction?: ObjectAgentAction;
   /** The footer's primary button, when the Actions menu is not what the footer offers. */
   primaryAction?: ObjectFooterAction;
   /** Icon buttons in the menu bar, before "Copy link" and the close button. */
@@ -200,6 +217,16 @@ export interface ObjectFlyoutLayoutProps {
   /** The Actions menu: Edit, Manage with the API, Dismiss and so on. */
   actions?: ObjectAction[];
 }
+
+const TALK_LABEL = i18n.translate('xpack.nightshift.agentAction.talk', {
+  defaultMessage: 'Talk to Nightshift',
+});
+const COPY_LABEL = i18n.translate('xpack.nightshift.agentAction.copy', {
+  defaultMessage: 'Copy instructions to local harness',
+});
+const AGENT_UNAVAILABLE = i18n.translate('xpack.nightshift.agentAction.unavailable', {
+  defaultMessage: 'Agent Builder is not available here',
+});
 
 const ACTIONS_LABEL = i18n.translate('xpack.nightshift.objectFlyout.actions', {
   defaultMessage: 'Actions',
@@ -418,6 +445,7 @@ export const ObjectFlyoutLayout = ({
   onTabChange,
   children,
   secondaryAction,
+  agentAction,
   primaryAction,
   actions = [],
   menuActions = [],
@@ -457,151 +485,204 @@ export const ObjectFlyoutLayout = ({
   const signature = actions
     .map(({ key, name: label, icon, isDisabled }) => `${key}:${label}:${icon}:${isDisabled}`)
     .join('|');
+  const agentRef = useRef(agentAction);
+  agentRef.current = agentAction;
+  const agentSignature = agentAction
+    ? `${agentAction.label}:${agentAction.testSubject}:${Boolean(agentAction.onTalk)}:${!secondaryAction}`
+    : '';
+  const standaloneAgent = Boolean(agentAction) && !secondaryAction;
+  const [agentAnchor, setAgentAnchor] = useState<HTMLElement | undefined>();
   const panels = useMemo<FlyoutFooterMenuPanel[]>(
     () =>
-      actionsRef.current.length === 0
+      actionsRef.current.length === 0 && !(agentRef.current && !standaloneAgent)
         ? []
         : [
             {
               id: 0,
-              items: actionsRef.current.map(({ key, name: label, icon, isDisabled }) => ({
-                name: label,
-                icon,
-                disabled: isDisabled,
-                'data-test-subj': `${testSubject}Action-${key}`,
-                onClick: () => actionsRef.current.find((action) => action.key === key)?.onClick(),
-              })),
+              items: [
+                ...(agentRef.current && !standaloneAgent
+                  ? [
+                      {
+                        name: agentRef.current.label,
+                        icon: 'sparkles',
+                        panel: 1,
+                        'data-test-subj': agentRef.current.testSubject,
+                      },
+                    ]
+                  : []),
+                ...actionsRef.current.map(({ key, name: label, icon, isDisabled }) => ({
+                  name: label,
+                  icon,
+                  disabled: isDisabled,
+                  'data-test-subj': `${testSubject}Action-${key}`,
+                  onClick: () => actionsRef.current.find((action) => action.key === key)?.onClick(),
+                })),
+              ],
             },
+            ...(agentRef.current && !standaloneAgent
+              ? [
+                  {
+                    id: 1,
+                    title: agentRef.current.label,
+                    items: [
+                      {
+                        name: TALK_LABEL,
+                        icon: 'productAgent',
+                        disabled: !agentRef.current.onTalk,
+                        toolTipContent: agentRef.current.onTalk ? undefined : AGENT_UNAVAILABLE,
+                        'data-test-subj': 'nightshiftAgentAction-talk',
+                        onClick: () => agentRef.current?.onTalk?.(),
+                      },
+                      {
+                        name: COPY_LABEL,
+                        icon: 'copy',
+                        'data-test-subj': 'nightshiftAgentAction-copy',
+                        onClick: () => agentRef.current?.onCopy(),
+                      },
+                    ],
+                  },
+                ]
+              : []),
           ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [signature, testSubject]
+    [signature, agentSignature, testSubject]
   );
   const content = tabList && selectedTab ? selectedTab : undefined;
 
   return (
-    <FlyoutTemplate
-      onClose={onClose}
-      data-test-subj={testSubject}
-      tabs={tabList}
-      tabBarProps={{ 'data-test-subj': `${testSubject}Tabs` }}
-      selectedTabId={selectedTab}
-      onTabChange={onTabChange}
-      {...(ownMenuActions.length > 0
-        ? { flyoutMenuProps: { title: standaloneTitle, trailingActions: ownMenuActions } }
-        : {})}
-    >
-      <FlyoutTemplate.Header
-        data-test-subj={`${testSubject}Header`}
-        title={
-          <>
-            <EuiText
-              size="xs"
-              color="subdued"
-              component="span"
-              aria-hidden={typeHref ? undefined : true}
-              css={[typeLineCss, { marginBlockEnd: euiTheme.size.s }]}
-              data-test-subj={`${testSubject}TypeLine`}
-            >
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-                {typeIcon ? (
-                  <EuiFlexItem grow={false} css={{ lineHeight: 0 }}>
-                    {typeIcon}
+    <>
+      <FlyoutTemplate
+        onClose={onClose}
+        data-test-subj={testSubject}
+        tabs={tabList}
+        tabBarProps={{ 'data-test-subj': `${testSubject}Tabs` }}
+        selectedTabId={selectedTab}
+        onTabChange={onTabChange}
+        {...(ownMenuActions.length > 0
+          ? { flyoutMenuProps: { title: standaloneTitle, trailingActions: ownMenuActions } }
+          : {})}
+      >
+        <FlyoutTemplate.Header
+          data-test-subj={`${testSubject}Header`}
+          title={
+            <>
+              <EuiText
+                size="xs"
+                color="subdued"
+                component="span"
+                aria-hidden={typeHref ? undefined : true}
+                css={[typeLineCss, { marginBlockEnd: euiTheme.size.s }]}
+                data-test-subj={`${testSubject}TypeLine`}
+              >
+                <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+                  {typeIcon ? (
+                    <EuiFlexItem grow={false} css={{ lineHeight: 0 }}>
+                      {typeIcon}
+                    </EuiFlexItem>
+                  ) : null}
+                  <EuiFlexItem data-test-subj={`${testSubject}TypeLabel`} css={oneLine}>
+                    {typeHref ? (
+                      <EuiLink
+                        href={typeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="subdued"
+                        data-test-subj={`${testSubject}TypeLink`}
+                      >
+                        {typeLabel} <EuiIcon type="external" size="s" aria-hidden />
+                      </EuiLink>
+                    ) : (
+                      typeLabel
+                    )}
                   </EuiFlexItem>
-                ) : null}
-                <EuiFlexItem data-test-subj={`${testSubject}TypeLabel`} css={oneLine}>
-                  {typeHref ? (
-                    <EuiLink
-                      href={typeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      color="subdued"
-                      data-test-subj={`${testSubject}TypeLink`}
-                    >
-                      {typeLabel} <EuiIcon type="external" size="s" aria-hidden />
-                    </EuiLink>
-                  ) : (
-                    typeLabel
-                  )}
-                </EuiFlexItem>
+                </EuiFlexGroup>
+              </EuiText>
+              {/* The whole name, wrapping onto more lines rather than cut short. */}
+              <NameEdit name={name} onRename={onRename} testSubject={testSubject} />
+            </>
+          }
+          titleText={name}
+          description={
+            meta.length > 0 ? (
+              <EuiFlexGroup
+                gutterSize="s"
+                alignItems="center"
+                responsive={false}
+                wrap
+                // Room below the name and above the tabs; rows close together when it wraps.
+                css={{
+                  rowGap: euiTheme.size.xs,
+                  paddingBlockStart: euiTheme.size.s,
+                  paddingBlockEnd: euiTheme.size.xs,
+                }}
+                data-test-subj={`${testSubject}MetaRow`}
+              >
+                {meta.map(({ key, content: value, testSubject: metaTestSubject }) => (
+                  <EuiFlexItem
+                    key={key}
+                    grow={false}
+                    data-test-subj={metaTestSubject ?? `${testSubject}Meta-${key}`}
+                  >
+                    {value}
+                  </EuiFlexItem>
+                ))}
               </EuiFlexGroup>
-            </EuiText>
-            {/* The whole name, wrapping onto more lines rather than cut short. */}
-            <NameEdit name={name} onRename={onRename} testSubject={testSubject} />
-          </>
-        }
-        titleText={name}
-        description={
-          meta.length > 0 ? (
-            <EuiFlexGroup
-              gutterSize="s"
-              alignItems="center"
-              responsive={false}
-              wrap
-              // Room below the name and above the tabs; rows close together when it wraps.
-              css={{
-                rowGap: euiTheme.size.xs,
-                paddingBlockStart: euiTheme.size.s,
-                paddingBlockEnd: euiTheme.size.xs,
-              }}
-              data-test-subj={`${testSubject}MetaRow`}
-            >
-              {meta.map(({ key, content: value, testSubject: metaTestSubject }) => (
-                <EuiFlexItem
-                  key={key}
-                  grow={false}
-                  data-test-subj={metaTestSubject ?? `${testSubject}Meta-${key}`}
-                >
-                  {value}
-                </EuiFlexItem>
-              ))}
-            </EuiFlexGroup>
-          ) : undefined
-        }
-      />
-      <FlyoutTemplate.Body data-test-subj={`${testSubject}Body`}>
-        {content ? (
-          <FlyoutTemplate.Body.TabPanel tabId={content}>{children}</FlyoutTemplate.Body.TabPanel>
-        ) : (
-          children
-        )}
-      </FlyoutTemplate.Body>
-      <FlyoutTemplate.Footer data-test-subj={`${testSubject}Footer`}>
-        {secondaryAction?.iconType === 'sparkles' ? (
-          <FlyoutTemplate.Footer.SecondaryAction
-            variant="ai"
-            iconType="sparkles"
-            label={secondaryAction.label}
-            onClick={secondaryAction.onClick}
-            isDisabled={secondaryAction.isDisabled}
-            data-test-subj={secondaryAction.testSubject}
-          />
-        ) : secondaryAction ? (
-          <FlyoutTemplate.Footer.SecondaryAction
-            label={secondaryAction.label}
-            onClick={secondaryAction.onClick}
-            isDisabled={secondaryAction.isDisabled}
-            data-test-subj={secondaryAction.testSubject}
-          />
-        ) : null}
-        {primaryAction ? (
-          <FlyoutTemplate.Footer.PrimaryAction
-            label={primaryAction.label}
-            onClick={primaryAction.onClick}
-            isDisabled={primaryAction.isDisabled}
-            isLoading={primaryAction.isLoading}
-            iconType={primaryAction.iconType}
-            data-test-subj={primaryAction.testSubject}
-          />
-        ) : null}
-        {panels.length > 0 ? (
-          <FlyoutTemplate.Footer.PrimaryActionMenu
-            label={ACTIONS_LABEL}
-            panels={panels}
-            data-test-subj={`${testSubject}Actions`}
-          />
-        ) : null}
-      </FlyoutTemplate.Footer>
-    </FlyoutTemplate>
+            ) : undefined
+          }
+        />
+        <FlyoutTemplate.Body data-test-subj={`${testSubject}Body`}>
+          {content ? (
+            <FlyoutTemplate.Body.TabPanel tabId={content}>{children}</FlyoutTemplate.Body.TabPanel>
+          ) : (
+            children
+          )}
+        </FlyoutTemplate.Body>
+        <FlyoutTemplate.Footer data-test-subj={`${testSubject}Footer`}>
+          {standaloneAgent && agentAction ? (
+            <FlyoutTemplate.Footer.SecondaryAction
+              variant="ai"
+              iconType="sparkles"
+              label={agentAction.label}
+              onClick={(event) => setAgentAnchor(event.currentTarget)}
+              data-test-subj={agentAction.testSubject}
+            />
+          ) : null}
+          {secondaryAction ? (
+            <FlyoutTemplate.Footer.SecondaryAction
+              label={secondaryAction.label}
+              onClick={secondaryAction.onClick}
+              isDisabled={secondaryAction.isDisabled}
+              data-test-subj={secondaryAction.testSubject}
+            />
+          ) : null}
+          {primaryAction ? (
+            <FlyoutTemplate.Footer.PrimaryAction
+              label={primaryAction.label}
+              onClick={primaryAction.onClick}
+              isDisabled={primaryAction.isDisabled}
+              isLoading={primaryAction.isLoading}
+              iconType={primaryAction.iconType}
+              data-test-subj={primaryAction.testSubject}
+            />
+          ) : null}
+          {panels.length > 0 ? (
+            <FlyoutTemplate.Footer.PrimaryActionMenu
+              label={ACTIONS_LABEL}
+              panels={panels}
+              data-test-subj={`${testSubject}Actions`}
+            />
+          ) : null}
+        </FlyoutTemplate.Footer>
+      </FlyoutTemplate>
+      {agentAnchor && agentAction ? (
+        <AgentActionPopover
+          anchor={agentAnchor}
+          onClose={() => setAgentAnchor(undefined)}
+          onTalk={agentAction.onTalk}
+          onCopy={agentAction.onCopy}
+        />
+      ) : null}
+    </>
   );
 };
 
@@ -699,7 +780,7 @@ export const DetailsSection = ({
 );
 
 /** The order of an object's sections on its Overview tab. */
-export const OBJECT_SECTIONS = ['details', 'related', 'investigations'] as const;
+export const OBJECT_SECTIONS = ['details', 'about', 'related', 'investigations'] as const;
 export type ObjectSection = (typeof OBJECT_SECTIONS)[number];
 
 const Section = ({ name, children }: { name: ObjectSection; children: React.ReactNode }) => (
@@ -717,6 +798,8 @@ export interface ObjectFlyoutProps {
   replaceBody?: React.ReactNode;
   /** A {@link DetailsSection}. */
   details?: React.ReactNode;
+  /** An {@link AboutSection}: what the wiki stores on the object, just under Details. */
+  about?: React.ReactNode;
   /** Each section below is a {@link FlyoutSection}, so they all look alike. */
   related?: React.ReactNode;
   investigations?: React.ReactNode;
@@ -729,10 +812,10 @@ export interface ObjectFlyoutProps {
   evidenceViewAll?: React.ComponentProps<typeof EvidenceTab>['viewAll'];
   evidenceEmptyReason?: string;
   tabs: ReturnType<typeof useObjectTabs>;
-  /** "Help me update": the footer's sparkles button, which opens the agent; absent without it. */
-  onHelpUpdate?: () => void;
-  /** "Onboard this team": the footer's sparkles button, in place of "Help me update". */
-  onOnboard?: () => void;
+  /** "Help me update": a sparkles item in the Actions menu, with Talk and Copy. */
+  onHelpUpdate?: AgentHandlers;
+  /** "Onboard this team": in place of "Help me update". */
+  onOnboard?: AgentHandlers;
 }
 
 /**
@@ -746,6 +829,7 @@ export const ObjectFlyout = ({
   header,
   replaceBody,
   details,
+  about,
   related,
   investigations,
   servicesTab,
@@ -761,6 +845,7 @@ export const ObjectFlyout = ({
   const overview = (
     <>
       {details ? <Section name="details">{details}</Section> : null}
+      {about ? <Section name="about">{about}</Section> : null}
       {related ? <Section name="related">{related}</Section> : null}
       {investigations ? <Section name="investigations">{investigations}</Section> : null}
     </>
@@ -903,14 +988,13 @@ export const ObjectFlyout = ({
       tabs={replaceBody ? undefined : tabSpecs}
       selectedTab={tab}
       onTabChange={(id) => tabs.setTab(id as ObjectTab)}
-      secondaryAction={
+      agentAction={
         onOnboard && !replaceBody
           ? {
               label: i18n.translate('xpack.nightshift.objectFlyout.onboardTeam', {
                 defaultMessage: 'Onboard this team',
               }),
-              iconType: 'sparkles',
-              onClick: onOnboard,
+              ...onOnboard,
               testSubject: 'nightshiftObjectOnboard',
             }
           : onHelpUpdate && !replaceBody
@@ -918,8 +1002,7 @@ export const ObjectFlyout = ({
                 label: i18n.translate('xpack.nightshift.objectFlyout.helpUpdate', {
                   defaultMessage: 'Help me update',
                 }),
-                iconType: 'sparkles',
-                onClick: onHelpUpdate,
+                ...onHelpUpdate,
                 testSubject: 'nightshiftObjectHelpUpdate',
               }
             : undefined

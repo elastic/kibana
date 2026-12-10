@@ -279,6 +279,27 @@ export const importFromGithub = async ({
             0,
             500
           ),
+        // The team's own page on GitHub; each service links to the file it was read in.
+        url: `https://github.com/orgs/${ref.org}/teams/${ref.slug}`,
+        service_links: Object.fromEntries(
+          owned.flatMap(({ repo, url, path }) =>
+            url
+              ? [
+                  [
+                    repo,
+                    {
+                      url,
+                      evidence:
+                        `${path} in ${ref.org}/${repo} lists @${ref.org}/${ref.slug} ${url}`.slice(
+                          0,
+                          500
+                        ),
+                    },
+                  ] as const,
+                ]
+              : []
+          )
+        ),
         status: 'suggested' as const,
       },
     ];

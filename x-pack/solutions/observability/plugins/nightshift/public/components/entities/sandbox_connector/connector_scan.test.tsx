@@ -141,7 +141,11 @@ describe('ConnectorScanLine', () => {
 
 describe('ConnectorScanActions', () => {
   const actions = (scan: ReturnType<typeof makeScan> | undefined) => {
-    const handlers = { onAsk: jest.fn(), onRescan: jest.fn(), onStop: jest.fn() };
+    const handlers = {
+      onAsk: { onTalk: jest.fn(), onCopy: jest.fn() },
+      onRescan: jest.fn(),
+      onStop: jest.fn(),
+    };
     const history = renderUi(
       <ConnectorScanActions
         connector={connector('GitHub', '.github')}
@@ -163,12 +167,14 @@ describe('ConnectorScanActions', () => {
 
   it('offers Review suggestions, Rescan and Ask when done', () => {
     const { onAsk, onRescan, history } = actions(makeScan());
+    const { onTalk } = onAsk;
     fireEvent.click(screen.getByTestId('nightshiftConnectorReview-gh'));
     expect(history.location.search).toContain('source=gh');
     fireEvent.click(screen.getByTestId('nightshiftConnectorRescan-gh'));
     expect(onRescan).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('nightshiftConnectorAsk-gh'));
-    expect(onAsk).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
+    expect(onTalk).toHaveBeenCalled();
     expect(screen.queryByTestId('nightshiftConnectorStop-gh')).not.toBeInTheDocument();
   });
 

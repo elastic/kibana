@@ -142,3 +142,46 @@ describe('FilterDropdown empty states', () => {
     expect(screen.getByTestId('fdOption-none')).toBeInTheDocument();
   });
 });
+
+describe('FilterDropdown order', () => {
+  const options = [
+    { value: 'a', label: 'Alpha', count: 9 },
+    { value: 'b', label: 'Beta', count: 5 },
+    { value: 'c', label: 'Gamma', count: 0 },
+  ];
+  const keysInOrder = () =>
+    screen.getAllByRole('option').map((node) => node.getAttribute('data-test-subj'));
+
+  it('lists what is already picked first, then the rest by count', () => {
+    open(
+      <FilterDropdown
+        label="Team"
+        options={options}
+        grouped
+        multiple
+        values={['c']}
+        onChangeMany={() => {}}
+        onClear={() => {}}
+        testSubject="fd"
+      />
+    );
+    expect(keysInOrder().slice(0, 3)).toEqual(['fdOption-c', 'fdOption-a', 'fdOption-b']);
+  });
+
+  it('does not move a row when it is ticked while the list is open', () => {
+    open(
+      <FilterDropdown
+        label="Team"
+        options={options}
+        grouped
+        multiple
+        values={[]}
+        onChangeMany={() => {}}
+        onClear={() => {}}
+        testSubject="fd"
+      />
+    );
+    fireEvent.click(screen.getByTestId('fdOption-c'));
+    expect(keysInOrder().slice(0, 3)).toEqual(['fdOption-a', 'fdOption-b', 'fdOption-c']);
+  });
+});

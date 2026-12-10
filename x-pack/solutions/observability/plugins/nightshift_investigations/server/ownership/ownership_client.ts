@@ -126,6 +126,11 @@ export interface TeamImport extends TeamInput {
   connector_name?: string;
   /** A link to the evidence; the first https link in `evidence` when omitted. */
   url?: string;
+  /**
+   * What the source read about each service it names, by service name: the page of that service
+   * and the text read. Its owner observation then links to the service, not to the team.
+   */
+  service_links?: Record<string, { url: string; evidence?: string }>;
 }
 
 export interface OwnershipClient {
@@ -506,7 +511,7 @@ export const createOwnershipClient = ({
               observe(state, ctx, { entity: 'team', name: team.name, source });
               const merged = [...new Set([...team.aliases, ...(input.aliases ?? [])])];
               if (merged.length > team.aliases.length) {
-                upsertTeamRecord(state, ctx, team.slug, { aliases: merged });
+                upsertTeamRecord(state, ctx, team.slug, { aliases: merged, source: input.source });
                 team.history[0].change = `added names from ${input.source ?? 'an import'}`;
               }
             }
@@ -548,11 +553,22 @@ export const createOwnershipClient = ({
                 .slice(0, 120) ||
               undefined;
             for (const name of splitServices(input.services)) {
-              const result = observeOwner(state, ctx, name, input.name, source, input.evidence, {
-                evidence_source: evidenceSource,
-                ...connector,
-                ...(summary ? { summary } : {}),
-              });
+              // The service's own page when the source gave one, else the team's.
+              const own = input.service_links?.[name];
+              const result = observeOwner(
+                state,
+                ctx,
+                name,
+                input.name,
+                source,
+                own?.evidence ?? input.evidence,
+                {
+                  evidence_source: evidenceSource,
+                  ...connector,
+                  ...(own?.url ? { url: own.url } : {}),
+                  ...(summary ? { summary } : {}),
+                }
+              );
               if (result.linked) {
                 addedServices += 1;
               }

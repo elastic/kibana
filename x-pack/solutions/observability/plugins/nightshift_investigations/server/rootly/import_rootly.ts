@@ -227,7 +227,9 @@ export const importFromRootly = async ({
       aliases: plan.aliases,
       services: plan.services,
       source: 'Rootly',
-      evidence: `Rootly team: ${plan.name} ${ROOTLY_TEAMS_URL}`.slice(0, 500),
+      evidence: `Rootly team: ${plan.name} ${plan.url}`.slice(0, 500),
+      url: plan.url,
+      service_links: plan.service_links,
       status: 'suggested' as const,
       ...connector,
     }))

@@ -190,7 +190,7 @@ export function WikiPageView({
           <EuiSpacer />
         </>
       ) : null}
-      {ownedTeam ? null : page.content.length > 0 ? (
+      {page.content.length > 0 ? (
         <div className={pageMarkdownCss}>
           <EuiMarkdownFormat textSize="s">
             {contentWithoutDuplicateTitle(page.title, page.content)}

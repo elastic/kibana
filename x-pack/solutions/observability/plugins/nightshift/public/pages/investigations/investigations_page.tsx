@@ -35,14 +35,19 @@ import {
 } from '../../common/url_params';
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
-import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
+import { useOwnershipServices, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
+import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { SetTeamButton } from '../../components/ui/set_team_button';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServicesCell } from '../../components/ui/service_link';
+import type { InvestigationServiceRole } from '../../components/ui/investigation_services';
+import type { InvestigationTeamRole } from '../../components/ui/investigation_teams';
 import { TeamCell } from '../../components/ui/team_cell';
+import { getCausalServices, getImpactedServices } from '../../components/ui/investigation_services';
 import {
   InvestigationServiceFilter,
   InvestigationTeamFilter,
+  matchesServiceFilter,
   matchesTeamFilter,
 } from './investigation_filters';
 import { ResizableHeader, useColumnWidths } from './resizable_columns';
@@ -67,10 +72,14 @@ import {
 } from '../../data/investigations/investigations_url';
 import { useFetchAllInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
-import { InvestigationsActivity, useActivityView } from './investigations_activity';
+import { InvestigationsActivity } from './investigations_activity';
 import { InvestigationsHeatmap } from './investigations_heatmap';
-import { InvestigationsHistogram } from './investigations_histogram';
-import { buildHeatmapSeries } from './investigations_heatmap_series';
+import {
+  buildHeatmapSeries,
+  NO_SERVICE_ROW,
+  OTHER_ROW,
+  teamServiceRowKeys,
+} from './investigations_heatmap_series';
 import {
   DEFAULT_INVESTIGATIONS_TABLE_SORT,
   isInvestigationsTableSortField,
@@ -86,6 +95,31 @@ const SEVERITY_FILTER_LABEL = i18n.translate(
 const STATE_FILTER_LABEL = i18n.translate('xpack.nightshift.investigationsPage.stateFilterLabel', {
   defaultMessage: 'State',
 });
+
+const TEAM_ROLE_LABEL = i18n.translate('xpack.nightshift.investigationsPage.teamRoleLabel', {
+  defaultMessage: 'Team column',
+});
+const SERVICE_ROLE_LABEL = i18n.translate('xpack.nightshift.investigationsPage.serviceRoleLabel', {
+  defaultMessage: 'Service column',
+});
+const TEAM_ROLE_LABELS: Record<InvestigationTeamRole, string> = {
+  responsible: i18n.translate('xpack.nightshift.investigationsPage.teamRoleResponsible', {
+    defaultMessage: 'Responsible',
+  }),
+  impacted: i18n.translate('xpack.nightshift.investigationsPage.teamRoleImpacted', {
+    defaultMessage: 'Impacted',
+  }),
+};
+const SERVICE_ROLE_LABELS: Record<InvestigationServiceRole, string> = {
+  causal: i18n.translate('xpack.nightshift.investigationsPage.serviceRoleCausal', {
+    defaultMessage: 'Causal',
+  }),
+  impacted: i18n.translate('xpack.nightshift.investigationsPage.serviceRoleImpacted', {
+    defaultMessage: 'Impacted',
+  }),
+};
+const TEAM_ROLES: readonly InvestigationTeamRole[] = ['responsible', 'impacted'];
+const SERVICE_ROLES: readonly InvestigationServiceRole[] = ['causal', 'impacted'];
 
 const STATE_FILTER_LABELS: Record<InvestigationsStateFilter, string> = {
   open: i18n.translate('xpack.nightshift.investigationsPage.stateOpen', {
@@ -155,7 +189,6 @@ export function InvestigationsPage(): React.ReactElement {
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
   const [draftQuery, setDraftQuery] = useState(urlState.query);
-  const [chartType, setChartTypeState] = useActivityView();
   const [sort, setSort] = useState<InvestigationsTableSort>(DEFAULT_INVESTIGATIONS_TABLE_SORT);
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
@@ -189,7 +222,8 @@ export function InvestigationsPage(): React.ReactElement {
   // severity/state/time (last update) are filtered client-side too.
   const list = useFetchAllInvestigations({
     query: urlState.query || undefined,
-    services: urlState.service,
+    // With a column picked the match is made here, in that column; the server knows the whole list.
+    services: urlState.serviceRole?.length ? undefined : urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
     ...LIST_CACHE,
@@ -211,9 +245,47 @@ export function InvestigationsPage(): React.ReactElement {
           matchesState(investigation, urlState.state) &&
           // Responsible OR affected, so it is matched here: the list API's team filter only
           // knows the responsible teams. Like the rest, it covers the rows listed (capped).
-          matchesTeamFilter(investigation.metadata, urlState.team, ownershipTeams)
+          matchesTeamFilter(
+            investigation.metadata,
+            urlState.team,
+            ownershipTeams,
+            urlState.teamRole
+          ) &&
+          matchesServiceFilter(investigation.metadata, urlState.service, urlState.serviceRole)
       ),
-    [allListed, urlState.severity, urlState.state, urlState.team, ownershipTeams]
+    [
+      allListed,
+      urlState.severity,
+      urlState.state,
+      urlState.team,
+      urlState.teamRole,
+      urlState.service,
+      urlState.serviceRole,
+      ownershipTeams,
+    ]
+  );
+
+  // With a team picked and the chart grouped by service, the rows are that team's known and
+  // confirmed services, even those with no investigations, ten at a time (or fifty).
+  const pickedTeams = useMemo(
+    () => (urlState.team ?? []).filter((team) => team !== NO_TEAM_VALUE),
+    [urlState.team]
+  );
+  const teamServices = urlState.groupBy === 'service' && pickedTeams.length > 0;
+  const { data: ownershipServiceData } = useOwnershipServices({ enabled: teamServices });
+  const [rowPage, setRowPage] = useState({ offset: 0, size: 10 });
+  const pagingKey = `${urlState.groupBy}|${pickedTeams.join(',')}|${(urlState.service ?? []).join(',')}`;
+  useEffect(() => setRowPage((page) => ({ ...page, offset: 0 })), [pagingKey]);
+  const fixedKeys = useMemo(
+    () =>
+      teamServices
+        ? teamServiceRowKeys({
+            services: ownershipServiceData?.services ?? [],
+            teams: pickedTeams,
+            investigations: filteredByAttributes,
+          })
+        : undefined,
+    [teamServices, ownershipServiceData?.services, pickedTeams, filteredByAttributes]
   );
 
   const heatmapSeries = useMemo(
@@ -222,10 +294,21 @@ export function InvestigationsPage(): React.ReactElement {
         investigations: filteredByAttributes,
         rangeFrom: urlState.rangeFrom,
         rangeTo: urlState.rangeTo,
-        rows: 'severity',
+        rows: urlState.groupBy === 'service' ? 'service' : 'severity',
+        ...(fixedKeys
+          ? { fixedRows: { keys: fixedKeys, offset: rowPage.offset, limit: rowPage.size } }
+          : {}),
       }),
-    [filteredByAttributes, urlState.rangeFrom, urlState.rangeTo]
+    [
+      filteredByAttributes,
+      fixedKeys,
+      rowPage,
+      urlState.groupBy,
+      urlState.rangeFrom,
+      urlState.rangeTo,
+    ]
   );
+  const total = heatmapSeries.totalRows ?? 0;
 
   const rows = useMemo(() => {
     const inRange = filteredByAttributes.filter((investigation) =>
@@ -245,11 +328,6 @@ export function InvestigationsPage(): React.ReactElement {
       setSelectedRows([]);
     },
     [selectedRows, setTeam]
-  );
-
-  const stateOf = useCallback(
-    (investigation: InvestigationSummary) => investigationState(investigation),
-    []
   );
 
   const handleTableChange = useCallback(({ sort: nextSort }: Criteria<InvestigationSummary>) => {
@@ -390,34 +468,47 @@ export function InvestigationsPage(): React.ReactElement {
         <SeverityBadge severity={investigation.metadata.severity} textSize="s" />
       ),
     },
-    {
-      field: 'metadata',
+    ...(['responsible', 'impacted'] as const).map(
+      (role): EuiBasicTableColumn<InvestigationSummary> => ({
+        field: 'metadata',
+        name: resizable(
+          `${role}Teams`,
+          role === 'responsible'
+            ? i18n.translate('xpack.nightshift.investigationsPage.responsibleTeamsColumn', {
+                defaultMessage: 'Responsible teams',
+              })
+            : i18n.translate('xpack.nightshift.investigationsPage.impactedTeamsColumn', {
+                defaultMessage: 'Impacted teams',
+              })
+        ),
+        width: widthOf(`${role}Teams`, 150),
+        truncateText: true,
+        render: (_value: unknown, investigation: InvestigationSummary) => (
+          <TeamCell metadata={investigation.metadata} role={role} />
+        ),
+      })
+    ),
+    ...(['causal', 'impacted'] as const).map((role): EuiBasicTableColumn<InvestigationSummary> => ({
       name: resizable(
-        'teams',
-        i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
-          defaultMessage: 'Teams',
-        })
+        `${role}Services`,
+        role === 'causal'
+          ? i18n.translate('xpack.nightshift.investigationsPage.causalServicesColumn', {
+              defaultMessage: 'Causal services',
+            })
+          : i18n.translate('xpack.nightshift.investigationsPage.impactedServicesColumn', {
+              defaultMessage: 'Impacted services',
+            })
       ),
-      width: widthOf('teams', 160),
+      width: widthOf(`${role}Services`, 170),
       truncateText: true,
-      render: (_value: unknown, investigation: InvestigationSummary) => (
-        <TeamCell metadata={investigation.metadata} />
-      ),
-    },
-    {
-      name: resizable(
-        'services',
-        i18n.translate('xpack.nightshift.investigationsPage.servicesColumn', {
-          defaultMessage: 'Services',
-        })
-      ),
-      width: widthOf('services', 200),
-      truncateText: true,
-      render: (investigation: InvestigationSummary) =>
-        investigation.metadata.services?.length ? (
-          <ServicesCell services={investigation.metadata.services} />
-        ) : null,
-    },
+      render: (investigation: InvestigationSummary) => {
+        const services =
+          role === 'causal'
+            ? getCausalServices(investigation.metadata)
+            : getImpactedServices(investigation.metadata);
+        return services.length ? <ServicesCell services={services} /> : null;
+      },
+    })),
     {
       field: 'updated_at',
       name: resizable(
@@ -512,11 +603,29 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(team) => replaceUrl({ ...urlState, team })}
               testSubject="nightshiftInvestigationsPageTeam"
             />
+            <FilterPopover
+              label={TEAM_ROLE_LABEL}
+              options={TEAM_ROLES}
+              selected={urlState.teamRole ?? []}
+              counts={undefined}
+              getLabel={(value) => TEAM_ROLE_LABELS[value]}
+              onChange={(teamRole) => replaceUrl({ ...urlState, teamRole })}
+              testSubject="nightshiftInvestigationsPageTeamRole"
+            />
             <InvestigationServiceFilter
               bare
               selected={urlState.service ?? []}
               onChange={(service) => replaceUrl({ ...urlState, service })}
               testSubject="nightshiftInvestigationsPageService"
+            />
+            <FilterPopover
+              label={SERVICE_ROLE_LABEL}
+              options={SERVICE_ROLES}
+              selected={urlState.serviceRole ?? []}
+              counts={undefined}
+              getLabel={(value) => SERVICE_ROLE_LABELS[value]}
+              onChange={(serviceRole) => replaceUrl({ ...urlState, serviceRole })}
+              testSubject="nightshiftInvestigationsPageServiceRole"
             />
           </EuiFilterGroup>
         </EuiFlexItem>
@@ -527,6 +636,7 @@ export function InvestigationsPage(): React.ReactElement {
             onChange={({ start, end }) =>
               replaceUrl({ ...urlState, rangeFrom: start, rangeTo: end })
             }
+            showRefreshButton
             data-test-subj="nightshiftInvestigationsPageTimePicker"
           />
         </EuiFlexItem>
@@ -535,38 +645,60 @@ export function InvestigationsPage(): React.ReactElement {
       <EuiSpacer size="s" />
 
       <InvestigationsActivity
-        view={chartType}
-        onViewChange={setChartTypeState}
+        groupBy={urlState.groupBy ?? 'severity'}
+        onGroupByChange={(groupBy) =>
+          replaceUrl({ ...urlState, groupBy: groupBy === 'service' ? 'service' : undefined })
+        }
         heatmap={
           <InvestigationsHeatmap
             series={heatmapSeries}
-            // A square sets the page's own filters, Severity and the time range, like dragging
-            // across the bar chart, so the filter bar always says what the list shows.
+            groupBy={urlState.groupBy ?? 'severity'}
+            paging={
+              fixedKeys
+                ? {
+                    offset: rowPage.offset,
+                    size: rowPage.size,
+                    total,
+                    onNext: () =>
+                      setRowPage((page) => ({
+                        ...page,
+                        offset: page.offset + page.size >= total ? 0 : page.offset + page.size,
+                      })),
+                    onPrevious: () =>
+                      setRowPage((page) => ({
+                        ...page,
+                        offset: Math.max(0, page.offset - page.size),
+                      })),
+                    onSizeChange: (size) => setRowPage({ offset: 0, size }),
+                  }
+                : undefined
+            }
+            // A square sets the page's own filters and the time range, so the filter bar always
+            // says what the list shows: Severity when grouped by severity, Service when by service.
             onSelect={(selection) => {
               if (!selection) {
                 return;
               }
-              replaceUrl({
-                ...urlState,
-                severity: [selection.rowKey as InvestigationsSeverityFilter],
+              const range = {
                 rangeFrom: new Date(selection.start).toISOString(),
                 rangeTo: new Date(selection.end).toISOString(),
-              });
+              };
+              replaceUrl(
+                urlState.groupBy === 'service'
+                  ? {
+                      ...urlState,
+                      ...(selection.rowKey === NO_SERVICE_ROW || selection.rowKey === OTHER_ROW
+                        ? {}
+                        : { service: [selection.rowKey] }),
+                      ...range,
+                    }
+                  : {
+                      ...urlState,
+                      severity: [selection.rowKey as InvestigationsSeverityFilter],
+                      ...range,
+                    }
+              );
             }}
-          />
-        }
-        bar={
-          <InvestigationsHistogram
-            investigations={filteredByAttributes}
-            rangeFrom={urlState.rangeFrom}
-            rangeTo={urlState.rangeTo}
-            breakdown="severity"
-            onTimeRangeChange={({ from, to }) =>
-              replaceUrl({ ...urlState, rangeFrom: from, rangeTo: to })
-            }
-            onSeverityFilter={(severity) => replaceUrl({ ...urlState, severity: [severity] })}
-            onStateFilter={(state) => replaceUrl({ ...urlState, state: [state] })}
-            stateOf={stateOf}
           />
         }
       />

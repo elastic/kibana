@@ -174,6 +174,7 @@ describe('TeamFormFlyout: Help me onboard', () => {
       target: { value: 'Payments' },
     });
     fireEvent.click(screen.getByTestId('nightshiftTeamFormHelp'));
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
     expect(onClose).toHaveBeenCalled();
     expect(mockAsk).toHaveBeenCalledWith('Help me onboard Payments');
   });

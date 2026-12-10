@@ -9,6 +9,8 @@ import { EuiButton, EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem } from '@elastic/e
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { useOwnershipTeams } from '../../../data/ownership/use_ownership_api';
+import { useCopyInstructions } from '../../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../../knowledge/wiki/use_ask_nightshift';
 
 const labels = {
@@ -48,6 +50,7 @@ export const TeamDetectionsEmptyPrompt = ({
 }) => {
   const { data } = useOwnershipTeams();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const name = data?.teams.find(({ slug }) => slug === teamSlug)?.name ?? teamSlug;
   return (
     <EuiEmptyPrompt
@@ -67,19 +70,23 @@ export const TeamDetectionsEmptyPrompt = ({
               {labels.add}
             </EuiButton>
           </EuiFlexItem>
-          {ask && (
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                fill
-                size="s"
-                iconType="sparkles"
-                onClick={() => ask(buildSetUpDetectionsPrompt(name))}
-                data-test-subj="nightshiftDetectionTeamEmptyHelp"
-              >
-                {labels.helpSetUp}
-              </EuiButton>
-            </EuiFlexItem>
-          )}
+          <EuiFlexItem grow={false}>
+            <AgentActionMenu
+              onTalk={ask ? () => ask(buildSetUpDetectionsPrompt(name)) : undefined}
+              onCopy={() => copy(buildSetUpDetectionsPrompt(name), 'detections')}
+              button={(toggle) => (
+                <EuiButton
+                  fill
+                  size="s"
+                  iconType="sparkles"
+                  onClick={toggle}
+                  data-test-subj="nightshiftDetectionTeamEmptyHelp"
+                >
+                  {labels.helpSetUp}
+                </EuiButton>
+              )}
+            />
+          </EuiFlexItem>
         </EuiFlexGroup>
       }
       data-test-subj="nightshiftDetectionTeamEmpty"

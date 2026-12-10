@@ -274,6 +274,11 @@ export const observeOwner = (
     });
     created = 'team';
   }
+  // The source named the team, so the team keeps what was read and where: its Evidence tab shows
+  // "Known as X in GitHub" with the link, not just that something created it.
+  if (evidence || extra.url) {
+    addObservation(team, ctx, 'name', { value: team.name, source, evidence, ...details });
+  }
   const entries = entriesOf(state, service);
   const accepted = entries.find(({ owned }) => isAccepted(owned.status));
   const mine = entries.find(({ team: t }) => t.slug === team!.slug);

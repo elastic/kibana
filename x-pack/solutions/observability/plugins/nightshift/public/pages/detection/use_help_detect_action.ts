@@ -7,15 +7,17 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AppHeaderAction } from '../../components/app_header';
+import { agentActionItems } from '../../chat/agent_action_items';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 /** What the header button asks the agent. */
 export const HELP_DETECT_PROMPT = 'Help me detect problems';
 
 /** The "Help me detect problems" header action: opens the agent. Undefined without an agent. */
-export const useHelpDetectAction = (): AppHeaderAction | undefined => {
+export const useHelpDetectAction = (): AppHeaderAction => {
   const ask = useAskNightshiftMessage();
-  if (!ask) return undefined;
+  const copy = useCopyInstructions();
   return {
     id: 'nightshiftDetectionHelp',
     label: i18n.translate('xpack.nightshift.detectionPage.helpDetect.label', {
@@ -23,6 +25,12 @@ export const useHelpDetectAction = (): AppHeaderAction | undefined => {
     }),
     iconType: 'sparkles',
     testId: 'nightshiftDetectionHelp',
-    onClick: () => ask(HELP_DETECT_PROMPT),
+    items: agentActionItems({
+      id: 'nightshiftDetectionHelp',
+      message: HELP_DETECT_PROMPT,
+      ask,
+      copy,
+      topic: 'detections',
+    }),
   };
 };

@@ -23,6 +23,8 @@ import React from 'react';
 import { useSourceResolver } from '../knowledge/wiki/sources';
 import { RowDecisions } from './flyout_section';
 import type { ListView } from './ownership_model';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
+import type { AgentHandlers } from '../../components/ui/agent_action_menu';
 
 /** The Active / Discovered switch (Active holds confirmed and known rows), the banner and the empty state the two lists share. */
 
@@ -112,29 +114,35 @@ const MANAGE_LABEL = {
  */
 const ManageButton = ({
   noun,
-  onDiscover,
+  discover,
 }: {
   noun: 'team' | 'service';
-  onDiscover?: () => void;
+  discover?: AgentHandlers;
 }) =>
-  onDiscover ? (
-    <EuiButtonEmpty
-      key="discover"
-      iconType="sparkles"
-      onClick={onDiscover}
-      data-test-subj="nightshiftEmptyDiscoverTeams"
-    >
-      {MANAGE_LABEL[noun]}
-    </EuiButtonEmpty>
+  discover ? (
+    <AgentActionMenu
+      onTalk={discover.onTalk}
+      onCopy={discover.onCopy}
+      button={(toggle) => (
+        <EuiButtonEmpty
+          key="discover"
+          iconType="sparkles"
+          onClick={toggle}
+          data-test-subj="nightshiftEmptyDiscoverTeams"
+        >
+          {MANAGE_LABEL[noun]}
+        </EuiButtonEmpty>
+      )}
+    />
   ) : null;
 
 /** The Discovered tab with nothing discovered (not a filter that narrowed some to none). */
 export const EmptySuggestions = ({
   noun,
-  onDiscover,
+  discover,
 }: {
   noun: 'team' | 'service';
-  onDiscover?: () => void;
+  discover?: AgentHandlers;
 }) => (
   <EuiEmptyPrompt
     paddingSize="m"
@@ -161,7 +169,7 @@ export const EmptySuggestions = ({
         </p>
       </EuiText>
     }
-    actions={[<ManageButton key="discover" noun={noun} onDiscover={onDiscover} />].filter(Boolean)}
+    actions={[<ManageButton key="discover" noun={noun} discover={discover} />].filter(Boolean)}
     data-test-subj="nightshiftSuggestionsEmpty"
   />
 );
@@ -173,14 +181,14 @@ export const EmptyKnown = ({
   counts,
   onReview,
   onAdd,
-  onDiscover,
+  discover,
 }: {
   noun: 'team' | 'service';
   total: number;
   counts: SourceCount[];
   onReview: () => void;
   onAdd?: () => void;
-  onDiscover?: () => void;
+  discover?: AgentHandlers;
 }) => {
   const addLabel =
     noun === 'team'
@@ -262,9 +270,7 @@ export const EmptyKnown = ({
               ),
             ]
           : []),
-        ...(total === 0
-          ? [<ManageButton key="discover" noun={noun} onDiscover={onDiscover} />]
-          : []),
+        ...(total === 0 ? [<ManageButton key="discover" noun={noun} discover={discover} />] : []),
       ]}
       data-test-subj="nightshiftKnownEmpty"
     />

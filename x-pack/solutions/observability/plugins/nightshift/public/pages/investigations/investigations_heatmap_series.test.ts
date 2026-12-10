@@ -13,6 +13,7 @@ import {
   buildHeatmapSeries,
   matchesHeatmapCell,
   servicesOf,
+  teamServiceRowKeys,
   triggerOf,
 } from './investigations_heatmap_series';
 
@@ -216,5 +217,100 @@ describe('matchesHeatmapCell', () => {
         known
       )
     ).toBe(false);
+  });
+});
+
+describe('service rows', () => {
+  it('lists the service with the most severe investigation first, whatever its count', () => {
+    const series = buildHeatmapSeries({
+      investigations: [
+        investigation('a', '2026-12-06T10:00:00Z', {
+          severity: 'low',
+          subjects: [alertSubject('r', ['service.name:busy'])],
+        }),
+        investigation('b', '2026-12-06T11:00:00Z', {
+          severity: 'low',
+          subjects: [alertSubject('r', ['service.name:busy'])],
+        }),
+        investigation('c', '2026-12-06T11:00:00Z', {
+          severity: 'critical',
+          subjects: [alertSubject('r', ['service.name:burning'])],
+        }),
+      ],
+      rangeFrom: 'now-7d',
+      rangeTo: 'now',
+      rows: 'service',
+      now: NOW,
+    });
+
+    expect(series.rows.map(({ key }) => key)).toEqual(['burning', 'busy']);
+    expect(series.rows[0].topSeverity).toBe('critical');
+  });
+});
+
+describe('fixed service rows', () => {
+  const opened = (id: string, service: string, severity?: string) =>
+    investigation(id, '2026-12-06T10:00:00Z', {
+      ...(severity ? { severity } : {}),
+      subjects: [alertSubject('r', [`service.name:${service}`])],
+    });
+  const base = {
+    rangeFrom: 'now-7d',
+    rangeTo: 'now',
+    rows: 'service' as const,
+    now: NOW,
+  };
+
+  it('lists services with no investigations, most investigations first, a window at a time', () => {
+    const keys = ['quiet', 'busy', 'busier', 'also-quiet'];
+    const investigations = [
+      opened('a', 'busy', 'low'),
+      opened('b', 'busier', 'low'),
+      opened('c', 'busier', 'low'),
+      opened('d', 'elsewhere', 'critical'),
+    ];
+    const first = buildHeatmapSeries({
+      ...base,
+      investigations,
+      fixedRows: { keys, offset: 0, limit: 2 },
+    });
+    expect(first.rows.map(({ key }) => key)).toEqual(['busier', 'busy']);
+    expect(first.totalRows).toBe(4);
+
+    const next = buildHeatmapSeries({
+      ...base,
+      investigations,
+      fixedRows: { keys, offset: 2, limit: 2 },
+    });
+    expect(next.rows.map(({ key }) => key)).toEqual(['also-quiet', 'quiet']);
+    // A zero row is still a row of empty cells, and a service outside the list is left out.
+    expect(next.cells[0]).toHaveLength(next.buckets.length);
+    expect(next.rows.map(({ key }) => key)).not.toContain('elsewhere');
+    expect(next.rows.map(({ key }) => key)).not.toContain(OTHER_ROW);
+  });
+});
+
+describe('teamServiceRowKeys', () => {
+  const record = (name: string, team: string, status: string) =>
+    ({ id: name, name, status, owner: { team, name: team, status } }) as never;
+
+  it("is the team's confirmed services, not suggestions or other teams' services", () => {
+    const keys = teamServiceRowKeys({
+      services: [
+        record('cart', 'commerce', 'accepted'),
+        record('payment', 'commerce', 'accepted'),
+        record('guess', 'commerce', 'suggested'),
+        record('shipping', 'fulfillment', 'accepted'),
+      ],
+      teams: ['commerce'],
+      investigations: [
+        investigation('a', '2026-12-06T10:00:00Z', {
+          subjects: [alertSubject('r', ['service.name:shipping', 'service.name:unknown-thing'])],
+        }),
+      ],
+    });
+
+    // Shipping is another team's, but this team's investigation is about it.
+    expect([...keys].sort()).toEqual(['cart', 'payment', 'shipping']);
   });
 });

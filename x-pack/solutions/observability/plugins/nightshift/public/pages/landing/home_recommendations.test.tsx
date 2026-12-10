@@ -59,15 +59,17 @@ describe('HomeRecommendations', () => {
   it('opens the agent with the onboarding prompt', () => {
     renderCards();
     fireEvent.click(screen.getByTestId('nightshiftHomeRecommendationButton-onboard'));
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
     expect(mockAsk).toHaveBeenCalledWith('Help me onboard a team');
     expect(ONBOARD_TEAM_PROMPT).toBe('Help me onboard a team');
   });
 
-  it('hides Onboard a team without an agent', () => {
+  it('keeps Onboard a team without an agent, with Talk disabled', () => {
     mockAskAvailable = false;
     renderCards();
-    expect(screen.queryByTestId('nightshiftHomeRecommendation-onboard')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId(/^nightshiftHomeRecommendation-/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('nightshiftHomeRecommendationButton-onboard'));
+    expect(screen.getByTestId('nightshiftAgentAction-talk')).toBeDisabled();
+    expect(screen.getByTestId('nightshiftAgentAction-copy')).toBeEnabled();
   });
 
   it('links the other cards to their pages', () => {

@@ -180,3 +180,73 @@ describe('a team seen under a slug and then under its display name', () => {
     expect(await client.listTeams(request)).toHaveLength(1);
   });
 });
+
+describe('observations keep every source', () => {
+  it('a PagerDuty import does not wipe the Rootly evidence for the same team name', async () => {
+    const { client } = setupOwnership();
+    await client.importTeams(request, [
+      {
+        name: 'Opex Team',
+        source: 'Rootly',
+        evidence: 'Rootly team: Opex Team https://rootly.example/teams/opex',
+        url: 'https://rootly.example/teams/opex',
+      },
+    ]);
+    await client.importTeams(request, [
+      {
+        name: 'Opex Team',
+        source: 'PagerDuty',
+        evidence: 'PagerDuty team: Opex Team https://pd.example/teams/opex',
+        url: 'https://pd.example/teams/opex',
+      },
+    ]);
+    const team = await client.getTeam(request, 'opex-team');
+    const urls = (team.meta?.name?.by_source ?? []).map(({ url }) => url).sort();
+    expect(urls).toEqual(['https://pd.example/teams/opex', 'https://rootly.example/teams/opex']);
+    expect(team.meta?.name?.observation?.source).toBe('PagerDuty');
+  });
+
+  it('a team named by an owner report keeps the file the owner was read in', async () => {
+    const { client } = setupOwnership();
+    await client.observe(request, {
+      entity: 'service',
+      name: 'agentless-controller',
+      field: 'owner',
+      value: 'managed-inputs',
+      source: 'GitHub',
+      evidence: 'catalog-info.yaml in elastic/agentless-controller',
+      evidence_source: 'github',
+      url: 'https://github.com/elastic/agentless-controller/blob/HEAD/catalog-info.yaml',
+    });
+    const team = await client.getTeam(request, 'managed-inputs');
+    expect(team.meta?.name?.observation).toMatchObject({
+      source: 'GitHub',
+      evidence_source: 'github',
+      url: 'https://github.com/elastic/agentless-controller/blob/HEAD/catalog-info.yaml',
+    });
+  });
+
+  it('a service owner links to the service page when the source gave one', async () => {
+    const { client } = setupOwnership();
+    await client.importTeams(request, [
+      {
+        name: 'Checkout',
+        services: ['cart', 'pay'],
+        source: 'PagerDuty',
+        evidence: 'PagerDuty team: Checkout https://pd.example/teams/1',
+        url: 'https://pd.example/teams/1',
+        service_links: {
+          cart: {
+            url: 'https://pd.example/service-directory/CART',
+            evidence:
+              'PagerDuty service: cart, team Checkout https://pd.example/service-directory/CART',
+          },
+        },
+      },
+    ]);
+    const cart = await client.getService(request, 'cart');
+    const pay = await client.getService(request, 'pay');
+    expect(cart.meta?.owner?.observation?.url).toBe('https://pd.example/service-directory/CART');
+    expect(pay.meta?.owner?.observation?.url).toBe('https://pd.example/teams/1');
+  });
+});

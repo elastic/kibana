@@ -31,6 +31,8 @@ import {
   useOwnershipTeams,
   type ServiceWrite,
 } from '../../data/ownership/use_ownership_api';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { askAddService } from './ask_missing';
 import { KIND_LABELS } from './service_flyout';
@@ -58,6 +60,7 @@ export const ServiceFormFlyout = ({
 }) => {
   const titleId = useGeneratedHtmlId();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const { data: teams } = useOwnershipTeams();
   const { data: list } = useOwnershipServices();
   const [name, setName] = useState(initialName ?? '');
@@ -92,25 +95,33 @@ export const ServiceFormFlyout = ({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {ask ? (
-          <>
-            <EuiButton
-              size="s"
-              iconType="sparkles"
-              color="text"
-              onClick={() => {
-                onClose();
-                ask(askAddService(trimmed || undefined));
-              }}
-              data-test-subj="nightshiftServiceFormHelp"
-            >
-              {i18n.translate('xpack.nightshift.nightshiftServiceFormHelp', {
-                defaultMessage: 'Help me add',
-              })}
-            </EuiButton>
-            <EuiSpacer size="m" />
-          </>
-        ) : null}
+        <>
+          <AgentActionMenu
+            onTalk={
+              ask
+                ? () => {
+                    onClose();
+                    ask(askAddService(trimmed || undefined));
+                  }
+                : undefined
+            }
+            onCopy={() => copy(askAddService(trimmed || undefined), 'owners')}
+            button={(toggle) => (
+              <EuiButton
+                size="s"
+                iconType="sparkles"
+                color="text"
+                onClick={toggle}
+                data-test-subj="nightshiftServiceFormHelp"
+              >
+                {i18n.translate('xpack.nightshift.nightshiftServiceFormHelp', {
+                  defaultMessage: 'Help me add',
+                })}
+              </EuiButton>
+            )}
+          />
+          <EuiSpacer size="m" />
+        </>
         <EuiForm component="form">
           <EuiFormRow
             label={NAME_LABEL}

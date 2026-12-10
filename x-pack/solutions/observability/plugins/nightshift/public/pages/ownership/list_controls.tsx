@@ -24,6 +24,8 @@ import { i18n } from '@kbn/i18n';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { useElementWidth } from '../knowledge/wiki/use_element_width';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import {
   FilterDropdown,
@@ -132,13 +134,20 @@ export const AskListShortcut = ({
   testSubject: string;
 }) => {
   const ask = useAskNightshiftMessage();
-  return ask ? (
-    <EuiText size="xs">
-      <EuiLink onClick={() => ask(message)} data-test-subj={testSubject}>
-        <EuiIcon type="sparkles" size="s" aria-hidden /> {label}
-      </EuiLink>
-    </EuiText>
-  ) : null;
+  const copy = useCopyInstructions();
+  return (
+    <AgentActionMenu
+      onTalk={ask ? () => ask(message) : undefined}
+      onCopy={() => copy(message, 'owners')}
+      button={(toggle) => (
+        <EuiText size="xs">
+          <EuiLink onClick={toggle} data-test-subj={testSubject}>
+            <EuiIcon type="sparkles" size="s" aria-hidden /> {label}
+          </EuiLink>
+        </EuiText>
+      )}
+    />
+  );
 };
 
 /** A toolbar button that becomes an icon button, with its label as tooltip, when space is short. */

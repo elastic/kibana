@@ -24,6 +24,8 @@ import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { useKibana } from '../../hooks/use_kibana';
 import { useInAppClick } from '../../components/ui/service_link';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 /** What the Onboard a team card asks the agent. */
@@ -38,6 +40,8 @@ interface Card {
   buttonIcon?: string;
   action: string;
   href?: string;
+  /** A magic button: the card offers the agent or instructions for a local harness. */
+  agentMessage?: string;
   onClick?: () => void;
   badge?: string;
 }
@@ -48,6 +52,7 @@ export function HomeRecommendations(): React.ReactElement {
   const { application } = useKibana().services;
   const inAppClick = useInAppClick();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const urlFor = (path: string) => application.getUrlForApp(NIGHTSHIFT_APP_ID, { path });
 
   const cards: Card[] = [
@@ -85,29 +90,24 @@ export function HomeRecommendations(): React.ReactElement {
       action: NIGHTSHIFT_EBT_ACTIONS.CONFIGURE_DETECTION,
       href: urlFor('/detections/events'),
     },
-    ...(ask
-      ? [
-          {
-            id: 'onboard',
-            icon: 'users',
-            title: i18n.translate('xpack.nightshift.homeRecommendations.onboard.title', {
-              defaultMessage: 'Onboard a team',
-            }),
-            description: i18n.translate(
-              'xpack.nightshift.homeRecommendations.onboard.description',
-              {
-                defaultMessage: "Let Nightshift help get your team's systems set up",
-              }
-            ),
-            buttonLabel: i18n.translate('xpack.nightshift.homeRecommendations.onboard.button', {
-              defaultMessage: 'Onboard a team',
-            }),
-            buttonIcon: 'sparkles',
-            action: NIGHTSHIFT_EBT_ACTIONS.ONBOARD_TEAM,
-            onClick: () => ask(ONBOARD_TEAM_PROMPT),
-          },
-        ]
-      : []),
+    ...[
+      {
+        id: 'onboard',
+        icon: 'users',
+        title: i18n.translate('xpack.nightshift.homeRecommendations.onboard.title', {
+          defaultMessage: 'Onboard a team',
+        }),
+        description: i18n.translate('xpack.nightshift.homeRecommendations.onboard.description', {
+          defaultMessage: "Let Nightshift help get your team's systems set up",
+        }),
+        buttonLabel: i18n.translate('xpack.nightshift.homeRecommendations.onboard.button', {
+          defaultMessage: 'Onboard a team',
+        }),
+        buttonIcon: 'sparkles',
+        action: NIGHTSHIFT_EBT_ACTIONS.ONBOARD_TEAM,
+        agentMessage: ONBOARD_TEAM_PROMPT,
+      },
+    ],
     {
       id: 'connectors',
       icon: 'plugs',
@@ -184,20 +184,42 @@ export function HomeRecommendations(): React.ReactElement {
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <div>
-                  <EuiButton
-                    size="s"
-                    iconType={card.buttonIcon}
-                    href={card.href}
-                    onClick={card.onClick ?? (card.href ? inAppClick(card.href) : undefined)}
-                    data-test-subj={`nightshiftHomeRecommendationButton-${card.id}`}
-                    {...getEbtProps({
-                      action: card.action,
-                      element: NIGHTSHIFT_EBT_ELEMENTS.HOME_RECOMMENDATIONS,
-                      detail: JSON.stringify({ card: card.id }),
-                    })}
-                  >
-                    {card.buttonLabel}
-                  </EuiButton>
+                  {card.agentMessage ? (
+                    <AgentActionMenu
+                      onTalk={ask ? () => ask(card.agentMessage!) : undefined}
+                      onCopy={() => copy(card.agentMessage!, 'owners')}
+                      button={(toggle) => (
+                        <EuiButton
+                          size="s"
+                          iconType={card.buttonIcon}
+                          onClick={toggle}
+                          data-test-subj={`nightshiftHomeRecommendationButton-${card.id}`}
+                          {...getEbtProps({
+                            action: card.action,
+                            element: NIGHTSHIFT_EBT_ELEMENTS.HOME_RECOMMENDATIONS,
+                            detail: JSON.stringify({ card: card.id }),
+                          })}
+                        >
+                          {card.buttonLabel}
+                        </EuiButton>
+                      )}
+                    />
+                  ) : (
+                    <EuiButton
+                      size="s"
+                      iconType={card.buttonIcon}
+                      href={card.href}
+                      onClick={card.onClick ?? (card.href ? inAppClick(card.href) : undefined)}
+                      data-test-subj={`nightshiftHomeRecommendationButton-${card.id}`}
+                      {...getEbtProps({
+                        action: card.action,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.HOME_RECOMMENDATIONS,
+                        detail: JSON.stringify({ card: card.id }),
+                      })}
+                    >
+                      {card.buttonLabel}
+                    </EuiButton>
+                  )}
                 </div>
               </EuiFlexItem>
             </EuiFlexGroup>

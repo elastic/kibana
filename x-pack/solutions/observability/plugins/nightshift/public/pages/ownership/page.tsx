@@ -19,6 +19,8 @@ import { NightshiftAppHeader, type AppHeaderAction } from '../../components/app_
 import { useOwnershipApiActions } from '../../data/ownership/use_ownership_api';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
+import { agentActionItems } from '../../chat/agent_action_items';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { ApiFlyout } from './api_flyout';
 import { MANAGE_SERVICES_PROMPT, MANAGE_TEAMS_PROMPT } from './ask_missing';
@@ -38,6 +40,7 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
   const { application, notifications } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const { createTeam, createService } = useOwnershipApiActions();
   const { set, params } = useUrlParams();
   const [isAdding, setIsAdding] = useState(false);
@@ -63,21 +66,25 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
       testId: 'nightshiftManageWithApi',
       onClick: () => setIsApiOpen(true),
     };
-    const giveContext: AppHeaderAction | undefined = ask
-      ? {
-          id: 'nightshiftOwnershipGiveContext',
-          label: isTeams
-            ? i18n.translate('xpack.nightshift.ownershipPage.manageTeams', {
-                defaultMessage: 'Manage teams',
-              })
-            : i18n.translate('xpack.nightshift.ownershipPage.manageServices', {
-                defaultMessage: 'Manage services',
-              }),
-          iconType: 'sparkles',
-          testId: 'nightshiftGiveContext',
-          onClick: () => ask(isTeams ? MANAGE_TEAMS_PROMPT : MANAGE_SERVICES_PROMPT),
-        }
-      : undefined;
+    const giveContext: AppHeaderAction = {
+      id: 'nightshiftOwnershipGiveContext',
+      label: isTeams
+        ? i18n.translate('xpack.nightshift.ownershipPage.manageTeams', {
+            defaultMessage: 'Manage teams',
+          })
+        : i18n.translate('xpack.nightshift.ownershipPage.manageServices', {
+            defaultMessage: 'Manage services',
+          }),
+      iconType: 'sparkles',
+      testId: 'nightshiftGiveContext',
+      items: agentActionItems({
+        id: 'nightshiftGiveContext',
+        message: isTeams ? MANAGE_TEAMS_PROMPT : MANAGE_SERVICES_PROMPT,
+        ask,
+        copy,
+        topic: 'owners',
+      }),
+    };
     const add: AppHeaderAction | undefined = canManage
       ? {
           id: 'nightshiftOwnershipAdd',
@@ -95,9 +102,9 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
       : undefined;
     return {
       primaryAction: add,
-      actions: [...(giveContext ? [giveContext] : []), manage],
+      actions: [giveContext, manage],
     };
-  }, [ask, canManage, isTeams]);
+  }, [ask, copy, canManage, isTeams]);
 
   const open = (param: string, id: string) =>
     set({ [param]: id, child: undefined, [FOCUS_FLYOUT_PARAM]: undefined }, { push: true });

@@ -41,6 +41,7 @@ import { askHelpUpdate } from '../../ownership/ask_missing';
 import type { FilterActions } from './filter_chips';
 import { EntryEvidence, entryEvidenceCount } from './evidence_section';
 import type { WikiEvidence } from './types';
+import { useCopyInstructions } from '../../../chat/use_copy_instructions';
 
 /** Wider than this and the related sections sit beside the content. */
 
@@ -169,6 +170,7 @@ export const EntryLayout = ({
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
   const [isReporting, setIsReporting] = useState(false);
+  const copy = useCopyInstructions();
   const [note, setNote] = useState('');
   const entryFilterKey = node.kind === 'team' ? 'team' : 'service';
   const entryFilterValue = node.teamSlug ?? node.service ?? node.label;
@@ -224,6 +226,9 @@ export const EntryLayout = ({
   ];
 
   const isOwnershipEntry = node.kind === 'team' || node.kind === 'service';
+  const helpMessage = isOwnershipEntry
+    ? askHelpUpdate(node.label, { kind: node.kind as 'team' | 'service' })
+    : askHelpUpdate(node.label);
   const actionList: ObjectAction[] = isReporting
     ? []
     : [
@@ -356,17 +361,17 @@ export const EntryLayout = ({
               onClick: () => setIsReporting(false),
               testSubject: 'nightshiftKnowledgeReportCancel',
             }
-          : onAskGap
-            ? {
-                label: helpUpdate,
-                iconType: 'sparkles',
-                onClick: () =>
-                  isOwnershipEntry
-                    ? onAskGap(askHelpUpdate(node.label, { kind: node.kind as 'team' | 'service' }))
-                    : onAskGap(askHelpUpdate(node.label)),
-                testSubject: 'nightshiftKnowledgeHelpUpdate',
-              }
-            : undefined
+          : undefined
+      }
+      agentAction={
+        isReporting
+          ? undefined
+          : {
+              label: helpUpdate,
+              onTalk: onAskGap ? () => onAskGap(helpMessage) : undefined,
+              onCopy: () => copy(helpMessage, 'wiki'),
+              testSubject: 'nightshiftKnowledgeHelpUpdate',
+            }
       }
       primaryAction={
         isReporting && onReport

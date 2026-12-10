@@ -163,6 +163,7 @@ const recordEscalation = async ({
         .join('; ')
         .slice(0, 500),
       evidence_source: 'pagerduty',
+      ...(url ? { url } : {}),
       ...connector,
       summary:
         schedules.length > 0
@@ -294,6 +295,8 @@ export const importFromPagerDuty = async ({
       services: plan.services,
       source: 'PagerDuty',
       evidence: `PagerDuty team: ${plan.name}${plan.url ? ` ${plan.url}` : ''}`.slice(0, 500),
+      ...(plan.url ? { url: plan.url } : {}),
+      service_links: plan.service_links,
       status: 'suggested' as const,
       ...connector,
     }))

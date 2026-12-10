@@ -17,8 +17,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { shrinkable } from './flyout_section';
 import type { SuggestionView } from './suggestions';
+import { LastUpdatedTip } from './last_updated_tip';
 
 const NOT_SET = i18n.translate('xpack.nightshift.fieldRow.notSet', { defaultMessage: 'Not set' });
 
@@ -180,8 +182,9 @@ export const FieldRow = ({
   onOpenSuggestion,
   onAcceptSuggestion,
   onDismissSuggestion,
-  onAskSuggest,
+  agentSuggest,
   edit,
+  updated,
 }: {
   field: string;
   label: string;
@@ -192,8 +195,10 @@ export const FieldRow = ({
   /** Accept or dismiss the top suggestion at once; absent when read only. */
   onAcceptSuggestion?: (suggestion: SuggestionView) => void;
   onDismissSuggestion?: (suggestion: SuggestionView) => void;
-  /** Opens Nightshift to suggest a value for this field. */
-  onAskSuggest?: () => void;
+  /** The sparkles "Suggest" button: talk to the agent or copy instructions. Absent: no button. */
+  agentSuggest?: { onTalk?: () => void; onCopy: () => void };
+  /** When the field last changed; present (even empty) shows the (i), "Never updated" if empty. */
+  updated?: { at?: string };
   /** Without it (read only) there is no pencil. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   edit?: InlineEdit<any>;
@@ -206,6 +211,10 @@ export const FieldRow = ({
   const hasSuggestion = suggestions.length > 0 && Boolean(onOpenSuggestion);
   // The sparkles and pencil only show on hover while a value or a suggestion is there.
   const quietButtons = children !== undefined || hasSuggestion;
+  const suggestLabel = i18n.translate('xpack.nightshift.fieldRow.suggest', {
+    defaultMessage: 'Suggest {label}',
+    values: { label: label.toLowerCase() },
+  });
   const editLabel = i18n.translate('xpack.nightshift.fieldRow.edit', {
     defaultMessage: 'Edit {label}',
     values: { label: label.toLowerCase() },
@@ -308,28 +317,25 @@ export const FieldRow = ({
                   />
                 </EuiToolTip>
               </EuiFlexItem>
-              {onAskSuggest ? (
+              {agentSuggest ? (
                 <EuiFlexItem grow={false}>
-                  <EuiToolTip
-                    content={i18n.translate('xpack.nightshift.fieldRow.suggest', {
-                      defaultMessage: 'Suggest {label}',
-                      values: { label: label.toLowerCase() },
-                    })}
-                    disableScreenReaderOutput
-                  >
-                    <EuiButtonIcon
-                      iconType="sparkles"
-                      color="text"
-                      display="base"
-                      size="s"
-                      aria-label={i18n.translate('xpack.nightshift.fieldRow.suggest', {
-                        defaultMessage: 'Suggest {label}',
-                        values: { label: label.toLowerCase() },
-                      })}
-                      onClick={onAskSuggest}
-                      data-test-subj={`nightshiftFieldSuggest-${field}`}
-                    />
-                  </EuiToolTip>
+                  <AgentActionMenu
+                    onTalk={agentSuggest.onTalk}
+                    onCopy={agentSuggest.onCopy}
+                    button={(toggle) => (
+                      <EuiToolTip content={suggestLabel} disableScreenReaderOutput>
+                        <EuiButtonIcon
+                          iconType="sparkles"
+                          color="text"
+                          display="base"
+                          size="s"
+                          aria-label={suggestLabel}
+                          onClick={toggle}
+                          data-test-subj={`nightshiftFieldSuggest-${field}`}
+                        />
+                      </EuiToolTip>
+                    )}
+                  />
                 </EuiFlexItem>
               ) : null}
             </EuiFlexGroup>
@@ -342,7 +348,10 @@ export const FieldRow = ({
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
               {/* A field with only a suggestion shows the suggestion, not "Not set". */}
               {children === undefined && hasSuggestion ? null : (
-                <EuiFlexItem css={{ ...shrinkable, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <EuiFlexItem
+                  grow={!updated}
+                  css={{ ...shrinkable, overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
                   {children ?? (
                     <EuiText
                       size="s"
@@ -354,6 +363,11 @@ export const FieldRow = ({
                   )}
                 </EuiFlexItem>
               )}
+              {updated ? (
+                <EuiFlexItem grow={false}>
+                  <LastUpdatedTip at={updated.at} testSubject={`nightshiftFieldUpdated-${field}`} />
+                </EuiFlexItem>
+              ) : null}
               {hasSuggestion && onOpenSuggestion ? (
                 <EuiFlexItem grow={false} css={shrinkable}>
                   <InlineSuggestion
@@ -368,29 +382,26 @@ export const FieldRow = ({
               ) : null}
             </EuiFlexGroup>
           </EuiFlexItem>
-          {onAskSuggest ? (
+          {agentSuggest ? (
             <EuiFlexItem grow={false}>
-              <EuiToolTip
-                content={i18n.translate('xpack.nightshift.fieldRow.suggest', {
-                  defaultMessage: 'Suggest {label}',
-                  values: { label: label.toLowerCase() },
-                })}
-                disableScreenReaderOutput
-              >
-                <EuiButtonIcon
-                  iconType="sparkles"
-                  size="xs"
-                  display="empty"
-                  color="text"
-                  aria-label={i18n.translate('xpack.nightshift.fieldRow.suggest', {
-                    defaultMessage: 'Suggest {label}',
-                    values: { label: label.toLowerCase() },
-                  })}
-                  onClick={onAskSuggest}
-                  css={quietButtons ? editButtonCss : undefined}
-                  data-test-subj={`nightshiftFieldSuggest-${field}`}
-                />
-              </EuiToolTip>
+              <AgentActionMenu
+                onTalk={agentSuggest.onTalk}
+                onCopy={agentSuggest.onCopy}
+                button={(toggle) => (
+                  <EuiToolTip content={suggestLabel} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      iconType="sparkles"
+                      size="xs"
+                      display="empty"
+                      color="text"
+                      aria-label={suggestLabel}
+                      onClick={toggle}
+                      css={quietButtons ? editButtonCss : undefined}
+                      data-test-subj={`nightshiftFieldSuggest-${field}`}
+                    />
+                  </EuiToolTip>
+                )}
+              />
             </EuiFlexItem>
           ) : null}
           {edit ? (

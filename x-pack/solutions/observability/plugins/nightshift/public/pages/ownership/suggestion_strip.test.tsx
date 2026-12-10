@@ -58,13 +58,18 @@ describe('SuggestionStrip', () => {
   });
 
   it('with only owners needed, shows Find owners', () => {
-    const onFindOwners = jest.fn();
-    renderStrip({ suggestionCount: 0, ownerCount: 12, onFindOwners });
+    const onTalk = jest.fn();
+    renderStrip({
+      suggestionCount: 0,
+      ownerCount: 12,
+      findOwners: { onTalk, onCopy: jest.fn() },
+    });
     expect(screen.getByTestId('nightshiftSuggestionStripText')).toHaveTextContent(
       '12 services found from GitHub need an owner'
     );
     fireEvent.click(screen.getByTestId('nightshiftSuggestionStripFindOwners'));
-    expect(onFindOwners).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
+    expect(onTalk).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('nightshiftSuggestionStripReview')).not.toBeInTheDocument();
   });
 
@@ -73,7 +78,7 @@ describe('SuggestionStrip', () => {
       suggestionCount: 12,
       ownerCount: 5,
       onReview: jest.fn(),
-      onFindOwners: jest.fn(),
+      findOwners: { onCopy: jest.fn() },
     });
     expect(screen.getAllByTestId('nightshiftSuggestionStrip')).toHaveLength(1);
     expect(screen.getByTestId('nightshiftSuggestionStripText')).toHaveTextContent(

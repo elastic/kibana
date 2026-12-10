@@ -16,53 +16,23 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useCallback, useState } from 'react';
-
-export type ActivityView = 'heatmap' | 'bar';
-
-const VIEW_STORAGE_KEY = 'nightshift.investigations.activityView';
-
-const readStoredView = (): ActivityView => {
-  try {
-    return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'bar' ? 'bar' : 'heatmap';
-  } catch {
-    return 'heatmap';
-  }
-};
-
-/**
- * The chart view a person last picked, kept in their browser. The heatmap is the default: it
- * answers "how bad was the week, and when" at a glance. The bar chart is for picking a time range.
- */
-export const useActivityView = (): [ActivityView, (view: ActivityView) => void] => {
-  const [view, setView] = useState<ActivityView>(readStoredView);
-  const update = useCallback((next: ActivityView) => {
-    setView(next);
-    try {
-      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
-    } catch {
-      // Private windows and blocked storage just do not remember the choice.
-    }
-  }, []);
-  return [view, update];
-};
+import React from 'react';
+import type { InvestigationsGroupBy } from '../../data/investigations/investigations_url';
 
 interface InvestigationsActivityProps {
-  view: ActivityView;
-  onViewChange: (view: ActivityView) => void;
+  groupBy: InvestigationsGroupBy;
+  onGroupByChange: (groupBy: InvestigationsGroupBy) => void;
   heatmap: React.ReactNode;
-  bar: React.ReactNode;
 }
 
 /**
- * One panel for new investigations over time. The view switch sits in the panel's own header,
- * next to what it changes, so switching never moves the page and both views share one frame.
+ * The panel above the table: new investigations over time as a heatmap, grouped by severity or
+ * by service.
  */
 export const InvestigationsActivity = ({
-  view,
-  onViewChange,
+  groupBy,
+  onGroupByChange,
   heatmap,
-  bar,
 }: InvestigationsActivityProps) => {
   const { euiTheme } = useEuiTheme();
   return (
@@ -98,9 +68,13 @@ export const InvestigationsActivity = ({
                 color="subdued"
                 data-test-subj="nightshiftInvestigationsActivityBy"
               >
-                {i18n.translate('xpack.nightshift.investigationsActivity.bySeverity', {
-                  defaultMessage: 'by severity',
-                })}
+                {groupBy === 'service'
+                  ? i18n.translate('xpack.nightshift.investigationsActivity.byService', {
+                      defaultMessage: 'by service',
+                    })
+                  : i18n.translate('xpack.nightshift.investigationsActivity.bySeverity', {
+                      defaultMessage: 'by severity',
+                    })}
               </EuiText>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
@@ -110,52 +84,58 @@ export const InvestigationsActivity = ({
                 aria-label={i18n.translate('xpack.nightshift.investigationsActivity.helpAria', {
                   defaultMessage: 'About this chart',
                 })}
-                content={i18n.translate('xpack.nightshift.investigationsActivity.help', {
-                  defaultMessage:
-                    'The number of new investigations opened in the selected time period, by severity.',
-                })}
+                content={
+                  groupBy === 'service'
+                    ? i18n.translate('xpack.nightshift.investigationsActivity.helpService', {
+                        defaultMessage:
+                          'New investigations opened in the selected time period, by service. The redder a square, the more severe its worst investigation.',
+                      })
+                    : i18n.translate('xpack.nightshift.investigationsActivity.help', {
+                        defaultMessage:
+                          'The number of new investigations opened in the selected time period, by severity.',
+                      })
+                }
                 anchorProps={{ 'data-test-subj': 'nightshiftInvestigationsActivityHelp' }}
               />
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap></EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiButtonGroup
-            isIconOnly
-            buttonSize="compressed"
-            legend={i18n.translate('xpack.nightshift.investigationsActivity.viewLegend', {
-              defaultMessage: 'Chart view',
-            })}
-            idSelected={view}
-            options={[
-              {
-                id: 'heatmap',
-                label: i18n.translate('xpack.nightshift.investigationsActivity.heatmap', {
-                  defaultMessage: 'View heatmap',
-                }),
-                iconType: 'chartHeatmap',
-                toolTipContent: i18n.translate(
-                  'xpack.nightshift.investigationsActivity.heatmapTooltip',
-                  { defaultMessage: 'View heatmap' }
-                ),
-                'data-test-subj': 'nightshiftInvestigationsChartHeatmap',
-              },
-              {
-                id: 'bar',
-                label: i18n.translate('xpack.nightshift.investigationsActivity.bar', {
-                  defaultMessage: 'View trends',
-                }),
-                iconType: 'chartBarVerticalStack',
-                toolTipContent: i18n.translate(
-                  'xpack.nightshift.investigationsActivity.barTooltip',
-                  { defaultMessage: 'View trends' }
-                ),
-                'data-test-subj': 'nightshiftInvestigationsChartBar',
-              },
-            ]}
-            onChange={(id) => onViewChange(id as ActivityView)}
-          />
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {i18n.translate('xpack.nightshift.investigationsActivity.groupBy', {
+                  defaultMessage: 'Group by',
+                })}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonGroup
+                buttonSize="compressed"
+                legend={i18n.translate('xpack.nightshift.investigationsActivity.groupByLegend', {
+                  defaultMessage: 'Group the chart by',
+                })}
+                idSelected={groupBy}
+                options={[
+                  {
+                    id: 'severity',
+                    label: i18n.translate('xpack.nightshift.investigationsActivity.groupSeverity', {
+                      defaultMessage: 'Severity',
+                    }),
+                    'data-test-subj': 'nightshiftInvestigationsGroupSeverity',
+                  },
+                  {
+                    id: 'service',
+                    label: i18n.translate('xpack.nightshift.investigationsActivity.groupService', {
+                      defaultMessage: 'Service',
+                    }),
+                    'data-test-subj': 'nightshiftInvestigationsGroupService',
+                  },
+                ]}
+                onChange={(id) => onGroupByChange(id as InvestigationsGroupBy)}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
       <div
@@ -163,7 +143,7 @@ export const InvestigationsActivity = ({
           margin-top: ${euiTheme.size.s};
         `}
       >
-        {view === 'heatmap' ? heatmap : bar}
+        {heatmap}
       </div>
     </EuiPanel>
   );

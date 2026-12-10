@@ -9,6 +9,7 @@ import {
   inferEvidenceSourceFromText,
   inferEvidenceSourceFromUrl,
   normalizeEvidenceSource,
+  ownerFileUrl,
 } from '.';
 
 describe('normalizeEvidenceSource', () => {
@@ -61,5 +62,22 @@ describe('inferEvidenceSourceFromText', () => {
   it('returns nothing when no known system is named', () => {
     expect(inferEvidenceSourceFromText('the team said so')).toBeUndefined();
     expect(inferEvidenceSourceFromText(undefined)).toBeUndefined();
+  });
+});
+
+describe('ownerFileUrl', () => {
+  it('links the owner file the text names in its repository', () => {
+    expect(ownerFileUrl('catalog-info.yaml in elastic/agentless-controller')).toBe(
+      'https://github.com/elastic/agentless-controller/blob/HEAD/catalog-info.yaml'
+    );
+    expect(ownerFileUrl('CODEOWNERS of elastic/kibana')).toBe(
+      'https://github.com/elastic/kibana/blob/HEAD/CODEOWNERS'
+    );
+  });
+
+  it('gives nothing when no file or no repository is named', () => {
+    expect(ownerFileUrl('PagerDuty service EIS')).toBeUndefined();
+    expect(ownerFileUrl('catalog-info.yaml')).toBeUndefined();
+    expect(ownerFileUrl(undefined)).toBeUndefined();
   });
 });

@@ -26,7 +26,13 @@ const evidenceOf = (
   owned: OwnedService,
   teamName: string
 ): InvestigationOwnerEvidence | undefined => {
-  const seen = owned.meta?.owner?.observation;
+  // A later source can hold the single latest slot, so look across every source's: the one with
+  // a link, then the one with text, so the flyout opens something real.
+  const all = [
+    ...(owned.meta?.owner?.observation ? [owned.meta.owner.observation] : []),
+    ...(owned.meta?.owner?.by_source ?? []),
+  ];
+  const seen = all.find(({ url }) => url) ?? all.find(({ evidence }) => evidence) ?? all[0];
   if (seen) {
     return {
       source: seen.source,

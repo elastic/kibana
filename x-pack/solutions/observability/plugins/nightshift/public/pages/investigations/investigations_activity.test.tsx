@@ -9,40 +9,37 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { InvestigationsActivity, useActivityView } from './investigations_activity';
+import { InvestigationsActivity } from './investigations_activity';
 
-const Harness = () => {
-  const [view, setView] = useActivityView();
-  return (
-    <InvestigationsActivity
-      view={view}
-      onViewChange={setView}
-      heatmap={<div data-test-subj="heatmapStub" />}
-      bar={<div data-test-subj="barStub" />}
-    />
-  );
-};
-
-const renderHarness = () =>
+const renderActivity = (
+  groupBy: 'severity' | 'service' = 'severity',
+  onGroupByChange = jest.fn()
+) => {
   render(
     <EuiProvider>
       <I18nProvider>
-        <Harness />
+        <InvestigationsActivity
+          groupBy={groupBy}
+          onGroupByChange={onGroupByChange}
+          heatmap={<div data-test-subj="heatmapStub" />}
+        />
       </I18nProvider>
     </EuiProvider>
   );
+  return onGroupByChange;
+};
 
 describe('InvestigationsActivity', () => {
-  beforeEach(() => window.localStorage.clear());
-
-  it('starts on the heatmap', () => {
-    renderHarness();
+  it('shows only the heatmap, with no chart type switch', () => {
+    renderActivity();
 
     expect(screen.getByTestId('heatmapStub')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftInvestigationsChartBar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftInvestigationsChartHeatmap')).not.toBeInTheDocument();
   });
 
   it('explains the chart from the help icon', async () => {
-    renderHarness();
+    renderActivity();
 
     fireEvent.mouseOver(screen.getByTestId('nightshiftInvestigationsActivityHelp'));
 
@@ -53,14 +50,13 @@ describe('InvestigationsActivity', () => {
     ).toBeInTheDocument();
   });
 
-  it('switches to the bar chart and remembers it', () => {
-    const { unmount } = renderHarness();
+  it('groups by severity or service, and says which', () => {
+    const onGroupByChange = renderActivity('service');
 
-    fireEvent.click(screen.getByTestId('nightshiftInvestigationsChartBar'));
-    expect(screen.getByTestId('barStub')).toBeInTheDocument();
-
-    unmount();
-    renderHarness();
-    expect(screen.getByTestId('barStub')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftInvestigationsActivityBy')).toHaveTextContent(
+      'by service'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftInvestigationsGroupSeverity'));
+    expect(onGroupByChange).toHaveBeenCalledWith('severity');
   });
 });

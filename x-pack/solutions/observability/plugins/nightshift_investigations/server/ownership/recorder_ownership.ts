@@ -10,6 +10,7 @@ import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigatio
 import {
   inferEvidenceSourceFromText,
   inferEvidenceSourceFromUrl,
+  ownerFileUrl,
   isAccepted,
   splitServices,
   teamSlug,
@@ -70,7 +71,7 @@ export const suggestOwnership = async ({
 }: {
   ownership: OwnershipClient;
   request: KibanaRequest;
-  suggestions: ReadonlyArray<{ service: string; team: string; evidence?: string }>;
+  suggestions: ReadonlyArray<{ service: string; team: string; evidence?: string; url?: string }>;
   /** The agent's `Services:` line. */
   services?: readonly string[];
 }): Promise<void> => {
@@ -81,12 +82,15 @@ export const suggestOwnership = async ({
       source: INVESTIGATION_SOURCE,
     });
   }
-  for (const { service, team, evidence } of suggestions) {
+  for (const { service, team, evidence, url: given } of suggestions) {
     if (!teamSlug(team)) {
       continue;
     }
     const text = evidence?.trim().slice(0, 500);
-    const url = text?.match(/https?:\/\/[^\s)]+/i)?.[0];
+    const url =
+      (given && /^https:\/\//i.test(given) ? given : undefined) ??
+      text?.match(/https?:\/\/[^\s)]+/i)?.[0] ??
+      ownerFileUrl(text);
     const system = inferEvidenceSourceFromUrl(url) ?? inferEvidenceSourceFromText(text);
     const summary = text
       ?.replace(/\bhttps?:\/\/[^\s)]+/gi, '')
@@ -101,6 +105,7 @@ export const suggestOwnership = async ({
         value: team,
         source: INVESTIGATION_SOURCE,
         ...(system ? { evidence_source: system } : {}),
+        ...(url ? { url } : {}),
         ...(text ? { evidence: text } : {}),
         ...(summary ? { summary } : {}),
       });

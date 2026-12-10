@@ -26,6 +26,8 @@ import {
 import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useEffect, useState } from 'react';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { askOnboardNewTeam } from './ask_missing';
 import { useOwnershipTeams, type TeamWrite } from '../../data/ownership/use_ownership_api';
@@ -251,6 +253,7 @@ export const TeamFormFlyout = ({
 }) => {
   const titleId = useGeneratedHtmlId();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   useEffect(() => {
     if (!focusField) {
       return;
@@ -305,22 +308,32 @@ export const TeamFormFlyout = ({
         {team ? <EditTabs tab={tab} onChange={setTab} testSubject="nightshiftTeamEdit" /> : null}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {ask && !team ? (
+        {!team ? (
           <>
-            <EuiButton
-              size="s"
-              iconType="sparkles"
-              color="text"
-              onClick={() => {
-                onClose();
-                ask(askOnboardNewTeam(values.name.trim() || undefined));
-              }}
-              data-test-subj="nightshiftTeamFormHelp"
-            >
-              {i18n.translate('xpack.nightshift.nightshiftTeamFormHelp', {
-                defaultMessage: 'Help me onboard',
-              })}
-            </EuiButton>
+            <AgentActionMenu
+              onTalk={
+                ask
+                  ? () => {
+                      onClose();
+                      ask(askOnboardNewTeam(values.name.trim() || undefined));
+                    }
+                  : undefined
+              }
+              onCopy={() => copy(askOnboardNewTeam(values.name.trim() || undefined), 'owners')}
+              button={(toggle) => (
+                <EuiButton
+                  size="s"
+                  iconType="sparkles"
+                  color="text"
+                  onClick={toggle}
+                  data-test-subj="nightshiftTeamFormHelp"
+                >
+                  {i18n.translate('xpack.nightshift.nightshiftTeamFormHelp', {
+                    defaultMessage: 'Help me onboard',
+                  })}
+                </EuiButton>
+              )}
+            />
             <EuiSpacer size="m" />
           </>
         ) : null}

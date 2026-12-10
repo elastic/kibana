@@ -92,6 +92,11 @@ export interface KeepCurrent {
 export interface FieldMeta {
   /** The latest thing a source reported for the field. */
   observation?: Observation;
+  /**
+   * The latest observation from each source (by reporter and system), so a later source does not
+   * wipe an earlier one's evidence and link. Capped; `observation` is still the newest of all.
+   */
+  by_source?: Observation[];
   keep_current?: KeepCurrent[];
   last_set?: LastSet;
 }
@@ -246,6 +251,15 @@ export interface TeamDestinations {
   pagerduty_routing_key?: string;
 }
 
+/** What the wiki stores on a team or service: the page its finder wrote. */
+export interface About {
+  description?: string;
+  content: string;
+  updated_at?: string;
+  learned_in?: LearnedIn;
+  status?: 'established' | 'tentative' | 'archived';
+}
+
 export interface Team extends WikiLinks, LearnedInFields, WeaveFields {
   /** Stable id, also the team tag value (`team:<slug>`). */
   slug: string;
@@ -271,6 +285,8 @@ export interface Team extends WikiLinks, LearnedInFields, WeaveFields {
   last_seen_at?: string;
   previously_dismissed?: boolean;
   dismissed_sources?: string[];
+  /** Present on a single team: the wiki page about it. */
+  about?: About;
 }
 
 /** What the older routes (`/internal/nightshift/ownership/*`) say about a status. */
@@ -315,6 +331,8 @@ export interface ServiceOwnerResponse {
 
 /** Wiki entries linked to a team or service, from the wiki's own name matching. */
 export interface WikiLinks {
+  /** Id of the record's own wiki page, whether or not the page exists yet (the About section). */
+  wiki_page_id?: string;
   /** Entries linked to it, not counting its own team or service page. */
   wiki_count?: number;
   /** The same by entry type (runbook, postmortem, ...). */
@@ -441,11 +459,25 @@ export const inferEvidenceSourceFromText = (text: string | undefined): string | 
   return hits.sort((a, b) => a.at - b.at)[0]?.id;
 };
 
+const OWNER_FILE =
+  /\b(catalog-info\.ya?ml|OWNERS\.ya?ml|CODEOWNERS(?:\.md)?)\b[^\n]*?\b([A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)\b/;
+
+/**
+ * The GitHub URL of an owner file the text names with its repository ("catalog-info.yaml in
+ * elastic/agentless-controller"), for evidence that gave no link. Undefined when it names no file.
+ */
+export const ownerFileUrl = (text: string | undefined): string | undefined => {
+  const match = text ? OWNER_FILE.exec(text) : null;
+  return match ? `https://github.com/${match[2]}/blob/HEAD/${match[1]}` : undefined;
+};
+
 /** The source id for names seen in `service.name` in Elasticsearch data. */
 export const SEEN_IN_ELASTICSEARCH = 'elasticsearch';
 
 /** A service as the services routes return it: the record plus its owner. */
 export interface ServiceRecord extends OwnedService, WikiLinks {
+  /** Present on a single service: the wiki page about it. */
+  about?: About;
   id: string;
   owner?: { team: string; name: string; status: OwnershipStatus };
   /** Other teams suggested as owner (or dismissed). */

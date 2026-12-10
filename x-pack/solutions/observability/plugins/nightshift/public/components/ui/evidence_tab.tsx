@@ -70,6 +70,8 @@ export interface EvidenceItem {
   connector?: string;
   /** Something extra at the end of the row, such as a filter button. */
   action?: React.ReactNode;
+  /** The system has a page for what was read, but none was recorded: said under Details. */
+  missingLink?: boolean;
 }
 
 /**
@@ -359,6 +361,19 @@ export const EvidenceTab = ({
               </EuiText>
             </EuiFlexItem>
           ))}
+          {item.missingLink && (item.links ?? []).length === 0 ? (
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj={`nightshiftEvidenceNoLink-${item.key}`}
+              >
+                {i18n.translate('xpack.nightshift.evidenceTab.noLink', {
+                  defaultMessage: 'No link recorded',
+                })}
+              </EuiText>
+            </EuiFlexItem>
+          ) : null}
           {item.detail ? (
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty

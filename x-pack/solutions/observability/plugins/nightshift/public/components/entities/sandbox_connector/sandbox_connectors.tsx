@@ -40,6 +40,7 @@ import {
   useAgentConnectors,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useScans, useStartScan, useStopScan } from '../../../data/source_scan/use_scans';
+import { useCopyInstructions } from '../../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../../../pages/knowledge/wiki/use_ask_nightshift';
 import { connectorGraphPath } from '../../../common/ownership_urls';
 import {
@@ -134,6 +135,7 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
   const { start, isStarting } = useStartScan();
   const { stop } = useStopScan();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
 
   const columns = useMemo((): Array<EuiBasicTableColumn<SandboxConnector>> => {
     const modelOf = (typeId: string) => (registry?.has(typeId) ? registry.get(typeId) : undefined);
@@ -253,8 +255,8 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                   source={source}
                   scan={scan}
                   isBusy={isStarting}
-                  onAsk={
-                    ask
+                  onAsk={{
+                    onTalk: ask
                       ? () => {
                           // The graph of what this connector found first, so the agent's finds
                           // show up there as they are written.
@@ -263,8 +265,9 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                           });
                           ask(askAboutSource(connector.name));
                         }
-                      : undefined
-                  }
+                      : undefined,
+                    onCopy: () => copy(askAboutSource(connector.name), 'general'),
+                  }}
                   onRescan={() => source && start(source, connector.id)}
                   onStop={() => scan && stop(scan.latest)}
                 />
@@ -302,6 +305,7 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
       },
     ];
   }, [
+    copy,
     canEdit,
     canEditAgent,
     updatingId,

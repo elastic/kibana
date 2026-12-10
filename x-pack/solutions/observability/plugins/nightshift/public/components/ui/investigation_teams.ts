@@ -9,12 +9,7 @@ import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/c
 
 type TeamMetadata = Pick<
   InvestigationMetadata,
-  | 'team'
-  | 'teams'
-  | 'removed_teams'
-  | 'affected_teams'
-  | 'suggested_owners'
-  | 'team_suggestions'
+  'team' | 'teams' | 'removed_teams' | 'affected_teams' | 'suggested_owners' | 'team_suggestions'
 >;
 
 /** The responsible teams of an investigation: its `teams`, or its `team`, minus the ones a person removed. */
@@ -27,6 +22,9 @@ export const getInvestigationTeams = (
   );
 };
 
+/** The two columns teams are split into on Investigations. */
+export type InvestigationTeamRole = 'responsible' | 'impacted';
+
 /** A team shown in the list cell: confirmed (responsible or impacted) or only suggested. */
 export interface InvestigationTeamBadge {
   slug: string;
@@ -38,23 +36,35 @@ export interface InvestigationTeamBadge {
  * Every team on an investigation for the list: responsible and impacted first, then suggested
  * owners and team suggestions that are not already confirmed. Removed teams are left out.
  */
-export const getInvestigationTeamBadges = (metadata: TeamMetadata): InvestigationTeamBadge[] => {
+export const getInvestigationTeamBadges = (
+  metadata: TeamMetadata,
+  role?: InvestigationTeamRole
+): InvestigationTeamBadge[] => {
   const removed = new Set(metadata.removed_teams ?? []);
+  const responsible = getInvestigationTeams(metadata);
+  const impacted = (metadata.affected_teams ?? []).filter(
+    (slug): slug is string => Boolean(slug) && !removed.has(slug)
+  );
   const confirmed = [
-    ...new Set([
-      ...getInvestigationTeams(metadata),
-      ...(metadata.affected_teams ?? []).filter(
-        (slug): slug is string => Boolean(slug) && !removed.has(slug)
-      ),
-    ]),
+    ...new Set(
+      role === 'responsible'
+        ? responsible
+        : role === 'impacted'
+          ? impacted
+          : [...responsible, ...impacted]
+    ),
   ];
   const confirmedSet = new Set(confirmed);
-  const suggested = [
-    ...new Set([
-      ...(metadata.suggested_owners ?? []),
-      ...(metadata.team_suggestions ?? []),
-    ]),
-  ].filter((slug): slug is string => Boolean(slug) && !removed.has(slug) && !confirmedSet.has(slug));
+  // Suggested owners would be responsible; suggested teams own the impacted services.
+  const suggestedSlugs =
+    role === 'responsible'
+      ? (metadata.suggested_owners ?? [])
+      : role === 'impacted'
+        ? (metadata.team_suggestions ?? [])
+        : [...(metadata.suggested_owners ?? []), ...(metadata.team_suggestions ?? [])];
+  const suggested = [...new Set(suggestedSlugs)].filter(
+    (slug): slug is string => Boolean(slug) && !removed.has(slug) && !confirmedSet.has(slug)
+  );
 
   return [
     ...confirmed.map((slug) => ({ slug, suggested: false as const })),

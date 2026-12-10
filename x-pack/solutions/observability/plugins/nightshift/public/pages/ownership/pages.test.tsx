@@ -35,15 +35,39 @@ jest.mock('../../components/app_header', () => ({
     primaryAction,
     actions,
   }: {
-    primaryAction?: { label: string; testId: string; onClick: () => void };
-    actions?: Array<{ label: string; testId: string; onClick: () => void }>;
+    primaryAction?: { label: string; testId: string; onClick?: () => void };
+    actions?: Array<{
+      label: string;
+      testId: string;
+      onClick?: () => void;
+      items?: Array<{ testId: string; label: string; disabled?: boolean; onClick: () => void }>;
+    }>;
   }) => (
     <div data-test-subj="mockHeader">
-      {[...(primaryAction ? [primaryAction] : []), ...(actions ?? [])].map((action) => (
-        <button key={action.testId} data-test-subj={action.testId} onClick={action.onClick}>
-          {action.label}
-        </button>
-      ))}
+      {[...(primaryAction ? [primaryAction] : []), ...(actions ?? [])].map((entry) => {
+        const action = entry as typeof entry & {
+          items?: Array<{ testId: string; label: string; disabled?: boolean; onClick: () => void }>;
+        };
+        return (
+          <React.Fragment key={action.testId}>
+            <button data-test-subj={action.testId} onClick={action.onClick}>
+              {action.label}
+            </button>
+            {action.items
+              ? action.items.map((item) => (
+                  <button
+                    key={item.testId}
+                    data-test-subj={item.testId}
+                    disabled={item.disabled}
+                    onClick={item.onClick}
+                  >
+                    {item.label}
+                  </button>
+                ))
+              : null}
+          </React.Fragment>
+        );
+      })}
     </div>
   ),
 }));
@@ -589,7 +613,7 @@ describe('TeamsList', () => {
 
   it('Manage teams opens the agent with a short manage prompt', () => {
     renderPage('teams');
-    fireEvent.click(screen.getByTestId('nightshiftGiveContext'));
+    fireEvent.click(screen.getByTestId('nightshiftGiveContextTalk'));
     expect(mockOpenChat.mock.calls[0][0].initialMessage).toBe('Help me manage my teams');
   });
 
@@ -626,7 +650,7 @@ describe('Services page header', () => {
     expect(
       within(screen.getByTestId('nightshiftServicesList')).queryByTestId('nightshiftManageWithApi')
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftGiveContext'));
+    fireEvent.click(screen.getByTestId('nightshiftGiveContextTalk'));
     expect(mockOpenChat.mock.calls[0][0].initialMessage).toBe('Help me manage my services');
   });
 
@@ -2032,9 +2056,9 @@ describe("Object flyouts: a main flyout, and child flyouts with EUI's own Back",
       expect(order(list)).toEqual([...order(list)].sort((a, b) => a - b));
     }
     // A team also shows its Automations, under Details. Knowledge is its own tab.
-    expect(team).toEqual(['details', 'related', 'investigations']);
+    expect(team).toEqual(['details', 'about', 'related', 'investigations']);
     // A team's services are their own tab; a service's team is its owner, in Details.
-    expect(service).toEqual(['details', 'investigations']);
+    expect(service).toEqual(['details', 'about', 'investigations']);
   });
 
   it('clicking a service in a team opens it as a child flyout: the team stays under it, no back link of ours', async () => {
@@ -2897,7 +2921,7 @@ describe('State marks instead of pills', () => {
 describe('Help me update, in the footer', () => {
   beforeEach(() => mockOpenChat.mockClear());
 
-  it('the service flyout has no Ask link in Details; its footer has Help me update with exactly that text', () => {
+  it('the service flyout has no Ask link in Details; its footer has Help me update with exactly that text', async () => {
     renderAt('/services?service=accounting', '/services', ServicesList);
     expect(screen.queryByTestId('nightshiftObjectAskMissing')).not.toBeInTheDocument();
     const footer = screen.getByTestId('nightshiftServiceFlyoutFooter');
@@ -2905,6 +2929,7 @@ describe('Help me update, in the footer', () => {
       'Help me update'
     );
     fireEvent.click(within(footer).getByTestId('nightshiftObjectHelpUpdate'));
+    fireEvent.click(await screen.findByTestId('nightshiftAgentAction-talk'));
     expect(mockOpenChat).toHaveBeenCalledWith(
       expect.objectContaining({
         autoSendInitialMessage: false,
@@ -2916,23 +2941,28 @@ describe('Help me update, in the footer', () => {
   it('the team flyout has Help me populate details in its Details section, with the team name', () => {
     renderTeam('/teams?team=checkout');
     expect(screen.queryByTestId('nightshiftObjectAskMissing')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftObjectHelpUpdate'));
+    fireEvent.click(
+      within(screen.getByTestId('nightshiftObjectDetails')).getByTestId(
+        'nightshiftObjectHelpUpdate'
+      )
+    );
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
     expect(mockOpenChat.mock.calls[0][0].initialMessage).toBe(
       'Help me populate details for Checkout'
     );
   });
 
-  it('the team flyout footer is Onboard this team: the wiki graph on the team, and the agent started', () => {
+  it('the team flyout footer is Onboard this team: the wiki graph on the team, and the agent started', async () => {
     mockNavigateToApp.mockClear();
     renderTeam('/teams?team=checkout');
     const footer = screen.getByTestId('nightshiftTeamFlyoutFooter');
     expect(within(footer).getByTestId('nightshiftObjectOnboard')).toHaveTextContent(
       'Onboard this team'
     );
-    expect(within(footer).queryByTestId('nightshiftObjectHelpUpdate')).not.toBeInTheDocument();
     fireEvent.click(within(footer).getByTestId('nightshiftObjectOnboard'));
+    fireEvent.click(await screen.findByTestId('nightshiftAgentAction-talk'));
     expect(mockNavigateToApp).toHaveBeenCalledWith('nightshift', {
-      path: '/knowledge/wiki?teamFilter=checkout&view=explore',
+      path: '/knowledge/wiki?teamFilter=checkout&view=explore&team=checkout&node=team%3Acheckout',
     });
     expect(mockOpenChat).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2948,6 +2978,55 @@ describe('Help me update, in the footer', () => {
     cleanup();
     renderTeam('/teams');
     expect(screen.queryByTestId('nightshiftAskContacts')).not.toBeInTheDocument();
+  });
+});
+
+describe('About: what the wiki stores on a team or service', () => {
+  beforeEach(() => mockOpenChat.mockClear());
+  afterEach(() => {
+    delete checkout.about;
+  });
+
+  it('shows the description and the text at once, without repeating the heading or description', () => {
+    checkout.about = {
+      description: 'Owns the cart and payment flow.',
+      content:
+        '# Checkout\n\nOwns the cart and payment flow.\n\n## Services owned\n\n- cart\n- payment',
+      updated_at: daysAgo(1),
+      learned_in: { id: 'c1', label: 'GitHub scan' } as never,
+    };
+    renderTeam('/teams?team=checkout');
+    const about = screen.getByTestId('nightshiftFlyoutAbout');
+    expect(within(about).queryByTestId('nightshiftFlyoutAboutLoading')).not.toBeInTheDocument();
+    // The description is the body's first paragraph, so it is not shown twice.
+    expect(within(about).queryByTestId('nightshiftFlyoutAboutDescription')).not.toBeInTheDocument();
+    const content = within(about).getByTestId('nightshiftFlyoutAboutContent');
+    expect(content).toHaveTextContent('Owns the cart and payment flow.');
+    expect(content).toHaveTextContent('Services owned');
+    expect(content.querySelectorAll('h1')).toHaveLength(0);
+    expect(within(about).getByTestId('nightshiftFlyoutAboutUpdated')).toBeInTheDocument();
+  });
+
+  it('says there is nothing yet only for a record with no About, and offers to write it', async () => {
+    renderTeam('/teams?team=checkout');
+    const about = screen.getByTestId('nightshiftFlyoutAbout');
+    expect(about).toHaveTextContent('The wiki has nothing on this team yet.');
+    fireEvent.click(within(about).getByTestId('nightshiftFlyoutAboutHelp'));
+    fireEvent.click(await screen.findByTestId('nightshiftAgentAction-talk'));
+    expect(mockOpenChat.mock.calls[0][0].initialMessage).toBe(
+      'Write the wiki page for the team Checkout'
+    );
+  });
+});
+
+describe('Last updated (i) on every field', () => {
+  it('says when a field was last set or reported, and "Never updated" when nothing says', async () => {
+    renderTeam('/teams?team=checkout');
+    expect(screen.getByTestId('nightshiftFieldUpdated-slack_channel')).toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByTestId('nightshiftFieldUpdated-slack_channel'));
+    expect(await screen.findByText(/^Last updated/)).toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByTestId('nightshiftFieldUpdated-email'));
+    expect(await screen.findByText('Never updated')).toBeInTheDocument();
   });
 });
 

@@ -21,6 +21,8 @@ import type { ObservationResult } from '../ownership/observe';
 import { mergeSeenInData, unmatchedSeenServiceInputs } from '../ownership/seen_in_data';
 import { onOwnerAccepted } from '../ownership/investigation_routing';
 import { getWikiLinks } from '../ownership/wiki_links';
+import { aboutFor, serviceAbout, teamAbout } from '../ownership/about';
+import { toWikiPageId } from '../wiki/page_store';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import type { NightshiftInvestigationsRouteHandlerResources } from './types';
 import { manageSecurity, readSecurity, rethrow } from './ownership';
@@ -74,6 +76,13 @@ type WikiResources = Pick<
   NightshiftInvestigationsRouteHandlerResources,
   'request' | 'isWikiEnabled' | 'getWikiPageStore' | 'ownershipClient' | 'getSpaceId'
 >;
+
+const wikiStoreOf = ({
+  request,
+  isWikiEnabled,
+  getWikiPageStore,
+}: Pick<WikiResources, 'request' | 'isWikiEnabled' | 'getWikiPageStore'>) =>
+  isWikiEnabled() ? getWikiPageStore(request) : undefined;
 
 /**
  * Wiki entry counts and evidence for one record (the flyouts). They are extra: no wiki, or a failed
@@ -142,7 +151,20 @@ export const getTeam = createNightshiftInvestigationsServerRoute({
     try {
       const team = await ownershipClient.getTeam(request, params.path.id);
       const links = await loadWikiLinks(resources);
-      return { ...team, ...links?.teams.get(team.slug) };
+      return {
+        ...team,
+        ...links?.teams.get(team.slug),
+        wiki_page_id: toWikiPageId('team', team.slug),
+        about: await aboutFor({
+          store: wikiStoreOf(resources),
+          entityType: 'team',
+          slug: team.slug,
+          title: team.name,
+          learnedIn: team.learned_in,
+          source: team.source,
+          seed: teamAbout(team),
+        }),
+      };
     } catch (error) {
       return rethrow(error);
     }
@@ -289,7 +311,20 @@ export const getService = createNightshiftInvestigationsServerRoute({
     try {
       const service = await ownershipClient.getService(request, params.path.id);
       const links = await loadWikiLinks(resources);
-      return { ...service, ...links?.services.get(service.name) };
+      return {
+        ...service,
+        ...links?.services.get(service.name),
+        wiki_page_id: toWikiPageId('service', service.name),
+        about: await aboutFor({
+          store: wikiStoreOf(resources),
+          entityType: 'service',
+          slug: service.name,
+          title: service.name,
+          learnedIn: service.learned_in,
+          source: service.source,
+          seed: serviceAbout(service),
+        }),
+      };
     } catch (error) {
       return rethrow(error);
     }

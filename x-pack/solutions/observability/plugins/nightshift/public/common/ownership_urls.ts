@@ -61,6 +61,8 @@ export const wikiFilterPath = (
   options: {
     /** Open the graph view instead of the list. */
     graph?: boolean;
+    /** Open the team's or service's own flyout on top of the wiki. */
+    open?: boolean;
     /** Only what this source says (a source filter value such as `github`). */
     source?: string;
   } = {}
@@ -82,6 +84,22 @@ export const wikiFilterPath = (
   }
   if (options.graph) {
     params.set('view', 'explore');
+  }
+  if (options.open) {
+    if ('team' in filter) {
+      params.set('team', filter.team);
+      params.set('node', `team:${filter.team}`);
+    } else {
+      params.set('service', filter.service);
+      params.set(
+        'node',
+        `service:${filter.service
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')}`
+      );
+    }
   }
   return `/knowledge/wiki?${params.toString()}`;
 };

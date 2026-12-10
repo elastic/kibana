@@ -79,6 +79,7 @@ export const FlyoutSection = ({
   title,
   count,
   extraAction,
+  titleAdornment,
   initialIsOpen = true,
   isOpen,
   onToggle,
@@ -91,6 +92,8 @@ export const FlyoutSection = ({
   count?: number;
   /** A small text link beside the heading, e.g. "Accept all suggested (4)". */
   extraAction?: React.ReactNode;
+  /** Right after the heading text, e.g. a small (i). */
+  titleAdornment?: React.ReactNode;
   initialIsOpen?: boolean;
   /** Controlled open state, for a section something else opens (Evidence). */
   isOpen?: boolean;
@@ -128,6 +131,7 @@ export const FlyoutSection = ({
               )}
             </h3>
           </EuiTitle>
+          {titleAdornment}
         </span>
       }
       extraAction={extraAction}

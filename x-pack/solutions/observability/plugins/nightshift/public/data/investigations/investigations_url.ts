@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { InvestigationServiceRole } from '../../components/ui/investigation_services';
+import type { InvestigationTeamRole } from '../../components/ui/investigation_teams';
 import type { InvestigationSectionId } from './use_investigation_sections';
 
 export type InvestigationsSeverityFilter = 'critical' | 'high' | 'medium' | 'low' | 'none';
@@ -12,14 +14,22 @@ export type InvestigationsSeverityFilter = 'critical' | 'high' | 'medium' | 'low
 /** List/filter states only — `in_progress` is a Home label, not a list state (it is Open). */
 export type InvestigationsStateFilter = 'open' | 'closed';
 
+export type InvestigationsGroupBy = 'severity' | 'service';
+
 export interface InvestigationsUrlState {
   query: string;
   severity: InvestigationsSeverityFilter[];
   state: InvestigationsStateFilter[];
   /** Team slugs, responsible or affected; `none` is investigations with neither. */
   team?: string[];
+  /** Which team column the picked teams are matched in; both when absent. */
+  teamRole?: InvestigationTeamRole[];
   /** Services the investigation concerns. */
   service?: string[];
+  /** Which service column the picked services are matched in; the whole list when absent. */
+  serviceRole?: InvestigationServiceRole[];
+  /** What the chart's rows are; severity when absent. */
+  groupBy?: InvestigationsGroupBy;
   rangeFrom: string;
   rangeTo: string;
 }
@@ -104,6 +114,9 @@ export const buildInvestigationsSearch = ({
   state,
   team = [],
   service = [],
+  teamRole = [],
+  serviceRole = [],
+  groupBy,
   rangeFrom,
   rangeTo,
 }: InvestigationsUrlState): string => {
@@ -123,6 +136,15 @@ export const buildInvestigationsSearch = ({
   }
   for (const value of service) {
     params.append('service', value);
+  }
+  for (const value of teamRole) {
+    params.append('teamRole', value);
+  }
+  for (const value of serviceRole) {
+    params.append('serviceRole', value);
+  }
+  if (groupBy === 'service') {
+    params.set('groupBy', groupBy);
   }
   if (rangeFrom !== DEFAULT_INVESTIGATIONS_TIME_RANGE.from) {
     params.set('rangeFrom', rangeFrom);
@@ -168,13 +190,22 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
     ...new Set([...params.getAll('team'), ...params.getAll('affected')].filter(Boolean)),
   ];
   const service = params.getAll('service').filter(Boolean);
+  const teamRole = [...new Set(params.getAll('teamRole'))].filter(
+    (value): value is InvestigationTeamRole => value === 'responsible' || value === 'impacted'
+  );
+  const serviceRole = [...new Set(params.getAll('serviceRole'))].filter(
+    (value): value is InvestigationServiceRole => value === 'causal' || value === 'impacted'
+  );
 
   return {
     query,
     severity,
     state,
     ...(team.length ? { team } : {}),
+    ...(teamRole.length ? { teamRole } : {}),
     ...(service.length ? { service } : {}),
+    ...(serviceRole.length ? { serviceRole } : {}),
+    ...(params.get('groupBy') === 'service' ? { groupBy: 'service' as const } : {}),
     rangeFrom,
     rangeTo,
   };

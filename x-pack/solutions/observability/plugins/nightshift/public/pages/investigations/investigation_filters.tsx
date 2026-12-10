@@ -11,6 +11,14 @@ import React, { useMemo, useState } from 'react';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useOwnershipServices, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
+import {
+  getServicesForRole,
+  type InvestigationServiceRole,
+} from '../../components/ui/investigation_services';
+import {
+  getInvestigationTeamBadges,
+  type InvestigationTeamRole,
+} from '../../components/ui/investigation_teams';
 import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { FilterDropdown, type FilterDropdownOption } from '../ownership/filter_dropdown';
 import { useCreateAction, useFilterEmptyStates } from '../ownership/filter_empty_states';
@@ -126,23 +134,18 @@ const resolveTeam = (value: string, records: readonly TeamRecord[]): string => {
 export const matchesTeamFilter = (
   metadata: InvestigationMetadata,
   teams?: string[],
-  records: readonly TeamRecord[] = []
+  records: readonly TeamRecord[] = [],
+  roles?: readonly InvestigationTeamRole[]
 ): boolean => {
   if (!teams?.length) {
     return true;
   }
-  const removed = new Set(metadata.removed_teams ?? []);
+  // Both columns by default; with roles picked, only the teams in those columns count.
   const involved = [
     ...new Set(
-      [
-        metadata.team,
-        ...(metadata.teams ?? []),
-        ...(metadata.affected_teams ?? []),
-        ...(metadata.suggested_owners ?? []),
-        ...(metadata.team_suggestions ?? []),
-      ]
-        .filter((slug): slug is string => Boolean(slug) && !removed.has(slug as string))
-        .map((slug) => resolveTeam(slug, records))
+      (roles?.length ? roles : (['responsible', 'impacted'] as const))
+        .flatMap((role) => getInvestigationTeamBadges(metadata, role))
+        .map(({ slug }) => resolveTeam(slug, records))
     ),
   ];
   if (involved.length === 0) {
@@ -152,6 +155,22 @@ export const matchesTeamFilter = (
     teams.filter((slug) => slug !== NO_TEAM_VALUE).map((slug) => resolveTeam(slug, records))
   );
   return involved.some((slug) => wanted.has(slug));
+};
+
+/**
+ * With roles picked, an investigation is for a service when the service is in one of those
+ * columns (causal or impacted). Without roles the server's filter on the whole list applies.
+ */
+export const matchesServiceFilter = (
+  metadata: InvestigationMetadata,
+  services?: string[],
+  roles?: readonly InvestigationServiceRole[]
+): boolean => {
+  if (!services?.length || !roles?.length) {
+    return true;
+  }
+  const wanted = new Set(services.map((name) => name.toLowerCase()));
+  return roles.some((role) => getServicesForRole(metadata, role).some((name) => wanted.has(name)));
 };
 
 /**

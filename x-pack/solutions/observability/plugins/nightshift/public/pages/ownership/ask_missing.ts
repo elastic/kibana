@@ -200,6 +200,18 @@ export const askHelpUpdate = (
     values: { name },
   });
 
+/** "Help me write this": the wiki page of a team or service that has none yet. */
+export const askWriteWikiPage = (name: string, kind: 'team' | 'service'): string =>
+  kind === 'team'
+    ? i18n.translate('xpack.nightshift.askMissing.writeTeamWiki', {
+        defaultMessage: 'Write the wiki page for the team {name}',
+        values: { name },
+      })
+    : i18n.translate('xpack.nightshift.askMissing.writeServiceWiki', {
+        defaultMessage: 'Write the wiki page for the service {name}',
+        values: { name },
+      });
+
 /** "Onboard this team": the words the onboarding skill listens for, with the team named. */
 export const askOnboardTeam = (name: string): string =>
   i18n.translate('xpack.nightshift.askMissing.onboardTeam', {

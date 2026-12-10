@@ -223,7 +223,9 @@ const keepLinked = (owner: Owner, added: readonly LinkedObservation[]) => {
 /** Everything a record observed, as linked observations from `from`. */
 const observationsOf = (owner: Owner, from: string): LinkedObservation[] => [
   ...Object.entries(owner.meta ?? {}).flatMap(([field, meta]) =>
-    meta.observation ? [{ ...meta.observation, field, from }] : []
+    (meta.by_source?.length ? meta.by_source : meta.observation ? [meta.observation] : []).map(
+      (observation) => ({ ...observation, field, from })
+    )
   ),
   ...(owner.linked_observations ?? []),
 ];

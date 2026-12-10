@@ -11,10 +11,12 @@ import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/c
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
-import { getInvestigationTeamBadges } from './investigation_teams';
+import { getInvestigationTeamBadges, type InvestigationTeamRole } from './investigation_teams';
 import { TeamLink } from './team_link';
 
 interface TeamCellProps {
+  /** Only the teams with this part; every team when absent. */
+  role?: InvestigationTeamRole;
   metadata: Pick<
     InvestigationMetadata,
     | 'team'
@@ -64,16 +66,16 @@ const truncated = css`
  * Responsible and impacted teams on one line as badges; unconfirmed suggestions as dashed
  * "Name?". Extra teams collapse behind +N.
  */
-export const TeamCell = ({ metadata }: TeamCellProps) => {
+export const TeamCell = ({ metadata, role }: TeamCellProps) => {
   const { data } = useOwnershipTeams();
   const badges = useMemo(() => {
     const records = new Map((data?.teams ?? []).map((candidate) => [candidate.slug, candidate]));
-    return getInvestigationTeamBadges(metadata).map(({ slug, suggested }) => ({
+    return getInvestigationTeamBadges(metadata, role).map(({ slug, suggested }) => ({
       slug,
       suggested,
       name: records.get(slug)?.name ?? slug,
     }));
-  }, [metadata, data?.teams]);
+  }, [metadata, role, data?.teams]);
 
   if (badges.length === 0) {
     return null;
@@ -106,17 +108,25 @@ export const TeamCell = ({ metadata }: TeamCellProps) => {
                 tabIndex={0}
                 css={dashed}
                 data-test-subj={
-                  index === 0 ? 'nightshiftTeamCellSuggested' : `nightshiftTeamCellSuggested-${slug}`
+                  index === 0
+                    ? 'nightshiftTeamCellSuggested'
+                    : `nightshiftTeamCellSuggested-${slug}`
                 }
               >
                 {`${name}?`}
               </EuiBadge>
             </EuiToolTip>
           ) : (
-            <span css={truncated} title={name} data-test-subj={index === 0 ? 'nightshiftTeamCellFirst' : undefined}>
+            <span
+              css={truncated}
+              title={name}
+              data-test-subj={index === 0 ? 'nightshiftTeamCellFirst' : undefined}
+            >
               <EuiBadge
                 color="default"
-                data-test-subj={index === 0 ? 'nightshiftTeamCellChip' : `nightshiftTeamCellChip-${slug}`}
+                data-test-subj={
+                  index === 0 ? 'nightshiftTeamCellChip' : `nightshiftTeamCellChip-${slug}`
+                }
               >
                 <TeamLink slug={slug} name={name} />
               </EuiBadge>

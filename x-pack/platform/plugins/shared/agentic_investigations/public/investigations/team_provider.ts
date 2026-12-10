@@ -114,6 +114,8 @@ export interface TeamProvider {
   addService?: (service: string, options?: { suggested?: boolean }) => Promise<void>;
   /** Opens the agent with a drafted message, for a person to send. */
   askAgent?: (message: string) => void;
+  /** Copies instructions for a local coding agent to do the same task as `message`. */
+  copyInstructions?: (message: string) => void;
   /** Where a service's wiki entry is. */
   getServiceUrl?: (service: string) => string;
   /** Where a team's wiki entry is. */

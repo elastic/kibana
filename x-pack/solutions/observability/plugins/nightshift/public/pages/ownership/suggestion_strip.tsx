@@ -10,6 +10,8 @@ import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiPanel } from '@elasti
 import { i18n } from '@kbn/i18n';
 import { oneLine } from './flyout_section';
 import type { ServiceRow } from './ownership_model';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
+import type { AgentHandlers } from '../../components/ui/agent_action_menu';
 
 /** Services a GitHub scan found that nobody owns yet (still only suggestions). */
 export const countGithubServicesNeedingOwner = (
@@ -28,17 +30,17 @@ export function SuggestionStrip({
   suggestionCount,
   ownerCount,
   onReview,
-  onFindOwners,
+  findOwners,
 }: {
   /** Suggestions waiting; only counted when onReview is given (the Active view). */
   suggestionCount: number;
   /** Services found from GitHub that nobody owns yet. */
   ownerCount: number;
   onReview?: () => void;
-  onFindOwners?: () => void;
+  findOwners?: AgentHandlers;
 }): React.ReactElement | null {
   const showReview = Boolean(onReview) && suggestionCount > 0;
-  const showOwners = Boolean(onFindOwners) && ownerCount > 0;
+  const showOwners = Boolean(findOwners) && ownerCount > 0;
   if (!showReview && !showOwners) return null;
 
   const text =
@@ -78,15 +80,22 @@ export function SuggestionStrip({
           </EuiFlexItem>
           {showOwners ? (
             <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                onClick={onFindOwners}
-                data-test-subj="nightshiftSuggestionStripFindOwners"
-              >
-                {i18n.translate('xpack.nightshift.suggestionStrip.findOwners', {
-                  defaultMessage: 'Find owners',
-                })}
-              </EuiButton>
+              <AgentActionMenu
+                onTalk={findOwners!.onTalk}
+                onCopy={findOwners!.onCopy}
+                button={(toggle) => (
+                  <EuiButton
+                    size="s"
+                    iconType="sparkles"
+                    onClick={toggle}
+                    data-test-subj="nightshiftSuggestionStripFindOwners"
+                  >
+                    {i18n.translate('xpack.nightshift.suggestionStrip.findOwners', {
+                      defaultMessage: 'Find owners',
+                    })}
+                  </EuiButton>
+                )}
+              />
             </EuiFlexItem>
           ) : null}
           {showReview ? (

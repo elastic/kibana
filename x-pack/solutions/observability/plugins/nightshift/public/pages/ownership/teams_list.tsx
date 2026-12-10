@@ -80,6 +80,7 @@ import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
 import { MANAGE_TEAMS_PROMPT } from './ask_missing';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
@@ -88,7 +89,11 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     useKibana().services.application.capabilities.nightshift
   );
   const ask = useAskNightshiftMessage();
-  const discover = ask ? () => ask(MANAGE_TEAMS_PROMPT) : undefined;
+  const copy = useCopyInstructions();
+  const discover = {
+    onTalk: ask ? () => ask(MANAGE_TEAMS_PROMPT) : undefined,
+    onCopy: () => copy(MANAGE_TEAMS_PROMPT, 'owners'),
+  };
   const { data, isLoading } = useOwnershipTeams();
   const { acceptTeam, dismissTeam } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
@@ -344,7 +349,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
         }
       />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
-        <EmptySuggestions noun="team" onDiscover={discover} />
+        <EmptySuggestions noun="team" discover={discover} />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="team"
@@ -352,7 +357,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
           onAdd={canManage ? onAdd : undefined}
-          onDiscover={discover}
+          discover={discover}
         />
       ) : (
         <>

@@ -122,4 +122,63 @@ describe('InvestigationsHeatmap', () => {
       screen.getByText('No investigations were opened in this time range.')
     ).toBeInTheDocument();
   });
+
+  it('by service, labels each row with the service name', () => {
+    renderHeatmap({
+      groupBy: 'service',
+      series: buildHeatmapSeries({
+        investigations: [
+          {
+            ...investigation('a', '2026-12-06T10:00:00Z', 'critical'),
+            subjects: [
+              { type: 'alert', id: 'x', snapshot: { id: 'x', rule_tags: ['service.name:cart'] } },
+            ],
+          } as unknown as InvestigationSummary,
+        ],
+        rangeFrom: 'now-7d',
+        rangeTo: 'now',
+        rows: 'service',
+        now: NOW,
+      }),
+    });
+
+    expect(screen.getByText('cart')).toBeInTheDocument();
+    expect(screen.queryByText('Critical')).not.toBeInTheDocument();
+  });
+
+  it('pages through services ten at a time, and expands to fifty', () => {
+    const onNext = jest.fn();
+    const onSizeChange = jest.fn();
+    const services = Array.from({ length: 12 }, (_, i) => `svc-${i}`);
+    const fixed = buildHeatmapSeries({
+      investigations: [],
+      rangeFrom: 'now-7d',
+      rangeTo: 'now',
+      rows: 'service',
+      fixedRows: { keys: services, offset: 0, limit: 10 },
+      now: NOW,
+    });
+    renderHeatmap({
+      groupBy: 'service',
+      series: fixed,
+      paging: {
+        offset: 0,
+        size: 10,
+        total: 12,
+        onNext,
+        onPrevious: jest.fn(),
+        onSizeChange,
+      },
+    });
+
+    // Services with no investigations are still rows.
+    expect(screen.getByText('svc-0')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftHeatmapPagingRange')).toHaveTextContent(
+      'Services 1–10 of 12'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftHeatmapNext'));
+    expect(onNext).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('nightshiftHeatmapSize'));
+    expect(onSizeChange).toHaveBeenCalledWith(50);
+  });
 });

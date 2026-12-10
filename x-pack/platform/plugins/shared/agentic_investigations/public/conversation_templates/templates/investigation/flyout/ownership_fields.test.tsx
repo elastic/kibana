@@ -74,6 +74,7 @@ const provider = (extra: Partial<TeamProvider> = {}): TeamProvider => ({
   ]),
   setServices: jest.fn().mockResolvedValue(undefined),
   askAgent: jest.fn(),
+  copyInstructions: jest.fn(),
   openObject: jest.fn(),
   ...extra,
 });
@@ -595,6 +596,10 @@ describe('Responsible', () => {
     );
     fireEvent.click(await screen.findByTestId('investigationResponsibleAskAgent'));
     expect(teams.askAgent).toHaveBeenCalledWith('Help me find the owner of frontend');
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    fireEvent.click(await screen.findByTestId('investigationResponsibleCopyInstructions'));
+    expect(teams.copyInstructions).toHaveBeenCalledWith('Help me find the owner of frontend');
 
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
     fireEvent.click(await screen.findByTestId('investigationResponsibleSetOwner'));

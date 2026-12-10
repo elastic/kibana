@@ -7,6 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AppHeaderAction } from '../../../components/app_header';
+import { agentActionItems } from '../../../chat/agent_action_items';
+import { useCopyInstructions } from '../../../chat/use_copy_instructions';
 import { MANAGE_AUTOMATIONS_PROMPT } from '../../ownership/ask_missing';
 import { useAskNightshiftMessage } from '../../knowledge/wiki/use_ask_nightshift';
 
@@ -15,17 +17,24 @@ const manageLabel = i18n.translate('xpack.nightshift.automations.manage.label', 
 });
 
 /**
- * The "Manage automations" action of the Automations page header: opens the agent with a short
- * draft. Undefined when there is no agent or the user can't manage automations.
+ * The "Manage automations" action of the Automations page header: offers the agent (with a short
+ * draft) or instructions for a local harness. Undefined when the user can't manage automations.
  */
 export const useSuggestAutomationsAction = (canManage: boolean): AppHeaderAction | undefined => {
   const ask = useAskNightshiftMessage();
-  if (!ask || !canManage) return undefined;
+  const copy = useCopyInstructions();
+  if (!canManage) return undefined;
   return {
     id: 'nightshiftAutomationsSuggest',
     label: manageLabel,
     iconType: 'sparkles',
     testId: 'nightshiftAutomationsSuggest',
-    onClick: () => ask(MANAGE_AUTOMATIONS_PROMPT),
+    items: agentActionItems({
+      id: 'nightshiftAutomationsSuggest',
+      message: MANAGE_AUTOMATIONS_PROMPT,
+      ask,
+      copy,
+      topic: 'automations',
+    }),
   };
 };

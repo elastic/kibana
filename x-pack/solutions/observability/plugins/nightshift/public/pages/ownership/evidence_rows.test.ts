@@ -376,3 +376,50 @@ describe('evidence links and runs', () => {
     ).toMatchObject({ kind: 'scan', label: 'GitHub scan' });
   });
 });
+
+describe('links and details from several sources', () => {
+  const url = 'https://github.com/elastic/cart/blob/HEAD/OWNERS.yaml';
+  const rows = buildEvidenceRows({
+    record: { created: { by: 'import', via: 'api', source: 'GitHub', at: at(600) } },
+    meta: {
+      owner: {
+        // PagerDuty wrote last, so it holds the single slot; GitHub's is kept by source.
+        observation: {
+          value: 'Payments',
+          source: 'PagerDuty',
+          evidence_source: 'pagerduty',
+          seen_at: at(10),
+          url: 'https://acme.pagerduty.com/service-directory/P1',
+          evidence: 'Service P1 is owned by Payments',
+        },
+        by_source: [
+          {
+            value: 'Payments',
+            source: 'GitHub',
+            evidence_source: 'github',
+            seen_at: at(20),
+            url,
+            evidence: 'OWNERS.yaml in elastic/cart lists @elastic/payments',
+          },
+        ],
+      },
+    },
+    service: 'cart',
+    now,
+  });
+
+  it('keeps a row for each source, each with its own link and text', () => {
+    const owners = rows.filter(({ key }) => key.startsWith('observed:owner'));
+    expect(owners.map(({ source }) => source).sort()).toEqual(['GitHub', 'PagerDuty']);
+    expect(owners.find(({ source }) => source === 'GitHub')?.links[0].url).toBe(url);
+    expect(owners.find(({ source }) => source === 'GitHub')?.observed?.evidence).toContain(
+      'OWNERS.yaml'
+    );
+  });
+
+  it('gives the "found by" row the link and text of the same system', () => {
+    const created = rows.find(({ key }) => key === 'mark');
+    expect(created?.links.map(({ url: u }) => u)).toContain(url);
+    expect(created?.detail).toContain('OWNERS.yaml');
+  });
+});

@@ -108,8 +108,33 @@ export interface AppHeaderAction {
   label: string;
   iconType: IconType;
   testId: string;
+  /** What a click does. Not used when `items` is set. */
+  onClick?: () => void;
+  /** A menu of choices in place of a click (the two options of a magic button). */
+  items?: AppHeaderActionItem[];
+}
+
+export interface AppHeaderActionItem {
+  id: string;
+  label: string;
+  iconType?: IconType;
+  testId: string;
+  /** Disabled with `disabledReason` as its tooltip. */
+  disabled?: boolean;
+  disabledReason?: string;
   onClick: () => void;
 }
+
+const popoverItemsOf = (items: AppHeaderActionItem[]) =>
+  items.map((item) => ({
+    id: item.id,
+    label: item.label,
+    iconType: item.iconType,
+    testId: item.testId,
+    disabled: item.disabled,
+    ...(item.disabled && item.disabledReason ? { tooltipContent: item.disabledReason } : {}),
+    run: () => item.onClick(),
+  }));
 
 export interface NightshiftAppHeaderProps {
   page?:
@@ -169,22 +194,40 @@ export function NightshiftAppHeader({
       }),
       ...(!onStartInvestigationClick &&
         primaryAction && {
-          primaryActionItem: {
-            id: primaryAction.id,
-            label: primaryAction.label,
-            iconType: primaryAction.iconType,
-            testId: primaryAction.testId,
-            run: () => primaryAction.onClick(),
-          },
+          primaryActionItem: primaryAction.items
+            ? {
+                id: primaryAction.id,
+                label: primaryAction.label,
+                iconType: primaryAction.iconType,
+                testId: primaryAction.testId,
+                items: popoverItemsOf(primaryAction.items),
+              }
+            : {
+                id: primaryAction.id,
+                label: primaryAction.label,
+                iconType: primaryAction.iconType,
+                testId: primaryAction.testId,
+                run: () => primaryAction.onClick?.(),
+              },
         }),
       items: [
-        ...(actions ?? []).map((action) => ({
-          id: action.id,
-          label: action.label,
-          iconType: action.iconType,
-          testId: action.testId,
-          run: () => action.onClick(),
-        })),
+        ...(actions ?? []).map((action) =>
+          action.items
+            ? {
+                id: action.id,
+                label: action.label,
+                iconType: action.iconType,
+                testId: action.testId,
+                items: popoverItemsOf(action.items),
+              }
+            : {
+                id: action.id,
+                label: action.label,
+                iconType: action.iconType,
+                testId: action.testId,
+                run: () => action.onClick?.(),
+              }
+        ),
         // The side nav moves between Home, Automations, Detections and Knowledge, so the
         // header only carries actions for the current page.
         // Landing: Settings in overflow.

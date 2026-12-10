@@ -274,6 +274,10 @@ export interface RootlyTeamPlan {
   name: string;
   aliases: string[];
   services: string[];
+  /** The team's page when Rootly sends one, else its teams list. */
+  url: string;
+  /** Each service's page when Rootly sends one, else its services list, with what was read. */
+  service_links: Record<string, { url: string; evidence: string }>;
 }
 
 /**
@@ -293,11 +297,18 @@ export const planTeams = ({
   maxNewTeams?: number;
 }): { plans: RootlyTeamPlan[]; skipped: number } => {
   const servicesByTeamId = new Map<string, string[]>();
+  const linkOf = new Map<string, string>();
   for (const service of services) {
     const name = nameOf(service);
     if (!name) {
       continue;
     }
+    linkOf.set(
+      name,
+      asWebUrl(service.attributes.public_url) ??
+        asWebUrl(service.attributes.url) ??
+        ROOTLY_SERVICES_URL
+    );
     for (const teamId of [
       ...idList(service.attributes.owner_group_ids),
       ...idList(service.attributes.owners_group_ids),
@@ -337,7 +348,26 @@ export const planTeams = ({
       }
       newTeams += 1;
     }
-    plans.push({ name, aliases: [`Rootly: ${name}`], services: [...new Set(owned)] });
+    const teamUrl =
+      asWebUrl(team.attributes.public_url) ?? asWebUrl(team.attributes.url) ?? ROOTLY_TEAMS_URL;
+    plans.push({
+      name,
+      aliases: [`Rootly: ${name}`],
+      services: [...new Set(owned)],
+      url: teamUrl,
+      service_links: Object.fromEntries(
+        [...new Set(owned)].map((serviceName) => {
+          const url = linkOf.get(serviceName) ?? ROOTLY_SERVICES_URL;
+          return [
+            serviceName,
+            {
+              url,
+              evidence: `Rootly service: ${serviceName}, owner group ${name} ${url}`.slice(0, 500),
+            },
+          ];
+        })
+      ),
+    });
   }
   return { plans, skipped };
 };

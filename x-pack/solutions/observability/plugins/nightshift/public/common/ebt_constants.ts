@@ -9,6 +9,8 @@ import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 export const NIGHTSHIFT_EBT_ACTIONS = {
   ADD_RECOMMENDED_SOURCES: 'addRecommendedSources',
+  AGENT_ACTION_COPY: 'agentActionCopyInstructions',
+  AGENT_ACTION_TALK: 'agentActionTalkToNightshift',
   ASSIGN_INVESTIGATION: 'assignInvestigation',
   CANCEL_AUTOMATION_EDIT: 'cancelAutomationEdit',
   VIEW_INVESTIGATION: EBT_CLICK_ACTIONS.VIEW_INVESTIGATION,
@@ -108,6 +110,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
 } as const;
 
 export const NIGHTSHIFT_EBT_ELEMENTS = {
+  AGENT_ACTION_MENU: 'nightshiftAgentActionMenu',
   AUTOMATIONS_CREATE_FLYOUT: 'automationsCreateFlyout',
   AUTOMATIONS_DETAIL_FLYOUT: 'automationsDetailFlyout',
   AUTOMATIONS_FORM: 'automationsForm',

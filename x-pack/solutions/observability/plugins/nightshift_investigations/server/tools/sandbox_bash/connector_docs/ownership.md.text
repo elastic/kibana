@@ -30,7 +30,7 @@ not need to report that owner again. It also says which services it found nothin
 
 ## How to cite
 
-System + url + a quote of what you read, one report per source. Never your own name as the system.
+System + url + a quote of what you read, one report per source. Never your own name as the system. For `github`, `pagerduty` and `rootly` the https `url` of the exact file or page and the `evidence` quote are required: the report is refused without them.
 
 ## What to include
 

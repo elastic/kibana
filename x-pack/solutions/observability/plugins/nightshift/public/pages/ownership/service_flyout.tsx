@@ -36,7 +36,9 @@ import { useKibana } from '../../hooks/use_kibana';
 import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { FreshnessDot } from './freshness';
-import { askHelpUpdate, askSuggestField } from './ask_missing';
+import { AboutSection } from './about_section';
+import { fieldUpdatedAt } from './last_updated_tip';
+import { askHelpUpdate, askSuggestField, askWriteWikiPage } from './ask_missing';
 import { DetectionsSection } from './detections_section';
 import { InvestigationsSection } from './investigations_section';
 import {
@@ -49,6 +51,7 @@ import {
 } from './object_flyout';
 import { HeaderWikiLink } from './header_badges';
 import { useKnowledgeEntryCount } from './knowledge_card';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { FieldRow, savedTitle, type InlineEdit } from './field_row';
 import { choiceEditor, tagsEditor, teamEditor } from './inline_editors';
@@ -150,6 +153,7 @@ export const ServiceFlyout = ({
   const [codeTab, setCodeTab] = useState<Exclude<EditTab, 'form'>>();
   const decide = useDecideSuggestion();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const openSuggestion = useOpenSuggestion({ kind: 'service', id });
   const tabs = useObjectTabs(focus ? 'suggestions' : undefined);
 
@@ -232,6 +236,7 @@ export const ServiceFlyout = ({
               save(record, FIELD_LABELS.telemetry_names, { telemetry_names: names }),
           };
   const rowProps = (field: ServiceField) => ({
+    updated: { at: fieldUpdatedAt(service, field) },
     // Owner children already show the current owner (and Confirm when suggested) — do not
     // also render InlineSuggestion for that same team.
     suggestions: suggestionsForField(suggestions, field).filter(
@@ -240,10 +245,15 @@ export const ServiceFlyout = ({
     onOpenSuggestion: openSuggestion,
     onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
     onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
-    onAskSuggest:
-      ask && service
-        ? () => ask(askSuggestField('service', service.name, FIELD_LABELS[field]))
-        : undefined,
+    agentSuggest: service
+      ? {
+          onTalk: ask
+            ? () => ask(askSuggestField('service', service.name, FIELD_LABELS[field]))
+            : undefined,
+          onCopy: () =>
+            copy(askSuggestField('service', service.name, FIELD_LABELS[field]), 'owners'),
+        }
+      : undefined,
     edit: canManage && service ? editOf(service, field) : undefined,
   });
   const telemetryNames = service?.telemetry_names ?? [];
@@ -257,7 +267,10 @@ export const ServiceFlyout = ({
       evidence={evidenceTab.items}
       evidenceViewAll={evidenceTab.viewAll}
       tabs={tabs}
-      onHelpUpdate={ask ? () => ask(askHelpUpdate(id, { kind: 'service' })) : undefined}
+      onHelpUpdate={{
+        onTalk: ask ? () => ask(askHelpUpdate(id, { kind: 'service' })) : undefined,
+        onCopy: () => copy(askHelpUpdate(id, { kind: 'service' }), 'owners'),
+      }}
       header={{
         typeLabel: SERVICE_LABEL,
         typeKind: 'service',
@@ -356,6 +369,17 @@ export const ServiceFlyout = ({
               ),
             }
           : undefined
+      }
+      about={
+        service ? (
+          <AboutSection
+            about={service.about}
+            name={service.name}
+            kind="service"
+            filter={{ service: service.name }}
+            helpMessage={askWriteWikiPage(service.name, 'service')}
+          />
+        ) : undefined
       }
       details={
         service ? (

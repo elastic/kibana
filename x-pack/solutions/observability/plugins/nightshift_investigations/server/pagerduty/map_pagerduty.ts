@@ -126,6 +126,8 @@ export interface PagerDutyTeamPlan {
   aliases: string[];
   services: string[];
   url?: string;
+  /** Each service's own PagerDuty page and what was read, so its owner links to the service. */
+  service_links?: Record<string, { url: string; evidence: string }>;
 }
 
 /**
@@ -146,11 +148,21 @@ export const planTeams = ({
   const urlByName = new Map(
     teams.map((team) => [teamSlug(team.name), asWebUrl(team.html_url)] as const)
   );
-  const servicesByTeam = new Map<string, { name: string; services: string[] }>();
+  const servicesByTeam = new Map<
+    string,
+    { name: string; services: string[]; links: NonNullable<PagerDutyTeamPlan['service_links']> }
+  >();
   for (const { service, teamNames } of selected) {
+    const serviceUrl = asWebUrl(service.html_url);
     for (const name of teamNames) {
-      const entry = servicesByTeam.get(teamSlug(name)) ?? { name, services: [] };
+      const entry = servicesByTeam.get(teamSlug(name)) ?? { name, services: [], links: {} };
       entry.services.push(service.name);
+      if (serviceUrl) {
+        entry.links[service.name] = {
+          url: serviceUrl,
+          evidence: `PagerDuty service: ${service.name}, team ${name} ${serviceUrl}`.slice(0, 500),
+        };
+      }
       servicesByTeam.set(teamSlug(name), entry);
     }
   }
@@ -160,7 +172,7 @@ export const planTeams = ({
   const plans: PagerDutyTeamPlan[] = [];
   let skipped = 0;
   let newTeams = 0;
-  for (const [slug, { name, services }] of ranked) {
+  for (const [slug, { name, services, links }] of ranked) {
     const known = knownTeamSlugs.has(slug);
     if (!known) {
       if (newTeams >= maxNewTeams) {
@@ -173,6 +185,7 @@ export const planTeams = ({
       name,
       aliases: [`PagerDuty: ${name}`],
       services: [...new Set(services)],
+      service_links: links,
       ...(urlByName.get(slug) ? { url: urlByName.get(slug) } : {}),
     });
   }

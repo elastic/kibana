@@ -9,6 +9,7 @@ import { normalizeEvidenceSource } from '@kbn/nightshift-investigations-plugin/c
 import type {
   FieldMeta,
   LearnedIn,
+  Observation,
   LinkedObservation,
   RecordMark,
   FieldSuggestion,
@@ -73,6 +74,8 @@ export interface EvidenceRow {
   links: EvidenceLink[];
   /** The short line for the table's What column, with no time in it. Defaults to `text`. */
   title?: string;
+  /** What was read, shown folded under "Details", when the row has no `observed` of its own. */
+  detail?: string;
   /** For a mark: the person who did it, for the Source column. */
   actor?: string;
   /** For a reported or suggested value: what the source said, kept apart from the long text. */
@@ -212,7 +215,8 @@ const sourceRows = (
   meta: Record<string, FieldMeta> | undefined,
   suggestions: FieldSuggestion[] | undefined,
   record: MarkedRecord,
-  learnedIn: LearnedIn | undefined
+  learnedIn: LearnedIn | undefined,
+  linked: readonly LinkedObservation[] = []
 ): EvidenceRow[] => {
   const parsed = aliases.map(parseAlias);
   const named = [
@@ -222,9 +226,15 @@ const sourceRows = (
   const reporters = named.filter(
     (source, index) => named.findIndex((other) => same(other, source)) === index
   );
-  const observations = Object.values(meta ?? {}).flatMap(({ observation }) =>
-    observation ? [observation] : []
-  );
+  // Every source's latest observation of each field, and what merged-in records observed: a later
+  // source does not hide an earlier one's link.
+  const observations: Observation[] = [
+    ...Object.values(meta ?? {}).flatMap(({ observation, by_source: bySource }) => [
+      ...(observation ? [observation] : []),
+      ...(bySource ?? []),
+    ]),
+    ...linked.filter(({ field }) => field !== 'same_as'),
+  ];
   const scanSystem =
     learnedIn?.kind === 'scan' ? normalizeEvidenceSource(learnedIn.source) : undefined;
 
@@ -271,15 +281,22 @@ const sourceRows = (
     groups.set(system, group);
   }
 
-  const evidenceFrom = (group: Group): string | undefined => {
+  /** The observation of this system that says most: one with a link first, then one with text. */
+  const bestOf = (group: Group): Observation | FieldSuggestion | undefined => {
     const mine = [
       ...observations.filter((o) => group.reporters.some((r) => same(o.source, r))),
       ...(suggestions ?? []).filter((s) => group.reporters.some((r) => same(s.source, r))),
     ];
     return (
-      mine.find(({ url }) => url)?.url ??
-      mine.map(({ evidence }) => evidence).find((text) => text && URL_IN_TEXT.test(text))
+      mine.find(({ url }) => url) ??
+      mine.find(({ evidence }) => evidence && URL_IN_TEXT.test(evidence)) ??
+      mine.find(({ evidence }) => evidence) ??
+      mine[0]
     );
+  };
+  const evidenceFrom = (group: Group): string | undefined => {
+    const best = bestOf(group);
+    return best?.url ?? (best?.evidence ? URL_IN_TEXT.exec(best.evidence)?.[0] : undefined);
   };
   // When it was last seen there: its newest observation or suggestion, else when it was found.
   const seenAt = (group: Group) =>
@@ -311,18 +328,24 @@ const sourceRows = (
     const names = parsed.filter(
       (alias) => alias.source && group.reporters.some((r) => same(alias.source!, r))
     );
-    const found = evidenceFrom(group);
-    const url = found?.match(URL_IN_TEXT)?.[0] ?? undefined;
+    const url = evidenceFrom(group);
+    const best = bestOf(group);
+    // Its own run first; the record's latest run only stands in when it could have written this
+    // row (a scan of another system did not read this one).
+    const run =
+      methodOfRun(best?.learned_in) ??
+      (learnedIn?.kind === 'scan' && scanSystem !== group.system ? undefined : fromRun);
     const system = label(group.system);
     const viaAgent = group.reporters.some((r) => /agent/i.test(r));
-    const imported = IMPORTS.includes(group.system.trim().toLowerCase()) && !fromRun;
+    const imported = IMPORTS.includes(group.system.trim().toLowerCase()) && !run;
     return {
       key: `source:${group.system}`,
       source: group.system,
       reportedBy: viaAgent ? NIGHTSHIFT_AGENT_LABEL : undefined,
       // The connector is the source; the scan / investigation / import is how.
-      method: fromRun ?? (imported ? { kind: 'import' } : undefined),
+      method: run ?? (imported ? { kind: 'import' } : undefined),
       at: seenAt(group),
+      ...(best?.evidence ? { detail: best.evidence } : {}),
       text:
         names.length > 0
           ? i18n.translate('xpack.nightshift.evidence.knownAs', {
@@ -496,7 +519,7 @@ export const buildEvidenceRows = ({
     });
   }
 
-  rows.push(...sourceRows(sources, aliases, meta, suggestions, record, learnedIn));
+  rows.push(...sourceRows(sources, aliases, meta, suggestions, record, learnedIn, linked));
 
   const learnedMethod: EvidenceMethod | undefined =
     learnedIn?.kind === 'scan'
@@ -558,20 +581,36 @@ export const buildEvidenceRows = ({
         links: [],
       });
     }
-    const observation = fieldMeta.observation;
-    // A source's name for the record is already its "Known as ..." row, with the time and link.
-    const shownAsSource =
-      field === 'name' &&
-      observation &&
-      rows.some(
-        (row) =>
-          row.key.startsWith('source:') &&
-          (same(row.source ?? '', observation.source) ||
-            same(row.source ?? '', resolveObservationSource(observation).id))
-      );
-    if (observation && !shownAsSource) {
+    // The newest observation, then what every other source saw of the same field.
+    const seenBy = [
+      ...(fieldMeta.observation ? [fieldMeta.observation] : []),
+      ...(fieldMeta.by_source ?? []).filter(
+        (other) =>
+          !fieldMeta.observation ||
+          !(
+            same(other.source, fieldMeta.observation.source) &&
+            (other.evidence_source ?? '') === (fieldMeta.observation.evidence_source ?? '')
+          )
+      ),
+    ];
+    for (const observation of seenBy) {
+      // A source's name for the record is already its "Known as ..." row, with the time and link.
+      const shownAsSource =
+        field === 'name' &&
+        rows.some(
+          (row) =>
+            row.key.startsWith('source:') &&
+            (same(row.source ?? '', observation.source) ||
+              same(row.source ?? '', resolveObservationSource(observation).id))
+        );
+      if (shownAsSource) {
+        continue;
+      }
       rows.push({
-        key: `observed:${field}`,
+        key:
+          observation === fieldMeta.observation
+            ? `observed:${field}`
+            : `observed:${field}:${observation.source}`,
         source: observation.source,
         method: methodFor(observation),
         text: [
@@ -748,5 +787,32 @@ export const buildEvidenceRows = ({
     ({ key, source }) =>
       /^(source|observed|suggested|linked|data):/.test(key) && source !== 'unknown'
   );
-  return placed ? rows.filter(({ key }) => key !== 'learned:investigation') : rows;
+  const kept = placed ? rows.filter(({ key }) => key !== 'learned:investigation') : rows;
+  // "Found by the GitHub import" opens what the import read: the link and text of the same
+  // system's row, since the mark itself has none.
+  return kept.map((row) => {
+    if ((row.key !== 'mark' && row.key !== 'created') || !row.source || row.source === 'person') {
+      return row;
+    }
+    const system = resolveObservationSource({ source: row.source }).id;
+    const read = kept.find(
+      (other) =>
+        other !== row &&
+        other.links.length > 0 &&
+        /^(source|observed|suggested|linked):/.test(other.key) &&
+        resolveObservationSource({
+          source: other.source ?? '',
+          evidence_source: other.observed?.evidenceSource,
+        }).id === system
+    );
+    return read
+      ? {
+          ...row,
+          links: read.links.filter(({ url }) => url),
+          ...((read.detail ?? read.observed?.evidence)
+            ? { detail: read.detail ?? read.observed?.evidence }
+            : {}),
+        }
+      : row;
+  });
 };

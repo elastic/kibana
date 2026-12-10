@@ -188,6 +188,30 @@ describe('planTeams', () => {
     expect(skipped).toBe(1);
   });
 
+  it('links each team and each owned service to a page, with the text read', () => {
+    const { plans } = planTeams({
+      teams: [team('t3', 'Owner Only', 0)],
+      services: [
+        resource('services', 's1', {
+          name: 'ledger',
+          owner_group_ids: ['t3'],
+          public_url: 'https://rootly.example/services/ledger',
+        }),
+        resource('services', 's2', { name: 'audit', owner_group_ids: ['t3'] }),
+      ],
+      knownTeamSlugs: new Set(),
+    });
+
+    const [plan] = plans;
+    expect(plan.url).toMatch(/^https:\/\//);
+    expect(plan.service_links.ledger).toMatchObject({
+      url: 'https://rootly.example/services/ledger',
+      evidence: expect.stringContaining('Rootly service: ledger, owner group Owner Only'),
+    });
+    // A service Rootly sent no page for points at the services list, never the teams list.
+    expect(plan.service_links.audit.url).toBe('https://rootly.com/account/services');
+  });
+
   it('skips retired teams, even with incidents', () => {
     const { plans } = planTeams({
       teams: [

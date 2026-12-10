@@ -185,19 +185,26 @@ export const FilterDropdown = ({
 }) => {
   const [isOpen, setIsOpenState] = useState(false);
   const [searchText, setSearchText] = useState('');
+  // What was picked when the list opened: those rows are listed first. Ticking one while the list
+  // is open does not move it, so rows do not jump under the pointer.
+  const [pickedOnOpen, setPickedOnOpen] = useState<readonly string[]>([]);
   // Reposition after loading → list so the panel does not flash at the top-left.
   const popoverRef = useRef<{ positionPopoverFluid: () => void } | null>(null);
   const changeSearch = (text: string) => {
     setSearchText(text);
     onSearchChange?.(text);
   };
+  const pickedNow = multiple ? (values ?? []) : value !== undefined ? [value] : [];
   const setIsOpen = (next: boolean | ((open: boolean) => boolean)) => {
-    const value = typeof next === 'function' ? next(isOpen) : next;
-    setIsOpenState(value);
-    if (!value) {
+    const opening = typeof next === 'function' ? next(isOpen) : next;
+    if (opening && !isOpen) {
+      setPickedOnOpen(pickedNow);
+    }
+    setIsOpenState(opening);
+    if (!opening) {
       setSearchText('');
     }
-    onOpenChange?.(value);
+    onOpenChange?.(opening);
   };
   const chosen = multiple ? (values ?? []) : value !== undefined ? [value] : [];
   const picked = chosen
@@ -261,16 +268,27 @@ export const FilterDropdown = ({
     checked: chosen.includes(option.value) ? 'on' : undefined,
     'data-test-subj': `${testSubject}Option-${option.value}`,
   });
-  // Flat list: pinned first, then the rest by count then name. State is an icon, not a heading.
+  // Flat list: what was picked first, then pinned, then the rest by count then name. State is an
+  // icon, not a heading.
+  const wasPicked = (option: FilterDropdownOption) => pickedOnOpen.includes(option.value);
+  const picks = (list: readonly FilterDropdownOption[]) => list.filter(wasPicked);
+  const unpicked = (list: readonly FilterDropdownOption[]) =>
+    list.filter((option) => !wasPicked(option));
+  const hasHeadings = options.some(({ heading }) => heading);
   const listed: EuiSelectableOption[] = grouped
     ? [
-        ...options.filter(({ pinned }) => pinned).map(toItem),
-        ...[...options.filter(({ pinned, heading }) => !pinned && !heading)]
+        ...picks(options.filter(({ heading }) => !heading))
+          .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+          .map(toItem),
+        ...unpicked(options.filter(({ pinned }) => pinned)).map(toItem),
+        ...unpicked(options.filter(({ pinned, heading }) => !pinned && !heading))
           .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label))
           .map(toItem),
         ...options.filter(({ heading }) => heading).map(toItem),
       ]
-    : options.map(toItem);
+    : hasHeadings
+      ? options.map(toItem)
+      : [...picks(options), ...unpicked(options)].map(toItem);
   const items: EuiSelectableOption[] = multiple
     ? listed
     : [

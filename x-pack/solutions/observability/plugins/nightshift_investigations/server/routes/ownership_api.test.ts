@@ -593,6 +593,87 @@ describe('wiki links', () => {
     await get();
     expect(store.list).toHaveBeenCalledTimes(2);
   });
+
+  it("names the record's own wiki page even when it does not exist yet", async () => {
+    const { run } = await withWiki();
+    expect(
+      await run('GET /internal/ownership/teams/{id}', { params: { path: { id: 'checkout' } } })
+    ).toMatchObject({ wiki_page_id: 'wiki_team_checkout' });
+  });
+});
+
+describe('About', () => {
+  const page = {
+    id: 'wiki_team_checkout',
+    title: 'Checkout',
+    description: 'Owns the cart.',
+    content: 'Runs the cart.',
+    status: 'established',
+    updated_at: '2026-12-01T00:00:00Z',
+    learned_in: { id: 'c1', label: 'Chat' },
+  };
+  const run = async (store: object) => {
+    const ownership = setupOwnership();
+    const request = { spaceId: 'default' };
+    await ownership.client.upsertTeam(request as never, undefined, {
+      name: 'Checkout',
+      source: 'GitHub',
+    });
+    return (
+      ownershipApiRoutes['GET /internal/ownership/teams/{id}'] as unknown as {
+        handler: (r: unknown) => Promise<{ about?: Record<string, unknown> }>;
+      }
+    ).handler({
+      request,
+      params: { path: { id: 'checkout' } },
+      ownershipClient: ownership.client,
+      isWikiEnabled: () => true,
+      getWikiPageStore: () => store,
+      getSeenServices: async () => [],
+      getSpaceId: () => 'default',
+    });
+  };
+
+  it("returns the finder's page as it is, and writes nothing", async () => {
+    const store = {
+      list: jest.fn().mockResolvedValue({ pages: [] }),
+      get: jest.fn().mockResolvedValue(page),
+      create: jest.fn(),
+    };
+    expect((await run(store)).about).toMatchObject({
+      description: 'Owns the cart.',
+      content: 'Runs the cart.',
+      updated_at: '2026-12-01T00:00:00Z',
+      learned_in: { id: 'c1' },
+    });
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('writes a page from what is known when none exists, so About is never missing', async () => {
+    const store = {
+      list: jest.fn().mockResolvedValue({ pages: [] }),
+      get: jest.fn().mockResolvedValue(undefined),
+      create: jest.fn().mockImplementation(async (input) => ({
+        ...page,
+        ...input,
+        updated_at: '2026-12-02T00:00:00Z',
+      })),
+    };
+    const { about } = await run(store);
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: 'team', slug: 'checkout', status: 'tentative' })
+    );
+    expect(about?.description).toContain('Checkout');
+  });
+
+  it('still returns text when the page cannot be written', async () => {
+    const store = {
+      list: jest.fn().mockResolvedValue({ pages: [] }),
+      get: jest.fn().mockResolvedValue(undefined),
+      create: jest.fn().mockRejectedValue(new Error('forbidden')),
+    };
+    expect((await run(store)).about?.content).toContain('Found by GitHub');
+  });
 });
 
 describe('weave and "Same as?" routes', () => {

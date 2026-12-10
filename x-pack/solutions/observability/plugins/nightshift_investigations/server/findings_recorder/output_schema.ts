@@ -101,6 +101,7 @@ export const findingsOutputSchema = lazySchema(() => {
           service: z.string().min(1),
           team: z.string().min(1),
           evidence: z.string().optional(),
+          url: z.string().url().optional(),
         })
       )
       .max(5)
@@ -471,6 +472,11 @@ export const FINDINGS_JSON_SCHEMA = {
           service: { type: 'string' },
           team: { type: 'string', description: 'The team as the source names it.' },
           evidence: { type: 'string', description: 'Where it was read, at most 160 characters.' },
+          url: {
+            type: 'string',
+            description:
+              'The https link to the exact file or page it was read in (a GitHub file URL, the PagerDuty or Rootly page). Omit only when the answer gave none.',
+          },
         },
         required: ['service', 'team'],
       },

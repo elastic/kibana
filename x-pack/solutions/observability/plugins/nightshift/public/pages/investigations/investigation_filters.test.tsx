@@ -12,6 +12,7 @@ import React from 'react';
 import {
   InvestigationServiceFilter,
   InvestigationTeamFilter,
+  matchesServiceFilter,
   matchesTeamFilter,
 } from './investigation_filters';
 
@@ -267,5 +268,28 @@ describe('lazy filter options', () => {
       <InvestigationTeamFilter selected={['payments']} onChange={jest.fn()} testSubject="named" />
     );
     expect(mockTeamArgs).toHaveBeenLastCalledWith({ enabled: true });
+  });
+});
+
+describe('column roles', () => {
+  const meta = (metadata: Record<string, unknown>) =>
+    ({ status: 'open', ...metadata }) as Parameters<typeof matchesTeamFilter>[0];
+
+  it('matches a team only in the picked team column', () => {
+    const m = meta({ teams: ['commerce'], affected_teams: ['fulfillment'] });
+
+    expect(matchesTeamFilter(m, ['commerce'], [], ['responsible'])).toBe(true);
+    expect(matchesTeamFilter(m, ['commerce'], [], ['impacted'])).toBe(false);
+    expect(matchesTeamFilter(m, ['fulfillment'], [], ['impacted'])).toBe(true);
+    expect(matchesTeamFilter(m, ['fulfillment'])).toBe(true);
+  });
+
+  it('matches a service only in the picked service column', () => {
+    const m = meta({ services: ['cart', 'db'], causal_services: ['db'] });
+
+    expect(matchesServiceFilter(m, ['db'], ['causal'])).toBe(true);
+    expect(matchesServiceFilter(m, ['db'], ['impacted'])).toBe(false);
+    expect(matchesServiceFilter(m, ['cart'], ['impacted'])).toBe(true);
+    expect(matchesServiceFilter(m, ['cart'], [])).toBe(true);
   });
 });

@@ -701,6 +701,7 @@ describe('AutomationsPage', () => {
       expect(screen.getByTestId('automationsTeamEmptyAddExisting')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('automationsTeamEmptyHelp'));
+      fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
       expect(mockAsk).toHaveBeenCalledWith('Help the Search team set up automations.');
     });
 
@@ -713,6 +714,7 @@ describe('AutomationsPage', () => {
       renderPage('/automations?service=search-api');
       expect(screen.getByTestId('automationsServiceEmptyState')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('automationsServiceEmptyHelp'));
+      fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
       expect(mockAsk).toHaveBeenCalledWith(
         'Help set up automations for the service: search-api (owned by Search).'
       );
@@ -735,12 +737,13 @@ describe('AutomationsPage', () => {
       });
     });
 
-    it('hides the agent action when there is no agent', () => {
+    it('keeps the agent action without an agent, with Talk disabled', () => {
       mockHasAgent = false;
       renderPage('/automations?team=search');
 
       expect(screen.getByTestId('automationsTeamEmptyAddExisting')).toBeInTheDocument();
-      expect(screen.queryByTestId('automationsTeamEmptyHelp')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('automationsTeamEmptyHelp'));
+      expect(screen.getByTestId('nightshiftAgentAction-talk')).toBeDisabled();
     });
 
     it('keeps the generic empty state when other filters are applied too', () => {

@@ -64,7 +64,7 @@ describe('the ownership report tool', () => {
     );
     const tool = createOwnershipReportTool({ getOwnership: () => ownership as never });
 
-    await tool.handler({ entity: 'service', name: 'api', evidence_source: 'github' }, {
+    await tool.handler({ entity: 'service', name: 'api', evidence_source: 'slack' }, {
       request,
     } as never);
 
@@ -95,11 +95,11 @@ describe('the ownership report tool', () => {
       }) as never;
 
     await tool.handler(
-      { entity: 'service', name: 'cart', evidence_source: 'github' },
+      { entity: 'service', name: 'cart', evidence_source: 'slack' },
       contextOf(NIGHTSHIFT_INVESTIGATION_AGENT_ID, 'conv-inv')
     );
     await tool.handler(
-      { entity: 'team', name: 'Payments', evidence_source: 'github' },
+      { entity: 'team', name: 'Payments', evidence_source: 'slack' },
       contextOf(NIGHTSHIFT_ASSISTANT_AGENT_ID, 'conv-chat')
     );
 
@@ -157,6 +157,34 @@ describe('the ownership report tool', () => {
     expect(service.meta?.kind?.observation).toMatchObject({ evidence_source: 'github' });
   });
 
+  it.each(['github', 'pagerduty', 'rootly'])(
+    'refuses a %s report with no link or no quote, and says what to add',
+    async (system) => {
+      const { client } = setupOwnership();
+      const tool = createOwnershipReportTool({ getOwnership: () => client });
+      const base = { entity: 'service', name: 'cart', field: 'owner', value: 'Checkout' };
+
+      const noLink = await run(tool, { ...base, evidence_source: system, evidence: 'owner: x' });
+      const noQuote = await run(tool, {
+        ...base,
+        evidence_source: system,
+        url: 'https://example.com/page',
+      });
+      const ok = await run(tool, {
+        ...base,
+        evidence_source: system,
+        evidence: 'owner: x',
+        url: 'https://example.com/page',
+      });
+
+      expect(noLink.results[0]).toMatchObject({ type: 'error' });
+      expect(JSON.stringify(noLink.results[0])).toContain('url');
+      expect(noQuote.results[0]).toMatchObject({ type: 'error' });
+      expect(JSON.stringify(noQuote.results[0])).toContain('evidence');
+      expect(ok.results[0]).not.toMatchObject({ type: 'error' });
+    }
+  );
+
   it('names the system from the link host when the agent names none or one we do not know', async () => {
     const { client } = setupOwnership();
     const tool = createOwnershipReportTool({ getOwnership: () => client });
@@ -167,6 +195,7 @@ describe('the ownership report tool', () => {
       field: 'kind',
       value: 'service',
       evidence_source: 'my-wiki',
+      evidence: 'Service P123',
       url: 'https://acme.pagerduty.com/service-directory/P123',
     });
 
@@ -198,7 +227,7 @@ describe('the ownership report tool', () => {
       name: 'cart',
       field: 'kind',
       value: 'service',
-      evidence_source: 'github',
+      evidence_source: 'slack',
       url: 'javascript:alert(1)',
     });
     const [service] = await client.listServices(request, {});

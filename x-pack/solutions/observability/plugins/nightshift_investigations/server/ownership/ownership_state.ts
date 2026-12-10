@@ -22,6 +22,7 @@ import {
   type FieldMeta,
   type FieldSuggestion,
   type LastSet,
+  type Observation,
   type OwnedService,
   type OwnershipStatus,
   type ServiceRecord,
@@ -329,6 +330,14 @@ export const upsertTeam = (
   }
   let team = state.teams.find((t) => t.slug === key);
   const status = asStatus(input.status);
+  // A source that reports a team is who set its values, not the person whose key ran the scan, so
+  // nothing is stamped "set in the UI by <person>": the Evidence tab shows the source instead.
+  const bySource = Boolean(input.source) && (status === undefined || status === 'suggested');
+  const mark = (owner: Owner, field: string) => {
+    if (!bySource) {
+      stamp(owner, ctx, field);
+    }
+  };
   if (!team) {
     if (slug !== undefined) {
       throw new OwnershipNotFoundError(`No team "${slug}".`);
@@ -356,13 +365,13 @@ export const upsertTeam = (
       const value = clean(input[field]);
       if (value) {
         team[field] = value;
-        stamp(team, ctx, field);
+        mark(team, field);
       }
     }
     if (input.destinations) {
       applyDestinations(team, input.destinations);
     }
-    stamp(team, ctx, 'name');
+    mark(team, 'name');
     record(team, ctx, `created the team${team.status === 'suggested' ? ' (suggested)' : ''}`);
     return team;
   }
@@ -371,26 +380,26 @@ export const upsertTeam = (
   if (input.name !== undefined && input.name.trim() && input.name.trim() !== team.name) {
     changes.push(`renamed from "${team.name}" to "${input.name.trim()}"`);
     team.name = input.name.trim().slice(0, MAX_NAME_LENGTH);
-    stamp(team, ctx, 'name');
+    mark(team, 'name');
   }
   if (
     input.aliases !== undefined &&
     JSON.stringify(cleanAliases(input.aliases)) !== JSON.stringify(team.aliases)
   ) {
     team.aliases = cleanAliases(input.aliases);
-    stamp(team, ctx, 'aliases');
+    mark(team, 'aliases');
     changes.push('updated the other names');
   }
   if (input.reached_via !== undefined && input.reached_via.trim() !== team.reached_via) {
     team.reached_via = input.reached_via.trim() || undefined;
-    stamp(team, ctx, 'reached_via');
+    mark(team, 'reached_via');
     changes.push('changed where the team is reached');
   }
   if (input.destinations !== undefined) {
     const was = JSON.stringify(team.destinations ?? null);
     applyDestinations(team, input.destinations);
     if (JSON.stringify(team.destinations ?? null) !== was) {
-      stamp(team, ctx, 'destinations');
+      mark(team, 'destinations');
       changes.push('changed where its investigations are sent');
     }
   }
@@ -400,7 +409,7 @@ export const upsertTeam = (
       if (!team[field]) {
         delete team[field];
       }
-      stamp(team, ctx, field);
+      mark(team, field);
       reconcile(team, field, team[field]);
       changes.push(`changed ${field.replace('_', ' ')}`);
     }
@@ -410,7 +419,7 @@ export const upsertTeam = (
   }
   if (status !== undefined && status !== team.status) {
     team.status = status;
-    stamp(team, ctx, 'status');
+    mark(team, 'status');
     record(
       team,
       ctx,
@@ -834,7 +843,8 @@ export const addObservation = (
     url?: string;
   }
 ) => {
-  metaOf(owner, field).observation = {
+  const meta = metaOf(owner, field);
+  const next: Observation = {
     value: observation.value,
     source: observation.source,
     seen_at: iso(ctx),
@@ -846,7 +856,17 @@ export const addObservation = (
     ...(observation.url ? { url: observation.url } : {}),
     ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };
+  meta.observation = next;
+  // One per reporter and system: another source's evidence stays, the same source's is replaced.
+  const sameSource = (o: Observation) =>
+    o.source === next.source && (o.evidence_source ?? '') === (next.evidence_source ?? '');
+  meta.by_source = [next, ...(meta.by_source ?? []).filter((o) => !sameSource(o))].slice(
+    0,
+    MAX_OBSERVATIONS_BY_SOURCE
+  );
 };
+
+const MAX_OBSERVATIONS_BY_SOURCE = 10;
 
 export const upsertSuggestion = (
   owner: Owner,

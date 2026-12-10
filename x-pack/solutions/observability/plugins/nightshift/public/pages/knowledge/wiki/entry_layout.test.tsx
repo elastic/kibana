@@ -231,7 +231,8 @@ describe('EntryLayout', () => {
     expect(screen.getByTestId('nightshiftKnowledgeEntryName')).toHaveTextContent('Proxy 502s');
     expect(screen.queryByTestId('nightshiftKnowledgeReader-previous')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftKnowledgeReader-next')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftKnowledgeEntryFooter')).not.toBeInTheDocument();
+    // Without Agent Builder the footer still offers Help me update, with Talk disabled.
+    expect(screen.getByTestId('nightshiftKnowledgeEntryFooter')).toBeInTheDocument();
   });
 
   it('puts Show relationships in the menu bar, not the header, and keeps one even meta row', () => {

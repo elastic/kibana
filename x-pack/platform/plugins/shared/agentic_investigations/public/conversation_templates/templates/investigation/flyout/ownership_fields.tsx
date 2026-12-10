@@ -588,6 +588,12 @@ export const ResponsibleField: React.FC<FieldProps> = ({
         })}
       </EuiContextMenuItem>
     ) : null;
+  const findOwnerMessage = service
+    ? i18n.translate('xpack.agenticInvestigations.routing.askAgentMessage', {
+        defaultMessage: 'Help me find the owner of {service}',
+        values: { service },
+      })
+    : '';
   const askItem =
     shown.length === 0 && service && provider?.askAgent ? (
       <EuiContextMenuItem
@@ -595,17 +601,29 @@ export const ResponsibleField: React.FC<FieldProps> = ({
         icon="sparkles"
         onClick={() => {
           close();
-          provider.askAgent!(
-            i18n.translate('xpack.agenticInvestigations.routing.askAgentMessage', {
-              defaultMessage: 'Help me find the owner of {service}',
-              values: { service },
-            })
-          );
+          provider.askAgent!(findOwnerMessage);
         }}
         data-test-subj="investigationResponsibleAskAgent"
       >
         {i18n.translate('xpack.agenticInvestigations.routing.askAgent', {
           defaultMessage: 'Help me find the owner',
+        })}
+      </EuiContextMenuItem>
+    ) : null;
+  // The other half of the magic button: the same task, for a coding agent on this machine.
+  const copyInstructionsItem =
+    shown.length === 0 && service && provider?.copyInstructions ? (
+      <EuiContextMenuItem
+        key="copy-instructions"
+        icon="copy"
+        onClick={() => {
+          close();
+          provider.copyInstructions!(findOwnerMessage);
+        }}
+        data-test-subj="investigationResponsibleCopyInstructions"
+      >
+        {i18n.translate('xpack.agenticInvestigations.routing.copyInstructions', {
+          defaultMessage: 'Copy instructions to local harness',
         })}
       </EuiContextMenuItem>
     ) : null;
@@ -645,7 +663,14 @@ export const ResponsibleField: React.FC<FieldProps> = ({
   const firstItems =
     mode === 'owner'
       ? []
-      : [...confirmItems, setOwnerItem, askItem, addServiceItem, ...openItems].filter(Boolean);
+      : [
+          ...confirmItems,
+          setOwnerItem,
+          askItem,
+          copyInstructionsItem,
+          addServiceItem,
+          ...openItems,
+        ].filter(Boolean);
 
   const listTitle =
     mode === 'owner' && service

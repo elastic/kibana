@@ -37,7 +37,9 @@ import { useConnectedSources } from './connected_sources';
 import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { buildEvidenceRows, type EvidenceRow } from './evidence_rows';
-import { askHelpUpdate, askOnboardTeam, askSuggestField } from './ask_missing';
+import { AboutSection } from './about_section';
+import { fieldUpdatedAt } from './last_updated_tip';
+import { askHelpUpdate, askOnboardTeam, askSuggestField, askWriteWikiPage } from './ask_missing';
 import { shrinkable } from './flyout_section';
 import { SeenInLogos } from './seen_in_sources';
 import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
@@ -54,6 +56,8 @@ import {
 } from './object_flyout';
 import { HeaderWikiLink } from './header_badges';
 import { useKnowledgeEntryCount } from './knowledge_card';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
+import { AgentActionMenu } from '../../components/ui/agent_action_menu';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { AliasBadges } from './alias_badges';
 import { FieldRow, savedTitle } from './field_row';
@@ -309,6 +313,7 @@ export const TeamFlyout = ({
   const [codeTab, setCodeTab] = useState<Exclude<EditTab, 'form'>>();
   const decide = useDecideSuggestion();
   const ask = useAskNightshiftMessage();
+  const copy = useCopyInstructions();
   const openSuggestion = useOpenSuggestion({ kind: 'team', id });
   const tabs = useObjectTabs(focus ? 'suggestions' : undefined);
   // The Suggestions group the Services tab's Review scrolls to.
@@ -414,12 +419,19 @@ export const TeamFlyout = ({
       }
     : undefined;
   const rowProps = (field: Exclude<FormField, 'name'>) => ({
+    updated: { at: fieldUpdatedAt(team, field) },
     suggestions: suggestionsForField(suggestions, field),
     onOpenSuggestion: openSuggestion,
     onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
     onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
-    onAskSuggest:
-      ask && team ? () => ask(askSuggestField('team', team.name, FIELD_LABELS[field])) : undefined,
+    agentSuggest: team
+      ? {
+          onTalk: ask
+            ? () => ask(askSuggestField('team', team.name, FIELD_LABELS[field]))
+            : undefined,
+          onCopy: () => copy(askSuggestField('team', team.name, FIELD_LABELS[field]), 'owners'),
+        }
+      : undefined,
     edit:
       canManage && editors
         ? field === 'aliases'
@@ -450,13 +462,21 @@ export const TeamFlyout = ({
         evidenceViewAll={evidenceTab.viewAll}
         tabs={tabs}
         onOnboard={
-          ask && team
-            ? () => {
-                // The wiki graph narrowed to the team, and the agent started on onboarding it.
-                void application.navigateToApp(NIGHTSHIFT_APP_ID, {
-                  path: wikiFilterPath({ team: team.slug }, undefined, undefined, { graph: true }),
-                });
-                ask(askOnboardTeam(team.name));
+          team
+            ? {
+                onTalk: ask
+                  ? () => {
+                      // The wiki graph narrowed to the team, and the agent started on onboarding it.
+                      void application.navigateToApp(NIGHTSHIFT_APP_ID, {
+                        path: wikiFilterPath({ team: team.slug }, undefined, undefined, {
+                          graph: true,
+                          open: true,
+                        }),
+                      });
+                      ask(askOnboardTeam(team.name));
+                    }
+                  : undefined,
+                onCopy: () => copy(askOnboardTeam(team.name), 'owners'),
               }
             : undefined
         }
@@ -532,25 +552,44 @@ export const TeamFlyout = ({
             />
           ) : undefined
         }
+        about={
+          team ? (
+            <AboutSection
+              about={team.about}
+              name={team.name}
+              kind="team"
+              filter={{ team: team.slug }}
+              helpMessage={askWriteWikiPage(team.name, 'team')}
+            />
+          ) : undefined
+        }
         details={
           team ? (
             <div data-test-subj="nightshiftToConfirmFocus">
               <DetailsSection
                 extraAction={
-                  ask ? (
-                    <EuiToolTip content={HELP_POPULATE} disableScreenReaderOutput>
-                      <EuiButtonIcon
-                        iconType="sparkles"
-                        size="xs"
-                        color="text"
-                        aria-label={HELP_POPULATE}
-                        onClick={() =>
-                          ask(askHelpUpdate(team.name, { kind: 'team', slug: team.slug }))
-                        }
-                        data-test-subj="nightshiftObjectHelpUpdate"
-                      />
-                    </EuiToolTip>
-                  ) : undefined
+                  <AgentActionMenu
+                    onTalk={
+                      ask
+                        ? () => ask(askHelpUpdate(team.name, { kind: 'team', slug: team.slug }))
+                        : undefined
+                    }
+                    onCopy={() =>
+                      copy(askHelpUpdate(team.name, { kind: 'team', slug: team.slug }), 'owners')
+                    }
+                    button={(toggle) => (
+                      <EuiToolTip content={HELP_POPULATE} disableScreenReaderOutput>
+                        <EuiButtonIcon
+                          iconType="sparkles"
+                          size="xs"
+                          color="text"
+                          aria-label={HELP_POPULATE}
+                          onClick={toggle}
+                          data-test-subj="nightshiftObjectHelpUpdate"
+                        />
+                      </EuiToolTip>
+                    )}
+                  />
                 }
               >
                 {(['slack_channel', 'email', 'pagerduty', 'fallback_team'] as const).map(

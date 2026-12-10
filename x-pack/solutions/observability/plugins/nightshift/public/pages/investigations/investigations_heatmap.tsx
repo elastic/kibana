@@ -6,7 +6,14 @@
  */
 
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
@@ -34,9 +41,25 @@ export interface HeatmapSelection {
   end: number;
 }
 
+/** Which rows are showing when there are more than fit: a window of `size`, 10 or 50 at a time. */
+export interface HeatmapPaging {
+  offset: number;
+  size: number;
+  total: number;
+  /** Shows the next window, coming back to the first after the last. */
+  onNext: () => void;
+  onPrevious: () => void;
+  onSizeChange: (size: number) => void;
+}
+
+export const HEATMAP_PAGE_SIZES = [10, 50] as const;
+
 interface InvestigationsHeatmapProps {
+  paging?: HeatmapPaging;
   series: HeatmapSeries;
   selected?: HeatmapSelection;
+  /** What the rows are: a severity each (their own colour), or services (coloured by worst). */
+  groupBy?: 'severity' | 'service';
   onSelect: (selection: HeatmapSelection | undefined) => void;
 }
 
@@ -75,6 +98,8 @@ const describeCell = (cell: HeatmapCell, bucketMs: number): string => {
 export const InvestigationsHeatmap = ({
   series,
   selected,
+  groupBy = 'severity',
+  paging,
   onSelect,
 }: InvestigationsHeatmapProps) => {
   const { euiTheme } = useEuiTheme();
@@ -114,12 +139,25 @@ export const InvestigationsHeatmap = ({
     severity === 'none'
       ? euiTheme.colors.darkShade
       : euiTheme.colors.severity[SIGNIFICANT_EVENT_SEVERITY[severity].color];
-  const colorFor = (severity: HeatmapSeverity, count: number): string =>
-    count === 0
+  const colorFor = (severity: HeatmapSeverity | undefined, count: number): string =>
+    count === 0 || severity === undefined
       ? euiTheme.colors.lightestShade
       : `color-mix(in srgb, ${baseColorFor(severity)} ${Math.round(
           25 + (75 * count) / Math.max(series.maxCount, 1)
         )}%, ${euiTheme.colors.lightestShade})`;
+  // By service, one red scale: the worst investigation in a square sets how red it is, so a
+  // service with something serious stands out and minor ones fade. The count does not change it.
+  const redShare: Record<HeatmapSeverity, number> = {
+    critical: 100,
+    high: 70,
+    medium: 45,
+    low: 25,
+    none: 12,
+  };
+  const serviceColorFor = (severity: HeatmapSeverity | undefined, count: number): string =>
+    count === 0 || severity === undefined
+      ? euiTheme.colors.lightestShade
+      : `color-mix(in srgb, ${euiTheme.colors.danger} ${redShare[severity]}%, ${euiTheme.colors.lightestShade})`;
 
   // Hovering any square in a column explains the whole time bucket: its total and severity mix.
   const columnTotals = useMemo(
@@ -217,7 +255,7 @@ export const InvestigationsHeatmap = ({
 
   return (
     <div data-test-subj="nightshiftInvestigationsHeatmap">
-      {series.rows.length === 0 || series.total === 0 ? (
+      {series.rows.length === 0 || (series.total === 0 && series.totalRows === undefined) ? (
         <EuiText size="s" color="subdued" css={{ padding: euiTheme.size.l, textAlign: 'center' }}>
           {i18n.translate('xpack.nightshift.investigationsHeatmap.empty', {
             defaultMessage: 'No investigations were opened in this time range.',
@@ -245,7 +283,7 @@ export const InvestigationsHeatmap = ({
                   padding-right: ${euiTheme.size.s};
                 `}
               >
-                {severityLabel(row.key as HeatmapSeverity)}
+                {groupBy === 'severity' ? severityLabel(row.key as HeatmapSeverity) : row.key}
               </EuiText>
               {series.cells[rowIndex].map((cell, columnIndex) => {
                 const isSelected =
@@ -280,7 +318,11 @@ export const InvestigationsHeatmap = ({
                         border: 0;
                         padding: 0;
                         border-radius: ${euiTheme.border.radius.small};
-                        background: ${colorFor(row.key as HeatmapSeverity, cell.count)};
+                        background: ${
+                          groupBy === 'severity'
+                            ? colorFor(row.key as HeatmapSeverity, cell.count)
+                            : serviceColorFor(cell.topSeverity, cell.count)
+                        };
                         cursor: ${cell.count === 0 ? 'default' : 'pointer'};
                         outline: ${isSelected ? `2px solid ${euiTheme.colors.textParagraph}` : 'none'};
                         outline-offset: 1px;
@@ -307,6 +349,88 @@ export const InvestigationsHeatmap = ({
           ))}
         </div>
       )}
+      {paging && paging.total > 0 ? (
+        <EuiFlexGroup
+          gutterSize="s"
+          alignItems="center"
+          justifyContent="flexEnd"
+          responsive={false}
+          wrap
+          css={{ marginBlockStart: euiTheme.size.s }}
+          data-test-subj="nightshiftHeatmapPaging"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued" data-test-subj="nightshiftHeatmapPagingRange">
+              {i18n.translate('xpack.nightshift.investigationsHeatmap.range', {
+                defaultMessage: 'Services {from}–{to} of {total}',
+                values: {
+                  from: paging.offset + 1,
+                  to: Math.min(paging.offset + paging.size, paging.total),
+                  total: paging.total,
+                },
+              })}
+            </EuiText>
+          </EuiFlexItem>
+          {paging.total > paging.size ? (
+            <>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="chevronSingleLeft"
+                  isDisabled={paging.offset === 0}
+                  onClick={paging.onPrevious}
+                  data-test-subj="nightshiftHeatmapPrevious"
+                >
+                  {i18n.translate('xpack.nightshift.investigationsHeatmap.previous', {
+                    defaultMessage: 'Previous {size}',
+                    values: { size: paging.size },
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="chevronSingleRight"
+                  iconSide="right"
+                  onClick={paging.onNext}
+                  data-test-subj="nightshiftHeatmapNext"
+                >
+                  {i18n.translate('xpack.nightshift.investigationsHeatmap.next', {
+                    defaultMessage: 'Next {size}',
+                    values: { size: paging.size },
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            </>
+          ) : null}
+          {paging.total > HEATMAP_PAGE_SIZES[0] ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType={paging.size === HEATMAP_PAGE_SIZES[0] ? 'maximize' : 'minimize'}
+                onClick={() =>
+                  paging.onSizeChange(
+                    paging.size === HEATMAP_PAGE_SIZES[0]
+                      ? HEATMAP_PAGE_SIZES[1]
+                      : HEATMAP_PAGE_SIZES[0]
+                  )
+                }
+                data-test-subj="nightshiftHeatmapSize"
+              >
+                {paging.size === HEATMAP_PAGE_SIZES[0]
+                  ? i18n.translate('xpack.nightshift.investigationsHeatmap.show50', {
+                      defaultMessage: 'Show {size} at a time',
+                      values: { size: HEATMAP_PAGE_SIZES[1] },
+                    })
+                  : i18n.translate('xpack.nightshift.investigationsHeatmap.show10', {
+                      defaultMessage: 'Show {size} at a time',
+                      values: { size: HEATMAP_PAGE_SIZES[0] },
+                    })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+      ) : null}
     </div>
   );
 };

@@ -65,16 +65,21 @@ const ownershipReportSchema = lazySchema(() =>
       .string()
       .max(500)
       .optional()
-      .describe('A short quote of what you read in that system, for the person who decides.'),
+      .describe(
+        'A short quote of what you read in that system, for the person who decides. Required for github, pagerduty and rootly.'
+      ),
     url: z
       .string()
       .max(500)
       .optional()
       .describe(
-        'Required when the system has a web page: the https link to the exact page, file or message you read (a CODEOWNERS file, a PagerDuty service, a Rootly team, a Slack message). Shown as "Open in <system>".'
+        'Required (https) for github, pagerduty and rootly, and whenever the system has a web page: the https link to the exact page, file or message you read (a CODEOWNERS file, a PagerDuty service, a Rootly team, a Slack message). Shown as "Open in <system>".'
       ),
   })
 );
+
+/** Systems with a web page for each thing read: a report from them must link to it. */
+const LINKED_SYSTEMS = ['github', 'pagerduty', 'rootly'];
 
 /**
  * Lets a Nightshift agent say what it saw about a team or service. It only calls the observations
@@ -128,6 +133,26 @@ export const createOwnershipReportTool = ({
           }),
         ],
       };
+    }
+    // GitHub, PagerDuty and Rootly all have a page for what was read: the person who decides must
+    // be able to open it, and read what it said.
+    if (LINKED_SYSTEMS.includes(system)) {
+      const missing = [
+        url && /^https:\/\//i.test(url)
+          ? undefined
+          : 'url (the https link to the exact page or file)',
+        evidence?.trim() ? undefined : 'evidence (a short quote of what you read)',
+      ].filter(Boolean);
+      if (missing.length > 0) {
+        return {
+          results: [
+            createErrorResult({
+              message: `A report from ${system} needs ${missing.join(' and ')}. Read the page again, add it and report once more. Nothing was reported.`,
+              metadata: { entity, name },
+            }),
+          ],
+        };
+      }
     }
     const agent = agentFromRunContext(context.runContext?.stack);
     const learnedIn = agent?.conversationId

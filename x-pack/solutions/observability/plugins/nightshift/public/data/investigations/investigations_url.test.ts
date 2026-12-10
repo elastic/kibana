@@ -73,3 +73,29 @@ describe('investigations_url', () => {
     expect(buildInvestigationsSearch(state)).not.toContain('tag');
   });
 });
+
+describe('groupBy', () => {
+  it('is written only for service, and read back', () => {
+    const state = parseInvestigationsSearch('?groupBy=service');
+
+    expect(state.groupBy).toBe('service');
+    expect(buildInvestigationsSearch(state)).toBe('?groupBy=service');
+    expect(parseInvestigationsSearch('?groupBy=nonsense')).not.toHaveProperty('groupBy');
+    expect(buildInvestigationsSearch({ ...state, groupBy: undefined })).toBe('');
+  });
+});
+
+describe('column roles', () => {
+  it('reads and writes which team and service column a filter matches', () => {
+    const state = parseInvestigationsSearch(
+      '?team=a&teamRole=impacted&service=s&serviceRole=causal&serviceRole=bogus'
+    );
+
+    expect(state.teamRole).toEqual(['impacted']);
+    expect(state.serviceRole).toEqual(['causal']);
+    expect(buildInvestigationsSearch(state)).toBe(
+      '?team=a&service=s&teamRole=impacted&serviceRole=causal'
+    );
+    expect(parseInvestigationsSearch('?teamRole=nope')).not.toHaveProperty('teamRole');
+  });
+});

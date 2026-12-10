@@ -7,13 +7,15 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AppHeaderAction } from '../../components/app_header';
+import { agentActionItems } from '../../chat/agent_action_items';
+import { useCopyInstructions } from '../../chat/use_copy_instructions';
 import { MANAGE_CONTEXT_PROMPT } from '../ownership/ask_missing';
 import { useAskNightshiftMessage } from './wiki/use_ask_nightshift';
 
 /** The "Manage context" header action: drafts the prompt in the agent. Undefined without one. */
-export const useGiveContextAction = (): AppHeaderAction | undefined => {
+export const useGiveContextAction = (): AppHeaderAction => {
   const ask = useAskNightshiftMessage();
-  if (!ask) return undefined;
+  const copy = useCopyInstructions();
   return {
     id: 'nightshiftKnowledgeGiveContext',
     label: i18n.translate('xpack.nightshift.knowledgePage.manageContext.label', {
@@ -21,6 +23,12 @@ export const useGiveContextAction = (): AppHeaderAction | undefined => {
     }),
     iconType: 'sparkles',
     testId: 'nightshiftKnowledgeGiveContext',
-    onClick: () => ask(MANAGE_CONTEXT_PROMPT),
+    items: agentActionItems({
+      id: 'nightshiftKnowledgeGiveContext',
+      message: MANAGE_CONTEXT_PROMPT,
+      ask,
+      copy,
+      topic: 'wiki',
+    }),
   };
 };

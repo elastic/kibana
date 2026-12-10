@@ -192,15 +192,15 @@ describe('EntryLayout actions', () => {
     expect(screen.queryByTestId('nightshiftKnowledgeJumpToRelated')).not.toBeInTheDocument();
   });
 
-  it('has "Help me update" in the footer, which opens the agent with exactly that text', () => {
+  it('has "Help me update" in the footer menu, which opens the agent with exactly that text', async () => {
     const onAskGap = jest.fn();
     wrap(layout({ onAskGap, onReport: jest.fn() }));
     const footer = screen.getByTestId('nightshiftKnowledgeEntryFooter');
-    expect(within(footer).getByTestId('nightshiftKnowledgeHelpUpdate')).toHaveTextContent(
-      'Help me update'
-    );
+    fireEvent.click(within(footer).getByTestId('nightshiftKnowledgeEntryActions'));
+    expect(screen.getByTestId('nightshiftKnowledgeHelpUpdate')).toHaveTextContent('Help me update');
     expect(screen.queryByTestId('nightshiftKnowledgeArticleAsk')).not.toBeInTheDocument();
-    fireEvent.click(within(footer).getByTestId('nightshiftKnowledgeHelpUpdate'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeHelpUpdate'));
+    fireEvent.click(await screen.findByTestId('nightshiftAgentAction-talk'));
     expect(onAskGap).toHaveBeenCalledWith('Help me populate details for Proxy 502s');
   });
 });

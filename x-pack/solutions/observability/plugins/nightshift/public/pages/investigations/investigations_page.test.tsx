@@ -39,11 +39,23 @@ jest.mock('../../data/investigations/use_update_investigation_team', () => ({
   useUpdateInvestigationTeam: () => ({ setTeam: mockSetTeam }),
 }));
 jest.mock('./investigations_activity', () => ({
-  useActivityView: () => ['bar', jest.fn()],
-  InvestigationsActivity: () => null,
+  InvestigationsActivity: ({
+    groupBy,
+    onGroupByChange,
+  }: {
+    groupBy: string;
+    onGroupByChange: (groupBy: string) => void;
+  }) => (
+    <button
+      data-test-subj="mockGroupBy"
+      data-group-by={groupBy}
+      onClick={() => onGroupByChange('service')}
+    />
+  ),
 }));
 jest.mock('../../components/ui/time_range_picker', () => ({
-  NightshiftTimeRangePicker: () => null,
+  NightshiftTimeRangePicker: ({ showRefreshButton }: { showRefreshButton?: boolean }) =>
+    showRefreshButton ? <span data-test-subj="mockRefreshButton" /> : null,
 }));
 jest.mock('../../components/entities/investigation/investigation_card_actions', () => ({
   InvestigationCardActions: () => null,
@@ -151,7 +163,7 @@ describe('InvestigationsPage list requests', () => {
 });
 
 describe('InvestigationsPage teams and services', () => {
-  it('has the columns Name, State, Severity, Teams, Services, Last updated', () => {
+  it('has the columns Name, State, Severity, Responsible and Impacted teams, Causal and Impacted services, Last updated', () => {
     renderPage();
 
     const headers = within(screen.getByTestId('nightshiftInvestigationsPageTable'))
@@ -162,8 +174,10 @@ describe('InvestigationsPage teams and services', () => {
         'Name',
         'State',
         'Severity',
-        'Teams',
-        'Services',
+        'Responsible teams',
+        'Impacted teams',
+        'Causal services',
+        'Impacted services',
         'Last updated',
       ])
     );
@@ -262,5 +276,22 @@ describe('InvestigationsPage teams and services', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('nightshiftInvestigationsBulkBar')).not.toBeInTheDocument()
     );
+  });
+});
+
+describe('InvestigationsPage chart controls', () => {
+  it('has a refresh button on the time picker', () => {
+    renderPage();
+    expect(screen.getByTestId('mockRefreshButton')).toBeInTheDocument();
+  });
+
+  it('groups the chart by severity, and switching to service is kept in the URL', () => {
+    renderPage();
+    expect(screen.getByTestId('mockGroupBy')).toHaveAttribute('data-group-by', 'severity');
+
+    fireEvent.click(screen.getByTestId('mockGroupBy'));
+
+    expect(screen.getByTestId('probe')).toHaveTextContent('groupBy=service');
+    expect(screen.getByTestId('mockGroupBy')).toHaveAttribute('data-group-by', 'service');
   });
 });

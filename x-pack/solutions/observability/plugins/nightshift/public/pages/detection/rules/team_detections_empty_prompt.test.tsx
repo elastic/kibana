@@ -50,12 +50,14 @@ describe('TeamDetectionsEmptyPrompt', () => {
   it('asks the agent with a short prompt naming the team', () => {
     renderPrompt();
     fireEvent.click(screen.getByText('Help me set some up'));
+    fireEvent.click(screen.getByTestId('nightshiftAgentAction-talk'));
     expect(mockAsk).toHaveBeenCalledWith('Help me set up detections for the Checkout team');
   });
 
-  it('hides the agent button when there is no agent', () => {
+  it('keeps the button without an agent, with Talk disabled', () => {
     mockAsk = undefined;
     renderPrompt();
-    expect(screen.queryByText('Help me set some up')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Help me set some up'));
+    expect(screen.getByTestId('nightshiftAgentAction-talk')).toBeDisabled();
   });
 });

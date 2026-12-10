@@ -106,6 +106,32 @@ describe('resolveRouting', () => {
     });
   });
 
+  it('shows the observation that has a link when a later source holds the latest slot', () => {
+    const linked = team('billing', [['frontend', 'suggested', 'GitHub']]);
+    const github = {
+      value: 'BILLING',
+      source: 'GitHub',
+      evidence_source: 'github',
+      evidence: 'CODEOWNERS lists @elastic/billing',
+      url: 'https://github.com/elastic/frontend/blob/HEAD/CODEOWNERS',
+      seen_at: '2026-12-01T00:00:00.000Z',
+    };
+    linked.services[0].meta = {
+      owner: {
+        observation: {
+          value: 'BILLING',
+          source: 'Nightshift agent',
+          seen_at: '2026-12-02T00:00:00.000Z',
+        },
+        by_source: [github],
+      },
+    };
+
+    const decision = resolveRouting({ subjectServices: ['frontend'], teams: [linked] });
+
+    expect(decision.suggested[0].evidence).toMatchObject({ source: 'GitHub', url: github.url });
+  });
+
   it('names GitHub and its OWNERS file, not a contact field on the same team, as the proof', () => {
     const linked = team('billing', [['frontend', 'suggested', 'Nightshift agent']]);
     linked.services[0].meta = {
