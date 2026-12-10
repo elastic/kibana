@@ -136,7 +136,10 @@ describe('patchGapAutoFillSchedulerRoute', () => {
   });
 
   it('returns 400 and writes nothing when the body sets no parameter', async () => {
-    const response = await server.inject(getRequest({}), requestContextMock.convertContext(context));
+    const response = await server.inject(
+      getRequest({}),
+      requestContextMock.convertContext(context)
+    );
 
     expect(response.status).toEqual(400);
     expect(response.body.message).toEqual(GAP_AUTO_FILL_SCHEDULER_EMPTY_PATCH_MESSAGE);
