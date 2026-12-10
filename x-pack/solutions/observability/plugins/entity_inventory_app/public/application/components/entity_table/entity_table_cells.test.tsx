@@ -12,7 +12,6 @@ import {
   EmptyCellValue,
   EntityCell,
   MetricNotAvailable,
-  UNKNOWN_ALERT_COUNT_PLACEHOLDER,
 } from './entity_table_cells';
 import {
   ALERT_COUNT_UNKNOWN_LABEL,
@@ -73,10 +72,7 @@ describe('AlertCountCell', () => {
   it.each([null, undefined])('shows the unknown placeholder without a badge for %p', (value) => {
     render(<AlertCountCell value={value} />);
 
-    expect(screen.getByText(UNKNOWN_ALERT_COUNT_PLACEHOLDER)).toHaveAttribute(
-      'aria-hidden',
-      'true'
-    );
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText(ALERT_COUNT_UNKNOWN_LABEL)).toBeInTheDocument();
     expect(screen.queryByTestId(ALERT_COUNT_BADGE_TEST_SUBJ)).not.toBeInTheDocument();
   });

@@ -32,8 +32,12 @@ export const EmptyCellValue = () => (
   </EuiText>
 );
 
-/** Visible placeholder for an alert count that could not be read; unlike 0, it is unknown. */
-export const UNKNOWN_ALERT_COUNT_PLACEHOLDER = '--';
+/**
+ * Visible placeholder for an unknown alert count, the same N/A as a metric without a value. A count
+ * is unknown when the counts failed or are unusable, or when they are incomplete and leave the
+ * entity out; unlike 0, it does not mean the entity has no alerts.
+ */
+export const UNKNOWN_ALERT_COUNT_PLACEHOLDER = METRIC_NOT_AVAILABLE_LABEL;
 
 /** Visible N/A for a metric cell without a value. */
 export const MetricNotAvailable = () => (
