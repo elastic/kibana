@@ -71,10 +71,10 @@ describe('registerExportProviderKeyAuthorizationAudit', () => {
       body: { account_key: 'secret' },
     });
 
-  it('logs one failure event without ids or request data', () => {
+  it('logs one failure event without ids or request data', async () => {
     const { auditLogger, toolkit, run } = setup();
 
-    run(createRequest(EXPORT_PROVIDER_KEY_ROUTE), 403);
+    await run(createRequest(EXPORT_PROVIDER_KEY_ROUTE), 403);
 
     expect(auditLogger.log).toHaveBeenCalledTimes(1);
     expect(auditLogger.log).toHaveBeenCalledWith({
@@ -94,11 +94,11 @@ describe('registerExportProviderKeyAuthorizationAudit', () => {
     expect(toolkit.next).toHaveBeenCalledTimes(1);
   });
 
-  it('does not log other responses and always continues', () => {
+  it('does not log other responses and always continues', async () => {
     const { auditLogger, toolkit, run } = setup();
 
-    run(createRequest(EXPORT_PROVIDER_KEY_ROUTE), 200);
-    run(createRequest('/other'), 403);
+    await run(createRequest(EXPORT_PROVIDER_KEY_ROUTE), 200);
+    await run(createRequest('/other'), 403);
 
     expect(auditLogger.log).not.toHaveBeenCalled();
     expect(toolkit.next).toHaveBeenCalledTimes(2);
