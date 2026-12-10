@@ -116,7 +116,7 @@ describe('getOutdatedIndices', () => {
     expect(outdated).toEqual(['.kibana_task_manager_8.6.0_001']);
   });
 
-  it('keeps indices whose version alias is not older than the current version', () => {
+  it('keeps indices whose version alias is newer than the current version', () => {
     const { outdated, skipped } = getOutdatedIndices({
       indices: {
         '.kibana_8.8.0_001': aliases('.kibana'),

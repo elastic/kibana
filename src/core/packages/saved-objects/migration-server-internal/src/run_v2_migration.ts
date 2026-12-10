@@ -211,17 +211,19 @@ export const runV2Migration = async (options: RunV2MigrationOpts): Promise<Migra
     }
   };
 
-  let results: MigrationResult[];
-  if (memoryConstrained) {
-    // Run migrators one at a time so that only a single index migration holds
-    // documents in memory at any given time.
-    results = [];
+  // Run migrators one at a time so that only a single index migration holds
+  // documents in memory at any given time.
+  const runSequentially = async (): Promise<MigrationResult[]> => {
+    const sequentialResults: MigrationResult[] = [];
     for (const migrator of migrators) {
-      results.push(await runMigrator(migrator));
+      sequentialResults.push(await runMigrator(migrator));
     }
-  } else {
-    results = await Promise.all(migrators.map(runMigrator));
-  }
+    return sequentialResults;
+  };
+
+  const results = memoryConstrained
+    ? await runSequentially()
+    : await Promise.all(migrators.map(runMigrator));
 
   // Only nodes that actively run the migration clean up, and only after every migrator succeeded,
   // so that all the current aliases are guaranteed to point to the live indices.

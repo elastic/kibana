@@ -54,53 +54,57 @@ export const getOutdatedIndices = ({
     ...indexPrefixes.map((prefix) => `${prefix}_${kibanaVersion}`),
   ]);
 
-  const indexNames = Object.keys(indices);
-  const getAliases = (index: string): string[] => Object.keys(indices[index]?.aliases ?? {});
-  const isLive = (index: string): boolean =>
-    getAliases(index).some((alias) => currentAliases.has(alias));
+  const entries = Object.entries(indices).map(([index, { aliases = {} }]) => ({
+    index,
+    aliases: Object.keys(aliases),
+  }));
 
-  const outdated = new Set<string>();
+  // Only clean up a prefix once we know where its live index is. If the current alias is
+  // missing, something unexpected is going on and we must not touch anything.
+  const livePrefixes = indexPrefixes.filter((prefix) =>
+    entries.some(({ aliases }) => aliases.includes(prefix))
+  );
+
+  const outdated: string[] = [];
   const skipped: OutdatedIndicesResult['skipped'] = [];
 
-  for (const prefix of indexPrefixes) {
-    // Only clean up a prefix once we know where its live index is. If the current alias is
-    // missing, something unexpected is going on and we must not touch anything.
-    const hasLiveIndex = indexNames.some((index) => getAliases(index).includes(prefix));
-    if (!hasLiveIndex) {
+  for (const { index, aliases } of entries) {
+    if (aliases.some((alias) => currentAliases.has(alias))) {
+      continue; // a live index
+    }
+    const prefix = livePrefixes.find((candidate) =>
+      aliases.some((alias) => getVersionFromAlias(alias, candidate) !== undefined)
+    );
+    if (prefix === undefined) {
+      continue; // not an index left behind by a migration of a live prefix
+    }
+
+    const versions: string[] = [];
+    const unexpectedAliases: string[] = [];
+    for (const alias of aliases) {
+      const version = getVersionFromAlias(alias, prefix);
+      if (version !== undefined) {
+        versions.push(version);
+      } else if (!index.startsWith(`${alias}-reindexed-for-`)) {
+        // ES system index migrations add the original index name as an alias of the
+        // `<original>-reindexed-for-<major>` copy. Anything else was added by someone.
+        unexpectedAliases.push(alias);
+      }
+    }
+
+    // An index with the current version alias is live, so only newer versions can get here.
+    if (versions.some((version) => Semver.gt(version, kibanaVersion))) {
+      skipped.push({ index, reason: `its version is newer than ${kibanaVersion}` });
       continue;
     }
-
-    for (const index of indexNames) {
-      if (isLive(index)) {
-        continue;
-      }
-      const aliases = getAliases(index);
-      const versions = aliases
-        .map((alias) => getVersionFromAlias(alias, prefix))
-        .filter((version): version is string => version !== undefined);
-      if (versions.length === 0) {
-        continue; // not an index left behind by a migration of this prefix
-      }
-      if (versions.some((version) => !Semver.lt(version, kibanaVersion))) {
-        skipped.push({ index, reason: `its version is not older than ${kibanaVersion}` });
-        continue;
-      }
-      // Besides version aliases, ES system index migrations add the original index name as an
-      // alias of the `<original>-reindexed-for-<major>` copy. Anything else was added by someone.
-      const unexpectedAliases = aliases.filter(
-        (alias) =>
-          getVersionFromAlias(alias, prefix) === undefined &&
-          !index.startsWith(`${alias}-reindexed-for-`)
-      );
-      if (unexpectedAliases.length > 0) {
-        skipped.push({ index, reason: `it has aliases [${unexpectedAliases.join(', ')}]` });
-        continue;
-      }
-      outdated.add(index);
+    if (unexpectedAliases.length > 0) {
+      skipped.push({ index, reason: `it has aliases [${unexpectedAliases.join(', ')}]` });
+      continue;
     }
+    outdated.push(index);
   }
 
-  return { outdated: [...outdated].sort(), skipped };
+  return { outdated: outdated.sort(), skipped };
 };
 
 export interface CleanupOutdatedIndicesParams {
@@ -120,13 +124,13 @@ export const cleanupOutdatedIndices = async ({
   kibanaVersion,
 }: CleanupOutdatedIndicesParams): Promise<string[]> => {
   try {
-    const indices = (await client.indices.get({
-      index: [...new Set(indexPrefixes)].map((prefix) => `${prefix}_*`),
+    const indices = await client.indices.get({
+      index: indexPrefixes.map((prefix) => `${prefix}_*`),
       features: ['aliases'],
       expand_wildcards: 'all',
       ignore_unavailable: true,
       allow_no_indices: true,
-    })) as IndicesAliases;
+    });
 
     const { outdated, skipped } = getOutdatedIndices({ indices, indexPrefixes, kibanaVersion });
 
