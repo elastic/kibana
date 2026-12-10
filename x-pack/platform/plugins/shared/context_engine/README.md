@@ -732,7 +732,7 @@ batches of 50k tokens submits:
 | 8 | 12 | 600k |
 | 12 (10 in flight) | 12 | 600k |
 
-The measured page of 15 batches of 35k tokens submitted about 290k at 4 and the whole 528k at 8 and above.
+The measured page of 15 batches of 35k tokens submitted about 280k at 4 and the whole 528k at 8 and above.
 So 8 is not a gentler default than 12 for a connector with a low limit. A connector that accepts
 fewer input tokens per minute than the page needs a lower concurrency, or a smaller `max_tokens`:
 `maxConcurrencyWithinRate` solves it for a known rate. The default of 8 comes from EIS, where no limit

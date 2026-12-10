@@ -201,6 +201,35 @@ describe('modelTraceDreamingThroughput', () => {
     expect(result.maxConcurrencyWithinRate).toBe(0);
   });
 
+  it('counts the tokens a partially packed page holds, not full batches', () => {
+    // 15 batches of about 35k tokens: the first minute holds both waves of one page, 528k tokens.
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      concurrency: 8,
+      batches: 15,
+      pageTokens: 528_000,
+      batchLatencySeconds: 24,
+      waveOverheadSeconds: 6,
+    });
+    expect(result.pageSeconds).toBe(60);
+    expect(result.peakTokensPerMinute).toBe(528_000);
+    expect(result.peakTokensPerMinute).toBeLessThan(15 * 50_000);
+  });
+
+  it('never counts more than the tokens of the pages that start in the minute', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      concurrency: 4,
+      batches: 15,
+      pageTokens: 528_000,
+      batchLatencySeconds: 24,
+      waveOverheadSeconds: 6,
+    });
+    // 8 of the 15 batches start in the minute, a share of the one page.
+    expect(result.peakTokensPerMinute).toBeCloseTo((528_000 * 8) / 15);
+    expect(result.peakTokensPerMinute).toBeLessThanOrEqual(528_000);
+  });
+
   it('does not count the page that starts at the minute', () => {
     const result = modelTraceDreamingThroughput({
       ...defaults,

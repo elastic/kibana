@@ -144,6 +144,8 @@ export const modelTraceDreamingThroughput = ({
   const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
   // Every batch that starts in the first minute of a run sends its input then: the waves of the
   // first page, and the pages that follow at once when a page takes less than a minute.
+  // A page that does not fill its batches holds fewer tokens than `batches x batchTokens`.
+  const tokensPerBatch = tokensPerPage / batchesPerPage;
   const peakFor = (inFlight: number) => {
     const { waves, seconds, pages } = shapeFor(inFlight);
     let started = 0;
@@ -154,7 +156,7 @@ export const modelTraceDreamingThroughput = ({
         }
       }
     }
-    return started * batchTokens;
+    return started * tokensPerBatch;
   };
   const peakTokensPerMinute = peakFor(effectiveConcurrency);
   const maxConcurrencyWithin = (rate: number) => {
