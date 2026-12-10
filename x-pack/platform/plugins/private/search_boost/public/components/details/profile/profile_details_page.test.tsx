@@ -174,7 +174,8 @@ describe('ProfileDetailsPage', () => {
     const openAllActions = async () =>
       userEvent.click(within(await getRow()).getByRole('button', { name: /^All actions/ }));
 
-    await userEvent.click(within(await getRow()).getByRole('button', { name: 'Edit' }));
+    await openAllActions();
+    await userEvent.click(await screen.findByTestId('searchBoostEditRule'));
     expect(onEditRule).toHaveBeenCalledWith(webLogs);
 
     await openAllActions();
