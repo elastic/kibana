@@ -20,6 +20,7 @@ import {
   DOCUMENT_TYPE_EVENT,
   DOCUMENT_TYPE_ALERT,
 } from '@kbn/cloud-security-posture-common/schema/graph/v1';
+import { ENTITY_NAMESPACE_SOURCE_FIELDS } from '@kbn/cloud-security-posture-common/constants';
 import { showDetailsErrorToast } from '../utils';
 import type { EventItem, AlertItem } from './components/grouped_item/types';
 import { resolveActorAndTargets } from './resolve_actor_and_targets';
@@ -67,6 +68,16 @@ export interface UseFetchDocumentDetailsResult {
   refresh: () => void;
 }
 
+/** Fields requested through the fields API, so the response stays small on wide alert indices. */
+const ITEM_FIELDS = [
+  '@timestamp',
+  'event.id',
+  'event.action',
+  'source.ip',
+  'source.geo.country_iso_code',
+  ...ENTITY_NAMESPACE_SOURCE_FIELDS,
+];
+
 /** Build a search request for the provided ids */
 export const buildDocumentsRequest = (
   dataViewId: DataView['id'],
@@ -80,9 +91,10 @@ export const buildDocumentsRequest = (
   ignore_unavailable: true,
   track_total_hits: true,
   // `_source` is kept: it is the only place unmapped fields live (alert indices map with
-  // `dynamic: false`). The fields response adds what `_source` can lack in logsdb_columnar, e.g.
-  // the constant_keyword values event.module and data_stream.dataset.
-  fields: ['*'],
+  // `dynamic: false`). The fields response adds what `_source` can lack in logsdb_columnar, the
+  // constant_keyword values such as event.module and data_stream.dataset, so it only asks for the
+  // namespace fields and the ones the item reads.
+  fields: ITEM_FIELDS,
   query: {
     bool: {
       filter: [

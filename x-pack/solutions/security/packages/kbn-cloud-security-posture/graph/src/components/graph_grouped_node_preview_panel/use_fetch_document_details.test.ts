@@ -214,8 +214,19 @@ describe('buildItemFromHit with logsdb_columnar documents', () => {
 });
 
 describe('buildDocumentsRequest', () => {
-  it('asks for the fields response so flat and constant_keyword values are returned', () => {
-    expect(buildDocumentsRequest('logs-*', ['doc-1'], 0, 10)).toMatchObject({ fields: ['*'] });
+  it('asks only for the fields the item reads and the namespace fields', () => {
+    expect(buildDocumentsRequest('logs-*', ['doc-1'], 0, 10).fields).toEqual([
+      '@timestamp',
+      'event.id',
+      'event.action',
+      'source.ip',
+      'source.geo.country_iso_code',
+      'event.dataset',
+      'event.module',
+      'data_stream.dataset',
+      'event.kind',
+      'cloud.provider',
+    ]);
   });
 
   it('looks documents up by _id so events without event.id are found', () => {

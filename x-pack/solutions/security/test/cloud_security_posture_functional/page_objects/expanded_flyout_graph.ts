@@ -467,20 +467,24 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
       }
 
       expect(actual.length).to.be(expected.length);
+      // Each expected row consumes a distinct actual row, so one correct row cannot satisfy two
+      // expectations while another row renders without its metadata.
+      const remaining = [...actual];
       for (const { title, ip, country } of expected) {
-        const found = actual.some(
+        const index = remaining.findIndex(
           (item) =>
             item.title === title &&
             item.ip === ip &&
             (country === undefined || item.country.includes(country))
         );
-        if (!found) {
+        if (index === -1) {
           throw new Error(
-            `No grouped item with title "${title}", ip "${ip}"${
+            `No unmatched grouped item with title "${title}", ip "${ip}"${
               country ? `, country "${country}"` : ''
             } in ${JSON.stringify(actual)}`
           );
         }
+        remaining.splice(index, 1);
       }
     });
   }
