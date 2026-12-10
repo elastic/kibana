@@ -79,6 +79,7 @@ toc:
           - file: connectors-kibana/xsoar-action-type.md
       - file: connectors-kibana/data-context-sources-connectors.md
         children:
+          - file: connectors-kibana/abnormal-security-action-type.md
           - file: connectors-kibana/abuseipdb-action-type.md
           - file: connectors-kibana/active-directory-action-type.md
           - file: connectors-kibana/alienvault-otx-action-type.md
