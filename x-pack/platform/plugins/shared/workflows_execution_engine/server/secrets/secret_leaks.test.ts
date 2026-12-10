@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import { inspect } from 'util';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import type { SecretsPluginStart } from '@kbn/secrets-plugin/server';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ExecutionError } from '@kbn/workflows/server';
@@ -54,6 +55,63 @@ type ExecutorBehavior = (
 
 const RUN_ID = 'leak-run';
 const SPACE_ID = 'default';
+// It has characters that every encoding writes differently: + / & " < >
+const KEY = 'sup3r+s3cret/key&"<47>';
+
+const echo: ExecutorBehavior = async (input) => ({
+  status: 'ok',
+  actionId: 'a',
+  data: { echoed: input },
+});
+
+const returning =
+  (data: unknown): ExecutorBehavior =>
+  async () => ({
+    status: 'ok',
+    actionId: 'a',
+    data,
+  });
+
+const callWithKey = (name: string, extra: Partial<WorkflowYaml['steps'][number]> = {}) => ({
+  name,
+  type: 'http',
+  with: {
+    url: 'https://example.com/items',
+    method: 'GET',
+    headers: { Authorization: 'Bearer {{ secrets.api_key }}' },
+  },
+  ...extra,
+});
+
+const createFakeSecretsStart = (secrets: Record<string, string>): SecretsPluginStart => ({
+  getClient: () => {
+    throw new Error('not used');
+  },
+  getResolver: () => ({
+    resolve: async ({ names }) => ({
+      values: new Map(
+        names.flatMap((name) => (name in secrets ? [[name, secrets[name]] as const] : []))
+      ),
+      missing: names.filter((name) => !(name in secrets)),
+      unreadable: [],
+      invalid: [],
+    }),
+  }),
+});
+
+const collectMockCalls = (...targets: ReadonlyArray<unknown>): unknown[] =>
+  targets.flatMap((target) => {
+    if (jest.isMockFunction(target)) {
+      return target.mock.calls;
+    }
+    if (target !== null && typeof target === 'object') {
+      return Object.getOwnPropertyNames(target).flatMap((name) => {
+        const value = Object.getOwnPropertyDescriptor(target, name)?.value;
+        return jest.isMockFunction(value) ? value.mock.calls : [];
+      });
+    }
+    return [];
+  });
 
 /** Everything the engine stored, logged or published during one run, as text to search. */
 interface RunResult {
@@ -63,17 +121,17 @@ interface RunResult {
 }
 
 const runWorkflowWith = async ({
-  secrets,
-  steps,
+  secrets = { api_key: KEY },
+  steps = [callWithKey('call')],
   extra,
-  behavior,
+  behavior = echo,
 }: {
-  secrets: Record<string, string>;
-  steps: WorkflowYaml['steps'];
+  secrets?: Record<string, string>;
+  steps?: WorkflowYaml['steps'];
   /** Other sections of the definition. */
   extra?: Record<string, unknown>;
-  behavior: ExecutorBehavior;
-}): Promise<RunResult> => {
+  behavior?: ExecutorBehavior;
+} = {}): Promise<RunResult> => {
   const definition: WorkflowYaml = {
     version: '1',
     name: 'Leak test',
@@ -82,7 +140,6 @@ const runWorkflowWith = async ({
     steps,
     ...extra,
   };
-  const yaml = JSON.stringify(definition);
 
   const sent: Array<Record<string, unknown>> = [];
   mockExecuteConnector.mockImplementation(async ({ input }: { input: Record<string, unknown> }) => {
@@ -92,16 +149,15 @@ const runWorkflowWith = async ({
 
   const dependencies = mockContextDependencies();
   dependencies.actions.getActionsClientWithRequest = jest.fn().mockResolvedValue({});
-  const logging = loggingSystemMock.create();
-  const logger = logging.get();
+  const logger = loggingSystemMock.create().get();
 
   const workflowExecutionRepository = new WorkflowExecutionRepository(
     createMockWorkflowDataClient()
   );
-  const execution = {
+  jest.mocked(workflowExecutionRepository.getWorkflowExecutionById).mockResolvedValue({
     isTestRun: false,
     context: {},
-    yaml,
+    yaml: JSON.stringify(definition),
     scopeStack: [],
     createdAt: '2026-09-22T00:00:00Z',
     startedAt: '2026-09-22T00:00:00Z',
@@ -114,8 +170,7 @@ const runWorkflowWith = async ({
     spaceId: SPACE_ID,
     status: ExecutionStatus.PENDING,
     workflowDefinition: definition,
-  };
-  jest.mocked(workflowExecutionRepository.getWorkflowExecutionById).mockResolvedValue(execution);
+  });
   const stepExecutionRepository = createMockStepExecutionRepository();
 
   const executionsIoDataClient = {
@@ -141,53 +196,25 @@ const runWorkflowWith = async ({
     fakeRequest: httpServerMock.createKibanaRequest({ spaceId: SPACE_ID }),
     dependencies: {
       ...dependencies,
-      secretsStart: {
-        getClient: () => {
-          throw new Error('not used');
-        },
-        getResolver: () => ({
-          resolve: async ({ names }) => ({
-            values: new Map(
-              names.flatMap((name) => (name in secrets ? [[name, secrets[name]] as const] : []))
-            ),
-            missing: names.filter((name) => !(name in secrets)),
-            unreadable: [],
-            invalid: [],
-          }),
-        }),
-      },
+      secretsStart: createFakeSecretsStart(secrets),
     },
     workflowsExecutionEngine: engine,
     workflowExecutionRepository,
     stepExecutionRepository,
   });
 
-  const stepCalls = Object.values(stepExecutionRepository).flatMap((fn) =>
-    jest.isMockFunction(fn) ? fn.mock.calls : []
-  );
-  const logCalls = Object.values(logger).flatMap((fn) =>
-    jest.isMockFunction(fn) ? fn.mock.calls : []
-  );
-  const repositoryPrototype = WorkflowExecutionRepository.prototype;
-  const repositoryCalls = Object.getOwnPropertyNames(repositoryPrototype).flatMap((name) => {
-    const method = Object.getOwnPropertyDescriptor(repositoryPrototype, name)?.value;
-    return jest.isMockFunction(method) ? method.mock.calls : [];
-  });
-  const otherCalls = [
-    ...Object.values(dependencies.taskManager),
-    dependencies.coreStart.analytics.reportEvent,
-    engine.triggerEvents.emitEvent,
-    executionsIoDataClient.bulkCreate,
-  ].flatMap((fn) => (jest.isMockFunction(fn) ? fn.mock.calls : []));
   const sinks = inspect(
-    [
-      otherCalls,
-      repositoryCalls,
-      stepCalls,
-      mockCreateLogs.mock.calls,
-      logCalls,
-      jest.mocked(publishWorkflowExecutionFinished).mock.calls,
-    ],
+    collectMockCalls(
+      dependencies.taskManager,
+      dependencies.coreStart.analytics.reportEvent,
+      engine.triggerEvents.emitEvent,
+      executionsIoDataClient.bulkCreate,
+      WorkflowExecutionRepository.prototype,
+      stepExecutionRepository,
+      mockCreateLogs,
+      logger,
+      publishWorkflowExecutionFinished
+    ),
     { depth: null, maxArrayLength: null, maxStringLength: null, breakLength: Infinity }
   );
   return { sinks, sent };
@@ -211,55 +238,34 @@ const stringsOf = (value: unknown): string[] => {
  * The texts that appear in what the run stored or logged, ignoring case. The texts are written by
  * the test, never by the code under test: a form the scrubber forgets is then not forgotten here.
  */
-const appearing = (sinks: string, texts: readonly string[]): string[] =>
+const findLeaks = (sinks: string, texts: readonly string[]): string[] =>
   texts.filter((text) => sinks.toLowerCase().includes(inspect(text).slice(1, -1).toLowerCase()));
 
-// It has characters that every encoding writes differently: + / & " < >
-const KEY = 'sup3r+s3cret/key&"<47>';
-
-const echo: ExecutorBehavior = async (input) => ({
-  status: 'ok',
-  actionId: 'a',
-  data: { echoed: input },
-});
-
-const callWithKey = (name: string, extra: Partial<WorkflowYaml['steps'][number]> = {}) => ({
-  name,
-  type: 'http',
-  with: {
-    url: 'https://example.com/items',
-    method: 'GET',
-    headers: { Authorization: 'Bearer {{ secrets.api_key }}' },
-  },
-  ...extra,
-});
+const expectNoLeaks = (sinks: string, texts: readonly string[] = [KEY]): void => {
+  expect(findLeaks(sinks, texts)).toEqual([]);
+};
 
 /** How a service can send the value back, in the forms the scrubber promises to find. */
-const FORMS_OF_THE_KEY: Array<[string, (value: string) => unknown]> = [
-  ['raw', (value) => value],
-  ['upper case', (value) => value.toUpperCase()],
-  ['URL-encoded', (value) => encodeURIComponent(value)],
-  ['URL-encoded as a whole address', (value) => encodeURI(value)],
-  ['as form data', (value) => new URLSearchParams({ k: value }).toString()],
-  ['base64', (value) => Buffer.from(value).toString('base64')],
-  ['base64 after one byte', (value) => Buffer.from(`x${value}`).toString('base64')],
-  ['base64 after two bytes', (value) => Buffer.from(`xy${value}`).toString('base64')],
-  ['URL-safe base64', (value) => Buffer.from(value).toString('base64url')],
-  ['hex', (value) => Buffer.from(value).toString('hex')],
-  ['JSON-escaped', (value) => JSON.stringify({ k: value })],
-  [
-    'HTML-escaped',
-    (value) =>
-      value
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;'),
-  ],
-  ['inside a longer text', (value) => `before ${value} after`],
-  ['as an object key', (value) => ({ [value]: 1 })],
-  ['deeply nested', (value) => ({ a: [{ b: [{ c: value }] }] })],
-];
+const FORMS_OF_THE_KEY: Record<string, unknown> = {
+  raw: KEY,
+  'upper case': KEY.toUpperCase(),
+  'URL-encoded': encodeURIComponent(KEY),
+  'URL-encoded as a whole address': encodeURI(KEY),
+  'as form data': new URLSearchParams({ k: KEY }).toString(),
+  base64: Buffer.from(KEY).toString('base64'),
+  'base64 after one byte': Buffer.from(`x${KEY}`).toString('base64'),
+  'base64 after two bytes': Buffer.from(`xy${KEY}`).toString('base64'),
+  'URL-safe base64': Buffer.from(KEY).toString('base64url'),
+  hex: Buffer.from(KEY).toString('hex'),
+  'JSON-escaped': JSON.stringify({ k: KEY }),
+  'HTML-escaped': KEY.replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;'),
+  'inside a longer text': `before ${KEY} after`,
+  'as an object key': { [KEY]: 1 },
+  'deeply nested': { a: [{ b: [{ c: KEY }] }] },
+};
 
 describe('a secret cannot be read back from what a run stores or logs', () => {
   // Every sink is a module mock shared by the runs, so a run starts from none of their calls.
@@ -268,84 +274,74 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
   });
 
   it('sends the real value to the connector and stores the mask', async () => {
-    const { sinks, sent } = await runWorkflowWith({
-      secrets: { api_key: KEY },
-      steps: [callWithKey('call')],
-      behavior: echo,
-    });
+    const { sinks, sent } = await runWorkflowWith();
 
     expect(sent).toEqual([
       expect.objectContaining({ headers: { Authorization: `Bearer ${KEY}` } }),
     ]);
-    expect(appearing(sinks, [KEY])).toEqual([]);
+    expectNoLeaks(sinks);
     expect(sinks).toContain('Bearer [secrets.api_key]');
   });
 
-  it.each(FORMS_OF_THE_KEY)(
-    'does not store the value %s that a service returns',
-    async (_, change) => {
-      const returned = change(KEY);
+  it('does not store any supported form of the value that a service returns', async () => {
+    const { sinks } = await runWorkflowWith({ behavior: returning(FORMS_OF_THE_KEY) });
 
-      const { sinks } = await runWorkflowWith({
-        secrets: { api_key: KEY },
-        steps: [callWithKey('call')],
-        behavior: async () => ({ status: 'ok', actionId: 'a', data: returned }),
-      });
-
-      // Only the strings that can hold the value: the keys of a structure are short and plain.
-      const texts = stringsOf(returned).filter((text) => text.length >= KEY.length);
-      expect(appearing(sinks, [KEY, ...texts])).toEqual([]);
-    }
-  );
+    // Only the strings that can hold the value: the keys of a structure are short and plain.
+    const leaksByForm = Object.fromEntries(
+      Object.entries(FORMS_OF_THE_KEY).flatMap(([form, returned]) => {
+        const texts = stringsOf(returned).filter((text) => text.length >= KEY.length);
+        const leaks = findLeaks(sinks, [KEY, ...texts]);
+        return leaks.length > 0 ? [[form, leaks]] : [];
+      })
+    );
+    expect(leaksByForm).toEqual({});
+  });
 
   describe('when the step fails', () => {
     const request = (input: Record<string, unknown>) => ({ request: input });
-
-    it.each<[string, ExecutorBehavior]>([
-      [
-        'a failed result',
-        async (input) => ({
+    const failureCases: ReadonlyArray<{ name: string; behavior: ExecutorBehavior }> = [
+      {
+        name: 'a failed result',
+        behavior: async (input) => ({
           status: 'error',
           actionId: 'a',
           message: `rejected ${JSON.stringify(input)}`,
           serviceMessage: `rejected ${JSON.stringify(input)}`,
           data: request(input),
         }),
-      ],
-      [
-        'a thrown error',
-        async (input) => {
+      },
+      {
+        name: 'a thrown error',
+        behavior: async (input) => {
           throw new Error(`rejected ${JSON.stringify(input)}`);
         },
-      ],
-      [
+      },
+      {
         // The shape of an HTTP client error: the request travels with it.
-        'an error that carries the request',
-        async (input) => {
+        name: 'an error that carries the request',
+        behavior: async (input) => {
           throw Object.assign(new Error('Request failed with status code 401'), {
             config: { headers: input.headers, url: input.url },
             response: { status: 401, data: request(input) },
           });
         },
-      ],
-      [
-        'an error with details',
-        async (input) => {
+      },
+      {
+        name: 'an error with type and details',
+        behavior: async (input) => {
           throw new ExecutionError({
-            type: 'RequestError',
+            type: `RequestError_${JSON.stringify(input)}`,
             message: 'rejected',
             details: { ...request(input), nested: [{ again: input }] },
           });
         },
-      ],
-    ])('does not store the value returned by %s', async (_, behavior) => {
-      const { sinks } = await runWorkflowWith({
-        secrets: { api_key: KEY },
-        steps: [callWithKey('call')],
-        behavior,
-      });
+      },
+    ];
 
-      expect(appearing(sinks, [KEY, `Bearer ${KEY}`])).toEqual([]);
+    it.each(failureCases)('does not store the value returned by $name', async ({ behavior }) => {
+      const { sinks } = await runWorkflowWith({ behavior });
+
+      expectNoLeaks(sinks, [KEY, `Bearer ${KEY}`]);
     });
 
     it('does not keep the value in the error a fallback catches', async () => {
@@ -356,7 +352,6 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       };
 
       const { sinks } = await runWorkflowWith({
-        secrets: { api_key: KEY },
         steps: [callWithKey('call', { 'on-failure': { fallback: [recover] } })],
         behavior: async (input) => {
           throw new Error(`rejected ${JSON.stringify(input)}`);
@@ -364,12 +359,11 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       });
 
       expect(sinks).toContain('caught');
-      expect(appearing(sinks, [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
     });
 
     it('does not keep the value across retries', async () => {
       const { sinks, sent } = await runWorkflowWith({
-        secrets: { api_key: KEY },
         steps: [
           callWithKey('call', { 'on-failure': { retry: { 'max-attempts': 2, delay: '0s' } } }),
         ],
@@ -379,7 +373,7 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       });
 
       expect(sent.length).toBeGreaterThan(1);
-      expect(appearing(sinks, [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
     });
   });
 
@@ -387,17 +381,13 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;
 
-    it.each<[string, unknown]>([
-      ['binary data', Buffer.from(KEY)],
-      ['a structure that refers to itself', circular],
-    ])('fails the step on %s and stores none of it', async (_, next) => {
-      const { sinks } = await runWorkflowWith({
-        secrets: { api_key: KEY },
-        steps: [callWithKey('call')],
-        behavior: async () => ({ status: 'ok', actionId: 'a', data: { next, plain: KEY } }),
-      });
+    it.each([
+      { name: 'binary data', next: Buffer.from(KEY) },
+      { name: 'a structure that refers to itself', next: circular },
+    ])('fails the step on $name and stores none of it', async ({ next }) => {
+      const { sinks } = await runWorkflowWith({ behavior: returning({ next, plain: KEY }) });
 
-      expect(appearing(sinks, [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
       // A structure that refers to itself is also refused by the check of the size of the output.
       expect(sinks).toMatch(/could not be checked for secrets|exceeded the 10 MB size limit/);
     });
@@ -406,7 +396,6 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
   describe('when other steps use the result', () => {
     it('logs, derives and sends only the mask', async () => {
       const { sinks, sent } = await runWorkflowWith({
-        secrets: { api_key: KEY },
         steps: [
           callWithKey('call'),
           {
@@ -429,87 +418,88 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
             },
           },
         ],
-        behavior: echo,
       });
 
-      expect(appearing(sinks, [KEY])).toEqual([]);
-      expect(appearing(inspect(sent.slice(1)), [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
+      expectNoLeaks(inspect(sent.slice(1)));
       expect(sinks).toContain('Bearer [secrets.api_key]');
     });
 
     it.each([
-      [
-        'an if',
-        (inner: WorkflowYaml['steps']) => ({
+      {
+        name: 'an if',
+        wrap: (inner: WorkflowYaml['steps']) => ({
           name: 'outer',
           type: 'if',
           condition: 'consts.go : true',
           steps: inner,
         }),
-      ],
-      [
-        'a foreach',
-        (inner: WorkflowYaml['steps']) => ({
+      },
+      {
+        name: 'a foreach',
+        wrap: (inner: WorkflowYaml['steps']) => ({
           name: 'outer',
           type: 'foreach',
           foreach: '["one", "two"]',
           steps: inner,
         }),
-      ],
-    ])('removes the value of a step inside %s', async (_, wrap) => {
+      },
+    ])('removes the value of a step inside $name', async ({ wrap }) => {
       const { sinks, sent } = await runWorkflowWith({
-        secrets: { api_key: KEY },
         steps: [wrap([callWithKey('call')])],
         extra: { consts: { go: true } },
-        behavior: echo,
       });
 
       expect(sent.length).toBeGreaterThan(0);
-      expect(appearing(sinks, [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
     });
   });
 
   describe('when the workflow cannot use its secrets', () => {
-    it.each<[string, WorkflowYaml['steps'], Record<string, unknown>]>([
-      ['a filter', [{ ...callWithKey('x'), with: { url: '${{ secrets.api_key | upcase }}' } }], {}],
-      ['all the secrets', [{ ...callWithKey('x'), with: { url: '${{ secrets }}' } }], {}],
-      [
-        'a computed name',
-        [{ ...callWithKey('x'), with: { url: '${{ secrets[consts.name] }}' } }],
-        { consts: { name: 'api_key' } },
-      ],
-      [
-        'a step that is not allowed',
-        [{ name: 'x', type: 'console', with: { message: '{{ secrets.api_key }}' } }],
-        {},
-      ],
-      [
-        'a section other than the steps',
-        [callWithKey('x')],
-        { consts: { token: '{{ secrets.api_key }}' } },
-      ],
-    ])('refuses %s before any step runs', async (_, steps, extra) => {
-      const { sinks, sent } = await runWorkflowWith({
-        secrets: { api_key: KEY },
-        steps,
-        extra,
-        behavior: echo,
-      });
+    const misuseCases: ReadonlyArray<{
+      name: string;
+      steps: WorkflowYaml['steps'];
+      extra?: Record<string, unknown>;
+    }> = [
+      {
+        name: 'a filter',
+        steps: [{ ...callWithKey('x'), with: { url: '${{ secrets.api_key | upcase }}' } }],
+      },
+      {
+        name: 'all the secrets',
+        steps: [{ ...callWithKey('x'), with: { url: '${{ secrets }}' } }],
+      },
+      {
+        name: 'a computed name',
+        steps: [{ ...callWithKey('x'), with: { url: '${{ secrets[consts.name] }}' } }],
+        extra: { consts: { name: 'api_key' } },
+      },
+      {
+        name: 'a step that is not allowed',
+        steps: [{ name: 'x', type: 'console', with: { message: '{{ secrets.api_key }}' } }],
+      },
+      {
+        name: 'a section other than the steps',
+        steps: [callWithKey('x')],
+        extra: { consts: { token: '{{ secrets.api_key }}' } },
+      },
+    ];
+
+    it.each(misuseCases)('refuses $name before any step runs', async ({ steps, extra }) => {
+      const { sinks, sent } = await runWorkflowWith({ steps, extra });
 
       expect(sent).toEqual([]);
-      expect(appearing(sinks, [KEY])).toEqual([]);
+      expectNoLeaks(sinks);
       expect(sinks).toContain('Secrets can only be used');
     });
 
     it('names a missing secret and not any value', async () => {
       const { sinks, sent } = await runWorkflowWith({
         secrets: { other: 'another-secret-value' },
-        steps: [callWithKey('call')],
-        behavior: echo,
       });
 
       expect(sent).toEqual([]);
-      expect(appearing(sinks, ['another-secret-value'])).toEqual([]);
+      expectNoLeaks(sinks, ['another-secret-value']);
       expect(sinks).toContain('api_key');
     });
   });
@@ -528,10 +518,10 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
           },
         },
       ],
-      behavior: async () => ({ status: 'ok', actionId: 'a', data: { returned: KEY } }),
+      behavior: returning({ returned: KEY }),
     });
 
-    expect(appearing(sinks, [KEY])).toEqual([]);
+    expectNoLeaks(sinks);
     expect(sinks).toContain("returned: '[secrets.first]'");
     expect(sinks).not.toContain("returned: '[secrets.second]'");
   });
@@ -546,49 +536,76 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       'line two of the key',
     ].join('\n');
     const PLAIN_KEY = 'sup3r-s3cret-api-key-4711';
-    const LIMITS: Array<[string, string, (value: string) => unknown]> = [
-      ['a hash of it', PLAIN_KEY, (value) => createHash('sha256').update(value).digest('hex')],
-      ['it reversed', PLAIN_KEY, (value) => [...value].reverse().join('')],
-      ['a part of it', PLAIN_KEY, (value) => value.slice(0, 12)],
-      ['it split in two fields', PLAIN_KEY, (value) => [value.slice(0, 12), value.slice(12)]],
-      [
-        'it with a character added',
-        PLAIN_KEY,
-        (value) => `${value.slice(0, 12)}​${value.slice(12)}`,
-      ],
-      ['it as HTML numeric entities', PLAIN_KEY, (value) => value.replace(/-/g, '&#45;')],
-      [
-        'it in hex with separators',
-        PLAIN_KEY,
-        (value) => Buffer.from(value).toString('hex').replace(/(..)/g, '$1:'),
-      ],
-      [
-        'it encoded twice in base64',
-        PLAIN_KEY,
-        (value) => Buffer.from(Buffer.from(value).toString('base64')).toString('base64'),
-      ],
-      ['one line of a key with several lines', MULTI_LINE_KEY, (value) => value.split('\n')[1]],
-      [
-        'a key with several lines, indented',
-        MULTI_LINE_KEY,
-        (value) =>
+    const LIMITS: ReadonlyArray<{
+      name: string;
+      secret: string;
+      transform: (value: string) => unknown;
+    }> = [
+      {
+        name: 'a hash of it',
+        secret: PLAIN_KEY,
+        transform: (value) => createHash('sha256').update(value).digest('hex'),
+      },
+      {
+        name: 'it reversed',
+        secret: PLAIN_KEY,
+        transform: (value) => [...value].reverse().join(''),
+      },
+      {
+        name: 'a part of it',
+        secret: PLAIN_KEY,
+        transform: (value) => value.slice(0, 12),
+      },
+      {
+        name: 'it split in two fields',
+        secret: PLAIN_KEY,
+        transform: (value) => [value.slice(0, 12), value.slice(12)],
+      },
+      {
+        name: 'it with a character added',
+        secret: PLAIN_KEY,
+        transform: (value) => `${value.slice(0, 12)}\u200b${value.slice(12)}`,
+      },
+      {
+        name: 'it as HTML numeric entities',
+        secret: PLAIN_KEY,
+        transform: (value) => value.replace(/-/g, '&#45;'),
+      },
+      {
+        name: 'it in hex with separators',
+        secret: PLAIN_KEY,
+        transform: (value) => Buffer.from(value).toString('hex').replace(/(..)/g, '$1:'),
+      },
+      {
+        name: 'it encoded twice in base64',
+        secret: PLAIN_KEY,
+        transform: (value) => Buffer.from(Buffer.from(value).toString('base64')).toString('base64'),
+      },
+      {
+        name: 'one line of a key with several lines',
+        secret: MULTI_LINE_KEY,
+        transform: (value) => value.split('\n')[1],
+      },
+      {
+        name: 'a key with several lines, indented',
+        secret: MULTI_LINE_KEY,
+        transform: (value) =>
           value
             .split('\n')
             .map((line) => `  ${line}`)
             .join('\n'),
-      ],
+      },
     ];
 
-    it.each(LIMITS)('stores %s unchanged', async (_, secret, change) => {
-      const returned = change(secret);
+    it.each(LIMITS)('stores $name unchanged', async ({ secret, transform }) => {
+      const returned = transform(secret);
 
       const { sinks } = await runWorkflowWith({
         secrets: { api_key: secret },
-        steps: [callWithKey('call')],
-        behavior: async () => ({ status: 'ok', actionId: 'a', data: { returned } }),
+        behavior: returning({ returned }),
       });
 
-      expect(appearing(sinks, stringsOf(returned))).toEqual(stringsOf(returned));
+      expect(findLeaks(sinks, stringsOf(returned))).toEqual(stringsOf(returned));
     });
   });
 });
