@@ -21,6 +21,10 @@ process.env.ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE ||= resolve(
  * Analysis. Each scenario installs the template with its settings as install values, so the
  * results compare with the baseline of the original. The behavior suite runs only the standalone
  * scenarios, because the copy has no Worker path.
+ *
+ * It runs on request, with the label `evals:security-alert-analysis-workflow-library`, like the
+ * batch and behavior suites. It has no weekly step: the weekly run stays on the original workflow
+ * until the original is removed.
  */
 export default createPlaywrightEvalsConfig({
   testDir: `${__dirname}/evals`,
