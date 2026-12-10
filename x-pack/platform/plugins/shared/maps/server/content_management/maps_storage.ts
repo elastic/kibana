@@ -11,8 +11,8 @@ import Boom from '@hapi/boom';
 import type { MapItem } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
 import { MAPS_API_PATH } from '../../common/constants';
-import { savedObjectToItem } from './schema/v1/transform_utils';
-import { cmServicesDefinition } from './schema/cm_services';
+import { savedObjectToItem } from './transform_utils';
+import { cmServicesDefinition } from './cm_services';
 import type { StoredMapAttributes } from '../saved_objects/types';
 
 export class MapsStorage {

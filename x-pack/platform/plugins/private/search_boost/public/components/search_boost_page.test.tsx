@@ -16,7 +16,7 @@ import { coreMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
-import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { PROFILES_API_PATH, RULES_API_PATH, SIMULATE_API_PATH } from '../../common/constants';
 import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../common/api_paths';
 import type { GetProfileDeletedRulesResponse, GetRuleFallbacksResponse } from '../../common/types';
 import type { DatastreamFlyoutProps } from '@kbn/index-management-shared-types';
@@ -47,6 +47,8 @@ const CATALOG_FAST_DELETED_RULES: GetProfileDeletedRulesResponse = {
   rules: [{ name: 'catalog', fallbacks: CATALOG_FALLBACKS.fallbacks }],
 };
 
+const PERIOD_SIZES = { recent: 2_147_483_648, standard: 524_288_000, background: 0 };
+
 const createHttp = ({ rules = mockRules }: { rules?: BoostRuleListItem[] } = {}) => {
   const http = httpServiceMock.createStartContract();
   http.get.mockImplementation(async (path: unknown) => {
@@ -61,6 +63,7 @@ const createHttp = ({ rules = mockRules }: { rules?: BoostRuleListItem[] } = {})
         return { rules };
     }
   });
+  http.post.mockResolvedValue({ periodSizes: PERIOD_SIZES, storageSizes: {} });
   return http;
 };
 
@@ -273,6 +276,82 @@ describe('SearchBoostPage', () => {
     expect(history.location.search).toBe('?profile=catalog-fast');
   });
 
+  it('simulates the rule to show the data in each period on its details page', async () => {
+    const http = createHttp();
+    renderPage({ http, initialPath: '/rules/web-logs' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('2 GB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        rule: {
+          name: 'web-logs',
+          index_pattern: 'logs-*',
+          boost_profile: 'logs-recent-week',
+          priority: 5,
+        },
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('simulates the profile to show the data in each period on its details page', async () => {
+    const http = createHttp();
+    renderPage({ http, initialPath: '/profiles/logs-recent-week' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('2 GB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        profile: mockProfiles.find(({ name }) => name === 'logs-recent-week'),
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('keeps the timeline when the data in each period cannot be loaded', async () => {
+    const http = createHttp();
+    http.post.mockRejectedValue(new Error('Forbidden'));
+    renderPage({ http, initialPath: '/rules/web-logs' });
+
+    expect(await screen.findByTestId('searchBoostTimeline')).toBeInTheDocument();
+    await waitFor(() => expect(http.post).toHaveBeenCalled());
+    expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+  });
+
+  it('takes the storage size of each match from the simulation, not from the list', async () => {
+    const http = createHttp();
+    http.post.mockResolvedValue({
+      storageSizes: { 'catalog-products': 1_048_576, 'catalog-reviews': 2_097_152 },
+    });
+    renderPage({ http, initialPath: '/rules/catalog' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostSetting-storageSize')).toHaveTextContent('3 MB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        rule: {
+          name: 'catalog',
+          index_pattern: 'catalog-*',
+          boost_profile: 'catalog-fast',
+          priority: 10,
+        },
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('shows no storage size while the simulation loads', async () => {
+    const http = createHttp();
+    http.post.mockReturnValue(new Promise(() => {}));
+    renderPage({ http, initialPath: '/rules/catalog' });
+
+    expect(await screen.findByTestId('searchBoostSetting-storageSize')).toHaveTextContent('—');
+  });
+
   it('opens a rule from the rules using a profile', async () => {
     const { history } = renderPage({ initialPath: '/profiles/logs-recent-week' });
 
@@ -373,10 +452,12 @@ describe('SearchBoostPage', () => {
     await userEvent.click(getFlyoutButton('Close'));
     expect(screen.queryByTestId('dataStreamFlyout')).not.toBeInTheDocument();
     expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenCalledTimes(1);
 
     await userEvent.click(link);
     await userEvent.click(getFlyoutButton('Delete'));
     await waitFor(() => expect(http.get).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2));
   });
 
   it('hides the old matches once loading again after a data stream change fails', async () => {
