@@ -4874,8 +4874,8 @@ importers:
         specifier: 8.6.19
         version: 8.6.19(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))
       '@storybook/addon-styling-webpack':
-        specifier: 3.0.2
-        version: 3.0.2(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)
+        specifier: 3.0.3
+        version: 3.0.3(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)
       '@storybook/addon-webpack5-compiler-babel':
         specifier: 4.0.1
         version: 4.0.1(supports-color@8.1.1)(webpack@5.96.1)
@@ -12059,10 +12059,10 @@ packages:
     peerDependencies:
       storybook: ^8.6.19
 
-  '@storybook/addon-styling-webpack@3.0.2':
-    resolution: {integrity: sha512-u7d5ur+It6XWSwd5yxHN6dTzIfj23as3zHJBf1IfDvi/GWmsW7zrmfsWpRIyBkIhBmdL+oSsTtLLTjuC9HeL8Q==}
+  '@storybook/addon-styling-webpack@3.0.3':
+    resolution: {integrity: sha512-311BZdBaiJByQzGevMyIGkK/682253rzHw1JZgp9ns22cpJ3g60fHcNb/KgUS12RTdln6lPvQIf5SiiWfAdvTw==}
     peerDependencies:
-      storybook: ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0
+      storybook: ^0.0.0-0 || ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0 || ^10.5.0-0 || ^10.6.0-0 || ^11.0.0-0
       webpack: ^5.0.0
 
   '@storybook/addon-toolbars@8.6.19':
@@ -27862,7 +27862,7 @@ snapshots:
       storybook: 8.6.19(prettier@2.8.8)(supports-color@8.1.1)
       ts-dedent: 2.2.0
 
-  '@storybook/addon-styling-webpack@3.0.2(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)':
+  '@storybook/addon-styling-webpack@3.0.3(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)':
     dependencies:
       storybook: 8.6.19(prettier@2.8.8)(supports-color@8.1.1)
       webpack: 5.96.1(@swc/core@1.15.40)(esbuild@0.28.1)(uglify-js@3.19.3)(webpack-cli@5.1.4)
