@@ -73,7 +73,18 @@ The four `webmcp` substring hits are not pilot code:
 - `chunks/16543…js`: `build_services.ts` passing `webmcp: plugins.webmcp` through (undefined in production; a type-only contract).
 - `chunks/vendors-heavy…js`: the worktree directory name (`webmcp-slice4-guardrails-…`) inside a maplibre `file://` path string. Build-location artifact, unrelated.
 
-Build task added: `src/dev/build/tasks/assert_no_dev_only_plugins.ts` (`AssertNoDevOnlyPlugins`), run by `src/dev/build/build_distributables.ts` at the end of the generic-folder tasks, after bundles are built and packages are installed. It fails the build if any devOnly package is present under the build's `node_modules/<name>` or at its source path, or if any `target/public/bundles/**/*.js` contains one of `discover_get_experiment_state`, `discover_run_fixture_query`, `register_discover_tools`, `webmcp_fixture`. Unit test: `node scripts/jest src/dev/build/tasks/assert_no_dev_only_plugins.test.ts` (4 passed). The marker scan was also run directly against both dist outputs above: `[]` for each. Not run: a full `node scripts/build` (the task has not yet executed inside a complete distributable build).
+Build task added: `src/dev/build/tasks/assert_no_dev_only_plugins.ts` (`AssertNoDevOnlyPlugins`), run by `src/dev/build/build_distributables.ts` at the end of the generic-folder tasks, after bundles are built and packages are installed. It fails the build if any devOnly package is present under the build's `node_modules/<name>` or at its source path, or if any `target/public/bundles/**/*.js` contains one of `discover_get_experiment_state`, `discover_run_fixture_query`, `register_discover_tools`, `webmcp_fixture`. Unit test: `node scripts/jest src/dev/build/tasks/assert_no_dev_only_plugins.test.ts` (4 passed). The marker scan was also run directly against both dist outputs above: `[]` for each. Run inside a real distributable build on Dec 10, 2026 (Node v24.22.1):
+
+```text
+node scripts/build --skip-archives --skip-os-packages --skip-cdn-assets --skip-docker-contexts --skip-fips-provider --skip-serverless --skip-cloud-dependencies-download
+info [  kibana  ] Building distributable versions of Kibana bundles
+   │      kibana (Rspack 2.1.8) compiled with 1 warning in 21.02 s     (same pre-existing maplibre warning)
+   │ info Brotli-compressing 1719 bundle files...
+info [  kibana  ] Verify that no devOnly plugin or dev-only pilot code is baked into the build
+   │ info no devOnly packages or dev-only bundle markers found in the build
+```
+
+Checked directly on `build/kibana` afterwards: `node_modules/@kbn/discover-plugin` present; `node_modules/@kbn/webmcp-plugin` and `src/platform/plugins/shared/webmcp` absent; no directory named `webmcp*` anywhere in the build; 0 bundle files named `*webmcp*`; 0 bundle files containing any pilot marker. Archives, OS packages, Docker images, CDN assets, FIPS and serverless variants were skipped; they package the same `build/kibana` tree and do not rebuild bundles.
 
 ## Guardrail 4: production-built runtime check
 
@@ -115,6 +126,6 @@ So on a production-built Discover page with a WebMCP-capable browser, `document.
 
 ## Limitations
 
-- The runtime check ran the source checkout in production mode against the dist bundles, not an unpacked `node scripts/build` archive. The archive-level claim (plugin directory absent from the distributable and from its `node_modules`) rests on `src/dev/build/lib/config.ts` (`!p.isDevOnly()`), the plugin's `devOnly: true` manifest, and the new build task, which has not yet run inside a full build.
+- The runtime check ran the source checkout in production mode against the dist bundles, not an unpacked archive. The build-tree claim (plugin absent from the distributable and from its `node_modules`) was then observed on a real `node scripts/build` output on Dec 10 (above); the tar/zip archives themselves were not produced.
 - Dev-mode `document.modelContext` here is Chrome's native object (flag on). The "unsupported API" case is covered by the plugin's adapter unit tests, not by this run.
 - Both MCP categories: the native (`list_webmcp_tools`) view was checked; no third-party developer tools were listed either (`list_3p_developer_tools` reported none at page open). The regular MCP route was not separately exercised in production.
