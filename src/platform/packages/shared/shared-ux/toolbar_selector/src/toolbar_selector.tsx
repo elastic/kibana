@@ -208,12 +208,7 @@ export const ToolbarSelector = ({
         }}
         panelPaddingSize="none"
         button={
-          <EuiToolTip
-            content={buttonTooltipContent ?? popoverTitle}
-            // A tooltip repeating the accessible name would be announced twice.
-            disableScreenReaderOutput={(buttonTooltipContent ?? popoverTitle) === popoverTitle}
-            display="block"
-          >
+          <EuiToolTip content={buttonTooltipContent ?? popoverTitle} display="block">
             <ToolbarButton
               size="s"
               data-test-subj={`${dataTestSubj}Button`}
