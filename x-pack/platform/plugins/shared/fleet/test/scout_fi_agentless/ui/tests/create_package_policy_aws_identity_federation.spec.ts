@@ -16,13 +16,19 @@ import {
   mockPackagePoliciesEmpty,
 } from '../../../scout/ui/fixtures/mocks';
 import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
+import {
+  callbackAvailabilityRoute,
+  callbackToken,
+  callbackUrlFor,
+  mockCallbackAvailable,
+  mockCallbackRecord,
+} from '../fixtures/callback_record';
 
 const credentialSelector = 'varGroupSelector-credential_type';
 const launchButton = 'awsIdentityFederationSetup-launchCloudFormation';
 const saveButton = 'createPackagePolicySaveButton';
 const packageInfoRoute = /\/api\/fleet\/epm\/packages\/aws(\/[^/?]+)?(\?.*)?$/;
 const awsConsole = /console\.aws\.amazon\.com/;
-const callbackAvailabilityRoute = '**/internal/fleet/iac_provisioner/callback_availability';
 const renderTemplateRoute = '**/internal/fleet/iac_provisioner/render_template';
 const renderedTemplateUrl =
   'https://rendered-templates.example.com/identity-federation.yml?sig=test';
@@ -43,7 +49,6 @@ const guardDutyIntegrations = [
 const identitiesRoute = /\/api\/fleet\/cloud_connectors(\?.*)?$/;
 const identityRoute = /\/api\/fleet\/cloud_connectors\/[^/?]+(\?.*)?$/;
 const verifyIacKeyRoute = '**/internal/fleet/cloud_connectors/*/verify_iac_key';
-const callbacksRoute = /\/internal\/fleet\/iac_provisioner\/callbacks(\/[^/?]+)?(\?.*)?$/;
 // The page creates agentless policies through the managed integrations API.
 const agentlessPoliciesRoute = /\/api\/fleet\/managed_integrations(\?.*)?$/;
 // The page polls the callback record every 3 seconds; three stages fit well inside this.
@@ -122,12 +127,6 @@ async function captureAgentlessPolicySave(page: ScoutPage) {
     });
   });
   return saved;
-}
-
-async function mockCallbackAvailable(page: ScoutPage) {
-  await page.route(callbackAvailabilityRoute, (route) =>
-    route.fulfill({ json: { available: true, kibana_url: 'https://kibana.example.com' } })
-  );
 }
 
 /** Answers template renders; returns the render requests, which carry the set the template grants. */
@@ -261,51 +260,21 @@ async function keepOnlyInputs(page: ScoutPage, names: string[]) {
 }
 
 /**
- * Answers the callback record the page polls, with the status the test sets, and adds the
- * identity the stack creates to the store once the record is received.
+ * The record a New Identity launch makes. Once the stack has reported, the identity it created
+ * is in the store, as the server would have added it.
  */
-async function mockCallbackRecord(
+async function mockNewIdentityRecord(
   page: ScoutPage,
   store: { identities: Array<Record<string, unknown>> }
 ) {
-  const state = { status: 'pending' as 'pending' | 'receiving' | 'received' };
-  await page.route(callbacksRoute, async (route, request) => {
-    const base = {
-      id: 'callback-1',
-      provider: 'aws',
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-      connector_name: 'Callback identity',
-    };
-    if (request.method() === 'POST') {
-      await route.fulfill({ json: { item: { ...base, status: 'pending' }, token: 'test-token' } });
-      return;
-    }
-    if (request.method() === 'DELETE') {
-      await route.fulfill({ json: { item: { ...base, status: 'cancelled' } } });
-      return;
-    }
-    if (state.status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
+  return mockCallbackRecord(page, {
+    report: { cloud_connector_id: 'connector-cb', role_arn: roleArn, stack_arn: stackArn },
+    onReceived: () => {
       store.identities.push(
         storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
       );
-    }
-    await route.fulfill({
-      json: {
-        item: {
-          ...base,
-          status: state.status,
-          ...(state.status === 'received' && {
-            cloud_connector_id: 'connector-cb',
-            role_arn: roleArn,
-            stack_arn: stackArn,
-            received_at: new Date().toISOString(),
-          }),
-        },
-      },
-    });
+    },
   });
-  return state;
 }
 
 /**
@@ -561,48 +530,10 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      // The record the page polls for. The test sets each answer and moves on only after the page
+      // The record the page polls. The test sets each answer and moves on only after the page
       // shows it, including a report the server hands back (receiving to pending), which proves
       // the page handles a pending answer rather than only the record's creation.
-      let status: 'pending' | 'receiving' | 'received' = 'pending';
-      await page.route(callbacksRoute, async (route, request) => {
-        const base = {
-          id: 'callback-1',
-          provider: 'aws',
-          created_at: new Date().toISOString(),
-          expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-          connector_name: 'Callback identity',
-        };
-        if (request.method() === 'POST') {
-          await route.fulfill({
-            json: { item: { ...base, status: 'pending' }, token: 'test-token' },
-          });
-          return;
-        }
-        if (request.method() === 'GET') {
-          if (status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
-            store.identities.push(
-              storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
-            );
-          }
-          await route.fulfill({
-            json: {
-              item: {
-                ...base,
-                status,
-                ...(status === 'received' && {
-                  cloud_connector_id: 'connector-cb',
-                  role_arn: roleArn,
-                  stack_arn: stackArn,
-                  received_at: new Date().toISOString(),
-                }),
-              },
-            },
-          });
-          return;
-        }
-        await route.fulfill({ json: {} });
-      });
+      const record = await mockNewIdentityRecord(page, store);
       await openAgentlessGuardDuty(page);
       await selectIdentityFederation(page);
       await fillGuardDutyFields(page);
@@ -620,29 +551,29 @@ test.describe(
       // The stack is told where and how to report back for this record.
       const stackParams = new URLSearchParams(fragmentQuery);
       expect(stackParams.getAll('param_ElasticCallbackUrl')).toStrictEqual([
-        'https://kibana.example.com/api/fleet/iac_provisioner/callbacks/callback-1',
+        callbackUrlFor('callback-1'),
       ]);
-      expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual(['test-token']);
+      expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual([callbackToken]);
 
       const pending = page.getByTestId('awsIdentityFederationSetup-callbackPending');
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
       // A report arrives, the server hands it back, and the stack reports again.
-      status = 'receiving';
+      record.status = 'receiving';
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
-      status = 'pending';
+      record.status = 'pending';
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
       await expect(pending).not.toContainText('Creating identity');
-      status = 'receiving';
+      record.status = 'receiving';
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
-      status = 'received';
+      record.status = 'received';
       await expect(page.getByTestId(saveButton)).toBeEnabled({
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
@@ -711,6 +642,9 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
+      const record = await mockCallbackRecord(page, {
+        report: { cloud_connector_id: 'connector-1', role_arn: roleArn, stack_arn: stackArn },
+      });
       await page.route(verifyIacKeyRoute, (route) =>
         route.fulfill({
           json: {
@@ -738,6 +672,15 @@ test.describe(
       const popup = await popupPromise;
       await popup.waitForURL(awsConsole);
       expect(popup.url()).toContain('stacks/update');
+      // The updated stack reports to a record of its own, made for the identity being updated.
+      expect(record.created).toStrictEqual([
+        expect.objectContaining({ cloud_connector_id: 'connector-1' }),
+      ]);
+      const stackParams = new URLSearchParams(new URL(popup.url()).hash.split('?')[1]);
+      expect(stackParams.getAll('param_ElasticCallbackUrl')).toStrictEqual([
+        callbackUrlFor('callback-1'),
+      ]);
+      expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual([callbackToken]);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       // Launching the update does not touch the identity; only a saved policy records the template.
       expect(store.updates).toHaveLength(0);
@@ -767,7 +710,7 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      await mockCallbackRecord(page, store);
+      await mockNewIdentityRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics']);
       const ebs = page.getByRole('switch', { name: 'Collect EBS metrics' });
@@ -813,7 +756,7 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      await mockCallbackRecord(page, store);
+      await mockNewIdentityRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics']);
       const ebs = page.getByRole('switch', { name: 'Collect EBS metrics' });
@@ -871,7 +814,7 @@ test.describe(
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
       await mockVerifyDeployedFor(page, { withEbs: false });
-      const record = await mockCallbackRecord(page, store);
+      const record = await mockNewIdentityRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics']);
       await launchAndCreateIdentity(page, record);
@@ -916,7 +859,7 @@ test.describe(
       const renders = await mockRenderedTemplate(page);
       await stubAwsConsole(page);
       await mockVerifyDeployedFor(page, { withEbs: true });
-      const record = await mockCallbackRecord(page, store);
+      const record = await mockNewIdentityRecord(page, store);
       await openAgentlessAwsWithIdentityFederation(page);
       await keepOnlyInputs(page, ['Collect billing metrics', 'Collect EBS metrics']);
       await launchAndCreateIdentity(page, record);
