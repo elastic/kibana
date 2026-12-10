@@ -1395,8 +1395,9 @@ export class ProposalsService {
         actsForDecider: auditAs.actsForDecider,
       });
       if (event) {
-        // A workflow runs as whoever triggered it, so a step's write is theirs. A
-        // settle that a read triggered is nobody's act: the reader did not end
+        // A step's write is logged through the run's request, which names no
+        // user; the event names the approver only when the write acts for them.
+        // A settle that a read triggered is nobody's act: the reader did not end
         // this action, so it is recorded against no user.
         const auditLogger = auditAs.request
           ? audit.asScoped(auditAs.request)

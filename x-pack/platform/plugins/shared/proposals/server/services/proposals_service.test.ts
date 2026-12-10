@@ -4917,7 +4917,7 @@ describe('ProposalsService', () => {
       expect(audit.events()[0].user).toBeUndefined();
     });
 
-    it('should audit nothing when a read settles a proposal that runs no action', async () => {
+    it('should audit nothing when a read expires a proposal whose action never started', async () => {
       const storage = createStorage(baseDocument({ expiresAt: '2099-01-01T00:00:00.000Z' }));
       const audit = createAudit();
       const { service, workflowsApi } = createService(storage, undefined, audit);
