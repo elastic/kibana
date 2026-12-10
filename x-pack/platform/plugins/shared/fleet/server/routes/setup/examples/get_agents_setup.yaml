@@ -8,6 +8,9 @@ responses:
             description: 'Fleet is ready to enroll agents — all requirements are met'
             value:
               isReady: true
+              setup:
+                status: completed
+                non_fatal_errors: []
               missing_requirements: []
               missing_optional_features: []
               is_secrets_storage_enabled: true

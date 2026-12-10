@@ -64,7 +64,6 @@ import {
   appRoutesService,
   INTEGRATIONS_PLUGIN_ID,
   PLUGIN_ID,
-  setupRouteService,
   registerAwsOnboardingEvents,
 } from '../common';
 import {
@@ -74,11 +73,7 @@ import {
 } from '../common/authz';
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import { parseExperimentalConfigValue } from '../common/experimental_features';
-import type {
-  CheckPermissionsResponse,
-  FleetConfigType,
-  PostFleetSetupResponse,
-} from '../common/types';
+import type { CheckPermissionsResponse, FleetConfigType } from '../common/types';
 
 import { API_VERSIONS } from '../common/constants';
 
@@ -87,7 +82,7 @@ import { registerIacProvisionerTelemetryEvents } from '../common/telemetry/iac_p
 import { CUSTOM_LOGS_INTEGRATION_NAME, INTEGRATIONS_BASE_PATH } from './constants';
 import type { RequestError } from './hooks';
 import { licenseService, sendGetBulkAssets } from './hooks';
-import { setHttpClient } from './hooks/use_request';
+import { sendSetupIfNeeded, setHttpClient } from './hooks/use_request';
 import { createExtensionRegistrationCallback } from './services/ui_extensions';
 import { ExperimentalFeaturesService } from './services/experimental_features';
 import type {
@@ -456,13 +451,11 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
         const permissionsResponse = await getPermissions();
 
         if (permissionsResponse?.success) {
-          const { isInitialized } = await core.http.post<PostFleetSetupResponse>(
-            setupRouteService.getSetupPath(),
-            {
-              version: API_VERSIONS.public.v1,
-            }
-          );
-          if (!isInitialized) {
+          const { data, error } = await sendSetupIfNeeded();
+          if (error) {
+            throw error;
+          }
+          if (!data?.isInitialized) {
             throw new Error('Unknown setup error');
           }
 

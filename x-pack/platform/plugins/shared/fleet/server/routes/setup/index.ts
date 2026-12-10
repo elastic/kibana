@@ -94,6 +94,30 @@ export const registerFleetSetupRoute = (router: FleetAuthzRouter) => {
 export const GetAgentsSetupResponseSchema = schema.object(
   {
     isReady: schema.boolean(),
+    setup: schema.maybe(
+      schema.object(
+        {
+          status: schema.oneOf([
+            schema.literal('in_progress'),
+            schema.literal('completed'),
+            schema.literal('failed'),
+          ]),
+          non_fatal_errors: schema.arrayOf(
+            schema.object({
+              name: schema.string(),
+              message: schema.string(),
+            }),
+            { maxSize: 10000 }
+          ),
+        },
+        {
+          meta: {
+            description:
+              'The result of the last Fleet setup run that finished on the Kibana instance that served the request. `in_progress` means no run has finished yet. `non_fatal_errors` lists the non-blocking issues that run encountered.',
+          },
+        }
+      )
+    ),
     missing_requirements: schema.arrayOf(
       schema.oneOf([
         schema.literal('security_required'),
