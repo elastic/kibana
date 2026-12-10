@@ -43,6 +43,7 @@ import type { ApmPluginStartDeps, ApmServices } from '../../../plugin';
 import { getDagreLayoutFailureDiagnostics } from './dagre_layout_failure_diagnostics';
 import { applyServiceMapLayout } from '../../shared/service_map/layout';
 import { resolveNodeCollisions } from '../../shared/service_map/resolve_node_collisions';
+import { getNodeMoves } from '../../shared/service_map/animate_node_positions';
 import {
   FIT_VIEW_PADDING,
   FIT_VIEW_DURATION,
@@ -64,6 +65,7 @@ import { GroupedResourcesNode } from '../../shared/service_map/grouped_resources
 import { ServiceMapEdge } from './service_map_edge';
 import { useEdgeHighlighting } from './use_edge_highlighting';
 import { useReducedMotion } from './use_reduced_motion';
+import { useNodeSlideAnimation } from './use_node_slide_animation';
 import { useKeyboardNavigation } from './use_keyboard_navigation';
 import { MapPopover } from './popover';
 import { ServiceMapGroupingCountLine } from './service_map_grouping_count_line';
@@ -448,6 +450,7 @@ function GraphInner({
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState<ServiceMapNode>(nodesWithContextHighlight);
+  const { slideNodes, finishSlide } = useNodeSlideAnimation(setNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<ServiceMapEdgeType>(edgesAfterFilters);
 
   useEffect(() => {
@@ -711,14 +714,25 @@ function GraphInner({
     }
   }, [selectedNodeForPopover, handlePopoverClose]);
 
-  // Dropped nodes stay where they were put and push the nodes they overlap out of the way. The
-  // updater gets the final drag positions, which React Flow applies before it calls this.
+  // Nodes that are still sliding into place go there at once, unless they are being dragged.
+  const handleNodeDragStart: OnNodeDrag<ServiceMapNode> = useCallback(
+    (_event, _node, draggedNodes) => {
+      handleDragStart();
+      finishSlide(new Set(draggedNodes.map(({ id }) => id)));
+    },
+    [handleDragStart, finishSlide]
+  );
+
+  // Dropped nodes stay where they were put, and the nodes they overlap slide out of the way. React
+  // Flow has not rendered the final drag positions yet, so the dropped nodes come from the drag.
   const handleNodeDragStop: OnNodeDrag<ServiceMapNode> = useCallback(
     (_event, _node, draggedNodes) => {
-      const droppedNodeIds = new Set(draggedNodes.map(({ id }) => id));
-      setNodes((currentNodes) => resolveNodeCollisions(currentNodes, droppedNodeIds));
+      const droppedNodesById = new Map(draggedNodes.map((node) => [node.id, node] as const));
+      const currentNodes = getNodes().map((node) => droppedNodesById.get(node.id) ?? node);
+      const resolvedNodes = resolveNodeCollisions(currentNodes, new Set(droppedNodesById.keys()));
+      slideNodes(getNodeMoves(currentNodes, resolvedNodes));
     },
-    [setNodes]
+    [getNodes, slideNodes]
   );
 
   // Handle node selection from keyboard navigation
@@ -976,7 +990,7 @@ function GraphInner({
                 onEdgeClick: handleEdgeClick,
                 onPaneClick: handlePaneClick,
                 onMoveStart: handleDragStart,
-                onNodeDragStart: handleDragStart,
+                onNodeDragStart: handleNodeDragStart,
                 onNodeDragStop: handleNodeDragStop,
               })}
               minZoom={MIN_ZOOM}

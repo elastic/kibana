@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, render } from '@testing-library/react';
-import { ReactFlowProvider, useNodesState } from '@xyflow/react';
+import { ReactFlowProvider } from '@xyflow/react';
 import { ServiceMapGraph } from './graph';
 import { useIsServiceMapCallHovered } from '../../shared/service_map/service_map_hover_context';
 import type { ServiceMapNode } from '../../../../common/service_map';
@@ -33,6 +33,15 @@ jest.mock('./use_service_map_alerts_tab_href', () =>
 );
 
 const mockReactFlow = jest.fn<void, [Record<string, unknown>]>();
+
+// What React Flow's `getNodes` returns: the nodes the map last rendered.
+let mockGetNodes: () => ServiceMapNode[] = () => [];
+
+const mockSlideNodes = jest.fn();
+const mockFinishSlide = jest.fn();
+jest.mock('./use_node_slide_animation', () => ({
+  useNodeSlideAnimation: () => ({ slideNodes: mockSlideNodes, finishSlide: mockFinishSlide }),
+}));
 
 // Rendered inside the mocked ReactFlow, so it is under the graph's own hover provider.
 let mockReactFlowProbe: React.ReactNode = null;
@@ -67,7 +76,7 @@ jest.mock('@xyflow/react', () => {
       zoomIn: jest.fn(),
       zoomOut: jest.fn(),
       setCenter: jest.fn(),
-      getNodes: jest.fn(() => []),
+      getNodes: jest.fn(() => mockGetNodes()),
       getNodesBounds: jest.fn(() => ({ x: 0, y: 0, width: 0, height: 0 })),
     })),
   };
@@ -195,7 +204,7 @@ describe('ServiceMapGraph interactivity', () => {
     expect(lastProps?.nodesFocusable).toBe(false);
   });
 
-  describe('dropping a node', () => {
+  describe('dragging and dropping nodes', () => {
     const measured = { width: 100, height: 50 };
     const dropped = { ...createMockNode('service-1', 'Service One'), measured };
     const overlapped = {
@@ -204,50 +213,55 @@ describe('ServiceMapGraph interactivity', () => {
       measured,
     };
 
-    /** Drops the nodes and returns the nodes the map is updated with, from the given ones. */
-    const dropNodes = (
-      draggedNodes: ServiceMapNode[],
-      currentNodes: ServiceMapNode[]
-    ): ServiceMapNode[] => {
-      const { onNodeDragStop } = mockReactFlow.mock.calls.at(-1)?.[0] ?? {};
-      const setNodes = jest.mocked(useNodesState).mock.results.at(-1)?.value[1] as jest.Mock;
-      // The map also sets its nodes when it mounts.
-      setNodes.mockClear();
-      act(() => {
-        (onNodeDragStop as (event: unknown, node: ServiceMapNode, nodes: ServiceMapNode[]) => void)(
-          {},
-          draggedNodes[0],
-          draggedNodes
-        );
-      });
-      expect(setNodes).toHaveBeenCalledTimes(1);
-      const [[update]] = setNodes.mock.calls;
-      return (update as (nodes: ServiceMapNode[]) => ServiceMapNode[])(currentNodes);
-    };
+    type NodeDragHandler = (event: unknown, node: ServiceMapNode, nodes: ServiceMapNode[]) => void;
+    const getDragHandler = (name: 'onNodeDragStart' | 'onNodeDragStop') =>
+      mockReactFlow.mock.calls.at(-1)?.[0]?.[name] as NodeDragHandler;
 
-    it('keeps the dropped node where it was dropped and pushes the node it overlaps away', () => {
+    const renderGraph = () =>
       render(
         <ReactFlowProvider>
           <ServiceMapGraph {...defaultProps} nodes={[dropped, overlapped]} isInteractive />
         </ReactFlowProvider>
       );
 
-      const [droppedAfter, overlappedAfter] = dropNodes([dropped], [dropped, overlapped]);
-
-      expect(droppedAfter).toBe(dropped);
-      // Pushed right, 16 px clear of the dropped node
-      expect(overlappedAfter.position).toEqual({ x: 216, y: 110 });
+    beforeEach(() => {
+      mockSlideNodes.mockClear();
+      mockFinishSlide.mockClear();
     });
 
-    it('keeps every node of a dragged selection where it was dropped', () => {
-      render(
-        <ReactFlowProvider>
-          <ServiceMapGraph {...defaultProps} nodes={[dropped, overlapped]} isInteractive />
-        </ReactFlowProvider>
-      );
+    afterEach(() => {
+      mockGetNodes = () => [];
+    });
 
-      const currentNodes = [dropped, overlapped];
-      expect(dropNodes([dropped, overlapped], currentNodes)).toBe(currentNodes);
+    it('slides the node that a dropped node overlaps out of the way, and keeps the dropped node where it was dropped', () => {
+      renderGraph();
+      // React Flow has not rendered the end of the drag yet, so the map has the dropped node elsewhere.
+      mockGetNodes = () => [{ ...dropped, position: { x: 0, y: 400 } }, overlapped];
+
+      act(() => getDragHandler('onNodeDragStop')({}, dropped, [dropped]));
+
+      // Pushed right, 16 px clear of the dropped node
+      expect(mockSlideNodes).toHaveBeenCalledTimes(1);
+      expect(mockSlideNodes).toHaveBeenCalledWith(
+        new Map([['service-2', { from: { x: 190, y: 110 }, to: { x: 216, y: 110 } }]])
+      );
+    });
+
+    it('slides no node when every node of a dragged selection is dropped', () => {
+      renderGraph();
+      mockGetNodes = () => [dropped, overlapped];
+
+      act(() => getDragHandler('onNodeDragStop')({}, dropped, [dropped, overlapped]));
+
+      expect(mockSlideNodes).toHaveBeenCalledWith(new Map());
+    });
+
+    it('puts the nodes that are still sliding in place when a drag starts, except the dragged ones', () => {
+      renderGraph();
+
+      act(() => getDragHandler('onNodeDragStart')({}, dropped, [dropped]));
+
+      expect(mockFinishSlide).toHaveBeenCalledWith(new Set(['service-1']));
     });
   });
 
