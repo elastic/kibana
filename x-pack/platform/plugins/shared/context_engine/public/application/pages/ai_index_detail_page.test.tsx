@@ -164,6 +164,10 @@ jest.mock('../hooks/use_ai_index_dreaming', () => ({
   useAiIndexDreaming: jest.fn(),
 }));
 
+jest.mock('../hooks/use_run_settings', () => ({
+  useRunSettings: jest.fn(() => ({ runSettings: undefined, isLoading: false, isError: false })),
+}));
+
 const mockDefaultLatestWorkflowExecution = (): LatestWorkflowExecution => ({
   executions: undefined,
   unavailableWorkflowIds: [],

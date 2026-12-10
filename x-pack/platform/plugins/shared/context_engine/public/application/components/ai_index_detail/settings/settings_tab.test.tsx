@@ -13,6 +13,8 @@ import { MemoryRouter } from 'react-router-dom';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
 import { useMemoryEnabled } from '../../../hooks/use_memory_enabled';
+import { useRunSettings } from '../../../hooks/use_run_settings';
+import { normalRunSettings } from './run_settings_fixture';
 import { SettingsTab } from './settings_tab';
 
 jest.mock('../../../hooks/use_memory_enabled', () => ({
@@ -21,6 +23,14 @@ jest.mock('../../../hooks/use_memory_enabled', () => ({
 
 jest.mock('../../../hooks/use_ai_index_dreaming', () => ({
   useAiIndexDreaming: jest.fn(),
+}));
+
+jest.mock('../../../hooks/use_run_settings', () => ({
+  useRunSettings: jest.fn(),
+}));
+
+jest.mock('./effort_and_cost_panel', () => ({
+  EffortAndCostPanel: () => <div data-test-subj="contextAiIndexEffortAndCostPanel" />,
 }));
 
 jest.mock('../../../hooks/use_navigation', () => ({
@@ -95,6 +105,46 @@ describe('SettingsTab', () => {
     jest
       .mocked(useAiIndexDreaming)
       .mockReturnValue({ dreaming: undefined, isLoading: false, isError: false, workflowIds: [] });
+    jest.mocked(useRunSettings).mockReturnValue({
+      runSettings: normalRunSettings(),
+      isLoading: false,
+      isError: false,
+    });
+  });
+
+  it('renders General, Effort and cost, Dreaming, Automations and Advanced in that order', () => {
+    renderTab({ aiIndex, isAutomationsUnlocked: true }, true);
+
+    const order = [
+      'contextAiIndexSettingsGeneral',
+      'contextAiIndexEffortAndCostPanel',
+      'contextAiIndexDreamingPanel',
+      'contextAutomationsPanelStub',
+      'contextAiIndexSettingsAdvanced',
+    ].map((testSubj) => screen.getByTestId(testSubj));
+    order.slice(1).forEach((element, index) => {
+      expect(order[index].compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+  });
+
+  it('shows Effort and cost also while memory is off, and not before the AI index loads', () => {
+    renderTab({ aiIndex }, false);
+    expect(screen.getByTestId('contextAiIndexEffortAndCostPanel')).toBeInTheDocument();
+  });
+
+  it('does not render Effort and cost without an AI index', () => {
+    renderTab({}, true);
+    expect(screen.queryByTestId('contextAiIndexEffortAndCostPanel')).not.toBeInTheDocument();
+  });
+
+  it('shows a skeleton while the run settings load', () => {
+    jest
+      .mocked(useRunSettings)
+      .mockReturnValue({ runSettings: undefined, isLoading: true, isError: false });
+    renderTab({ aiIndex }, true);
+
+    expect(screen.getByTestId('contextRunSettingsLoading')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextAiIndexEffortAndCostPanel')).not.toBeInTheDocument();
   });
 
   it('always renders the General section', () => {
