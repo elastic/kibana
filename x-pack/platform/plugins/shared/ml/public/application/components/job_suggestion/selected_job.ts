@@ -113,3 +113,25 @@ export const setShowAnomalies = (indexPattern: string, show: boolean): void => {
   }
   getShowAnomalies$(indexPattern).next(show);
 };
+
+const resultsRefreshes = new Map<string, BehaviorSubject<number>>();
+
+/**
+ * Counts the times the results of the selected job have been asked to be loaded again for the index
+ * pattern, such as while the job runs. Each change loads the anomalies on the chart again.
+ */
+export const getResultsRefresh$ = (indexPattern: string): BehaviorSubject<number> => {
+  const existing = resultsRefreshes.get(indexPattern);
+  if (existing) {
+    return existing;
+  }
+  const refresh$ = new BehaviorSubject<number>(0);
+  resultsRefreshes.set(indexPattern, refresh$);
+  return refresh$;
+};
+
+/** Loads the anomalies of the selected job on the chart again, for the index pattern. */
+export const refreshResults = (indexPattern: string): void => {
+  const refresh$ = getResultsRefresh$(indexPattern);
+  refresh$.next(refresh$.getValue() + 1);
+};

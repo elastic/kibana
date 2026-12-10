@@ -34,7 +34,7 @@ export function createDiscoverADAnomaliesAction(
         [coreStart],
         { mlApiProvider },
         { loadAnomalyRanges },
-        { getSelectedJobId$, getShowAnomalies$, setShowAnomalies },
+        { getSelectedJobId$, getShowAnomalies$, setShowAnomalies, getResultsRefresh$ },
       ] = await Promise.all([
         getStartServices(),
         import('../application/services/ml_api_service'),
@@ -47,11 +47,13 @@ export function createDiscoverADAnomaliesAction(
       // The anomalies of the selected job are provided, and again each time another job, or none, is selected,
       // until the result is no longer needed
       let latestLoad = 0;
+      // The bucket spans of the jobs, which don't change, so that loading the anomalies again only loads them
+      const bucketSpanCache = new Map<string, number>();
       const provideAnomalyRanges = async (jobId: string | undefined, showAnomalies: boolean) => {
         const load = ++latestLoad;
         const ranges =
           jobId && showAnomalies
-            ? await loadAnomalyRanges({ mlApi, jobId, timeRange, chartWidth })
+            ? await loadAnomalyRanges({ mlApi, jobId, timeRange, chartWidth, bucketSpanCache })
             : [];
         if (load === latestLoad && !signal?.aborted) {
           onAnomalyRanges(ranges);
@@ -74,15 +76,17 @@ export function createDiscoverADAnomaliesAction(
           }
         });
         // Selecting a job also shows its anomalies, which is one change rather than two, and
-        // setting either to what it already is changes nothing, so neither loads them twice
-        const loadSubscription = selection$
+        // setting either to what it already is changes nothing, so neither loads them twice.
+        // They are loaded again each time they are refreshed, such as while the job runs.
+        const loadSubscription = combineLatest([selection$, getResultsRefresh$(indexPattern)])
           .pipe(
             debounceTime(0, asapScheduler),
             distinctUntilChanged(
-              ([prevJobId, prevShow], [jobId, show]) => prevJobId === jobId && prevShow === show
+              ([[prevJobId, prevShow], prevRefresh], [[jobId, show], refresh]) =>
+                prevJobId === jobId && prevShow === show && prevRefresh === refresh
             )
           )
-          .subscribe(([jobId, showAnomalies]) => {
+          .subscribe(([[jobId, showAnomalies]]) => {
             provideAnomalyRanges(jobId, showAnomalies).catch(() => {});
           });
         const stop = () => {

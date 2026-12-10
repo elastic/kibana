@@ -6,6 +6,7 @@
  */
 
 import {
+  refreshResults,
   setSelectedJobId,
   setShowAnomalies,
 } from '../application/components/job_suggestion/selected_job';
@@ -113,6 +114,32 @@ describe('discover anomalies action', () => {
     setSelectedJobId(INDEX_PATTERN, 'a');
     await flushPromises();
     expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    abortController.abort();
+    await done;
+  });
+
+  it('loads the anomalies again each time the results are refreshed', async () => {
+    setSelectedJobId(INDEX_PATTERN, 'a');
+    const abortController = new AbortController();
+    const onAnomalyRanges = jest.fn();
+    const done = execute(abortController, onAnomalyRanges);
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    refreshResults(INDEX_PATTERN);
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(2);
+    // The bucket span of the job, which is kept from the first load, isn't loaded again
+    const [[{ bucketSpanCache: first }], [{ bucketSpanCache: second }]] =
+      mockLoadAnomalyRanges.mock.calls;
+    expect(first).toBeInstanceOf(Map);
+    expect(second).toBe(first);
+
+    // Only the index pattern's chart is refreshed
+    refreshResults('other-*');
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(2);
 
     abortController.abort();
     await done;

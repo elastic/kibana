@@ -6,6 +6,8 @@
  */
 
 import {
+  getResultsRefresh$,
+  refreshResults,
   getSelectedJobId$,
   getShowAnomalies$,
   setSelectedJobId,
@@ -94,5 +96,19 @@ describe('show anomalies', () => {
     setShowAnomalies('show-a-*', false);
     expect(getShowAnomalies$('show-a-*').getValue()).toBe(false);
     expect(getShowAnomalies$('show-b-*').getValue()).toBe(true);
+  });
+});
+
+describe('results refresh', () => {
+  it('counts the refreshes of each index pattern', () => {
+    const emitted: number[] = [];
+    getResultsRefresh$('refresh-a-*').subscribe((count) => emitted.push(count));
+
+    refreshResults('refresh-a-*');
+    refreshResults('refresh-a-*');
+    refreshResults('refresh-b-*');
+
+    expect(emitted).toEqual([0, 1, 2]);
+    expect(getResultsRefresh$('refresh-b-*').getValue()).toBe(1);
   });
 });

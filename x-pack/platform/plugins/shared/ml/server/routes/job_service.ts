@@ -30,6 +30,7 @@ import {
   datafeedPreviewSchema,
   bulkCreateSchema,
   deleteJobsSchema,
+  resetJobsSchema,
   stopDatafeedsSchema,
   bulkUpdateProjectRoutingSchema,
   suggestJobsSchema,
@@ -235,7 +236,7 @@ export function jobServiceRoutes(
         version: '1',
         validate: {
           request: {
-            body: deleteJobsSchema,
+            body: resetJobsSchema,
           },
         },
       },
@@ -243,8 +244,8 @@ export function jobServiceRoutes(
         async ({ client, mlClient, request, response, serverless }) => {
           try {
             const { resetJobs } = jobServiceProvider(client, mlClient, serverless);
-            const { jobIds, deleteUserAnnotations } = request.body;
-            const resp = await resetJobs(jobIds, deleteUserAnnotations);
+            const { jobIds, deleteUserAnnotations, waitForCompletion } = request.body;
+            const resp = await resetJobs(jobIds, deleteUserAnnotations, waitForCompletion);
 
             return response.ok({
               body: resp,

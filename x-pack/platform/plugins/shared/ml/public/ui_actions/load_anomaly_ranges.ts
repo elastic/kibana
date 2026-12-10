@@ -46,25 +46,35 @@ const loadJob = async (mlApi: MlApi, jobId: string) => {
   }
 };
 
+// The bucket span of the job in seconds, or undefined when it has been deleted
+const loadBucketSpanSeconds = async (mlApi: MlApi, jobId: string) => {
+  const job = await loadJob(mlApi, jobId);
+  return job ? parseInterval(job.analysis_config.bucket_span as string)?.asSeconds() : undefined;
+};
+
 /**
- * Loads the time ranges, within the time range, in which the job found anomalies.
+ * Loads the time ranges, within the time range, in which the job found anomalies. The bucket span
+ * of the job is kept in the cache, when there is one, so that loading them again doesn't load the job.
  */
 export const loadAnomalyRanges = async ({
   mlApi,
   jobId,
   timeRange,
   chartWidth,
+  bucketSpanCache,
 }: {
   mlApi: MlApi;
   jobId: string;
   timeRange: { from: number; to: number };
   chartWidth?: number;
+  bucketSpanCache?: Map<string, number>;
 }): Promise<DiscoverADAnomalyRange[]> => {
-  const job = await loadJob(mlApi, jobId);
-  const bucketSpanSeconds = parseInterval(job?.analysis_config.bucket_span ?? '')?.asSeconds();
-  if (!job || bucketSpanSeconds === undefined) {
+  const bucketSpanSeconds =
+    bucketSpanCache?.get(jobId) ?? (await loadBucketSpanSeconds(mlApi, jobId));
+  if (bucketSpanSeconds === undefined) {
     return [];
   }
+  bucketSpanCache?.set(jobId, bucketSpanSeconds);
 
   const bucketSeconds = getAnomalyBucketSeconds({
     timeRange,

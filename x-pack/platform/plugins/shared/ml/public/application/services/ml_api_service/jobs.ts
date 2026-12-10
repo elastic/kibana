@@ -110,7 +110,7 @@ export const jobsApiProvider = (httpService: HttpService) => ({
     });
   },
 
-  forceStartDatafeeds(datafeedIds: string[], start: string, end: string) {
+  forceStartDatafeeds(datafeedIds: string[], start?: number, end?: number) {
     const body = JSON.stringify({
       datafeedIds,
       start,
@@ -155,8 +155,9 @@ export const jobsApiProvider = (httpService: HttpService) => ({
     });
   },
 
-  resetJobs(jobIds: string[], deleteUserAnnotations?: boolean) {
-    const body = JSON.stringify({ jobIds, deleteUserAnnotations });
+  /** Resets the jobs. With waitForCompletion, the response waits until they have been reset. */
+  resetJobs(jobIds: string[], deleteUserAnnotations?: boolean, waitForCompletion?: boolean) {
+    const body = JSON.stringify({ jobIds, deleteUserAnnotations, waitForCompletion });
     return httpService.http<ResetJobsResponse>({
       path: `${ML_INTERNAL_BASE_PATH}/jobs/reset_jobs`,
       method: 'POST',

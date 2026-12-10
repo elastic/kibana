@@ -43,6 +43,8 @@ import { CurrentJobs } from './current_jobs';
 import { SelectedJob } from './selected_job';
 import { JobConfigStep } from './job_config_step';
 import { SlidingPanels } from './sliding_panels';
+import { UpdateJobQuery } from './update_job_query';
+import { useSelectedJobId } from '../../../../application/components/job_suggestion/use_selected_job_id';
 
 const suggestSectionTitle = i18n.translate(
   'xpack.ml.discoverADManagementFlyout.suggestSectionTitle',
@@ -56,6 +58,12 @@ const managementTitle = i18n.translate('xpack.ml.discoverADManagementFlyout.mana
   defaultMessage: 'Anomaly detection management',
 });
 const TEST_SUBJ_PREFIX = 'mlDiscoverADManagement';
+const UPDATE_QUERY_CAPABILITIES = [
+  'canUpdateDatafeed',
+  'canStartStopDatafeed',
+  'canCloseJob',
+  'canResetJob',
+] as const;
 
 interface Props {
   onClose: () => void;
@@ -88,6 +96,7 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, d
       share,
       uiSettings,
       cps,
+      application,
     },
   } = useMlKibana();
   const mlApi = useMlApi();
@@ -96,7 +105,19 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, d
   // Choosing a suggestion slides to a panel of its own, where the job is configured.
   const [selected, setSelected] = useState<ListedSuggestion>();
   // The suggestions are a section of their own, which the flyout slides to.
-  const [section, setSection] = useState<'suggest' | 'current'>();
+  const [section, setSection] = useState<'suggest' | 'current' | 'updateQuery'>();
+  const [selectedJobId] = useSelectedJobId(indexPattern);
+  // Changing the query of a job stops, updates, resets and starts it. Kibana's capabilities are
+  // known when the flyout opens, unlike those which the ML app loads.
+  const mlCapabilities = application.capabilities.ml;
+  const canUpdateQuery = UPDATE_QUERY_CAPABILITIES.every(
+    (capability) => mlCapabilities?.[capability] === true
+  );
+  // Deselecting the job leaves the panel which changes its query
+  const isUpdatingQuery = section === 'updateQuery';
+  useEffect(() => {
+    if (isUpdatingQuery && !selectedJobId) setSection(undefined);
+  }, [isUpdatingQuery, selectedJobId]);
   const isSuggesting = section === 'suggest';
 
   // The jobs to select from are only offered when there are some for the index. When that can't be
@@ -355,7 +376,11 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, d
 
   const home = (
     <>
-      <SelectedJob indexPattern={indexPattern} dataViewId={dataViewId} />
+      <SelectedJob
+        indexPattern={indexPattern}
+        dataViewId={dataViewId}
+        onUpdateQuery={canUpdateQuery ? () => setSection('updateQuery') : undefined}
+      />
       {hasJobsToSelect ? (
         <>
           {renderSectionCard(
@@ -400,18 +425,30 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, d
         <SlidingPanels
           list={home}
           detail={
-            section
+            section === 'updateQuery' && selectedJobId
               ? {
-                  // The back button is labelled with where it goes back to.
-                  title: selected ? suggestSectionTitle : managementTitle,
-                  content:
-                    section === 'suggest' ? (
-                      suggestSection
-                    ) : (
-                      <CurrentJobs indexPattern={indexPattern} />
-                    ),
+                  title: managementTitle,
+                  content: (
+                    <UpdateJobQuery
+                      key={selectedJobId}
+                      jobId={selectedJobId}
+                      indexPattern={indexPattern}
+                      dataViewId={dataViewId}
+                    />
+                  ),
                 }
-              : undefined
+              : section && section !== 'updateQuery'
+                ? {
+                    // The back button is labelled with where it goes back to.
+                    title: selected ? suggestSectionTitle : managementTitle,
+                    content:
+                      section === 'suggest' ? (
+                        suggestSection
+                      ) : (
+                        <CurrentJobs indexPattern={indexPattern} />
+                      ),
+                  }
+                : undefined
           }
           // Back leaves a job being configured first, then the suggestions.
           onBack={() => (selected ? setSelected(undefined) : setSection(undefined))}

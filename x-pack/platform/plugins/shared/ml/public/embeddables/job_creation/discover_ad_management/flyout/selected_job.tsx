@@ -46,10 +46,12 @@ interface Props {
   indexPattern: string;
   /** Discover's data view, which the filter of the job's query is for */
   dataViewId?: string;
+  /** Opens the panel which changes the job's query, which isn't offered without it. */
+  onUpdateQuery?: () => void;
 }
 
 /** The job whose results are shown on the chart, which is nothing when there is no job selected. */
-export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId }) => {
+export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId, onUpdateQuery }) => {
   const mlApi = useMlApi();
   const {
     services: {
@@ -188,7 +190,7 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId }) => {
                 {text}
               </EuiText>
             ) : null}
-            {url || jobsListUrl || filters.length > 0 ? (
+            {url || jobsListUrl || filters.length > 0 || onUpdateQuery ? (
               <>
                 <EuiSpacer size="s" />
                 <EuiFlexGroup gutterSize="s" wrap responsive={false}>
@@ -237,6 +239,21 @@ export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId }) => {
                         <FormattedMessage
                           id="xpack.ml.discoverADManagementFlyout.applyJobQueryButton"
                           defaultMessage="Apply job query"
+                        />
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                  ) : null}
+                  {onUpdateQuery ? (
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        size="xs"
+                        iconType="pencil"
+                        onClick={onUpdateQuery}
+                        data-test-subj="mlDiscoverADManagementSelectedJobUpdateQuery"
+                      >
+                        <FormattedMessage
+                          id="xpack.ml.discoverADManagementFlyout.updateJobQueryButton"
+                          defaultMessage="Update job query"
                         />
                       </EuiButtonEmpty>
                     </EuiFlexItem>

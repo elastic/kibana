@@ -68,6 +68,27 @@ describe('loadAnomalyRanges', () => {
     expect(parseInt(bucketSpan, 10) % 7200).toBe(0);
   });
 
+  it('loads the job once for its bucket span when it is kept in a cache', async () => {
+    const mlApi = createMlApi([], [job('mine', '2h')]);
+    const bucketSpanCache = new Map<string, number>();
+
+    await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange, bucketSpanCache });
+    await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange, bucketSpanCache });
+
+    expect(mlApi.jobs.jobs).toHaveBeenCalledTimes(1);
+    expect(mlApi.overallBuckets).toHaveBeenCalledTimes(2);
+    expect(bucketSpanCache.get('mine')).toBe(7200);
+  });
+
+  it('does not keep anything for a job which has been deleted', async () => {
+    const mlApi = createMlApi([], [job('other', '15m')]);
+    const bucketSpanCache = new Map<string, number>();
+
+    await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange, bucketSpanCache });
+
+    expect(bucketSpanCache.size).toBe(0);
+  });
+
   it('loads the scores of the job', async () => {
     const mlApi = createMlApi();
     await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange });

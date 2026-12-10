@@ -77,6 +77,13 @@ export const deleteJobsSchema = schema.object({
   deleteAlertingRules: schema.maybe(schema.boolean()),
 });
 
+export const resetJobsSchema = schema.object({
+  ...jobIds,
+  deleteUserAnnotations: schema.maybe(schema.boolean()),
+  /** Whether the response waits until the jobs have been reset, rather than until the resets have started */
+  waitForCompletion: schema.maybe(schema.boolean()),
+});
+
 export const stopDatafeedsSchema = schema.object({
   datafeedIds: schema.arrayOf(schema.string({ maxLength: 10000 }), { maxSize: 10000 }),
   closeJobs: schema.maybe(schema.boolean()),

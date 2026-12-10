@@ -71,10 +71,20 @@ jest.mock('../../../../application/services/ml_api_service/jobs', () => ({
   useJobsApiService: () => ({}),
 }));
 
+const ALL_UPDATE_QUERY_CAPABILITIES = {
+  canUpdateDatafeed: true,
+  canStartStopDatafeed: true,
+  canCloseJob: true,
+  canResetJob: true,
+};
+// Kibana's capabilities, which the test changes
+const mockMlCapabilities: Record<string, boolean> = { ...ALL_UPDATE_QUERY_CAPABILITIES };
+
 jest.mock('../../../../application/contexts/kibana', () => ({
   useMlKibana: () => ({
     services: {
       share: { url: { locators: { get: () => undefined } } },
+      application: { capabilities: { ml: mockMlCapabilities } },
       uiSettings: {},
       cps: undefined,
       data: {
@@ -91,6 +101,12 @@ jest.mock('../../../../application/contexts/kibana', () => ({
     },
   }),
   useMlApi: () => mockMlApi,
+}));
+
+jest.mock('./update_job_query', () => ({
+  UpdateJobQuery: ({ jobId }: { jobId: string }) => (
+    <div data-test-subj="mockUpdateJobQuery">{jobId}</div>
+  ),
 }));
 
 const useSuggestionHistoryMock = jest.mocked(useSuggestionHistory);
@@ -193,6 +209,7 @@ describe('DiscoverADManagementFlyout', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    Object.assign(mockMlCapabilities, ALL_UPDATE_QUERY_CAPABILITIES);
     mockState$.next(loaded([suggestion('a'), suggestion('b')]));
     useSuggestionHistoryMock.mockReturnValue(history());
     mockGetFullTimeRange.mockResolvedValue(FULL_RANGE);
@@ -240,6 +257,47 @@ describe('DiscoverADManagementFlyout', () => {
       fireEvent.click(screen.getByTestId('mlDiscoverADManagementSelectedJobDeselect'));
 
       expect(screen.queryByTestId('mlDiscoverADManagementShowAnomalies')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the panel to update the query of the job', () => {
+    it('opens for the selected job, and goes back', async () => {
+      act(() => setSelectedJobId('logs-*', 'my-job'));
+      renderFlyout({ openSuggestions: false });
+
+      fireEvent.click(screen.getByTestId('mlDiscoverADManagementSelectedJobUpdateQuery'));
+
+      expect(await screen.findByTestId('mockUpdateJobQuery')).toHaveTextContent('my-job');
+
+      fireEvent.click(screen.getByTestId('mlDiscoverADManagementMenuBack'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('mockUpdateJobQuery')).not.toBeInTheDocument()
+      );
+    });
+
+    it('is left when the job is deselected', async () => {
+      act(() => setSelectedJobId('logs-*', 'my-job'));
+      renderFlyout({ openSuggestions: false });
+      fireEvent.click(screen.getByTestId('mlDiscoverADManagementSelectedJobUpdateQuery'));
+      expect(await screen.findByTestId('mockUpdateJobQuery')).toBeInTheDocument();
+
+      act(() => setSelectedJobId('logs-*', undefined));
+      act(() => setSelectedJobId('logs-*', 'my-job'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('mockUpdateJobQuery')).not.toBeInTheDocument()
+      );
+    });
+
+    it('is not offered without the permissions to update and re-run the job', async () => {
+      mockMlCapabilities.canResetJob = false;
+      act(() => setSelectedJobId('logs-*', 'my-job'));
+      renderFlyout({ openSuggestions: false });
+      await waitFor(() => expect(mockJobs).toHaveBeenCalledWith(['my-job']));
+
+      expect(
+        screen.queryByTestId('mlDiscoverADManagementSelectedJobUpdateQuery')
+      ).not.toBeInTheDocument();
     });
   });
 

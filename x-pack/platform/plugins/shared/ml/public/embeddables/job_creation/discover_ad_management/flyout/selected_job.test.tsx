@@ -39,10 +39,14 @@ jest.mock('../../../../application/contexts/kibana', () => ({
 }));
 
 describe('SelectedJob', () => {
-  const renderIt = (dataViewId?: string) =>
+  const renderIt = (dataViewId?: string, onUpdateQuery?: () => void) =>
     render(
       <I18nProvider>
-        <SelectedJob indexPattern="selected-*" dataViewId={dataViewId} />
+        <SelectedJob
+          indexPattern="selected-*"
+          dataViewId={dataViewId}
+          onUpdateQuery={onUpdateQuery}
+        />
       </I18nProvider>
     );
 
@@ -233,6 +237,28 @@ describe('SelectedJob', () => {
       expect(await screen.findByText('mine')).toBeInTheDocument();
       expect(
         screen.queryByTestId('mlDiscoverADManagementSelectedJobApplyQuery')
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the button to update the query of the job', () => {
+    it('opens the panel which updates it', async () => {
+      const onUpdateQuery = jest.fn();
+      setSelectedJobId('selected-*', 'mine');
+      renderIt('my-data-view', onUpdateQuery);
+
+      fireEvent.click(await screen.findByTestId('mlDiscoverADManagementSelectedJobUpdateQuery'));
+
+      expect(onUpdateQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not shown when it cannot be updated', async () => {
+      setSelectedJobId('selected-*', 'mine');
+      renderIt('my-data-view');
+
+      expect(await screen.findByText('Watches the logs')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('mlDiscoverADManagementSelectedJobUpdateQuery')
       ).not.toBeInTheDocument();
     });
   });
