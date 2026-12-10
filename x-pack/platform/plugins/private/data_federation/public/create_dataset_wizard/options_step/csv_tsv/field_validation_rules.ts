@@ -22,7 +22,7 @@ type StringFieldValidationRules = UseControllerProps<
 >['rules'];
 
 /** Predefined form validation rules for CSV/TSV settings, referenced by a field definition's `validator`. */
-export const CSV_TSV_FIELD_VALIDATION_RULES: {
+export const FIELD_VALIDATION_RULES: {
   readonly quote: StringFieldValidationRules;
   readonly escape: StringFieldValidationRules;
 } = {
@@ -43,7 +43,7 @@ export const CSV_TSV_FIELD_VALIDATION_RULES: {
 };
 
 /** Name of a predefined validation rule set, referenced by a field definition's `validator`. */
-export type FieldValidatorKey = keyof typeof CSV_TSV_FIELD_VALIDATION_RULES;
+export type FieldValidatorKey = keyof typeof FIELD_VALIDATION_RULES;
 
 export const isFieldValidatorKey = (value: string): value is FieldValidatorKey =>
-  Object.hasOwn(CSV_TSV_FIELD_VALIDATION_RULES, value);
+  Object.hasOwn(FIELD_VALIDATION_RULES, value);

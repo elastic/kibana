@@ -88,6 +88,14 @@ export const createDatasetWizardStrings = {
   falseLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.falseLabel', {
     defaultMessage: 'False',
   }),
+  emptyDefaultValueLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.emptyDefaultValueLabel',
+    {
+      defaultMessage: 'empty',
+      description:
+        'Shown in a field help text, e.g. "empty by default", when the default value is an empty string',
+    }
+  ),
   reviewStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.reviewStepLabel', {
     defaultMessage: 'Review',
   }),

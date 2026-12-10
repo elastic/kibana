@@ -19,11 +19,11 @@ const BOOLEAN_OPTIONS: ReadonlyArray<EuiComboBoxNoCustomOptionOption<DatasetBool
   { value: 'false', label: createDatasetWizardStrings.falseLabel },
 ];
 
-/** Combo box row for a boolean CSV/TSV field definition with True and False options. */
+/** Combo box row for a boolean field definition with True and False options. */
 export function FieldDefinitionBooleanRow({ definition }: { definition: FieldDefinition }) {
   const { id, valueType, defaultValue } = definition;
   if (valueType !== 'boolean') {
-    throw new Error(`CSV/TSV field definition ${id} is not a boolean field`);
+    throw new Error(`field definition ${id} is not a boolean field`);
   }
   return (
     <FieldDefinitionComboBoxRow

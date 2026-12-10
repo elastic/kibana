@@ -11,6 +11,7 @@ import { EuiCode, EuiFormRow } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
+import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
 import {
   getFieldInfoText,
   getFieldLabel,
@@ -18,9 +19,7 @@ import {
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 
-const EMPTY_DEFAULT_VALUE = 'empty';
-
-/** Form row with the label, info tip, and default value help text of a CSV/TSV field definition. */
+/** Form row with the label, info tip, and default value help text of a field definition. */
 export function FieldDefinitionFormRow({
   definition,
   defaultValue,
@@ -48,7 +47,11 @@ export function FieldDefinitionFormRow({
             defaultMessage={definition.helpText}
             values={{
               defaultValue: (
-                <EuiCode>{defaultValue === '' ? EMPTY_DEFAULT_VALUE : defaultValue}</EuiCode>
+                <EuiCode>
+                  {defaultValue === ''
+                    ? createDatasetWizardStrings.emptyDefaultValueLabel
+                    : defaultValue}
+                </EuiCode>
               ),
             }}
           />

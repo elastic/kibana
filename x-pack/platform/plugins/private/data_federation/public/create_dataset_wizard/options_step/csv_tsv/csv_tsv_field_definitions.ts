@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+// todo this is a utils file and should be named as such
 import { i18n } from '@kbn/i18n';
 
 import {
@@ -16,7 +17,7 @@ import {
   type DatasetFormatFormValue,
   type StringSettingsFormKey,
 } from '../../create_dataset_form_state';
-import { isFieldValidatorKey, type FieldValidatorKey } from './csv_tsv_field_validation_rules';
+import { isFieldValidatorKey, type FieldValidatorKey } from './field_validation_rules';
 import csvFields from './csv_fields.json';
 import tsvFields from './tsv_fields.json';
 
@@ -34,9 +35,19 @@ export type FieldValueType = (typeof FIELD_VALUE_TYPES)[number];
 const isFieldValueType = (value: string): value is FieldValueType =>
   FIELD_VALUE_TYPES.some((valueType) => valueType === value);
 
+const FIELD_SETS = ['common', 'advanced'] as const;
+
+/** Settings section a field is rendered in. */
+export type FieldSet = (typeof FIELD_SETS)[number];
+
+const isFieldSet = (value: string): value is FieldSet =>
+  FIELD_SETS.some((fieldSet) => fieldSet === value);
+
 export interface FieldDefinition {
   readonly id: string;
   readonly valueType: FieldValueType;
+  /** Omitted for fields that are defined but not rendered from the definition. */
+  readonly fieldSet?: FieldSet;
   readonly label: string;
   readonly helpText: string;
   readonly infoText: string;
@@ -48,25 +59,34 @@ export interface FieldDefinition {
 }
 
 type FieldDefinitionJson = ReadonlyArray<
-  Omit<FieldDefinition, 'valueType' | 'validator'> & { valueType: string; validator?: string }
+  Omit<FieldDefinition, 'valueType' | 'fieldSet' | 'validator'> & {
+    valueType: string;
+    fieldSet?: string;
+    validator?: string;
+  }
 >;
 
 const toFieldDefinitions = (fields: FieldDefinitionJson): readonly FieldDefinition[] =>
-  fields.map(({ valueType, validator, ...definition }) => {
+  fields.map(({ valueType, fieldSet, validator, ...definition }) => {
     if (!isFieldValueType(valueType)) {
       throw new Error(
         `CSV/TSV field definition ${definition.id} has unknown value type ${valueType}`
       );
     }
+    if (fieldSet !== undefined && !isFieldSet(fieldSet)) {
+      throw new Error(
+        `CSV/TSV field definition ${definition.id} has unknown field set ${fieldSet}`
+      );
+    }
     if (validator === undefined) {
-      return { ...definition, valueType };
+      return { ...definition, valueType, fieldSet };
     }
     if (!isFieldValidatorKey(validator)) {
       throw new Error(
         `CSV/TSV field definition ${definition.id} has unknown validator ${validator}`
       );
     }
-    return { ...definition, valueType, validator };
+    return { ...definition, valueType, fieldSet, validator };
   });
 
 const CSV_FIELD_DEFINITIONS = toFieldDefinitions(csvFields);

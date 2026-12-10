@@ -129,6 +129,7 @@
   {
     "id": "quote",
     "valueType": "string",
+    "fieldSet": "advanced",
     "label": "Quote character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
@@ -140,6 +141,7 @@
   {
     "id": "escape",
     "valueType": "string",
+    "fieldSet": "advanced",
     "label": "Escape character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
@@ -151,6 +153,7 @@
   {
     "id": "column_prefix",
     "valueType": "string",
+    "fieldSet": "advanced",
     "label": "Column prefix",
     "helpText": "{defaultValue} by default",
     "infoText": "Prefix for generated column names when no header row is present.",
@@ -160,6 +163,7 @@
   {
     "id": "trim_spaces",
     "valueType": "boolean",
+    "fieldSet": "advanced",
     "label": "Trim whitespace",
     "helpText": "{defaultValue} by default",
     "infoText": "Remove surrounding ASCII whitespace from string field values.",

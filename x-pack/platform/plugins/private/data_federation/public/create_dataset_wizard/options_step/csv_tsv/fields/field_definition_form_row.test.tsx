@@ -10,6 +10,7 @@ import { EuiProvider } from '@elastic/eui';
 import { render } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
+import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
 import { COLUMN_PREFIX_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
@@ -37,7 +38,9 @@ describe('FieldDefinitionFormRow', () => {
   describe('WHEN the default value is empty', () => {
     it('SHOULD describe the default as empty', () => {
       const { container } = renderRow('');
-      expect(container).toHaveTextContent('empty by default');
+      expect(container).toHaveTextContent(
+        `${createDatasetWizardStrings.emptyDefaultValueLabel} by default`
+      );
     });
   });
 
