@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
-import { mapAttributesSchema } from '../../content_management/schema/v1/map_attributes_schema/map_attributes_schema';
+import { mapAttributesSchema } from '../schemas/map_attributes_schema/map_attributes_schema';
 import { readResponseBodySchema } from '../read/schemas';
 
 export const createRequestBodySchema = lazySchema(() =>

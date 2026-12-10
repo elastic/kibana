@@ -1,5 +1,5 @@
 {
-  "sha1": "4fd2af76e1087d64cbc2eddc13402713ffa89c9d",
+  "sha1": "1ce644aa10a7c070a0f603a9bdf95e669132e7d4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -92,6 +92,141 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
         "line": 125,
         "column": 9
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-9cb6eef255a350d",
+      "title": "Discover session change history routes lists the versions newest first and flags the current one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 80,
+        "column": 21
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-0181e14f3ab3158",
+      "title": "Discover session change history routes paginates the list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 107,
+        "column": 14
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-d87bf325253ae41",
+      "title": "Discover session change history routes rejects invalid pagination",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 129,
+        "column": 7
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-f8b1b3c4bf6dbd4",
+      "title": "Discover session change history routes returns 404 for a session that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 144,
+        "column": 14
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-34dec0e7c9d7435",
+      "title": "Discover session change history routes returns the snapshot of a version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 151,
+        "column": 23
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-b1cb578b1c8bd21",
+      "title": "Discover session change history routes returns 404 for an unknown version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 184,
+        "column": 19
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-4b7bf8dca005db9",
+      "title": "Discover session change history routes restores a version as a new update",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 195,
+        "column": 57
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-f436137d78ea9b1",
+      "title": "Discover session change history routes returns 404 when restoring an unknown version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 237,
+        "column": 7
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-bf0d2bc884310eb",
+      "title": "Discover session change history routes does not let a read-only user restore a version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 250,
+        "column": 58
       }
     }
   ]

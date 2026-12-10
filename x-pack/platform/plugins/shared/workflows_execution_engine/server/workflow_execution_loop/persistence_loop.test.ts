@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { persistenceLoop } from './persistence_loop';
+import { ExecutionStatus } from '@kbn/workflows';
+import { flushState, persistenceLoop } from './persistence_loop';
 import type { WorkflowExecutionLoopParams } from './types';
 import { createMockWorkflowExecutionCursor } from '../workflow_context_manager/mocks/workflow_execution_cursor.mock';
 
@@ -24,11 +25,19 @@ const makeParams = (
     },
     stepIoService: {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+      flush: jest
+        .fn()
+        .mockImplementation(() =>
+          flushDelay > 0
+            ? new Promise<void>((resolve) => setTimeout(resolve, flushDelay))
+            : Promise.resolve()
+        ),
     },
     workflowExecutionState: {
-      flushWorkflowAndSteps: jest
-        .fn()
-        .mockImplementation(() => new Promise<void>((resolve) => setTimeout(resolve, flushDelay))),
+      flushWorkflowAndSteps: jest.fn().mockResolvedValue(undefined),
+      getWorkflowExecutionStatus: jest.fn().mockReturnValue(ExecutionStatus.RUNNING),
+      getWorkflowExecution: jest.fn().mockReturnValue({ status: ExecutionStatus.RUNNING }),
+      updateWorkflowExecution: jest.fn(),
     },
     eventQueue: {
       flush: jest.fn().mockResolvedValue(undefined),
@@ -114,6 +123,35 @@ describe('persistenceLoop', () => {
     process.off('unhandledRejection', unhandledRejectionSpy);
   });
 
+  it('writes step metadata only after the IO flush settles', async () => {
+    let resolveIo: () => void = () => {};
+    const params = makeParams({ isExecuting: true });
+    (params.stepIoService.flush as jest.Mock).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveIo = resolve;
+        })
+    );
+
+    const abortController = new AbortController();
+    const loopPromise = persistenceLoop(params, abortController.signal);
+
+    expect(params.eventQueue.flush).toHaveBeenCalledWith({
+      signal: params.signal,
+    });
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).not.toHaveBeenCalled();
+
+    resolveIo();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalledTimes(1);
+
+    abortController.abort();
+    jest.advanceTimersByTime(500);
+    await expect(loopPromise).resolves.toBeUndefined();
+  });
+
   it('exits when the persistenceAbortSignal is already aborted before the loop starts', async () => {
     const abortController = new AbortController();
     abortController.abort();
@@ -123,5 +161,121 @@ describe('persistenceLoop', () => {
 
     // The loop should return immediately without flushing
     expect(params.workflowExecutionState.flushWorkflowAndSteps).not.toHaveBeenCalled();
+  });
+
+  it('stores IO before writing the workflow document', async () => {
+    const params = makeParams({ isExecuting: false });
+    const order: string[] = [];
+    (params.workflowExecutionState.getWorkflowExecutionStatus as jest.Mock).mockReturnValue(
+      ExecutionStatus.COMPLETED
+    );
+    (params.stepIoService.flush as jest.Mock).mockImplementation(async () => {
+      order.push('io');
+    });
+    (params.workflowExecutionState.flushWorkflowAndSteps as jest.Mock).mockImplementation(
+      async () => {
+        order.push('state');
+      }
+    );
+
+    await flushState(params);
+
+    expect(order).toEqual(['io', 'state']);
+    expect(params.stepIoService.flush).toHaveBeenCalledTimes(1);
+    expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.captureError).not.toHaveBeenCalled();
+  });
+
+  it('writes the workflow document when a terminal flush cannot store the queued IO', async () => {
+    const params = makeParams({ isExecuting: false });
+    const order: string[] = [];
+    (params.workflowExecutionState.getWorkflowExecutionStatus as jest.Mock).mockReturnValue(
+      ExecutionStatus.COMPLETED
+    );
+    (params.workflowExecutionState.getWorkflowExecution as jest.Mock).mockReturnValue({
+      status: ExecutionStatus.COMPLETED,
+    });
+    (params.stepIoService.flush as jest.Mock).mockImplementation(async () => {
+      order.push('io');
+      throw new Error('store failed');
+    });
+    (params.workflowExecutionState.updateWorkflowExecution as jest.Mock).mockImplementation(() => {
+      order.push('error');
+    });
+    (params.workflowExecutionState.flushWorkflowAndSteps as jest.Mock).mockImplementation(
+      async () => {
+        order.push('state');
+      }
+    );
+
+    await flushState(params);
+
+    expect(order).toEqual(['io', 'error', 'state']);
+    expect(params.workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith({
+      status: ExecutionStatus.FAILED,
+      error: {
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+        details: { cause: {} },
+      },
+    });
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.error).toEqual(
+      expect.objectContaining({
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+        details: { cause: {} },
+      })
+    );
+  });
+
+  it('fails a running execution when a flush cannot store the queued IO', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.workflowExecutionState.getWorkflowExecutionStatus as jest.Mock).mockReturnValue(
+      ExecutionStatus.RUNNING
+    );
+    (params.stepIoService.flush as jest.Mock).mockRejectedValue(new Error('store failed'));
+
+    await flushState(params);
+
+    expect(params.workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith({
+      status: ExecutionStatus.FAILED,
+      error: {
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+        details: { cause: {} },
+      },
+    });
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.error).toEqual(
+      expect.objectContaining({
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+        details: { cause: {} },
+      })
+    );
+  });
+
+  it('records only the HTTP status when an IO write fails', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.workflowExecutionState.getWorkflowExecutionStatus as jest.Mock).mockReturnValue(
+      ExecutionStatus.RUNNING
+    );
+    const failure = Object.assign(new Error('rejected document {"token":"secret"}'), {
+      statusCode: 429,
+    });
+    (params.stepIoService.flush as jest.Mock).mockRejectedValue(failure);
+
+    await flushState(params);
+
+    const error = (params.workflowExecutionState.updateWorkflowExecution as jest.Mock).mock
+      .calls[0][0].error;
+    expect(error.details).toEqual({ cause: { status: 429 } });
+    expect(JSON.stringify(error)).not.toContain('secret');
   });
 });

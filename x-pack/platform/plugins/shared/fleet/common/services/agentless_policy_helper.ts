@@ -95,24 +95,45 @@ function extractRegistryInputsForDeploymentMode(
   return inputs;
 }
 
+/** Where an integration's policy template can run: on an Elastic Agent, or agentless. */
+export type IntegrationDeploymentMode = 'default' | 'agentless';
+
+/**
+ * Whether a policy template can be deployed in the given mode, by the rules the add integration
+ * form applies: agentless must be enabled explicitly; default is supported unless it is explicitly
+ * disabled, or the template enables agentless without also declaring `default` (agentless-only).
+ * A template without `deployment_modes` is agent-only.
+ */
+export const policyTemplateSupportsDeploymentMode = (
+  policyTemplate: RegistryPolicyTemplate,
+  deploymentMode: IntegrationDeploymentMode
+): boolean => {
+  if (deploymentMode === 'agentless') {
+    return policyTemplate.deployment_modes?.agentless?.enabled === true;
+  }
+  return (
+    policyTemplate.deployment_modes?.default?.enabled !== false &&
+    !isOnlyAgentlessPolicyTemplate(policyTemplate)
+  );
+};
+
 // Checks if a package has a policy template that supports agentless
 // Provide a specific integration policy template name to check if it alone supports agentless
 export const isAgentlessIntegration = (
   packageInfo: Pick<PackageInfo, 'policy_templates'> | undefined,
   integrationToEnable?: string
 ) => {
+  const supportsAgentless = (policyTemplate: RegistryPolicyTemplate) =>
+    policyTemplateSupportsDeploymentMode(policyTemplate, 'agentless');
+
   if (integrationToEnable) {
-    return Boolean(
-      packageInfo?.policy_templates?.find(({ name }) => name === integrationToEnable)
-        ?.deployment_modes?.agentless?.enabled === true
+    const policyTemplate = packageInfo?.policy_templates?.find(
+      ({ name }) => name === integrationToEnable
     );
+    return policyTemplate !== undefined && supportsAgentless(policyTemplate);
   }
 
-  return Boolean(
-    packageInfo?.policy_templates?.some(
-      (policyTemplate) => policyTemplate?.deployment_modes?.agentless?.enabled === true
-    )
-  );
+  return Boolean(packageInfo?.policy_templates?.some(supportsAgentless));
 };
 
 export const getAgentlessAgentPolicyNameFromPackagePolicyName = (packagePolicyName: string) => {
