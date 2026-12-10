@@ -21,7 +21,11 @@ import {
   OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
 } from './otel_data';
-import { MOBILE_SESSIONS_INDEX_PATTERN, SESSIONS_INDEX_PATTERN } from './sessions';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+  SESSIONS_INDEX_PATTERN,
+} from './sessions';
 
 describe('getRemoteClusterAliases', () => {
   const clusters = [
@@ -72,7 +76,8 @@ describe('resolveIndices', () => {
       replay: OTEL_REPLAY_LOGS_INDEX,
       telemetryLogs: OTEL_TELEMETRY_LOGS_INDEX,
       browserSessions: SESSIONS_INDEX_PATTERN,
-      mobileSessions: MOBILE_SESSIONS_INDEX_PATTERN,
+      mobileSessions: MOBILE_SESSIONS_READ_PATTERN,
+      mobileCrashGroups: MOBILE_CRASH_GROUPS_READ_PATTERN,
       remoteClusters: [],
     });
   });
@@ -86,7 +91,10 @@ describe('resolveIndices', () => {
       `${SESSIONS_INDEX_PATTERN},*:${SESSIONS_INDEX_PATTERN},eu-west:${SESSIONS_INDEX_PATTERN}`
     );
     expect(indices.mobileSessions).toBe(
-      `${MOBILE_SESSIONS_INDEX_PATTERN},*:${MOBILE_SESSIONS_INDEX_PATTERN},eu-west:${MOBILE_SESSIONS_INDEX_PATTERN}`
+      `${MOBILE_SESSIONS_READ_PATTERN},*:${MOBILE_SESSIONS_READ_PATTERN},eu-west:${MOBILE_SESSIONS_READ_PATTERN}`
+    );
+    expect(indices.mobileCrashGroups).toBe(
+      `${MOBILE_CRASH_GROUPS_READ_PATTERN},*:${MOBILE_CRASH_GROUPS_READ_PATTERN},eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
     );
   });
 

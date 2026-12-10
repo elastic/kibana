@@ -6,7 +6,11 @@
  */
 
 import { OTEL_LOGS_INDEX, OTEL_REPLAY_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
-import { MOBILE_SESSIONS_INDEX_PATTERN, SESSIONS_INDEX_PATTERN } from './sessions';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+  SESSIONS_INDEX_PATTERN,
+} from './sessions';
 
 /** What the settings choose: which remote clusters the views search besides this one. */
 export interface RemoteClustersSettings {
@@ -77,8 +81,10 @@ export interface DigitalExperienceIndices {
   telemetryLogs: string;
   /** The browser session summaries of every version. */
   browserSessions: string;
-  /** The mobile session summaries of every version. */
+  /** The mobile session summaries of this version, so a rebuild never counts a session twice. */
   mobileSessions: string;
+  /** The mobile crash and freeze group summaries of this version. */
+  mobileCrashGroups: string;
   /** The remote cluster aliases the expressions add; empty when only this cluster is searched. */
   remoteClusters: readonly string[];
   /**
@@ -117,7 +123,8 @@ export const resolveIndices = (
   replay: expression(OTEL_REPLAY_LOGS_INDEX, remoteClusters),
   telemetryLogs: expressionWithout(OTEL_LOGS_INDEX, OTEL_REPLAY_LOGS_INDEX, remoteClusters),
   browserSessions: expression(SESSIONS_INDEX_PATTERN, remoteClusters),
-  mobileSessions: expression(MOBILE_SESSIONS_INDEX_PATTERN, remoteClusters),
+  mobileSessions: expression(MOBILE_SESSIONS_READ_PATTERN, remoteClusters),
+  mobileCrashGroups: expression(MOBILE_CRASH_GROUPS_READ_PATTERN, remoteClusters),
   remoteClusters,
 });
 
@@ -217,7 +224,8 @@ export const resolveClusterIndices = (alias?: string): DigitalExperienceIndices 
     replay: on(OTEL_REPLAY_LOGS_INDEX),
     telemetryLogs: `${on(OTEL_LOGS_INDEX)},-${on(OTEL_REPLAY_LOGS_INDEX)}`,
     browserSessions: on(SESSIONS_INDEX_PATTERN),
-    mobileSessions: on(MOBILE_SESSIONS_INDEX_PATTERN),
+    mobileSessions: on(MOBILE_SESSIONS_READ_PATTERN),
+    mobileCrashGroups: on(MOBILE_CRASH_GROUPS_READ_PATTERN),
     remoteClusters: [alias],
   };
 };

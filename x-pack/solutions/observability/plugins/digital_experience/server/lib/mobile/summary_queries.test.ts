@@ -28,6 +28,7 @@ import {
   mobileSummaryKpiStats,
   previousPeriodInSummaries,
 } from './summary_queries';
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-09T12:00:00Z');
@@ -179,25 +180,36 @@ describe('mobileCrashGroupsScopeQuery', () => {
 
 describe('mobile summaries queries', () => {
   it.each([
-    ['KPIs', mobileKpiQuery()],
-    ['releases', mobileReleasesQuery()],
-    ['OS names', mobileOsNamesQuery()],
-    ['environments', mobileEnvironmentsQuery()],
-    ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
+    ['KPIs', mobileKpiQuery(LOCAL_INDICES)],
+    ['releases', mobileReleasesQuery(LOCAL_INDICES)],
+    ['OS names', mobileOsNamesQuery(LOCAL_INDICES)],
+    ['environments', mobileEnvironmentsQuery(LOCAL_INDICES)],
+    ['crash rate series', mobileCrashRateSeriesQuery(LOCAL_INDICES, { value: 300, unit: 's' })],
   ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
     expect(query.toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
     );
   });
 
+  it('reads the summaries of the remote clusters the request searches too', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(mobileKpiQuery(indices).toRequest().query).toContain(
+      `FROM ${MOBILE_SESSIONS_READ_PATTERN}, eu-west:${MOBILE_SESSIONS_READ_PATTERN}`
+    );
+    expect(mobileCrashGroupsQuery(indices, { start, end }).toRequest().query).toContain(
+      `FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}, eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
+    );
+  });
+
   it('reads the crash group summaries with their unmapped fields as null', () => {
-    expect(mobileCrashGroupsQuery({ start, end }).toRequest().query).toMatch(
+    expect(mobileCrashGroupsQuery(LOCAL_INDICES, { start, end }).toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}\\b`)
     );
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
-    const { query } = mobileReleasesQuery().toRequest();
+    const { query } = mobileReleasesQuery(LOCAL_INDICES).toRequest();
 
     expect(query).toContain('STATS sessions = COUNT(*) BY release = app.version');
     expect(query).toContain('SORT sessions DESC, release DESC');
@@ -205,7 +217,10 @@ describe('mobile summaries queries', () => {
   });
 
   it('buckets the sessions and crashed sessions by their start time', () => {
-    const { query } = mobileCrashRateSeriesQuery({ value: 300, unit: 's' }).toRequest();
+    const { query } = mobileCrashRateSeriesQuery(LOCAL_INDICES, {
+      value: 300,
+      unit: 's',
+    }).toRequest();
 
     expect(query).toContain('EVAL @timestamp = start_time');
     expect(query).toContain(
@@ -248,6 +263,7 @@ describe('getMobileFreezeReports', () => {
 
     const reports = await getMobileFreezeReports({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: end,
       end,
@@ -270,7 +286,13 @@ describe('getMobileFreezeReports', () => {
     const { esql, esClient } = setup({ anrs: 0, hangs: 1 });
     const longStart = end - 2 * FREEZE_REPORTS_LOOKBACK_MS;
 
-    await getMobileFreezeReports({ esClient, serviceName: 'shop', start: longStart, end });
+    await getMobileFreezeReports({
+      esClient,
+      indices: LOCAL_INDICES,
+      serviceName: 'shop',
+      start: longStart,
+      end,
+    });
 
     const [, request] = esql.mock.calls[0];
     expect(JSON.stringify(request.filter)).toContain(
@@ -282,7 +304,13 @@ describe('getMobileFreezeReports', () => {
     const { esClient } = setup(undefined);
 
     expect(
-      await getMobileFreezeReports({ esClient, serviceName: 'shop', start: end, end })
+      await getMobileFreezeReports({
+        esClient,
+        indices: LOCAL_INDICES,
+        serviceName: 'shop',
+        start: end,
+        end,
+      })
     ).toEqual({
       anr: false,
       hang: false,

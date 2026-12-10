@@ -7,6 +7,7 @@
 
 import { castArray } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import {
   CRASH_DELAY_MS,
   CRASH_NEW_LOOKBACK_DAYS,
@@ -44,6 +45,8 @@ interface LatestReleaseRow {
 
 export interface GetCrashGroupsParams {
   esClient: TracedElasticsearchClient;
+  /** The summaries and logs the groups are read from, remote clusters' included. */
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -94,6 +97,7 @@ const toCrashGroup = (
  */
 export const getCrashGroups = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -105,7 +109,7 @@ export const getCrashGroups = async ({
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
-    mobileCrashGroupsQuery({ start, end }),
+    mobileCrashGroupsQuery(indices, { start, end }),
     mobileCrashGroupsScopeQuery({ serviceName, osName, release, environment, start, end, kind })
   );
   if (rows.length === 0) {
@@ -120,7 +124,7 @@ export const getCrashGroups = async ({
   const historyRows = await runEsql<CrashGroupHistoryRow>(
     esClient,
     'get_mobile_crash_group_history',
-    mobileCrashGroupHistoryQuery(fingerprints, { start: lookbackStart, end }),
+    mobileCrashGroupHistoryQuery(indices, fingerprints, { start: lookbackStart, end }),
     mobileCrashGroupsScopeQuery({
       serviceName,
       osName,
@@ -155,7 +159,7 @@ export const getCrashGroups = async ({
     ? runEsql<LatestReleaseRow>(
         esClient,
         'get_mobile_latest_release',
-        mobileLatestReleasesQuery(1),
+        mobileLatestReleasesQuery(indices, 1),
         mobileSummariesScopeQuery({
           serviceName,
           osName,
@@ -180,7 +184,7 @@ export const getCrashGroups = async ({
       ? runEsql<CrashGroupLabelsRow>(
           esClient,
           'get_mobile_crash_group_labels',
-          crashGroupLabelsQuery({ serviceName, groups: latestCrashes, kind }),
+          crashGroupLabelsQuery({ indices, serviceName, groups: latestCrashes, kind }),
           timeFilter(Math.min(...latestTimes), Math.max(...latestTimes) + sendDelay + 1, undefined)
         )
       : Promise.resolve([]);
@@ -205,6 +209,7 @@ export const getCrashGroups = async ({
  */
 export const getCrashReleases = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -215,7 +220,7 @@ export const getCrashReleases = async ({
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    mobileCrashReleasesQuery({ start, end }),
+    mobileCrashReleasesQuery(indices, { start, end }),
     mobileCrashGroupsScopeQuery({ serviceName, osName, environment, start, end, kind })
   );
   return rows.flatMap((row) => {
@@ -230,6 +235,7 @@ export const getCrashReleases = async ({
  */
 export const getCrashFilterOptions = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -242,13 +248,13 @@ export const getCrashFilterOptions = async ({
     runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      mobileCrashOsNamesQuery({ start, end }),
+      mobileCrashOsNamesQuery(indices, { start, end }),
       mobileCrashGroupsScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
-      mobileEnvironmentsQuery(mobileCrashGroupSummaries()),
+      mobileEnvironmentsQuery(indices, mobileCrashGroupSummaries(indices)),
       mobileCrashGroupsScopeQuery(scope)
     ),
   ]);

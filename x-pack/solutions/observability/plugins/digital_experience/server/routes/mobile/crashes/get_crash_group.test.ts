@@ -13,6 +13,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getCrashGroup } from './get_crash_group';
+import { LOCAL_INDICES } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -100,6 +101,7 @@ describe('getCrashGroup', () => {
   const getDetail = (esClient: ReturnType<typeof setup>['esClient'], kind?: 'freezes') =>
     getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios', osName: 'iOS' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -309,6 +311,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: 'ingest-fingerprint',
       start: START,
@@ -327,6 +330,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.5.0' },
       fingerprint: FINGERPRINT,
       start: START,

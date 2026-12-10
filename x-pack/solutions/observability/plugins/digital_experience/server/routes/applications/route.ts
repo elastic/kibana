@@ -132,11 +132,12 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
             logger,
             abortSignal: signal,
           }),
+          indices,
           start,
           end,
           environment,
           summariesFrom: await getSessionsServices().then(({ taskManager }) =>
-            getMobileComparisonFrom(taskManager, logger, end)
+            getMobileComparisonFrom(taskManager, logger, end, indices)
           ),
         }),
       hasPartialOtelAccess: () =>

@@ -368,11 +368,17 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
 - **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
   settings of the space it runs in as the workflow's user, so an emailed report covers the same
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
+- **Mobile applications.** Their views and the mobile rows of the Applications list read the mobile
+  session summaries and crash group summaries of every selected cluster, of this version only, so
+  a remote cluster on another summaries version shows nothing until it is rebuilt. The crash
+  messages and frames, and the events before a crash, are read from the selected clusters' logs by
+  session id. With remote clusters searched there is no comparison with the previous period and no
+  "New in" tag on a crash group: the summaries task's progress, which they rest on, says nothing of
+  a remote cluster's.
 - **Left on this cluster:** the summaries task and its source checks, the ingest estimate, the
-  mobile application views (they read the mobile session summaries of this cluster; the Sessions
-  list and the session detail do cover mobile sessions of the remote clusters), and the backend
-  spans counted for a request or session, which are read from the indices APM is configured with,
-  so a request found on a remote cluster counts none.
+  Discover links of the mobile views, and the backend spans counted for a request or session,
+  which are read from the indices APM is configured with, so a request found on a remote cluster
+  counts none.
 - **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
   them without the `monitor` privilege. Only users who can change the settings (the manage
   privilege) are given the full list to pick from; users who only read are given the clusters

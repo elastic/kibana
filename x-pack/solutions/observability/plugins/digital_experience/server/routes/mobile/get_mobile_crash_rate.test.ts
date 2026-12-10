@@ -12,6 +12,7 @@ import {
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -33,6 +34,7 @@ const setup = ({
   const run = () =>
     getMobileCrashRate({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
       start: START,
       end: END,

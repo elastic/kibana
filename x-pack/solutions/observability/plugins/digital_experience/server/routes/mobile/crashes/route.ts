@@ -45,26 +45,30 @@ const listRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<MobileCrashGroupsResponse> => {
     const { osName, release, kind } = params.query;
-    const [{ esClient, serviceName, start, end, environment }, { taskManager }] = await Promise.all(
-      [toApplicationSearch({ params, context, request, logger }), getSessionsServices()]
-    );
+    const [{ esClient, indices, serviceName, start, end, environment }, { taskManager }] =
+      await Promise.all([
+        toApplicationSearch({ params, context, request, logger }),
+        getSessionsServices(),
+      ]);
     // A lagging or rebuilding task may not have the newest release's sessions yet.
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end);
+    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
     const search = {
       esClient,
+      indices,
       filters: { serviceName, osName, release },
       start,
       end,
       environment,
       kind,
     };
-    const isPartialRead = (indices: string[]) =>
-      isMobilePartialRead({ context, request, logger, indices });
+    const isPartialRead = (patterns: string[]) =>
+      isMobilePartialRead({ context, request, logger, indices: patterns });
     const [crashGroups, releases, { osNames, environments }, isSummariesPartial, isLogsPartial] =
       await Promise.all([
         getCrashGroups({ ...search, summariesFrom }),
         getCrashReleases(search),
         getCrashFilterOptions(search),
+        // Remote clusters' indices are dropped by the check, which can only resolve this cluster's.
         isPartialRead([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]),
         // The groups' messages and frames are read from the logs.
         isPartialRead([OTEL_LOGS_INDEX]),
@@ -94,7 +98,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
     const { osName, release, kind } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -103,6 +107,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     const [detail, isPartial] = await Promise.all([
       getCrashGroup({
         esClient,
+        indices,
         filters: { serviceName, osName, release },
         fingerprint: params.path.fingerprint,
         start,
