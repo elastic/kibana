@@ -131,15 +131,14 @@ const silentLogger: Logger = {
   get: () => silentLogger,
 };
 
-const createAuthContext = (mockFetch: typeof fetch): AuthContext => ({
+const AUTH_CONTEXT: AuthContext = {
   getCustomHostSettings: () => undefined,
   // A token the mock issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
   getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
   sslSettings: {},
-  fetchTestOnly: mockFetch,
-});
+};
 
 // Auth types sign with Web Crypto, which jest environments leave out.
 const ensureWebCrypto = () => {
@@ -323,9 +322,7 @@ export const createContractContext = async ({
     client.defaults.headers.common[name] = value;
   }
   ensureWebCrypto();
-  await withoutGlobalFetch(() =>
-    findAuthType(id).configure(createAuthContext(mock.fetch), client, authSecrets)
-  );
+  await withoutGlobalFetch(() => findAuthType(id).configure(AUTH_CONTEXT, client, authSecrets));
 
   const ctx: ActionContext = {
     client,
@@ -335,7 +332,6 @@ export const createContractContext = async ({
     getClient: async (clientType) => {
       throw new Error(`Client ${String(clientType)} is not available in contract tests`);
     },
-    fetchTestOnly: mock.fetch,
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
