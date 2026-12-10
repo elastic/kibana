@@ -169,6 +169,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/managed-content-badge'
   - '@kbn/core-http-common'
+  - '@kbn/core-chrome-browser-context-mocks'
 tags:
   - plugin
   - prod

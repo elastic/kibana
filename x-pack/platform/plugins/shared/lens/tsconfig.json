@@ -164,7 +164,8 @@
     "@kbn/zod",
     "@kbn/app-header",
     "@kbn/managed-content-badge",
-    "@kbn/core-http-common"
+    "@kbn/core-http-common",
+    "@kbn/core-chrome-browser-context-mocks"
   ],
   "exclude": ["target/**/*"]
 }
