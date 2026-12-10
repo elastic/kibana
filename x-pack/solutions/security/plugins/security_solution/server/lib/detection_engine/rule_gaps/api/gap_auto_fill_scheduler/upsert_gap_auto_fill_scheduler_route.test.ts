@@ -111,17 +111,22 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     );
   });
 
-  it('ignores caller-provided id, name, scope and rule_types', async () => {
-    await server.inject(
+  it('rejects the Security-managed id, name, scope and rule_types as unknown properties', async () => {
+    const result = server.validate(
       getRequest({
         enabled: true,
         id: 'custom-id',
         name: 'custom name',
         scope: ['custom'],
         rule_types: [{ type: 'custom', consumer: 'custom' }],
-      }),
-      requestContextMock.convertContext(context)
+      })
     );
+
+    expect(result.badRequest).toHaveBeenCalled();
+  });
+
+  it('derives id, name, scope and rule_types from the space and the Security defaults', async () => {
+    await server.inject(getRequest({ enabled: true }), requestContextMock.convertContext(context));
 
     expect(clients.rulesClient.createGapAutoFillScheduler).toHaveBeenCalledWith({
       id: 'security-solution-gap-auto-fill-scheduler-default',
@@ -152,11 +157,8 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     });
   });
 
-  it('writes the Security backfill limits whatever the body sends, since they are not part of the API', async () => {
-    await server.inject(
-      getRequest({ enabled: true, max_backfills: 1, num_retries: 10 }),
-      requestContextMock.convertContext(context)
-    );
+  it('writes the Security backfill limits, which are not part of the API', async () => {
+    await server.inject(getRequest({ enabled: true }), requestContextMock.convertContext(context));
 
     expect(clients.rulesClient.createGapAutoFillScheduler).toHaveBeenCalledWith(
       expect.objectContaining({ maxBackfills: 100, numRetries: 3 })
@@ -495,6 +497,22 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
 
   it('returns 400 when enabled is missing', async () => {
     const result = server.validate(getRequest({}));
+
+    expect(result.badRequest).toHaveBeenCalled();
+  });
+
+  it('returns 400 for an unknown property, so a misspelled key cannot reset the real field', async () => {
+    for (const body of [
+      { enabled: true, gapFillRange: 'now-7d' },
+      { enabled: true, max_backfills: 1, num_retries: 10 },
+      { enabled: true, schedule: { interval: '5m', unit: 'm' } },
+    ]) {
+      expect(server.validate(getRequest(body)).badRequest).toHaveBeenCalled();
+    }
+  });
+
+  it('returns 400 for an empty schedule object, so it cannot silently reset the interval', async () => {
+    const result = server.validate(getRequest({ enabled: true, schedule: {} }));
 
     expect(result.badRequest).toHaveBeenCalled();
   });

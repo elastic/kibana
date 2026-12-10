@@ -106,18 +106,22 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
                 enabled:
                   type: boolean
                   description: Whether the scheduler automatically fills execution gaps.
                 schedule:
                   type: object
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill. `2m` when omitted.
                   properties:
                     interval:
                       type: string
                       maxLength: 100
                       description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+                  required:
+                    - interval
                 gap_fill_range:
                   type: string
                   maxLength: 100
@@ -192,7 +196,7 @@ paths:
                     created_at: '2026-01-01T00:00:00.000Z'
                     updated_at: '2026-01-01T00:00:00.000Z'
         400:
-          description: The request body is invalid, for example a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+          description: The request body is invalid, for example an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         409:
@@ -239,18 +243,22 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
                 enabled:
                   type: boolean
                   description: Whether the scheduler automatically fills execution gaps.
                 schedule:
                   type: object
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill.
                   properties:
                     interval:
                       type: string
                       maxLength: 100
                       description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+                  required:
+                    - interval
                 gap_fill_range:
                   type: string
                   maxLength: 100
@@ -316,7 +324,7 @@ paths:
                     created_at: '2026-01-01T00:00:00.000Z'
                     updated_at: '2026-01-01T00:00:00.000Z'
         400:
-          description: The request body is invalid, for example it sets no parameter, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+          description: The request body is invalid, for example it sets no parameter or an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:

@@ -15,21 +15,31 @@ describe('UpsertGapAutoFillSchedulerRequestBody', () => {
     expect(UpsertGapAutoFillSchedulerRequestBody.parse({ enabled: false })).toEqual({
       enabled: false,
     });
-    expect(UpsertGapAutoFillSchedulerRequestBody.parse({ enabled: true, schedule: {} })).toEqual({
-      enabled: true,
-      schedule: {},
-    });
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.parse({ enabled: true, schedule: { interval: '5m' } })
+    ).toEqual({ enabled: true, schedule: { interval: '5m' } });
+  });
+
+  it('rejects an empty schedule object on both bodies, so it cannot silently reset the interval', () => {
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({ enabled: true, schedule: {} }).success
+    ).toBe(false);
+    expect(PatchGapAutoFillSchedulerRequestBody.safeParse({ schedule: {} }).success).toBe(false);
   });
 
   it('requires enabled', () => {
     expect(UpsertGapAutoFillSchedulerRequestBody.safeParse({}).success).toBe(false);
   });
 
-  it('strips the backfill limits, which are managed by the Security Solution and not part of the request', () => {
-    const body = { enabled: true, max_backfills: 1, num_retries: 10 };
-
-    expect(UpsertGapAutoFillSchedulerRequestBody.parse(body)).toEqual({ enabled: true });
-    expect(PatchGapAutoFillSchedulerRequestBody.parse(body)).toEqual({ enabled: true });
+  it('rejects unknown properties on both bodies, so a misspelled key cannot reset the real field', () => {
+    for (const body of [
+      { enabled: true, gapFillRange: 'now-7d' },
+      { enabled: true, schedule: { interval: '5m', unit: 'm' } },
+      { enabled: true, max_backfills: 1, num_retries: 10 },
+    ]) {
+      expect(UpsertGapAutoFillSchedulerRequestBody.safeParse(body).success).toBe(false);
+      expect(PatchGapAutoFillSchedulerRequestBody.safeParse(body).success).toBe(false);
+    }
   });
 
   it('bounds the schedule interval and gap fill range length', () => {

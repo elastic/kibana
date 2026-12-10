@@ -131,14 +131,18 @@ export default ({ getService }: FtrProviderContext) => {
       expect(task).toBeDefined();
     });
 
-    it('derives id and rule_types instead of taking them from the request', async () => {
-      const { body } = await upsertScheduler({
+    it('derives id and rule_types and rejects them in the request', async () => {
+      const { body: error } = await upsertScheduler({
         enabled: true,
         id: 'caller-provided-id',
         name: 'caller provided name',
         scope: ['caller-scope'],
         rule_types: [{ type: 'siem.queryRule', consumer: 'alerts' }],
-      }).expect(200);
+      }).expect(400);
+      expect(error.message).toContain('Unrecognized keys');
+      await getScheduler().expect(404);
+
+      const { body } = await upsertScheduler({ enabled: true }).expect(200);
       const scheduler = body as GapAutoFillScheduler;
 
       expect(scheduler.id).toEqual(EXPECTED_SCHEDULER_ID);
@@ -154,19 +158,45 @@ export default ({ getService }: FtrProviderContext) => {
       expect(body).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
     });
 
-    it('ignores the backfill limits and writes the Security values, since they are not part of the API', async () => {
-      const { body: created } = await upsertScheduler({
+    it('rejects unknown properties on both verbs, so a misspelled key cannot reset the real field', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body: putError } = await upsertScheduler({
+        enabled: true,
+        gapFillRange: 'now-7d',
+      }).expect(400);
+      expect(putError.message).toContain('gapFillRange');
+
+      // The backfill limits are managed by the Security Solution and are not part of the API
+      const { body: limitsError } = await upsertScheduler({
         enabled: true,
         max_backfills: 1,
         num_retries: 10,
-      }).expect(200);
-      expect(created).toEqual(expect.objectContaining({ max_backfills: 100, num_retries: 3 }));
+      }).expect(400);
+      expect(limitsError.message).toContain('max_backfills');
 
-      // A PATCH that sends only those fields sets no parameter
-      const { body: error } = await patchScheduler({ max_backfills: 1, num_retries: 10 }).expect(
-        400
-      );
-      expect(error.message).toEqual('The request body must set at least one parameter');
+      const { body: patchError } = await patchScheduler({
+        enabled: true,
+        gapFillRange: 'now-7d',
+      }).expect(400);
+      expect(patchError.message).toContain('gapFillRange');
+
+      // Nothing was reset by the rejected requests
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
+    });
+
+    it('rejects an empty schedule object on both verbs, so it cannot silently reset the interval', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body: putError } = await upsertScheduler({ enabled: true, schedule: {} }).expect(400);
+      expect(putError.message).toContain('schedule.interval');
+
+      const { body: patchError } = await patchScheduler({ schedule: {} }).expect(400);
+      expect(patchError.message).toContain('schedule.interval');
+
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
     });
 
     it('PUT replaces a customized scheduler, resetting every omitted setting to its default', async () => {
@@ -223,10 +253,8 @@ export default ({ getService }: FtrProviderContext) => {
     it('PATCH rejects a body that sets nothing, so an accidental no-op does not rewrite the scheduler', async () => {
       const { body: created } = await upsertScheduler({ enabled: true }).expect(200);
 
-      for (const body of [{}, { id: 'custom-id', name: 'custom name' }]) {
-        const { body: error } = await patchScheduler(body).expect(400);
-        expect(error.message).toEqual('The request body must set at least one parameter');
-      }
+      const { body: error } = await patchScheduler({}).expect(400);
+      expect(error.message).toEqual('The request body must set at least one parameter');
       const { body: fetched } = await getScheduler().expect(200);
       expect(fetched.updated_at).toEqual(created.updated_at);
     });

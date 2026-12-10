@@ -131,53 +131,55 @@ export const GetGapAutoFillSchedulerResponse = lazySchema(() => GapAutoFillSched
 export type GetGapAutoFillSchedulerResponse = z.infer<typeof GetGapAutoFillSchedulerResponse>;
 
 export const PatchGapAutoFillSchedulerRequestBody = lazySchema(() =>
-  z.object({
-    /**
-     * Whether the scheduler automatically fills execution gaps.
-     */
-    enabled: z
-      .boolean()
-      .optional()
-      .describe('Whether the scheduler automatically fills execution gaps.'),
-    /**
-     * How often the scheduler looks for gaps to fill.
-     */
-    schedule: z
-      .object({
-        /**
-         * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
-         */
-        interval: z
-          .string()
-          .max(100)
-          .optional()
-          .describe(
-            'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.'
-          ),
-      })
-      .optional()
-      .describe('How often the scheduler looks for gaps to fill.'),
-    /**
-     * Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.
-     */
-    gap_fill_range: z
-      .string()
-      .max(100)
-      .optional()
-      .describe(
-        'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.'
-      ),
-    /**
-     * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
-     */
-    excluded_reasons: z
-      .array(GapReason)
-      .max(10)
-      .optional()
-      .describe(
-        'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.'
-      ),
-  })
+  z
+    .object({
+      /**
+       * Whether the scheduler automatically fills execution gaps.
+       */
+      enabled: z
+        .boolean()
+        .optional()
+        .describe('Whether the scheduler automatically fills execution gaps.'),
+      /**
+       * How often the scheduler looks for gaps to fill.
+       */
+      schedule: z
+        .object({
+          /**
+           * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+           */
+          interval: z
+            .string()
+            .max(100)
+            .describe(
+              'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.'
+            ),
+        })
+        .strict()
+        .optional()
+        .describe('How often the scheduler looks for gaps to fill.'),
+      /**
+       * Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.
+       */
+      gap_fill_range: z
+        .string()
+        .max(100)
+        .optional()
+        .describe(
+          'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.'
+        ),
+      /**
+       * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
+       */
+      excluded_reasons: z
+        .array(GapReason)
+        .max(10)
+        .optional()
+        .describe(
+          'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.'
+        ),
+    })
+    .strict()
 );
 export type PatchGapAutoFillSchedulerRequestBody = z.infer<
   typeof PatchGapAutoFillSchedulerRequestBody
@@ -190,50 +192,52 @@ export const PatchGapAutoFillSchedulerResponse = lazySchema(() => GapAutoFillSch
 export type PatchGapAutoFillSchedulerResponse = z.infer<typeof PatchGapAutoFillSchedulerResponse>;
 
 export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
-  z.object({
-    /**
-     * Whether the scheduler automatically fills execution gaps.
-     */
-    enabled: z.boolean().describe('Whether the scheduler automatically fills execution gaps.'),
-    /**
-     * How often the scheduler looks for gaps to fill. `2m` when omitted.
-     */
-    schedule: z
-      .object({
-        /**
-         * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
-         */
-        interval: z
-          .string()
-          .max(100)
-          .optional()
-          .describe(
-            'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.'
-          ),
-      })
-      .optional()
-      .describe('How often the scheduler looks for gaps to fill. `2m` when omitted.'),
-    /**
-     * Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.
-     */
-    gap_fill_range: z
-      .string()
-      .max(100)
-      .optional()
-      .describe(
-        'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.'
-      ),
-    /**
-     * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
-     */
-    excluded_reasons: z
-      .array(GapReason)
-      .max(10)
-      .optional()
-      .describe(
-        'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.'
-      ),
-  })
+  z
+    .object({
+      /**
+       * Whether the scheduler automatically fills execution gaps.
+       */
+      enabled: z.boolean().describe('Whether the scheduler automatically fills execution gaps.'),
+      /**
+       * How often the scheduler looks for gaps to fill. `2m` when omitted.
+       */
+      schedule: z
+        .object({
+          /**
+           * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
+           */
+          interval: z
+            .string()
+            .max(100)
+            .describe(
+              'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.'
+            ),
+        })
+        .strict()
+        .optional()
+        .describe('How often the scheduler looks for gaps to fill. `2m` when omitted.'),
+      /**
+       * Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.
+       */
+      gap_fill_range: z
+        .string()
+        .max(100)
+        .optional()
+        .describe(
+          'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.'
+        ),
+      /**
+       * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
+       */
+      excluded_reasons: z
+        .array(GapReason)
+        .max(10)
+        .optional()
+        .describe(
+          'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.'
+        ),
+    })
+    .strict()
 );
 export type UpsertGapAutoFillSchedulerRequestBody = z.infer<
   typeof UpsertGapAutoFillSchedulerRequestBody

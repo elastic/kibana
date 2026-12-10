@@ -666,6 +666,7 @@ paths:
                 value:
                   enabled: false
             schema:
+              additionalProperties: false
               type: object
               properties:
                 enabled:
@@ -685,6 +686,7 @@ paths:
                   maxLength: 100
                   type: string
                 schedule:
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill.
                   type: object
                   properties:
@@ -693,6 +695,8 @@ paths:
                         at least one minute and at most 90 days.
                       maxLength: 100
                       type: string
+                  required:
+                    - interval
         required: true
       responses:
         '200':
@@ -738,9 +742,10 @@ paths:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
         '400':
-          description: The request body is invalid, for example it sets no parameter, a
-            schedule interval under one minute or over 90 days, or a gap fill
-            range that is not in the past or looks back further than 90 days.
+          description: The request body is invalid, for example it sets no parameter or an
+            unknown property, a schedule interval under one minute or over 90
+            days, or a gap fill range that is not in the past or looks back
+            further than 90 days.
         '403':
           description: The deployment does not meet the license or product tier
             requirement, or the user lacks the required privilege.
@@ -847,6 +852,7 @@ paths:
                 value:
                   enabled: true
             schema:
+              additionalProperties: false
               type: object
               properties:
                 enabled:
@@ -867,6 +873,7 @@ paths:
                   maxLength: 100
                   type: string
                 schedule:
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill. `2m` when omitted.
                   type: object
                   properties:
@@ -875,6 +882,8 @@ paths:
                         at least one minute and at most 90 days.
                       maxLength: 100
                       type: string
+                  required:
+                    - interval
               required:
                 - enabled
         required: true
@@ -922,9 +931,9 @@ paths:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
         '400':
-          description: The request body is invalid, for example a schedule interval under
-            one minute or over 90 days, or a gap fill range that is not in the
-            past or looks back further than 90 days.
+          description: The request body is invalid, for example an unknown property, a
+            schedule interval under one minute or over 90 days, or a gap fill
+            range that is not in the past or looks back further than 90 days.
         '403':
           description: The deployment does not meet the license or product tier
             requirement, or the user lacks the required privilege.

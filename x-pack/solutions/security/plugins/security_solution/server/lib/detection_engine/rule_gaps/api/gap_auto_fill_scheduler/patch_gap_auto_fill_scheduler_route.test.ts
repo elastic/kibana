@@ -136,30 +136,30 @@ describe('patchGapAutoFillSchedulerRoute', () => {
   });
 
   it('returns 400 and writes nothing when the body sets no parameter', async () => {
-    for (const body of [{}, { id: 'custom-id', name: 'custom name', rule_types: [] }]) {
-      const response = await server.inject(
-        getRequest(body),
-        requestContextMock.convertContext(context)
-      );
+    const response = await server.inject(getRequest({}), requestContextMock.convertContext(context));
 
-      expect(response.status).toEqual(400);
-      expect(response.body.message).toEqual(GAP_AUTO_FILL_SCHEDULER_EMPTY_PATCH_MESSAGE);
-    }
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual(GAP_AUTO_FILL_SCHEDULER_EMPTY_PATCH_MESSAGE);
     expect(clients.rulesClient.getGapAutoFillScheduler).not.toHaveBeenCalled();
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
-  it('writes back the Security name, scope and rule types whatever the request sends', async () => {
-    await server.inject(
+  it('rejects the Security-managed id, name, scope and rule types as unknown properties', async () => {
+    const result = server.validate(
       getRequest({
         enabled: true,
         id: 'custom-id',
         name: 'custom name',
         scope: ['custom'],
         rule_types: [{ type: 'custom', consumer: 'custom' }],
-      }),
-      requestContextMock.convertContext(context)
+      })
     );
+
+    expect(result.badRequest).toHaveBeenCalled();
+  });
+
+  it('writes back the Security name, scope and rule types', async () => {
+    await server.inject(getRequest({ enabled: true }), requestContextMock.convertContext(context));
 
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
       expect.objectContaining(securityManaged)
@@ -303,6 +303,20 @@ describe('patchGapAutoFillSchedulerRoute', () => {
 
     expect(response.status).toEqual(403);
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for an unknown property, even next to a real one', async () => {
+    for (const body of [
+      { enabled: true, gapFillRange: 'now-7d' },
+      { max_backfills: 1, num_retries: 10 },
+      { schedule: { interval: '5m', unit: 'm' } },
+    ]) {
+      expect(server.validate(getRequest(body)).badRequest).toHaveBeenCalled();
+    }
+  });
+
+  it('returns 400 for an empty schedule object', async () => {
+    expect(server.validate(getRequest({ schedule: {} })).badRequest).toHaveBeenCalled();
   });
 
   it('returns 400 for an oversized schedule interval', async () => {
