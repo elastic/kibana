@@ -230,6 +230,7 @@ describe('summarizeSessions', () => {
     const progress = await run(esClient);
 
     expect(progress).toEqual({
+      from: new Date(UNTIL - 2 * MINUTE).toISOString(),
       checkpoint: new Date(UNTIL).toISOString(),
       windowMs: 2 * INITIAL_WINDOW_MS,
       caughtUp: true,
@@ -341,6 +342,7 @@ describe('summarizeSessions', () => {
 
     // The budget is checked before each window, so none starts.
     expect(progress.checkpoint).toBe(new Date(lookbackStart(NOW)).toISOString());
+    expect(progress.from).toBe(new Date(lookbackStart(NOW)).toISOString());
     expect(progress.caughtUp).toBe(false);
     expect(esClient.esql.query).not.toHaveBeenCalled();
   });
@@ -440,7 +442,13 @@ describe('summarizeSessions', () => {
 
       const progress = await run(esClient, { checkpoint, concurrency: 1, timeLimitMs: 2 * MINUTE });
 
-      expect(progress).toEqual({ checkpoint, windowMs: MINUTE, caughtUp: false, sessions: 2 });
+      expect(progress).toEqual({
+        from: checkpoint,
+        checkpoint,
+        windowMs: MINUTE,
+        caughtUp: false,
+        sessions: 2,
+      });
       expect(esClient.transport.request).toHaveBeenCalledTimes(2);
     });
 
@@ -472,6 +480,7 @@ describe('summarizeSessions', () => {
       // The second window reached the limit after two batches, without failing the run: its
       // checkpoint is where the first window ended, and it keeps its size for a fresh run.
       expect(progress).toEqual({
+        from: first,
         checkpoint: new Date(UNTIL - MINUTE).toISOString(),
         windowMs: MINUTE,
         caughtUp: false,

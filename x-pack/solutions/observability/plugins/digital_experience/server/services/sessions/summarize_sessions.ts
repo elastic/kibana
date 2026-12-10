@@ -120,6 +120,11 @@ export interface SummarizeSessionsParams {
 }
 
 export interface SummarizeSessionsResult {
+  /**
+   * Where this run started: the lookback for a run with no checkpoint, the checkpoint otherwise.
+   * The task records it as where the summaries start after a first run or a rebuild.
+   */
+  from: string;
   checkpoint: string;
   windowMs: number;
   /** True when every event up to the sync delay is summarized. */
@@ -691,6 +696,7 @@ export const summarizeSessions = async ({
           // before it stay done, and the next run starts on it with all of the limit.
           if (from !== runFrom) {
             return {
+              from: iso(runFrom),
               checkpoint: iso(from),
               windowMs: Math.max(MIN_WINDOW_MS, to - from),
               caughtUp: false,
@@ -704,6 +710,7 @@ export const summarizeSessions = async ({
           // The checkpoint stays, and the next run starts at once on half the window. The
           // summaries this run wrote are rebuilt again, which only costs the work.
           return {
+            from: iso(runFrom),
             checkpoint: iso(from),
             windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
             caughtUp: false,
@@ -725,6 +732,7 @@ export const summarizeSessions = async ({
   }
 
   return {
+    from: iso(runFrom),
     checkpoint: iso(from),
     windowMs: size,
     caughtUp: from >= until,
