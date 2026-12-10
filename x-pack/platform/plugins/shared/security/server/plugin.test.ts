@@ -10,9 +10,9 @@ import { of } from 'rxjs';
 
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
 import { ByteSizeValue } from '@kbn/config-schema';
-import type { PackageInfo } from '@kbn/core/server';
+import type { AuthHeaders, PackageInfo } from '@kbn/core/server';
 import type { PluginInitializerContextMock } from '@kbn/core/server/mocks';
-import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
@@ -23,6 +23,7 @@ import { ConfigSchema } from './config';
 import type { PluginSetupDependencies, PluginStartDependencies } from './plugin';
 import { SecurityPlugin } from './plugin';
 import { ServiceAccountsService } from './service_accounts';
+import { UserProfileService } from './user_profile';
 import { userProfileServiceMock } from './user_profile/user_profile_service.mock';
 
 describe('Security Plugin', () => {
@@ -266,6 +267,32 @@ describe('Security Plugin', () => {
           },
         }
       `);
+    });
+
+    it('passes getPrincipal and getAuthHeaders to UserProfileService.start()', () => {
+      const request = httpServerMock.createKibanaRequest();
+      const storedHeaders: AuthHeaders = {
+        authorization: 'Bearer essu_ephemeral_token',
+        'es-client-authentication': 'kibana-shared-secret',
+      };
+      const authHeadersByRequest = new WeakMap([[request, storedHeaders]]);
+      mockCoreSetup.http.registerAuth.mockReturnValue({
+        get: (req) => authHeadersByRequest.get(req),
+        set: jest.fn(),
+      });
+
+      const userProfileStartSpy = jest.spyOn(UserProfileService.prototype, 'start');
+      try {
+        plugin.setup(mockCoreSetup, mockSetupDependencies);
+        plugin.start(mockCoreStart, mockStartDependencies);
+
+        expect(userProfileStartSpy).toHaveBeenCalledTimes(1);
+        const [[startParams]] = userProfileStartSpy.mock.calls;
+        expect(startParams.getPrincipal).toBe(mockCoreStart.security.authc.getPrincipal);
+        expect(startParams.getAuthHeaders(request)).toBe(storedHeaders);
+      } finally {
+        userProfileStartSpy.mockRestore();
+      }
     });
   });
 
