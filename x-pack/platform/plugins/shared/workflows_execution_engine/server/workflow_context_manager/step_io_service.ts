@@ -68,7 +68,7 @@ export interface StepIoWriter extends StepIoReader {
  */
 export interface StepIoLifecycle {
   getOutputSizeStats(): OutputSizeStats;
-  /** Writes every queued payload to the executions IO stream. Throws when a create fails. */
+  /** Writes every queued payload to the executions IO stream. Throws when an upsert fails. */
   flush(): Promise<void>;
 }
 
@@ -99,7 +99,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   private readonly cache: StepIoCache;
   /** Payloads waiting for the executions IO stream. The step record is flushed separately. */
   private pendingIo = new Map<string, EsExecutionIo>();
-  /** Batch currently in `bulkCreate`. Kept for reads until the create settles. */
+  /** Batch currently in `bulk`. Kept for reads until the upsert settles. */
   private inFlightIo = new Map<string, EsExecutionIo>();
   private readonly maxBytes: number;
   private readonly maxEntryBytes: number;
@@ -194,9 +194,9 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   // ----- IO writes ----------------------------------------------------------
 
   /**
-   * Creates every queued input and output document on the executions IO stream,
-   * including documents written while a create is in flight. Each create stays
-   * within 80MB unless a single document is larger. A failed create is not
+   * Upserts every queued input and output document on the executions IO stream,
+   * including documents written while a flush is in flight. Each bulk stays
+   * within 80MB unless a single document is larger. A failed upsert is not
    * attempted again: the IO client retries transient errors, and any error
    * that remains fails the execution.
    */
@@ -205,8 +205,11 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       const batch = this.takeFlushBatch();
 
       try {
-        const response = await this.ioClient.bulkCreate({
-          documents: batch,
+        const response = await this.ioClient.bulk({
+          items: batch.map((document) => ({
+            operation: 'upsert' as const,
+            document,
+          })),
         });
         if (response.errors) {
           throw new Error(ioStoreFailureMessage(response.items));
@@ -223,7 +226,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     }
   }
 
-  /** Moves the next create budget from `pendingIo` into `inFlightIo`. */
+  /** Moves the next upsert budget from `pendingIo` into `inFlightIo`. */
   private takeFlushBatch(): EsExecutionIo[] {
     const batch: EsExecutionIo[] = [];
     let batchBytes = 0;
@@ -253,7 +256,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     }
   }
 
-  /** Unflushed write first, then the document currently in `bulkCreate`. */
+  /** Unflushed write first, then the document currently in `bulk`. */
   private liveIo(ioId: string): EsExecutionIo | undefined {
     return this.pendingIo.get(ioId) ?? this.inFlightIo.get(ioId);
   }
@@ -368,7 +371,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 const MAX_IO_STORE_FAILURES = 3;
 const MAX_IO_STORE_FAILURE_REASON_LENGTH = 300;
 
-/** Names the create failures so the execution error can keep the original cause. */
+/** Names the store failures so the execution error can keep the original cause. */
 function ioStoreFailureMessage(items: readonly BulkItemResponse[]): string {
   const failures = items.filter((item) => item.error);
   if (failures.length === 0) {

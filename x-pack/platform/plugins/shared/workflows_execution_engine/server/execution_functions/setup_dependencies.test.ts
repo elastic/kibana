@@ -27,7 +27,7 @@ const mockWorkflowsExecutionEngine = {
   __internalStorage: {
     executionsIoDataClient: {
       getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-      bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+      bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
     },
   },
 } as unknown as WorkflowsExecutionEnginePluginStart;

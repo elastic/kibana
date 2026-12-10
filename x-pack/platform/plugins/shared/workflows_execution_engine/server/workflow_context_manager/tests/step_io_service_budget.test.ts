@@ -52,7 +52,7 @@ const buildService = (
     service: new StepIoService({
       ioClient: {
         getByIds,
-        bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+        bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
       } as unknown as ExecutionsIoClient,
       logger: loggerMock.create(),
       maxBytes,

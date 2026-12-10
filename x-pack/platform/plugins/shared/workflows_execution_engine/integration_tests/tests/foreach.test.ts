@@ -492,13 +492,18 @@ steps:
 
       // Older runs stored only the expression. Drop the list so resume must
       // rebuild it from the outer item.
-      await workflowRunFixture.executionsIoClient.bulkCreate({
-        documents: [
+      await workflowRunFixture.executionsIoClient.bulk({
+        items: [
           {
-            executionId: innerForeach!.id,
-            type: 'input',
-            value: { foreach: '{{ foreach.item }}' },
-            size: 40,
+            operation: 'upsert',
+            document: {
+              id: `input:${innerForeach!.id}`,
+              executionId: innerForeach!.id,
+              type: 'input',
+              value: { foreach: '{{ foreach.item }}' },
+              size: 40,
+              '@timestamp': new Date().toISOString(),
+            },
           },
         ],
       });

@@ -46,8 +46,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
     this.source = deps.source;
     this.io = new ExecutionsIoEntityLifecycle({
       ...deps,
-      // Reads step input and output from the configured step store. bulkCreate also
-      // upserts them here until the next serverless release.
+      // Reads step input and output still stored on the step document during upgrade.
       stepExecutionsDataClient: () => this.createStepDataClient(),
     });
     this.dataClientBundle = this.createDataClientBundle(deps.source);
@@ -146,7 +145,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
     return {
       getByIds: (ids, options) => call('getByIds', (client) => client.getByIds(ids, options)),
-      bulkCreate: (request) => call('bulkCreate', (client) => client.bulkCreate(request)),
+      bulk: (request) => call('bulk', (client) => client.bulk(request)),
     };
   }
 
