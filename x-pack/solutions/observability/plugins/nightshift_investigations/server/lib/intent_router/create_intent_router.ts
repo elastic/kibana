@@ -37,6 +37,8 @@ export interface ClassifyMentionParams {
 
 export interface IntentRouter {
   classify: (params: ClassifyMentionParams) => Promise<IntentDecision>;
+  /** Seeds the vector examples ahead of the first mention when the configured strategies use them. */
+  prepare: () => Promise<void>;
 }
 
 /** Classifies Slack mentions as an ask or an investigation with the configured deciders. */
@@ -85,6 +87,11 @@ export const createIntentRouter = ({
         abortSignal,
         logger,
       });
+    },
+    prepare: async () => {
+      if (config.strategies.includes('vector')) {
+        await examplesIndex.ensure();
+      }
     },
   };
 };
