@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiCode, EuiFieldText, EuiFormRow } from '@elastic/eui';
+import { EuiCode, EuiFormRow } from '@elastic/eui';
 import type { Control } from 'react-hook-form';
 import { useController, useWatch } from 'react-hook-form';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -60,8 +60,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
     fieldState: headerRowState,
     onChange: onHeaderRowChange,
   } = useComboBoxSelectionValidity({ name: 'settings.header_row', flag: 'headerRowIsValid' });
-  const { field: nullValueField } = useController({ name: 'settings.null_value', control });
-
   return (
     <div data-test-subj="createDatasetCsvTsvCommonSettings">
       <EuiFormRow
@@ -154,32 +152,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
         fullWidth
       >
         <DatetimeFormatSelect control={control} />
-      </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsNullValueLabel}
-            infoText={createDatasetWizardStrings.settingsNullValueDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsNullValueHelp"
-            defaultMessage="{empty} by default"
-            values={{ empty: <EuiCode>empty</EuiCode> }}
-          />
-        }
-        fullWidth
-      >
-        <EuiFieldText
-          data-test-subj="createDatasetSettingsNullValue"
-          fullWidth
-          placeholder={createDatasetWizardStrings.settingsNullValuePlaceholder}
-          value={nullValueField.value}
-          onChange={(e) => nullValueField.onChange(e.target.value)}
-          name={nullValueField.name}
-          inputRef={nullValueField.ref}
-        />
       </EuiFormRow>
       <FieldDefinitions definitions={fieldDefinitions} />
     </div>

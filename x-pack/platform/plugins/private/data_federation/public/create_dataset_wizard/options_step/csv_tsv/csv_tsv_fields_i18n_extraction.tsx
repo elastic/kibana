@@ -15,6 +15,27 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const nullValueFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.null_value.label', {
+    defaultMessage: 'Null value',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.null_value.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.null_value.infoText', {
+    defaultMessage:
+      'The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.null_value.placeholder',
+    { defaultMessage: 'Select or enter a null value' }
+  ),
+};
+
 export const encodingFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.encoding.label', {
     defaultMessage: 'Encoding',

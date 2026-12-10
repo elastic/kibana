@@ -91,10 +91,20 @@
   {
     "id": "null_value",
     "valueType": "string",
+    "fieldSet": "common",
     "label": "Null value",
     "helpText": "{defaultValue} by default",
     "infoText": "The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.",
-    "defaultValue": ""
+    "placeholder": "Select or enter a null value",
+    "defaultValue": "",
+    "options": [
+      {
+        "value": "NULL"
+      },
+      {
+        "value": "NA"
+      }
+    ]
   },
   {
     "id": "encoding",

@@ -812,20 +812,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsNullValueLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsNullValueLabel',
-    {
-      defaultMessage: 'Null value',
-    }
-  ),
-
-  settingsNullValuePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsNullValuePlaceholder',
-    {
-      defaultMessage: 'Select or enter a null value',
-    }
-  ),
-
   settingsCsvCharactersNotDistinct: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsCsvCharactersNotDistinct',
     {
@@ -927,13 +913,6 @@ export const createDatasetWizardStrings = {
     {
       defaultMessage:
         'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
-    }
-  ),
-  settingsNullValueDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.nullValue.description',
-    {
-      defaultMessage:
-        'The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.',
     }
   ),
   settingsDatetimeFormatNdjsonDescription: i18n.translate(

@@ -23,7 +23,8 @@ import tsvFields from './tsv_fields.json';
 
 export interface FieldOptionDefinition {
   readonly value: string;
-  readonly label: string;
+  /** Omitted when the value itself is displayed; such values are not translated. */
+  readonly label?: string;
   readonly description?: string;
 }
 
@@ -94,6 +95,7 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const NULL_VALUE_FIELD_ID = 'null_value';
 export const ENCODING_FIELD_ID = 'encoding';
 export const QUOTE_FIELD_ID = 'quote';
 export const ESCAPE_FIELD_ID = 'escape';
@@ -184,7 +186,8 @@ export const getFieldPlaceholder = ({ id, placeholder }: FieldDefinition): strin
 export const getFieldOptionLabel = (
   { id }: FieldDefinition,
   { value, label }: FieldOptionDefinition
-): string => translateFieldContent(id, `options.${value}.label`, label);
+): string =>
+  label === undefined ? value : translateFieldContent(id, `options.${value}.label`, label);
 
 export const getFieldOptionDescription = (
   { id }: FieldDefinition,
