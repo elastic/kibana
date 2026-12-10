@@ -21933,6 +21933,43 @@ paths:
                             example: My observable type
                             type: string
                       type: array
+                    observableTypeSettings:
+                      description: |
+                        The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            description: The key of a preset or custom observable type.
+                            example: employee-id
+                            type: string
+                          paths:
+                            description: |
+                              The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                            items:
+                              type: object
+                              properties:
+                                enabled:
+                                  description: When `false`, auto-extract skips this field.
+                                  example: true
+                                  type: boolean
+                                excludedValues:
+                                  description: Values to skip. Matching is exact and case-sensitive.
+                                  example:
+                                    - 'E000000'
+                                  items:
+                                    type: string
+                                  type: array
+                                path:
+                                  description: The alert or event field name.
+                                  example: user.employee_id
+                                  type: string
+                            type: array
+                          valuePattern:
+                            description: An RE2 regular expression that values must match. Custom types only.
+                            example: ^E\d{6}$
+                            type: string
+                      type: array
                     owner:
                       $ref: '#/components/schemas/Cases_owner'
                     templates:
@@ -22144,6 +22181,43 @@ paths:
                           example: My observable type
                           type: string
                     type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
+                          type: string
+                    type: array
                   owner:
                     $ref: '#/components/schemas/Cases_owner'
                   templates:
@@ -22222,6 +22296,8 @@ paths:
         content:
           application/json:
             examples:
+              updateCaseConfigurationObservableTypesRequest:
+                $ref: '#/components/examples/Cases_update_case_configuration_observable_types_request'
               updateCaseConfigurationRequest:
                 $ref: '#/components/examples/Cases_update_case_configuration_request'
             schema:
@@ -22354,6 +22430,43 @@ paths:
                         label:
                           description: The observable type label.
                           example: My observable type
+                          type: string
+                    type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
                           type: string
                     type: array
                   owner:
@@ -23581,7 +23694,9 @@ paths:
 
         Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
-        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+
+        The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
 
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
@@ -23613,8 +23728,17 @@ paths:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
                   user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallJsonRequestExample:
+                description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
+                summary: Recall from an AI index in JSON format
+                value:
+                  format: json
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallRequestExample:
-                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format
                 summary: Recall from an AI index
                 value:
                   include:
@@ -23636,8 +23760,10 @@ paths:
               type: object
               properties:
                 format:
-                  description: The response shape. Only `json` is supported.
+                  default: yaml
+                  description: How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.
                   enum:
+                    - yaml
                     - json
                   type: string
                 include:
@@ -23682,14 +23808,15 @@ paths:
             application/json:
               examples:
                 noResultsExample:
-                  description: Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
+                  description: Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
                   summary: No results
                   value:
-                    results: []
+                    context: |
+                      results: []
                     took_ms: 12
-                recallResponseExample:
-                  description: Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from
-                  summary: Recalled results
+                recallJsonResponseExample:
+                  description: Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (JSON)
                   value:
                     results:
                       - attributes:
@@ -23699,20 +23826,36 @@ paths:
                         id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                         source: ai_index:ops-memory
                     took_ms: 48
+                recallResponseExample:
+                  description: Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (YAML)
+                  value:
+                    context: |
+                      results:
+                        - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                          source: ai_index:ops-memory
+                          date: "2026-12-01T09:42:17.000Z"
+                          content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                          attributes:
+                            memory.number_of_occurrences: 2
+                    took_ms: 48
                 sessionMemoryResponseExample:
-                  description: Session memories of the user, most relevant first. Each result names its session
+                  description: Session memories of the user in the default `yaml` format, most relevant first. Each result names its session
                   summary: Recalled session memories
                   value:
-                    results:
-                      - content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
-                        date: '2026-12-01T10:05:41.000Z'
-                        id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
-                        session_id: checkout-incident-2026-12-01
-                        source: session_memory
+                    context: |
+                      results:
+                        - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                          session_id: checkout-incident-2026-12-01
+                          source: session_memory
+                          date: "2026-12-01T10:05:41.000Z"
+                          content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
                     took_ms: 31
               schema:
-                $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
-          description: The recalled results.
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_yaml_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
+          description: The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).
         '403':
           content:
             application/json:
@@ -32230,6 +32373,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
+                  disable: '#/components/schemas/Security_Detections_API_BulkDisableRules'
+                  duplicate: '#/components/schemas/Security_Detections_API_BulkDuplicateRules'
+                  edit: '#/components/schemas/Security_Detections_API_BulkEditRules'
+                  enable: '#/components/schemas/Security_Detections_API_BulkEnableRules'
+                  export: '#/components/schemas/Security_Detections_API_BulkExportRules'
+                  fill_gaps: '#/components/schemas/Security_Detections_API_BulkManualRuleFillGaps'
+                  run: '#/components/schemas/Security_Detections_API_BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDisableRules'
@@ -152621,6 +152775,27 @@ components:
         owner: cases
         tags:
           - security
+    Cases_update_case_configuration_observable_types_request:
+      description: |
+        Adds a custom type with a value pattern, and skips one value for the preset `observable-type-agent-id` type. This request replaces the existing custom types and settings, so include any you want to keep.
+      summary: Add a custom observable type and adjust auto-extract settings.
+      value:
+        observableTypes:
+          - key: employee-id
+            label: Employee ID
+        observableTypeSettings:
+          - key: observable-type-agent-id
+            paths:
+              - enabled: true
+                excludedValues:
+                  - static-integration-id
+                path: agent.id
+          - key: employee-id
+            paths:
+              - enabled: true
+                path: user.employee_id
+            valuePattern: ^E\d{6}$
+        version: WzExOSw0XQ==
     Cases_update_case_configuration_request:
       summary: Update the case settings.
       value:
@@ -157805,6 +157980,92 @@ components:
         - page
         - perPage
         - total
+    Cases_observable_type_settings_request:
+      description: |
+        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+      items:
+        type: object
+        properties:
+          key:
+            description: |
+              The key of a preset or custom observable type.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          paths:
+            description: |
+              The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+            items:
+              type: object
+              properties:
+                enabled:
+                  description: When `false`, auto-extract skips this field.
+                  example: true
+                  type: boolean
+                excludedValues:
+                  description: |
+                    Values to skip. Matching is exact and case-sensitive.
+                  example:
+                    - 'E000000'
+                  items:
+                    maxLength: 256
+                    minLength: 1
+                    type: string
+                  maxItems: 50
+                  minItems: 0
+                  type: array
+                path:
+                  description: |
+                    The alert or event field name, matched exactly against the flattened `_source`
+                  example: user.employee_id
+                  maxLength: 256
+                  minLength: 1
+                  type: string
+              required:
+                - path
+                - enabled
+            maxItems: 50
+            minItems: 0
+            type: array
+          valuePattern:
+            description: |
+              An RE2 regular expression that values must match. Custom types only.
+            example: ^E\d{6}$
+            maxLength: 256
+            minLength: 1
+            type: string
+        required:
+          - key
+      maxItems: 19
+      minItems: 0
+      type: array
+    Cases_observable_types_request:
+      description: |
+        The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+      items:
+        type: object
+        properties:
+          key:
+            description: The observable type key.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          label:
+            description: The observable type label.
+            example: Employee ID
+            maxLength: 50
+            minLength: 1
+            type: string
+        required:
+          - key
+          - label
+      maxItems: 10
+      minItems: 0
+      type: array
     Cases_owner:
       description: |
         The application that owns the cases: Stack Management, Observability, or Elastic Security.
@@ -158355,6 +158616,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         owner:
           $ref: '#/components/schemas/Cases_owner'
         templates:
@@ -158955,6 +159220,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         templates:
           $ref: '#/components/schemas/Cases_templates'
         version:
@@ -164447,6 +164716,7 @@ components:
       type: object
     Kibana_HTTP_APIs_context_engine_recall_json_response:
       additionalProperties: false
+      description: The response when `format` is `json`.
       properties:
         results:
           description: The recalled results from all included stores, most relevant first.
@@ -164534,6 +164804,21 @@ components:
         - date
         - content
       title: context_engine_recall_session_memory_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_yaml_response:
+      additionalProperties: false
+      description: The response when `format` is `yaml`, the default.
+      properties:
+        context:
+          description: The recalled results from all included stores formatted as a YAML document under a top-level `results` key, most relevant first.
+          type: string
+        took_ms:
+          description: How long the recall took, in milliseconds.
+          type: number
+      required:
+        - context
+        - took_ms
+      title: context_engine_recall_yaml_response
       type: object
     Kibana_HTTP_APIs_context_engine_session_event_assistant:
       additionalProperties: true
@@ -205539,12 +205824,28 @@ components:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadAlertSuppression'
-    Security_Detections_API_BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
+        propertyName: type
     Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
