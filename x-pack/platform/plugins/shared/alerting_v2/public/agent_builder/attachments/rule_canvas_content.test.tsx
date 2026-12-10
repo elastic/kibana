@@ -12,7 +12,6 @@ import { OBSERVABILITY_ALERTING_HOST } from '../../../common/locators';
 import { RuleCanvasContent } from './rule_canvas_content';
 
 const mockUpsertRule = jest.fn().mockImplementation(async (id: string) => ({ id }));
-const mockCreateRule = jest.fn().mockResolvedValue({ id: 'generated-rule-id' });
 const mockRulesNavigateSync = jest.fn();
 const mockAddSuccess = jest.fn();
 const mockAddDanger = jest.fn();
@@ -36,7 +35,7 @@ jest.mock('@kbn/core-di-browser', () => ({
     if (token === 'notifications') {
       return { toasts: { addSuccess: mockAddSuccess, addDanger: mockAddDanger } };
     }
-    return { upsertRule: mockUpsertRule, createRule: mockCreateRule };
+    return { upsertRule: mockUpsertRule };
   },
 }));
 
@@ -202,17 +201,26 @@ describe('RuleCanvasContent', () => {
       expect(mockAddSuccess).toHaveBeenCalled();
     });
 
-    it('creates a rule and stores its generated id when the proposal has no id', async () => {
-      const updateOrigin = jest.fn().mockResolvedValue(undefined);
-      const { registerActionButtons } = renderCanvas({}, { updateOrigin });
+    it('upserts the same rule when retrying after linking it to the attachment failed', async () => {
+      const updateOrigin = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('Conversation update failed'))
+        .mockResolvedValueOnce(undefined);
+      const { registerActionButtons } = renderCanvas(
+        { dataId: 'pre-assigned-id' },
+        { updateOrigin }
+      );
 
       const buttons = getLastRegisteredButtons(registerActionButtons);
-      const createButton = buttons.find((button) => button.label === 'Create rule')!;
+      const createButton = buttons.find((b) => b.label === 'Create rule')!;
+      await createButton.handler();
       await createButton.handler();
 
-      expect(mockCreateRule).toHaveBeenCalledWith(expect.objectContaining({ kind: 'signal' }));
-      expect(mockUpsertRule).not.toHaveBeenCalled();
-      expect(updateOrigin).toHaveBeenCalledWith('generated-rule-id');
+      expect(mockUpsertRule).toHaveBeenCalledTimes(2);
+      expect(mockUpsertRule).toHaveBeenNthCalledWith(1, 'pre-assigned-id', expect.anything());
+      expect(mockUpsertRule).toHaveBeenNthCalledWith(2, 'pre-assigned-id', expect.anything());
+      expect(updateOrigin).toHaveBeenLastCalledWith('pre-assigned-id');
+      expect(mockAddSuccess).toHaveBeenCalledTimes(1);
     });
 
     it('shows a danger toast when create fails', async () => {

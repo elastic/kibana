@@ -34,3 +34,5 @@ export const getEsqlQueryProfileViewDescription = (
   shouldShow: hasEsqlInspectorRequest,
   component: getQueryProfileViewComponent(getStartServices),
 });
+
+export { clearQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';

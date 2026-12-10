@@ -50,7 +50,7 @@ describe('declarative connector registry', () => {
       getClientLeasePool: jest.fn(),
     } as unknown as ActionsPluginSetupContract;
     const materialized = materializeDeclarativeConnectorSpec(
-      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'))
+      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'))
     );
 
     registry.register(createConnectorTypeFromSpec(materialized, setup));
@@ -89,7 +89,7 @@ describe('declarative connector registry', () => {
     const authTypeRegistry = new AuthTypeRegistry();
     registerAuthTypes(authTypeRegistry);
     const materialized = materializeDeclarativeConnectorSpec(
-      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'))
+      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'))
     );
     const actionType = createConnectorTypeFromSpec(materialized, {
       getActionsConfigurationUtilities: () => configUtils,
@@ -135,7 +135,7 @@ describe('declarative connector registry', () => {
     }));
     const configUtils = actionsConfigMock.create();
     const materialized = materializeDeclarativeConnectorSpec(
-      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'))
+      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'))
     );
     const actionType = createConnectorTypeFromSpec(materialized, {
       getActionsConfigurationUtilities: () => configUtils,
@@ -175,7 +175,7 @@ describe('declarative connector registry', () => {
     const requestSpy = jest.spyOn(client, 'request');
     const configUtils = actionsConfigMock.create();
     const materialized = materializeDeclarativeConnectorSpec(
-      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'))
+      parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'))
     );
     const actionType = createConnectorTypeFromSpec(materialized, {
       getActionsConfigurationUtilities: () => configUtils,

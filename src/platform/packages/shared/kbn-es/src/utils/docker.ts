@@ -192,7 +192,8 @@ export interface ServerlessOptions extends EsClusterExecOptions, BaseOptions {
   uiamOAuth?: boolean;
   /**
    * ISO-8601 lifetime of the ephemeral tokens UIAM issues, such as service account exchange tokens
-   * (UIAM accepts PT1M to PT5M, default PT5M). Shorten it to exercise token renewal in tests.
+   * (UIAM accepts PT1M to PT72H, default 3 days, but rejects a token that local ES presents with its
+   * shared secret 5 minutes after issue). Shorten it to exercise token renewal in tests.
    */
   uiamEphemeralTokenExpiration?: string;
   /**
@@ -268,6 +269,10 @@ export function getSharedServerlessParams(nameSuffix = ''): string[] {
 
     '--net',
     'elastic',
+
+    // Lets the nodes reach services on the host, such as a local EIS relay.
+    '--add-host',
+    'host.docker.internal:host-gateway',
 
     '--env',
     'path.repo=/objectstore',
@@ -533,6 +538,22 @@ export async function maybePullDockerImage(log: ToolingLog, image: string) {
     return;
   }
 
+  try {
+    await pullDockerImage(log, image);
+  } catch (error) {
+    // Without access to the registry (offline, or a River sandbox whose images were pulled during
+    // the image bake and which holds no registry credential), a local copy is still usable.
+    if (await isDockerImageAvailableLocally(image)) {
+      log.warning(
+        `Could not pull ${image}; using the local copy, which may be older than the registry's.`
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
+async function pullDockerImage(log: ToolingLog, image: string) {
   await pRetry(
     async () => {
       await execa('docker', ['pull', image], {
@@ -557,7 +578,7 @@ ${message}`;
           }
         }
 
-        log.warning('Docker pull failed, error not retriable. Exiting.');
+        log.warning('Docker pull failed, error not retriable.');
         throw error;
       },
     }

@@ -119,6 +119,14 @@ const actionExecutorInitializationParams = {
       isPreconfigured: true,
     }),
     createMockInMemoryConnector({
+      id: 'preconfigured-dual-off',
+      name: 'Preconfigured dual, outbound off',
+      actionTypeId: '.slack2',
+      config: { outboundEnabled: false },
+      secrets: {},
+      isPreconfigured: true,
+    }),
+    createMockInMemoryConnector({
       actionTypeId: '.cases',
       config: {},
       id: 'system-connector-.cases',
@@ -3016,5 +3024,268 @@ describe('execute() - EARS structured logging', () => {
     await actionExecutor.execute(executeParams);
 
     expect(earsLines()).toEqual([]);
+  });
+});
+
+describe('execute() - outbound actions off', () => {
+  const OUTBOUND_OFF_MESSAGE =
+    'Outbound actions are turned off for this connector. Turn them on to run or test actions.';
+
+  // Secrets and config are strict, so a schema check would fail on the empty values.
+  const strictDualType = (): jest.Mocked<ConnectorType> & { executor: jest.Mock } => ({
+    ...connectorType,
+    id: '.slack2',
+    validate: {
+      config: { schema: z.object({ instanceUrl: z.string() }) },
+      secrets: { schema: z.object({ token: z.string() }) },
+      params: { schema: z.object({ subAction: z.string().optional() }).passthrough() },
+    },
+    executor: jest.fn(),
+  });
+
+  const dualSavedObject = (config: Record<string, unknown>) => ({
+    ...connectorSavedObject,
+    attributes: {
+      ...connectorSavedObject.attributes,
+      actionTypeId: '.slack2',
+      config,
+      secrets: {},
+    },
+  });
+
+  beforeEach(() => {
+    connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+  });
+
+  test('returns a user error before schema validation for a dual connector with outbound off', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(result).toEqual({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: OUTBOUND_OFF_MESSAGE,
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    });
+    expect(dualType.executor).not.toHaveBeenCalled();
+  });
+
+  test('gives the same result for the _test sub-action', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: '_test' },
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.message).toBe(OUTBOUND_OFF_MESSAGE);
+    expect(dualType.executor).not.toHaveBeenCalled();
+  });
+
+  test('gives the same result for an in-memory connector with outbound off', async () => {
+    const dualType = strictDualType();
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      actionId: 'preconfigured-dual-off',
+      params: {},
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.message).toBe(OUTBOUND_OFF_MESSAGE);
+    expect(result.errorSource).toBe(TaskErrorSource.USER);
+    expect(dualType.executor).not.toHaveBeenCalled();
+    expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+  });
+
+  test('does not retry a task execution', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      params: {},
+      taskInfo: { scheduled: new Date(), attempts: 0 },
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.retry).toBe(false);
+  });
+
+  test('writes the execute-start and failed execute event log entries', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(strictDualType());
+
+    await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ event: expect.objectContaining({ action: 'execute-start' }) })
+    );
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        event: expect.objectContaining({ action: 'execute', outcome: 'failure' }),
+        error: expect.objectContaining({ message: OUTBOUND_OFF_MESSAGE }),
+      })
+    );
+  });
+
+  test('runs a dual connector that has no config key', async () => {
+    const dualType = strictDualType();
+    dualType.validate.config = { schema: z.object({}) };
+    dualType.validate.secrets = { schema: z.object({}) };
+    dualType.executor.mockResolvedValue({ actionId: CONNECTOR_ID, status: 'ok' });
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({})
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(result.status).toBe('ok');
+    expect(dualType.executor).toHaveBeenCalled();
+  });
+
+  test('ignores the key on a connector that is not dual', async () => {
+    const nonDualType: jest.Mocked<ConnectorType> & { executor: jest.Mock } = {
+      ...connectorType,
+      executor: jest.fn().mockResolvedValue({ actionId: CONNECTOR_ID, status: 'ok' }),
+    };
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      ...connectorSavedObject,
+      attributes: {
+        ...connectorSavedObject.attributes,
+        config: { bar: true, outboundEnabled: false },
+      },
+    });
+    connectorTypeRegistry.get.mockReturnValueOnce(nonDualType);
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result.status).toBe('ok');
+    expect(nonDualType.executor).toHaveBeenCalled();
+  });
+});
+
+describe('execute() - spec version dispatch', () => {
+  const buildVersionedType = (resolveExecutionVersion: jest.Mock) => {
+    const resolveSchema = jest.fn(() => z.object({}).passthrough());
+    const customValidator = jest.fn();
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const versionedType: ConnectorType = {
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        secrets: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        params: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+      },
+      executor,
+      specVersions: {
+        getLatestVersions: jest.fn(),
+        resolveExecutionVersion,
+      },
+    };
+    return { versionedType, resolveSchema, customValidator, executor };
+  };
+
+  const savedObjectWithPin = (specVersion?: string) => ({
+    ...connectorSavedObject,
+    attributes: { ...connectorSavedObject.attributes, ...(specVersion ? { specVersion } : {}) },
+  });
+
+  test('passes the pin to resolveSchema, customValidator and the executor', async () => {
+    const resolveExecutionVersion = jest.fn((pin?: string) => pin as string);
+    const { versionedType, resolveSchema, customValidator, executor } =
+      buildVersionedType(resolveExecutionVersion);
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.0')
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(resolveExecutionVersion).toHaveBeenCalledTimes(1);
+    expect(resolveExecutionVersion).toHaveBeenCalledWith('1.0');
+    expect(resolveSchema).toHaveBeenCalledTimes(3);
+    for (const [validatorServices] of resolveSchema.mock.calls as unknown as Array<
+      [{ specVersion?: string }]
+    >) {
+      expect(validatorServices.specVersion).toBe('1.0');
+    }
+    expect(customValidator).toHaveBeenCalledTimes(3);
+    for (const [, validatorServices] of customValidator.mock.calls) {
+      expect(validatorServices).toEqual(expect.objectContaining({ specVersion: '1.0' }));
+    }
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.0' }));
+  });
+
+  test('uses the version returned by resolveExecutionVersion when there is no pin', async () => {
+    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
+    const { versionedType, resolveSchema, executor } = buildVersionedType(resolveExecutionVersion);
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin()
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
+    expect(resolveSchema).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+  });
+
+  test('an in-memory connector without a pin uses the no-pin path', async () => {
+    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
+    const { versionedType, executor } = buildVersionedType(resolveExecutionVersion);
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
+
+    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+  });
+
+  test('a type without specVersions gets no specVersion key', async () => {
+    const resolveSchema = jest.fn(() => z.object({}).passthrough());
+    const customValidator = jest.fn();
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const plainType: ConnectorType = {
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+      },
+      executor,
+    };
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.0')
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(plainType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(executor.mock.calls[0][0]).not.toHaveProperty('specVersion');
+    expect(customValidator).toHaveBeenCalledTimes(1);
+    expect(customValidator.mock.calls[0][1]).not.toHaveProperty('specVersion');
   });
 });

@@ -15,6 +15,7 @@ import {
 } from '@elastic/eui';
 import type { JSONSchema7 } from 'json-schema';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux-v7';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -29,6 +30,8 @@ import {
   useWorkflowsCapabilities,
 } from '@kbn/workflows-ui';
 
+import { z } from '@kbn/zod/v4';
+import { selectWorkflow } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { useTelemetry } from '../../../hooks/use_telemetry';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 import type { ContextOverrideData } from '../../../shared/utils/build_step_context_override/build_step_context_override';
@@ -38,6 +41,16 @@ export interface ApprovalLabels {
   rejectLabel: string;
 }
 
+const editBreakpointInputTitle = i18n.translate(
+  'workflows.executionDetail.editBreakpointInput.title',
+  { defaultMessage: 'Edit step input' }
+);
+
+const editBreakpointInputSubmitLabel = i18n.translate(
+  'workflows.executionDetail.editBreakpointInput.submitLabel',
+  { defaultMessage: 'Continue' }
+);
+
 interface ResumeExecutionButtonProps {
   executionId: string;
   workflowId?: string;
@@ -46,6 +59,8 @@ interface ResumeExecutionButtonProps {
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
   approvalLabels?: ApprovalLabels;
+  isBreakpointPause?: boolean;
+  pausedStepInput?: Record<string, unknown>;
   /** When true, opens the input modal immediately on mount */
   autoOpen?: boolean;
   /** Step execution document id for the active waitForInput pause; when it changes, re-enable after a prior submit */
@@ -71,6 +86,8 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   resumeMessage,
   resumeSchema,
   approvalLabels,
+  isBreakpointPause = false,
+  pausedStepInput,
   autoOpen = false,
   waitingStepExecutionId,
   submitState,
@@ -80,9 +97,11 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   const queryClient = useQueryClient();
   const workflowsApi = useWorkflowsApi();
   const { canExecuteWorkflow } = useWorkflowsCapabilities();
+  // Overriding a breakpoint's input needs edit access to the workflow; plain Continue does not.
+  const canEditWorkflow = useSelector(selectWorkflow)?.permissions?.edit !== false;
   const { clearResumeParam } = useWorkflowUrlState();
   const telemetry = useTelemetry();
-  const [isModalOpen, setIsModalOpen] = useState(autoOpen && !approvalLabels);
+  const [isModalOpen, setIsModalOpen] = useState(autoOpen && !approvalLabels && !isBreakpointPause);
   const [localSubmitting, setLocalSubmitting] = useState(false);
   const [localSubmitted, setLocalSubmitted] = useState(false);
   const [pendingApproval, setPendingApproval] = useState<boolean | null>(null);
@@ -98,11 +117,11 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   const isApprovalMode = Boolean(approvalLabels);
 
   useEffect(() => {
-    if (autoOpen && !approvalLabels) {
+    if (autoOpen && !approvalLabels && !isBreakpointPause) {
       modalOpenedAtRef.current = Date.now();
       setIsModalOpen(true);
     }
-  }, [autoOpen, approvalLabels]);
+  }, [autoOpen, approvalLabels, isBreakpointPause]);
 
   useEffect(() => {
     if (submitState) {
@@ -118,6 +137,12 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   }, [isSubmitting]);
 
   const contextOverride = useMemo<ContextOverrideData | undefined>(() => {
+    if (isBreakpointPause) {
+      return {
+        schema: z.record(z.string(), z.unknown()),
+        stepContext: (pausedStepInput ?? {}) as Partial<StepContext>,
+      };
+    }
     if (!resumeSchema || isApprovalMode) return undefined;
     try {
       const jsonSchema = resumeSchema as JSONSchema7;
@@ -131,7 +156,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
     } catch {
       return undefined;
     }
-  }, [resumeSchema, isApprovalMode]);
+  }, [isBreakpointPause, pausedStepInput, resumeSchema, isApprovalMode]);
 
   const openModal = useCallback(() => {
     modalOpenedAtRef.current = Date.now();
@@ -161,9 +186,16 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
         });
         await queryClient.invalidateQueries({ queryKey: ['stepExecution', executionId] });
         notifications?.toasts.addSuccess({
-          title: i18n.translate('workflows.executionDetail.resumeButton.successNotificationTitle', {
-            defaultMessage: 'Workflow resumed',
-          }),
+          title: isBreakpointPause
+            ? i18n.translate(
+                'workflows.executionDetail.continueBreakpoint.successNotificationTitle',
+                {
+                  defaultMessage: 'Continued from breakpoint',
+                }
+              )
+            : i18n.translate('workflows.executionDetail.resumeButton.successNotificationTitle', {
+                defaultMessage: 'Workflow resumed',
+              }),
         });
         telemetry.reportWorkflowRunResumed({
           workflowExecutionId: executionId,
@@ -207,6 +239,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
       waitingStepExecutionId,
       setIsSubmitted,
       setIsSubmitting,
+      isBreakpointPause,
     ]
   );
 
@@ -228,7 +261,55 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
     [handleSubmit]
   );
 
-  const provideActionButton = (
+  const handleContinueBreakpoint = useCallback(() => {
+    if (modalOpenedAtRef.current == null) {
+      modalOpenedAtRef.current = Date.now();
+    }
+    void handleSubmit({});
+  }, [handleSubmit]);
+
+  const provideActionButton = isBreakpointPause ? (
+    <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
+      <EuiFlexItem grow={false}>
+        <EuiButton
+          fill={appearance === 'callout'}
+          color="primary"
+          size="s"
+          iconType="play"
+          onClick={handleContinueBreakpoint}
+          disabled={!canExecuteWorkflow || isSubmitting || isSubmitted}
+          isLoading={isSubmitting}
+          data-test-subj="continueBreakpointButton"
+        >
+          <FormattedMessage
+            id="workflows.executionDetail.continueBreakpointButton.label"
+            defaultMessage="Continue"
+          />
+        </EuiButton>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButton
+          color="text"
+          size="s"
+          iconType="pencil"
+          onClick={openModal}
+          disabled={
+            !canExecuteWorkflow ||
+            !canEditWorkflow ||
+            isSubmitting ||
+            isSubmitted ||
+            !pausedStepInput
+          }
+          data-test-subj="editBreakpointInputButton"
+        >
+          <FormattedMessage
+            id="workflows.executionDetail.editBreakpointInputButton.label"
+            defaultMessage="Edit input & continue"
+          />
+        </EuiButton>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  ) : (
     <EuiButton
       fill={appearance === 'callout'}
       color="warning"
@@ -348,7 +429,16 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
         {isModalOpen && (
           <ResumeExecutionModal
             initialcontextOverride={contextOverride}
-            resumeMessage={resumeMessage}
+            resumeMessage={
+              isBreakpointPause
+                ? i18n.translate('workflows.executionDetail.editBreakpointInput.description', {
+                    defaultMessage:
+                      'Modify the resolved step input JSON before continuing execution.',
+                  })
+                : resumeMessage
+            }
+            title={isBreakpointPause ? editBreakpointInputTitle : undefined}
+            submitLabel={isBreakpointPause ? editBreakpointInputSubmitLabel : undefined}
             onClose={closeModal}
             onSubmit={handleModalSubmit}
           />
@@ -365,12 +455,20 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
           justifyContent="spaceBetween"
           gutterSize="s"
           responsive={false}
+          wrap
         >
           <EuiFlexItem>
-            <FormattedMessage
-              id="workflows.executionDetail.resumeButton.calloutText"
-              defaultMessage="User action is required"
-            />
+            {isBreakpointPause ? (
+              <FormattedMessage
+                id="workflows.executionDetail.breakpointPause.calloutText"
+                defaultMessage="Paused at breakpoint"
+              />
+            ) : (
+              <FormattedMessage
+                id="workflows.executionDetail.resumeButton.calloutText"
+                defaultMessage="User action is required"
+              />
+            )}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>{provideActionButton}</EuiFlexItem>
         </EuiFlexGroup>
@@ -379,7 +477,16 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
       {isModalOpen && (
         <ResumeExecutionModal
           initialcontextOverride={contextOverride}
-          resumeMessage={resumeMessage}
+          resumeMessage={
+            isBreakpointPause
+              ? i18n.translate('workflows.executionDetail.editBreakpointInput.description', {
+                  defaultMessage:
+                    'Modify the resolved step input JSON before continuing execution.',
+                })
+              : resumeMessage
+          }
+          title={isBreakpointPause ? editBreakpointInputTitle : undefined}
+          submitLabel={isBreakpointPause ? editBreakpointInputSubmitLabel : undefined}
           onClose={closeModal}
           onSubmit={handleModalSubmit}
         />
