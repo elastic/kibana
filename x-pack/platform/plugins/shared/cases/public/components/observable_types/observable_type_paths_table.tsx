@@ -318,11 +318,22 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
       >
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem
+            onInputCapture={(event: React.FormEvent<HTMLElement>) => {
+              // EUI also empties the search after it selects an option, so only an edit of the user clears the selection.
+              const target = event.target as HTMLInputElement;
+              if (target.tagName === 'INPUT' && target.value === '') {
+                setSelectedPath('');
+                setPendingPath(undefined);
+              }
+            }}
             onKeyDownCapture={(event: React.KeyboardEvent<HTMLElement>) => {
               // The combo box stops Enter, so it is read here. Enter on a highlighted suggestion only selects it.
+              // Enter on another element, such as the clear button, keeps its own action.
+              const target = event.target as HTMLElement;
               if (
                 event.key === 'Enter' &&
-                !(event.target as HTMLElement).getAttribute('aria-activedescendant')
+                target.tagName === 'INPUT' &&
+                !target.getAttribute('aria-activedescendant')
               ) {
                 addPath();
               }
@@ -355,7 +366,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
                 setSearchPath(searchValue);
               }}
               onCreateOption={(value) => {
-                if (value.length > MAX_OBSERVABLE_TYPE_PATH_LENGTH) {
+                if (value.trim().length > MAX_OBSERVABLE_TYPE_PATH_LENGTH) {
                   // Returning false keeps the typed text in the input, so the user can edit it.
                   return false;
                 }

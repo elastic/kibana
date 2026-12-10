@@ -200,6 +200,64 @@ describe('ObservableTypePathsTable', () => {
       ).toBeInTheDocument();
     });
 
+    it('adds a name of the maximum length that has a trailing space', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const name = 'a'.repeat(MAX_OBSERVABLE_TYPE_PATH_LENGTH);
+
+      await userEvent.click(getInput());
+      await userEvent.paste(`${name} `);
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: name, enabled: true },
+      ]);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: name, enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
+
+    it('keeps a suggestion that the user picks from the list without typing', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(getInput());
+      await userEvent.click(await findSuggestion('client.ip'));
+
+      expect(getInput()).toHaveValue('client.ip');
+      expect(getAddButton()).toBeEnabled();
+    });
+
+    it('clears the selected field when the user deletes its text', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await userEvent.click(await findSuggestion('client.ip'));
+      expect(getInput()).toHaveValue('client.ip');
+
+      await userEvent.clear(getInput());
+
+      expect(getInput()).toHaveValue('');
+      expect(getAddButton()).toBeDisabled();
+    });
+
+    it('only clears the selected field when Enter is pressed on the clear button', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await userEvent.click(await findSuggestion('client.ip'));
+      screen.getByTestId('comboBoxClearButton').focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(getInput()).toHaveValue('');
+    });
+
     it('adds a field that is on and has no excluded values', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
