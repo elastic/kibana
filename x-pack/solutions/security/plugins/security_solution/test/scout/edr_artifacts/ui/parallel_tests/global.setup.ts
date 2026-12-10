@@ -11,7 +11,6 @@ import {
   ARTIFACT_TAB_CASES,
   getEndpointArtifactListDefinition,
 } from '../fixtures/artifact_tabs_test_data';
-import { deleteGlobalArtifactItems } from '../fixtures/global_artifact_items';
 import { seedEndpointFieldCapsDocs } from '../fixtures/seed_endpoint_field_caps';
 
 globalSetupHook(
@@ -28,12 +27,6 @@ globalSetupHook(
       log.debug(`[setup] ensuring the ${listId} exception list exists`);
       await endpointArtifacts.ensureList({ listId, name, description, type: listType });
     }
-    // The item-scoped policy-tab suite breaks while a global item is on its
-    // list, and no longer wipes the list first (see `global_artifact_items.ts`).
-    await deleteGlobalArtifactItems(
-      { kbnClient, esClient, log },
-      ARTIFACT_TAB_CASES.map(({ listId }) => listId)
-    );
     log.debug(
       '[setup] initializing Fleet and installing the endpoint package in the default space'
     );

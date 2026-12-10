@@ -22,13 +22,19 @@ import { apiTest, ensureCreatedBody, INTERNAL_HEADERS, tags } from '../fixtures'
  * `artifact_list_ensure_created.spec.ts`, so this is the only test of the
  * route creating a list that does not exist yet, as an artifact page does on
  * load on a new deployment.
+ *
+ * Deleting the list also deletes its items, which on a shared Cloud deployment
+ * may be real signatures, so the spec runs on local stacks only.
  */
 const { id: listId } = ENDPOINT_ARTIFACT_LISTS.customYaraSignatures;
 const listType = ExceptionListTypeEnum.ENDPOINT_CUSTOM_YARA_SIGNATURES;
+const LOCAL_TAGS = [...tags.stateful.classic, ...tags.serverless.security.complete].filter((tag) =>
+  tag.startsWith('@local-')
+);
 
 apiTest.describe(
   'Endpoint artifact list ensure-created route (missing list)',
-  { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
+  { tag: LOCAL_TAGS },
   () => {
     apiTest(
       'creates the list when it does not exist yet',

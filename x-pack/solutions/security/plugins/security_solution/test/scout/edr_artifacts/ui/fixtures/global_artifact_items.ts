@@ -5,65 +5,44 @@
  * 2.0.
  */
 
-import { getEndpointArtifactsApiService, PUBLIC_API_HEADERS } from '@kbn/scout-security';
+import type { ScoutPage } from '@kbn/scout-security';
 import { EXCEPTION_LIST_ITEM_URL } from '@kbn/securitysolution-list-constants';
 
-const GLOBAL_ITEM_FILTER = 'exception-list-agnostic.attributes.tags:"policy:all"';
-const PAGE_SIZE = 100;
-/** Guard against a delete that never shows up in `_find`. */
-const MAX_PAGES = 20;
+const FIND_ITEMS_PATH = `${EXCEPTION_LIST_ITEM_URL}/_find`;
+const NOT_GLOBAL_FILTER = 'not exception-list-agnostic.attributes.tags:"policy:all"';
 
 /**
- * Deletes the global (`policy:all`) items on each list.
+ * Hides the global (`policy:all`) items on `listId` from the browser, without
+ * touching them.
  *
- * The item-scoped policy-tab suite needs each list to hold no global item:
- * the policy tab lists a global item as assigned to every policy, so one
- * leftover breaks its "unassigned" and `toHaveCount(1)` assertions. The
- * shared-list suite tolerated leftovers only because it wiped the list before
- * every test. Running this once in global setup, before any worker starts,
- * removes only global items and races nothing.
+ * The policy tab lists a global item as assigned to every policy, so a global
+ * item already on a shared deployment would break the item-scoped policy-tab
+ * suite's "unassigned" and `toHaveCount(1)` assertions. `policy:all` is a
+ * normal product tag, not a Scout marker, so those items may belong to someone
+ * else and must not be deleted. The suite creates per-policy items only, so
+ * excluding global items in the KQL `filter` of this list's `_find` GETs keeps
+ * its own items, and the server-side totals and paging the page derives its
+ * states from.
+ *
+ * Register it before navigating. A route registered later, such as
+ * `mockEmptyArtifactList`, runs first.
  */
-export const deleteGlobalArtifactItems = async (
-  clients: Parameters<typeof getEndpointArtifactsApiService>[0],
-  listIds: readonly string[]
-): Promise<void> => {
-  const { kbnClient, log } = clients;
-  const endpointArtifacts = getEndpointArtifactsApiService(clients);
-
-  for (const listId of listIds) {
-    let page = 0;
-    for (; page < MAX_PAGES; page++) {
-      // Deleting shrinks the result set, so the first page is always the next one.
-      const { data } = await kbnClient.request<{
-        data: Array<{ item_id: string; name: string }>;
-      }>({
-        method: 'GET',
-        path: `${EXCEPTION_LIST_ITEM_URL}/_find`,
-        query: {
-          list_id: listId,
-          namespace_type: 'agnostic',
-          filter: GLOBAL_ITEM_FILTER,
-          per_page: PAGE_SIZE,
-        },
-        headers: PUBLIC_API_HEADERS,
-        retries: 0,
-      });
-      if (data.data.length === 0) {
-        break;
+export const hideGlobalArtifactItems = async (page: ScoutPage, listId: string): Promise<void> => {
+  await page.route(
+    (url) =>
+      url.pathname.endsWith(FIND_ITEMS_PATH) && url.searchParams.getAll('list_id').includes(listId),
+    async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
       }
-      log.info(
-        `[setup] deleting ${data.data.length} global item(s) from ${listId}: ${data.data
-          .map(({ name }) => `"${name}"`)
-          .join(', ')}`
+      const url = new URL(route.request().url());
+      const filter = url.searchParams.get('filter');
+      url.searchParams.set(
+        'filter',
+        filter ? `(${filter}) AND ${NOT_GLOBAL_FILTER}` : NOT_GLOBAL_FILTER
       );
-      for (const { item_id: itemId } of data.data) {
-        await endpointArtifacts.deleteItem(itemId);
-      }
+      await route.fallback({ url: url.toString() });
     }
-    if (page === MAX_PAGES) {
-      throw new Error(
-        `[setup] global items on ${listId} were still listed after ${MAX_PAGES} pages`
-      );
-    }
-  }
+  );
 };
