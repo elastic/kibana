@@ -11,14 +11,8 @@ export XPACK_DIR="$KIBANA_DIR/x-pack"
 export CACHE_DIR="$HOME/.kibana"
 export ES_CACHE_DIR="$HOME/.es-snapshot-cache"
 export NODE_CACHE_DIR="${NODE_CACHE_DIR:-$HOME/.cache/node}"
-# Keep the pnpm store in the workspace; the agent image cache and bootstrap.sh expect it there.
-# On /dev/shm workspaces bootstrap.sh skips moving the baked store across filesystems, so point
-# directly at it when present to avoid re-downloading the entire lockfile in bootstrap and build.
-if [[ "$KIBANA_DIR" == "/dev/shm"* && -d "$HOME/.cache/kibana/pnpm/.pnpm-store" ]]; then
-  export pnpm_config_store_dir="$HOME/.cache/kibana/pnpm/.pnpm-store"
-else
-  export pnpm_config_store_dir="$KIBANA_DIR/.pnpm-store"
-fi
+# Keep the pnpm store in the workspace; the agent image cache and bootstrap.sh expect it there
+export pnpm_config_store_dir="$KIBANA_DIR/.pnpm-store"
 PARENT_DIR="$(cd "$KIBANA_DIR/.."; pwd)"
 export PARENT_DIR
 export WORKSPACE="${WORKSPACE:-$PARENT_DIR}"
