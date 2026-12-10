@@ -69,7 +69,7 @@ describe('markdown', () => {
     );
     expect(markup).toContain('<pre class="componentsMarkdownCode-block"><code>x</code></pre>');
     expect(react('Text[^a].\n\n[^a]: Alpha.')).toMatch(
-      /<sup class="componentsMarkdownLink-footnoteReference"><a [^>]*>1<\/a><\/sup>.*<a [^>]*data-footnote-backref[^>]*class="componentsMarkdownLink-base"/
+      /<sup class="componentsMarkdownLink-base"><a [^>]*>1<\/a><\/sup>.*<a [^>]*data-footnote-backref[^>]*class="componentsMarkdownLink-base"/
     );
     expect(react('# Title')).toContain(
       '<h1 class="componentsMarkdownHeading-base componentsMarkdownHeading-level1">'

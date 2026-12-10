@@ -142,21 +142,9 @@ const list = isomerDistillery.createStyleModule(
 const link = isomerDistillery.createStyleModule(
   'componentsMarkdownLink',
   ({ css, tokens: { border, color, font } }) => ({
-    base: css`
-      color: ${color.text.paragraph};
-      font-weight: ${font.weight.medium};
-      text-decoration: underline dotted;
-      text-decoration-thickness: ${border.width.thin};
-      text-decoration-thickness: from-font;
-
-      &:hover,
-      &:focus {
-        color: ${color.text.primary};
-        text-decoration: underline solid;
-      }
-    `,
     // The SDK classes a footnote reference's `sup`, not the link inside it.
-    footnoteReference: css`
+    base: css`
+      &:where(a),
       & > a {
         color: ${color.text.paragraph};
         font-weight: ${font.weight.medium};
@@ -165,6 +153,8 @@ const link = isomerDistillery.createStyleModule(
         text-decoration-thickness: from-font;
       }
 
+      &:where(a):hover,
+      &:where(a):focus,
       & > a:hover,
       & > a:focus {
         color: ${color.text.primary};
@@ -272,7 +262,7 @@ const STATIC_HANDLES: Partial<Record<ElementType, readonly StyleHandle[]>> = {
   thematicBreak: [block.thematicBreak],
   link: [link.base],
   footnoteBackReference: [link.base],
-  footnoteReference: [link.footnoteReference],
+  footnoteReference: [link.base],
   table: [table.base],
   tableRow: [table.row],
   tableCell: [table.cell],
