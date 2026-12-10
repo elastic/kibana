@@ -51,12 +51,31 @@ describe('runPackInputSchema', () => {
     expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(true);
   });
 
+  it('accepts a templated pack_id', () => {
+    expect(
+      runPackInputSchema.safeParse({ pack_id: '{{ inputs.pack_id }}', ...target }).success
+    ).toBe(true);
+  });
+
   it('rejects empty pack_id', () => {
     const result = runPackInputSchema.safeParse({ pack_id: '', ...target });
 
     expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'too_small', path: ['pack_id'] })])
+    );
+  });
+
+  it.each([
+    ['   ', 'pack_id cannot be blank'],
+    ['a/b', 'pack_id cannot contain "/" or "\\"'],
+    ['a\\b', 'pack_id cannot contain "/" or "\\"'],
+  ])('rejects pack_id %j', (packId, message) => {
+    const result = runPackInputSchema.safeParse({ pack_id: packId, ...target });
+
+    expect(result.success).toBe(false);
     expect(result.error?.issues).toEqual([
-      expect.objectContaining({ code: 'too_small', path: ['pack_id'] }),
+      expect.objectContaining({ code: 'invalid_format', path: ['pack_id'], message }),
     ]);
   });
 

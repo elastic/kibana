@@ -23,16 +23,23 @@ export const RunPackStepId = 'osquery.runPack' as const;
 export const EXACTLY_ONE_PACK_MESSAGE = 'Set exactly one of pack, pack_id or prebuilt_pack';
 
 export const PACK_DESCRIPTION = `Name of the pack in this space. Prefer it in saved workflows. ${EXACTLY_ONE_PACK_MESSAGE}.`;
-export const PACK_ID_DESCRIPTION =
-  'Saved-object id of the pack in this space. Ids differ per space; use it when the caller already has the id.';
-export const PREBUILT_PACK_DESCRIPTION =
-  'Elastic prebuilt pack: package name (e.g. forensic-persistence) or asset id. Must be loaded in this space.';
+export const PACK_ID_DESCRIPTION = `Saved-object id of the pack in this space; ids differ per space. ${EXACTLY_ONE_PACK_MESSAGE}.`;
+export const PREBUILT_PACK_DESCRIPTION = `Elastic prebuilt pack name or asset id, loaded in this space. ${EXACTLY_ONE_PACK_MESSAGE}.`;
 
 export const runPackInputSchema = lazySchema(() =>
   z
     .strictObject({
       pack: z.string().min(1).max(256).optional().describe(PACK_DESCRIPTION),
-      pack_id: z.string().min(1).max(256).optional().describe(PACK_ID_DESCRIPTION),
+      // A saved-object id is one URL path segment. Catching a blank or slashed id here fails the
+      // workflow when it is saved; the resolver checks the rendered value again before the read.
+      pack_id: z
+        .string()
+        .min(1)
+        .max(256)
+        .regex(/\S/, 'pack_id cannot be blank')
+        .regex(/^[^/\\]+$/, 'pack_id cannot contain "/" or "\\"')
+        .optional()
+        .describe(PACK_ID_DESCRIPTION),
       prebuilt_pack: z.string().min(1).max(256).optional().describe(PREBUILT_PACK_DESCRIPTION),
       ...commonInputShape(),
     })

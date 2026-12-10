@@ -94,9 +94,12 @@ describe('runPackInputSchema', () => {
       expect(descriptionOf(properties?.[field])).toBe(description);
     });
 
-    it('tells the pack input that exactly one pack input must be set', () => {
-      expect(PACK_DESCRIPTION).toContain(EXACTLY_ONE_PACK_MESSAGE);
-    });
+    it.each(['pack', 'pack_id', 'prebuilt_pack'])(
+      'tells %s that exactly one pack input must be set',
+      (field) => {
+        expect(descriptionOf(properties?.[field])).toContain(EXACTLY_ONE_PACK_MESSAGE);
+      }
+    );
   });
 
   describe('documentation', () => {

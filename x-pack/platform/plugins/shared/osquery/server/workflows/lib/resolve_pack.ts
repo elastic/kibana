@@ -115,7 +115,7 @@ const resolvePackIdByName = async (
 };
 
 const assertPackIdNotBlank = (id: string): string => {
-  // Templates are rendered after schema validation, so the value can still be empty here.
+  // The step schema rejects a blank pack_id, including a rendered one; this guards other callers.
   if (id.trim() === '') {
     throw stepError(
       PreDispatchErrorCode.PACK_NOT_FOUND,

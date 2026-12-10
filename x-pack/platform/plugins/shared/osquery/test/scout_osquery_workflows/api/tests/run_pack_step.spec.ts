@@ -332,11 +332,20 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
   });
 
   apiTest(
-    'a pack that sets both or neither of pack and prebuilt_pack is rejected when saved',
+    'a step that sets none or more than one of pack, pack_id and prebuilt_pack is rejected when saved',
     async ({ apiClient }) => {
       const workflows = workflowsClient(apiClient, adminHeaders);
       for (const [name, pack] of [
         ['osq-wf-pack-both', `pack: osq-wf-pack\n      prebuilt_pack: ${PREBUILT_PACK}`],
+        ['osq-wf-pack-and-pack-id', `pack: osq-wf-pack\n      pack_id: ${packId}`],
+        [
+          'osq-wf-pack-id-and-prebuilt',
+          `pack_id: ${packId}\n      prebuilt_pack: ${PREBUILT_PACK}`,
+        ],
+        [
+          'osq-wf-pack-all-three',
+          `pack: osq-wf-pack\n      pack_id: ${packId}\n      prebuilt_pack: ${PREBUILT_PACK}`,
+        ],
         ['osq-wf-pack-neither', ''],
       ]) {
         // Bulk create still saves the workflow, flagged invalid and without the reason.
