@@ -321,21 +321,24 @@ export class AlertZeroPlugin implements Plugin<
 
     coreSetup.http.registerRouteHandlerContext<AlertZeroRequestHandlerContext, 'alertzero'>(
       'alertzero',
-      async (context, request) => ({
-        hasRequiredDependencies: Boolean(
-          agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
-        ),
-        isSpaceSupported: await isSpaceSupported({
-          isServerless: this.isServerless,
-          spaces: this.spaces,
-          request,
-        }),
-        subscription: getSubscriptionAvailability({
-          isServerless: this.isServerless,
-          serverlessTierAvailable: this.serverlessTierAvailable,
-          license: this.isServerless ? undefined : (await context.licensing).license,
-        }),
-      })
+      async (context, request) => {
+        const [, { spaces }] = await coreSetup.getStartServices();
+        return {
+          hasRequiredDependencies: Boolean(
+            agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
+          ),
+          isSpaceSupported: await isSpaceSupported({
+            isServerless: this.isServerless,
+            spaces,
+            request,
+          }),
+          subscription: getSubscriptionAvailability({
+            isServerless: this.isServerless,
+            serverlessTierAvailable: this.serverlessTierAvailable,
+            license: this.isServerless ? undefined : (await context.licensing).license,
+          }),
+        };
+      }
     );
     const router = coreSetup.http.createRouter<AlertZeroRequestHandlerContext>();
 
