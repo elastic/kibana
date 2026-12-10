@@ -8,7 +8,7 @@
 import { ALERT_STATUS_ACTIVE, ALERT_STATUS_RECOVERED } from '@kbn/rule-data-utils';
 import { ML_ANOMALY_SEVERITY } from '@kbn/ml-anomaly-utils/anomaly_severity';
 import type { ServiceMapNode, ServiceMapEdge } from '../../../../common/service_map';
-import type { ConnectionFilter } from './apply_service_map_visibility';
+import type { ConnectionFilter, ServiceMapViewFilters } from './apply_service_map_visibility';
 import {
   applyServiceMapVisibility,
   DEFAULT_SERVICE_MAP_VIEW_FILTERS,
@@ -199,40 +199,40 @@ describe('applyServiceMapVisibility', () => {
       const hiddenById = (outNodes: ServiceMapNode[]) =>
         Object.fromEntries(outNodes.map((n) => [n.id, n.hidden]));
 
-      it('keeps a group with calls only between its members under the Orphaned filter', () => {
-        // Closed, it has no edge and is orphaned: opening it must not make it vanish.
+      it('counts a call between two members as a connection', () => {
         const nodes = [box, member('opbeans-go'), member('opbeans-node')];
+        const edges = [mkIntraGroupEdge('e1', 'opbeans-go', 'opbeans-node')];
 
-        const { nodes: outNodes } = applyServiceMapVisibility(
-          nodes,
-          [mkIntraGroupEdge('e1', 'opbeans-go', 'opbeans-node')],
-          filterBy(['orphaned'])
-        );
+        const connected = applyServiceMapVisibility(nodes, edges, filterBy(['connected']));
+        const orphaned = applyServiceMapVisibility(nodes, edges, filterBy(['orphaned']));
 
-        expect(outNodes.map((n) => n.hidden)).toEqual([false, false, false]);
+        expect(connected.nodes.map((n) => n.hidden)).toEqual([false, false, false]);
+        expect(orphaned.nodes.every((n) => n.hidden)).toBe(true);
       });
 
-      it('hides a group with calls only between its members under the Connected filter', () => {
-        const nodes = [box, member('opbeans-go'), member('opbeans-node')];
-
-        const { nodes: outNodes } = applyServiceMapVisibility(
-          nodes,
-          [mkIntraGroupEdge('e1', 'opbeans-go', 'opbeans-node')],
-          filterBy(['connected'])
-        );
-
-        expect(outNodes.every((n) => n.hidden)).toBe(true);
-      });
-
-      it('keeps the box and the member with a call out of the group under the Connected filter', () => {
+      it('tells each member by its own calls under the Orphaned filter', () => {
         const nodes = [box, member('opbeans-go'), member('opbeans-node'), mkService('frontend')];
 
         const { nodes: outNodes } = applyServiceMapVisibility(
           nodes,
-          [
-            mkIntraGroupEdge('e1', 'opbeans-go', 'opbeans-node'),
-            mkEdge('e2', 'frontend', 'opbeans-go'),
-          ],
+          [mkEdge('e1', 'frontend', 'opbeans-go')],
+          filterBy(['orphaned'])
+        );
+
+        expect(hiddenById(outNodes)).toEqual({
+          [box.id]: false,
+          'opbeans-go': true,
+          'opbeans-node': false,
+          frontend: true,
+        });
+      });
+
+      it('tells each member by its own calls under the Connected filter', () => {
+        const nodes = [box, member('opbeans-go'), member('opbeans-node'), mkService('frontend')];
+
+        const { nodes: outNodes } = applyServiceMapVisibility(
+          nodes,
+          [mkEdge('e1', 'frontend', 'opbeans-go')],
           filterBy(['connected'])
         );
 
@@ -242,6 +242,41 @@ describe('applyServiceMapVisibility', () => {
           'opbeans-node': true,
           frontend: false,
         });
+      });
+
+      it('says how many of its members match when the box hides some', () => {
+        const nodes = [box, member('opbeans-go'), member('opbeans-node'), mkService('frontend')];
+
+        const { nodes: outNodes } = applyServiceMapVisibility(
+          nodes,
+          [mkEdge('e1', 'frontend', 'opbeans-go')],
+          filterBy(['orphaned'])
+        );
+
+        expect(outNodes.find((n) => n.id === box.id)?.data).toMatchObject({
+          memberCount: 2,
+          matchedMemberCount: 1,
+        });
+      });
+
+      it('puts the count in the accessible name of the box', () => {
+        const nodes = [box, member('opbeans-go'), member('opbeans-node'), mkService('frontend')];
+
+        const { nodes: outNodes } = applyServiceMapVisibility(
+          nodes,
+          [mkEdge('e1', 'frontend', 'opbeans-go')],
+          filterBy(['orphaned'])
+        );
+
+        expect(outNodes.find((n) => n.id === box.id)?.ariaLabel).toContain('1 of 2 services');
+      });
+
+      it('does not say it when every member matches', () => {
+        const nodes = [box, member('opbeans-go'), member('opbeans-node')];
+
+        const { nodes: outNodes } = applyServiceMapVisibility(nodes, [], filterBy(['orphaned']));
+
+        expect(outNodes.find((n) => n.id === box.id)?.data.matchedMemberCount).toBeUndefined();
       });
     });
 
@@ -258,6 +293,172 @@ describe('applyServiceMapVisibility', () => {
       });
 
       expect(outNodes.every((n) => n.hidden)).toBe(true);
+    });
+  });
+
+  describe('closed groups', () => {
+    const mkClosedGroup = (
+      id: string,
+      members: Array<{ isConnected: boolean; alertsCount?: number }>,
+      {
+        withMemberFilterData = true,
+        matchedMemberCount,
+      }: { withMemberFilterData?: boolean; matchedMemberCount?: number } = {}
+    ): ServiceMapNode => ({
+      id,
+      type: 'serviceGroup',
+      position: { x: 0, y: 0 },
+      data: {
+        id,
+        label: id,
+        isService: false,
+        isServiceGroup: true,
+        groupKind: 'notConnected',
+        memberServiceIds: members.map((_, index) => `${id}-${index}`),
+        memberCount: members.length,
+        ...(withMemberFilterData ? { memberFilterData: members } : {}),
+        ...(matchedMemberCount !== undefined ? { matchedMemberCount } : {}),
+      },
+    });
+    const filterBy = (filters: Partial<ServiceMapViewFilters>) => ({
+      ...DEFAULT_SERVICE_MAP_VIEW_FILTERS,
+      ...filters,
+    });
+    const find = (outNodes: ServiceMapNode[], id: string) => outNodes.find((n) => n.id === id);
+
+    const mixed = mkClosedGroup('mixed', [
+      { isConnected: true },
+      { isConnected: false },
+      { isConnected: false },
+    ]);
+
+    it('matches the Orphaned filter when any member has no calls, and says how many', () => {
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [mixed],
+        [],
+        filterBy({
+          connectionFilter: ['orphaned'],
+        })
+      );
+
+      expect(find(outNodes, 'mixed')?.hidden).toBe(false);
+      expect(find(outNodes, 'mixed')?.data).toMatchObject({ matchedMemberCount: 2 });
+    });
+
+    it('matches the Connected filter when any member has calls, and says how many', () => {
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [mixed],
+        [],
+        filterBy({
+          connectionFilter: ['connected'],
+        })
+      );
+
+      expect(find(outNodes, 'mixed')?.hidden).toBe(false);
+      expect(find(outNodes, 'mixed')?.data).toMatchObject({ matchedMemberCount: 1 });
+    });
+
+    it('hides a group where no member matches', () => {
+      const connected = mkClosedGroup('connected', [{ isConnected: true }, { isConnected: true }]);
+
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [connected],
+        [],
+        filterBy({
+          connectionFilter: ['orphaned'],
+        })
+      );
+
+      expect(find(outNodes, 'connected')?.hidden).toBe(true);
+    });
+
+    it('does not say how many match when all of them do', () => {
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [mixed],
+        [],
+        DEFAULT_SERVICE_MAP_VIEW_FILTERS
+      );
+
+      expect(find(outNodes, 'mixed')?.hidden).toBe(false);
+      expect(find(outNodes, 'mixed')?.data.matchedMemberCount).toBeUndefined();
+    });
+
+    it('needs one member to match all the filters, not each filter to match some member', () => {
+      // One member has alerts but calls, the other has no calls but no alerts.
+      const group = mkClosedGroup('split', [
+        { isConnected: true, alertsCount: 2 },
+        { isConnected: false, alertsCount: 0 },
+      ]);
+
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [group],
+        [],
+        filterBy({
+          connectionFilter: ['orphaned'],
+          alertStatusFilter: [ALERT_STATUS_ACTIVE],
+        })
+      );
+
+      expect(find(outNodes, 'split')?.hidden).toBe(true);
+    });
+
+    it('reads a group without its members as one service, from its edges', () => {
+      const group = mkClosedGroup('whole', [{ isConnected: false }, { isConnected: false }], {
+        withMemberFilterData: false,
+      });
+
+      const orphaned = applyServiceMapVisibility(
+        [group],
+        [],
+        filterBy({
+          connectionFilter: ['orphaned'],
+        })
+      );
+      const connected = applyServiceMapVisibility(
+        [group],
+        [],
+        filterBy({
+          connectionFilter: ['connected'],
+        })
+      );
+
+      expect(find(orphaned.nodes, 'whole')?.hidden).toBe(false);
+      expect(find(orphaned.nodes, 'whole')?.data.matchedMemberCount).toBeUndefined();
+      expect(find(connected.nodes, 'whole')?.hidden).toBe(true);
+    });
+
+    it('clears a count left by a previous pass', () => {
+      const withCount = mkClosedGroup(
+        'mixed',
+        [{ isConnected: true }, { isConnected: false }, { isConnected: false }],
+        { matchedMemberCount: 1 }
+      );
+
+      const { nodes: outNodes } = applyServiceMapVisibility(
+        [withCount],
+        [],
+        DEFAULT_SERVICE_MAP_VIEW_FILTERS
+      );
+
+      expect(find(outNodes, 'mixed')?.data.matchedMemberCount).toBeUndefined();
+    });
+
+    it('keeps the accessible name of the node in step with the count', () => {
+      const filtered = applyServiceMapVisibility(
+        [mixed],
+        [],
+        filterBy({ connectionFilter: ['orphaned'] })
+      );
+      const unfiltered = applyServiceMapVisibility(
+        filtered.nodes,
+        [],
+        DEFAULT_SERVICE_MAP_VIEW_FILTERS
+      );
+
+      expect(find(filtered.nodes, 'mixed')?.ariaLabel).toBe(
+        'Service group: mixed, 2 of 3 services'
+      );
+      expect(find(unfiltered.nodes, 'mixed')?.ariaLabel).toBe('Service group: mixed, 3 services');
     });
   });
 

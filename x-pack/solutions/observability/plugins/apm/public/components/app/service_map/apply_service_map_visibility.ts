@@ -8,16 +8,21 @@
 import type { AlertStatus } from '@kbn/rule-data-utils';
 import { ALERT_STATUS_ACTIVE } from '@kbn/rule-data-utils';
 import type { ML_ANOMALY_SEVERITY } from '@kbn/ml-anomaly-utils/anomaly_severity';
+import type { Node } from '@xyflow/react';
 import { getSeverity } from '../../../../common/anomaly_detection';
 import type { SloStatus } from '../../../../common/service_inventory';
 import type {
+  ServiceGroupMemberFilterData,
+  ServiceGroupNodeData,
   ServiceMapEdge as ServiceMapEdgeType,
   ServiceMapNode,
   ServiceNodeData,
 } from '../../../../common/service_map';
 import {
+  getServiceGroupAriaLabel,
+  getServiceGroupBoxAriaLabel,
+  isServiceGroupBoxNode,
   isServiceGroupNode,
-  isServiceGroupNodeData,
   isServiceNode,
   isServiceNodeData,
 } from '../../../../common/service_map';
@@ -26,7 +31,7 @@ import {
  * Connection-based filter values.
  * - `orphaned`: show only nodes with 0 edges (no connections at all).
  * - `connected`: show only nodes with ≥1 edge.
- * Calls between the members of the same open group do not count as edges.
+ * Calls between the members of a group count. A closed group matches when any of its members does.
  */
 export type ConnectionFilter = 'orphaned' | 'connected';
 
@@ -58,16 +63,12 @@ type ServiceMapFilterNodeData = Pick<
 
 /**
  * Builds a Set of node IDs that appear on at least one edge (as source or target). Calls between
- * the members of an open group are left out, as they are not on the map while the group is closed:
- * a node is connected or orphaned the same way whether its group is open or closed, so opening a
- * group never hides it from a connection filter that showed it closed.
+ * the members of an open group count, as they are drawn: a service that calls its group is not
+ * without dependencies. A closed group is not read from here but from the members it holds.
  */
 export function buildConnectedNodeIdSet(edges: ServiceMapEdgeType[]): Set<string> {
   const connected = new Set<string>();
   for (const edge of edges) {
-    if (edge.data?.isIntraGroup) {
-      continue;
-    }
     connected.add(edge.source);
     connected.add(edge.target);
   }
@@ -101,16 +102,12 @@ export function getServiceNodeAlertCountForStatus(
   return 0;
 }
 
-function nodeMatchesConnectionFilter(
-  nodeId: string,
-  filter: ConnectionFilter,
-  connectedIds: Set<string>
-): boolean {
+function matchesConnectionFilter(isConnected: boolean, filter: ConnectionFilter): boolean {
   switch (filter) {
     case 'orphaned':
-      return !connectedIds.has(nodeId);
+      return !isConnected;
     case 'connected':
-      return connectedIds.has(nodeId);
+      return isConnected;
   }
 }
 
@@ -123,13 +120,12 @@ export function getMlSeverityForServiceMapNode(
 
 function serviceMatchesFilters(
   data: ServiceMapFilterNodeData,
-  nodeId: string,
-  connectedIds: Set<string>,
+  isConnected: boolean,
   filters: ServiceMapViewFilters
 ): boolean {
   if (filters.connectionFilter.length > 0) {
     const matchesAnyConnection = filters.connectionFilter.some((f) =>
-      nodeMatchesConnectionFilter(nodeId, f, connectedIds)
+      matchesConnectionFilter(isConnected, f)
     );
     if (!matchesAnyConnection) return false;
   }
@@ -161,10 +157,66 @@ function serviceMatchesFilters(
 }
 
 /**
- * Applies client-side visibility for service map nodes and edges. Service and closed service-group
- * nodes must match all active filters. Dependency and resource-group nodes are shown when connected
- * to any visible node; non-matching services/groups are never pulled in through dependencies. The
- * box of an open group is shown when any of its members is.
+ * The members of a closed group as the filters see them. A group made before its members were
+ * kept is read as one service, from its roll-up and its own edges.
+ */
+function getGroupMembersFilterData(
+  node: Node<ServiceGroupNodeData>,
+  connectedIds: Set<string>
+): ServiceGroupMemberFilterData[] {
+  return node.data.memberFilterData ?? [{ ...node.data, isConnected: connectedIds.has(node.id) }];
+}
+
+/**
+ * How many members of a closed group match all active filters. The group is shown when any does.
+ * A group read as one service counts as all its members, or none.
+ */
+function countMatchingGroupMembers(
+  node: Node<ServiceGroupNodeData>,
+  connectedIds: Set<string>,
+  filters: ServiceMapViewFilters
+): number {
+  const members = getGroupMembersFilterData(node, connectedIds);
+  const matching = members.filter((member) =>
+    serviceMatchesFilters(member, member.isConnected, filters)
+  ).length;
+  return node.data.memberFilterData ? matching : matching * node.data.memberCount;
+}
+
+/**
+ * Sets how many members of a group match the filters when they hide some, and clears it when
+ * they do not, as a group keeps what a previous pass left on it.
+ */
+function withMatchedMemberCount(
+  node: ServiceMapNode,
+  matchedCount: number | undefined
+): ServiceMapNode {
+  if (!isServiceGroupNode(node) && !isServiceGroupBoxNode(node)) {
+    return node;
+  }
+  const { label, memberCount } = node.data;
+  const isFiltered = matchedCount !== undefined && matchedCount < memberCount;
+  if (!isFiltered && node.data.matchedMemberCount === undefined) {
+    return node;
+  }
+  const matchedMemberCount = isFiltered ? matchedCount : undefined;
+  // `ariaLabel` of the node is what React Flow puts on the element that takes the focus.
+  const getAriaLabel = isServiceGroupBoxNode(node)
+    ? getServiceGroupBoxAriaLabel
+    : getServiceGroupAriaLabel;
+  return {
+    ...node,
+    ariaLabel: getAriaLabel({ groupName: label, memberCount, matchedCount: matchedMemberCount }),
+    data: { ...node.data, matchedMemberCount },
+  };
+}
+
+/**
+ * Applies client-side visibility for service map nodes and edges. Services must match all active
+ * filters. A closed service group is shown when any of its members matches them all, and says how
+ * many do. Dependency and resource-group nodes are shown when connected to any visible node;
+ * non-matching services/groups are never pulled in through dependencies. The box of an open group
+ * is shown when any of its members is, and says how many are.
  */
 export function applyServiceMapVisibility(
   nodes: ServiceMapNode[],
@@ -174,13 +226,19 @@ export function applyServiceMapVisibility(
   const visibleIds = new Set<string>();
   const nodeById = new Map(nodes.map((n) => [n.id, n] as const));
   const connectedIds = buildConnectedNodeIdSet(edges);
+  const matchedMemberCountByGroupId = new Map<string, number>();
 
   for (const node of nodes) {
-    if (
-      (isServiceNodeData(node.data) || isServiceGroupNodeData(node.data)) &&
-      serviceMatchesFilters(node.data, node.id, connectedIds, filters)
-    ) {
-      visibleIds.add(node.id);
+    if (isServiceNodeData(node.data)) {
+      if (serviceMatchesFilters(node.data, connectedIds.has(node.id), filters)) {
+        visibleIds.add(node.id);
+      }
+    } else if (isServiceGroupNode(node)) {
+      const matchedCount = countMatchingGroupMembers(node, connectedIds, filters);
+      if (matchedCount > 0) {
+        visibleIds.add(node.id);
+        matchedMemberCountByGroupId.set(node.id, matchedCount);
+      }
     }
   }
 
@@ -219,14 +277,20 @@ export function applyServiceMapVisibility(
   for (const node of nodes) {
     if (node.parentId && visibleIds.has(node.id)) {
       visibleIds.add(node.parentId);
+      matchedMemberCountByGroupId.set(
+        node.parentId,
+        (matchedMemberCountByGroupId.get(node.parentId) ?? 0) + 1
+      );
     }
   }
 
   return {
-    nodes: nodes.map((node) => ({
-      ...node,
-      hidden: !visibleIds.has(node.id),
-    })),
+    nodes: nodes.map((node) =>
+      withMatchedMemberCount(
+        { ...node, hidden: !visibleIds.has(node.id) },
+        matchedMemberCountByGroupId.get(node.id)
+      )
+    ),
     edges: edges.map((edge) => ({
       ...edge,
       hidden: !visibleIds.has(edge.source) || !visibleIds.has(edge.target),

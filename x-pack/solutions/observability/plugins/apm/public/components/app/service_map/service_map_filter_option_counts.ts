@@ -22,6 +22,7 @@ import type {
 } from '../../../../common/service_map';
 import {
   isServiceGroupBoxNode,
+  isServiceGroupNode,
   isServiceGroupNodeData,
   isServiceNodeData,
 } from '../../../../common/service_map';
@@ -118,7 +119,8 @@ export interface ServiceMapFilterOptionCounts {
 
 /**
  * Count nodes by connection bucket. The box of an open group is a frame, not a service: it has no
- * edges and its members are counted instead.
+ * edges and its members are counted instead. A closed group is in the bucket of each of its
+ * members, so it is in both when some of them have calls and some have none.
  */
 function getConnectionCounts(
   allNodes: ServiceMapNode[],
@@ -128,6 +130,16 @@ function getConnectionCounts(
   const counts: ConnectionCounts = { orphaned: 0, connected: 0 };
   for (const node of allNodes) {
     if (isServiceGroupBoxNode(node)) {
+      continue;
+    }
+    if (isServiceGroupNode(node) && node.data.memberFilterData) {
+      const { memberFilterData } = node.data;
+      if (memberFilterData.some(({ isConnected }) => isConnected)) {
+        counts.connected++;
+      }
+      if (memberFilterData.some(({ isConnected }) => !isConnected)) {
+        counts.orphaned++;
+      }
       continue;
     }
     if (connectedIds.has(node.id)) {

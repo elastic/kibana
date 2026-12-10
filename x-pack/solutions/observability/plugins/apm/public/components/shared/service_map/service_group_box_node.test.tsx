@@ -48,15 +48,17 @@ const data: ServiceGroupBoxNodeData = {
 const renderBox = ({
   isInteractive = true,
   closeGroup,
+  boxData = data,
 }: {
   isInteractive?: boolean;
   closeGroup?: (groupId: string) => void;
+  boxData?: ServiceGroupBoxNodeData;
 } = {}) =>
   render(
     <ReactFlowProvider>
       <ServiceMapInteractivityProvider isInteractive={isInteractive}>
         <ServiceMapGroupActionsProvider closeGroup={closeGroup}>
-          <ServiceGroupBoxNode {...defaultNodeProps} data={data} />
+          <ServiceGroupBoxNode {...defaultNodeProps} data={boxData} />
         </ServiceMapGroupActionsProvider>
       </ServiceMapInteractivityProvider>
     </ReactFlowProvider>
@@ -69,6 +71,18 @@ describe('ServiceGroupBoxNode', () => {
     expect(screen.getByTestId('serviceMapNodeServiceGroupBoxLabel')).toHaveTextContent('shop');
     expect(screen.getByTestId('serviceMapNodeServiceGroupBoxCount')).toHaveTextContent(
       '3 services'
+    );
+  });
+
+  it('says how many of its services match when the filters hide some', () => {
+    renderBox({ closeGroup: jest.fn(), boxData: { ...data, matchedMemberCount: 1 } });
+
+    expect(screen.getByTestId('serviceMapNodeServiceGroupBoxCount')).toHaveTextContent(
+      '1 of 3 services'
+    );
+    expect(screen.getByRole('group')).toHaveAttribute(
+      'aria-label',
+      'Open service group: shop, 1 of 3 services. Press Enter or Escape to close the group.'
     );
   });
 
