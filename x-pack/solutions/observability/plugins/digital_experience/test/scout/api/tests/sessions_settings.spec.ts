@@ -14,7 +14,8 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 
 const { COMMON_HEADERS, SESSIONS_SETTINGS_PATH, createRole } = testData;
 
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const RETENTION_OFF = { enabled: false, periodDays: 30 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: RETENTION_OFF };
 
 const MANAGE_ROLE = createRole({ digital_experience: ['read', 'manage_sessions'] });
 const READ_ROLE = createRole({ digital_experience: ['read'] });
@@ -46,7 +47,7 @@ apiTest.describe(
         });
         expect(saved).toHaveStatusCode(200);
         expect(saved.body).toStrictEqual({
-          settings: { frequency: '5m', concurrency: 4 },
+          settings: { frequency: '5m', concurrency: 4, retention: RETENTION_OFF },
           defaults: DEFAULTS,
         });
 
@@ -61,14 +62,38 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(reset).toHaveStatusCode(200);
-        expect(reset.body.settings).toStrictEqual({ frequency: '1m', concurrency: 4 });
+        expect(reset.body.settings).toStrictEqual({
+          frequency: '1m',
+          concurrency: 4,
+          retention: RETENTION_OFF,
+        });
       }
     );
+
+    apiTest('saves how long summaries are kept', async ({ apiClient, requestAuth }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(MANAGE_ROLE);
+      const headers = { ...COMMON_HEADERS, ...apiKeyHeader };
+      const retention = { enabled: true, periodDays: 90 };
+
+      const saved = await apiClient.put(SESSIONS_SETTINGS_PATH, {
+        headers,
+        body: { retention },
+        responseType: 'json',
+      });
+      expect(saved).toHaveStatusCode(200);
+      expect(saved.body.settings).toStrictEqual({ frequency: '1m', concurrency: 2, retention });
+      // Deleting stays off until someone turns it on, whatever a run reads.
+      expect(saved.body.defaults.retention).toStrictEqual(RETENTION_OFF);
+    });
 
     apiTest('refuses settings out of bounds', async ({ apiClient, requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(MANAGE_ROLE);
 
-      for (const body of [{ frequency: '2h' }, { concurrency: 5 }]) {
+      for (const body of [
+        { frequency: '2h' },
+        { concurrency: 5 },
+        { retention: { periodDays: 0 } },
+      ]) {
         const response = await apiClient.put(SESSIONS_SETTINGS_PATH, {
           headers: { ...COMMON_HEADERS, ...apiKeyHeader },
           body,

@@ -9,9 +9,15 @@ import { Readable } from 'stream';
 import { errors, type estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { MOBILE_SESSIONS_INDEX, SESSIONS_INDEX } from '../../../common/sessions';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_SESSIONS_INDEX_BASE,
+  SESSIONS_INDEX_BASE,
+  sessionsIndexFor,
+} from '../../../common/sessions';
 import {
   BROWSER_SESSIONS_PLATFORM,
+  MOBILE_CRASH_GROUPS_COMPANION,
   MOBILE_SESSIONS_PLATFORM,
   type SummaryDocument,
 } from './sessions_platforms';
@@ -29,6 +35,7 @@ import {
   summarizeSessions,
   windowTooLargeMessage,
 } from './summarize_sessions';
+import { crashGroupDocumentId } from './mobile_crash_group_documents';
 import { sessionDocumentId, toEsqlRows, toSessionDocuments } from './summary_documents';
 
 const { toSessionDocuments: buildDocuments } = jest.requireActual('./summary_documents');
@@ -55,6 +62,36 @@ const summaryRow = (session: string) => [
   3,
 ];
 const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+
+const crashGroupRow = (session: string, fingerprint: string) => [
+  'app',
+  session,
+  fingerprint,
+  2,
+  '2026-11-11T11:51:00.000Z',
+  '2026-11-11T11:52:00.000Z',
+  `app\ncrash\n${fingerprint}`,
+];
+const crashGroupIdOf = (session: string, fingerprint: string) =>
+  crashGroupDocumentId({
+    service: { name: 'app' },
+    session: { id: session },
+    kind: 'crash',
+    fingerprint,
+  });
+const CRASH_GROUPS_WEEK = sessionsIndexFor(
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  '2026-11-11T11:51:00.000Z'
+);
+const CRASH_GROUP_COLUMNS = [
+  'service',
+  'session',
+  'fingerprint',
+  'count',
+  'first_time',
+  'last_time',
+  'page_key',
+];
 
 type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 type BulkLine = Record<string, unknown>;
@@ -109,11 +146,13 @@ const setUp = ({
   changed = () => 2,
   ids = () => ['a', 'b'],
   summaryRows = () => [summaryRow('a'), summaryRow('b')],
+  crashGroupRows = () => [crashGroupRow('a', 'one'), crashGroupRow('a', 'two')],
   beforeSummary = async () => {},
 }: {
   changed?: (params: estypes.EsqlNamedValue[]) => number;
   ids?: (params: estypes.EsqlNamedValue[]) => string[];
   summaryRows?: (query: string) => unknown[][];
+  crashGroupRows?: (query: string) => unknown[][];
   beforeSummary?: () => Promise<void>;
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -131,6 +170,9 @@ const setUp = ({
       );
     }
     await beforeSummary();
+    if (query.includes('first_time = MIN')) {
+      return result(CRASH_GROUP_COLUMNS, crashGroupRows(query));
+    }
     return result(SUMMARY_COLUMNS, summaryRows(query));
   }) as typeof esClient.esql.query);
   answerBulks(esClient, async () => BULK_OK);
@@ -194,11 +236,17 @@ describe('summarizeSessions', () => {
     });
     const [lines] = bulksOf(esClient);
     expect(lines).toHaveLength(4);
-    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    // The week comes from the session's start; `sessionsIndexFor` is covered on its own.
+    expect(lines[0]).toEqual({
+      index: {
+        _index: expect.stringContaining(`${SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
+    });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, service: { name: 'app' } });
   });
 
-  it('streams the summaries of a batch to the platform’s index, each keyed by its session', async () => {
+  it('streams a batch across the weeks its sessions started in, each keyed by its session', async () => {
     const esClient = setUp();
     const controller = new AbortController();
 
@@ -208,7 +256,7 @@ describe('summarizeSessions', () => {
     const [[params, options]] = esClient.transport.request.mock.calls;
     expect(params).toMatchObject({
       method: 'POST',
-      path: `/${SESSIONS_INDEX}/_bulk`,
+      path: '/_bulk',
       querystring: { filter_path: BULK_FILTER_PATH },
     });
     expect(options).toEqual({ signal: controller.signal });
@@ -218,7 +266,12 @@ describe('summarizeSessions', () => {
     );
     expect(bulksOf(esClient)).toEqual([
       documents.flatMap((document) => [
-        { index: { _id: sessionDocumentId(document.service.name, document.session.id) } },
+        {
+          index: {
+            _index: sessionsIndexFor(SESSIONS_INDEX_BASE, document.start_time),
+            _id: sessionDocumentId(document.service.name, document.session.id),
+          },
+        },
         JSON.parse(JSON.stringify(document)),
       ]),
     ]);
@@ -633,6 +686,42 @@ describe('summarizeSessions', () => {
     expect(lines).toHaveLength(2 * SESSIONS_PER_QUERY);
   });
 
+  it('writes a session to the week it started in, and nothing else', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+    });
+
+    await run(esClient);
+
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual({
+      index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id: sessionDocumentId('app', 'a') },
+    });
+  });
+
+  // A session's start is the earliest event seen, so a late earlier event can move it back over a
+  // Monday, stranding the copy an earlier run wrote under the later week.
+  it('clears the later week of a session whose events straddle a Monday', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['late'],
+      summaryRows: () => [
+        ['app', 'late', '2026-11-08T23:50:00.000Z', '2026-11-09T00:10:00.000Z', 3],
+      ],
+    });
+
+    await run(esClient);
+
+    const _id = sessionDocumentId('app', 'late');
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toEqual({ delete: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id } });
+    expect(lines[1]).toEqual({ index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.02`, _id } });
+  });
+
   it.each([1, 2, 3])(
     'runs up to %s summary queries at once, and writes every batch',
     async (concurrency) => {
@@ -731,6 +820,49 @@ describe('summarizeSessions', () => {
     );
   });
 
+  it('keeps the summaries when clearing a stranded copy finds no index, as there was none', async () => {
+    const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
+    // A session that straddles a week clears the later one, which no session may have started yet.
+    const items: BulkAnswer['items'] = [
+      {
+        delete: {
+          status: 404,
+          error: { type: 'index_not_found_exception', reason: 'no such index' },
+        },
+      },
+      { index: { status: 201 } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
+    );
+    expect(ownLogger.warn).not.toHaveBeenCalled();
+  });
+
+  // A key granted before the delete was added answers 403, and no retry ever gets past it: the
+  // window has to carry on, leaving a copy the next run to summarize that session clears.
+  it('keeps the summaries when clearing a stranded copy fails, and says so', async () => {
+    const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
+    const items: BulkAnswer['items'] = [
+      { delete: { status: 403, error: { type: 'security_exception', reason: 'no delete' } } },
+      { index: { status: 201 } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
+    );
+    expect(ownLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not clear 1 stranded session summary')
+    );
+    expect(ownLogger.warn).toHaveBeenCalledWith(expect.stringContaining('security_exception'));
+  });
+
   it('fails the window when a 400 is the index, not the documents', async () => {
     const esClient = setUp();
     // A closed index answers 400 for every item; dropping them would lose the window silently.
@@ -823,14 +955,127 @@ describe('summarizeSessions', () => {
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
     const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
-    expect(queries).toHaveLength(3);
+    expect(queries).toHaveLength(4);
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
-    const [[{ path }]] = esClient.transport.request.mock.calls;
-    expect(path).toBe(`/${MOBILE_SESSIONS_INDEX}/_bulk`);
     const [lines] = bulksOf(esClient);
-    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    expect(lines[0]).toEqual({
+      index: {
+        _index: expect.stringContaining(`${MOBILE_SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
+    });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
+  });
+
+  it('writes the crash group summaries of a mobile batch to the week of their first crash', async () => {
+    const esClient = setUp();
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    expect(groups).toEqual([
+      { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'one') } },
+      expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
+      { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
+      expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
+    ]);
+  });
+
+  it('clears the later week of a crash group whose crashes straddle a Monday', async () => {
+    const esClient = setUp({
+      crashGroupRows: () => [
+        ['app', 'a', 'one', 2, '2026-11-08T23:59:00.000Z', '2026-11-09T00:01:00.000Z'],
+      ],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    const _id = crashGroupIdOf('a', 'one');
+    expect(groups.slice(0, 2)).toEqual([
+      { delete: { _index: `${MOBILE_CRASH_GROUPS_INDEX_BASE}-2026.11.09`, _id } },
+      { index: { _index: `${MOBILE_CRASH_GROUPS_INDEX_BASE}-2026.11.02`, _id } },
+    ]);
+  });
+
+  it('splits a mobile batch when the crash group rows fill the response', async () => {
+    const full = ['one', 'two', 'three', 'four'].map((fingerprint) =>
+      crashGroupRow('a', fingerprint)
+    );
+    const esClient = setUp({
+      crashGroupRows: (query) =>
+        query.includes('"a"') && query.includes('"b"') ? full : [crashGroupRow('a', 'one')],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 4 });
+
+    const groupQueries = esClient.esql.query.mock.calls
+      .map(([{ query }]) => query)
+      .filter((query) => query.includes('first_time = MIN'));
+    // The batch of two sessions, then each session alone.
+    expect(groupQueries).toHaveLength(3);
+    expect(bulksOf(esClient)).toHaveLength(4);
+  });
+
+  it('reads the crash groups of a session alone in pages while they fill the response', async () => {
+    const pageOf = (fingerprints: string[]) =>
+      fingerprints.map((fingerprint) => crashGroupRow('a', fingerprint));
+    const esClient = setUp({
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+      crashGroupRows: (query) => {
+        if (query.includes('page_key > "app\\ncrash\\nb"')) {
+          return pageOf(['c']);
+        }
+        return query.includes('page_key >') ? [] : pageOf(['a', 'b']);
+      },
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 2 });
+
+    const groupQueries = esClient.esql.query.mock.calls
+      .map(([{ query }]) => query)
+      .filter((query) => query.includes('first_time = MIN'));
+    expect(groupQueries).toHaveLength(2);
+    // Each page is written before the next is read, so no session's groups pile up in memory.
+    const [, ...pages] = bulksOf(esClient);
+    expect(
+      pages.map((lines) =>
+        lines.filter((line) => 'fingerprint' in line).map(({ fingerprint }) => fingerprint)
+      )
+    ).toEqual([['a', 'b'], ['c']]);
+  });
+
+  it('runs and writes every companion of a batch, each to its own weeks', async () => {
+    const esClient = setUp();
+    const other = { ...MOBILE_CRASH_GROUPS_COMPANION, name: 'other', indexBase: 'other-2' };
+
+    await run(esClient, {
+      platform: { ...MOBILE_SESSIONS_PLATFORM, companions: [MOBILE_CRASH_GROUPS_COMPANION, other] },
+    });
+
+    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    expect(queries.filter((query) => query.includes('first_time = MIN'))).toHaveLength(2);
+    const [, crashGroups, others] = bulksOf(esClient);
+    expect(crashGroups[0]).toEqual({
+      index: expect.objectContaining({ _index: CRASH_GROUPS_WEEK }),
+    });
+    expect(others[0]).toEqual({
+      index: expect.objectContaining({
+        _index: sessionsIndexFor('other-2', '2026-11-11T11:51:00.000Z'),
+      }),
+    });
+  });
+
+  it('writes no crash groups for the browser platform', async () => {
+    const esClient = setUp();
+
+    await run(esClient);
+
+    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    expect(queries.some((query) => query.includes('first_time = MIN'))).toBe(false);
+    expect(BROWSER_SESSIONS_PLATFORM.companions).toEqual([]);
   });
 
   it('rebuilds mobile sessions from two days before the window, for crashes sent a day late', async () => {

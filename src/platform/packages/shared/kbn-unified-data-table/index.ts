@@ -14,24 +14,18 @@ export type {
   RenderDocumentViewCallback,
   RenderDocumentViewMeta,
 } from './src/components/data_table';
-export {
-  RowHeightSettings,
-  type RowHeightSettingsProps,
-} from './src/components/row_height_settings';
+export { RowHeightSettings } from './src/components/row_height_settings';
 export { getDisplayedColumns, SOURCE_COLUMN } from './src/utils/columns';
 export { ROWS_HEIGHT_OPTIONS, DataGridDensity, DEFAULT_PAGINATION_MODE } from './src/constants';
 
-export { JSONCodeEditorCommonMemoized } from './src/components/json_code_editor/json_code_editor_common';
 export { SourceDocument } from './src/components/source_document';
 
 export type * from './src/types';
-export * as columnActions from './src/components/actions/columns';
 
-export { getRowsPerPageOptions } from './src/utils/rows_per_page';
 export { popularizeField } from './src/utils/popularize_field';
 
 export { useColumns, type UseColumnsProps } from './src/hooks/use_data_grid_columns';
-export { OPEN_DETAILS, SELECT_ROW } from './src/components/data_table_columns'; // TODO: deprecate?
+export { SELECT_ROW } from './src/components/data_table_columns';
 
 export type {
   UnifiedDataTableRenderCustomToolbar,
@@ -42,7 +36,6 @@ export {
   renderCustomToolbar,
 } from './src/components/custom_toolbar/render_custom_toolbar';
 
-export { useFindSimilarValues } from './src/hooks/use_find_similar_values';
 export { getDataGridDensity, getDataGridDensityPadding } from './src/hooks/use_data_grid_density';
 export { getRowHeight } from './src/hooks/use_row_height';
 
