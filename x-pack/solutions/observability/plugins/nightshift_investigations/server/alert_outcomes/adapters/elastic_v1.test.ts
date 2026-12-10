@@ -514,6 +514,45 @@ describe('elastic v1 alerts adapter', () => {
       ]);
     });
 
+    it.each<[string, Parameters<typeof createContext>[0]]>([
+      [
+        'its search action turned off',
+        {
+          connector: {
+            actionTypeId: ELASTICSEARCH_CONNECTOR_TYPE_ID,
+            config: { selectedActions: ['_test'] },
+          },
+        },
+      ],
+      [
+        'been deleted',
+        {
+          get: jest.fn().mockRejectedValue(new Error('Saved object [action/remote-es] not found')),
+        },
+      ],
+    ])(
+      'counts a connector that has %s as an access failure without searching',
+      async (_, options) => {
+        const { context, actionsClient } = createContext(options);
+        const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+        expect(result).toMatchObject({ status: 'error', kind: 'access_denied' });
+        expect(actionsClient.execute).not.toHaveBeenCalled();
+      }
+    );
+
+    it('keeps a connector that cannot be read for now as a transient error', async () => {
+      const { context, actionsClient } = createContext({
+        get: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+      });
+      const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+      expect(result).toEqual({
+        status: 'error',
+        kind: 'transient',
+        message: 'connect ECONNREFUSED',
+      });
+      expect(actionsClient.execute).not.toHaveBeenCalled();
+    });
+
     it('reports partial results as a transient error', async () => {
       const { context } = createContext({ responseExtras: { _shards: { failed: 1 } } });
       const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);

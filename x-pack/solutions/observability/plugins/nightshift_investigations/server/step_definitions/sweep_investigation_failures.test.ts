@@ -32,9 +32,12 @@ jest.mock('../lib/report_unsuccessful_investigation', () => ({
   reportUnsuccessfulInvestigation: jest.fn(),
 }));
 const report = jest.mocked(reportUnsuccessfulInvestigation);
-const setup = ({ alertOutcomes }: { alertOutcomes?: SweepStepDeps['alertOutcomes'] } = {}) => {
+const setup = ({
+  alertOutcomes,
+  requestSpaceId = 'ops',
+}: { alertOutcomes?: SweepStepDeps['alertOutcomes']; requestSpaceId?: string } = {}) => {
   report.mockReset().mockResolvedValue(undefined);
-  const request = httpServerMock.createKibanaRequest();
+  const request = httpServerMock.createKibanaRequest({ spaceId: requestSpaceId });
   const controller = new AbortController();
   const management = {
     getWorkflow: jest.fn().mockResolvedValue({
@@ -424,6 +427,26 @@ describe('nightshift.sweepInvestigationFailures', () => {
       expect(spaceId).toBe('ops');
       expect(deadline).toBeGreaterThanOrEqual(before);
       expect(deadline).toBeLessThanOrEqual(Date.now() + ALERT_OUTCOME_POLL_BUDGET_MS);
+    });
+
+    it('does not poll when the sweep request is scoped to another space', async () => {
+      const alertOutcomes = { isEnabled: () => true, getPollDeps: jest.fn() };
+      const { run, logger } = setup({ alertOutcomes, requestSpaceId: 'default' });
+      expect(await run()).toEqual(checkpointOutput);
+      expect(alertOutcomes.getPollDeps).not.toHaveBeenCalled();
+      expect(poll).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('the sweep request is scoped to space default')
+      );
+    });
+
+    it('does not start polling once the sweep was cancelled', async () => {
+      const alertOutcomes = { isEnabled: () => true, getPollDeps: jest.fn() };
+      const { run, controller } = setup({ alertOutcomes });
+      controller.abort();
+      await run();
+      expect(alertOutcomes.getPollDeps).not.toHaveBeenCalled();
+      expect(poll).not.toHaveBeenCalled();
     });
 
     it.each<[string, { getPollDeps: jest.Mock; pollError?: Error }]>([
