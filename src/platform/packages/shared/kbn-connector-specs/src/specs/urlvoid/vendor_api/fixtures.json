@@ -1,0 +1,14 @@
+{
+  "checkUrl": {
+    "queries": [{ "source": "v2", "method": "POST", "path": "/url-reputation" }]
+  },
+  "getDomainInfo": {
+    "queries": [{ "source": "v2", "method": "POST", "path": "/domain-info" }]
+  },
+  "scanDomain": {
+    "queries": [{ "source": "v2", "method": "POST", "path": "/domain-reputation" }]
+  },
+  "scanDomainStats": {
+    "queries": [{ "source": "v2", "method": "POST", "path": "/account-info" }]
+  }
+}

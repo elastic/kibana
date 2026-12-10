@@ -1,0 +1,248 @@
+{
+  "operations": {
+    "getDirectReports": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers/{ID}/directReports",
+        "source": "common"
+      }
+    ],
+    "getJobPosting": [
+      {
+        "method": "get",
+        "path": "/jobPostings/{ID}",
+        "source": "recruiting"
+      }
+    ],
+    "getOrganization": [
+      {
+        "method": "get",
+        "path": "/organizations/{ID}",
+        "source": "common"
+      }
+    ],
+    "getTimeOffBalance": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/balances",
+        "source": "absence"
+      }
+    ],
+    "getWorker": [
+      {
+        "method": "get",
+        "path": "/workers/{ID}",
+        "source": "common"
+      }
+    ],
+    "listAbsenceTypes": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers/{ID}/eligibleAbsenceTypes",
+        "source": "absence"
+      }
+    ],
+    "listCandidates": [],
+    "listHolidays": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/holidayEvents",
+        "source": "holiday"
+      }
+    ],
+    "listInboxTasks": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers/{ID}/inboxTasks",
+        "source": "common"
+      }
+    ],
+    "listJobPostings": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/jobPostings",
+        "source": "recruiting"
+      }
+    ],
+    "listOrganizations": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/organizations",
+        "source": "common"
+      }
+    ],
+    "listTimeOffEntries": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers/{ID}/timeOffDetails",
+        "source": "absence"
+      }
+    ],
+    "searchWorkers": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers",
+        "source": "common"
+      }
+    ],
+    "whoAmI": [
+      {
+        "method": "get",
+        "path": "/workers/{ID}",
+        "source": "common"
+      }
+    ]
+  },
+  "sources": {
+    "absence": {
+      "apiVersion": "v5",
+      "fetchedAt": "2026-11-30T22:20:32.456Z",
+      "format": "openapi",
+      "latest": {
+        "pattern": "absenceManagement_v5_(\\d{8})_oas3\\.json",
+        "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/services_oas3.json"
+      },
+      "note": "Workday publishes a dated file per release and no URL for the latest; the REST API Explorer's services_oas3.json names the current one. Refresh by moving the date.",
+      "pinned": true,
+      "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/openApiFiles/absenceManagement_v5_20261114_oas3.json"
+    },
+    "common": {
+      "apiVersion": "v1",
+      "fetchedAt": "2026-11-30T22:20:31.708Z",
+      "format": "openapi",
+      "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/openApiFiles/common_v1_swagger.json"
+    },
+    "holiday": {
+      "apiVersion": "v1",
+      "fetchedAt": "2026-11-30T22:20:32.754Z",
+      "format": "openapi",
+      "latest": {
+        "pattern": "holiday_v1_(\\d{8})_oas3\\.json",
+        "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/services_oas3.json"
+      },
+      "note": "Workday publishes a dated file per release and no URL for the latest; the REST API Explorer's services_oas3.json names the current one. Refresh by moving the date.",
+      "pinned": true,
+      "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/openApiFiles/holiday_v1_20261114_oas3.json"
+    },
+    "recruiting": {
+      "apiVersion": "v4",
+      "fetchedAt": "2026-11-30T22:20:32.104Z",
+      "format": "openapi",
+      "latest": {
+        "pattern": "recruiting_v4_(\\d{8})_oas3\\.json",
+        "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/services_oas3.json"
+      },
+      "note": "Workday publishes a dated file per release and no URL for the latest; the REST API Explorer's services_oas3.json names the current one. Refresh by moving the date.",
+      "pinned": true,
+      "url": "https://developer.workday.com/bundles/rest-directory-ui/public/static/openApiFiles/recruiting_v4_20261114_oas3.json"
+    }
+  },
+  "unmatched": {
+    "listCandidates": [
+      {
+        "method": "get",
+        "path": "/api/recruiting/{version}/{tenant}/candidates",
+        "reason": "No Workday REST spec has a top-level /candidates: Recruiting v4 has /prospects, /jobPostings, /interviews and /offers, and only Talent Management has candidates, under /successionPlanEvents/{ID} (services_oas3.json of the REST API Explorer)."
+      }
+    ]
+  }
+}

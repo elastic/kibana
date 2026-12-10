@@ -157,20 +157,22 @@ describe('Markdown reference sources', () => {
   });
 });
 
-describe('Aglio reference sources', () => {
+describe('HTML reference sources', () => {
   const withSource = (source: Record<string, unknown>) =>
     JSON.stringify({
       ...manifest,
       sources: { docs: { fetchedAt: '2026-10-07T00:00:00Z', ...source } },
     });
 
-  it('accepts an Aglio page as a source', () => {
-    const json = withSource({
-      format: 'threatq-html',
-      url: 'https://helpcenter.threatq.com/assets/HTML/api/ThreatQ_REST_API_Reference_v6.16.0.html',
-    });
-
-    expect(parseManifest(json).sources.docs.format).toBe('threatq-html');
+  it.each([
+    [
+      'threatq-html',
+      'https://helpcenter.threatq.com/assets/HTML/api/ThreatQ_REST_API_Reference_v6.16.0.html',
+    ],
+    ['otx-html', 'https://otx.alienvault.com/assets/static/external_api.html'],
+    ['abuseipdb-html', 'https://docs.abuseipdb.com/'],
+  ])('accepts a %s page as a source', (format, url) => {
+    expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
   it('takes no pages, which only Markdown references have', () => {

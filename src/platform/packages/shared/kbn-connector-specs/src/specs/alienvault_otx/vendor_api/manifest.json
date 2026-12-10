@@ -1,0 +1,114 @@
+{
+  "operations": {
+    "getIndicator": [
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/IPv4/{ip}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/IPv6/{ip}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/domain/{domain}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/file/{file_hash}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/hostname/{hostname}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/url/{url}/{section}",
+        "source": "docs"
+      }
+    ],
+    "getPulse": [
+      {
+        "method": "get",
+        "path": "/api/v1/pulses/{pulse_id}",
+        "source": "docs"
+      }
+    ],
+    "getRelatedPulses": [
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/IPv4/{ip}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/IPv6/{ip}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/domain/{domain}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/file/{file_hash}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/hostname/{hostname}/{section}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/v1/indicators/url/{url}/{section}",
+        "source": "docs"
+      }
+    ],
+    "searchPulses": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "page"
+        },
+        "path": "/api/v1/pulses/subscribed",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "page"
+        },
+        "path": "/api/v1/search/pulses",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2026-11-30T23:55:48.623Z",
+      "format": "otx-html",
+      "url": "https://otx.alienvault.com/assets/static/external_api.html"
+    }
+  }
+}
