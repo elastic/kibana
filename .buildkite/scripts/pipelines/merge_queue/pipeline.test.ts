@@ -14,8 +14,11 @@ const mockEmitPipeline = jest.fn();
 const mockGetAgentImageConfig = jest.fn();
 
 jest.mock('#pipeline-utils', () => ({
+  ...jest.requireActual('#pipeline-utils'),
+  getKibanaDir: jest.fn().mockReturnValue('/kibana'),
   emitPipeline: mockEmitPipeline,
   getAgentImageConfig: mockGetAgentImageConfig,
+  getMergeQueueChanges: jest.fn().mockResolvedValue(null),
 }));
 
 const AGENTS_YAML = 'agents:\n  provider: gcp\n  image: family/test-image\n';
@@ -49,9 +52,11 @@ const stepId = ({ key, label, wait }: ParsedStep) =>
   key ?? label ?? (wait === null ? 'wait' : undefined);
 
 const emitMergeQueuePipeline = async () => {
+  const emitted = new Promise((resolve) => mockEmitPipeline.mockImplementationOnce(resolve));
   await jest.isolateModulesAsync(async () => {
     await import('./pipeline.ts');
   });
+  await emitted;
   expect(mockEmitPipeline).toHaveBeenCalledTimes(1);
   const [chunks] = mockEmitPipeline.mock.calls[0];
   return parse(chunks.join('\n'));

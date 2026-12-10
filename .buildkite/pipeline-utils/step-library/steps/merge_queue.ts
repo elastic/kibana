@@ -27,8 +27,9 @@ export const mergeQueueEnv = {
   GITHUB_COMMIT_STATUS_CONTEXT: 'kibana-ci',
 } as const;
 
-// Publishes a success commit status for each required check that runs only on pull requests.
-export const spoofStatusChecks = (): readonly Step[] => [
+// Publishes a success commit status for each required check that runs only on pull requests,
+// plus `extraChecks`.
+export const spoofStatusChecks = (...extraChecks: readonly string[]): readonly Step[] => [
   // The step has no key, so it cannot use commandStep.
   genericStep({
     command: '.buildkite/scripts/steps/spoof_status_checks.sh',
@@ -43,6 +44,7 @@ export const spoofStatusChecks = (): readonly Step[] => [
         'security/snyk (Application Experience)',
         'buildkite/docs-build-pr',
         'evals gate',
+        ...extraChecks,
         '',
       ].join('\n'),
     },
