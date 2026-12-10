@@ -1,0 +1,324 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import Boom from '@hapi/boom';
+import {
+  MAX_OBSERVABLES_PER_WRITE_CHUNK,
+  MAX_STORED_OBSERVABLES_PER_CASE,
+  OBSERVABLE_TYPE_HOSTNAME,
+} from '../../../common/constants';
+import type { ObservablePost } from '../../../common/types/api';
+import type { Observable } from '../../../common/types/domain';
+import { UserActionTypes } from '../../../common/types/domain';
+import { mockCases } from '../../mocks';
+import { ObservableBulkCreateError } from '../../services/observables';
+import type { ObservableToCreate } from '../../services/observables';
+import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
+import { addObservable, applyObservablesToCase } from './observables';
+
+const theCase = mockCases[0];
+const {
+  id: caseId,
+  attributes: { owner },
+} = theCase;
+
+const host = (value: string): ObservablePost => ({
+  typeKey: OBSERVABLE_TYPE_HOSTNAME.key,
+  value,
+  description: null,
+});
+const hosts = (length: number) => Array.from({ length }, (_, i) => host(`host-${i}.example`));
+const stored = (post: ObservablePost, id = `stored-${post.value}`): Observable => ({
+  ...post,
+  id,
+  description: post.description ?? null,
+  createdAt: '2025-01-01T00:00:00.000Z',
+  updatedAt: null,
+});
+const asCreated = (observables: ObservableToCreate[]): Observable[] =>
+  observables.map((observable) => ({ ...observable, updatedAt: null }));
+
+const setup = ({ typeWrites = true }: { typeWrites?: boolean } = {}) => {
+  const clientArgs = createCasesClientMockArgs();
+  const { caseService, observableService, userActionService } = clientArgs.services;
+  const { createUserAction } = userActionService.creator;
+  const childLog = clientArgs.logger.get();
+  clientArgs.logger.get.mockReturnValue(childLog);
+
+  clientArgs.config.observablesTypeWrites = { enabled: typeWrites };
+  caseService.getCase.mockResolvedValue(theCase);
+  caseService.patchCase.mockImplementation(async ({ originalCase, updatedAttributes }) => ({
+    ...originalCase,
+    attributes: updatedAttributes,
+  }));
+  createUserAction.mockResolvedValue(undefined);
+  observableService.getter.findExisting.mockResolvedValue([]);
+  observableService.getter.countForCase.mockResolvedValue(0);
+  observableService.bulkCreate.mockImplementation(async ({ observables }) =>
+    asCreated(observables)
+  );
+
+  const apply = (input: ObservablePost[]) => applyObservablesToCase(caseId, input, clientArgs);
+  const createdIds = () =>
+    observableService.bulkCreate.mock.calls.flatMap(([{ observables }]) =>
+      observables.map(({ id }) => id)
+    );
+  const announcedIds = () =>
+    jest
+      .mocked(clientArgs.casesEventBus.emitObservablesAdded)
+      .mock.calls.flatMap(([, payload]) => payload.observableIds);
+  const expectOneAddAction = (count: number) => {
+    expect(createUserAction).toHaveBeenCalledTimes(1);
+    expect(createUserAction).toHaveBeenCalledWith({
+      userAction: {
+        type: UserActionTypes.observables,
+        caseId,
+        owner,
+        user: clientArgs.user,
+        payload: { observables: { count, actionType: 'add' } },
+      },
+    });
+  };
+
+  return {
+    clientArgs,
+    caseService,
+    observableService,
+    createUserAction,
+    childLog,
+    apply,
+    createdIds,
+    announcedIds,
+    expectOneAddAction,
+  };
+};
+
+describe('adding observables to dedicated storage', () => {
+  it('saves new observables as objects, leaves the case field as it is, and records one action', async () => {
+    const { apply, clientArgs, caseService, observableService, expectOneAddAction } = setup();
+    const input = hosts(2);
+    observableService.getter.countForCase.mockResolvedValue(input.length);
+
+    const result = await apply(input);
+
+    expect(observableService.bulkCreate).toHaveBeenCalledTimes(1);
+    expect(observableService.bulkCreate).toHaveBeenCalledWith({
+      caseId,
+      owner,
+      user: clientArgs.user,
+      observables: input.map((observable) =>
+        expect.objectContaining({ ...observable, id: expect.any(String) })
+      ),
+    });
+    const { updatedAttributes } = caseService.patchCase.mock.calls[0][0];
+    expect(updatedAttributes).toEqual({
+      updated_at: expect.any(String),
+      updated_by: clientArgs.user,
+      total_observables: input.length,
+    });
+    expectOneAddAction(input.length);
+    expect(result).toMatchObject({
+      status: 'added',
+      newlyAddedObservables: input.map((observable) => expect.objectContaining(observable)),
+    });
+  });
+
+  it('skips repeats within the request, in the case field and in the type', async () => {
+    const { apply, caseService, observableService, expectOneAddAction } = setup();
+    const [inField, inType, fresh] = hosts(3);
+    caseService.getCase.mockResolvedValue({
+      ...theCase,
+      attributes: { ...theCase.attributes, observables: [stored(inField)] },
+    });
+    observableService.getter.findExisting.mockResolvedValue([stored(inType)]);
+
+    const result = await apply([
+      inField,
+      fresh,
+      { ...fresh, description: 'same key, other description' },
+      inType,
+    ]);
+
+    expect(observableService.getter.findExisting).toHaveBeenCalledWith(caseId, [fresh, inType]);
+    expect(result).toMatchObject({
+      status: 'added',
+      newlyAddedObservables: [expect.objectContaining(fresh)],
+    });
+    expectOneAddAction(1);
+  });
+
+  it('adds only what fits under the limit, counting both stores', async () => {
+    const { apply, caseService, observableService, childLog, expectOneAddAction } = setup();
+    caseService.getCase.mockResolvedValue({
+      ...theCase,
+      attributes: { ...theCase.attributes, observables: [stored(host('field.example'))] },
+    });
+    observableService.getter.countForCase.mockResolvedValue(MAX_STORED_OBSERVABLES_PER_CASE - 3);
+    const input = hosts(4);
+
+    const result = await apply(input);
+
+    expect(result).toMatchObject({
+      status: 'added',
+      newlyAddedObservables: input.slice(0, 2).map((item) => expect.objectContaining(item)),
+    });
+    expectOneAddAction(2);
+    expect(childLog.debug).toHaveBeenCalledWith(
+      `Case ${caseId} reached the observable limit of ${MAX_STORED_OBSERVABLES_PER_CASE}; skipped 2.`
+    );
+  });
+
+  it.each([
+    { name: 'a full case', count: MAX_STORED_OBSERVABLES_PER_CASE, reason: 'limit_reached' },
+    { name: 'values already stored', count: 1, reason: 'nothing_new' },
+  ])('skips $name without changing the case', async ({ count, reason }) => {
+    const { apply, caseService, observableService, createUserAction } = setup();
+    const [observable] = hosts(1);
+    observableService.getter.countForCase.mockResolvedValue(count);
+    if (reason === 'nothing_new') {
+      observableService.getter.findExisting.mockResolvedValue([stored(observable)]);
+    }
+
+    await expect(apply([observable])).resolves.toEqual({ status: 'skipped', reason });
+    expect(observableService.bulkCreate).not.toHaveBeenCalled();
+    expect(caseService.patchCase).not.toHaveBeenCalled();
+    expect(createUserAction).not.toHaveBeenCalled();
+  });
+
+  it('writes 1,000 a batch in request order, then updates the case and records one action', async () => {
+    const { apply, caseService, observableService, expectOneAddAction } = setup();
+    const input = hosts(2 * MAX_OBSERVABLES_PER_WRITE_CHUNK + 1);
+
+    const result = await apply(input);
+
+    const batches = observableService.bulkCreate.mock.calls.map(([{ observables }]) => observables);
+    expect(batches.map((batch) => batch.length)).toEqual([
+      MAX_OBSERVABLES_PER_WRITE_CHUNK,
+      MAX_OBSERVABLES_PER_WRITE_CHUNK,
+      1,
+    ]);
+    const createdAt = batches.flat().map((observable) => observable.createdAt);
+    expect([...createdAt].sort()).toEqual(createdAt);
+    expect(new Set(createdAt).size).toBe(input.length);
+    expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+    expectOneAddAction(input.length);
+    expect(result).toMatchObject({ status: 'added' });
+  });
+
+  it('records and announces what a failed request saved, then rethrows', async () => {
+    const {
+      apply,
+      clientArgs,
+      caseService,
+      observableService,
+      createdIds,
+      announcedIds,
+      expectOneAddAction,
+    } = setup();
+    const input = hosts(MAX_OBSERVABLES_PER_WRITE_CHUNK + 60);
+    observableService.bulkCreate
+      .mockImplementationOnce(async ({ observables }) => asCreated(observables))
+      .mockImplementationOnce(async ({ observables }) => {
+        throw new ObservableBulkCreateError(
+          asCreated(observables.slice(0, 55)),
+          Boom.serverUnavailable('unavailable')
+        );
+      });
+
+    await expect(apply(input)).rejects.toThrow('unavailable');
+
+    const saved = createdIds().slice(0, MAX_OBSERVABLES_PER_WRITE_CHUNK + 55);
+    expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+    expectOneAddAction(saved.length);
+    // A retry skips these as repeats, so the failed request announces them, 50 to an event.
+    expect(announcedIds()).toEqual(saved);
+    expect(clientArgs.casesEventBus.emitObservablesAdded).toHaveBeenCalledTimes(
+      Math.ceil(saved.length / 50)
+    );
+  });
+
+  it('records and announces nothing when a failed request saved nothing', async () => {
+    const { apply, clientArgs, caseService, observableService, createUserAction } = setup();
+    observableService.bulkCreate.mockRejectedValue(new Error('rejected'));
+
+    await expect(apply(hosts(2))).rejects.toThrow('rejected');
+    expect(caseService.patchCase).not.toHaveBeenCalled();
+    expect(createUserAction).not.toHaveBeenCalled();
+    expect(clientArgs.casesEventBus.emitObservablesAdded).not.toHaveBeenCalled();
+  });
+
+  it('keeps the original error when recording a partial add also fails', async () => {
+    const { apply, caseService, observableService, createUserAction, childLog } = setup();
+    const [saved] = hosts(1);
+    observableService.bulkCreate.mockImplementation(async ({ observables }) => {
+      throw new ObservableBulkCreateError(
+        asCreated(observables.slice(0, 1)),
+        new Error('write failed')
+      );
+    });
+    caseService.patchCase.mockRejectedValue(new Error('patch failed'));
+    createUserAction.mockRejectedValue(new Error('action failed'));
+
+    await expect(apply([saved, host('unsaved.example')])).rejects.toThrow('write failed');
+    expect(childLog.error).toHaveBeenCalledWith(
+      `Failed to update the case for the 1 observables saved on case ${caseId} before the add failed`,
+      expect.anything()
+    );
+    expect(childLog.error).toHaveBeenCalledWith(
+      `Failed to record the user action for the 1 observables saved on case ${caseId} before the add failed`,
+      expect.anything()
+    );
+  });
+
+  it('writes to the case field when the setting is off', async () => {
+    const { apply, caseService, observableService } = setup({ typeWrites: false });
+    const [observable] = hosts(1);
+
+    await apply([observable]);
+
+    expect(observableService.bulkCreate).not.toHaveBeenCalled();
+    expect(caseService.patchCase.mock.calls[0][0].updatedAttributes.observables).toEqual([
+      expect.objectContaining(observable),
+    ]);
+  });
+
+  it.each([
+    { typeWrites: true, limit: MAX_STORED_OBSERVABLES_PER_CASE },
+    { typeWrites: false, limit: 50 },
+  ])(
+    'rejects a single add to a full case with the active limit (type writes: $typeWrites)',
+    async ({ typeWrites, limit }) => {
+      const { clientArgs, observableService } = setup({ typeWrites });
+      observableService.getter.countForCase.mockResolvedValue(limit);
+
+      await expect(
+        addObservable(
+          caseId,
+          { observable: host('new.example') },
+          clientArgs,
+          createCasesClientMock()
+        )
+      ).rejects.toThrow(`Max ${limit} observables per case is allowed.`);
+    }
+  );
+
+  it('keeps the status of a failed create', async () => {
+    const { clientArgs, observableService } = setup();
+    observableService.bulkCreate.mockRejectedValue(
+      new ObservableBulkCreateError([], Boom.serverUnavailable('unavailable'))
+    );
+
+    await expect(
+      addObservable(
+        caseId,
+        { observable: host('new.example') },
+        clientArgs,
+        createCasesClientMock()
+      )
+    ).rejects.toMatchObject({ output: { statusCode: 503 } });
+  });
+});

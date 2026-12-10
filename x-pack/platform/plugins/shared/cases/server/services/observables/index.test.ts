@@ -498,18 +498,29 @@ describe('ObservableService', () => {
     /**
      * FAILURE SCENARIO: Observables of deleted cases keep coming back
      * Symptom: The case delete succeeds, but some of its observables stay in `.kibana_alerting_cases`
-     * Log signature: `Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 11000 observables in 11 pages, the most the cases can hold, and more are left`
-     * Trigger: The cases hold more objects than their limit allows, or every page re-finds new ids
+     * Log signature: `Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 21000 observables in 21 pages, more than the cases should ever hold, and more are left`
+     * Trigger: The cases hold more than twice their limit, or every page re-finds new ids
      * Recovery: None yet; the orphaned objects are invisible, because their case is gone
      */
-    it('stops and logs an error after more pages than the cases can hold', async () => {
+    it('deletes a case that concurrent adds took past its limit', async () => {
+      findIdsForCases.mockImplementation(async () =>
+        findIdsForCases.mock.calls.length <= 11 ? ids(1_000) : ids(500)
+      );
+
+      await service.deleteForDeletedCases([CASE_ID]);
+
+      expect(findIdsForCases).toHaveBeenCalledTimes(12);
+      expect(log.debug).toHaveBeenCalledWith('Deleted 11500 observables of deleted cases [case-1]');
+    });
+
+    it('stops and logs an error after twice the pages the cases can hold', async () => {
       findIdsForCases.mockImplementation(async () => ids(1_000));
 
       await expect(service.deleteForDeletedCases([CASE_ID])).resolves.toBeUndefined();
 
-      expect(findIdsForCases).toHaveBeenCalledTimes(11);
+      expect(findIdsForCases).toHaveBeenCalledTimes(21);
       expect(log.error).toHaveBeenCalledWith(
-        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 11000 observables in 11 pages, the most the cases can hold, and more are left',
+        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 21000 observables in 21 pages, more than the cases should ever hold, and more are left',
         { error: expect.any(Error) }
       );
     });
