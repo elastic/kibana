@@ -23,9 +23,9 @@ describeArtifactListPageItemScoped(trustedApps, { minimalWriteRole: true });
 
 const { pagePrefix, listId, entries, osTypes, urlPath, privilegePrefix } = trustedApps;
 
-// Stateful only, as the Cypress READ case was: custom roles cannot be
-// created on serverless, and no predefined serverless role has read-only
-// access to trusted applications.
+// Stateful only, as the Cypress READ case was (`@skipInServerless`): no
+// predefined serverless role reads trusted applications without write
+// privilege.
 spaceTest.describe(
   'Artifact list page — Trusted applications read-only role',
   { tag: tags.stateful.classic },
