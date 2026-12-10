@@ -9,6 +9,7 @@ import {
   deleteObservable,
   updateObservable,
   bulkAddObservables,
+  bulkCreateObservables,
   bulkDeleteObservables,
   bulkGetObservables,
   applyObservablesToCase,
@@ -2885,5 +2886,152 @@ describe('observables in either store', () => {
 
       expect(mockCaseService.getCase).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('bulkCreateObservables', () => {
+  const { observableService: mockObservableService } = mockClientArgs.services;
+  const { emitObservablesAdded } = jest.mocked(mockClientArgs.casesEventBus);
+  const ipv4 = (value: string): ObservablePost => ({
+    typeKey: OBSERVABLE_TYPE_IPV4.key,
+    value,
+    description: null,
+  });
+  const bulkCreate = (observables: ObservablePost[]) =>
+    bulkCreateObservables(caseSO.id, { observables }, mockClientArgs, mockCasesClient);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockClientArgs.config.observablesTypeWrites = { enabled: false };
+    mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
+    mockClientArgs.authorization.ensureAuthorized.mockResolvedValue(undefined);
+    mockCaseService.getCase.mockReset();
+    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+    mockCaseService.patchCase.mockReset();
+    mockCaseService.patchCase.mockImplementation(async ({ originalCase, updatedAttributes }) => ({
+      ...originalCase,
+      attributes: updatedAttributes,
+    }));
+    mockObservableService.getter.countForCase.mockResolvedValue(0);
+    mockObservableService.getter.findExisting.mockResolvedValue([]);
+    mockUserActionService.creator.createUserAction.mockResolvedValue(undefined);
+  });
+
+  it('adds the new observables, lists the skipped ones and announces the added ones', async () => {
+    const added = ipv4('10.0.0.1');
+    const repeat = { ...added, description: 'same value, other description' };
+
+    const result = await bulkCreate([mockObservablePost, added, repeat]);
+
+    expect(result).toEqual({
+      added: [expect.objectContaining(added)],
+      skipped_duplicates: [mockObservablePost, repeat],
+      skipped_over_limit: [],
+      total_observables: 2,
+    });
+    expect(mockClientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith({
+      operation: Operations.updateCase,
+      entities: [{ id: caseSO.id, owner: caseSO.attributes.owner }],
+    });
+    expect(mockLicensingService.notifyUsage).toHaveBeenCalledWith(
+      LICENSING_CASE_OBSERVABLES_FEATURE
+    );
+    expect(emitObservablesAdded).toHaveBeenCalledTimes(1);
+    expect(emitObservablesAdded.mock.calls[0][1].observableIds).toEqual([result.added[0].id]);
+  });
+
+  it('succeeds when it adds nothing, with a total that counts both stores', async () => {
+    mockObservableService.getter.countForCase.mockResolvedValue(MAX_OBSERVABLES_PER_CASE - 1);
+    const overLimit = ipv4('10.0.0.1');
+
+    const result = await bulkCreate([mockObservablePost, overLimit]);
+
+    expect(result).toEqual({
+      added: [],
+      skipped_duplicates: [mockObservablePost],
+      skipped_over_limit: [overLimit],
+      total_observables: MAX_OBSERVABLES_PER_CASE,
+    });
+    expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+    expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    expect(emitObservablesAdded).not.toHaveBeenCalled();
+  });
+
+  it('reports the total that the case update counted when writes go to dedicated storage', async () => {
+    mockClientArgs.config.observablesTypeWrites = { enabled: true };
+    mockObservableService.getter.countForCase.mockResolvedValue(1);
+    mockObservableService.bulkCreate.mockImplementation(async ({ observables }) =>
+      observables.map((observable) => ({ ...observable, updatedAt: null }))
+    );
+    const added = ipv4('10.0.0.1');
+
+    const result = await bulkCreate([added]);
+
+    // The field observable plus the stored object the update counts.
+    expect(result).toEqual({
+      added: [expect.objectContaining(added)],
+      skipped_duplicates: [],
+      skipped_over_limit: [],
+      total_observables: 2,
+    });
+    expect(emitObservablesAdded).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a license below Platinum before reading the case', async () => {
+    mockLicensingService.isAtLeastPlatinum.mockResolvedValue(false);
+
+    await expect(bulkCreate([ipv4('10.0.0.1')])).rejects.toMatchObject({
+      output: { statusCode: 403 },
+      message:
+        'In order to assign observables to cases, you must be subscribed to an Elastic Platinum license',
+    });
+    expect(mockCaseService.getCase).not.toHaveBeenCalled();
+  });
+
+  it('keeps the 403 of a user who cannot update the case', async () => {
+    mockClientArgs.authorization.ensureAuthorized.mockRejectedValue(Boom.forbidden('Unauthorized'));
+
+    await expect(bulkCreate([ipv4('10.0.0.1')])).rejects.toMatchObject({
+      output: { statusCode: 403 },
+    });
+    expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: 'an unknown type key',
+      observable: { typeKey: 'unknown-type', value: 'x', description: null },
+      message: 'Invalid observable type, key does not exist: unknown-type',
+    },
+    {
+      name: 'a value invalid for its type',
+      observable: ipv4('not-an-ip'),
+      message: `Observable value "not-an-ip" is not valid for selected observable type ${OBSERVABLE_TYPE_IPV4.key}.`,
+    },
+  ])('rejects the whole request for $name', async ({ observable, message }) => {
+    await expect(bulkCreate([ipv4('10.0.0.1'), observable])).rejects.toMatchObject({
+      output: { statusCode: 400 },
+      message,
+    });
+    expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+  });
+
+  it('rejects more than 1,000 observables', async () => {
+    const observables = Array.from({ length: MAX_BULK_CREATE_OBSERVABLES + 1 }, (_, i) =>
+      ipv4(`10.0.${Math.floor(i / 256)}.${i % 256}`)
+    );
+
+    await expect(bulkCreate(observables)).rejects.toMatchObject({ output: { statusCode: 400 } });
+    expect(mockCaseService.getCase).not.toHaveBeenCalled();
+  });
+
+  it('fails with a 400 when the write fails, without announcing anything', async () => {
+    mockCaseService.patchCase.mockRejectedValue(new Error('write failed'));
+
+    await expect(bulkCreate([ipv4('10.0.0.1')])).rejects.toMatchObject({
+      output: { statusCode: 400 },
+      message: 'Failed to add observable: Error: write failed',
+    });
+    expect(emitObservablesAdded).not.toHaveBeenCalled();
   });
 });
