@@ -71241,7 +71241,7 @@ paths:
                         - from: '2027-01-22T00:00:00.000Z'
                           rounding: weekly
                       source: settings
-                      updatedAt: '2026-11-21T10:00:00.000Z'
+                      updatedAt: '2027-01-21T10:00:00.000Z'
                     sliRetention:
                       effective:
                         enabled: true
@@ -71370,10 +71370,6 @@ paths:
                   sliRetention:
                     enabled: true
                     periodDays: 365
-              resetSliIndexRounding:
-                summary: Remove the saved SLI index rounding and return to the default
-                value:
-                  sliIndexRounding: null
               setSliIndexRounding:
                 summary: Write SLI data to weekly indices from the next UTC day
                 value:
@@ -71385,8 +71381,7 @@ paths:
               properties:
                 sliIndexRounding:
                   additionalProperties: false
-                  description: The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day. Send `null` to remove the saved value and return to the default.
-                  nullable: true
+                  description: The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day.
                   type: object
                   properties:
                     rounding:
@@ -188851,7 +188846,7 @@ components:
       properties:
         sliIndexRounding:
           additionalProperties: true
-          description: '`rounding` holds the saved value, or the default when nothing is saved or it was reset.'
+          description: '`rounding` holds the saved value, or the default when nothing was saved.'
           type: object
           properties:
             rounding:
@@ -188892,7 +188887,7 @@ components:
                 - settings
               type: string
             updatedAt:
-              description: When the SLI index rounding was last saved, or null when it was never saved or was reset to the default
+              description: When the SLI index rounding was last saved, or null when it was never saved
               format: date-time
               maxLength: 128
               nullable: true

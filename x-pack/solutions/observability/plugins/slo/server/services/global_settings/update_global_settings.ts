@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { PutSLOGlobalSettingsParams, PutSLOGlobalSettingsResponse } from '@kbn/slo-schema';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import type { SliRetention } from '../../domain/models';
 import type { SLOGlobalSettingsRepository } from './slo_global_settings_repository';
 import { RESOURCES_RECONCILE_TASK_ID } from '../tasks/resources_reconcile_task/resources_reconcile_task';

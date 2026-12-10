@@ -7,7 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
-import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import type { SLOGlobalSettingsRepository } from './slo_global_settings_repository';
 import { updateGlobalSettings } from './update_global_settings';
 

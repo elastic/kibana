@@ -102,14 +102,14 @@ describe('measureSliVolume', () => {
 
   it('spreads a monthly index over the elapsed days of its month', async () => {
     const { esClient, logger } = setup({
-      '.slo-observability.sli-v3.5.2026-12-01': { count: 9_000 },
+      '.slo-observability.sli-v3.5.2026-12-01': { count: 11_300 },
       '.slo-observability.sli-v3.5.2026-11-01': { count: 30_000 },
     });
 
-    // December: 9,000 documents over 9 complete days, 7 of them in the window.
+    // December: 11,300 documents over 9 days and 10 hours, 7 complete days of them in the window.
     await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
       hasDatedIndices: true,
-      docsPerDay: 1_000,
+      docsPerDay: 1_200,
     });
   });
 
@@ -122,12 +122,12 @@ describe('measureSliVolume', () => {
     );
     const { esClient, logger } = setup({
       ...daily,
-      '.slo-observability.sli-v3.2026-12-01': { count: 4_500 },
+      '.slo-observability.sli-v3.2026-12-01': { count: 5_650 },
     });
 
     await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
       hasDatedIndices: true,
-      docsPerDay: 1_000,
+      docsPerDay: 1_100,
     });
   });
 
