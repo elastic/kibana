@@ -71,15 +71,27 @@ const dashboardSearchCodeSamples = [
 const dashboardReadCodeSamples = [
   {
     lang: 'cURL',
-    label: 'Get a dashboard - cURL',
+    label: 'Get a dashboard',
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
     lang: 'Console',
-    label: 'Get a dashboard - Console',
+    label: 'Get a dashboard',
     source: 'GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n',
+  },
+  {
+    lang: 'cURL',
+    label: 'Get a dashboard with unsupported panels',
+    source:
+      'curl -X GET "${KIBANA_URL}/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b" \\\n' +
+      '  -H "Authorization: ApiKey ${API_KEY}"\n',
+  },
+  {
+    lang: 'Console',
+    label: 'Get a dashboard with unsupported panels',
+    source: 'GET kbn:/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b\n',
   },
 ];
 
@@ -877,7 +889,7 @@ const dashboardCreateErrorResponseExamples = {
 };
 
 const dashboardSearchResponseExamples = {
-  searchDashboardsResponse: {
+  searchByQueryResponse: {
     summary: 'Search dashboards',
     description:
       'Paginated list of the dashboards that match `web logs` in their title or description. Each item includes the ID, a subset of dashboard state fields (`title`, and `description`, `tags`, and `time_range` when set), and metadata. Full panel content is not included. To get it, use the GET endpoint with the dashboard ID.\n',
@@ -920,7 +932,7 @@ const dashboardSearchResponseExamples = {
       },
     } satisfies DashboardSearchResponseBody,
   },
-  filterByTagNameResponse: {
+  searchByTagNameResponse: {
     summary: 'Filter by tag name',
     description:
       'Dashboards that have at least one of the requested tags (`Security` or `Observability`). The `tags` field lists tag IDs, not tag names.\n',
@@ -960,7 +972,7 @@ const dashboardSearchResponseExamples = {
       },
     } satisfies DashboardSearchResponseBody,
   },
-  excludeByTagNameResponse: {
+  searchExcludingTagNameResponse: {
     summary: 'Exclude by tag name',
     description:
       'Dashboards that do not have the `Deprecated` tag, including dashboards without tags.\n',
@@ -1003,7 +1015,7 @@ const dashboardSearchResponseExamples = {
 
 const dashboardReadResponseExamples = {
   getDashboardResponse: {
-    summary: 'Get dashboard response',
+    summary: 'Get a dashboard',
     description: 'The full dashboard state including all panels, options, and metadata.\n',
     value: {
       id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
@@ -1212,7 +1224,7 @@ const dashboardReadResponseExamples = {
     } satisfies DashboardReadResponseBody,
   },
   getDashboardWithWarningsResponse: {
-    summary: 'Get dashboard response with warnings',
+    summary: 'Get a dashboard with unsupported panels',
     description:
       'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you send this response back with PUT, the dashboard loses them. Panels in this example are trimmed for readability.\n',
     value: {

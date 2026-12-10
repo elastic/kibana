@@ -257,7 +257,7 @@ actions:
           }
           ```
 
-        - **`xy` charts**: `data_source` goes inside each layer. To align time-series buckets with the dashboard time range, group by `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` and name the result, for example `t = BUCKET(...)`. Then set the layer's `x.column` to that name. For a complete xy chart, refer to the example in **Try it now**.
+        - **`xy` charts**: `data_source` goes inside each layer. To align time-series buckets with the dashboard time range, group by `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` and name the result, for example `t = BUCKET(...)`. Then set the layer's `x.column` to that name. For a complete xy chart, refer to the example in [Try it now](#try-it-now).
 
       externalDocs:
         description: Dashboards documentation
