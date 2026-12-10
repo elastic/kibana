@@ -275,7 +275,21 @@ interface HuntAggregations {
       indicator_matches?: { doc_count: number };
     }>;
   };
+  indicator_assets?: {
+    hosts?: { buckets: Array<{ key: string; doc_count: number }> };
+    users?: {
+      buckets: Array<{
+        key: string;
+        doc_count: number;
+        non_human_identity?: { doc_count: number };
+      }>;
+    };
+  };
 }
+
+const indicatorFilter = (namedClauses: NamedIocClause[]) => ({
+  bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 },
+});
 
 /**
  * Counts, per affected host or user, the hits that matched an indicator. The search also matches
@@ -283,11 +297,30 @@ interface HuntAggregations {
  * says nothing about the report's indicators.
  */
 const buildIndicatorMatchesAgg = (namedClauses: NamedIocClause[]): Record<string, unknown> =>
+  namedClauses.length === 0 ? {} : { indicator_matches: { filter: indicatorFilter(namedClauses) } };
+
+/**
+ * Buckets hosts and users over the indicator matches alone. `affected_hosts` and `affected_users`
+ * keep the busiest assets by every hit, alerts that only carry a technique id included, so a
+ * host with a few indicator matches can fall off them, and it is the one that ties a Behavior
+ * Hunt match to the report.
+ */
+const buildIndicatorAssetsAgg = (
+  namedClauses: NamedIocClause[],
+  maxAssets: number
+): Record<string, unknown> =>
   namedClauses.length === 0
     ? {}
     : {
-        indicator_matches: {
-          filter: { bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 } },
+        indicator_assets: {
+          filter: indicatorFilter(namedClauses),
+          aggs: {
+            hosts: { terms: { field: 'host.name', size: maxAssets } },
+            users: {
+              terms: { field: 'user.name', size: maxAssets },
+              aggs: { non_human_identity: nonHumanIdentityFilter() },
+            },
+          },
         },
       };
 
@@ -598,6 +631,7 @@ export const huntForThreat = async (
           ...indicatorMatchesAgg,
         },
       },
+      ...buildIndicatorAssetsAgg(namedIocClauses, maxAssets),
     },
   });
 
@@ -668,6 +702,27 @@ export const huntForThreat = async (
       services.push(asset);
     } else {
       users.push(asset);
+    }
+  }
+  // An asset that matched an indicator but is not among the busiest is added here. Its indicator
+  // matches are the only hits counted for it.
+  const listedHosts = new Set(hosts.map(({ name }) => name));
+  for (const { key, doc_count: count } of aggs?.indicator_assets?.hosts?.buckets ?? []) {
+    if (!listedHosts.has(key)) {
+      hosts.push({ name: key, hit_count: count, indicator_hit_count: count });
+    }
+  }
+  const listedIdentities = new Set([...users, ...services].map(({ name }) => name));
+  for (const bucket of aggs?.indicator_assets?.users?.buckets ?? []) {
+    const { key, doc_count: count } = bucket;
+    if (!listedIdentities.has(key)) {
+      const isService =
+        classifyIdentityType(count, bucket.non_human_identity?.doc_count) === 'service';
+      (isService ? services : users).push({
+        name: key,
+        hit_count: count,
+        indicator_hit_count: count,
+      });
     }
   }
   const perIndex = (aggs?.per_index?.buckets ?? []).map((b) => ({

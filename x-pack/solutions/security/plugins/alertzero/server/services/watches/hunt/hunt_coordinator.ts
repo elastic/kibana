@@ -359,7 +359,11 @@ const buildArticleContext = (
     const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
       name.length > 0 && count > 0;
     const indicatorHosts = tier1.affected_assets.hosts.filter(onIndicator).map((h) => h.name);
-    const indicatorUsers = tier1.affected_assets.users.filter(onIndicator).map((u) => u.name);
+    // A role or service account is a `user.name` in the documents Behavior Hunt reads, so one
+    // IOC Hunt matched on an indicator ties a match the same way a person does.
+    const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
+      .filter(onIndicator)
+      .map((u) => u.name);
     if (indicatorHosts.length > 0) context.indicator_hosts = indicatorHosts;
     if (indicatorUsers.length > 0) context.indicator_users = indicatorUsers;
     // Every searched index confirms, so the indices Tier 1 hit steer Tier 2 generation.
