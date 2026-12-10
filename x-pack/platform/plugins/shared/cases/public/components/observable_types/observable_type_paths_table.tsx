@@ -13,7 +13,6 @@ import {
   EuiButton,
   EuiButtonIcon,
   EuiComboBox,
-  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
@@ -33,6 +32,7 @@ import {
 } from '../../../common/constants';
 import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
 import * as i18n from './translations';
+import { useEcsFieldNames } from './use_ecs_field_names';
 
 export interface ObservableTypePathsTableProps {
   typeKey: string;
@@ -129,8 +129,16 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   disabled,
   onChange,
 }) => {
-  const [newPath, setNewPath] = useState('');
+  // The combo box shows the typed text, or the selected field when no text is typed.
+  const [searchPath, setSearchPath] = useState('');
+  const [selectedPath, setSelectedPath] = useState('');
+  const newPath = searchPath || selectedPath;
   const [pendingPath, setPendingPath] = useState<string | undefined>();
+  const {
+    ecsFieldNames,
+    isLoading: isLoadingEcsFieldNames,
+    load: loadEcsFieldNames,
+  } = useEcsFieldNames();
   const changePaths = useCallback(
     (nextPaths: ObservableTypePath[]) => onChange(typeKey, nextPaths),
     [onChange, typeKey]
@@ -139,7 +147,9 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   const trimmedNewPath = newPath.trim();
   const isDuplicate = paths.some(({ path }) => path === trimmedNewPath);
   const isLimitReached = paths.length >= MAX_OBSERVABLE_TYPE_PATHS;
-  const canAddPath = trimmedNewPath.length > 0 && !isDuplicate && !isLimitReached;
+  const isTooLong = trimmedNewPath.length > MAX_OBSERVABLE_TYPE_PATH_LENGTH;
+  const isNewPathInvalid = trimmedNewPath.length > 0 && (isDuplicate || isTooLong);
+  const canAddPath = trimmedNewPath.length > 0 && !isDuplicate && !isTooLong && !isLimitReached;
 
   const addPath = useCallback(() => {
     if (!canAddPath) {
@@ -152,10 +162,17 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   // The input keeps the typed field until the saved field appears in the list, so a failed save loses nothing.
   useEffect(() => {
     if (pendingPath !== undefined && paths.some(({ path }) => path === pendingPath)) {
-      setNewPath('');
+      setSelectedPath('');
       setPendingPath(undefined);
     }
   }, [paths, pendingPath]);
+
+  const ecsFieldOptions = useMemo(() => {
+    const existingPaths = new Set(paths.map(({ path }) => path));
+    return ecsFieldNames
+      .filter((name) => !existingPaths.has(name))
+      .map((name) => ({ label: name, key: name }));
+  }, [ecsFieldNames, paths]);
 
   const updateExcludedValues = useCallback(
     (path: string, excludedValues: string[]) =>
@@ -289,31 +306,58 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
       <EuiFormRow
         fullWidth
         label={i18n.ADD_FIELD_LABEL}
-        isInvalid={isDuplicate && trimmedNewPath.length > 0}
-        error={i18n.DUPLICATE_FIELD}
+        isInvalid={isNewPathInvalid}
+        error={
+          isTooLong
+            ? i18n.FIELD_NAME_TOO_LONG(MAX_OBSERVABLE_TYPE_PATH_LENGTH)
+            : i18n.DUPLICATE_FIELD
+        }
         helpText={
           isLimitReached ? i18n.MAX_FIELDS_LIMIT(MAX_OBSERVABLE_TYPE_PATHS) : i18n.ADD_FIELD_HELP
         }
       >
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem>
-            <EuiFieldText
+          <EuiFlexItem
+            onKeyDownCapture={(event: React.KeyboardEvent<HTMLElement>) => {
+              // The combo box stops Enter, so it is read here. Enter on a highlighted suggestion only selects it.
+              if (
+                event.key === 'Enter' &&
+                !(event.target as HTMLElement).getAttribute('aria-activedescendant')
+              ) {
+                addPath();
+              }
+            }}
+          >
+            <EuiComboBox
               fullWidth
-              value={newPath}
+              singleSelection={{ asPlainText: true }}
               placeholder={i18n.FIELD_NAME_PLACEHOLDER}
               aria-label={i18n.ADD_FIELD_LABEL}
-              maxLength={MAX_OBSERVABLE_TYPE_PATH_LENGTH}
-              disabled={disabled || isLimitReached}
-              isInvalid={isDuplicate && trimmedNewPath.length > 0}
-              onChange={(event) => {
-                setNewPath(event.target.value);
+              isDisabled={disabled || isLimitReached}
+              isInvalid={isNewPathInvalid}
+              isLoading={isLoadingEcsFieldNames}
+              isCaseSensitive
+              options={ecsFieldOptions}
+              selectedOptions={selectedPath ? [{ label: selectedPath, key: selectedPath }] : []}
+              onFocus={loadEcsFieldNames}
+              onChange={(options) => {
+                setSelectedPath(options[0]?.label ?? '');
                 setPendingPath(undefined);
               }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addPath();
+              onSearchChange={(searchValue) => {
+                if (searchValue.length > 0) {
+                  loadEcsFieldNames();
+                  setSelectedPath('');
+                  setPendingPath(undefined);
                 }
+                setSearchPath(searchValue);
+              }}
+              onCreateOption={(value) => {
+                if (value.length > MAX_OBSERVABLE_TYPE_PATH_LENGTH) {
+                  // Returning false keeps the typed text in the input, so the user can edit it.
+                  return false;
+                }
+                setSelectedPath(value);
               }}
               data-test-subj={`observable-type-path-input-${typeKey}`}
             />
