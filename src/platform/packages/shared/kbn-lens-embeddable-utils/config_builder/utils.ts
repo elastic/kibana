@@ -394,18 +394,6 @@ export function isLensESQLConfig(config: LensApiConfig): config is LensApiConfig
   return config.data_source?.type === 'esql';
 }
 
-/** Returns the ES|QL query an ES|QL Lens API config runs. */
-export function getLensESQLQuery(config: LensApiConfig): string | undefined {
-  if (!isLensESQLConfig(config)) return;
-  if (config.type !== 'xy') return config.data_source.query;
-  const layer = config.layers.find(
-    (item) => 'data_source' in item && item.data_source?.type === 'esql'
-  );
-  return layer && 'data_source' in layer && layer.data_source?.type === 'esql'
-    ? layer.data_source.query
-    : undefined;
-}
-
 export function isLensDSLConfig(config: LensApiConfig): config is LensApiConfigNoESQL {
   return !isLensESQLConfig(config);
 }

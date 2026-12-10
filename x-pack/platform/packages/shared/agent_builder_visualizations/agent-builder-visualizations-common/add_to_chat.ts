@@ -9,8 +9,9 @@ import { filter, firstValueFrom } from 'rxjs';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import {
-  getLensESQLQuery,
+  isLensESQLConfig,
   LensConfigBuilder,
+  type LensApiConfig,
   type LensAttributes,
 } from '@kbn/lens-embeddable-utils';
 import { VISUALIZATION_ATTACHMENT_TYPE } from './constants';
@@ -33,6 +34,18 @@ export interface LensChartCopyOptions {
   dataSourceDescription: string;
   timeRange?: { from: string; to: string };
 }
+
+/** The ES|QL query of a chart, or of the first ES|QL layer of an XY chart. */
+const getLensESQLQuery = (config: LensApiConfig): string | undefined => {
+  if (!isLensESQLConfig(config)) return;
+  if (config.type !== 'xy') return config.data_source.query;
+  const layer = config.layers.find(
+    (item) => 'data_source' in item && item.data_source?.type === 'esql'
+  );
+  return layer && 'data_source' in layer && layer.data_source?.type === 'esql'
+    ? layer.data_source.query
+    : undefined;
+};
 
 /**
  * Builds a visualization attachment holding a copy of a Lens chart. An ES|QL chart keeps its
