@@ -21,12 +21,16 @@ import { useStartServices } from '../../hooks';
 const popoverContentStyles = css({
   width: 450,
   maxWidth: 'calc(100vw - 64px)',
-  maxHeight: 'calc(100vh - 160px)',
   overflowY: 'auto',
 });
 
+// Popover panel padding (2 x 16px) + EUI's distance from the anchor (16px) + a small margin.
+const POPOVER_VERTICAL_SPACING = 64;
+const MIN_CONTENT_HEIGHT = 48;
+
 export const DeploymentDetails = () => {
   const [isOpen, setIsOpen] = React.useState(false);
+  const [contentMaxHeight, setContentMaxHeight] = React.useState<number>();
   const { share, cloud, docLinks, application } = useStartServices();
 
   // If the cloud plugin isn't enabled, we can't display the flyout.
@@ -42,7 +46,18 @@ export const DeploymentDetails = () => {
   }
 
   const button = (
-    <EuiHeaderLink onClick={() => setIsOpen(!isOpen)} isActive>
+    <EuiHeaderLink
+      onClick={(e: React.MouseEvent<HTMLElement>) => {
+        // Fit the content in the space below the button so that the popover stays below it
+        // (and scrolls) instead of overflowing the viewport when there is little room.
+        const { bottom } = e.currentTarget.getBoundingClientRect();
+        setContentMaxHeight(
+          Math.max(MIN_CONTENT_HEIGHT, window.innerHeight - bottom - POPOVER_VERTICAL_SPACING)
+        );
+        setIsOpen(!isOpen);
+      }}
+      isActive
+    >
       {i18n.translate('xpack.fleet.integrations.connectionDetailsButton', {
         defaultMessage: 'Connection details',
       })}
@@ -64,8 +79,9 @@ export const DeploymentDetails = () => {
         closePopover={() => setIsOpen(false)}
         button={button}
         anchorPosition="downCenter"
+        repositionToCrossAxis={false}
       >
-        <div css={popoverContentStyles}>
+        <div css={popoverContentStyles} style={{ maxHeight: contentMaxHeight }}>
           <DeploymentDetailsComponent />
         </div>
       </EuiPopover>
