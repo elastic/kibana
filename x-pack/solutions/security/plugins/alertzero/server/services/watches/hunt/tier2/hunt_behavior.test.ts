@@ -700,6 +700,27 @@ describe('huntBehavior', () => {
       expect(result.behaviors[0].affected_hosts).toEqual(['build-host', 'web-host']);
     });
 
+    it('does not count the hit when the query filters on only a piece of an extracted IOC', async () => {
+      generateByTechnique({
+        'T1078.004':
+          'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole" AND user.name LIKE "*evil*"\n| KEEP host.name, user.name\n| LIMIT 100',
+      });
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, iocs: [emailIoc] },
+        esClient
+      );
+      expect(result.behaviors[0].execution).toEqual({
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      });
+      expect(result.has_hit).toBe(false);
+    });
+
     it('does not count rows on a host or user IOC Hunt saw without an indicator match', async () => {
       executeEsqlMock.mockResolvedValue(matchedRows);
       const result = await huntBehavior(
