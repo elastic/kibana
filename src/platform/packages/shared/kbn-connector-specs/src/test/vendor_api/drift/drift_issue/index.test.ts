@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, SpecChange } from '../detect_drift';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
 import type { DriftProblem } from '../../drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
-import { renderDriftIssue } from '.';
+import { renderDriftIssue, renderNewerVersionIssue } from '.';
 
 const moved: ConnectorDrift = {
   connector: '.sentry',
@@ -881,6 +881,183 @@ describe('renderDriftIssue', () => {
     expect(body).toContain('| **Vendor spec `extra`** | Latest (unreachable: `404 Not Found`)');
   });
 
+  it('shows a pinned source as checked at its pinned URL', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        sources: {
+          main: {
+            status: 'unreachable',
+            error: '404 Not Found',
+            url: 'https://x.test/v1.json',
+            pinned: true,
+          },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain(
+      '| **Vendor spec `main`** | [Checked](https://x.test/v1.json) (unreachable: `404 Not Found`, pinned URL)'
+    );
+  });
+
+  it('shows a captured source as not fetched, and a source not compared in words', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        verdict: 'unknown',
+        sources: {
+          main: { status: 'unreachable', error: '404 Not Found' },
+          box: { status: 'captured' },
+          extra: { status: 'not-compared', url: 'https://x.test/extra.json' },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain('| **Vendor spec `box`** | Not fetched (captured)');
+    expect(body).toContain(
+      "| **Vendor spec `extra`** | [Latest](https://x.test/extra.json) (not compared, as another source didn't load)"
+    );
+  });
+
+  it('names a newer version in an issue about other findings, with how to move to it', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        sources: {
+          main: { status: 'unchanged', newerVersion: { current: 'v1', latest: 'v2' } },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain('The vendor has also published a newer version of `main`.');
+    expect(body).toContain(
+      'node scripts/connector_vendor_api --connector acme --source main=<URL of the newer version>'
+    );
+  });
+});
+
+describe('renderNewerVersionIssue', () => {
+  const NEWER = { current: 'v1', latest: 'v2' };
+  const withNewer = (newer: Omit<NewerVersionCheck, 'sources'>): ConnectorDrift => ({
+    ...healthy,
+    sources: {
+      main: { status: 'unchanged', url: 'https://x.test/v1.json', newerVersion: NEWER },
+      other: { status: 'unchanged' },
+    },
+    newer: { sources: { main: { ...NEWER, url: 'https://x.test/v2.json' } }, ...newer },
+  });
+
+  it('names the versions, what fails against the newer one, and how to move', () => {
+    const { title, body } = renderNewerVersionIssue(
+      withNewer({ validates: false, sentByConnector: false, drift: drifted }),
+      { owners: ['elastic/response-ops'] }
+    );
+
+    expect(title).toBe(
+      '[Connectors][Validation] `.acme`: newer vendor version, 1 action needs attention'
+    );
+    expect(body).toContain('<!-- connector-validation:.acme -->');
+    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain(
+      "**The vendor has published a newer version of `main`, and `.acme` doesn't pass against it yet.**"
+    );
+    expect(body).toContain(
+      '| **Vendor spec `main`** | [`v1`](https://x.test/v1.json) → [`v2`](https://x.test/v2.json) |'
+    );
+    expect(body).toContain('### Actions');
+    expect(body).toContain(
+      'node scripts/connector_vendor_api --connector acme --source main=https://x.test/v2.json'
+    );
+    expect(body).toContain('cc @elastic/response-ops');
+    expect(body).not.toContain('`other`');
+  });
+
+  it('says why the newer version could not be checked', () => {
+    const { title, body } = renderNewerVersionIssue(
+      withNewer({
+        validates: false,
+        sentByConnector: false,
+        error: "main at https://x.test/v2.json didn't load: 404",
+      }),
+      { owners: [] }
+    );
+
+    expect(title).toBe("[Connectors][Validation] `.acme`: newer vendor version didn't load");
+    expect(body).toContain(
+      "> The newer version couldn't be checked: main at https://x.test/v2.json didn't load: 404"
+    );
+  });
+
+  it('asks the owners to move a version the connector passes against but sends itself', () => {
+    const { title, body } = renderNewerVersionIssue(
+      {
+        ...withNewer({ validates: true, sentByConnector: true, drift: healthy }),
+        newer: {
+          sources: { main: { ...NEWER, url: 'https://x.test/v2.json', sentByConnector: true } },
+          validates: true,
+          sentByConnector: true,
+          drift: healthy,
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(title).toBe('[Connectors][Validation] `.acme`: 1 newer vendor version to move to');
+    expect(body).toContain('> [!NOTE]');
+    expect(body).toContain(
+      '**Every action of `.acme` passes against the newer version of `main` its vendor published, but the connector sends the version itself,** so moving to it changes'
+    );
+    expect(body).toContain('whose snapshot the weekly check keeps up to date');
+    expect(body).toContain(
+      "2. Set the API version the connector sends to the new one, such as Azure's `api-version` or `x-ms-version` or GitHub's `X-GitHub-Api-Version`: `main` to `v2`."
+    );
+    expect(body).toContain("3. Check the vendor's changelog between the versions");
+    expect(body).toContain(
+      'The weekly check updates this issue, and closes it once the sources have moved.'
+    );
+    expect(body).not.toContain('Fix what fails above');
+  });
+
+  it('names every source, and asks to set only the versions the connector sends', () => {
+    const names = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
+    const movedTo = (name: string) => ({
+      ...NEWER,
+      url: `https://x.test/${name}/v2.json`,
+      ...(name === 'epsilon' ? {} : { sentByConnector: true as const }),
+    });
+    const { body } = renderNewerVersionIssue(
+      {
+        ...healthy,
+        sources: Object.fromEntries(
+          names.map((name) => [name, { status: 'unchanged' as const, newerVersion: NEWER }])
+        ),
+        newer: {
+          sources: Object.fromEntries(names.map((name) => [name, movedTo(name)])),
+          validates: true,
+          sentByConnector: true,
+          drift: healthy,
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain(
+      'newer version of `alpha`, `beta`, `gamma`, `delta` and `epsilon` its vendor published'
+    );
+    expect(body).toContain(
+      ': `alpha` to `v2`, `beta` to `v2`, `gamma` to `v2` and `delta` to `v2`.'
+    );
+    expect(body).not.toContain('`epsilon` to `v2`');
+    expect(body).not.toContain('more');
+  });
+});
+
+describe('renderDriftIssue, older reports', () => {
   it('renders a report from before the per-action fields', () => {
     const { title, body } = renderDriftIssue(
       { ...healthy, verdict: 'vendor-drift', latestProblems: ['search: limit must be <= 50'] },

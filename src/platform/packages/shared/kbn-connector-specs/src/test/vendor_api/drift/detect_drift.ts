@@ -12,7 +12,8 @@ import os from 'os';
 import path from 'path';
 import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { loadVendorSpec } from '../spec/load_vendor_spec';
+import type { SpecLoaders } from '../spec/spec_loaders';
+import { createSpecLoadersOnce } from '../spec/spec_loaders';
 import { MANIFEST, OVERLAY, readOptional, snapshotFile } from '../spec/load_vendor_specs';
 import { compareFields } from './compare_fields';
 import { fieldTypesOf } from './refresh_issue/field_type';
@@ -28,13 +29,15 @@ import {
 import type { RecordedFieldUse } from '../record/record_actions';
 import { NoUsableAuthTypeError } from '../record/record_actions';
 import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isNamedCall, isProtocolFormat, parseManifest } from '../manifest';
+import { isNamedCall, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem } from '../drift_problem';
 import { parseSpecText } from '../spec/parse_spec_text';
-import { diffProtocolSnapshots, loadProtocolSpec } from '../spec/protocol_sources';
+import { diffProtocolSnapshots } from '../spec/protocol_sources';
 import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
+import type { NewerVersion } from './newer_version';
+import { findNewerVersion, newerUrlOf } from './newer_version';
 import { toStableJson } from '../stable_json';
 import type { UpdateVendorApiResult, VendorApiLog } from '../record/update_vendor_api';
 import { updateVendorApi } from '../record/update_vendor_api';
@@ -72,10 +75,20 @@ export interface SpecChange {
 
 export interface SourceDrift {
   /**
-   * `unreachable` when the latest spec couldn't be fetched or loaded, and `pinned` for a captured
-   * source, which has no latest to compare with until someone captures it again with credentials.
+   * - `unchanged` / `changed`: the latest spec loaded and is the same as, or differs from, the
+   *   snapshot.
+   * - `unreachable`: the latest spec couldn't be fetched or loaded.
+   * - `captured`: never fetched; it has no latest until someone captures it again with
+   *   credentials.
+   * - `not-compared`: it loaded, but another source of the connector didn't, and the actions are
+   *   only recorded against all of them at once.
    */
-  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'pinned';
+  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'captured' | 'not-compared';
+  /**
+   * Copied from the manifest: the source's URL names a fixed version or file, so `unchanged`
+   * can't show a vendor change.
+   */
+  readonly pinned?: true;
   readonly error?: string;
   /** For changed sources; undefined when no `oasdiff` was available to classify them. */
   readonly changes?: readonly SpecChange[];
@@ -83,6 +96,13 @@ export interface SourceDrift {
   readonly servers?: { readonly snapshot: readonly string[]; readonly latest: readonly string[] };
   /** Where the source is fetched from, as the manifest records it. */
   readonly url?: string;
+  /** Set when the vendor names a version above the one the source's URL does; see `latest`. */
+  readonly newerVersion?: NewerVersion;
+  /**
+   * Set when the vendor's release page couldn't be read, so whether a newer version exists is
+   * unknown; an open issue stays open until a check can tell.
+   */
+  readonly newerVersionError?: string;
 }
 
 /** An operation an action calls, as the committed manifest records it. */
@@ -148,6 +168,34 @@ export type DriftVerdict = 'healthy' | 'vendor-drift' | 'kibana-regression' | 'u
 /** What to do about it: nothing, a PR refreshing the artifacts, or an issue. */
 export type DriftOutcome = 'none' | 'refresh' | 'issue';
 
+/** A source the vendor has a newer version of, and where that version is. */
+export interface NewerSource extends NewerVersion {
+  /** The newer version's URL; see `latest.next` in the manifest. */
+  readonly url: string;
+  /** Set when the connector sends the version itself; see `latest.sentByConnector`. */
+  readonly sentByConnector?: true;
+}
+
+/**
+ * The check of the connector against the newer versions its vendors name, as if its sources had
+ * moved to them: the same comparison as against the latest specs, by the same rules.
+ */
+export interface NewerVersionCheck {
+  readonly sources: Readonly<Record<string, NewerSource>>;
+  /** Whether the connector passes against them by the rules of a refresh: no `issue` outcome. */
+  readonly validates: boolean;
+  /**
+   * Whether the connector sends one of the versions itself, so moving to them changes what it
+   * calls: the check never moves such a connector, and a newer version it passes against gets an
+   * issue instead of going in the refresh PR.
+   */
+  readonly sentByConnector: boolean;
+  /** Why the newer versions couldn't be checked, such as one that didn't load. */
+  readonly error?: string;
+  /** The drift against the newer versions; undefined when they couldn't be checked. */
+  readonly drift?: ConnectorDrift;
+}
+
 export interface ConnectorDrift {
   readonly connector: string;
   readonly sources: Readonly<Record<string, SourceDrift>>;
@@ -180,6 +228,11 @@ export interface ConnectorDrift {
   readonly staleCorrections?: readonly StaleCorrection[];
   /** The zero-based index of the overlay action that targets the servers, if any. */
   readonly serversCorrection?: number;
+  /**
+   * When a source's vendor names a newer version and the latest specs were compared: the check
+   * against the newer versions. It doesn't change the outcome, which is about the latest specs.
+   */
+  readonly newer?: NewerVersionCheck;
 }
 
 /** A connector the check couldn't run on at all. */
@@ -355,6 +408,8 @@ export const reviewOfChange = (
   };
 };
 
+// A newer version doesn't decide the outcome: moving to it is a connector update that can take a
+// while, and the connector's snapshots keep refreshing meanwhile. `surfaceDrift` opens its issue.
 const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
   const review = reviewOfChange(drift);
   const needsIssue =
@@ -430,6 +485,8 @@ interface LatestComparison {
   readonly result?: UpdateVendorApiResult;
   /** The problems of such a failure, which has no result to take them from. */
   readonly failure?: readonly DriftProblem[];
+  /** With `keep`, the copy with the regenerated artifacts, which the caller removes. */
+  readonly copy?: string;
 }
 
 /**
@@ -455,21 +512,33 @@ const problemsOfFailure = (error: unknown): DriftProblem[] => {
 };
 
 // Regenerates the artifacts from the latest specs in a temporary copy of the folder, and
-// compares them with the committed ones.
+// compares them with the ones in `directory`. With `moved`, the copy's manifest points its sources
+// elsewhere first, such as at the newer versions their vendors name. With `keep`, the copy stays
+// for the caller, to compare something else against.
 const compareWithLatest = async ({
   connector,
   directory,
   manifest,
+  moved,
+  keep = false,
+  loaders,
   fetchText,
   now,
   diff,
 }: Pick<DetectDriftOptions, 'connector' | 'directory' | 'fetchText' | 'now'> & {
   readonly manifest: VendorApiManifest;
+  readonly moved?: VendorApiManifest;
+  readonly keep?: boolean;
+  readonly loaders: SpecLoaders;
   readonly diff: DiffSpecs;
 }): Promise<LatestComparison> => {
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-drift-'));
+  let kept = false;
   try {
     await fs.cp(directory, copy, { recursive: true });
+    if (moved) {
+      await fs.writeFile(path.join(copy, MANIFEST), serializeManifest(moved));
+    }
     const overlayFindings: string[] = [];
     let result: UpdateVendorApiResult | undefined;
     let failure: DriftProblem[] | undefined;
@@ -479,6 +548,7 @@ const compareWithLatest = async ({
       refresh: true,
       trackFields: true,
       fetchText,
+      loaders,
       now,
       log: {
         info: () => {},
@@ -502,7 +572,7 @@ const compareWithLatest = async ({
     const sources: Record<string, SourceDrift> = {};
     for (const [name, { format, captured }] of Object.entries(manifest.sources)) {
       if (captured) {
-        sources[name] = { status: 'pinned' };
+        sources[name] = { status: 'captured' };
         continue;
       }
       const [committed, current] = await Promise.all(
@@ -517,7 +587,7 @@ const compareWithLatest = async ({
             },
           }
         : {};
-      const { url } = manifest.sources[name];
+      const { url } = (moved ?? manifest).sources[name];
       if (committed === current) {
         sources[name] = { status: 'unchanged', ...servers, url };
       } else {
@@ -536,6 +606,7 @@ const compareWithLatest = async ({
         };
       }
     }
+    kept = keep;
     return {
       sources,
       operationsChanged:
@@ -544,9 +615,12 @@ const compareWithLatest = async ({
       overlayFindings,
       result,
       ...(failure ? { failure } : {}),
+      ...(keep ? { copy } : {}),
     };
   } finally {
-    await fs.rm(copy, { recursive: true, force: true });
+    if (!kept) {
+      await fs.rm(copy, { recursive: true, force: true });
+    }
   }
 };
 
@@ -605,77 +679,247 @@ export const detectDrift = async ({
     fetched.set(url, text);
     return text;
   };
-  const sources: Record<string, SourceDrift> = {};
-  for (const [name, source] of Object.entries(manifest.sources)) {
-    const { url } = source;
-    if (source.captured) {
-      // Fetching it would only answer 401, which is not news; it is refreshed by capturing it
-      // again. It is reported even when another source can't be fetched.
-      sources[name] = { status: 'pinned' };
-      continue;
-    }
+  // Each spec is loaded once, for the reachability check and the recordings alike.
+  const loaders = createSpecLoadersOnce();
+  // Why a source's spec doesn't load, if it doesn't, loading it as recording would.
+  const loadError = async (source: ManifestSource): Promise<string | undefined> => {
     try {
       await (isProtocolFormat(source.format)
-        ? loadProtocolSpec({
-            url,
+        ? loaders.protocol({
+            url: source.url,
             fetchText: fetchOnce,
             format: source.format,
             endpoints: source.endpoints ?? [],
             tools: source.tools,
           })
-        : loadVendorSpec(url, fetchOnce, source));
+        : loaders.vendor(source.url, fetchOnce, source));
+      return undefined;
     } catch (error) {
+      return errorMessage(error);
+    }
+  };
+  // Per source, at the same time: whether its spec loads, and whether its vendor names a newer
+  // version. A captured source is neither fetched, as that would only answer 401, nor has a
+  // `latest`.
+  const checks = await Promise.all(
+    Object.entries(manifest.sources).map(async ([name, source]) => {
+      const { latest: where } = source;
+      const [error, newer] = await Promise.all([
+        source.captured ? undefined : loadError(source),
+        where
+          ? findNewerVersion({ url: source.url, latest: where }, fetchOnce).then(
+              (version) => ({ version }),
+              (pageError: unknown) => ({ pageError: errorMessage(pageError) })
+            )
+          : undefined,
+      ]);
+      return { name, source, error, newer };
+    })
+  );
+  const sources: Record<string, SourceDrift> = {};
+  // A page that fails to name a version is a problem with the page, which a warning reports; it
+  // is not news about the vendor's API, so it doesn't open an issue.
+  const newerVersions: Record<string, NewerVersion> = {};
+  const newerVersionErrors: Record<string, string> = {};
+  for (const { name, source, error, newer } of checks) {
+    if (source.captured) {
+      // It is reported even when another source can't be fetched.
+      sources[name] = { status: 'captured' };
+    } else if (error !== undefined) {
+      log.warning(`${connector.metadata.id}: ${name} at ${source.url} didn't load: ${error}`);
+      sources[name] = { status: 'unreachable', error, url: source.url };
+    }
+    if (newer && 'pageError' in newer) {
       log.warning(
-        `${connector.metadata.id}: ${name} at ${url} didn't load: ${errorMessage(error)}`
+        `${connector.metadata.id}: couldn't check ${name} for a newer version: ${newer.pageError}`
       );
-      sources[name] = { status: 'unreachable', error: errorMessage(error), url };
+      newerVersionErrors[name] = newer.pageError;
+    } else if (newer?.version) {
+      newerVersions[name] = newer.version;
     }
   }
 
+  // With a newer version to check, the regenerated artifacts stay as what it is compared with.
   const latest = Object.values(sources).some(({ status }) => status === 'unreachable')
     ? undefined
-    : await compareWithLatest({ connector, directory, manifest, fetchText: fetchOnce, now, diff });
+    : await compareWithLatest({
+        connector,
+        directory,
+        manifest,
+        keep: Object.keys(newerVersions).length > 0,
+        loaders,
+        fetchText: fetchOnce,
+        now,
+        diff,
+      });
+  // When another source didn't load there is no comparison, so the sources that did load are
+  // reported as not compared rather than left out.
+  const compared: Record<string, SourceDrift> = latest?.sources ?? sources;
+  const checked = Object.fromEntries(
+    Object.entries(manifest.sources).map(([name, { url, pinned }]) => {
+      const source: SourceDrift = compared[name] ?? { status: 'not-compared', url };
+      return [
+        name,
+        {
+          ...source,
+          ...(pinned ? { pinned } : {}),
+          ...(name in newerVersions ? { newerVersion: newerVersions[name] } : {}),
+          ...(name in newerVersionErrors ? { newerVersionError: newerVersionErrors[name] } : {}),
+        },
+      ];
+    })
+  );
 
-  const latestSpecs = latest?.result?.specs;
   const overlayText = await readOptional(path.join(directory, OVERLAY));
   const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
   const serversCorrection = overlay?.actions.findIndex(({ target }) =>
     /^\$\.servers\b/.test(target.trim())
   );
 
-  const drift = {
-    connector: connector.metadata.id,
-    sources: latest?.sources ?? sources,
-    operationsChanged: latest?.operationsChanged ?? false,
-    snapshotProblems: snapshot,
-    ...(latest ? { latestProblems: latest.problems } : {}),
-    verdict: verdictOf(snapshot, latest?.problems),
-    overlayFindings: latest?.overlayFindings ?? [],
-    displayName: connector.metadata.displayName,
-    ...(folder === undefined ? {} : { folder }),
-    checkedAt,
-    actions: Object.keys(connector.actions)
-      .sort()
-      .map((action) =>
-        describeAction({
-          action,
-          manifest,
-          snapshotResult,
-          latestResult: latest?.result,
-          snapshotSpecs: snapshotResult?.specs,
-          latestSpecs,
-        })
+  // The drift against one comparison: the latest specs, or the newer versions.
+  const driftOf = (
+    comparison: LatestComparison | undefined,
+    sourcesOf: Readonly<Record<string, SourceDrift>>
+  ): ConnectorDrift => {
+    const latestSpecs = comparison?.result?.specs;
+    const drift = {
+      connector: connector.metadata.id,
+      sources: sourcesOf,
+      operationsChanged: comparison?.operationsChanged ?? false,
+      snapshotProblems: snapshot,
+      ...(comparison ? { latestProblems: comparison.problems } : {}),
+      verdict: verdictOf(snapshot, comparison?.problems),
+      overlayFindings: comparison?.overlayFindings ?? [],
+      displayName: connector.metadata.displayName,
+      ...(folder === undefined ? {} : { folder }),
+      checkedAt,
+      actions: Object.keys(connector.actions)
+        .sort()
+        .map((action) =>
+          describeAction({
+            action,
+            manifest,
+            snapshotResult,
+            latestResult: comparison?.result,
+            snapshotSpecs: snapshotResult?.specs,
+            latestSpecs,
+          })
+        ),
+      otherProblems: {
+        snapshot: snapshotResult?.otherProblems ?? snapshotFailure ?? [],
+        ...(comparison
+          ? { latest: comparison.result?.otherProblems ?? comparison.failure ?? [] }
+          : {}),
+      },
+      staleCorrections: (comparison?.result?.staleOverlayActions ?? []).map((index) =>
+        describeStaleCorrection(index, overlay, latestSpecs)
       ),
-    otherProblems: {
-      snapshot: snapshotResult?.otherProblems ?? snapshotFailure ?? [],
-      ...(latest ? { latest: latest.result?.otherProblems ?? latest.failure ?? [] } : {}),
-    },
-    staleCorrections: (latest?.result?.staleOverlayActions ?? []).map((index) =>
-      describeStaleCorrection(index, overlay, latestSpecs)
-    ),
-    ...(serversCorrection === undefined || serversCorrection < 0 ? {} : { serversCorrection }),
+      ...(serversCorrection === undefined || serversCorrection < 0 ? {} : { serversCorrection }),
+    };
+    return { ...drift, outcome: outcomeOf(drift) };
   };
-  return { ...drift, outcome: outcomeOf(drift) };
+
+  // The connector against the newer versions, as if its sources had moved to them, compared with
+  // the artifacts regenerated from the latest specs in `baseline`: what moving changes on top of
+  // the refresh, which stays the same from week to week while neither version changes.
+  const checkNewer = async (baseline: string, skipped?: string): Promise<NewerVersionCheck> => {
+    const moves: Record<string, NewerSource> = {};
+    for (const [name, version] of Object.entries(newerVersions)) {
+      const { url, latest: where } = manifest.sources[name];
+      if (where) {
+        moves[name] = {
+          ...version,
+          url: newerUrlOf({ url, latest: where }, version.latest),
+          ...(where.sentByConnector ? { sentByConnector: true as const } : {}),
+        };
+      }
+    }
+    const sentByConnector = Object.values(moves).some((move) => move.sentByConnector === true);
+    if (skipped !== undefined) {
+      return { sources: moves, validates: false, sentByConnector, error: skipped };
+    }
+    const moved: VendorApiManifest = {
+      ...manifest,
+      sources: {
+        ...manifest.sources,
+        ...Object.fromEntries(
+          Object.entries(moves).map(([name, { url }]) => [name, { ...manifest.sources[name], url }])
+        ),
+      },
+    };
+    const loadErrors = await Promise.all(
+      Object.entries(moves).map(async ([name, { url }]) => ({
+        name,
+        url,
+        error: await loadError(moved.sources[name]),
+      }))
+    );
+    const unloaded = loadErrors.find(({ error }) => error !== undefined);
+    if (unloaded) {
+      const { name, url, error } = unloaded;
+      log.warning(
+        `${connector.metadata.id}: the newer version of ${name} at ${url} didn't load: ${error}`
+      );
+      return {
+        sources: moves,
+        validates: false,
+        sentByConnector,
+        error: `${name} at ${url} didn't load: ${error}`,
+      };
+    }
+    // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
+    try {
+      const baselineText = await readOptional(path.join(baseline, MANIFEST));
+      const comparison = await compareWithLatest({
+        connector,
+        directory: baseline,
+        manifest: baselineText ? parseManifest(baselineText) : manifest,
+        moved,
+        loaders,
+        fetchText: fetchOnce,
+        now,
+        diff,
+      });
+      const drift = driftOf(
+        comparison,
+        Object.fromEntries(
+          Object.entries(moved.sources).map(([name, { url, pinned }]) => [
+            name,
+            {
+              ...(comparison.sources[name] ?? { status: 'not-compared', url }),
+              ...(pinned ? { pinned } : {}),
+            },
+          ])
+        )
+      );
+      return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
+    } catch (error) {
+      log.warning(
+        `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
+      );
+      return { sources: moves, validates: false, sentByConnector, error: errorMessage(error) };
+    }
+  };
+
+  const current = driftOf(latest, checked);
+  // Only once the latest specs compared: with a source unreachable, the connector has an issue
+  // anyway. When they need an issue, nothing moves either, so the newer versions only get URLs.
+  try {
+    if (!latest?.copy) {
+      return current;
+    }
+    const newer = await checkNewer(
+      latest.copy,
+      current.outcome === 'issue'
+        ? 'Not checked, as the latest specs need an issue first.'
+        : undefined
+    );
+    return { ...current, newer };
+  } finally {
+    if (latest?.copy) {
+      await fs.rm(latest.copy, { recursive: true, force: true });
+    }
+  }
 };
 
 const mergeFieldUse = (
