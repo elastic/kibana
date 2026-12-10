@@ -15,7 +15,7 @@ import { uniq } from 'lodash';
 
 import PropTypes from 'prop-types';
 import React, { Component, Fragment, useContext } from 'react';
-import memoizeOne from 'memoize-one';
+import { memoizeOne } from 'memoize-one';
 import {
   EuiBadge,
   EuiCallOut,

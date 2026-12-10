@@ -8,7 +8,7 @@
  */
 
 import { get } from 'lodash';
-import memoizeOne from 'memoize-one';
+import { memoizeOne } from 'memoize-one';
 import { functions as includedFunctions } from './functions';
 import { parse as parseFn } from './grammar.peggy';
 
