@@ -64,9 +64,9 @@ export class ObservableService {
   }
 
   /**
-   * Creates observables under the ids the caller assigned, 1,000 a write, writing failed ones again
-   * under the same ids. A 409 means an earlier attempt already created that id, so the observable
-   * counts as created. On failure, ObservableBulkCreateError carries the observables it created.
+   * Creates observables under the new ids the caller assigned, 1,000 a write, overwriting failed
+   * ones under the same ids, since a failed write can still have saved them. On failure,
+   * ObservableBulkCreateError carries the observables it created.
    */
   public async bulkCreate({
     caseId,

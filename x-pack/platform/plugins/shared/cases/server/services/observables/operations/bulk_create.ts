@@ -36,8 +36,11 @@ type Failures = Map<string, { message: string }>;
 
 /**
  * Creates the documents under their caller-assigned ids, writing the ones that failed again, up to
- * three attempts in all, and returns the failures left after the last attempt. A 409 means an
- * earlier attempt already created that id, so it counts as created.
+ * three attempts in all, and returns the failures left after the last attempt. A failed attempt, or
+ * the Elasticsearch client's own retry of one, can still have saved some documents, and a 409 for
+ * them returns before they are searchable, so the counts that follow would miss them. A 409 is
+ * therefore a failure, and a retry overwrites: the ids are new, so only an earlier attempt can have
+ * written them.
  */
 export const createWithRetry = async (
   client: SavedObjectsClientContract,
@@ -55,11 +58,11 @@ export const createWithRetry = async (
     try {
       const { saved_objects: results } = await client.bulkCreate<ObservablePersistedAttributes>(
         pending,
-        { refresh: 'wait_for' }
+        { refresh: 'wait_for', overwrite: attempt > 1 }
       );
       const failed: Failures = new Map();
       for (const result of results) {
-        if (isSavedObjectErrorResult(result) && result.error.statusCode !== 409) {
+        if (isSavedObjectErrorResult(result)) {
           failed.set(result.id, result.error);
         }
       }
