@@ -342,8 +342,14 @@ export class StorageIndexAdapter<
    * errors. Only index management runs through this: document reads and writes stay with the
    * caller, which owns their retry semantics.
    */
-  private retryBootstrap<T>(operation: string, esCall: () => Promise<T>): Promise<T> {
-    return wrapEsCall(retryTransientEsErrors(operation, esCall, { logger: this.logger }));
+  private retryBootstrap<T>(
+    operation: string,
+    esCall: () => Promise<T>,
+    { retryOnResult }: { retryOnResult?: (result: T) => string | undefined } = {}
+  ): Promise<T> {
+    return wrapEsCall(
+      retryTransientEsErrors(operation, esCall, { logger: this.logger, retryOnResult })
+    );
   }
 
   private async createIndex(): Promise<void> {
@@ -367,15 +373,25 @@ export class StorageIndexAdapter<
       () =>
         this.esClient.indices.simulateIndexTemplate({
           name: getIndexName(this.storage.name, 999999),
-        })
+        }),
+      {
+        retryOnResult: (response) =>
+          response.template?.mappings
+            ? undefined
+            : `template simulation for storage [${this.storage.name}] did not include mappings`,
+      }
     );
 
-    if (simulateIndexTemplateResponse.template.mappings) {
-      const mappings = simulateIndexTemplateResponse.template.mappings;
-      await this.retryBootstrap('mapping update', () =>
-        this.esClient.indices.putMapping({ index: name, ...mappings })
+    const mappings = simulateIndexTemplateResponse.template?.mappings;
+    if (!mappings) {
+      throw new Error(
+        `Index template simulation for storage [${this.storage.name}] returned no mappings`
       );
     }
+
+    await this.retryBootstrap('mapping update', () =>
+      this.esClient.indices.putMapping({ index: name, ...mappings })
+    );
   }
 
   private async updateMappingsIfNeeded(): Promise<void> {
