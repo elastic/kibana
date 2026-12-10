@@ -135,7 +135,7 @@ export function VariableName({
   const helpText = variableName.startsWith(VariableNamePrefix.IDENTIFIER) ? (
     <FormattedMessage
       id="esql.flyout.variableName.fieldsHelpText"
-      defaultMessage="Variables starting with {fieldsPrefix} stand for field or function names, such as {fieldExample} or {functionExample}. To use a value instead, start the name with {valuesPrefix}. {learnMoreLink}"
+      defaultMessage="Variables starting with {fieldsPrefix} stand for field or function names, such as {fieldExample} or {functionExample}. To use a value instead, start the variable name with {valuesPrefix}. {learnMoreLink}"
       values={{
         fieldsPrefix: <EuiCode>??</EuiCode>,
         fieldExample: <EuiCode>bytes</EuiCode>,
@@ -147,7 +147,7 @@ export function VariableName({
   ) : (
     <FormattedMessage
       id="esql.flyout.variableName.valuesHelpText"
-      defaultMessage="Variables starting with {valuesPrefix} stand for values, such as {textExample} or {numberExample}. To use a field or function name instead, start the name with {fieldsPrefix}. {learnMoreLink}"
+      defaultMessage="Variables starting with {valuesPrefix} stand for values, such as {textExample} or {numberExample}. To use a field or function name instead, start the variable name with {fieldsPrefix}. {learnMoreLink}"
       values={{
         valuesPrefix: <EuiCode>?</EuiCode>,
         textExample: <EuiCode>web-01</EuiCode>,
@@ -192,7 +192,7 @@ export function VariableName({
   return (
     <EuiFormRow
       label={i18n.translate('esql.flyout.variableName.label', {
-        defaultMessage: 'Name',
+        defaultMessage: 'Variable name',
       })}
       helpText={isControlInEditMode ? undefined : helpText}
       fullWidth
