@@ -92,7 +92,6 @@ evaluate.describe(
     evaluate(
       'dreaming works relative dates out from when the events happened',
       async ({
-        agentBuilderClient,
         esClient,
         evalsClient,
         evaluationConnector,
@@ -115,7 +114,6 @@ evaluate.describe(
             task: createDreamingEventsTask({
               kbnClient,
               esClient,
-              agentBuilderClient,
               connectorId: connector.id,
               modelId: buildModelFromConnector(connector).id ?? connector.id,
               histories,

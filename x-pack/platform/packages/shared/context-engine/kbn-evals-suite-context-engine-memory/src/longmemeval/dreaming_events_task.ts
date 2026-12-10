@@ -6,7 +6,8 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import type { AgentBuilderClient, ExperimentTask } from '@kbn/evals';
+import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
+import type { ExperimentTask } from '@kbn/evals';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { askQuestion, createAnswerAgent, deleteAnswerAgent } from './answering';
 import type { LongMemEvalHistory } from './dataset';
@@ -59,7 +60,25 @@ export interface DreamingKbnClient {
   }) => Promise<{ data: T }>;
 }
 
+/** The part of the Kibana client that creates and configures a space. */
+export interface DreamingSpaceClient {
+  spaces: {
+    create: (body: { id: string; name: string }) => Promise<unknown>;
+    delete: (id: string) => Promise<unknown>;
+  };
+  uiSettings: {
+    update: (updates: Record<string, boolean>, options: { space: string }) => Promise<unknown>;
+    waitForEventualCacheRefresh: () => Promise<unknown>;
+  };
+}
+
+/** Sends every request of a question into its own space, so the questions share nothing. */
+export const inSpace = (kbnClient: DreamingKbnClient, spaceId: string): DreamingKbnClient => ({
+  request: (options) => kbnClient.request({ ...options, path: `/s/${spaceId}${options.path}` }),
+});
+
 export interface DreamingEventsIds {
+  spaceId: string;
   aiIndexId: string;
   backingIndex: string;
   sessionPrefix: string;
@@ -70,6 +89,7 @@ export interface DreamingEventsIds {
 export const dreamingEventsIds = (runId: string, exampleId: string): DreamingEventsIds => {
   const aiIndexId = `lme-ev-${runId}-${exampleId.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return {
+    spaceId: aiIndexId,
     aiIndexId,
     answerAgentId: `lme-answer-${aiIndexId.slice('lme-ev-'.length)}`,
     backingIndex: `ai-index-idx-${aiIndexId}`,
@@ -91,16 +111,15 @@ const boundedMessage = (error: unknown): string =>
 const createExampleTask = ({
   kbnClient,
   esClient,
-  agentBuilderClient,
   connectorId,
   modelId,
   history,
   ids: { aiIndexId, backingIndex, sessionPrefix, answerAgentId },
   log,
 }: {
+  /** Scoped to the question's space. */
   kbnClient: DreamingKbnClient;
   esClient: Client;
-  agentBuilderClient: Pick<AgentBuilderClient, 'converse'>;
   connectorId: string;
   /** The model the answer agent runs with, which prices its tokens. */
   modelId: string;
@@ -250,8 +269,9 @@ const createExampleTask = ({
 
       await createAnswerAgent({ kbnClient, agentId: answerAgentId, aiIndexId });
       const answer = await askQuestion({
-        agentBuilderClient,
+        kbnClient,
         agentId: answerAgentId,
+        connectorId,
         question: String(input?.question),
         questionDate: String(input?.questionDate),
       });
@@ -287,21 +307,29 @@ const createExampleTask = ({
   };
 };
 
-/** Removes what one question created. Each step is tried on its own, since a run may stop part way. */
+const isNotFound = (reason: unknown): boolean =>
+  reason instanceof Error && 'status' in reason && reason.status === 404;
+
+/**
+ * Removes what one question created. Each step is tried on its own, since a run may stop part way,
+ * and the space goes last, because the agent and the AI index live in it.
+ * What is already gone is not a failure, so a second pass over a question stays quiet.
+ */
 export const cleanupDreamingEventsExample = async ({
   kbnClient,
   esClient,
-  ids: { aiIndexId, backingIndex, answerAgentId },
+  ids: { spaceId, aiIndexId, backingIndex, answerAgentId },
   log,
 }: {
-  kbnClient: DreamingKbnClient;
+  kbnClient: DreamingKbnClient & Pick<DreamingSpaceClient, 'spaces'>;
   esClient: Client;
   ids: DreamingEventsIds;
   log: ToolingLog;
 }): Promise<void> => {
+  const scoped = inSpace(kbnClient, spaceId);
   const results = await Promise.allSettled([
-    deleteAnswerAgent({ kbnClient, agentId: answerAgentId }),
-    kbnClient.request({
+    deleteAnswerAgent({ kbnClient: scoped, agentId: answerAgentId }),
+    scoped.request({
       method: 'DELETE',
       path: `${AI_INDEX_PATH}/${aiIndexId}?delete_knowledge_indicators=true&delete_automations=true`,
       headers: PUBLIC_HEADERS,
@@ -317,22 +345,23 @@ export const cleanupDreamingEventsExample = async ({
       { headers: KIBANA_ORIGIN_HEADERS, ignore: [404] }
     ),
   ]);
-  for (const result of results) {
-    if (result.status === 'rejected') {
+  const [spaceResult] = await Promise.allSettled([kbnClient.spaces.delete(spaceId)]);
+  for (const result of [...results, spaceResult]) {
+    if (result.status === 'rejected' && !isNotFound(result.reason)) {
       log.warning(`Dreaming cleanup step failed for ${aiIndexId}: ${String(result.reason)}`);
     }
   }
 };
 
-/** Builds the task of the experiment: each example is one question, run on its own AI index. */
+/** Builds the task of the experiment: each example is one question, run in a space of its own. */
 export const createDreamingEventsTask = ({
+  kbnClient,
   histories,
   runId,
   ...exampleOptions
 }: {
-  kbnClient: DreamingKbnClient;
+  kbnClient: DreamingKbnClient & DreamingSpaceClient;
   esClient: Client;
-  agentBuilderClient: Pick<AgentBuilderClient, 'converse'>;
   connectorId: string;
   modelId: string;
   histories: ReadonlyMap<string, LongMemEvalHistory>;
@@ -350,9 +379,26 @@ export const createDreamingEventsTask = ({
     }
     const ids = dreamingEventsIds(runId, example.id);
     try {
-      return await createExampleTask({ ...exampleOptions, history, ids })(example);
+      await kbnClient.spaces.create({ id: ids.spaceId, name: `LongMemEval ${example.id}` });
+      // A stack that already forces the setting on refuses the change, and that is fine.
+      await kbnClient.uiSettings
+        .update({ [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true }, { space: ids.spaceId })
+        .catch((error) =>
+          exampleOptions.log.warning(
+            `Could not enable Context Engine in ${ids.spaceId}: ${String(error)}`
+          )
+        );
+      await kbnClient.uiSettings.waitForEventualCacheRefresh();
+      return await createExampleTask({
+        ...exampleOptions,
+        kbnClient: inSpace(kbnClient, ids.spaceId),
+        history,
+        ids,
+      })(example);
+    } catch (error) {
+      return { finalResponse: null, taskStatus: 'error', errorMessage: boundedMessage(error) };
     } finally {
-      await cleanupDreamingEventsExample({ ...exampleOptions, ids });
+      await cleanupDreamingEventsExample({ ...exampleOptions, kbnClient, ids });
     }
   };
 };

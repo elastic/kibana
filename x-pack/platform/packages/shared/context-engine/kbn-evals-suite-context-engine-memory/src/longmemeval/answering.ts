@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type { AgentBuilderClient } from '@kbn/evals';
 import type { DreamingKbnClient } from './dreaming_events_task';
 import type { TokenCounts } from './spend';
 
 const AGENT_API_PATH = '/api/agent_builder/agents';
+const CONVERSE_PATH = '/api/agent_builder/converse';
 const AGENT_API_HEADERS = {
   'kbn-xsrf': 'context-engine-dreaming-spike',
   'elastic-api-version': '2023-10-31',
@@ -81,32 +81,56 @@ export const buildQuestionPrompt = ({
     `Question: ${question}`,
   ].join('\n');
 
-/** Asks the answer agent the question, and reads the tokens its round used. */
+interface ConverseResponse {
+  response?: { message?: string };
+  steps?: Array<{ type?: string; tool_id?: string }>;
+  trace_id?: string | string[];
+  model_usage?: { input_tokens?: number; output_tokens?: number; cached_input_tokens?: number };
+}
+
+/**
+ * Asks the answer agent the question, and reads the tokens its round used. It goes through the
+ * given client, so a client scoped to a space asks in that space.
+ */
 export const askQuestion = async ({
-  agentBuilderClient,
+  kbnClient,
   agentId,
+  connectorId,
   question,
   questionDate,
 }: {
-  agentBuilderClient: Pick<AgentBuilderClient, 'converse'>;
+  kbnClient: DreamingKbnClient;
   agentId: string;
+  connectorId: string;
   question: string;
   questionDate: string;
 }): Promise<Answer> => {
   const startedAt = Date.now();
-  const response = await agentBuilderClient.converse({
-    agentId,
-    input: buildQuestionPrompt({ question, questionDate }),
+  const { data } = await kbnClient.request<ConverseResponse>({
+    method: 'POST',
+    path: CONVERSE_PATH,
+    headers: AGENT_API_HEADERS,
+    body: {
+      agent_id: agentId,
+      connector_id: connectorId,
+      input: buildQuestionPrompt({ question, questionDate }),
+      // Run the agent inside this request, not in a background task.
+      _execution_mode: 'local',
+    },
   });
-  const { prompt = 0, completion = 0, cached = 0 } = response.tokensUsed ?? {};
+  const {
+    input_tokens: inputTokens = 0,
+    output_tokens: outputTokens = 0,
+    cached_input_tokens: cachedTokens = 0,
+  } = data.model_usage ?? {};
 
   return {
-    message: response.message,
-    tokens: { inputTokens: prompt, outputTokens: completion, cachedTokens: cached },
-    toolCalls: response.steps.flatMap(({ type, tool_id: toolId }) =>
+    message: data.response?.message ?? '',
+    tokens: { inputTokens, outputTokens, cachedTokens },
+    toolCalls: (data.steps ?? []).flatMap(({ type, tool_id: toolId }) =>
       type === 'tool_call' && toolId ? [toolId] : []
     ),
-    traceId: response.traceId,
+    traceId: Array.isArray(data.trace_id) ? data.trace_id.at(-1) : data.trace_id,
     durationMs: Date.now() - startedAt,
   };
 };

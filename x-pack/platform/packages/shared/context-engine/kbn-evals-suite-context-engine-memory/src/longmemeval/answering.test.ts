@@ -18,29 +18,40 @@ describe('buildQuestionPrompt', () => {
 });
 
 describe('askQuestion', () => {
-  const converse = jest.fn();
+  const request = jest.fn();
+  const kbnClient: DreamingKbnClient = { request };
 
-  beforeEach(() => converse.mockReset());
+  beforeEach(() => request.mockReset());
 
-  it('returns the answer with the tokens and tool calls of the round', async () => {
-    converse.mockResolvedValue({
-      message: 'About 7 days.',
-      steps: [{ type: 'tool_call', tool_id: 'recall' }, { type: 'reasoning' }],
-      traceId: 'trace-1',
-      tokensUsed: { prompt: 81_482, completion: 209, total: 81_691, cached: 1_000 },
+  it('asks the agent through the client and returns the tokens and tool calls of the round', async () => {
+    request.mockResolvedValue({
+      data: {
+        response: { message: 'About 7 days.' },
+        steps: [{ type: 'tool_call', tool_id: 'recall' }, { type: 'reasoning' }],
+        trace_id: 'trace-1',
+        model_usage: { input_tokens: 81_482, output_tokens: 209, cached_input_tokens: 1_000 },
+      },
     });
 
     const answer = await askQuestion({
-      agentBuilderClient: { converse },
+      kbnClient,
       agentId: 'agent-1',
+      connectorId: 'connector-1',
       question: 'How many days?',
       questionDate: '2023/02/01',
     });
 
-    expect(converse).toHaveBeenCalledWith({
-      agentId: 'agent-1',
-      input: expect.stringContaining('Question: How many days?'),
-    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        path: '/api/agent_builder/converse',
+        body: expect.objectContaining({
+          agent_id: 'agent-1',
+          connector_id: 'connector-1',
+          input: expect.stringContaining('Question: How many days?'),
+        }),
+      })
+    );
     expect(answer).toMatchObject({
       message: 'About 7 days.',
       tokens: { inputTokens: 81_482, outputTokens: 209, cachedTokens: 1_000 },
@@ -49,12 +60,29 @@ describe('askQuestion', () => {
     });
   });
 
-  it('counts no tokens when the response reports none', async () => {
-    converse.mockResolvedValue({ message: 'x', steps: [] });
+  it('takes the last trace id of a round that was resumed', async () => {
+    request.mockResolvedValue({
+      data: { response: { message: 'x' }, trace_id: ['trace-1', 'trace-2'] },
+    });
 
     const answer = await askQuestion({
-      agentBuilderClient: { converse },
+      kbnClient,
+      agentId: 'a',
+      connectorId: 'c',
+      question: 'q',
+      questionDate: 'd',
+    });
+
+    expect(answer.traceId).toBe('trace-2');
+  });
+
+  it('counts no tokens when the response reports none', async () => {
+    request.mockResolvedValue({ data: { response: { message: 'x' } } });
+
+    const answer = await askQuestion({
+      kbnClient,
       agentId: 'agent-1',
+      connectorId: 'connector-1',
       question: 'q',
       questionDate: 'd',
     });
