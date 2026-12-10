@@ -7,7 +7,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
-import type { EuiBasicTableColumn } from '@elastic/eui';
+import type { EuiBasicTableColumn, EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiBasicTable,
   EuiButton,
@@ -167,6 +167,58 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
     }
   }, [paths, pendingPath]);
 
+  const onInputCapture = useCallback((event: React.FormEvent<HTMLElement>) => {
+    // EUI also empties the search after it selects an option, so only an edit of the user clears the selection.
+    const target = event.target as HTMLInputElement;
+    if (target.tagName === 'INPUT' && target.value === '') {
+      setSelectedPath('');
+      setPendingPath(undefined);
+    }
+  }, []);
+
+  const onKeyDownCapture = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      // The combo box stops Enter, so it is read here. Enter on a highlighted suggestion only selects it.
+      // Enter on another element, such as the clear button, keeps its own action.
+      const target = event.target as HTMLElement;
+      if (
+        event.key === 'Enter' &&
+        target.tagName === 'INPUT' &&
+        !target.getAttribute('aria-activedescendant')
+      ) {
+        addPath();
+      }
+    },
+    [addPath]
+  );
+
+  const onChangeSelection = useCallback((options: Array<EuiComboBoxOptionOption>) => {
+    const label = options[0]?.label ?? '';
+    setSelectedPath(label);
+    // Enter on an exact ECS name saves the field and then selects the match. The pending save stays.
+    setPendingPath((current) => (current === label ? current : undefined));
+  }, []);
+
+  const onSearchChange = useCallback(
+    (searchValue: string) => {
+      if (searchValue.length > 0) {
+        loadEcsFieldNames();
+        setSelectedPath('');
+        setPendingPath(undefined);
+      }
+      setSearchPath(searchValue);
+    },
+    [loadEcsFieldNames]
+  );
+
+  const onCreateOption = useCallback((value: string): boolean | void => {
+    if (value.trim().length > MAX_OBSERVABLE_TYPE_PATH_LENGTH) {
+      // Returning false keeps the typed text in the input, so the user can edit it.
+      return false;
+    }
+    setSelectedPath(value);
+  }, []);
+
   const ecsFieldOptions = useMemo(() => {
     const existingPaths = new Set(paths.map(({ path }) => path));
     return ecsFieldNames
@@ -317,28 +369,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         }
       >
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem
-            onInputCapture={(event: React.FormEvent<HTMLElement>) => {
-              // EUI also empties the search after it selects an option, so only an edit of the user clears the selection.
-              const target = event.target as HTMLInputElement;
-              if (target.tagName === 'INPUT' && target.value === '') {
-                setSelectedPath('');
-                setPendingPath(undefined);
-              }
-            }}
-            onKeyDownCapture={(event: React.KeyboardEvent<HTMLElement>) => {
-              // The combo box stops Enter, so it is read here. Enter on a highlighted suggestion only selects it.
-              // Enter on another element, such as the clear button, keeps its own action.
-              const target = event.target as HTMLElement;
-              if (
-                event.key === 'Enter' &&
-                target.tagName === 'INPUT' &&
-                !target.getAttribute('aria-activedescendant')
-              ) {
-                addPath();
-              }
-            }}
-          >
+          <EuiFlexItem onInputCapture={onInputCapture} onKeyDownCapture={onKeyDownCapture}>
             <EuiComboBox
               fullWidth
               singleSelection={{ asPlainText: true }}
@@ -351,27 +382,9 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
               options={ecsFieldOptions}
               selectedOptions={selectedPath ? [{ label: selectedPath, key: selectedPath }] : []}
               onFocus={loadEcsFieldNames}
-              onChange={(options) => {
-                const label = options[0]?.label ?? '';
-                setSelectedPath(label);
-                // Enter on an exact ECS name saves the field and then selects the match. The pending save stays.
-                setPendingPath((current) => (current === label ? current : undefined));
-              }}
-              onSearchChange={(searchValue) => {
-                if (searchValue.length > 0) {
-                  loadEcsFieldNames();
-                  setSelectedPath('');
-                  setPendingPath(undefined);
-                }
-                setSearchPath(searchValue);
-              }}
-              onCreateOption={(value) => {
-                if (value.trim().length > MAX_OBSERVABLE_TYPE_PATH_LENGTH) {
-                  // Returning false keeps the typed text in the input, so the user can edit it.
-                  return false;
-                }
-                setSelectedPath(value);
-              }}
+              onChange={onChangeSelection}
+              onSearchChange={onSearchChange}
+              onCreateOption={onCreateOption}
               data-test-subj={`observable-type-path-input-${typeKey}`}
             />
           </EuiFlexItem>
