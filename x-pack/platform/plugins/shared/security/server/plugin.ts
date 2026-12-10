@@ -439,6 +439,10 @@ export class SecurityPlugin implements Plugin<
       authz: this.authorizationSetup,
       savedObjects: core.savedObjects,
       getCurrentUser,
+      olsEnabled: config.authz.ols.enabled,
+      license,
+      getOlsService: this.getOlsService,
+      logger: this.logger.get('saved_objects'),
     });
 
     this.registerDeprecations(core, license);

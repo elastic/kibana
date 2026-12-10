@@ -129,15 +129,42 @@ describe('ProjectDefaultFlyout', () => {
     expect(screen.queryByTestId('searchBoostProjectDefaultBadge')).not.toBeInTheDocument();
   });
 
-  it('shows the name without a description for a built-in profile with no managed text', () => {
+  it('hides a built-in profile that has no title and description', () => {
     renderFlyout({
-      profiles: [indicesProfile('_converted_indices')],
+      profiles: [indicesProfile('default_indices'), indicesProfile('unlabeled_builtin')],
+      selectedProfileName: 'default_indices',
+    });
+
+    expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual([
+      'default_indices',
+      'custom',
+    ]);
+    expect(screen.queryByRole('radio', { name: 'unlabeled_builtin' })).not.toBeInTheDocument();
+  });
+
+  it('offers converted profiles in the custom dropdown, including built-in ones', async () => {
+    renderFlyout({
+      profiles: [
+        indicesProfile('default_indices'),
+        indicesProfile('_converted_indices'),
+        indicesProfile('_converted_custom', false),
+        indicesProfile('catalog-fast', false),
+      ],
       selectedProfileName: '_converted_indices',
     });
 
-    const radio = screen.getByRole('radio', { name: '_converted_indices' });
-    expect(radio).toBeChecked();
-    expect(radio).toHaveAccessibleDescription('');
+    expect(screen.queryByRole('radio', { name: '_converted_indices' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+      '_converted_indices'
+    );
+
+    await userEvent.click(screen.getByTestId('searchBoostProjectDefaultCustomSelect'));
+
+    expect(screen.getByRole('option', { name: '_converted_indices' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '_converted_custom' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'catalog-fast' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'default_indices' })).not.toBeInTheDocument();
   });
 
   it('reads the description of a managed profile with its name', () => {
