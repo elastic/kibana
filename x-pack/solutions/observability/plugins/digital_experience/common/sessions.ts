@@ -33,12 +33,26 @@ export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
 /** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
-export const MOBILE_SESSIONS_VERSION = 1;
+export const MOBILE_SESSIONS_VERSION = 2;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
 export const MOBILE_SESSIONS_INDEX_PATTERN = `${MOBILE_SESSIONS_BASE_NAME}-*`;
+/** The mobile session summaries of this version only, so a rebuild never shows a session twice. */
+export const MOBILE_SESSIONS_READ_PATTERN = `${MOBILE_SESSIONS_INDEX_BASE}-*`;
 export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
+
+const MOBILE_CRASH_GROUPS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}crashes-mobile`;
+/**
+ * The crash and freeze groups of each mobile session, one index per week as the sessions'. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`, so session readers
+ * never read them.
+ */
+export const MOBILE_CRASH_GROUPS_INDEX_BASE = `${MOBILE_CRASH_GROUPS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_CRASH_GROUPS_INDEX_PATTERN = `${MOBILE_CRASH_GROUPS_BASE_NAME}-*`;
+/** The crash groups of this version only, as `MOBILE_SESSIONS_READ_PATTERN`. */
+export const MOBILE_CRASH_GROUPS_READ_PATTERN = `${MOBILE_CRASH_GROUPS_INDEX_BASE}-*`;
+export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_NAME;
 
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
@@ -363,6 +377,11 @@ export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /**
+   * Whether the user can read mobile events to build summaries from, only while the mobile
+   * summaries aren't ready: the applications list then opens on Mobile for an app without web data.
+   */
+  mobileHasEvents?: boolean;
 }
 
 const TIME_VALUE = /^([1-9][0-9]*)(s|m|h)$/;
