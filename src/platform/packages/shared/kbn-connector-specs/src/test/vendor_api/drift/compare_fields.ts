@@ -8,9 +8,9 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { resolveLocalRef } from '../json_pointer';
-import { operationAt } from '../openapi_paths';
-import { isRecord } from '../values';
+import { resolveLocalRef } from '../spec/json_pointer';
+import { isSuccessStatus, operationAt } from '../spec/openapi_paths';
+import { isRecord } from '../../../lib/is_record';
 
 /** How a response field changed between two specs, e.g. `type string → boolean`. */
 export interface FieldChange {
@@ -46,7 +46,7 @@ const responseSchemas = (document: OpenApiDocument, method: string, path: string
   if (!isRecord(responses)) {
     return [];
   }
-  const success = Object.keys(responses).filter((status) => /^2(\d\d|XX)$/i.test(status));
+  const success = Object.keys(responses).filter(isSuccessStatus);
   return (success.length > 0 ? success : ['default']).flatMap((status) => {
     const content = resolve(document, responses[status])?.content;
     return isRecord(content)

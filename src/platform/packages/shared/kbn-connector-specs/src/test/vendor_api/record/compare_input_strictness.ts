@@ -14,8 +14,8 @@
  * value happens to be valid.
  */
 
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
+import { isRecord } from '../../../lib/is_record';
 
 export interface StrictnessGap {
   /**
@@ -107,7 +107,7 @@ const branchesOf = (schema: JsonSchema): JsonSchema[] => {
   for (const key of ['anyOf', 'oneOf'] as const) {
     const branches = schema[key];
     if (Array.isArray(branches)) {
-      const schemas = branches.filter(isJsonObject);
+      const schemas = branches.filter(isRecord);
       const valued = schemas.filter((branch) => !isNullOnly(branch));
       if (valued.length > 0) {
         return valued;
@@ -119,7 +119,7 @@ const branchesOf = (schema: JsonSchema): JsonSchema[] => {
 
 /** `allOf` parts constrain the same value, so their keywords are merged before comparing. */
 const flattened = (schema: JsonSchema): JsonSchema => {
-  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isJsonObject) : [];
+  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isRecord) : [];
   if (parts.length === 0) {
     return schema;
   }
@@ -425,7 +425,7 @@ export const compareInputStrictness = (
   vendorSchema: unknown,
   connectorSchema: unknown
 ): StrictnessGap[] => {
-  if (!isJsonObject(vendorSchema) || !isJsonObject(connectorSchema)) {
+  if (!isRecord(vendorSchema) || !isRecord(connectorSchema)) {
     return [];
   }
   const connectorBranches = branchesOf(flattened(connectorSchema)).map(flattened);

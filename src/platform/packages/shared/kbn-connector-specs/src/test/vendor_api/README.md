@@ -1,13 +1,61 @@
 # Vendor API tooling
 
-How `@kbn/connector-specs` records the vendor API each connector depends on, runs actions against it offline, and watches it for vendor changes. Paths are relative to the package root, and commands run from the repository root.
+Every connector in `@kbn/connector-specs` calls a third-party API: Slack, Jira, Datadog, and so on. Unit tests with hand-written mocks only show that a handler works against what its author thought the vendor returns. They can't show that the requests are valid, that the handler copes with real responses, or that it still works after the vendor changes its API. This folder holds the tooling that checks those things against the vendor's own published spec, without credentials or network access in CI.
 
-## Contract Tests
+It does four things:
 
-`createContractContext` (in `src/test/vendor_api`) runs actions offline against the vendor's OpenAPI spec, using [`@kbn/connector-emulate`](../../../../kbn-connector-emulate/README.md). The handler gets a real axios client, authenticated by the connector's own auth type, whose requests are validated and answered by the mock:
+1. **Record** what each connector calls. Every action runs against a mock built from the vendor's spec (OpenAPI, Swagger, Google Discovery, AWS Smithy, GraphQL, MCP, or a Markdown or HTML reference), with inputs generated from its schema. The operations it calls, and the parts of the spec they use, are committed next to the connector. See [Vendor API artifacts](#vendor-api-artifacts).
+2. **Test** each connector offline against those artifacts, in the package's Jest run. Requests have to match the spec. Read actions mustn't change anything, and OAuth scopes and input bounds have to fit what the vendor requires. Handlers have to cope with boundary, paginated and error responses. See [Contract test](#contract-test) and [Response handling checks](#response-handling-checks).
+3. **Watch** for vendor changes. A weekly Buildkite run compares the committed artifacts with the vendor's latest specs. When something broke or needs review, it opens an issue. Changes that are safe go into one refresh PR. See [Drift detection](#drift-detection).
+4. **Serve** connectors from their mocks, so a running Kibana can execute them without vendor accounts. See [Running a connector in Kibana against its contract mock](#running-a-connector-in-kibana-against-its-contract-mock).
+
+## Where things live
+
+Paths are relative to the package root, and commands run from the repository root.
+
+- **Per connector:** `src/specs/<connector>/vendor_api/` holds the connector's artifacts:
+  - `manifest.json`: its sources and the operations each action calls;
+  - `snapshots/`: the cut-down vendor specs;
+  - optionally `fixtures.json`, with inputs, responses and opt-outs;
+  - optionally `overlay.yaml`, with corrections to the vendor's spec.
+
+  They are written by the script and reviewed like code.
+- **Exemptions:** `src/test/vendor_api/vendor_api_exemptions.json` lists the connectors that can't have a vendor spec, such as database drivers, and why.
+- **Commands:** `node scripts/connector_vendor_api` inspects, records, refreshes and checks a connector's artifacts. It also runs the drift check (`--drift`, `--surface`) and the coverage report (`--coverage`). `node scripts/connector_emulate` serves connectors' mocks to Kibana. Both run the package's `scripts/` entry points.
+- **The mock itself:** [`@kbn/connector-emulate`](../../../../kbn-connector-emulate/README.md) loads specs, validates requests, generates responses and serves them. This folder decides what to run against it and what to make of the results.
+
+The tooling in this folder:
+
+| Folder | What it holds |
+|---|---|
+| `contract/` | `createContractContext`, which runs a connector's actions against the mock, and the tracking of which response fields an action reads. |
+| `spec/` | Loading vendor specs in each supported format, bundling `$ref`s and cutting them down to snapshots. |
+| `convert/` | The converters of the formats that aren't OpenAPI 3 to OpenAPI 3, one folder per format. See [Converting vendor references](#converting-vendor-references). |
+| `record/` | `updateVendorApi`, behind recording and refreshing. `recordActions` generates inputs and runs every action. This folder also has the scope, input strictness and pagination checks. |
+| `response_checks/` | The boundary, pagination and error response checks. |
+| `drift/` | `detectDrift`, which compares the artifacts with the latest specs, and `surfaceDrift`, which turns the report into issues and the refresh PR (`drift_issue/`, `refresh_pr/`). |
+| `inspect/` | `--inspect`, which lists and describes a spec's operations before a connector is written. |
+| `emulate/` | What `connector_emulate` needs beyond the mock: the vendor hosts it serves whatever the connector's config says, and the OAuth URLs each connector's auth types call. |
+| `connector_coverage/` | `--coverage`: which connectors are recorded, exempt or neither, and what they talk to. |
+| `common/` | The manifest and fixtures schemas, the artifact file names, and helpers the others share. |
+
+`connector_spec_vendor_api_contract.test.ts` is the contract test that runs all of this for every recorded connector.
+
+## Common tasks
+
+- **Writing a new connector:** inspect the vendor's spec to find the operations, then record the connector once it's written. See the commands under [Vendor API artifacts](#vendor-api-artifacts).
+- **Changing a connector:** re-record it offline (`node scripts/connector_vendor_api --connector <id>`) and commit the changed artifacts. Until you do, the contract test fails.
+- **The contract test fails:** the message names the action and what it did. [Vendor API artifacts](#vendor-api-artifacts) lists what fails recording, and [Response handling checks](#response-handling-checks) the responses a handler has to handle.
+- **A drift issue was opened:** it explains what changed in the vendor's API and which actions are affected. The `/update-connector` skill fixes the connector. [States](#states) defines the verdicts and outcomes.
+- **The vendor's spec is wrong:** correct it in the connector's `overlay.yaml` rather than in the snapshot.
+- **A connector can't have a vendor spec:** add it to `vendor_api_exemptions.json` with a category, API type and reason.
+
+## Contract context
+
+`createContractContext` (in `src/test/vendor_api/contract`) runs actions offline against the vendor's OpenAPI spec, using [`@kbn/connector-emulate`](../../../../kbn-connector-emulate/README.md). The handler gets a real axios client, authenticated by the connector's own auth type, whose requests are validated and answered by the mock:
 
 ```typescript
-import { createContractContext } from '../../test/vendor_api/create_contract_context';
+import { createContractContext } from '../../test/vendor_api/contract/create_contract_context';
 
 const { runAction, mock } = await createContractContext({
   connector: FirecrawlConnector,
@@ -18,13 +66,13 @@ await runAction('scrape', { url: 'https://example.com' });
 expect(mock.calls.flatMap(({ requestViolations }) => requestViolations)).toEqual([]);
 ```
 
-Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. OAuth auth types get a fixed access token.
+Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. Auth types that get a token through `getToken` receive one the mock issued for the scopes they request (see the OAuth scope check below).
 
-`AuthContext` and `ActionContext` have an optional `fetchTestOnly`, set only by contract contexts (never in Kibana, where the global `fetch` is used). It exists so auth helpers that exchange tokens themselves, such as GCP's, can reach the mock, which answers token URLs. Do not use it for vendor calls: those must go through `client`, which applies Kibana's proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
+Auth types and handlers that exchange tokens themselves, such as GCP's, send the exchange with the connector's axios client (the `AxiosInstance` an auth type configures, or the action's `client`), as they do vendor calls, so it applies Kibana's proxy and SSL settings and reaches the mock in a contract context. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
 
 ## Vendor API artifacts
 
-Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on ([#295685](https://github.com/elastic/kibana/issues/295685)). `recordActions` (in `src/test/vendor_api`) produces most of it: it runs every action against the contract mock, with inputs generated from the action's schema, and records the vendor operations each one calls. The connector's `test` (the check behind **Test** in the connector flyout), when enabled, runs too, as the `_test` action the actions plugin routes it to: a `read` action without input, recorded, checked and listed in the manifest and fixtures like any other, so the emulator serves what it calls and an operation only the test calls is checked against the vendor spec. The inputs are:
+Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on ([#295685](https://github.com/elastic/kibana/issues/295685)). `recordActions` (in `src/test/vendor_api/record`) produces most of it: it runs every action against the contract mock, with inputs generated from the action's schema, and records the vendor operations each one calls. The connector's `test` (the check behind **Test** in the connector flyout), when enabled, runs too, as the `_test` action the actions plugin routes it to: a `read` action without input, recorded, checked and listed in the manifest and fixtures like any other, so the emulator serves what it calls and an operation only the test calls is checked against the vendor spec. The inputs are:
 
 - one without optional properties, and one with them;
 - one at the schema's upper bounds: longest strings (`max` up to 65,536 characters, or 1024 characters when unbounded), largest numbers, fullest arrays and the last enum value;
@@ -53,7 +101,7 @@ Fetched documents are kept by URL in `data/connector_vendor_api` (not committed)
 
 `--inspect` needs no connector code, so it can run before any exists. It loads specs the way recording does (converted to OpenAPI 3, `$ref`s bundled, and with `--connector`, the connector's manifest sources and overlay). With `--connector`, `--source` specs the manifest doesn't have yet are added to it, so the source is declared once; a source it has can only be moved by recording with `--source`. A connector that isn't written yet keeps them in `specs/<id>/vendor_api`, with underscores for the id's hyphens, so write its spec in that folder. It then either lists operations (`METHOD path operationId summary`, up to 200 per source; narrow with `--grep`) or, for each `--operation` (`METHOD /path` or an `operationId`), prints as YAML what an action needs to call it: servers, security schemes and required scopes, every parameter with its location and effective `style`/`explode`, the request body and success response schemas with `$ref`s inlined `--depth` levels deep (default 4), and the `pagination` descriptor recording would propose. Examples and `x-` extensions are left out and descriptions shortened, so even a large spec gives a short answer.
 
-Vendors that publish their API reference as Markdown pages with an [`llms.txt`](https://llmstxt.org) index, instead of a spec, are recorded from those pages. `--format` names the template the pages follow (`databricks-markdown` or `brave-markdown`, see the `@kbn/connector-emulate` README), and the source's URL is the index. `--pages` limits the pages fetched to URL prefixes, absolute or relative to the index, such as the folders of the API groups the connector calls; without it, every page the index links to on its own origin is fetched. Both are kept in `manifest.json`, so `--refresh` needs neither:
+Vendors that publish their API reference as Markdown pages with an [`llms.txt`](https://llmstxt.org) index, instead of a spec, are recorded from those pages. `--format` names the template the pages follow (`databricks-markdown` or `brave-markdown`, see [Converting vendor references](#converting-vendor-references)), and the source's URL is the index. `--pages` limits the pages fetched to URL prefixes, absolute or relative to the index, such as the folders of the API groups the connector calls; without it, every page the index links to on its own origin is fetched. Both are kept in `manifest.json`, so `--refresh` needs neither:
 
 ```sh
 node scripts/connector_vendor_api --connector brave-search --source search=https://api-dashboard.search.brave.com/llms.txt --format search=brave-markdown --pages search=api-reference/web/search/
@@ -62,7 +110,7 @@ node scripts/connector_vendor_api --connector databricks --source docs=https://d
 
 The pages are converted to OpenAPI with `convertMarkdownReference`, and recorded, projected and snapshotted like any other source. A prefix that selects no page fails the run, as the vendor may have moved the group. `--inspect` takes `--format` and `--pages` too, and adds them to the manifest with the source.
 
-Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see the `@kbn/connector-emulate` README), and the source's URL is the page:
+Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`), and the source's URL is the page:
 
 ```sh
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
@@ -92,11 +140,11 @@ Connectors that can't have a vendor spec, such as ones that talk to a database d
   "apiType": "database",
   "reason": "Talks to MySQL through its driver's wire protocol, not an HTTP API"
 },
-".greynoise": {
+".dynatrace": {
   "category": "temporary",
-  "blockedBy": 306705,
-  "apiType": "spec_mismatch",
-  "reason": "The connector calls the GreyNoise v2 endpoints, which GreyNoise deprecated on 2025-07-28 …"
+  "blockedBy": 303330,
+  "apiType": "no_public_spec",
+  "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication …"
 }
 ```
 
@@ -127,7 +175,8 @@ The script fails when:
 - a `looseInputs` entry names an input that is no looser than the vendor field it feeds;
 - a request matches no operation and isn't listed in `unmatched`;
 - an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
-- an action throws before sending a request under every auth type, so nothing it calls would be recorded.
+- an action throws before sending a request under every auth type, so nothing it calls would be recorded;
+- the connector's test throws though every request it sent matched an operation: it takes no input, so the emulator's answers would fail **Test** in the flyout too, unless `fixtures.json` gives it the response it expects.
 
 Other handler errors, auth types that can't be used against the contract mock, and proposed `pagination` descriptors are reported as warnings. An action's errors under an auth type it refuses are left out when another auth type works.
 
@@ -176,7 +225,7 @@ A failure names the action, the status or collection size, and what the handler 
 }
 ```
 
-An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed.
+The failure suggests the narrowest opt-out that covers what it found: the operations and statuses it names, or the whole check for `boundary`, which can't be scoped. An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed. So does a reason that opts out of a whole check: the check still runs, and once it finds nothing to opt out of, the reason has to go.
 
 ### `manifest.json`
 
@@ -273,12 +322,75 @@ node scripts/connector_vendor_api --connector monday_com \
   ```
 
   The file has to be the whole document, as the URL serves it: it is the only thing read, so a spec that `$ref`s other files fails, and a Markdown reference, read from an index and the pages it links to, can't be captured. A first capture needs `--note`; a capture again keeps the note unless `--note` replaces it. The source is marked `"captured": true` and is never fetched again: `--refresh` keeps the snapshot, and `--drift` reports the source as `captured` instead of trying to fetch it, which would only answer 401 and open an issue every week. To refresh it, capture it again the same way; the new capture replaces the snapshot, and can also change the source's URL, format or endpoints. Without `--capture`, `--source`, `--format`, `--pages`, `--endpoint` and `--tool` can't change a captured source, as its snapshot was taken from the URL the manifest names. A server such as Box's, whose `tools/list` only answers to credentials, is captured this way.
-- Follow the vendor where you can: a moving branch such as `main`, or a URL that always serves the latest file. A URL pinned to a commit always returns the same document, so `--drift` could never see a vendor change in it. Where the vendor only publishes a file per release or a dated file, with no URL for the latest (UniFi's `/network/v10.4.57/openapi.json`, Google's `GTI_API_v3_openapi_spec_10022025.json`), mark the source `"pinned": true` in `manifest.json` and give it a `note` saying why it can't follow the vendor. It is fetched like any other, so a vendor that removes the file still raises an issue and a change is still reported. Drift reports its status as for any source and adds `pinned: true`, as `unchanged` can't show a vendor change at a fixed URL; a drift issue shows it as `pinned URL`. Refreshing it means moving its URL with `--source`, which keeps `pinned` and `latest`; remove them by hand once a source follows the vendor. A source whose URL names a version can say where the vendor announces newer ones, with `"latest": { "url": ..., "pattern": ... }`: a page or API response, and a pattern with one capture group that finds a version in it and in the source's URL (`/network/(v\d+(?:\.\d+)+)` for UniFi, whose `/network/` page links the latest release). `--drift` fetches the page and, when the highest version it names is above the URL's, checks the connector against that version too, as if the source had moved: the same comparison as against the latest specs, by the same rules. The newer version's URL is the source's with the version replaced, or `latest.next`, with `{version}` in it, where the vendor moved the file. The newer versions are compared with the latest specs, so the issue shows what moving changes on top of the refresh, and stays the same while neither version changes. They aren't checked when the latest specs need an issue already. If the connector passes, the refresh PR moves the source to the newer version. If it doesn't, or the connector sends the version itself, `--surface` opens an issue instead: what fails against the newer version, or that every action passes and the source and the version the connector sends need moving together. Mark the latter with `"sentByConnector": true` in `latest`, as Azure's `api-version` and `x-ms-version`, GitHub's `X-GitHub-Api-Version` and a version in the connector's base URL are: the check never moves them, as that changes what the connector calls. Neither holds back the refresh PR, which keeps refreshing the snapshot of the version the URL names. A page that names no version only logs a warning. `--source <name>=<url>` moves a source by hand, refreshes its snapshot and shows what changed. A path that carries an API version, such as Azure's `stable/2021-04-10/`, has the same limit on `main`: a new version is a new file. For Azure, point `latest` at the GitHub contents API listing of the `stable` folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/contents/<folder>/stable`, pattern `stable/(\d{4}-\d{2}-\d{2})`), but only where every version folder holds the file the source reads: a folder shared by several specs, such as Monitor's `Insights/stable`, lists versions that lack it, and would report one that isn't there. For those, point `latest` at the recursive Git tree of the folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:<folder>?recursive=1`) and name the file in the pattern (`stable/(\d{4}-\d{2}-\d{2})/actionGroups_API\.json`), so only versions that hold it count. Where the vendor renamed the file in newer versions, as Azure App Service did (`WebApps.json`, then `openapi.json`), list the folder anyway and point `latest.next` at the new name (`.../stable/{version}/openapi.json`), as a pattern on the old name would never see the move.
+- Follow the vendor where you can: a moving branch such as `main`, or a URL that always serves the latest file. A URL pinned to a commit always returns the same document, so `--drift` could never see a vendor change in it. Where the vendor only publishes a file per release or a dated file, with no URL for the latest (UniFi's `/network/v10.4.57/openapi.json`, Google's `GTI_API_v3_openapi_spec_10022025.json`), mark the source `"pinned": true` in `manifest.json` and give it a `note` saying why it can't follow the vendor. It is fetched like any other, so a vendor that removes the file still raises an issue and a change is still reported. Drift reports its status as for any source and adds `pinned: true`, as `unchanged` can't show a vendor change at a fixed URL; a drift issue shows it as `pinned URL`. Refreshing it means moving its URL with `--source`, which keeps `pinned` and `latest`; remove them by hand once a source follows the vendor.
+- A source whose URL names a version can say where the vendor announces newer ones, with `"latest": { "url": ..., "pattern": ... }`: a page or API response, and a pattern with one capture group that finds a version in it and in the source's URL (`/network/(v\d+(?:\.\d+)+)` for UniFi, whose `/network/` page links the latest release). `--drift` fetches the page and, when the highest version it names is above the URL's, checks the connector against that version too, as if the source had moved: the same comparison as against the latest specs, by the same rules. The newer version's URL is the source's with the version replaced, or `latest.next`, with `{version}` in it, where the vendor moved the file. The newer versions are compared with the latest specs, so the issue shows what moving changes on top of the refresh, and stays the same while neither version changes. They aren't checked when the latest specs need an issue already. If the connector passes, the refresh PR moves the source to the newer version. If it doesn't, or the connector sends the version itself, `--surface` opens an issue instead: what fails against the newer version, or that every action passes and the source and the version the connector sends need moving together. Mark the latter with `"sentByConnector": true` in `latest`, as Azure's `api-version` and `x-ms-version`, GitHub's `X-GitHub-Api-Version` and a version in the connector's base URL are: the check never moves them, as that changes what the connector calls. Neither holds back the refresh PR, which keeps refreshing the snapshot of the version the URL names. A page that names no version only logs a warning. `--source <name>=<url>` moves a source by hand, refreshes its snapshot and shows what changed.
+- A path that carries an API version, such as Azure's `stable/2021-04-10/`, has the same limit on `main`: a new version is a new file. For Azure, point `latest` at the GitHub contents API listing of the `stable` folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/contents/<folder>/stable`, pattern `stable/(\d{4}-\d{2}-\d{2})`), but only where every version folder holds the file the source reads: a folder shared by several specs, such as Monitor's `Insights/stable`, lists versions that lack it, and would report one that isn't there. For those, point `latest` at the recursive Git tree of the folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:<folder>?recursive=1`) and name the file in the pattern (`stable/(\d{4}-\d{2}-\d{2})/actionGroups_API\.json`), so only versions that hold it count. Where the vendor renamed the file in newer versions, as Azure App Service did (`WebApps.json`, then `openapi.json`), list the folder anyway and point `latest.next` at the new name (`.../stable/{version}/openapi.json`), as a pattern on the old name would never see the move.
 - `--inspect` skips GraphQL and MCP sources, as it reads OpenAPI operations, and captured sources, as the vendor wouldn't serve them to a plain fetch.
 - A `read` action may call GraphQL queries and MCP tools annotated `readOnlyHint`. Anything else needs a `{ "name": "..." }` entry in the action's `queries` in `fixtures.json`, which says it changes no vendor state.
 - `--drift` classifies changes to the operations the connector calls, as `oasdiff` does for OpenAPI. A response that widens is breaking, as a connector reading it may not handle the new value: for GraphQL a new value of an enum a response can hold, or a new union member (`findSchemaChanges`), and for MCP a new output enum value. New optional input is non-breaking, as is a new value of an enum only requests send. An MCP tool losing its `readOnlyHint` is breaking, as read actions may only call read-only tools. Any other change to an MCP schema, such as a tighter bound, is treated as breaking.
 
-### Drift detection
+## Converting vendor references
+
+The emulator serves OpenAPI 3.x, so recording first converts every other format a vendor publishes, with the converters in `convert/`, one folder per format. References that need a `--format` list the values it takes.
+
+Swagger 2.0 documents convert to OpenAPI 3.0 with `convertSwagger2` (`convert/swagger2`). Operation-level `schemes` become operation `servers`, examples and defaults are left as they are, operations under AutoRest's `x-ms-paths` convert like those under `paths`, and path and header arrays in a `collectionFormat` OpenAPI 3 can't express keep it as `x-collection-format`, which the emulator splits them by.
+
+Google API Discovery documents convert to OpenAPI 3.0 with `convertDiscovery` (`convert/discovery`; `isDiscoveryDocument` recognizes them). Each method becomes an operation at its `flatPath` under `rootUrl` + `servicePath`. Reserved expansions such as `v1/{+name}:access` can't match requests, because OpenAPI path parameters can't contain slashes, so `flatPath` is used instead. Each operation gets the API-wide parameters next to its own, its request and response schemas as JSON bodies, and its OAuth scopes as security requirements. Schemas become components, with draft 3 `required: true` property flags moved into `required` lists. Simple media uploads become operations of their own, served from `rootUrl`.
+
+Some vendors publish their API reference as Markdown instead, with an [`llms.txt`](https://llmstxt.org) index linking a page per endpoint, written from a fixed template. `convertMarkdownReference({ format, pages })` (`convert/markdown`) converts the fetched pages to OpenAPI 3.0, and `readLlmsIndex` lists the pages an index links to. Each template has its own parser, while the conversion to OpenAPI is shared: parameters by location, request bodies, nested response fields, and types with their enums, defaults, examples, bounds, patterns, `required`, `deprecated` and nullability. Pages that describe neither an endpoint nor an object are skipped. The formats (`MARKDOWN_REFERENCE_FORMATS`) are:
+
+- `databricks-markdown` ([docs.databricks.com/api/llms.txt](https://docs.databricks.com/api/llms.txt)): nested bullet lists of `name (type, required|optional[, Deprecated])` with `Default:`, `Example:`, `Constraints:` and `Possible values:` lines. Object pages (`The Alert object`) become component schemas, which responses that say "Returns the Alert object" reference; objects with the same name in different API groups are prefixed with the group (`AlertsV1Alert`). Operations are served from any workspace host and take a bearer token.
+- `brave-markdown` ([api-dashboard.search.brave.com/llms.txt](https://api-dashboard.search.brave.com/llms.txt)): parameter tables with enums, ranges and defaults in a Constraints column, and flat field tables whose names encode nesting (`web.results[].url`), where a type ending in `?` is optional and nullable. The page's base URL is the server, and its authorization table becomes API key security.
+
+What a template can't express, such as a response given only as an example ("Returns a list of ClusterInfo objects"), is served from the example and corrected with an overlay where needed, not in the parser.
+
+Others publish a reference rendered by [Aglio](https://github.com/danielgtaylor/aglio) from API Blueprint: one static HTML page for the whole API, with no machine-readable file. `convertAglioReference({ format, html })` (`convert/aglio`) converts it to OpenAPI 3.0, and the format (`AGLIO_REFERENCE_FORMATS`) supplies what the page leaves out, such as the server. Each action gives a method, a URI template whose `{?limit,offset}` query expression names the query parameters, a "URI Parameters" list with each parameter's type, whether it is required and an example, and the example bodies and statuses of its requests and responses. The page lists no schemas, so request and response schemas are inferred from the examples: their types and properties, none of them required, a `null` making a property nullable and merging the elements of an array. They can therefore be narrower than the API (an example that shows a number where the API also takes a string) and are corrected with an overlay. Request bodies that aren't JSON, such as uploads, are left out. The format is:
+
+- `threatq-html` ([helpcenter.threatq.com](https://helpcenter.threatq.com/Developer_Resources/ThreatQ_REST_API.htm), one file per release): served from any instance's `/api`, with a bearer token on every action but `POST /token`.
+
+Pages rendered by [raml2html](https://github.com/raml2html/raml2html) from a RAML spec convert to OpenAPI 3.1 with `convertRaml2HtmlReference({ format, html })` (`convert/raml2html`). Each method's dialog gives its method and path, its URI, query and header parameters with their types (`one of a, b` becoming an enum), whether they are required and an example, and the statuses and bodies of its requests and responses. Bodies keep the JSON Schema the page embeds, read as 3.1 schemas without their draft-04 `$schema` and `id`; bodies with only examples get schemas inferred from them as above. The format (`RAML2HTML_REFERENCE_FORMATS`) is:
+
+- `otx-html` ([otx.alienvault.com](https://otx.alienvault.com/assets/static/external_api.html)): the page's relative base URI `/api/v1` is repeated in every path, so the server is the host, with an `X-OTX-API-KEY` header.
+
+[Slate](https://github.com/slatedocs/slate) pages are written by hand, so `convertSlateReference({ format, html })` (`convert/slate`) converts the endpoint sections a format names (`h1` ids) to OpenAPI 3.0. Each section's curl example gives the method (`-X`, `-G` for a GET with a query, or POST when it sends data) and the path below the format's server, and its `field` table the parameters: required when its `required` or `default` column says so, and an integer with bounds and a default when its `min`, `max` or `default` is a number. GET and DELETE parameters are sent in the query, others in a form body (multipart with `-F`). Response schemas are inferred from the JSON examples, skipping `...` elisions and examples that only hold `errors`. The format (`SLATE_REFERENCE_FORMATS`) is:
+
+- `abuseipdb-html` ([docs.abuseipdb.com](https://docs.abuseipdb.com/)): the `*-endpoint` sections, served from `https://api.abuseipdb.com/api/v2` with a `Key` header.
+
+Duo writes its references by hand in one layout, which `convertDuoReference({ format, html })` (`convert/duo`) converts to OpenAPI 3.0. Each endpoint is a `GET /admin/v1/users/[user_id]` block under its heading; the same blocks after a header such as "Example Request", or with a query, are example requests. Its section runs to the next heading of its level or above, or to another endpoint's heading, and gives:
+
+- its parameters, in the tables under "Parameters" (`Parameter`, `Paging Parameter`, `Query Parameter` or `Param`, then `Required?` and sometimes `Allow Multiple?`). A parameter is required when `Required?` says so outright, not "Required if …", and its table doesn't follow a bold label such as "Passcode", which names the value of another parameter it applies to. `alias1...4` stands for four parameters. GET and DELETE parameters are sent in the query, others in a form body, all as strings, and those that allow multiple values as arrays.
+- its statuses, under "Response Codes", together with those the page lists for every signed request.
+- its example responses, under "Example Response", without a leading status line, and with strings that wrap over lines joined. An endpoint that shows none and links to another ("Same as Retrieve User by ID") takes that one's examples.
+
+The successful response is inferred from the examples, with the envelope the page describes (`stat` of `"OK"` and a `response`), and every other status gets the failure envelope (`stat` of `"FAIL"`, an integer `code`, a `message` and an optional `message_detail`). The format (`DUO_REFERENCE_FORMATS`) is:
+
+- `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
+
+`convertHtmlReference({ format, html })` (`convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
+
+AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` (`convert/smithy`) converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
+
+- Operations bound to the service or to its resources get their method and path from `@http`. Greedy labels such as `{Key+}` may span path segments, and URIs that fix query parameters (`/2018-10-31/layers?find=LayerVersion`) go under `x-ms-paths`.
+- Input members become path, query and header parameters by `@httpLabel`, `@httpQuery`, `@httpQueryParams` (a form-exploded object, which takes the query keys no other member binds) and `@httpHeader`; the `@httpPayload` member, or the remaining members as a JSON object (`<Operation>RequestContent`, with `@jsonName`), become the body. A blob payload without a `@mediaType` takes `application/octet-stream` or any JSON, as Lambda Invoke payloads are sent. Output members become response headers and the body (`<Operation>ResponseContent`) at the `@http` status, or at `2XX` when an `@httpResponseCode` member sets it.
+- Modeled errors of the operation and the service become responses at their `@httpError` status (400 for client and 500 for server errors otherwise). Errors that share a status are an `anyOf`, as error bodies with only a `message` match several of them.
+- Shapes map to JSON Schema: structures, unions and enums as components, with `@required`, `@clientOptional`, `@length`, `@range`, `@pattern`, `@default`, `@sparse`, `@deprecated` and `@sensitive`. Timestamps follow `@timestampFormat` or the binding's default (epoch seconds in documents, `http-date` in headers, `date-time` in query strings and labels), blobs are base64 in documents (with `@length` bounds converted to the encoding's length) and raw bytes as payloads, and event streams are `application/vnd.amazon.eventstream`.
+- Requests are served from `https://{endpointPrefix}.{region}.amazonaws.com` and, for SigV4 services, must carry an `Authorization` header (the signature isn't checked).
+
+`smithy_openapi_parity.test.ts` compares the conversion with [smithy-openapi](https://smithy.io/2.0/guides/model-translations/converting-to-openapi.html), AWS's own, for the operations the connectors call, and lists where the two differ on purpose.
+
+AWS's JSON RPC protocols, `awsJson1_0` and `awsJson1_1` (CloudWatch, CloudWatch Logs), have no paths, so `convertSmithy` describes them by operation instead (`toAwsJsonDocument`): `POST /<Operation>` on the regional host, with the input and output documents by member name (awsJson ignores `@jsonName`), the modeled errors at their `@httpError` status (or 400 for client and 500 for server errors), and an `x-amz-json` extension (`version`, `targetPrefix`, `endpointPrefix`) by which the emulator serves the document (see its README).
+
+`aws.protocols#restXml` services, such as S3, convert like `restJson1` ones, with XML documents:
+
+- Bodies are `application/xml`. Their schemas carry OpenAPI `xml` objects: the root element is the input or output shape's name (or `@xmlName`), with the service's `@xmlNamespace`; members are elements named by `@xmlName`, or attributes with `@xmlAttribute`, in their `@xmlNamespace`; lists are wrapped in `member` elements unless renamed or `@xmlFlattened`; and maps, which OpenAPI's `xml` can't describe, carry `x-smithy-xml-map` with their `entry`, key and value names. Timestamps in documents are `date-time`, and floats also take `NaN`, `Infinity` and `-Infinity` wherever they're sent.
+- Errors are `<ErrorResponse><Error>` documents with the error's `Type`, `Code` (its name) and members, and a `RequestId`, or a bare `<Error>` for services with `noErrorWrapping` (S3).
+- Operations with an `@endpoint` host prefix are served from that subdomain, and operations with an `@httpResponseCode` member also declare `2XX`. Members bound to the query or a label don't apply to responses, so they're part of the body there.
+- Smithy mixins are expanded into the shapes that use them.
+- S3: bucket operations are also served from virtual-hosted buckets (`{Bucket}.s3.{region}.amazonaws.com`, and its dual-stack and Transfer Acceleration hosts), whose `Bucket` server variable supplies the path parameter (`x-path-parameter`). S3's `x-id` query parameters, which only tell SDKs' routers apart, are optional (`x-optional-fixed-query`), so `GET /{Bucket}/{Key}` is GetObject unless the query says otherwise, such as `uploadId` for ListParts. S3 Express's control operations are served from `s3express-control.{region}.amazonaws.com`, and `@s3UnwrappedXmlOutput` operations answer with their one member as the root (`<LocationConstraint>`).
+
+The emulator's tests of the AWS protocols serve committed conversions of their Smithy models (see its README); `convert/smithy/emulator_fixtures.test.ts` fails when one is out of date, and rewrites them with `UPDATE_EMULATOR_FIXTURES=true`.
+
+## Drift detection
 
 `--drift` compares a connector's committed artifacts with the vendor's latest specs, without writing them:
 
@@ -306,9 +418,9 @@ node scripts/connector_vendor_api --surface --report target/drift.json --github-
 
 Each connector whose outcome is `issue`, or whose vendor names a newer version that it fails against or sends itself, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, under `adopt` the sources the refresh moves to a newer version, and the body of the refresh PR. It also says how much the check covers (`coverage`, and as Markdown in `coverageAnnotation`): how many connectors are recorded, exempt (permanent or temporary) or neither, read from the committed artifacts as `--coverage` reads them; how many of the checked connectors can detect a vendor change, because they have a source that is fetched rather than captured and every such source was fetched on this run (the others are counted as captured only, or as having an unreachable source); and per connector, how many of its actions are tracked, meaning they call an operation a source describes, out of every action it declares. Both per-connector counts come from the drift report, so a report saved from another checkout stays consistent; a report written before coverage existed is still surfaced, and the annotation says its connectors' actions, and whether they can detect a vendor change, are unknown. If the coverage report can't be built, `--surface` logs a warning and leaves coverage out. Each `--drift` entry carries the same per-connector numbers in `coverage`, with its following sources, the pinned ones among them, its captured sources and its unmatched requests; the annotation marks the pinned ones, as their fixed URL only shows a vendor that edits or removes that file. `--dry-run` reads the issues but only logs what it would write.
 
-The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, shows the coverage in the build annotation, and refreshes the artifacts of the `refresh` connectors in a single bot PR, moving the `adopt` sources with `--source`, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
+The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, shows the coverage in the build annotation, and refreshes the artifacts of the `refresh` connectors in a single bot PR, moving the `adopt` sources with `--source`, which it closes once there is nothing left to refresh. A connector whose move fails is refreshed at the version it has, and one whose refresh fails is left out; `--refresh-pr-body` then writes the PR's description from the drift report with them as `--not-moved` and `--left-out`, so it describes what the PR commits. A failing coverage report fails the step, but only after the drift check and the refresh have run. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
 
-#### How a run decides
+### How a run decides
 
 These diagrams follow the code: the Buildkite step (`.buildkite/scripts/steps/connector_vendor_api_drift.sh`), then `detectDrift` (`drift/detect_drift.ts`) and `surfaceDrift` (`drift/surface_drift.ts`) for each connector.
 
@@ -332,7 +444,7 @@ flowchart TD
     surface -- "error before it writes the summary" --> failSurface(["The step stops with an error"])
     surface --> summary[("drift_summary.json:<br/>the action for each connector, the connectors to refresh,<br/>the sources to move to a newer version (#quot;adopt#quot;),<br/>the text of the refresh PR")]
     summary --> anyRefresh{"Are there connectors to refresh?"}
-    anyRefresh -- "yes" --> refreshEach["Do --refresh for each connector, with --source for each source in #quot;adopt#quot;.<br/>If the move fails, do a plain refresh.<br/>If the refresh fails, undo it, remove it from the PR,<br/>and record the step as failed"]
+    anyRefresh -- "yes" --> refreshEach["Do --refresh for each connector, with --source for each source in #quot;adopt#quot;.<br/>If the move fails, do a plain refresh.<br/>If the refresh fails, undo it, remove it from the PR,<br/>and record the step as failed.<br/>--refresh-pr-body writes the PR text as the refreshes went"]
     refreshEach --> staged{"Did the refreshes change an artifact?"}
     staged -- "no" --> stale
     staged -- "yes" --> scope{"What are the mode and the scope?"}
@@ -491,13 +603,23 @@ flowchart TD
 
 After every entry, each open issue of a connector that no longer has a `vendor_api/manifest.json` is commented on and closed. `--surface` writes the summary, then fails if any connector's action is `failed`.
 
-`--coverage` writes one JSON document per connector as NDJSON (default `target/connector_vendor_api/coverage.ndjson`, or `--report`; `--json` writes one JSON array to `coverage.json` instead), from the committed artifacts and without network access: its direction (actions, events or both), API types (the format of each source, plus `mcp` when actions call an MCP server no source describes; for an exempt connector, its `apiType`) with `api_type_actions`, how many actions call each (monday.com: 11 MCP, 7 GraphQL; an action that calls two kinds counts under both), `total_actions`, every action it declares (`api_type_actions` counts an action under each kind of API it calls, and an action whose requests the manifest only lists as unmatched falls into a bucket just when those requests are MCP, so its values both double-count and omit: urlscan.io declares 7 actions and buckets 3. It gives each type's share of the declared actions, not a unique count of the actions a vendor spec covers, so `total_actions` is the denominator to measure coverage against), auth types, whether the emulator can serve it and what stops it, where its mock responses come from, whether it has a vendor spec to check for drift, and where it is available (Workflows, Agent Builder). An exempt connector's document also carries its exemption as `exemption_reason`, `exemption_category` (`permanent` or `temporary`) and, for a temporary one, `exemption_blocked_by` (the issue number). A coverage dashboard reads it.
+`--coverage` writes one JSON document per connector as NDJSON (default `target/connector_vendor_api/coverage.ndjson`, or `--report`; `--json` writes one JSON array to `coverage.json` instead), from the committed artifacts and without network access. A coverage dashboard reads it. Each document has:
+
+- `direction`: actions, events or both.
+- `api_types`: the format of each source, plus `mcp` when actions call an MCP server no source describes; for an exempt connector, its `apiType`. `api_type_actions` counts the actions that call each (monday.com: 11 MCP, 7 GraphQL).
+- `total_actions`: every action the connector declares, the denominator to measure coverage against. `api_type_actions` can't stand in for it: an action that calls two kinds of API counts under both, and an action whose requests the manifest only lists as unmatched falls into a bucket just when those requests are MCP (urlscan.io declares 7 actions and buckets 3).
+- `auth_methods` and `auth_summary`: its auth types.
+- `emulatable`, `emulation_blocker` and `oauth_emulation`: whether the emulator can serve it, and what stops it. An auth type that sends a static credential, or declares the token requests it sends (`tokenRequests`), is served; others, such as `ears` and AWS signing, are reported as `unchecked_auth`.
+- `mock_responses` and `realistic_mocks`: where its mock responses come from.
+- `drift_checkable` and `drift_protection`: whether it has a vendor spec to check for drift.
+- `availability`, `available_in_workflows` and `available_in_agent_builder`: where it is available.
+- For an exempt connector, its exemption as `exemption_reason`, `exemption_category` (`permanent` or `temporary`) and, for a temporary one, `exemption_blocked_by` (the issue number).
 
 ```bash
 node scripts/connector_vendor_api --coverage
 ```
 
-### States
+## States
 
 Every state a connector, a vendor spec source or a drift run can be in. [How a run decides](#how-a-run-decides) shows when each one is reached.
 
@@ -578,7 +700,7 @@ A newer version doesn't change the outcome, which is about the latest specs. One
 
 The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version, and those that move to a newer version, whose sources and URLs `adopt` lists.
 
-### Running a connector in Kibana against its contract mock
+## Running a connector in Kibana against its contract mock
 
 `node scripts/connector_emulate` serves connectors' contract mocks through an [`@kbn/connector-emulate` proxy](../../../../kbn-connector-emulate/README.md#server-mode), so a running Kibana can execute them without vendor credentials or network access:
 
@@ -620,12 +742,13 @@ A `--fixtures` file names each operation by the spec's path template, relative t
 On startup it prints:
 
 - the Kibana settings to use: `xpack.actions.proxyUrl` pointing at the proxy, and `xpack.actions.customHostSettings` entries that trust its CA for the vendor hosts in the specs. Vendor hosts that come from connector config, such as a tenant's subdomain, need `NODE_EXTRA_CA_CERTS=data/connector_emulate/ca.crt` instead, which trusts the CA for every host;
+- for connectors that sign in through the browser (OAuth authorization code), what that also needs: `server.publicBaseUrl`, which Kibana builds the OAuth redirect URI from and without which it refuses to start the flow, and a browser that sends its requests through the proxy, such as a throwaway Chrome profile started with `--proxy-server=http://127.0.0.1:<port> --ignore-certificate-errors --user-data-dir=<empty directory>`, so the vendor's authorize page is the emulator's. Browsers don't proxy `localhost`, so Kibana stays reachable;
 - the [control endpoints](../../../../kbn-connector-emulate/README.md#control-endpoints), through which tests read and reset the calls;
 - the MCP server for agents, at `/_mock/mcp`.
 
 The CA is kept in `--ca-dir` (default `data/connector_emulate`), created on first use, so Kibana keeps trusting it when the emulator restarts. Every request is logged with its status, where its response came from (`[fixture]` or `[recording]`), and the violations of failed ones.
 
-#### Several connectors in one Kibana
+### Several connectors in one Kibana
 
 One emulator can serve several connectors, so one Kibana runs all their tests:
 
@@ -637,6 +760,8 @@ node scripts/connector_emulate --all
 node scripts/connector_emulate --connector outlook,one_drive --fixtures outlook=scenarios/empty_inbox.json
 ```
 
-Each connector is answered from its own `vendor_api` folder and run fixtures. Give each one the credential `emulate-<id>`, such as `emulate-one_drive`, as its API key, token, Basic auth user or password, or OAuth client ID, so its requests reach it; the vendor hosts that several connectors call are listed on startup. [Several connectors](../../../../kbn-connector-emulate/README.md#several-connectors) describes the routing, `?connector=<id>` on the control endpoints, and running tests in parallel.
+Each connector is answered from its own `vendor_api` folder and run fixtures. Give each one the credential `emulate-<id>`, such as `emulate-one_drive`, as its API key, token, Basic auth user or password, or OAuth client ID, so its requests reach it; the vendor hosts that several connectors call are listed on startup.
+
+The emulator also answers the OAuth URLs of each connector's auth types, as each auth type declares them in `tokenRequests` (read by `connectorOAuthEndpoints`): the token and authorization URLs in their `defaults`, such as GitHub's or Slack's, Google's token URL for service accounts, and Microsoft Entra's for AKS. An auth type that requests a token from a token URL must declare `tokenRequests`, which `emulate/connector_oauth_endpoints.test.ts` checks by configuring every auth type. For a token or authorization URL the user enters, such as Outlook's `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` or a Salesforce instance's, any URL works: a request no operation matches is answered as a token request when it posts a `grant_type`, or as an authorization request when it has `response_type`, `client_id` and `redirect_uri`. That includes a token URL the vendor's spec declares only for other grants, such as Okta's, which takes the auth type's grant too. With the client ID `emulate-<id>`, the request and the tokens it gets reach the connector. `connector_oauth_endpoints.test.ts` sends each OAuth connector's token requests as Kibana would, to an entered URL and to each token URL its specs declare, and fails when one isn't answered. [Several connectors](../../../../kbn-connector-emulate/README.md#several-connectors) describes the routing, `?connector=<id>` on the control endpoints, and running tests in parallel.
 
 Start Kibana with `NODE_EXTRA_CA_CERTS` rather than the printed `customHostSettings`, which list every vendor host. Kibana has one `xpack.actions.proxyUrl`, so comparing the committed snapshots with the latest specs takes one emulator and one Kibana per `--spec`.

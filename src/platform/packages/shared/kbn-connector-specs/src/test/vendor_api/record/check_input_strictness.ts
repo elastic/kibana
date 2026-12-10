@@ -10,10 +10,11 @@
 import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
 import type { StrictnessGap } from './compare_input_strictness';
 import { compareInputStrictness } from './compare_input_strictness';
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject, resolveLocalRef } from '../json_pointer';
-import { isHttpMethod, pathItemOf } from '../openapi_paths';
-import { operationLabel } from '../matched_operation';
+import type { JsonObject } from '../spec/json_pointer';
+import { resolveLocalRef } from '../spec/json_pointer';
+import { isHttpMethod, pathItemOf } from '../spec/openapi_paths';
+import { operationLabel } from '../common/matched_operation';
+import { isRecord } from '../../../lib/is_record';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {
@@ -53,7 +54,7 @@ const normalize = (name: string) => name.replace(/[^a-z0-9]/gi, '').toLowerCase(
  */
 const resolveSchema = (document: OpenApiDocument, value: unknown, depth = 2): unknown => {
   const resolved = resolveLocalRef(document, value);
-  if (!isJsonObject(resolved) || depth <= 0) {
+  if (!isRecord(resolved) || depth <= 0) {
     return resolved;
   }
   const copy: JsonObject = { ...resolved };
@@ -88,10 +89,10 @@ const bodyPropertiesOf = (
   depth: number
 ): VendorField[] => {
   const resolved = resolveSchema(document, schema);
-  if (!isJsonObject(resolved) || depth <= 0) {
+  if (!isRecord(resolved) || depth <= 0) {
     return [];
   }
-  if (isJsonObject(resolved.items)) {
+  if (isRecord(resolved.items)) {
     return bodyPropertiesOf(document, resolved.items, prefix, depth - 1);
   }
   const combinator = ['allOf', 'anyOf', 'oneOf'].flatMap((key) => {
@@ -100,7 +101,7 @@ const bodyPropertiesOf = (
       ? branches.flatMap((branch) => bodyPropertiesOf(document, branch, prefix, depth - 1))
       : [];
   });
-  if (!isJsonObject(resolved.properties)) {
+  if (!isRecord(resolved.properties)) {
     return combinator;
   }
   const own = Object.entries(resolved.properties).flatMap(([name, property]) => {
@@ -119,11 +120,11 @@ const bodyPropertiesOf = (
 
 const bodyFieldsOf = (document: OpenApiDocument, operation: JsonObject): VendorField[] => {
   const body = resolveLocalRef(document, operation.requestBody);
-  if (!isJsonObject(body) || !isJsonObject(body.content)) {
+  if (!isRecord(body) || !isRecord(body.content)) {
     return [];
   }
   // Any media type will do: a connector sends one shape, and the constraints are the same.
-  const [content] = Object.values(body.content).filter(isJsonObject);
+  const [content] = Object.values(body.content).filter(isRecord);
   return bodyPropertiesOf(document, content?.schema, '', BODY_DEPTH);
 };
 
@@ -136,14 +137,14 @@ const fieldsOf = (
   const operation = isHttpMethod(method.toLowerCase())
     ? pathItem?.[method.toLowerCase()]
     : undefined;
-  if (!pathItem || !isJsonObject(operation)) {
+  if (!pathItem || !isRecord(operation)) {
     return { fields: [] };
   }
   const byKey = new Map<string, JsonObject>();
   for (const list of [pathItem.parameters, operation.parameters]) {
     for (const entry of Array.isArray(list) ? list : []) {
       const parameter = resolveLocalRef(document, entry);
-      if (isJsonObject(parameter) && typeof parameter.name === 'string') {
+      if (isRecord(parameter) && typeof parameter.name === 'string') {
         byKey.set(`${parameter.in}:${parameter.name}`, parameter);
       }
     }
@@ -163,7 +164,7 @@ const leavesOf = (value: unknown, prefix = ''): Array<[string, unknown]> => {
   if (Array.isArray(value)) {
     return value.flatMap((item) => leavesOf(item, prefix));
   }
-  if (isJsonObject(value)) {
+  if (isRecord(value)) {
     return Object.entries(value).flatMap(([key, item]) =>
       leavesOf(item, prefix === '' ? key : `${prefix}.${key}`)
     );
@@ -177,10 +178,10 @@ const leavesOf = (value: unknown, prefix = ''): Array<[string, unknown]> => {
  * discriminated union. Branches that agree on the key give one schema; several give their union.
  */
 const propertyOf = (node: unknown, key: string): unknown => {
-  if (!isJsonObject(node)) {
+  if (!isRecord(node)) {
     return undefined;
   }
-  if (isJsonObject(node.properties) && node.properties[key] !== undefined) {
+  if (isRecord(node.properties) && node.properties[key] !== undefined) {
     return node.properties[key];
   }
   const branches = ['anyOf', 'oneOf'].flatMap((combinator) => {
@@ -190,7 +191,7 @@ const propertyOf = (node: unknown, key: string): unknown => {
   if (branches.length > 0) {
     return branches.length === 1 ? branches[0] : { anyOf: branches };
   }
-  return isJsonObject(node.additionalProperties) ? node.additionalProperties : undefined;
+  return isRecord(node.additionalProperties) ? node.additionalProperties : undefined;
 };
 
 /** The schema of one dotted path in the action's input, following objects, records and arrays. */
@@ -207,7 +208,7 @@ const schemaAt = (schema: unknown, path: string): unknown => {
 
 /** Reads through an array schema to the items a vendor field is compared with. */
 const unwrapArray = (node: unknown): unknown => {
-  if (isJsonObject(node) && node.type === 'array' && isJsonObject(node.items)) {
+  if (isRecord(node) && node.type === 'array' && isRecord(node.items)) {
     // The array's own size rules are compared where the field is an array; its items carry the
     // value rules, which is what a scalar vendor field is about.
     return { ...node.items, ...sizeKeywords(node) };

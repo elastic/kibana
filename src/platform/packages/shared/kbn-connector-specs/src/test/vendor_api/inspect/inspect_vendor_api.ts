@@ -10,21 +10,21 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { stringify } from 'yaml';
-import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { describeOperation, findOperation, listOperations } from './inspect_spec';
-import { isJsonObject } from '../json_pointer';
 import { loadVendorSpec } from '../spec/load_vendor_spec';
 import type {
   HtmlSourceFormat,
   ManifestSource,
   MarkdownSourceFormat,
   ProtocolFormat,
-  VendorApiManifest,
-} from '../manifest';
-import { isMarkdownFormat, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
-import { parseSpecText } from '../spec/parse_spec_text';
-import type { VendorApiLog } from '../spec/load_vendor_specs';
-import { applyOverlayToSources, readOptional, SILENT_LOG } from '../spec/load_vendor_specs';
+} from '../common/manifest';
+import { isMarkdownFormat, isProtocolFormat, serializeManifest } from '../common/manifest';
+import type { VendorApiLog } from '../common/vendor_api_files';
+import { MANIFEST, readManifest, SILENT_LOG } from '../common/vendor_api_files';
+import { applyOverlayToSources, readOverlay } from '../spec/load_vendor_specs';
+import { operationLabel } from '../common/matched_operation';
+import { isRecord } from '../../../lib/is_record';
 
 /** Operations listed per source before the list is cut short. */
 export const LIST_LIMIT = 200;
@@ -62,10 +62,8 @@ export interface InspectVendorApiResult {
   readonly problems: readonly string[];
 }
 
-const MANIFEST = 'manifest.json';
-
 const titleOf = ({ info }: OpenApiDocument): string => {
-  const { title, version } = isJsonObject(info) ? info : {};
+  const { title, version } = isRecord(info) ? info : {};
   return [title, version].filter((part) => typeof part === 'string').join(' ');
 };
 
@@ -147,14 +145,8 @@ export const inspectVendorApi = async ({
   now,
   log,
 }: InspectVendorApiOptions): Promise<InspectVendorApiResult> => {
-  const manifestText = directory ? await readOptional(path.join(directory, MANIFEST)) : undefined;
-  const manifest: VendorApiManifest | undefined = manifestText
-    ? parseManifest(manifestText)
-    : undefined;
-  const overlayText = directory
-    ? await readOptional(path.join(directory, 'overlay.yaml'))
-    : undefined;
-  const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
+  const manifest = directory ? await readManifest(directory) : undefined;
+  const overlay = directory ? await readOverlay(directory) : undefined;
   const urls =
     Object.keys(sourceFlags).length > 0 || manifest === undefined
       ? sourceFlags
@@ -261,7 +253,7 @@ export const inspectVendorApi = async ({
     const listed = listOperations(document).filter(
       ({ method, path: operationPath, operationId = '', summary = '' }) =>
         !pattern ||
-        pattern.test(`${method.toUpperCase()} ${operationPath} ${operationId} ${summary}`)
+        pattern.test(`${operationLabel({ method, path: operationPath })} ${operationId} ${summary}`)
     );
     const lines = listed
       .slice(0, LIST_LIMIT)

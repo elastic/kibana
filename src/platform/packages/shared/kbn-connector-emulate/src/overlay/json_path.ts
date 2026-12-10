@@ -9,6 +9,7 @@
 
 import { isEqual } from 'lodash';
 import { JsonPathError } from './json_path_error';
+import { isRecord } from '../openapi/schema_walk';
 
 /** A node selected by a JSONPath query, with the container and key it sits under. */
 export interface JsonPathNode {
@@ -64,9 +65,6 @@ const ESCAPES: Readonly<Record<string, string>> = {
   r: '\r',
   t: '\t',
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // Parses the RFC 9535 subset used by OpenAPI overlays: names, indexes, wildcards, unions,
 // descendants and filters with comparisons, `&&`, `||`, `!` and existence tests.
@@ -290,7 +288,7 @@ const children = ({ value }: JsonPathNode): JsonPathNode[] => {
   if (Array.isArray(value)) {
     return value.map((item, key) => ({ value: item, parent: value, key }));
   }
-  return isObject(value)
+  return isRecord(value)
     ? Object.entries(value).map(([key, item]) => ({ value: item, parent: value, key }))
     : [];
 };
@@ -383,7 +381,7 @@ const select = (node: JsonPathNode, selector: Selector, root: unknown): JsonPath
   const { value } = node;
   switch (selector.kind) {
     case 'name':
-      return isObject(value) && Object.hasOwn(value, selector.name)
+      return isRecord(value) && Object.hasOwn(value, selector.name)
         ? [{ value: value[selector.name], parent: value, key: selector.name }]
         : [];
     case 'index': {

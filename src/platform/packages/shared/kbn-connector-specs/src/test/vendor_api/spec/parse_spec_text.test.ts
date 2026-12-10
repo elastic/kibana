@@ -23,4 +23,12 @@ describe('parseSpecText', () => {
     const aliases = Array.from({ length: 200 }, (_, index) => `k${index}: *x`).join('\n');
     expect(parseSpecText(`x: &x { y: 1 }\n${aliases}`)).toHaveProperty('k199', { y: 1 });
   });
+
+  it('refuses aliases that expand exponentially', () => {
+    const levels = Array.from(
+      { length: 12 },
+      (_, index) => `l${index + 1}: &l${index + 1} [${Array(10).fill(`*l${index}`).join(', ')}]`
+    );
+    expect(() => parseSpecText(['l0: &l0 [lol]', ...levels].join('\n'))).toThrow(/alias/i);
+  });
 });

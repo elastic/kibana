@@ -12,11 +12,12 @@ import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../../connector_spec';
-import type { ActionDrift, ConnectorDrift, DetectDriftOptions, SpecChange } from './detect_drift';
-import { classifyChange, detectDrift, reviewOfChange } from './detect_drift';
+import type { DetectDriftOptions } from './drift_types';
+import { detectDrift } from './detect_drift';
 import type { OasdiffEntry } from './run_oasdiff';
 import { renderDriftIssue } from './drift_issue';
 import { updateVendorApi } from '../record/update_vendor_api';
+import { oasdiffEntry } from './drift_fixtures';
 
 const BASE = 'https://api.example.com';
 const SPEC_URL = 'https://specs.example.com/openapi.yaml';
@@ -84,14 +85,6 @@ const swallowing = (status: number): ConnectorSpec => ({
   },
 });
 
-const entry = (id: string, level: number): OasdiffEntry => ({
-  id,
-  level,
-  text: id,
-  operation: 'GET',
-  path: '/items',
-});
-
 describe('detectDrift', () => {
   let directory: string;
   let documents: Record<string, string>;
@@ -147,7 +140,6 @@ describe('detectDrift', () => {
       snapshotProblems: [],
       latestProblems: [],
       verdict: 'healthy',
-      overlayFindings: [],
       outcome: 'none',
       displayName: 'Example',
       folder: 'src/specs/example',
@@ -189,7 +181,7 @@ describe('detectDrift', () => {
     documents[SPEC_URL] = specYaml({
       itemProperties: '{ name: { type: string }, color: { type: string } }',
     });
-    diffEntries = [entry('response-optional-property-added', 1)];
+    diffEntries = [oasdiffEntry('response-optional-property-added', 1)];
 
     expect(await detect()).toMatchObject({
       sources: {
@@ -216,10 +208,10 @@ describe('detectDrift', () => {
     });
     diffEntries = [
       {
-        ...entry('response-optional-property-added', 1),
+        ...oasdiffEntry('response-optional-property-added', 1),
         text: 'added the optional property `color` to the response with the `200` status',
       },
-      entry('api-path-added', 1),
+      oasdiffEntry('api-path-added', 1),
     ];
 
     const { sources } = await detect();
@@ -235,7 +227,7 @@ describe('detectDrift', () => {
     documents[SPEC_URL] = specYaml({ itemProperties: '{ name: { type: integer } }' });
     diffEntries = [
       {
-        ...entry('response-property-type-changed', 1),
+        ...oasdiffEntry('response-property-type-changed', 1),
         text: "the `name` response's property `type` changed from `string` to `integer` for status `200`",
       },
     ];
@@ -247,7 +239,7 @@ describe('detectDrift', () => {
 
   it('reports vendor drift when an action fails against the latest spec only', async () => {
     documents[SPEC_URL] = specYaml({ itemsPath: '/v2/items' });
-    diffEntries = [entry('api-path-removed-without-deprecation', 3)];
+    diffEntries = [oasdiffEntry('api-path-removed-without-deprecation', 3)];
 
     const drift = await detect();
 
@@ -279,7 +271,7 @@ describe('detectDrift', () => {
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
 `);
-    diffEntries = [entry('api-security-added', 3)];
+    diffEntries = [oasdiffEntry('api-security-added', 3)];
 
     const drift = await detect();
 
@@ -379,7 +371,7 @@ actions:
       log: { info: () => {}, warning: () => {} },
     });
     documents[SPEC_URL] = specYaml({ itemProperties: '{ name: { type: integer } }' });
-    diffEntries = [entry('response-property-type-changed', 3)];
+    diffEntries = [oasdiffEntry('response-property-type-changed', 3)];
 
     const drift = await detect({ connector: reader, directory: readerDirectory });
 
@@ -493,7 +485,7 @@ actions:
 
   it('proposes a refresh for a breaking response change to fields no action reads', async () => {
     documents[SPEC_URL] = specYaml({ itemProperties: '{ name: { type: integer } }' });
-    diffEntries = [entry('response-property-type-changed', 3)];
+    diffEntries = [oasdiffEntry('response-property-type-changed', 3)];
 
     const drift = await detect();
 
@@ -513,7 +505,7 @@ actions:
     documents[SPEC_URL] = specYaml({
       itemProperties: '{ name: { type: string }, color: { type: string } }',
     });
-    diffEntries = [entry(id, 3)];
+    diffEntries = [oasdiffEntry(id, 3)];
 
     const drift = await detect();
 
@@ -525,7 +517,7 @@ actions:
     documents[SPEC_URL] = specYaml({
       itemProperties: '{ name: { type: string }, color: { type: string } }',
     });
-    diffEntries = [entry('api-security-removed', 1)];
+    diffEntries = [oasdiffEntry('api-security-removed', 1)];
 
     const drift = await detect();
 
@@ -550,8 +542,8 @@ components:
 `;
     const removed = (id: string, text: string, level = 1): OasdiffEntry => ({ id, text, level });
     diffEntries = [
-      { ...entry('api-path-removed-without-deprecation', 3), path: '/other' },
-      { ...entry('api-path-removed-without-deprecation', 3), path: '/gone' },
+      { ...oasdiffEntry('api-path-removed-without-deprecation', 3), path: '/other' },
+      { ...oasdiffEntry('api-path-removed-without-deprecation', 3), path: '/gone' },
       removed('api-schema-removed', 'removed the schema `Shared`'),
       removed('api-schema-removed', 'removed the schema `Gone`'),
       removed(
@@ -572,7 +564,7 @@ components:
     documents[SPEC_URL] = specYaml({
       itemProperties: '{ name: { type: string }, color: { type: string } }',
     });
-    diffEntries = [entry('endpoint-deprecated', 1)];
+    diffEntries = [oasdiffEntry('endpoint-deprecated', 1)];
 
     expect(await detect()).toEqual(
       expect.objectContaining({ verdict: 'healthy', outcome: 'issue' })
@@ -714,6 +706,15 @@ components:
         url: EXTRA_URL,
         newerVersion: { current: 'v1', latest: 'v2' },
       });
+    });
+
+    it('reads the latest page with fetchLatestPage only', async () => {
+      const fetchLatestPage = jest.fn(async () => 'see /v1/ and /v2/');
+
+      const { sources } = await detect({ fetchLatestPage });
+
+      expect(fetchLatestPage.mock.calls).toEqual([[RELEASES_URL]]);
+      expect(sources.extra).toMatchObject({ newerVersion: { current: 'v1', latest: 'v2' } });
     });
   });
 
@@ -1028,8 +1029,8 @@ actions:
     );
     documents[SPEC_URL] = specYaml({ itemsPath: '/v2/items' });
 
-    expect((await detect()).overlayFindings).toEqual([
-      expect.stringContaining('overlay.yaml action 0 matches nothing in any source'),
+    expect((await detect()).staleCorrections).toEqual([
+      expect.objectContaining({ index: 0, target: "$.paths['/items'].get" }),
     ]);
   });
 
@@ -1046,184 +1047,5 @@ actions:
     await detect();
 
     expect(await read()).toEqual(before);
-  });
-});
-
-describe('classifyChange', () => {
-  it.each([
-    ['response-optional-property-added', 1, 'non-breaking'],
-    ['response-property-enum-value-added', 3, 'breaking'],
-    ['request-parameter-max-decreased', 3, 'breaking'],
-    ['response-body-wrapped-in-one-of-original-preserved', 2, 'breaking'],
-    ['endpoint-deprecated', 1, 'deprecation'],
-    ['request-parameter-deprecated-sunset-missing', 3, 'deprecation'],
-    ['api-removed-with-deprecation', 1, 'breaking'],
-    ['api-path-removed-before-sunset', 3, 'breaking'],
-  ])('classifies %s (level %i) as %s', (id, level, kind) => {
-    expect(classifyChange(entry(id, level))).toBe(kind);
-  });
-});
-
-describe('reviewOfChange', () => {
-  const action = (name: string, operation: string, overrides: Partial<ActionDrift> = {}) => ({
-    action: name,
-    operations: [{ source: 'main', operation, latest: { status: 'present' as const } }],
-    unmatched: [],
-    snapshotProblems: [],
-    latestProblems: [],
-    tracked: true,
-    ...overrides,
-  });
-  // `scrape` fails against the latest spec; the others pass.
-  const drift: Omit<ConnectorDrift, 'outcome'> = {
-    connector: '.acme',
-    sources: { main: { status: 'changed' } },
-    operationsChanged: false,
-    snapshotProblems: [],
-    latestProblems: ['scrape: POST /scrape breaks the spec'],
-    verdict: 'vendor-drift',
-    overlayFindings: [],
-    actions: [
-      action('scrape', 'POST /scrape', { latestProblems: ['POST /scrape breaks the spec'] }),
-      action('crawl', 'POST /crawl'),
-      action('search', 'POST /search', { tracked: false }),
-    ],
-  };
-  const change = (id: string, operation?: string): SpecChange => ({
-    kind: classifyChange(entry(id, id.includes('deprecated') ? 1 : 3)),
-    id,
-    text: id,
-    ...(operation ? { operation } : {}),
-  });
-  const review = reviewOfChange(drift);
-
-  it('leaves out callers whose passing verifies a request change, though another action fails', () => {
-    expect(review('main', change('request-parameter-max-decreased', 'POST /crawl'))).toEqual({
-      needsReview: false,
-      actions: [],
-    });
-    expect(review('main', change('request-parameter-max-decreased', 'POST /scrape'))).toEqual({
-      needsReview: true,
-      actions: ['scrape'],
-    });
-  });
-
-  it('reviews a changed GraphQL default for the callers that leave the argument out', () => {
-    const graphqlAction = (name: string, omitted: string[]) =>
-      action(name, 'QUERY items', {
-        graphqlUse: {
-          'main QUERY items': {
-            read: [],
-            passed: [],
-            types: [],
-            selectedFields: [],
-            sent: [],
-            sentTypes: [],
-            sentValues: [],
-            omitted,
-          },
-        },
-      });
-    const healthy: Omit<ConnectorDrift, 'outcome'> = {
-      ...drift,
-      verdict: 'healthy',
-      latestProblems: [],
-      actions: [
-        // Some call of it leaves the argument out, whatever the others send
-        graphqlAction('leavesOut', ['Query.items(limit:)']),
-        // Every call sends it, or never selects the field the default belongs to
-        graphqlAction('sends', []),
-        action('untracked', 'QUERY items', { tracked: false }),
-      ],
-    };
-    const defaultChange: SpecChange = {
-      kind: 'breaking',
-      id: 'request-parameter-default-value-changed',
-      text: 'Query.items(limit:) has changed defaultValue from 100 to 1.',
-      operation: 'QUERY items',
-      coordinate: 'Query.items(limit:)',
-    };
-
-    // A mock accepts either default, so passing proves nothing; one whose calls all send the
-    // argument is not affected
-    expect(reviewOfChange(healthy)('main', defaultChange)).toEqual({
-      needsReview: true,
-      actions: ['leavesOut', 'untracked'],
-    });
-  });
-
-  it('verifies response changes by field use only for the callers it was tracked for', () => {
-    expect(review('main', change('response-property-type-changed', 'POST /crawl'))).toEqual({
-      needsReview: false,
-      actions: [],
-    });
-    expect(review('main', change('response-property-type-changed', 'POST /search'))).toEqual({
-      needsReview: true,
-      actions: ['search'],
-    });
-  });
-
-  it('reviews a deprecated property only for the tracked callers that use it', () => {
-    const deprecated = (id: string, property: string, operation: string): SpecChange => ({
-      kind: 'deprecation',
-      id,
-      text: `${id.split('-')[0]} property \`${property}\` deprecated`,
-      operation,
-    });
-    const used: Omit<ConnectorDrift, 'outcome'> = {
-      ...drift,
-      actions: [
-        action('crawl', 'POST /crawl', {
-          fieldUse: {
-            'main POST /crawl': {
-              read: ['status'],
-              copied: [],
-              returned: ['data'],
-              sent: ['options', 'options/waitFor'],
-            },
-          },
-        }),
-        action('untracked', 'POST /crawl', { tracked: false }),
-      ],
-    };
-    const reviewOf = reviewOfChange(used);
-    const property = (id: string, name: string) =>
-      reviewOf('main', deprecated(id, name, 'POST /crawl'));
-
-    expect(
-      property('request-property-deprecated', 'allOf[#/components/schemas/Options]/waitFor')
-    ).toEqual({
-      needsReview: true,
-      actions: ['untracked'],
-    });
-    expect(property('request-property-deprecated', 'options/waitFor')).toEqual({
-      needsReview: true,
-      actions: ['crawl', 'untracked'],
-    });
-    expect(property('response-property-deprecated', 'data/items/language')).toEqual({
-      needsReview: true,
-      actions: ['crawl', 'untracked'],
-    });
-    expect(property('response-property-deprecated', 'meta/region')).toEqual({
-      needsReview: true,
-      actions: ['untracked'],
-    });
-  });
-
-  it('always reviews deprecations, and changes no action calls unless every action passes', () => {
-    expect(review('main', change('endpoint-deprecated', 'POST /crawl'))).toEqual({
-      needsReview: true,
-      actions: ['crawl'],
-    });
-    expect(review('main', change('request-parameter-max-decreased', 'POST /other'))).toEqual({
-      needsReview: true,
-      actions: [],
-    });
-    expect(
-      reviewOfChange({ ...drift, verdict: 'healthy', actions: drift.actions?.slice(1, 2) })(
-        'main',
-        change('request-parameter-max-decreased', 'POST /other')
-      )
-    ).toEqual({ needsReview: false, actions: [] });
   });
 });
