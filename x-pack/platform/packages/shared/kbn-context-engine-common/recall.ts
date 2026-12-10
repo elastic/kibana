@@ -7,7 +7,7 @@
 
 import type { KiJsonValue } from './ki_json';
 
-export type RecallFormat = 'json';
+export type RecallFormat = 'json' | 'yaml';
 
 export type RecallSessionStore = 'session_events' | 'session_memory';
 
@@ -59,3 +59,10 @@ export interface RecallJsonResponse {
   results: RecallResult[];
   took_ms: number;
 }
+
+export interface RecallYamlResponse {
+  context: string;
+  took_ms: number;
+}
+
+export type RecallResponse = RecallJsonResponse | RecallYamlResponse;

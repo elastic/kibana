@@ -88,9 +88,9 @@ const isWarningOrWorse = () => {
  */
 const eventKind = () =>
   esql.exp`CASE(
-    ${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT} AND ${mobileColumn(
+    ${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT} AND TO_STRING(${mobileColumn(
       'httpMethod'
-    )} IS NOT NULL,
+    )}) IS NOT NULL,
     ${KIND.request},
     ${mobileColumn('scopeName')} == ${VIEW_CONTROLLER_SCOPE}
       OR ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN},
@@ -155,8 +155,10 @@ export const sessionEventsBefore = ({
     mobileDocuments({ metadataFields: ['_index', '_id'] })
   ).pipe`WHERE @timestamp < TO_DATETIME(${{
     before,
-  }})`.pipe`EVAL ${eventKindColumn} = ${eventKind()}`.pipe`WHERE ${eventKindColumn} IS NOT NULL`
-    .pipe`FORK
+  }})`.pipe`EVAL ${eventKindColumn} = ${eventKind()},
+      http_method = TO_STRING(${mobileColumn('httpMethod')}),
+      http_status_code = TO_LONG(${mobileColumn('httpStatusCode')})`
+    .pipe`WHERE ${eventKindColumn} IS NOT NULL`.pipe`FORK
       (WHERE NOT ${isSpan} | SORT @timestamp DESC | LIMIT ${limit})
       (WHERE ${isSpan}
         | EVAL ${documentKey} = CONCAT(_index, "/", _id)
@@ -165,7 +167,7 @@ export const sessionEventsBefore = ({
         | SORT @timestamp DESC
         | LIMIT ${limit})`.pipe`SORT @timestamp DESC`.pipe`LIMIT ${limit}`.pipe`EVAL
       ${resultColumn('name')} = COALESCE(CASE(
-        ${is(KIND.request)}, ${mobileColumn('httpMethod')},
+        ${is(KIND.request)}, http_method,
         ${is(KIND.error)}, ${mobileColumn('exceptionType')},
         ${is(KIND.log)}, ${mobileColumn('severity')},
         ${is(KIND.screen)}, COALESCE(${mobileColumn('screenName')}, ${mobileColumn('spanName')}),
@@ -180,9 +182,7 @@ export const sessionEventsBefore = ({
       ${resultColumn('stacktrace')} = CASE(${is(KIND.error)}, ${mobileColumn(
         'exceptionStacktrace'
       )}, NULL),
-      ${resultColumn('statusCode')} = CASE(${is(KIND.request)}, ${mobileColumn(
-        'httpStatusCode'
-      )}, NULL),
+      ${resultColumn('statusCode')} = CASE(${is(KIND.request)}, http_status_code, NULL),
       ${resultColumn('durationMs')} = CASE(${is(KIND.request)}, ${mobileColumn(
         'spanDuration'
       )} / 1000000.0, NULL),

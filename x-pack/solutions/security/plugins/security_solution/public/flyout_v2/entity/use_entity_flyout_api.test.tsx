@@ -759,6 +759,198 @@ describe('useEntityFlyoutApi', () => {
     expect(mockBuildOnClose).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['host', { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'name-1' }, 'Host: name-1', 'host'],
+    ['user', { kind: FLYOUT_DESCRIPTOR_KIND.user, userName: 'name-1' }, 'User: name-1', 'user'],
+    [
+      'service',
+      { kind: FLYOUT_DESCRIPTOR_KIND.service, serviceName: 'name-1' },
+      'Service: name-1',
+      'service',
+    ],
+    ['unknown', { kind: FLYOUT_DESCRIPTOR_KIND.genericEntity }, 'Entity', FLYOUT_TYPE.GENERIC],
+    [undefined, { kind: FLYOUT_DESCRIPTOR_KIND.genericEntity }, 'Entity', FLYOUT_TYPE.GENERIC],
+  ] as const)(
+    'openEntityFlyout maps engineType %s to its descriptor, default title and telemetry type',
+    (engineType, expectedDescriptor, expectedTitle, expectedFlyoutType) => {
+      const { result } = renderHook(() => useEntityFlyoutApi());
+      result.current.openEntityFlyout({
+        engineType,
+        entityId: 'entity-1',
+        entityName: 'name-1',
+        scopeId: 'scope-1',
+      });
+
+      expect(mockWriteOnOpen).toHaveBeenCalledWith({
+        ...expectedDescriptor,
+        entityId: 'entity-1',
+        scopeId: 'scope-1',
+      });
+      expect(mockBuildOnClose).toHaveBeenCalledWith(null);
+      expect(mockOpenSystemFlyout.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ title: expectedTitle, session: 'start' })
+      );
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FlyoutOpened,
+        expect.objectContaining({ flyoutType: expectedFlyoutType })
+      );
+    }
+  );
+
+  it.each([
+    ['host', 'hostName', 'Host'],
+    ['user', 'userName', 'User'],
+    ['service', 'serviceName', 'Service'],
+  ] as const)(
+    'openEntityFlyout writes an empty %s name and a bare title when entityName is absent',
+    (engineType, nameKey, expectedTitle) => {
+      const { result } = renderHook(() => useEntityFlyoutApi());
+      result.current.openEntityFlyout({
+        engineType,
+        entityId: 'entity-1',
+        entityName: undefined,
+        scopeId: 'scope-1',
+      });
+
+      expect(mockWriteOnOpen.mock.calls[0][0][nameKey]).toBe('');
+      expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe(expectedTitle);
+    }
+  );
+
+  it('openEntityFlyout uses the provided title over the type-specific default', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityFlyout({
+      engineType: 'service',
+      entityId: 'entity-1',
+      entityName: 'svc-1',
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Custom');
+  });
+
+  it('openEntityDetailsAsChild reports the entity type for known engines and generic otherwise', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityDetailsAsChild({
+      engineType: 'service',
+      entityId: 'entity-1',
+      entityName: 'svc-1',
+      scopeId: 'scope-1',
+    });
+    result.current.openEntityDetailsAsChild({
+      engineType: 'other',
+      entityId: 'entity-2',
+      entityName: 'x',
+      scopeId: 'scope-1',
+    });
+
+    expect(mockReportEvent).toHaveBeenNthCalledWith(
+      1,
+      FlyoutV2EventTypes.FlyoutOpened,
+      expect.objectContaining({
+        flyoutType: FLYOUT_TYPE.SERVICE,
+        session: FLYOUT_SESSION_KIND.INHERIT,
+      })
+    );
+    expect(mockReportEvent).toHaveBeenNthCalledWith(
+      2,
+      FlyoutV2EventTypes.FlyoutOpened,
+      expect.objectContaining({ flyoutType: FLYOUT_TYPE.GENERIC })
+    );
+  });
+
+  it('openEntityDetailsAsChild uses the provided title and restores the parent descriptor on close', () => {
+    const parentDescriptor = { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'parent' };
+    mockReadRootDescriptor.mockReturnValueOnce(parentDescriptor);
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityDetailsAsChild({
+      engineType: 'user',
+      entityId: 'entity-1',
+      entityName: undefined,
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(buildFlyoutNavTitle).toHaveBeenCalledWith('Custom');
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: FLYOUT_DESCRIPTOR_KIND.user, userName: '' }),
+      'inherit'
+    );
+    expect(mockBuildOnClose).toHaveBeenCalledWith(parentDescriptor);
+  });
+
+  it('openServiceFlyout falls back to "Service: <serviceName>" and honours a provided title', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openServiceFlyout({ serviceName: 'svc-1' });
+    result.current.openServiceFlyout({ serviceName: 'svc-1', title: 'Custom' });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Service: svc-1');
+    expect(mockOpenSystemFlyout.mock.calls[1][1].title).toBe('Custom');
+  });
+
+  it('openServiceFlyoutAsChild writes a service descriptor in inherit mode with a nav title', () => {
+    const parentDescriptor = { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'parent' };
+    mockReadRootDescriptor.mockReturnValueOnce(parentDescriptor);
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openServiceFlyoutAsChild({
+      serviceName: 'svc-1',
+      entityId: 'entity-3',
+      scopeId: 'scope-1',
+      mode: 'resolved',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      {
+        kind: FLYOUT_DESCRIPTOR_KIND.service,
+        serviceName: 'svc-1',
+        entityId: 'entity-3',
+        scopeId: 'scope-1',
+        mode: 'resolved',
+      },
+      'inherit'
+    );
+    expect(mockBuildOnClose).toHaveBeenCalledWith(parentDescriptor);
+    expect(buildFlyoutNavTitle).toHaveBeenCalledWith('Service: svc-1');
+    expect(mockOpenSystemFlyout.mock.calls[0][1].session).toBe('inherit');
+  });
+
+  it('openGenericEntityFlyout defaults the title to "Entity" and forwards entityDocId', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openGenericEntityFlyout({ entityDocId: 'doc-1', scopeId: 'scope-1' });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith({
+      kind: FLYOUT_DESCRIPTOR_KIND.genericEntity,
+      scopeId: 'scope-1',
+      entityId: undefined,
+      entityDocId: 'doc-1',
+    });
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Entity');
+  });
+
+  it('openGenericEntityFlyoutAsChild writes a genericEntity descriptor in inherit mode', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openGenericEntityFlyoutAsChild({ entityId: 'generic-1', scopeId: 'scope-1' });
+    result.current.openGenericEntityFlyoutAsChild({
+      entityId: 'generic-1',
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      {
+        kind: FLYOUT_DESCRIPTOR_KIND.genericEntity,
+        scopeId: 'scope-1',
+        entityId: 'generic-1',
+        entityDocId: undefined,
+      },
+      'inherit'
+    );
+    expect(buildFlyoutNavTitle).toHaveBeenNthCalledWith(1, 'Entity');
+    expect(buildFlyoutNavTitle).toHaveBeenNthCalledWith(2, 'Custom');
+    expect(mockOpenSystemFlyout.mock.calls[0][1].session).toBe('inherit');
+  });
+
   it('uses the doc-viewer history key when outside the security app', () => {
     (useIsInSecurityApp as jest.Mock).mockReturnValue(false);
     const { result } = renderHook(() => useEntityFlyoutApi());
