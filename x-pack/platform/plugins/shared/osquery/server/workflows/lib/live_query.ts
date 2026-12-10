@@ -8,6 +8,7 @@
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import {
   DEADLINE_READ_GRACE_POLLS,
+  POLL_POLICY,
   RESULTS_GRACE_MS,
   RESULTS_GRACE_POLL_MS,
   RESULTS_SETTLE_POLLS,
@@ -175,17 +176,15 @@ export const readLiveQuery = async ({
   contextManager,
   logger,
   state,
-  now = Date.now(),
   budget,
 }: {
   contextManager: KibanaApiCaller;
   logger: StepLogger;
   state: LiveQueryPollState;
-  /** The clock for this poll, read once so the deadline, the grace and the delay agree. */
-  now?: number;
   budget: OutputBudget;
 }): Promise<LiveQueryReading> => {
-  const pending: LiveQueryReading = { type: 'pending', state };
+  // The clock for this poll's decisions, read once so the deadline and the grace agree.
+  const now = Date.now();
   // After the deadline the step keeps waiting, for a bounded time, for result documents the
   // agents already counted. The window is measured from the deadline, so it needs no state, and a
   // first poll that lands past it simply skips the wait.
@@ -193,16 +192,32 @@ export const readLiveQuery = async ({
   const deadlinePassed = now >= deadlineMs;
   const graceEndMs = deadlineMs + RESULTS_GRACE_MS;
   const inGrace = deadlinePassed && now < graceEndMs;
-  const pendingResults = (next: LiveQueryPollState): LiveQueryReading => ({
-    type: 'pending',
-    state: next,
-    // The poll policy spaces polls up to 30 s apart: ask for the next one before the grace ends.
-    ...(inGrace
-      ? {
-          nextPollDelayMs: Math.max(1, Math.min(RESULTS_GRACE_POLL_MS, graceEndMs - now + 250)),
-        }
-      : {}),
-  });
+  // The poll policy spaces polls up to POLL_POLICY.maxMs apart, so a poll just before the deadline
+  // could be followed by one after the whole grace, which would skip it. Ask for the next poll
+  // earlier: before the deadline once it is within one policy delay, so one lands just past it, and
+  // inside the grace so the last one lands past its end.
+  const nextDelayMs = (): number | undefined => {
+    // The engine adds the delay to the time this poll returns, after its awaited reads, so measure
+    // it from now and not from the start of the poll.
+    const returnedAt = Date.now();
+    if (inGrace) return Math.max(1, Math.min(RESULTS_GRACE_POLL_MS, graceEndMs - returnedAt + 250));
+    if (!deadlinePassed && deadlineMs - now <= POLL_POLICY.maxMs) {
+      return Math.max(1, Math.min(RESULTS_GRACE_POLL_MS, deadlineMs - returnedAt + 250));
+    }
+
+    return undefined;
+  };
+
+  const pendingResults = (next: LiveQueryPollState): LiveQueryReading => {
+    const nextPollDelayMs = nextDelayMs();
+
+    return {
+      type: 'pending',
+      state: next,
+      ...(nextPollDelayMs !== undefined ? { nextPollDelayMs } : {}),
+    };
+  };
+
   let details: DetailsResponse['data']['queries'] = [];
   try {
     const { body } = await contextManager.callKibanaApi<DetailsResponse>({
@@ -211,6 +226,11 @@ export const readLiveQuery = async ({
       headers: PUBLIC_API_HEADERS,
     });
     details = body.data.queries;
+    // The retry budget counts consecutive failed reads: a successful one starts it over.
+    if (state.deadline_read_failures !== undefined) {
+      const { deadline_read_failures: _failures, ...rest } = state;
+      state = rest;
+    }
   } catch (error) {
     // The action was dispatched, but this identity cannot read it back (needs `live_queries_read`)
     // or cannot see it: waiting out the deadline would only report a misleading `timed_out`.
@@ -226,7 +246,7 @@ export const readLiveQuery = async ({
 
     // Without counters nothing can be concluded before the deadline. After it, one failed read
     // must not turn a finished run into `timed_out`: retry a few times first.
-    if (!deadlinePassed) return pending;
+    if (!deadlinePassed) return pendingResults(state);
 
     const failures = (state.deadline_read_failures ?? 0) + 1;
     if (failures <= DEADLINE_READ_GRACE_POLLS) {
@@ -253,7 +273,7 @@ export const readLiveQuery = async ({
       successful: detail?.successful ?? 0,
     };
     const status = deriveStepStatus(counters, deadlinePassed);
-    if (status === undefined) return pending;
+    if (status === undefined) return pendingResults(state);
 
     finished.push({ spec, status, counters, rowCount: detail?.docs ?? 0 });
   }
@@ -262,6 +282,8 @@ export const readLiveQuery = async ({
   // deadline and during the grace after it, a poll only counts them; the rows are read once, when
   // all of them can be, or once the searchable count stopped moving for RESULTS_SETTLE_POLLS polls
   // (documents the agents reported can be lost before they are indexed).
+  // Queries whose searchable count stopped moving: the rows that exist are all there will be.
+  const settled = new Set<string>();
   if (!deadlinePassed || inGrace) {
     const queries: PollQuerySpec[] = [];
     let waiting = false;
@@ -301,6 +323,7 @@ export const readLiveQuery = async ({
       if (stalledPolls < RESULTS_SETTLE_POLLS) {
         waiting = true;
       } else {
+        settled.add(spec.action_id);
         logger.warn(
           `Live query ${state.action_id}: ${indexed} of ${wanted} result rows searchable and unchanged for ${stalledPolls} polls; reading what exists`
         );
@@ -353,7 +376,16 @@ export const readLiveQuery = async ({
       // Judged right after this query's own read: `budget.exhausted` is shared across a pack's
       // queries and is set by the read that hit it, so a query read after the cut returns early
       // with no rows and counts as truncated, not incomplete. `max_rows` is excluded by the `min`.
+      // The same sharing means missing rows in the query that hits the cut, or in a later one,
+      // are reported as truncated: the byte budget is the first thing to read in `truncated`.
       if (!unreadable && rows.length < wanted && !budget.exhausted) {
+        // The rows were counted as searchable a moment ago, so a short read is not final while a
+        // later poll can still read them (the same retry as a failed read, bounded by the grace).
+        // A query whose count stalled is final: those rows are all that exist.
+        if ((!deadlinePassed || inGrace) && !settled.has(spec.action_id)) {
+          return pendingResults(state);
+        }
+
         logger.warn(
           `Live query ${state.action_id}: read ${rows.length} of ${wanted} counted rows; the rest were not searchable in time`
         );

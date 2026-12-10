@@ -470,6 +470,60 @@ describe('osquery.runQuery step', () => {
       expect(await result).toEqual({ state: expect.any(Object) });
     });
 
+    describe('near the deadline', () => {
+      const deadlineIn = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString();
+      const pendingDetails = () => ({
+        data: { queries: [counters({ pending: 1, responded: 0, successful: 0 })] },
+      });
+
+      it('asks for a poll just past the deadline so the grace is not skipped', async () => {
+        // Freeze the clock so the delay does not depend on how long the test takes.
+        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+        const { result } = poll({ [DETAILS]: pendingDetails }, { deadline: deadlineIn(2000) });
+
+        const { nextPollDelayMs } = (await result) as { nextPollDelayMs: number };
+
+        nowSpy.mockRestore();
+
+        // 2 s to the deadline plus the 250 ms margin.
+        expect(nextPollDelayMs).toBe(2250);
+      });
+
+      it('caps the delay at the grace poll step when the deadline is within one policy delay', async () => {
+        const { result } = poll(
+          { [DETAILS]: pendingDetails },
+          { deadline: deadlineIn(POLL_POLICY.maxMs - 1000) }
+        );
+
+        expect(await result).toEqual({
+          state: expect.any(Object),
+          nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+        });
+      });
+
+      it('leaves the delay to the poll policy while the deadline is further away', async () => {
+        const { result } = poll(
+          { [DETAILS]: pendingDetails },
+          { deadline: deadlineIn(POLL_POLICY.maxMs + 5000) }
+        );
+
+        expect(await result).toEqual({ state: expect.any(Object) });
+      });
+
+      it('retries a read that returns fewer rows than were counted as searchable', async () => {
+        const { result } = poll({
+          [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+          // The count says 5 rows are searchable but the read page holds 3.
+          [RESULTS]: ({ query }: { query?: Record<string, unknown> }) =>
+            Number(query?.pageSize) === 1
+              ? { data: { edges: resultEdges(1), total: 5 } }
+              : { data: { edges: resultEdges(3), total: 5 } },
+        });
+
+        expect(await result).toEqual({ state: expect.any(Object) });
+      });
+    });
+
     describe('after the deadline', () => {
       /** A deadline that passed `agoMs` ago. The grace after it lasts RESULTS_GRACE_MS. */
       const deadlineAgo = (agoMs: number) => new Date(Date.now() - agoMs).toISOString();
@@ -552,6 +606,21 @@ describe('osquery.runQuery step', () => {
         expect(output.rows).toHaveLength(5);
       });
 
+      it('starts the status read retries over after a successful read', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: resultsRoute(0),
+          },
+          { deadline: insideGrace(), deadline_read_failures: DEADLINE_READ_GRACE_POLLS }
+        );
+
+        const { state } = (await result) as { state: Record<string, unknown> };
+
+        // Failures count consecutive reads: a later failure must not find the budget already spent.
+        expect(state).not.toHaveProperty('deadline_read_failures');
+      });
+
       it('retries a failed count read inside the grace', async () => {
         const { result } = poll(
           {
@@ -586,6 +655,26 @@ describe('osquery.runQuery step', () => {
           error_code: 'RESULTS_UNREADABLE',
         });
         expect(pageSizes(results)).toEqual([200]);
+      });
+
+      it('reports partial and RESULTS_UNREADABLE for a short read once the grace is over', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: () => ({ data: { edges: resultEdges(3), total: 5 } }),
+          },
+          { deadline: pastGrace() }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output).toMatchObject({
+          status: 'partial',
+          row_count: 5,
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
+        expect(output.rows).toHaveLength(3);
       });
 
       it('reports partial and RESULTS_UNREADABLE when no row ever became searchable', async () => {

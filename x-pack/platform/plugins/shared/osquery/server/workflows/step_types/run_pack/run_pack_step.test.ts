@@ -683,6 +683,37 @@ describe('osquery.runPack step', () => {
       });
     });
 
+    it('asks for a poll just past the deadline while agents are still pending', async () => {
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+      const result = await poll(
+        { [DETAILS]: twoQueries({ docs: 0, pending: 1, responded: 0 }, { docs: 0 }) },
+        { deadline: new Date(Date.now() + 2000).toISOString() }
+      );
+
+      nowSpy.mockRestore();
+
+      expect(result).toEqual({ state: expect.any(Object), nextPollDelayMs: 2250 });
+    });
+
+    it('reads the rows that exist for a query whose searchable count stalled', async () => {
+      const { output } = (await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 20 }, { docs: 0 }),
+          [resultsFor('qa-cron')]: resultsRoute(5),
+        },
+        {
+          deadline: pastDeadline(),
+          queries: [
+            { ...baseState.queries[0], indexed: 5, stalled_polls: 2 },
+            baseState.queries[1],
+          ],
+        }
+      )) as { output: Record<string, any> };
+
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries[0].rows).toHaveLength(5);
+    });
+
     it.each([401, 403])(
       'returns STATUS_UNREADABLE_FORBIDDEN on a %s and never throws',
       async (status) => {
