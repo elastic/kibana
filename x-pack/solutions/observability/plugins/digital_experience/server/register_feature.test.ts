@@ -91,7 +91,7 @@ describe('registerDigitalExperienceFeature', () => {
     expect(remoteClusters.requireAllSpaces).toBeUndefined();
     // Administrators see what the privilege reveals before they grant it.
     expect(remoteClusters.description).toMatch(
-      /alias and connection state of every remote cluster/
+      /name and connection state of every configured remote cluster, selected or not/
     );
     expect(remoteClusters.privilegeGroups).toEqual([
       {

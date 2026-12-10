@@ -127,7 +127,7 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
           'xpack.digitalExperience.featureRegistry.remoteClustersSubFeatureDescription',
           {
             defaultMessage:
-              'Users with this privilege can see the alias and connection state of every remote cluster configured in Elasticsearch, whichever ones they search, and choose which of them the views of the space search.',
+              "Allows users to choose which remote clusters' sessions and data this space's views include. They can see the name and connection state of every configured remote cluster, selected or not. Access to the data itself still depends on each user's own privileges on the remote cluster.",
           }
         ),
         privilegeGroups: [
