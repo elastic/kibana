@@ -8,16 +8,17 @@
  */
 
 import type { McpTool } from '@kbn/connector-emulate';
-import { isJsonObject } from '../json_pointer';
 import { mapConcurrently } from './map_concurrently';
 import { parseSpecText } from './parse_spec_text';
+import { errorMessage } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 // Tool definitions are small; a few at a time keeps a server with many tools quick.
 const CONCURRENCY = 8;
 
 /** Whether a document describes one MCP tool, as `tools/list` and per-tool documents both hold. */
 export const isMcpToolDefinition = (tool: unknown): boolean =>
-  isJsonObject(tool) && typeof tool.name === 'string' && isJsonObject(tool.inputSchema);
+  isRecord(tool) && typeof tool.name === 'string' && isRecord(tool.inputSchema);
 
 /** One tool of a server that publishes a document per tool, rather than a `tools/list` result. */
 export const readMcpTool = (text: string, source: string): McpTool => {
@@ -58,9 +59,7 @@ export const loadMcpTools = async ({
         // The error alone often says only "404 Not Found"; name the document, so the manifest
         // entry to fix is clear.
         throw new Error(
-          `Couldn't fetch the tool document "${tool}" at ${href}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
+          `Couldn't fetch the tool document "${tool}" at ${href}: ${errorMessage(error)}`
         );
       }
       return readMcpTool(text, tool);

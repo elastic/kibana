@@ -39,6 +39,7 @@ import { selectNamedResponses } from '../engine/named_responses';
 import type { StoredResponse } from '../engine/response_engine';
 import { checkGraphQLValue, resolveStoredType } from './check_graphql_value';
 import { sampleGraphQLValue } from './sample_graphql_value';
+import { isRecord } from '../openapi/schema_walk';
 
 /** A vendor's GraphQL schema and the endpoints that serve it. */
 export interface GraphQLSpec {
@@ -69,9 +70,6 @@ const violation = (path: string[], code: string, message: string): Violation => 
   code,
   message,
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const parseJsonParam = (value: string | string[] | undefined): unknown => {
   if (typeof value !== 'string') {

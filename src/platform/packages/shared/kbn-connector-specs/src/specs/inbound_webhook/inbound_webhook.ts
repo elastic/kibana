@@ -22,16 +22,14 @@ import {
   INBOUND_WEBHOOK_RECEIVED_EVENT_KEY,
   MAX_HANDSHAKE_CHALLENGE_LENGTH,
 } from './constants';
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isRecord } from '../../lib/is_record';
 
 /**
  * Generic POST handshake: top-level string `challenge` (sibling keys ignored).
  * Echo `{ challenge }` and skip emit. Nested `payload.challenge` is not a handshake.
  */
 const getHandshakeChallenge = (rawBody: unknown): string | undefined => {
-  if (!isPlainObject(rawBody)) {
+  if (!isRecord(rawBody)) {
     return undefined;
   }
   const { challenge } = rawBody;

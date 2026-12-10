@@ -10,6 +10,7 @@
 import { sampleJsonSchema } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition } from '../../../connector_spec';
+import { isRecord } from '../../../lib/is_record';
 
 /**
  * `required` leaves out every optional property; `all` includes them. `boundary` includes them
@@ -40,15 +41,12 @@ interface Sampling {
   readonly options: Parameters<typeof sampleJsonSchema>[1];
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The length of the longest `enum` anywhere in a schema. */
 const widestEnum = (node: unknown): number => {
   if (Array.isArray(node)) {
     return Math.max(0, ...node.map(widestEnum));
   }
-  if (!isPlainObject(node)) {
+  if (!isRecord(node)) {
     return 0;
   }
   const own = Array.isArray(node.enum) ? node.enum.length : 0;
@@ -66,7 +64,7 @@ const widestUnion = (node: unknown): number => {
   if (Array.isArray(node)) {
     return Math.max(0, ...node.map(widestUnion));
   }
-  if (!isPlainObject(node)) {
+  if (!isRecord(node)) {
     return 0;
   }
   const own = Math.max(0, ...UNION_KEYS.map((key) => enumBranches(node[key]).length));
@@ -81,7 +79,7 @@ const pickBranches = (node: unknown, index: number): unknown => {
   if (Array.isArray(node)) {
     return node.map((child) => pickBranches(child, index));
   }
-  if (!isPlainObject(node)) {
+  if (!isRecord(node)) {
     return node;
   }
   const picked: Record<string, unknown> = Object.fromEntries(
@@ -105,7 +103,7 @@ const pickEnumValues = (node: unknown, index: number): unknown => {
   if (Array.isArray(node)) {
     return node.map((child) => pickEnumValues(child, index));
   }
-  if (!isPlainObject(node)) {
+  if (!isRecord(node)) {
     return node;
   }
   const { enum: values, ...rest } = node;
@@ -151,7 +149,7 @@ export const mergeInput = (sampled: unknown, override: unknown): unknown => {
   if (override === undefined) {
     return sampled;
   }
-  if (!isPlainObject(sampled) || !isPlainObject(override)) {
+  if (!isRecord(sampled) || !isRecord(override)) {
     return override;
   }
   const merged: Record<string, unknown> = { ...sampled };

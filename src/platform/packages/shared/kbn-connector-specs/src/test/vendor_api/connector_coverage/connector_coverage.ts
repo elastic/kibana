@@ -9,10 +9,11 @@
 
 import type { ConnectorSpec } from '../../../connector_spec';
 import { connectorSpecHasEvents } from '../../../connector_spec_has_events';
-import type { ExemptApiType, VendorApiExemption } from '../exemptions';
-import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../manifest';
-import { isTestAction } from '../recorded_actions';
+import type { ExemptApiType, VendorApiExemption } from './exemptions';
+import type { ManifestSource, VendorApiManifest } from '../common/manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
+import { findAuthTypeSpec } from '../common/auth_type_specs';
+import { isTestAction } from '../contract/recorded_actions';
 
 export type CoverageDirection = 'outbound' | 'inbound' | 'both';
 
@@ -35,30 +36,19 @@ export type CoverageApiType =
   | 'unexplained';
 
 /**
- * What stops the emulator from standing in for a connector in a Scout test, from #305216:
- * `no_vendor_spec` (no manifest, so nothing to serve), or the auth type's token request that the
- * emulator doesn't answer today. `none` means nothing stops it.
+ * What stops the emulator from standing in for a connector in a Scout test: `no_vendor_spec` (no
+ * manifest, so nothing to serve), or `unchecked_auth`, an auth type that neither sends a static
+ * credential nor declares the token requests the emulator answers (`ears`, AWS signing, Azure
+ * shared key, relay). `none` means nothing stops it.
  */
-export type EmulationBlocker =
-  | 'none'
-  | 'no_vendor_spec'
-  | 'oauth_token_url_not_served'
-  | 'oauth_token_url_user_set'
-  | 'gcp_token_bypasses_proxy'
-  | 'unchecked_auth';
+export type EmulationBlocker = 'none' | 'no_vendor_spec' | 'unchecked_auth';
 
 /**
- * Whether the emulator answers the token request of the connector's OAuth auth types, in the
- * groups of #305216: `served` (the vendor spec declares the connector's token URL),
- * `token_url_not_served` (a fixed token URL no spec declares), `token_url_user_set` (the user
- * enters the token URL), and `no_vendor_spec` (nothing to serve at all). `not_oauth` for the rest.
+ * Whether the emulator answers the token requests of the connector's OAuth auth types, which it
+ * does for every auth type that declares them (`tokenRequests`) once the connector has a vendor
+ * spec: `served`, `no_vendor_spec`, or `not_oauth` for a connector without such an auth type.
  */
-export type OauthEmulation =
-  | 'not_oauth'
-  | 'served'
-  | 'token_url_not_served'
-  | 'token_url_user_set'
-  | 'no_vendor_spec';
+export type OauthEmulation = 'not_oauth' | 'served' | 'no_vendor_spec';
 
 /**
  * Where a connector can be used, from the `supportedFeatureIds` of its metadata: as a Workflows
@@ -132,14 +122,13 @@ export const getDirection = (spec: ConnectorSpec): CoverageDirection => {
 
 export interface AuthTypeFact {
   readonly type: string;
-  readonly tokenUrl?: string;
+  /** The auth type declares the OAuth 2 token requests it sends, which the emulator answers. */
+  readonly requestsTokens: boolean;
 }
 
 /** What is read from a connector's folder and auth config, apart from its manifest. */
 export interface ConnectorArtifactFacts {
   readonly authTypes: readonly AuthTypeFact[];
-  /** Token URLs declared as an `oauth2` flow in the connector's committed vendor specs. */
-  readonly servedTokenUrls: readonly string[];
   readonly hasFixtures: boolean;
   readonly hasRecordings: boolean;
   readonly hasEmulatorResponses: boolean;
@@ -175,15 +164,12 @@ export const getAvailability = (
   };
 };
 
-/** The auth types of a spec, with the token URL it defaults to, when it has one. */
+/** The auth types of a spec, and whether each declares the token requests it sends. */
 export const getAuthTypeFacts = (spec: ConnectorSpec): AuthTypeFact[] =>
   (spec.auth?.types ?? []).map((authType) => {
-    if (typeof authType === 'string') return { type: authType };
-    const { tokenUrl } = authType.defaults;
-    return { type: authType.type, ...(typeof tokenUrl === 'string' ? { tokenUrl } : {}) };
+    const type = typeof authType === 'string' ? authType : authType.type;
+    return { type, requestsTokens: findAuthTypeSpec(type)?.tokenRequests !== undefined };
   });
-
-type AuthStatus = Exclude<EmulationBlocker, 'no_vendor_spec'> | 'oauth_served';
 
 // Credentials the emulator needs nothing for: they are sent as they are, with no token request.
 const STATIC_CREDENTIAL_AUTH_TYPES = new Set([
@@ -197,78 +183,30 @@ const STATIC_CREDENTIAL_AUTH_TYPES = new Set([
   'api_key_header_with_tls',
 ]);
 
-// Best first: a connector that accepts several auth types is as testable as its best one.
-const AUTH_STATUS_ORDER: readonly AuthStatus[] = [
-  'none',
-  'oauth_served',
-  'unchecked_auth',
-  'gcp_token_bypasses_proxy',
-  'oauth_token_url_not_served',
-  'oauth_token_url_user_set',
-];
+const isEmulatedAuthType = ({ type, requestsTokens }: AuthTypeFact): boolean =>
+  requestsTokens || STATIC_CREDENTIAL_AUTH_TYPES.has(type);
 
-const withoutQueryOrFragment = (url: string): string => url.replace(/[?#].*$/, '');
-
-const getAuthTypeStatus = (
-  { type, tokenUrl }: AuthTypeFact,
-  servedTokenUrls: readonly string[]
-): AuthStatus => {
-  if (STATIC_CREDENTIAL_AUTH_TYPES.has(type)) return 'none';
-  if (type.startsWith('oauth_')) {
-    if (!tokenUrl) return 'oauth_token_url_user_set';
-    // The served URLs come from the resolver, which drops the query and fragment, so the
-    // connector's default has to be compared without them too. Otherwise a token URL carrying
-    // one reads as not served although the emulator serves it.
-    return servedTokenUrls.map(withoutQueryOrFragment).includes(withoutQueryOrFragment(tokenUrl))
-      ? 'oauth_served'
-      : 'oauth_token_url_not_served';
-  }
-  // The auth types #305216 verified or found broken, and the rest it didn't check (`ears`,
-  // AWS signing, Kubernetes, Azure shared key, relay).
-  return type === 'gcp_service_account' ? 'gcp_token_bypasses_proxy' : 'unchecked_auth';
-};
-
+/** A connector that accepts several auth types is as testable as its best one. */
 export const getEmulationBlocker = ({
   emulated,
-  facts: { authTypes, servedTokenUrls },
+  facts: { authTypes },
 }: {
   emulated: boolean;
-  facts: Pick<ConnectorArtifactFacts, 'authTypes' | 'servedTokenUrls'>;
+  facts: Pick<ConnectorArtifactFacts, 'authTypes'>;
 }): EmulationBlocker => {
   if (!emulated) return 'no_vendor_spec';
-  const [best] = authTypes
-    .map((authType) => getAuthTypeStatus(authType, servedTokenUrls))
-    .sort((a, b) => AUTH_STATUS_ORDER.indexOf(a) - AUTH_STATUS_ORDER.indexOf(b));
-  return best === undefined || best === 'oauth_served' ? 'none' : best;
+  return authTypes.length === 0 || authTypes.some(isEmulatedAuthType) ? 'none' : 'unchecked_auth';
 };
 
-const OAUTH_EMULATION_ORDER: readonly OauthEmulation[] = [
-  'served',
-  'token_url_not_served',
-  'token_url_user_set',
-];
-
-/** The best of the connector's OAuth auth types; one that accepts a plain token still counts. */
 export const getOauthEmulation = ({
   emulated,
-  facts: { authTypes, servedTokenUrls },
+  facts: { authTypes },
 }: {
   emulated: boolean;
-  facts: Pick<ConnectorArtifactFacts, 'authTypes' | 'servedTokenUrls'>;
+  facts: Pick<ConnectorArtifactFacts, 'authTypes'>;
 }): OauthEmulation => {
-  const oauthTypes = authTypes.filter(({ type }) => type.startsWith('oauth_'));
-  if (oauthTypes.length === 0) return 'not_oauth';
-  if (!emulated) return 'no_vendor_spec';
-  const [best] = oauthTypes
-    .map((authType) => getAuthTypeStatus(authType, servedTokenUrls))
-    .map((status): OauthEmulation => {
-      if (status === 'oauth_served') return 'served';
-      return status === 'oauth_token_url_not_served'
-        ? 'token_url_not_served'
-        : 'token_url_user_set';
-    })
-    .sort((a, b) => OAUTH_EMULATION_ORDER.indexOf(a) - OAUTH_EMULATION_ORDER.indexOf(b));
-  return best;
+  if (!authTypes.some(({ requestsTokens }) => requestsTokens)) return 'not_oauth';
+  return emulated ? 'served' : 'no_vendor_spec';
 };
 
 export const getMockResponses = ({

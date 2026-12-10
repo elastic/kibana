@@ -8,8 +8,9 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
-import { getAtTokens, isJsonObject, setAtTokens, toPointer, toTokens } from '../json_pointer';
+import type { JsonObject } from './json_pointer';
+import { getAtTokens, setAtTokens, toPointer, toTokens } from './json_pointer';
+import { isRecord } from '../../../lib/is_record';
 
 /** Loads and parses the document at a URL (without fragment). */
 export type LoadDocument = (url: string) => Promise<unknown>;
@@ -109,12 +110,12 @@ export const bundleSpec = async (
   const refs = new Map<string, string>();
   const sections = swagger2
     ? Object.keys(SWAGGER2_SECTIONS)
-    : Object.keys(isJsonObject(document.components) ? document.components : {});
+    : Object.keys(isRecord(document.components) ? document.components : {});
   const taken = new Set(
     sections.flatMap((section) => {
       const container = containerOf(swagger2, section);
       const entries = container && getAtTokens(document, container);
-      return Object.keys(isJsonObject(entries) ? entries : {}).map((name) => `${section}/${name}`);
+      return Object.keys(isRecord(entries) ? entries : {}).map((name) => `${section}/${name}`);
     })
   );
   // Inlined components, by section; merged into the result once the walk is done.
@@ -208,7 +209,7 @@ export const bundleSpec = async (
       }
       return items;
     }
-    if (!isJsonObject(node)) {
+    if (!isRecord(node)) {
       return node;
     }
     const { $ref: ref, ...siblings } = node;
@@ -228,7 +229,7 @@ export const bundleSpec = async (
     if (componentRef === undefined) {
       // Inlined where it stands; the node's own fields take precedence over the referenced ones.
       const referenced = await bundle(await resolve(target, ref, trail), target.url, trail);
-      return { ...(isJsonObject(referenced) ? referenced : {}), ...bundledSiblings };
+      return { ...(isRecord(referenced) ? referenced : {}), ...bundledSiblings };
     }
     return { ...bundledSiblings, $ref: componentRef };
   };
@@ -253,7 +254,7 @@ export const bundleSpec = async (
     const container = containerOf(swagger2, section) ?? [];
     const current = getAtTokens(result, container);
     setAtTokens(result, container, {
-      ...(isJsonObject(current) ? current : {}),
+      ...(isRecord(current) ? current : {}),
       ...(entries as JsonObject),
     });
   }

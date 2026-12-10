@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fs from 'fs/promises';
 import path from 'path';
 import type {
   GraphQLSpec,
@@ -18,40 +17,24 @@ import type {
 } from '@kbn/connector-emulate';
 import { applyOverlay } from '@kbn/connector-emulate';
 import { loadVendorSpec } from './load_vendor_spec';
-import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isNamedCall, isProtocolFormat, parseManifest } from '../manifest';
+import type { VendorApiManifest } from '../common/manifest';
+import { isNamedCall, isProtocolFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
+import type { VendorApiLog } from '../common/vendor_api_files';
+import {
+  MANIFEST,
+  OVERLAY,
+  readManifest,
+  readOptional,
+  SILENT_LOG,
+  snapshotFile,
+} from '../common/vendor_api_files';
 import { loadProtocolSpec, parseProtocolSnapshot } from './protocol_sources';
 
-export const MANIFEST = 'manifest.json';
-export const FIXTURES = 'fixtures.json';
-export const OVERLAY = 'overlay.yaml';
-
-const SNAPSHOT_EXTENSIONS: Partial<Record<ManifestSource['format'], string>> = {
-  graphql: 'graphql',
-  mcp: 'mcp.json',
-};
-
-export const snapshotFile = (source: string, format?: ManifestSource['format']) =>
-  path.join('snapshots', `${source}.${(format && SNAPSHOT_EXTENSIONS[format]) ?? 'openapi.json'}`);
-
-export interface VendorApiLog {
-  readonly info: (message: string) => void;
-  readonly warning: (message: string) => void;
-}
-
-export const SILENT_LOG: VendorApiLog = { info: () => {}, warning: () => {} };
-
-/** Reads a file that may not exist yet. */
-export const readOptional = async (file: string): Promise<string | undefined> => {
-  try {
-    return await fs.readFile(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
+/** The overlay in a connector's `vendor_api` folder, or `undefined` when it has none. */
+export const readOverlay = async (directory: string): Promise<OverlayDocument | undefined> => {
+  const text = await readOptional(path.join(directory, OVERLAY));
+  return text ? (parseSpecText(text) as OverlayDocument) : undefined;
 };
 
 /**
@@ -139,15 +122,13 @@ export const loadVendorSpecs = async ({
   log,
 }: LoadVendorSpecsOptions): Promise<VendorSpecs> => {
   const read = (file: string) => readOptional(path.join(directory, file));
-  const manifestText = await read(MANIFEST);
-  if (manifestText === undefined) {
+  const manifest = await readManifest(directory);
+  if (manifest === undefined) {
     throw new Error(
       `${directory} has no ${MANIFEST}; record it with node scripts/connector_vendor_api`
     );
   }
-  const manifest = parseManifest(manifestText);
-  const overlayText = await read(OVERLAY);
-  const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
+  const overlay = await readOverlay(directory);
 
   const raw: Record<string, OpenApiDocument> = {};
   const protocols: Record<string, GraphQLSpec | McpSpec> = {};

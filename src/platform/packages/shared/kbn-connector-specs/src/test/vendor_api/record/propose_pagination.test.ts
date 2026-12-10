@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
 import { assessPagination } from './propose_pagination';
 
 const json = (schema: JsonObject, headers?: JsonObject) => ({

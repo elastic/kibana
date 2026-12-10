@@ -1,6 +1,12 @@
 {
   "operations": {
-    "_test": [],
+    "_test": [
+      {
+        "method": "get",
+        "path": "/",
+        "source": "v1"
+      }
+    ],
     "callGraphAPI": [
       {
         "method": "get",
@@ -196,13 +202,6 @@
     }
   },
   "unmatched": {
-    "_test": [
-      {
-        "method": "get",
-        "path": "/v1.0/",
-        "reason": "The Microsoft Graph service root, which answers with the OData service document; the Graph OpenAPI description only covers resources under it, so it has no operation for the root itself"
-      }
-    ],
     "downloadItemFromURL": [
       {
         "method": "get",

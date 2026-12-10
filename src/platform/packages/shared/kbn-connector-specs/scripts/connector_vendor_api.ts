@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import { run } from '@kbn/dev-cli-runner';
@@ -15,13 +14,13 @@ import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { timeoutSignal } from '@kbn/std';
 import { getCodeOwnersEntries, getOwningTeamsForPath } from '@kbn/code-owners';
-import type { DriftReportEntry } from '../src/test/vendor_api/drift/detect_drift';
+import type { DriftReportEntry } from '../src/test/vendor_api/drift/drift_types';
 import { detectDrift } from '../src/test/vendor_api/drift/detect_drift';
 import {
   findConnector,
   findVendorApiDirectory,
   listConnectors,
-} from '../src/test/vendor_api/find_connector';
+} from '../src/test/vendor_api/common/find_connector';
 import {
   collectCoverage,
   serializeCoverage,
@@ -32,17 +31,18 @@ import type {
   HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
-} from '../src/test/vendor_api/manifest';
+} from '../src/test/vendor_api/common/manifest';
 import {
   htmlSourceFormatSchema,
   markdownSourceFormatSchema,
   protocolSourceFormatSchema,
   SOURCE_NAME_PATTERN,
-} from '../src/test/vendor_api/manifest';
+} from '../src/test/vendor_api/common/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
-import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
+import { renderRefreshPrBody, surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
-import { errorMessage } from '../src/test/vendor_api/values';
+import { errorMessage } from '../src/test/vendor_api/common/values';
+import { hasManifest, MANIFEST } from '../src/test/vendor_api/common/vendor_api_files';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -106,26 +106,49 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 
-// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
-// address can use up. `latest` pages there are read with the job's token; no other host gets it.
-const authorizationFor = (url: string): Record<string, string> => {
-  const token = process.env.GITHUB_TOKEN;
-  return token && new URL(url).hostname === 'api.github.com'
-    ? { authorization: `Bearer ${token}` }
-    : {};
+// Microsoft Graph's spec, the largest, is about 46 MB.
+const MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
+
+const readBounded = async (response: Response, url: string): Promise<string> => {
+  if (Number(response.headers.get('content-length')) > MAX_RESPONSE_BYTES) {
+    throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_RESPONSE_BYTES) {
+      throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 };
 
-const fetchText = async (url: string): Promise<string> => {
+const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
+    const response = await fetch(url, { signal: deadline, headers });
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    return response.text();
+    return await readBounded(response, url);
   } finally {
     deadline.dispose();
   }
+};
+
+// Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
+const fetchText = (url: string): Promise<string> => fetchWith(url, {});
+
+// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
+// address can use up. The `latest` pages manifests name there are read with the job's token.
+const fetchLatestPage = (url: string): Promise<string> => {
+  const token = process.env.GITHUB_TOKEN;
+  return fetchWith(
+    url,
+    token && new URL(url).hostname === 'api.github.com' ? { authorization: `Bearer ${token}` } : {}
+  );
 };
 
 run(
@@ -182,6 +205,26 @@ run(
       return;
     }
 
+    const refreshPrBodyPath = flagsReader.string('refresh-pr-body');
+    const notMoved = flagsReader.arrayOfStrings('not-moved') ?? [];
+    const leftOut = flagsReader.arrayOfStrings('left-out') ?? [];
+    if (refreshPrBodyPath === undefined && notMoved.length + leftOut.length > 0) {
+      throw createFlagError('--not-moved and --left-out only apply to --refresh-pr-body');
+    }
+    if (refreshPrBodyPath !== undefined) {
+      const reportPath = path.resolve(flagsReader.string('report') ?? DRIFT_REPORT);
+      const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
+      const body = renderRefreshPrBody(report, process.env.BUILDKITE_BUILD_URL, {
+        notMoved: new Set(notMoved),
+        leftOut: new Set(leftOut),
+      });
+      const bodyPath = path.resolve(refreshPrBodyPath);
+      await fs.mkdir(path.dirname(bodyPath), { recursive: true });
+      await fs.writeFile(bodyPath, body);
+      log.success(`Wrote the refresh PR description to ${bodyPath}`);
+      return;
+    }
+
     if (flagsReader.boolean('surface')) {
       const reportPath = path.resolve(flagsReader.string('report') ?? DRIFT_REPORT);
       const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
@@ -203,7 +246,7 @@ run(
         },
         knownConnectors: new Set(
           connectors
-            .filter(({ directory }) => existsSync(path.join(directory, 'manifest.json')))
+            .filter(({ directory }) => hasManifest(directory))
             .map(({ connector }) => connector.metadata.id)
         ),
         buildUrl: process.env.BUILDKITE_BUILD_URL,
@@ -248,9 +291,7 @@ run(
       const driftedId = flagsReader.string('connector');
       const connectors = driftedId
         ? [await findConnector(driftedId)]
-        : (await listConnectors()).filter(({ directory }) =>
-            existsSync(path.join(directory, 'manifest.json'))
-          );
+        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
       const report: DriftReportEntry[] = [];
       for (const { connector, directory } of connectors) {
         try {
@@ -259,6 +300,7 @@ run(
             connector,
             directory,
             fetchText,
+            fetchLatestPage,
             now,
             log,
             // The connector's folder, for links in its issue
@@ -267,7 +309,7 @@ run(
           log.info(`${drift.connector}: ${drift.outcome} (${drift.verdict})`);
           report.push(drift);
         } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
+          const reason = errorMessage(error);
           log.error(`${connector.metadata.id}: ${reason}`);
           report.push({ connector: connector.metadata.id, error: reason });
         }
@@ -305,7 +347,7 @@ run(
       log.write(output);
       if (directory && manifestUpdated) {
         log.info(
-          `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, 'manifest.json'))}`
+          `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, MANIFEST))}`
         );
       }
       if (problems.length > 0) {
@@ -324,15 +366,13 @@ run(
           try {
             return [name, await fs.readFile(path.resolve(file), 'utf8')] as const;
           } catch (error) {
-            throw createFlagError(
-              `--capture ${name}=${file}: ${error instanceof Error ? error.message : String(error)}`
-            );
+            throw createFlagError(`--capture ${name}=${file}: ${errorMessage(error)}`);
           }
         })
       )
     );
     const { connector, directory } = await findConnector(id);
-    if (Object.keys(sources).length === 0 && !existsSync(path.join(directory, 'manifest.json'))) {
+    if (Object.keys(sources).length === 0 && !hasManifest(directory)) {
       throw createFlagError(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );
@@ -404,16 +444,19 @@ run(
         'report',
         'github-repo',
         'summary',
+        'refresh-pr-body',
+        'not-moved',
+        'left-out',
       ],
       boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
-                     --drift, --surface or --coverage)
+                     --drift, --surface, --coverage or --refresh-pr-body)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
-                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html) or
-                     abuseipdb-html (Slate). Or graphql, whose url serves SDL
+                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html),
+                     abuseipdb-html (Slate) or duo-html (Duo's). Or graphql, whose url serves SDL
                      or an introspection result, or mcp, whose url serves a tools/list result.
                      Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql or mcp source; repeatable. Kept in
@@ -455,6 +498,12 @@ run(
         --dry-run    With --surface, read the issues but only log what would be written
         --summary    With --surface, where to write the summary
                      (default target/connector_vendor_api/drift_summary.json)
+        --refresh-pr-body  Write the refresh PR's description for the --report to this file, as
+                     the refresh went
+        --not-moved  With --refresh-pr-body, a connector whose move to a newer version failed,
+                     so the PR refreshes the version it has; repeatable
+        --left-out   With --refresh-pr-body, a connector whose refresh failed, which the PR leaves
+                     out; repeatable
       `,
     },
   }

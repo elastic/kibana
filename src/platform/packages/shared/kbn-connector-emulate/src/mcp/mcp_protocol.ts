@@ -41,6 +41,7 @@ import { toEndpoint } from '../graphql/graphql_protocol';
 import { validateValue } from '../openapi/schema_violations';
 import type { ContractSpec, JsonSchema } from '../openapi/types';
 import { createExchangeTransport } from './exchange_transport';
+import { isRecord } from '../openapi/schema_walk';
 
 /** A tool as an MCP server's `tools/list` describes it. */
 export interface McpTool {
@@ -66,9 +67,6 @@ export const isMcpSpec = (spec: unknown): spec is McpSpec =>
   Array.isArray((spec as Partial<McpSpec>).tools);
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const toolCallName = (message: JSONRPCMessage): string => {
   const params = 'params' in message ? message.params : undefined;

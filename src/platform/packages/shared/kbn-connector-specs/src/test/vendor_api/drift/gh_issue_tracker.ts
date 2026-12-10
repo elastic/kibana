@@ -46,8 +46,18 @@ const toIssue = ({ number, state, title, body, html_url: url }: ApiIssue): Drift
   url,
 });
 
+// `owner/name`, as the repository goes into `gh api` paths.
+const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
+
 /** An `IssueTracker` for a repository, using the `gh` CLI and its `GITHUB_TOKEN`. */
-export const createGhIssueTracker = (repo: string, ghApi: RunGhApi = runGhApi): IssueTracker => ({
+export const createGhIssueTracker = (repo: string, ghApi: RunGhApi = runGhApi): IssueTracker => {
+  if (!REPO_PATTERN.test(repo) || repo.split('/').some((part) => /^\.+$/.test(part))) {
+    throw new Error(`The repository must look like owner/name, got "${repo}"`);
+  }
+  return createTracker(repo, ghApi);
+};
+
+const createTracker = (repo: string, ghApi: RunGhApi): IssueTracker => ({
   list: async () => {
     // One issue per line; pull requests share the issues endpoint and are left out.
     const output = await ghApi([

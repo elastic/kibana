@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
-import type { DriftProblem } from '../../drift_problem';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../drift_types';
+import type { DriftProblem } from '../../common/drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';
 
@@ -39,7 +39,6 @@ const moved: ConnectorDrift = {
   snapshotProblems: [],
   latestProblems: ['getIssue: GET /api/0/issues/string/ matches no operation of any source'],
   verdict: 'vendor-drift',
-  overlayFindings: ['overlay.yaml action 1 matches nothing in any source'],
   outcome: 'issue',
   actions: [
     {
