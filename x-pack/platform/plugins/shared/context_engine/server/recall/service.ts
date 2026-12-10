@@ -48,16 +48,18 @@ export interface CreateRecallServiceParams {
   readonly getNow?: () => number;
 }
 
+export type ResolvedRecallRequest = RecallRequest & { user_id: string };
+
 export interface RecallService {
   recall(
     context: RecallContext,
-    request: Omit<RecallRequest, 'format'> & { format?: 'json' }
+    request: Omit<ResolvedRecallRequest, 'format'> & { format?: 'json' }
   ): Promise<RecallJsonResponse>;
   recall(
     context: RecallContext,
-    request: Omit<RecallRequest, 'format'> & { format: 'yaml' }
+    request: Omit<ResolvedRecallRequest, 'format'> & { format: 'yaml' }
   ): Promise<RecallYamlResponse>;
-  recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse>;
+  recall(context: RecallContext, request: ResolvedRecallRequest): Promise<RecallResponse>;
 }
 
 const RECALL_CANDIDATE_POOL_SIZE = 100;
@@ -153,14 +155,17 @@ export const createRecallService = ({
 }: CreateRecallServiceParams): RecallService => {
   function recall(
     context: RecallContext,
-    request: Omit<RecallRequest, 'format'> & { format?: 'json' }
+    request: Omit<ResolvedRecallRequest, 'format'> & { format?: 'json' }
   ): Promise<RecallJsonResponse>;
   function recall(
     context: RecallContext,
-    request: Omit<RecallRequest, 'format'> & { format: 'yaml' }
+    request: Omit<ResolvedRecallRequest, 'format'> & { format: 'yaml' }
   ): Promise<RecallYamlResponse>;
-  function recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse>;
-  async function recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse> {
+  function recall(context: RecallContext, request: ResolvedRecallRequest): Promise<RecallResponse>;
+  async function recall(
+    context: RecallContext,
+    request: ResolvedRecallRequest
+  ): Promise<RecallResponse> {
     const startedAt = getNow();
     const { user_id: userId, query } = request;
     if (context.spaceId.trim() === '') {

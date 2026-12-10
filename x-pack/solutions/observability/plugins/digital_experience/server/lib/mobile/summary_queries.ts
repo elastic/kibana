@@ -1,0 +1,698 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { estypes } from '@elastic/elasticsearch';
+import { BasicPrettyPrinter, Builder, esql, type ComposerQuery } from '@elastic/esql';
+import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { MOBILE_PLATFORM } from '../../../common/application_source';
+import {
+  CRASH_BREAKDOWN_TOP,
+  type CrashBreakdownName,
+  type CrashGroupKind,
+} from '../../../common/mobile/crash_groups';
+import {
+  FREEZE_KINDS,
+  MOBILE_FIELDS,
+  RESULT_COLUMNS,
+  resultColumn,
+} from '../../../common/mobile/fields';
+import type { FreezeKind } from '../../../common/mobile/fields';
+import {
+  ANR_RATE_INTERVAL,
+  FREEZE_REPORTS_LOOKBACK_MS,
+  HANG_DURATION_BINS,
+  MIN_DAY_USERS,
+  TOP_DEVICE_MODELS,
+  hangBinColumn,
+  type CompleteDays,
+  type FreezeReports,
+  type FreezeReportsRow,
+} from '../../../common/mobile/freezes';
+import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
+import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+} from '../../../common/sessions';
+import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
+import type { HistogramInterval } from '../../../common/types/applications';
+import { sessionOverlapFilters } from '../helpers/session_overlap';
+import { MAX_ENVIRONMENTS } from '../constants';
+import { withLatestReleases } from './queries';
+import { runEsql } from '../esql';
+import { environmentFilter } from '../helpers/environment';
+
+const ENVIRONMENT_FIELD = 'environment';
+
+const rangeMs = (field: string, range: estypes.QueryDslRangeQuery) => ({
+  range: { [field]: range },
+});
+
+export interface MobileSummariesScope {
+  serviceName?: string;
+  osName?: string;
+  release?: string;
+  environment?: string;
+  start: number;
+  end: number;
+  /** Sessions that overlap the range, for totals; otherwise those that start in `[start, end)`. */
+  overlap: boolean;
+}
+
+/**
+ * The session summaries of the filters set. Overlap counts every session running in the range;
+ * otherwise a session counts once, at its `start_time` in `[start, end)`.
+ */
+export const mobileSummariesScopeQuery = ({
+  serviceName,
+  osName,
+  release,
+  environment,
+  start,
+  end,
+  overlap,
+}: MobileSummariesScope): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      ...(serviceName ? [{ term: { 'service.name': serviceName } }] : []),
+      ...(osName ? [{ term: { 'os.name': osName } }] : []),
+      ...(release ? [{ term: { 'app.version': release } }] : []),
+      environmentFilter([ENVIRONMENT_FIELD], environment),
+      ...(overlap
+        ? sessionOverlapFilters({
+            start: new Date(start).toISOString(),
+            end: new Date(end).toISOString(),
+          })
+        : [rangeMs('start_time', { gte: start, lt: end, format: 'epoch_millis' })]),
+    ],
+  },
+});
+
+/** The app's sessions of every time, for the release history: filtered as the views, but not by release. */
+export const mobileReleaseHistoryScopeQuery = ({
+  serviceName,
+  osName,
+  environment,
+}: { serviceName: string } & Pick<
+  MobileSummariesScope,
+  'osName' | 'environment'
+>): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      { term: { 'service.name': serviceName } },
+      ...(osName ? [{ term: { 'os.name': osName } }] : []),
+      environmentFilter([ENVIRONMENT_FIELD], environment),
+    ],
+  },
+});
+
+/** The `kind` values of the crash group summaries each Crashes tab kind lists. */
+const SUMMARY_KINDS: Readonly<Record<CrashGroupKind, readonly string[]>> = {
+  crashes: ['crash'],
+  freezes: [FREEZE_KINDS.anr, FREEZE_KINDS.hang],
+};
+
+export interface MobileCrashGroupsScope {
+  serviceName: string;
+  /** The crash's own OS and release, not the session's. */
+  osName?: string;
+  release?: string;
+  environment?: string;
+  start: number;
+  end: number;
+  kind: CrashGroupKind;
+}
+
+/** The crash group summaries of `kind` with a crash in `[start, end)`. */
+export const mobileCrashGroupsScopeQuery = ({
+  serviceName,
+  osName,
+  release,
+  environment,
+  start,
+  end,
+  kind,
+}: MobileCrashGroupsScope): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      { term: { 'service.name': serviceName } },
+      { terms: { kind: [...SUMMARY_KINDS[kind]] } },
+      ...(osName ? [{ term: { 'os.name': osName } }] : []),
+      ...(release ? [{ term: { release } }] : []),
+      environmentFilter([ENVIRONMENT_FIELD], environment),
+      rangeMs('times', { gte: start, lt: end, format: 'epoch_millis' }),
+    ],
+  },
+});
+
+const col = (name: keyof typeof RESULT_COLUMNS): string => RESULT_COLUMNS[name];
+
+/** Only native crashes crash a session. */
+const CRASHED = 'native_crash_count > 0';
+
+/** The `STATS` fields every mobile summaries view counts alike. */
+export const MOBILE_SUMMARY_STATS = {
+  sessions: `${col('sessions')} = COUNT(*)`,
+  users: `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
+  exceptions: `${col('exceptions')} = SUM(exception_count)`,
+  crashedSessions: `${col('crashedSessions')} = COUNT(*) WHERE ${CRASHED}`,
+} as const;
+
+/** The mean start duration of `type` over the sessions that had one; null without any. */
+const averageStart = (type: 'cold' | 'warm', column: 'coldStart' | 'warmStart'): string =>
+  `${col(column)} = CASE(SUM(app_start.${type}.count) > 0, TO_DOUBLE(SUM(app_start.${type}.sum_ms)) / SUM(app_start.${type}.count), NULL)`;
+
+/** The average and count of cold and warm starts, as the `AppStartStats` columns. */
+const appStartStats = (): string[] => [
+  averageStart('cold', 'coldStart'),
+  `${col('coldStarts')} = SUM(app_start.cold.count)`,
+  averageStart('warm', 'warmStart'),
+  `${col('warmStarts')} = SUM(app_start.warm.count)`,
+];
+
+/**
+ * The KPIs of `KpiRow` as `STATS` fields over the session summaries: a session is a document, and
+ * only the native crashes count as crashes, as the Overview's crash rate reads them.
+ */
+export const mobileSummaryKpiStats = (): string[] => [
+  `${col('docs')} = COUNT(*)`,
+  MOBILE_SUMMARY_STATS.sessions,
+  MOBILE_SUMMARY_STATS.users,
+  MOBILE_SUMMARY_STATS.exceptions,
+  MOBILE_SUMMARY_STATS.crashedSessions,
+  `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE ${CRASHED}`,
+  ...appStartStats(),
+];
+
+/** Releases listed in the release picker. */
+export const MAX_RELEASE_ROWS = 1000;
+
+/**
+ * The summaries of `pattern`, to pipe a query onto. A pattern that matches no index, as before the
+ * summaries are set up or for a user who can't read them, has no columns, so its fields read as
+ * null instead of failing the query: it answers as an empty index.
+ */
+const summariesOf = (pattern: string): ComposerQuery =>
+  esql.from(pattern).addSetCommand('unmapped_fields', 'nullify');
+
+/** The mobile session summaries, to pipe a query onto. */
+export const mobileSessionSummaries = (): ComposerQuery =>
+  summariesOf(MOBILE_SESSIONS_READ_PATTERN);
+
+/** The KPI row of the session summaries, with their count of sessions. */
+export const mobileKpiQuery = (): ComposerQuery =>
+  mobileSessionSummaries().pipe(`STATS ${mobileSummaryKpiStats().join(', ')}`);
+
+/** The sessions per release, most first (then the higher release), up to `MAX_RELEASE_ROWS`. */
+export const mobileReleasesQuery = (): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('release')} = app.version`)
+    .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
+
+/** The sessions per OS name and platform, most first. */
+export const mobileOsNamesQuery = (): ComposerQuery =>
+  mobileSessionSummaries()
+    // Not `platform = platform`: aliasing a field to its own name fails while it's unmapped.
+    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, platform`)
+    .pipe(`SORT ${col('sessions')} DESC`)
+    .pipe(`LIMIT ${OS_NAME_ROWS}`);
+
+/** The summaries of `source` per environment, aliased as the column `toEnvironments` reads. */
+export const mobileEnvironmentsQuery = (
+  source: ComposerQuery = mobileSessionSummaries()
+): ComposerQuery =>
+  source
+    .pipe(`STATS ${col('docs')} = COUNT(*) BY \`${MOBILE_FIELDS.environment}\` = environment`)
+    .pipe(`SORT ${col('docs')} DESC`)
+    .pipe(`LIMIT ${MAX_ENVIRONMENTS + 1}`);
+
+/**
+ * The newest release of each application over the session summaries the filter narrows to, up to
+ * `limit` applications, ordered as `withLatestReleases` does: a release first seen at the start of
+ * its first session.
+ */
+export const mobileLatestReleasesQuery = (limit: number): ComposerQuery =>
+  withLatestReleases(
+    mobileSessionSummaries().pipe(`EVAL ${MOBILE_FIELDS.serviceVersion} = app.version`),
+    esql.exp`start_time`
+  ).pipe(`LIMIT ${limit}`);
+
+/** The crash group summaries, to pipe a query onto. */
+export const mobileCrashGroupSummaries = (): ComposerQuery =>
+  summariesOf(MOBILE_CRASH_GROUPS_READ_PATTERN);
+
+/** When the crashes a crash group query counts happened: `[start, end)`, in milliseconds. */
+export interface CrashRange {
+  start: number;
+  end: number;
+}
+
+/** The crash group summary fields the queries read, but those that identify a summary. */
+const CARRIED_FIELDS = [
+  '`app.installation_id`',
+  'type',
+  'release',
+  'ios_report',
+  '`os.version`',
+  '`device.model`',
+  '`os.name`',
+  'environment',
+] as const;
+
+/**
+ * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
+ * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
+ * Only the summaries the range cuts through are expanded; the others keep their stored count, which
+ * also counts crashes of the same millisecond that `times` holds once.
+ */
+const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery =>
+  source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
+    crashes_from: new Date(start).toISOString(),
+  }}) AND last_time < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`
+    .pipe('EVAL times = CASE(whole, MV_MIN(times), times)')
+    .pipe('MV_EXPAND times')
+    .pipe('WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)')
+    .pipe(
+      `STATS ${[
+        'expanded = COUNT(*)',
+        'stored_count = MAX(count)',
+        'is_whole = MAX(whole)',
+        'first_time = MIN(times)',
+        'range_last = MAX(times)',
+        'stored_last = MAX(last_time)',
+        ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
+      ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
+    )
+    .pipe(
+      'EVAL count = CASE(is_whole, TO_LONG(stored_count), expanded), last_time = CASE(is_whole, stored_last, range_last)'
+    )
+    .pipe('DROP expanded, stored_count, is_whole, range_last, stored_last');
+
+/**
+ * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
+ * the events, not the users. Each summary is a session's crashes of the group; the type and the
+ * session are the latest crash's, which `crashGroupLabelsQuery` reads the message and frame of.
+ */
+export const mobileCrashGroupsQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
+    .pipe(
+      `STATS ${[
+        `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
+        `${col('sessions')} = COUNT(*)`,
+        `${col('events')} = SUM(count)`,
+        `${col('firstSeen')} = MIN(first_time)`,
+        `${col('lastSeen')} = MAX(last_time)`,
+        `${col('exceptionType')} = LAST(type, last_time)`,
+        `${col('sessionId')} = LAST(\`session.id\`, last_time)`,
+        `${col('firstRelease')} = FIRST(release, first_time)`,
+        `${col('lastRelease')} = LAST(release, last_time)`,
+        `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+      ].join(', ')} BY ${col('fingerprint')}`
+    )
+    .pipe(`SORT ${col('users')} DESC, ${col('events')} DESC`)
+    .pipe(`LIMIT ${ERROR_GROUPS_ROWS}`);
+
+/** The releases each of `fingerprints` crashed on, and its first crash. */
+export const mobileCrashGroupHistoryQuery = (
+  fingerprints: readonly string[],
+  range: CrashRange
+): ComposerQuery => {
+  const isListed = Builder.expression.func.binary('in', [
+    esql.col(col('fingerprint')),
+    Builder.expression.list.tuple({
+      values: fingerprints.map((value) => Builder.expression.literal.string(value)),
+    }),
+  ]);
+  return withCrashesIn(mobileCrashGroupSummaries().pipe`WHERE ${isListed}`, range)
+    .pipe(
+      `STATS ${[
+        `${col('releases')} = VALUES(release)`,
+        `${col('unversioned')} = COUNT(*) WHERE release IS NULL`,
+        `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+        `${col('firstSeen')} = MIN(first_time)`,
+        `${col('firstRelease')} = FIRST(release, first_time)`,
+      ].join(', ')} BY ${col('fingerprint')}`
+    )
+    .pipe(`LIMIT ${fingerprints.length}`);
+};
+
+/** The crash group summary field each breakdown of a group counts by. */
+const BREAKDOWN_FIELDS: Readonly<Record<CrashBreakdownName, string>> = {
+  releases: 'release',
+  osVersions: '`os.version`',
+  deviceModels: '`device.model`',
+};
+
+const withFingerprint = (fingerprint: string, range: CrashRange): ComposerQuery =>
+  withCrashesIn(
+    mobileCrashGroupSummaries().pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`,
+    range
+  );
+
+/**
+ * A group's crashes per value of a breakdown, most first, each row with the group's crashes in all,
+ * so "Other" holds every crash the top values leave out. Crashes without a value have a `null` one,
+ * which can take a row: one more than the top values leaves room for it.
+ */
+export const mobileCrashGroupBreakdownQuery = (
+  fingerprint: string,
+  name: CrashBreakdownName,
+  range: CrashRange
+): ComposerQuery =>
+  withFingerprint(fingerprint, range)
+    .pipe(`INLINE STATS ${col('total')} = SUM(count)`)
+    .pipe(
+      `STATS ${col('count')} = SUM(count), ${col('total')} = MAX(${col('total')}) BY ${col(
+        'value'
+      )} = ${BREAKDOWN_FIELDS[name]}`
+    )
+    .pipe(`SORT ${col('count')} DESC, ${col('value')}`)
+    .pipe(`LIMIT ${CRASH_BREAKDOWN_TOP + 1}`);
+
+/** The session and time of a group's latest crash, from its crash group summaries. */
+export const mobileLatestCrashGroupSummaryQuery = (
+  fingerprint: string,
+  range: CrashRange
+): ComposerQuery =>
+  withFingerprint(fingerprint, range)
+    .pipe('SORT last_time DESC')
+    .pipe('LIMIT 1')
+    .pipe(`EVAL ${col('sessionId')} = \`session.id\`, ${col('lastSeen')} = last_time`)
+    .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}`);
+
+/** The crashes per release that crashed, most first (then the higher release). */
+export const mobileCrashReleasesQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
+    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('release')} = release`)
+    .pipe(`SORT ${col('events')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
+
+/** The crashes per OS name that crashed, most first. */
+export const mobileCrashOsNamesQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
+    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('osName')} = os.name`)
+    .pipe(`SORT ${col('events')} DESC, ${col('osName')}`)
+    .pipe(`LIMIT ${OS_NAME_ROWS}`);
+
+/** The `BY` field of a series: each session's bucket of `interval`, in the request's time zone. */
+const bucketOf = (interval: HistogramInterval): string =>
+  `${col('bucket')} = TBUCKET(${BasicPrettyPrinter.expression(toEsqlDuration(interval))})`;
+
+/** Sessions and crashed sessions per bucket of `interval`, each session at its `start_time`. */
+export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(
+      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.crashedSessions} BY ${bucketOf(interval)}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+/** The cold and warm start averages and counts per bucket of `interval`, each session at its `start_time`. */
+export const mobileAppStartSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(`STATS ${appStartStats().join(', ')} BY ${bucketOf(interval)}`)
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+/** The ANRs and hangs per bucket of `interval`, each session at its `start_time`. */
+export const mobileFreezeSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(
+      `STATS ${col('anrs')} = SUM(anr_count), ${col('hangs')} = SUM(hang_count) BY ${bucketOf(interval)}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+const ANDROID_SESSIONS = `WHERE platform == "${MOBILE_PLATFORM.android}"`;
+
+/** The users, and those with a user-perceived ANR. */
+const anrUserStats = (): string =>
+  [
+    MOBILE_SUMMARY_STATS.users,
+    `${col('anrUsers')} = COUNT_DISTINCT(app.installation_id) WHERE perceived_anr_count > 0`,
+  ].join(', ');
+
+/** The Android users, and those with a user-perceived ANR, per day when `daily`, or over the range. */
+export const mobileAnrRatesQuery = (daily: boolean): ComposerQuery => {
+  const android = mobileSessionSummaries().pipe(ANDROID_SESSIONS);
+  if (!daily) {
+    return android.pipe(`STATS ${anrUserStats()}`);
+  }
+  return android
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(`STATS ${anrUserStats()} BY ${bucketOf(ANR_RATE_INTERVAL)}`)
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+};
+
+/** The iOS users and sessions, and those with a hang. */
+export const mobileHangRatesQuery = (): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe(`WHERE platform == "${MOBILE_PLATFORM.ios}"`)
+    .pipe(
+      `STATS ${[
+        MOBILE_SUMMARY_STATS.users,
+        MOBILE_SUMMARY_STATS.sessions,
+        `${col('hangUsers')} = COUNT_DISTINCT(app.installation_id) WHERE hang_count > 0`,
+        `${col('hangSessions')} = COUNT(*) WHERE hang_count > 0`,
+      ].join(', ')}`
+    );
+
+/** The daily users and ANR users of each device model of `days`, averaged over its days. */
+const dailyDeviceAnrRates = (
+  android: ComposerQuery,
+  { start, end }: CompleteDays
+): ComposerQuery => {
+  const [users, anrUsers, rate] = [col('users'), col('anrUsers'), col('rate')];
+  const [ratedUsers, ratedAnrUsers, model] = [
+    col('ratedUsers'),
+    col('ratedAnrUsers'),
+    col('deviceModel'),
+  ];
+  const isRated = `WHERE ${rate} IS NOT NULL`;
+  return android
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(`STATS ${anrUserStats()} BY ${bucketOf(ANR_RATE_INTERVAL)}, ${model} = device.model`)
+    .pipe(
+      `WHERE ${col('bucket')} >= TO_DATETIME("${new Date(start).toISOString()}") AND ${col(
+        'bucket'
+      )} < TO_DATETIME("${new Date(end).toISOString()}")`
+    )
+    .pipe(
+      `EVAL ${rate} = CASE(${users} >= ${MIN_DAY_USERS}, LEAST(TO_DOUBLE(${anrUsers}) / ${users}, 1.0), NULL)`
+    )
+    .pipe(
+      `STATS ${[
+        `${ratedUsers} = AVG(${users}) ${isRated}`,
+        `${ratedAnrUsers} = AVG(${anrUsers}) ${isRated}`,
+        `${users} = AVG(${users})`,
+        `${anrUsers} = AVG(${anrUsers})`,
+        `${rate} = AVG(${rate})`,
+      ].join(', ')} BY ${model}`
+    )
+    .pipe(
+      `EVAL ${users} = COALESCE(${ratedUsers}, ${users}), ${anrUsers} = COALESCE(${ratedAnrUsers}, ${anrUsers})`
+    )
+    .pipe(`DROP ${ratedUsers}, ${ratedAnrUsers}`);
+};
+
+/**
+ * The Android device models with the most users, and their users with a user-perceived ANR: over
+ * the range, or per day of `daily` and averaged, as Google Play's per-model rate is a share of
+ * daily users.
+ */
+export const mobileDeviceAnrRatesQuery = (daily?: CompleteDays): ComposerQuery => {
+  const model = col('deviceModel');
+  const android = mobileSessionSummaries()
+    .pipe(ANDROID_SESSIONS)
+    .pipe('WHERE device.model IS NOT NULL');
+  const byModel = daily
+    ? dailyDeviceAnrRates(android, daily)
+    : android.pipe(`STATS ${anrUserStats()} BY ${model} = device.model`);
+  return byModel.pipe(`SORT ${col('users')} DESC, ${model} ASC`).pipe(`LIMIT ${TOP_DEVICE_MODELS}`);
+};
+
+/** The hangs per duration bin, summed over the sessions, and the thresholds they were reported with. */
+export const mobileHangDurationsQuery = (): ComposerQuery =>
+  mobileSessionSummaries().pipe(
+    `STATS ${[
+      ...HANG_DURATION_BINS.map(
+        (bin) => `${hangBinColumn(bin)} = SUM(\`hang_duration_bins.${bin}\`)`
+      ),
+      `${col('thresholds')} = VALUES(hang_thresholds_ms)`,
+    ].join(', ')}`
+  );
+
+const NON_EMPTY_RELEASE = 'WHERE app.version IS NOT NULL AND app.version != ""';
+
+/** Rows the release markers read: one per release the application ever had. */
+const MAX_RELEASE_FIRST_SEEN_ROWS = 10000;
+
+const releaseIn = (releases: readonly string[]) =>
+  Builder.expression.func.binary('in', [
+    esql.exp`app.version`,
+    Builder.expression.list.tuple({
+      values: releases.map((release) => Builder.expression.literal.string(release)),
+    }),
+  ]);
+
+const releaseStats = (reports: FreezeReports): string =>
+  `STATS ${[...mobileSummaryKpiStats(), ...mobileSummaryFreezeStats(reports)].join(', ')}`;
+
+/** The KPIs and freeze sessions of each release, most sessions first, up to `limit`. */
+export const mobileReleaseStatsQuery = (limit: number, reports: FreezeReports): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe(`${releaseStats(reports)} BY ${col('release')} = app.version`)
+    .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${limit}`);
+
+/** The KPIs and freeze sessions of every release but `releases` together: the "Other" group. */
+export const mobileOtherReleaseStatsQuery = (
+  releases: readonly string[],
+  reports: FreezeReports
+): ComposerQuery =>
+  mobileSessionSummaries().pipe(NON_EMPTY_RELEASE).pipe`WHERE NOT (${releaseIn(releases)})`.pipe(
+    releaseStats(reports)
+  );
+
+/** Sessions, exceptions and crashed sessions per bucket and release group, at each session's start. */
+export const mobileReleaseSeriesQuery = (
+  releases: readonly string[],
+  interval: HistogramInterval
+): ComposerQuery =>
+  mobileSessionSummaries().pipe(NON_EMPTY_RELEASE).pipe('EVAL @timestamp = start_time')
+    .pipe`EVAL ${resultColumn('releaseGroup')} = CASE(${releaseIn(releases)}, app.version, ${OTHER_RELEASE_KEY})`
+    .pipe(
+      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.exceptions}, ${
+        MOBILE_SUMMARY_STATS.crashedSessions
+      } BY ${bucketOf(interval)}, ${col('releaseGroup')}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+/** The start of each release's first session, and of the application's first, across its summaries. */
+export const mobileReleaseFirstSeenQuery = (): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe(`INLINE STATS ${col('appFirstSeen')} = MIN(start_time)`)
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe(
+      `STATS ${col('firstSeen')} = MIN(start_time), ${col('appFirstSeen')} = MIN(${col('appFirstSeen')}) BY ${col('release')} = app.version`
+    )
+    .pipe(`SORT ${col('firstSeen')} ASC`)
+    .pipe(`LIMIT ${MAX_RELEASE_FIRST_SEEN_ROWS}`);
+
+/** Per kind of freeze: the platform whose SDK reports it, and the columns of their sessions. */
+const FREEZE_STATS = {
+  anr: {
+    platform: MOBILE_PLATFORM.android,
+    platformSessions: 'androidSessions',
+    freezeSessions: 'anrSessions',
+    count: 'anr_count',
+  },
+  hang: {
+    platform: MOBILE_PLATFORM.ios,
+    platformSessions: 'iosSessions',
+    freezeSessions: 'hangSessions',
+    count: 'hang_count',
+  },
+} as const satisfies Record<
+  FreezeKind,
+  {
+    platform: string;
+    platformSessions: keyof typeof RESULT_COLUMNS;
+    freezeSessions: keyof typeof RESULT_COLUMNS;
+    count: string;
+  }
+>;
+
+/**
+ * The sessions with each reported kind of freeze, as `STATS` fields, and those of its platform when
+ * it's the only kind reported; the row reads with `reportedFreezeSessions`.
+ */
+export const mobileSummaryFreezeStats = (reports: FreezeReports): string[] => {
+  const kinds = Object.values(FREEZE_KINDS).filter((kind) => reports[kind]);
+  const [onlyKind] = kinds.length === 1 ? kinds : [];
+  return [
+    ...(onlyKind
+      ? [
+          `${col(FREEZE_STATS[onlyKind].platformSessions)} = COUNT(*) WHERE platform == "${
+            FREEZE_STATS[onlyKind].platform
+          }"`,
+        ]
+      : []),
+    ...kinds.map(
+      (kind) =>
+        `${col(FREEZE_STATS[kind].freezeSessions)} = COUNT(*) WHERE ${FREEZE_STATS[kind].count} > 0`
+    ),
+  ];
+};
+
+/**
+ * Whether the sessions running in the range, or the `FREEZE_REPORTS_LOOKBACK_MS` before `end` if
+ * longer, had each kind of freeze: whether the application's SDKs report them at all, of any
+ * release or OS.
+ */
+export const getMobileFreezeReports = async ({
+  esClient,
+  serviceName,
+  start,
+  end,
+  environment,
+}: {
+  esClient: TracedElasticsearchClient;
+  serviceName: string;
+  start: number;
+  end: number;
+  environment?: string;
+}): Promise<FreezeReports> => {
+  const query = mobileSessionSummaries().pipe`STATS ${[
+    Builder.expression.where([
+      esql.exp`${resultColumn('anrs')} = COUNT(*)`,
+      esql.exp`anr_count > 0`,
+    ]),
+    Builder.expression.where([
+      esql.exp`${resultColumn('hangs')} = COUNT(*)`,
+      esql.exp`hang_count > 0`,
+    ]),
+  ]}`;
+  const [row] = await runEsql<FreezeReportsRow>(
+    esClient,
+    'get_mobile_summary_freeze_reports',
+    query,
+    mobileSummariesScopeQuery({
+      serviceName,
+      environment,
+      start: Math.min(start, end - FREEZE_REPORTS_LOOKBACK_MS),
+      end,
+      overlap: true,
+    })
+  );
+  return {
+    anr: (row?.[RESULT_COLUMNS.anrs] ?? 0) > 0,
+    hang: (row?.[RESULT_COLUMNS.hangs] ?? 0) > 0,
+  };
+};
+
+/**
+ * The period of equal length before `[start, end)`, or null when it starts before `summariesFrom`
+ * (`SummariesReach.from`), as the summaries can't hold all of its sessions, or there are no
+ * summaries: a delta against missing sessions would look like growth.
+ */
+export const previousPeriodInSummaries = (
+  start: number,
+  end: number,
+  summariesFrom: number | null
+): { start: number; end: number } | null => {
+  const previous = getPreviousPeriod(start, end);
+  return summariesFrom !== null && previous.start >= summariesFrom ? previous : null;
+};

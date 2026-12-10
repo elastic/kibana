@@ -122,6 +122,23 @@ export interface OAuthPasswordGetTokenOpts {
   tokenType?: string;
 }
 
+/**
+ * A username and password exchanged for a token that the server returns in a response header
+ * (`basic_login_header_token`). The framework keeps the token in the connector token store, so
+ * every execution of the connector shares one session.
+ */
+export interface BasicLoginHeaderTokenGetTokenOpts {
+  authType: 'basic_login_header_token';
+  /** Absolute sign-in URL on the origin of the connector's requests. */
+  loginUrl: string;
+  username: string;
+  password: string;
+  /** Response header that carries the token. */
+  tokenHeader: string;
+  /** TLS settings for the sign-in, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
+}
+
 export interface EarsGetTokenOpts {
   authType: 'ears';
   provider: string;
@@ -132,6 +149,7 @@ export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
+  | BasicLoginHeaderTokenGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {
