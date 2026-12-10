@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "services",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v2/projects/{projectsId}/locations/{locationsId}/services",
+        "source": "run_v2"
+      }
+    ],
     "getFunction": [
       {
         "method": "get",

@@ -70,12 +70,6 @@ type LatestSource = Pick<ManifestSource, 'url'> & {
   readonly latest: NonNullable<ManifestSource['latest']>;
 };
 
-/** The version the source's `latest` pattern finds in a URL, if any. */
-export const versionIn = (
-  url: string,
-  { latest }: Pick<LatestSource, 'latest'>
-): string | undefined => new RegExp(latest.pattern).exec(url)?.[1];
-
 /**
  * The URL of a newer version of the source: `latest.next` with the version in it, or else the
  * source's URL with the version its pattern finds there replaced.

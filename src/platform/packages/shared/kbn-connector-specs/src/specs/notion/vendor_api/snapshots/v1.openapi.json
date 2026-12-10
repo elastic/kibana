@@ -6304,6 +6304,111 @@
           }
         }
       }
+    },
+    "/v1/users": {
+      "get": {
+        "operationId": "get-users",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start_cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/notionVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "object": {
+                      "const": "list",
+                      "type": "string"
+                    },
+                    "results": {
+                      "items": {
+                        "$ref": "#/components/schemas/userObjectResponse"
+                      },
+                      "type": "array"
+                    },
+                    "type": {
+                      "const": "user",
+                      "type": "string"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/emptyObject"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "user",
+                    "object",
+                    "next_cursor",
+                    "has_more",
+                    "results"
+                  ],
+                  "title": "User",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error_api_400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error_api_401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error_api_403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error_api_404"
+          },
+          "406": {
+            "$ref": "#/components/responses/error_api_406"
+          },
+          "409": {
+            "$ref": "#/components/responses/error_api_409"
+          },
+          "429": {
+            "$ref": "#/components/responses/error_api_429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error_api_500"
+          },
+          "503": {
+            "$ref": "#/components/responses/error_api_503"
+          },
+          "504": {
+            "$ref": "#/components/responses/error_api_504"
+          },
+          "529": {
+            "$ref": "#/components/responses/error_api_529"
+          }
+        }
+      }
     }
   },
   "security": [

@@ -1,5 +1,25 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "null",
+          "request": {
+            "cursorParam": "start_cursor",
+            "sizeParam": "page_size"
+          },
+          "response": {
+            "hasMorePath": "has_more",
+            "itemsPath": "results",
+            "nextPath": "next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/users",
+        "source": "v1"
+      }
+    ],
     "getDataSource": [
       {
         "method": "get",

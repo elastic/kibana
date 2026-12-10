@@ -303,10 +303,12 @@ export interface OperationMatcherOptions {
  * the one with the fewest parameters spanning segments wins, so Azure's
  * `/subscriptions/{subscriptionId}/…/managedClusters/{resourceName}` takes precedence over the
  * catch-all `/{resourceId}`, then the one with the fewest parameters, so `/items/new` takes
- * precedence over `/items/{id}`, then the one that matches the trailing slash as spelled (it is
- * optional otherwise), then the one with the most literal text, so `/items/{id}:archive` takes
- * precedence over `/items/{id}`. Operations on that template, as `x-ms-paths` declares them, are told apart by
- * the query parameters their keys fix and their required parameters with one allowed value:
+ * precedence over `/items/{id}`; a method that path doesn't declare gets 405 rather than falling
+ * through to `/items/{id}`. Among the operations for the method, the one that matches the trailing
+ * slash as spelled wins (it is optional otherwise), then the one with the most literal text, so
+ * `/items/{id}:archive` takes precedence over `/items/{id}`. Operations on that template, as
+ * `x-ms-paths` declares them, are told apart by the query parameters their keys fix and their
+ * required parameters with one allowed value:
  * those the request sends with another value are left out, unless every operation is, then the
  * one with the most fixed query parameters wins, then the one that declares the most of the query
  * and header parameters the request sends, then the one with the fewest required parameters
@@ -354,21 +356,25 @@ export const createOperationMatcher = (
         )}`,
       };
     }
-    const forMethod = candidates.filter(
+    // The template's shape wins before the method is considered: the fewest parameters spanning
+    // segments, then the fewest parameters. So `/items/new` takes precedence over `/items/{id}`,
+    // and both over a catch-all `/{resourceId}`, whatever the request's parameters, and a method
+    // `/items/new` doesn't declare gets 405 rather than falling through to `/items/{id}`.
+    const shapeOf = ({ route }: (typeof candidates)[number]) =>
+      [multiSegmentByTemplate.get(route.template) ?? 0, route.parameterNames.length] as const;
+    const [fewest] = candidates.map(shapeOf).sort(bySpecificity);
+    const onShape = candidates.filter((candidate) =>
+      shapeOf(candidate).every((value, index) => value === fewest[index])
+    );
+    const forMethod = onShape.filter(
       ({ route }) => route.operation.method === method.toLowerCase()
     );
-    // The most specific path template wins first, so `/items/new` takes precedence over
-    // `/items/{id}`, and both over a catch-all `/{resourceId}`, whatever the request's parameters;
-    // discriminators only tell apart operations on that template, as `x-ms-paths` declares them.
-    // A template that matches without dropping or adding a trailing slash wins among as specific
-    // ones, so a spec with both `/items` and `/items/` answers each from its own.
+    // Among the operations for the method, a template that matches without dropping or adding a
+    // trailing slash wins, so a spec with both `/items` and `/items/` answers each from its own,
+    // then the one with the most literal text. Discriminators only tell apart operations on that
+    // template, as `x-ms-paths` declares them.
     const specificity = ({ route, exact }: (typeof forMethod)[number]) =>
-      [
-        multiSegmentByTemplate.get(route.template) ?? 0,
-        route.parameterNames.length,
-        exact ? 0 : 1,
-        -route.literalLength,
-      ] as const;
+      [exact ? 0 : 1, -route.literalLength] as const;
     const [mostSpecific] = forMethod.map(specificity).sort(bySpecificity);
     const onTemplate = forMethod
       .filter((candidate) =>
@@ -395,7 +401,7 @@ export const createOperationMatcher = (
           a.missing - b.missing
       );
     if (!best) {
-      const allowed = [...new Set(candidates.map(({ route }) => route.operation.method))];
+      const allowed = [...new Set(onShape.map(({ route }) => route.operation.method))];
       return {
         status: 405,
         message: `The path only allows ${allowed.map((name) => name.toUpperCase()).join(', ')}`,

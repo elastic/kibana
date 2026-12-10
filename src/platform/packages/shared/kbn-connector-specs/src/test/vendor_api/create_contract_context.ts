@@ -31,6 +31,7 @@ import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 import { trackGraphQLFieldUse } from './graphql_field_use';
 import { isGraphQLOperation, matchedOperationOf } from './matched_operation';
+import { recordedActionsOf } from './recorded_actions';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -381,7 +382,7 @@ export const createContractContext = async ({
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
-    const action = connector.actions[name];
+    const action = recordedActionsOf(connector)[name];
     if (!action) {
       throw new Error(`${connector.metadata.id} has no action ${name}`);
     }

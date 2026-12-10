@@ -42,11 +42,10 @@ const operationOf = (
   return typeof operationName === 'string'
     ? operations.find(({ name }) => name?.value === operationName)
     : operations.length === 1
-    ? operations[0]
-    : undefined;
+      ? operations[0]
+      : undefined;
 };
 
-// Records the fields of an argument value as `sent`, through the variables it refers to.
 // Records the strings an argument is sent as `values`; the schema says which are enum values.
 const recordSentValues = (value: unknown, use: FieldUse, path: string): void => {
   if (typeof value === 'string') {

@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "NextToken",
+            "in": "body"
+          },
+          "response": {
+            "itemsPath": "Metrics",
+            "nextPath": "NextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/ListMetrics",
+        "source": "metrics"
+      }
+    ],
     "disableAlarmActions": [
       {
         "method": "post",

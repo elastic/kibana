@@ -2025,6 +2025,1200 @@
   "openapi": "3.0.0",
   "paths": {
     "/": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "url",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preloadUrl",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "noServiceWorker",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "html",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x0d"
+                }
+              ],
+              "default": "final"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pdf",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/FancyFile@0x0e"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "file",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/FancyFile@0x0e"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PageSelection@0x0f"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "respondWith",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/enum@0x10"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "default": "content"
+            }
+          },
+          {
+            "in": "query",
+            "name": "withGeneratedAlt",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "retainImages",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x12"
+                }
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "retainMedia",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x13"
+                }
+              ],
+              "default": "link"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x14"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "retainLinks",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x15"
+                }
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "in": "query",
+            "name": "withLinksSummary",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "withImagesSummary",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "noCache",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "removeOverlay",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "detachInvisibles",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "noGfm",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "cacheTolerance",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "targetSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "waitForSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "removeSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keepImgDataUrl",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "withIframe",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "withShadowDom",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "skipCertVerification",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "webBotAuth",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/enum@0x16"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "setCookies",
+            "schema": {
+              "anyOf": [
+                {
+                  "nullable": true
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "exportStorageState",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "proxyUrl",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proxyResources",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "proxy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "userAgent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "engine",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/enum@0x1c"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "injectPageScript",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "injectFrameScript",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "referer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tokenBudget",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assertStatusCode",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "instruction",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "jsonSchema",
+            "schema": {
+              "nullable": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "robotsTxt",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PseudoBoolean@0x11"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "zeroDataRetention",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PseudoBooleanLoose@0x0c"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "respondTiming",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/enum@0x26"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "markdownChunking",
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/enum@0x27"
+                    }
+                  ]
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxTokens",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "token",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Cache-Tolerance",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-No-Cache",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Respond-With",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wait-For-Selector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Target-Selector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Remove-Selector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Keep-Img-Data-Url",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Proxy-Url",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Proxy-Resources",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Proxy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Robots-Txt",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "DNT",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Set-Cookie",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Export-Storage-State",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-With-Generated-Alt",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-With-Images-Summary",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-With-links-Summary",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Retain-Links",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Retain-Images",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Retain-Media",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Preset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-With-Iframe",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-With-Shadow-Dom",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Skip-Cert-Verification",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Timeout",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Locale",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Referer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Token-Budget",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Max-Tokens",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Assert-Status-Code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Respond-Timing",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Engine",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Base",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Remove-Overlay",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Detach-Invisibles",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Markdown-Chunking",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Heading-Style",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Hr",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Bullet-List-Marker",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Em-Delimiter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Strong-Delimiter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Link-Style",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Md-Link-Reference-Style",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Preload-Url",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-No-Service-Worker",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "primitive": true,
+                      "properties": {
+                        "code": {
+                          "default": 200,
+                          "type": "number"
+                        },
+                        "data": {
+                          "type": "string"
+                        },
+                        "meta": {
+                          "nullable": true
+                        },
+                        "status": {
+                          "default": 20000,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "status"
+                      ],
+                      "title": "ReaderEnvelopeWrappedString",
+                      "type": "object"
+                    },
+                    {
+                      "primitive": true,
+                      "properties": {
+                        "code": {
+                          "default": 200,
+                          "type": "number"
+                        },
+                        "data": {
+                          "nullable": true
+                        },
+                        "meta": {
+                          "nullable": true
+                        },
+                        "status": {
+                          "default": 20000,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "status"
+                      ],
+                      "title": "ReaderEnvelopeWrappedObject",
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ParamValidationError@0x29"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/DataStreamBrokenError@0x2a"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AuthenticationFailedError@0x2b"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AuthenticationRequiredError@0x2c"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/TierFeatureConstraintError@0x2d"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/InsufficientBalanceError@0x2e"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/OperationNotAllowedError@0x2f"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AbuseAlleviationError@0x30"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ResourcePolicyDenyError@0x31"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BudgetExceededError@0x32"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TargetFileTooLargeError@0x33"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/SubmittedDataMalformedError@0x34"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/DownstreamServiceFailureError@0x35"
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AssertionFailureError@0x36"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RateLimitTriggeredError@0x37"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "451": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/HarmfulContentError@0x38"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DownstreamServiceError@0x39"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceNodeResourceDrainError@0x3a"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {}
+          }
+        }
+      },
       "post": {
         "parameters": [
           {

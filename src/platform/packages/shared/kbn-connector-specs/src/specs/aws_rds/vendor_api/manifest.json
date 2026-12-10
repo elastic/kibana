@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/Execute",
+        "source": "rds_data"
+      }
+    ],
     "describeTable": [
       {
         "method": "post",

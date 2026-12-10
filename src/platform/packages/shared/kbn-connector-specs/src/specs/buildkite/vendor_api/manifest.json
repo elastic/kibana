@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "tools/call list_pipelines",
+        "source": "mcp"
+      }
+    ],
     "callTool": [
       {
         "name": "tools/call current_user",

@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/_cluster/health",
+        "source": "core"
+      }
+    ],
     "acknowledgeAlert": [
       {
         "method": "post",
@@ -186,7 +193,7 @@
     },
     "core": {
       "apiVersion": "0.3.0",
-      "fetchedAt": "2026-10-07T20:20:24.121Z",
+      "fetchedAt": "2026-12-03T14:58:14.068Z",
       "format": "openapi",
       "url": "https://github.com/opensearch-project/opensearch-api-specification/releases/download/main-latest/opensearch-openapi.yaml"
     }

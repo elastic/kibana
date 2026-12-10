@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/account-info"
+      }
+    ]
+  },
   "checkUrl": {
     "queries": [{ "source": "v2", "method": "POST", "path": "/url-reputation" }]
   },

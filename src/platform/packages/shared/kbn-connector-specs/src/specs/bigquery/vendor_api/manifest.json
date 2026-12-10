@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/projects/{projectsId}/queries",
+        "source": "v2"
+      }
+    ],
     "executeQuery": [
       {
         "method": "post",

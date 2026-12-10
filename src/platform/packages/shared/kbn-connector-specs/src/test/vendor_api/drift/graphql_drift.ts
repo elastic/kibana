@@ -28,6 +28,7 @@ import {
 } from 'graphql';
 import type { ChangeKind, SpecChange } from './detect_drift';
 import type { MatchedOperation } from '../matched_operation';
+import { operationLabel } from '../matched_operation';
 import { buildSnapshotSchema } from '../spec/protocol_sources';
 
 /** A GraphQL root field an action calls, as the manifest's named operation records it. */
@@ -244,7 +245,7 @@ export const diffGraphQLSchemas = (
           {
             ...rootField,
             typeName: rootTypeOf(before, rootField.method)?.name,
-            operation: `${rootField.method.toUpperCase()} ${rootField.path}`,
+            operation: operationLabel({ method: rootField.method, path: rootField.path }),
             responses,
             requests: inputTypesOf(before, field, responses),
           },
@@ -297,17 +298,17 @@ export const diffGraphQLSchemas = (
     const sides: Array<{ side: 'request' | 'response'; operations: string[] }> = rootOf
       ? [{ side: argName === undefined ? 'response' : 'request', operations: [rootOf.operation] }]
       : argName !== undefined
-      ? [{ side: 'request', operations: operationsOf(responseRoots) }]
-      : beforeType !== undefined && isInputObjectType(beforeType)
-      ? [{ side: 'request', operations: operationsOf(requestRoots) }]
-      : beforeType !== undefined && isEnumType(beforeType) && requestRoots.length > 0
-      ? [
-          { side: 'request', operations: operationsOf(requestRoots) },
-          ...(responseRoots.length > 0
-            ? [{ side: 'response' as const, operations: operationsOf(responseRoots) }]
-            : []),
-        ]
-      : [{ side: 'response', operations: operationsOf(responseRoots) }];
+        ? [{ side: 'request', operations: operationsOf(responseRoots) }]
+        : beforeType !== undefined && isInputObjectType(beforeType)
+          ? [{ side: 'request', operations: operationsOf(requestRoots) }]
+          : beforeType !== undefined && isEnumType(beforeType) && requestRoots.length > 0
+            ? [
+                { side: 'request', operations: operationsOf(requestRoots) },
+                ...(responseRoots.length > 0
+                  ? [{ side: 'response' as const, operations: operationsOf(responseRoots) }]
+                  : []),
+              ]
+            : [{ side: 'response', operations: operationsOf(responseRoots) }];
     const wasDeprecated =
       rootOf !== undefined && deprecationReasonOf(rootFieldOf(before, rootOf)) !== undefined;
     for (const { side, operations } of sides) {
@@ -531,8 +532,8 @@ const resolvePaths = (
     const candidates = isUnionType(named)
       ? named.getTypes()
       : isInterfaceType(named)
-      ? [named, ...schema.getPossibleTypes(named)]
-      : [named];
+        ? [named, ...schema.getPossibleTypes(named)]
+        : [named];
     const keyPath = responsePath ? `${responsePath}/${segment}` : segment;
     return (aliases?.get(keyPath) ?? [segment]).flatMap((name) => {
       const owner = candidates.find((candidate) => Object.hasOwn(fieldsOf(candidate), name));
@@ -671,11 +672,11 @@ export const resolveGraphQLFieldUse = (
       fieldPath === ''
         ? { coordinate: `${rootType.name}.${rootField.path}`, args: field.args }
         : selection?.parent && selection.field
-        ? {
-            coordinate: `${selection.parent.name}.${selection.field}`,
-            args: argsOf(fieldsOf(selection.parent)[selection.field]),
-          }
-        : undefined;
+          ? {
+              coordinate: `${selection.parent.name}.${selection.field}`,
+              args: argsOf(fieldsOf(selection.parent)[selection.field]),
+            }
+          : undefined;
     return (owner?.args ?? [])
       .filter(({ name }) => !present.includes(name))
       .map(({ name }) => `${owner?.coordinate}(${name}:)`);
@@ -730,20 +731,20 @@ const kindOf = (type: GraphQLNamedType): string =>
   isEnumType(type)
     ? 'enum'
     : isUnionType(type)
-    ? 'union'
-    : isInterfaceType(type)
-    ? 'interface'
-    : isObjectType(type)
-    ? 'object'
-    : 'scalar';
+      ? 'union'
+      : isInterfaceType(type)
+        ? 'interface'
+        : isObjectType(type)
+          ? 'object'
+          : 'scalar';
 
 // The values of an enum, or the types an interface or a union can be.
 const membersOf = (schema: GraphQLSchema, type: GraphQLNamedType): string[] =>
   isEnumType(type)
     ? type.getValues().map(({ name }) => name)
     : isUnionType(type) || isInterfaceType(type)
-    ? schema.getPossibleTypes(type).map(({ name }) => name)
-    : [];
+      ? schema.getPossibleTypes(type).map(({ name }) => name)
+      : [];
 
 // How the type of a field an action reads changed: its shape, kind and what it can be, not just
 // its name, since a new enum value or union member leaves the type's name as it was.
