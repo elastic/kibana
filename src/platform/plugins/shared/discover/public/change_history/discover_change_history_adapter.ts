@@ -28,8 +28,8 @@ export const createDiscoverChangeHistoryAdapter = ({
 }: {
   http: HttpSetup;
   canRestore: boolean;
-  /** Called once the session was restored on the server, so the app can reload it. */
-  onRestored: () => void;
+  /** Called once the session was restored on the server, so the app can load it. */
+  onRestored: () => Promise<unknown>;
 }): ChangeHistoryAdapter => ({
   listChanges: async ({ objectId, page, signal }) => {
     try {
@@ -62,7 +62,7 @@ export const createDiscoverChangeHistoryAdapter = ({
         } catch (error) {
           throw mapChangeHistoryHttpError(error);
         }
-        onRestored();
+        await onRestored();
       }
     : undefined,
 });

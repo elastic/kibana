@@ -90,9 +90,9 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
       await page.testSubj.locator('changeHistoryRestoreConfirmModal').waitFor();
       await page.testSubj.click('confirmModalConfirmButton');
 
-      // the app reloads after restoring
-      await discover.waitUntilTabIsLoaded();
-      await expect(modal).toBeHidden();
+      // the confirmation closes, and restoring adds a new version to the history
+      await expect(page.testSubj.locator('changeHistoryRestoreConfirmModal')).toBeHidden();
+      await expect(versions).toHaveCount(TITLES.length + 1);
 
       const { data } = await kbnClient.request<{ data: { title: string } }>({
         method: 'GET',

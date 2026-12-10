@@ -23,7 +23,11 @@ import {
   DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
 } from '../../common/constants';
 import { useDiscoverServices } from '../hooks/use_discover_services';
-import { useInternalStateSelector } from '../application/main/state_management/redux';
+import {
+  internalStateActions,
+  useInternalStateDispatch,
+  useInternalStateSelector,
+} from '../application/main/state_management/redux';
 import { createDiscoverChangeHistoryAdapter } from './discover_change_history_adapter';
 
 const SCOPE = {
@@ -90,8 +94,14 @@ export const DiscoverChangeHistoryProvider = ({
   const sessionId = persistedDiscoverSession?.id ?? '';
   const canRestore = Boolean(capabilities.discover_v2.save) && !persistedDiscoverSession?.managed;
 
-  // the restore happened on the server: reload so the app reads the restored session
-  const onRestored = useCallback(() => window.location.reload(), []);
+  const dispatch = useInternalStateDispatch();
+
+  // the restore happened on the server: reset the tabs to the restored session. Reloading the page
+  // wouldn't show it, as the URL and local tab state take priority over the persisted tabs
+  const onRestored = useCallback(
+    () => dispatch(internalStateActions.restoreDiscoverSession()).unwrap(),
+    [dispatch]
+  );
 
   const adapter = useMemo(
     () => createDiscoverChangeHistoryAdapter({ http, canRestore, onRestored }),

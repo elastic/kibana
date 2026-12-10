@@ -12,7 +12,7 @@ import { createDiscoverChangeHistoryAdapter } from './discover_change_history_ad
 
 const setup = ({ canRestore }: { canRestore: boolean }) => {
   const http = { get: jest.fn(), post: jest.fn() };
-  const onRestored = jest.fn();
+  const onRestored = jest.fn().mockResolvedValue(undefined);
   const adapter = createDiscoverChangeHistoryAdapter({
     http: http as unknown as HttpSetup,
     canRestore,
