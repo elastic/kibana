@@ -65,10 +65,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: ga
-        note: |
-          :applies_to: security: ga
-          This setting is unavailable on the [Elastic AI SOC Engine (EASE)](docs-content://solutions/security/ai/ease/ease-intro.md) Security project type.
+          serverless:
+            observability: ga
 
   - group: "{{esql}} Data Federation"
     id: kibana-data-federation-global-settings

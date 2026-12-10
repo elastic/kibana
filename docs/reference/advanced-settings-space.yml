@@ -674,6 +674,7 @@ groups:
           serverless:
             elasticsearch: ga
             observability: ga
+            security: ga
             vectordb: ga
 
       - setting: "agentBuilder:bashSupport"
@@ -691,6 +692,7 @@ groups:
           serverless:
             elasticsearch: ga
             observability: ga
+            security: ga
             vectordb: ga
 
       - setting: "agentBuilder:experimentalFeatures"
@@ -708,6 +710,7 @@ groups:
           serverless:
             elasticsearch: ga
             observability: ga
+            security: ga
             vectordb: ga
 
       - setting: "agentBuilder:includeFrozenByDefault"
@@ -945,7 +948,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: ga
+          serverless:
+            security: ga
         note: "This setting does not apply to [Attack Discovery](docs-content://solutions/security/ai/attack-discovery/index.md), which uses its own case-creation limit."
 
   - group: Discover
@@ -1530,6 +1534,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
+          observability: preview
 
       - setting: "observability:enableAwsLambdaMetrics"
         id: observability-enable-aws-lambda-metrics
@@ -1949,6 +1954,8 @@ groups:
           eck: ga
           self: ga
           elasticsearch: ga
+          serverless:
+            vectordb: ga
 
       - setting: "courier:setRequestPreference"
         id: courier-setrequestpreference
@@ -2702,6 +2709,8 @@ groups:
           eck: ga
           self: ga
           elasticsearch: ga
+          serverless:
+            vectordb: ga
 
   - group: Workflows
     id: kibana-workflows-settings
