@@ -30,6 +30,7 @@ import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
 import type { TimeRange } from '@kbn/es-query';
+import { registerEntityCentricLabAttachment } from '@kbn/entity-centric-lab-flyout';
 import {
   CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   DISCOVER_APP_LOCATOR,
@@ -278,6 +279,11 @@ export class DiscoverPlugin implements Plugin<
         embeddable: plugins.embeddable,
         application: core.application,
       });
+      // Powers the "Add to chat" pill produced by the entity-centric lab
+      // flyout (mounted from Discover's lab entry point). The helper is
+      // idempotent so it's safe to call from every consumer that ships
+      // the flyout — Streams also registers the same UI.
+      registerEntityCentricLabAttachment(agentBuilder);
     }
 
     plugins.navigation.registerNavigationLinks({

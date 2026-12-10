@@ -48,6 +48,11 @@ import { useAlertResultsToast } from './hooks/use_alert_results_toast';
 import { setBreadcrumbs } from '../../utils/breadcrumbs';
 import { useUnsavedChanges } from './state_management/hooks/use_unsaved_changes';
 import { DiscoverTopNavMenuProvider } from './components/top_nav/discover_topnav_menu';
+import {
+  EntityCentricLabPanel,
+  EntityCentricLabProvider,
+  useEntityCentricLab,
+} from '../../lab/entity_centric';
 
 export interface MainRouteProps {
   customizationContext: DiscoverCustomizationContext;
@@ -89,14 +94,21 @@ export const DiscoverMainRoute = ({
     <DiscoverCustomizationContextProvider value={customizationContext}>
       <RuntimeStateManagerProvider value={runtimeStateManager}>
         <InternalStateProvider store={internalState}>
-          <DiscoverMainRouteContent
-            customizationContext={customizationContext}
-            customizationCallbacks={customizationCallbacks}
-            urlStateStorage={urlStateStorage}
-            internalState={internalState}
-            runtimeStateManager={runtimeStateManager}
-            searchSessionManager={searchSessionManager}
-          />
+          {/*
+           * The lab provider lives here so the entity-centric panel/flyout are
+           * available across every Discover render branch (loading, no data,
+           * single tab, tabs view) without having to duplicate the provider.
+           */}
+          <EntityCentricLabProvider>
+            <DiscoverMainRouteContent
+              customizationContext={customizationContext}
+              customizationCallbacks={customizationCallbacks}
+              urlStateStorage={urlStateStorage}
+              internalState={internalState}
+              runtimeStateManager={runtimeStateManager}
+              searchSessionManager={searchSessionManager}
+            />
+          </EntityCentricLabProvider>
         </InternalStateProvider>
       </RuntimeStateManagerProvider>
     </DiscoverCustomizationContextProvider>
@@ -105,6 +117,9 @@ export const DiscoverMainRoute = ({
 
 const DiscoverMainRouteContent = (props: SingleTabViewProps) => {
   const { customizationContext, runtimeStateManager } = props;
+  // When the entity-centric lab is on we suppress the global no-data page
+  // (`Add integrations`) so the fake logs panel takes over the empty state.
+  const { enabled: entityCentricLabEnabled } = useEntityCentricLab();
   const services = useDiscoverServices();
   const { core, chrome, data } = services;
   const history = useHistory();
@@ -249,12 +264,17 @@ const DiscoverMainRouteContent = (props: SingleTabViewProps) => {
 
   if (showsWelcomePage) {
     return (
-      <NoDataPage
-        {...initializationState}
-        onDataViewCreated={() => {
-          // This is unused if there is no ES data
-        }}
-      />
+      <>
+        <EntityCentricLabPanel />
+        {entityCentricLabEnabled ? null : (
+          <NoDataPage
+            {...initializationState}
+            onDataViewCreated={() => {
+              // This is unused if there is no ES data
+            }}
+          />
+        )}
+      </>
     );
   }
 

@@ -40,8 +40,29 @@ export interface SecondaryMenuItem {
   'data-test-subj'?: string;
   /** Optional badge to display next to the label. */
   badgeType?: BadgeType;
+  /** Optional right-aligned notification count (10,000 → `10k`, above → `10k+`). */
+  notificationCount?: number;
+  /** Optional destination when the notification badge is clicked. */
+  notificationHref?: string;
+  /** Optional inventoried resource total (hollow badge). */
+  inventoryCount?: number;
+  /** Of notificationCount, how many have an active alert in a maintenance window. */
+  maintenanceCount?: number;
   /** If true, opens link in a new tab with an external icon. */
   isExternal?: boolean;
+}
+
+/**
+ * A named sub-group of items nested inside a secondary menu section (one extra
+ * level of hierarchy below a section).
+ */
+export interface SecondaryMenuSubGroup {
+  /** Unique identifier for this sub-group. */
+  id: string;
+  /** Display label for the sub-group. */
+  label: string;
+  /** Array of menu items in this sub-group. */
+  items: SecondaryMenuItem[];
 }
 
 /**
@@ -50,10 +71,16 @@ export interface SecondaryMenuItem {
 export interface SecondaryMenuSection {
   /** Unique identifier for this section. */
   id: string;
-  /** Array of menu items in this section. */
+  /** Array of menu items in this section (flat items, above any sub-groups). */
   items: SecondaryMenuItem[];
   /** Optional section header label (omit for unlabeled sections). */
   label?: string;
+  /** Optional named sub-groups rendered below the section's flat items. */
+  subGroups?: SecondaryMenuSubGroup[];
+  /** Draw the horizontal rule under this section. Defaults to true. */
+  divider?: boolean;
+  /** Page the items behind "Show more". For dynamic lists; static navigation shows all links. */
+  isPaginated?: boolean;
 }
 
 /**
@@ -116,8 +143,15 @@ export interface NavigationProps {
    * Pass false for hosts that do not sit under a global header.
    */
   showTopSeparator?: boolean;
-  /** Content to display inside the side panel footer. */
-  sidePanelFooter?: ReactNode;
+  /** Content to display inside the side panel footer. Either a static node or a
+   * render function receiving the opened panel's opener node. */
+  sidePanelFooter?: ReactNode | ((openerNode: MenuItem) => ReactNode);
+  /** Content to display at the top of the side panel. Either a static node or a
+   * render function receiving the opened panel's opener node. */
+  sidePanelHeader?: ReactNode | ((openerNode: MenuItem) => ReactNode);
+  /** Resolver returning an action node (e.g. a settings cog) rendered
+   * right-aligned on a side-panel section header, keyed by section id. */
+  getSectionAction?: (sectionId: string) => ReactNode;
   /** Optional `data-test-subj` attribute for testing purposes. */
   'data-test-subj'?: string;
 }

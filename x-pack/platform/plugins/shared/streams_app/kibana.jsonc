@@ -28,6 +28,8 @@
       "unifiedSearch",
       "unifiedDocViewer",
       "dashboard",
+      "embeddable",
+      "presentationUtil"
     ],
     "optionalPlugins": [
       "agentBuilder",
@@ -35,7 +37,9 @@
       "cps",
       "spaces",
       "indexLifecycleManagement",
-      "evals"
+      "evals",
+      "kql",
+      "observability"
     ],
     "requiredBundles": [
       "discover",

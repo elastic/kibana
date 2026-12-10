@@ -30,6 +30,7 @@ import type {
   BadgeType as SourceBadgeType,
   SecondaryMenuItem as SourceSecondaryMenuItem,
   SecondaryMenuSection as SourceSecondaryMenuSection,
+  SecondaryMenuSubGroup as SourceSecondaryMenuSubGroup,
 } from '../../types';
 
 // Packaged types.
@@ -38,6 +39,7 @@ import type {
   NavigationProps as PackagedNavigationProps,
   SecondaryMenuItem as PackagedSecondaryMenuItem,
   SecondaryMenuSection as PackagedSecondaryMenuSection,
+  SecondaryMenuSubGroup as PackagedSecondaryMenuSubGroup,
 } from './types';
 
 // Simple types must match exactly.
@@ -51,6 +53,7 @@ const _badgeType: ValidateBadgeType = true;
 // Structural types: packaged must be compatible with source.
 const _secondaryMenuItem: PackagedSecondaryMenuItem = {} as SourceSecondaryMenuItem;
 const _secondaryMenuSection: PackagedSecondaryMenuSection = {} as SourceSecondaryMenuSection;
+const _secondaryMenuSubGroup: PackagedSecondaryMenuSubGroup = {} as SourceSecondaryMenuSubGroup;
 
 // `NavigationProps` validation — suppressed because `MenuItem.iconType` is
 // intentionally simplified from `IconType` (string | ComponentClass) to `string`.
@@ -60,6 +63,7 @@ const _navigationProps: PackagedNavigationProps = {} as SourceNavigationProps;
 void _badgeType;
 void _secondaryMenuItem;
 void _secondaryMenuSection;
+void _secondaryMenuSubGroup;
 void _navigationProps;
 
 export const TYPE_VALIDATION_PASSED = true;

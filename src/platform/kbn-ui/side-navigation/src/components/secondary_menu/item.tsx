@@ -21,6 +21,7 @@ import { css } from '@emotion/react';
 
 import type { SecondaryMenuItem } from '../../../types';
 import { BetaBadge } from '../beta_badge';
+import { NavCountBadges } from './nav_count_badges';
 import { useHighContrastModeStyles } from '../../hooks/use_high_contrast_mode_styles';
 import { useScrollToActive } from '../../hooks/use_scroll_to_active';
 import { useLabelMarquee } from '../../hooks/use_label_marquee';
@@ -53,6 +54,10 @@ export const SecondaryMenuItemComponent = ({
   isExternal,
   isHighlighted,
   isNew = false,
+  notificationCount,
+  notificationHref,
+  inventoryCount,
+  maintenanceCount,
   testSubjPrefix,
   ...props
 }: SecondaryMenuItemProps): JSX.Element => {
@@ -77,10 +82,11 @@ export const SecondaryMenuItemComponent = ({
     width: 100%;
 
     > span {
+      width: 100%;
       justify-content: ${iconSide === 'left' ? 'flex-start' : 'space-between'};
     }
 
-    svg:not(.euiBetaBadge__icon):not(.${submenuIconClassName}) {
+    svg:not(.euiBetaBadge__icon):not(.${submenuIconClassName}):not([data-icon-type='bellSlash']) {
       color: ${iconSide === 'right' ? euiTheme.colors.textDisabled : 'inherit'};
     }
 
@@ -104,6 +110,12 @@ export const SecondaryMenuItemComponent = ({
     opacity: 0.6;
   `;
 
+  const showNavCounts =
+    (typeof notificationCount === 'number' &&
+      Number.isFinite(notificationCount) &&
+      notificationCount > 0) ||
+    (typeof inventoryCount === 'number' && Number.isFinite(inventoryCount));
+
   /* Always show non-new badges. Show new ones if isNew check allows it
   badgeType might be undefined for primary items with new secondary items,
   we still want to show the new badge in nested menu if the child item is new */
@@ -120,25 +132,42 @@ export const SecondaryMenuItemComponent = ({
   } = useLabelMarquee({
     gutter: euiTheme.size.s,
     isLabelFirst: !iconType,
-    isLabelLast: !badge && !hasSubmenu && !isExternal,
+    isLabelLast: !badge && !hasSubmenu && !isExternal && !showNavCounts,
   });
 
+  const rowStyles = css`
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    gap: ${euiTheme.size.xs};
+    width: 100%;
+    min-width: 0;
+  `;
+
   const content = (
-    <div css={labelAndBadgeStyles}>
-      <span {...labelProps}>
-        <span {...trackProps}>{children}</span>
-      </span>
-      {badge}
-      {hasSubmenu && (
-        <EuiIcon
-          aria-hidden={true}
-          className={submenuIconClassName}
-          color={euiTheme.colors.textDisabled}
-          css={submenuIconStyles}
-          size="m"
-          type="chevronSingleRight"
-        />
-      )}
+    <div css={rowStyles}>
+      <div css={labelAndBadgeStyles}>
+        <span {...labelProps}>
+          <span {...trackProps}>{children}</span>
+        </span>
+        {badge}
+        {hasSubmenu && (
+          <EuiIcon
+            aria-hidden={true}
+            className={submenuIconClassName}
+            color={euiTheme.colors.textDisabled}
+            css={submenuIconStyles}
+            size="m"
+            type="chevronSingleRight"
+          />
+        )}
+      </div>
+      <NavCountBadges
+        inventoryCount={inventoryCount}
+        notificationCount={notificationCount}
+        notificationHref={notificationHref}
+        maintenanceCount={maintenanceCount}
+      />
     </div>
   );
 

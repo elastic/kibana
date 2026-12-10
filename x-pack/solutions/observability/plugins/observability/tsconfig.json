@@ -116,6 +116,7 @@
     "@kbn/streams-plugin",
     "@kbn/nightshift-shared",
     "@kbn/react-query",
+    "@kbn/entity-centric-lab-flyout",
     "@kbn/response-ops-rule-form",
     "@kbn/data-service",
     "@kbn/ebt-tools",

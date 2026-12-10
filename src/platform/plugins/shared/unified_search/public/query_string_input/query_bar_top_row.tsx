@@ -37,6 +37,7 @@ import {
   type VisorNlResultHandler,
 } from '@kbn/esql/public';
 import type {
+  DurationRange,
   EuiButtonColor,
   EuiFieldText,
   EuiIconProps,
@@ -216,6 +217,11 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
   dataTestSubj?: string;
   dateRangeFrom?: string;
   dateRangeTo?: string;
+  /**
+   * Override the global `timepicker:quickRanges` shortcuts for this picker only.
+   * When omitted, the uiSetting default is used.
+   */
+  commonlyUsedRanges?: DurationRange[];
   disableAutoFocus?: boolean;
   fillSubmitButton: boolean;
   iconType?: EuiIconProps['type'];
@@ -646,7 +652,9 @@ export const QueryBarTopRow = React.memo(
       );
     });
     const commonlyUsedRanges =
-      props.legacyDatePickerProps?.commonlyUsedRanges ?? uiSettingsCommonlyUsedRanges;
+      props.commonlyUsedRanges && props.commonlyUsedRanges.length > 0
+        ? props.commonlyUsedRanges
+        : props.legacyDatePickerProps?.commonlyUsedRanges ?? uiSettingsCommonlyUsedRanges;
 
     // A submit (e.g. a manual Refresh) refetches the data without changing the date range props,
     // so tell the DateRangePicker to re-resolve relative bounds (e.g. `now-15m`) against the new

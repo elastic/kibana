@@ -110,7 +110,7 @@ import {
 } from '../common/locators/cases';
 import { AlertsLocatorDefinition } from '../common/locators/alerts';
 import { TelemetryService } from './services/telemetry/telemetry_service';
-
+import { createEntityCentricLabAlertDetailFlyoutRenderer } from './entity_centric_lab/create_entity_centric_lab_alert_detail_flyout_renderer';
 export interface ConfigSchema {
   unsafe: {
     alertDetails: {
@@ -565,6 +565,11 @@ export class Plugin implements PluginClass<
       config,
       observabilityRuleTypeRegistry: this.observabilityRuleTypeRegistry,
       useRulesLink: createUseRulesLink(),
+      renderEntityCentricLabAlertDetailFlyout: createEntityCentricLabAlertDetailFlyoutRenderer({
+        coreStart,
+        pluginsStart,
+        observabilityRuleTypeRegistry: this.observabilityRuleTypeRegistry,
+      }),
     };
   }
 }

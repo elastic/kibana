@@ -50,6 +50,7 @@ import { InitializationError } from './initialization_error';
 import { MissingDataViewPrompt } from './missing_data_view_prompt';
 import { DiscoverSessionTopNavMenu } from '../top_nav/discover_session_topnav_menu';
 import type { DiscoverSearchSessionManager } from '../../state_management/discover_search_session';
+import { EntityCentricLabPanel, useEntityCentricLab } from '../../../../lab/entity_centric';
 
 export interface SingleTabViewProps {
   customizationContext: DiscoverCustomizationContext;
@@ -70,6 +71,9 @@ export const SingleTabView = ({
 }: SingleTabViewProps) => {
   const dispatch = useInternalStateDispatch();
   const services = useDiscoverServices();
+  // When the entity-centric lab is on we suppress the per-tab no-data page
+  // (`Add integrations`) so the fake logs panel takes over the empty state.
+  const { enabled: entityCentricLabEnabled } = useEntityCentricLab();
 
   const appInitializationState = useInternalStateSelector((state) => state.initializationState);
   const currentTabId = useCurrentTabSelector((tab) => tab.id);
@@ -198,27 +202,30 @@ export const SingleTabView = ({
   if (currentTabInitializationState.initializationStatus === TabInitializationStatus.NoData) {
     return (
       <HideTabsBar customizationContext={customizationContext}>
-        <NoDataPage
-          {...appInitializationState}
-          onDataViewCreated={async (dataViewUnknown) => {
-            await dispatch(internalStateActions.loadDataViewList());
-            dispatch(
-              internalStateActions.setInitializationState({
-                hasESData: true,
-                hasDataView: true,
-              })
-            );
-            const dataView = dataViewUnknown as DataView;
-            initializeTab.current({
-              defaultUrlState: dataView.id
-                ? { dataSource: createDataViewDataSource({ dataViewId: dataView.id }) }
-                : undefined,
-            });
-          }}
-          onESQLNavigationComplete={() => {
-            initializeTab.current();
-          }}
-        />
+        <EntityCentricLabPanel />
+        {entityCentricLabEnabled ? null : (
+          <NoDataPage
+            {...appInitializationState}
+            onDataViewCreated={async (dataViewUnknown) => {
+              await dispatch(internalStateActions.loadDataViewList());
+              dispatch(
+                internalStateActions.setInitializationState({
+                  hasESData: true,
+                  hasDataView: true,
+                })
+              );
+              const dataView = dataViewUnknown as DataView;
+              initializeTab.current({
+                defaultUrlState: dataView.id
+                  ? { dataSource: createDataViewDataSource({ dataViewId: dataView.id }) }
+                  : undefined,
+              });
+            }}
+            onESQLNavigationComplete={() => {
+              initializeTab.current();
+            }}
+          />
+        )}
       </HideTabsBar>
     );
   }
