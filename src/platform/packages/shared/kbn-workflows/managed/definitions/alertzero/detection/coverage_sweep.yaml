@@ -154,8 +154,13 @@ steps:
   # nobody is asked to approve a change that can't be applied as proposed. Started
   # without waiting, like the reviews: the gap search doesn't depend on it, and a
   # failed start never stops the sweep.
+  #
+  # The `if` keeps the sweep runnable on its own: an unconditional `inherit` call marks a
+  # workflow as runnable only under a parent's identity. A run by hand has no service
+  # account to hand down, so there the call fails and the sweep goes on without expiry.
   - name: expire_stale_proposals
     type: workflow.executeAsync
+    if: "${{ consts.expiry_actions != empty }}"
     with:
       workflow-id: system-security-expire-stale-proposals
       run-as-mode: inherit
