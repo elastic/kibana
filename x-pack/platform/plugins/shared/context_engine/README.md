@@ -622,7 +622,7 @@ waves / page   = ceil(batches / in flight)
 page seconds   = waves x (batch latency + engine time per wave) + read and checkpoint time
 pages / run    = min(100, max(1, ceil(1440 / page seconds) - 1))   drain budget 1440s, loop cap 100
 tokens / run   = pages x page tokens                  0 when the run or a batch times out
-peak tokens / min = in flight x batch tokens x ceil(60 / (batch latency + engine time))
+peak tokens / min = min(batches, in flight x ceil(60 / (batch latency + engine time))) x batch tokens
 ```
 
 - The loop reads another page only while the time so far plus the slowest page stays under the
@@ -636,9 +636,12 @@ peak tokens / min = in flight x batch tokens x ceil(60 / (batch latency + engine
 - Each running batch is a task of the node, and a node runs 10 tasks at once by default
   (`xpack.task_manager.capacity`), so a `parallel` step does not run more than 10 batches at a time
   there whatever its `concurrency` says. A larger capacity, as on a scaled deployment, lifts it.
-- A batch sends its whole input when it starts, so the peak is the tokens of the batches in flight,
-  however slow each is. The model counts whole starts per minute. A connector that averages its limit
-  over a longer window sees less, so this is the conservative reading.
+- A batch sends its whole input when it starts, so the tokens a connector sees in the first minute of
+  a page are those of every batch that starts in it: the batches in flight, and the next waves that
+  start within the minute, up to the whole page. A 24s model call and 6s of engine time make a 30s
+  wave, so 2 waves start in a minute and a default page of 12 batches (600k tokens) is all submitted
+  in the first minute at concurrency 6 or more (8 batches, 400k, at 4). A connector that averages its
+  limit over a longer window sees less, so this is the conservative reading.
 - Batches are filled with whole sessions up to `batch_tokens`, so a page can hold more batches than
   `max_tokens / batch_tokens`, up to the 100 a read may return.
 - Tokens are the workflow's estimate of transcript size. The prompt and the output are on top of
@@ -686,10 +689,12 @@ What this says:
 
 - The batch latency does not depend on the concurrency: about 24s p50 for 37k tokens from 4 to 10
   batches at once, so the connector's rate limit was not reached. The most it took was 700k input
-  tokens in one minute, with about 370k of them submitted at the start of the first wave.
+  tokens in one minute: the 19-batch page of the 20 run was submitted within 32 seconds, and the
+  15-batch page of the 8 run within 41 seconds, with about 370k of them at the start of the first
+  wave.
 - Concurrency 8 makes a page 1.6 times faster than 4, and 12 makes it 1.85 times faster. In flight
-  stops at 10, the task manager capacity, so 12 and 20 behave as 10. Going from 8 to 12 adds 14%
-  for 25% more tokens in the first minute.
+  stops at 10, the task manager capacity, so 12 and 20 behave as 10. Going from 8 to 12 makes a page
+  14% faster, with the same first-minute tokens when the page fits two waves.
 - Each wave costs about 6s more than the batch itself: the engine takes that long to start a batch
   after a slot frees up (4 to 7s per wave in the runs). The model takes it as `waveOverheadSeconds`.
 - The model predicts the measured page seconds from the measured p50 (24s) and 6s per wave, with the
@@ -705,15 +710,29 @@ What this says:
 
 | Setting | Was | Now | Why |
 |---|---|---|---|
-| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work, and it keeps the first-minute burst to `8 x batch_tokens` (400k at the default 50k) for connectors with lower limits than EIS. |
+| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work. It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a page (see below). |
 | `max_tokens`, `batch_tokens` | 600k, 50k | unchanged | Not varied. A larger page would cut the time lost to the last, partly empty wave. |
 | Run `timeout`, drain budget, batch timeout | 30m, 1440s, 25m | unchanged | The measured runs used a fraction of them. |
 | Memory dreaming and relationships `concurrency` | 4 | unchanged | Not measured. |
 
-A connector that accepts fewer than `8 x batch_tokens` input tokens per minute (400k at the
-defaults) needs a lower concurrency: `maxConcurrencyWithinRate` solves it for a known rate. Where a
-run fails on rate limits, the model call retries twice, 30s apart, and then the page fails and is
-read again by the next run.
+What a connector sees in the first minute of a page depends on the concurrency and the batch
+latency. With the measured 24s model call and 6s of engine time per wave, a fully packed page of 12
+batches of 50k tokens submits:
+
+| Concurrency | Batches in the first minute | Tokens in the first minute |
+|---|---|---|
+| 4 | 8 | 400k |
+| 6 | 12 | 600k |
+| 8 | 12 | 600k |
+| 12 (10 in flight) | 12 | 600k |
+
+The measured page of 15 batches of 35k tokens submitted about 290k at 4 and the whole 528k at 8 and above.
+So 8 is not a gentler default than 12 for a connector with a low limit. A connector that accepts
+fewer input tokens per minute than the page needs a lower concurrency, or a smaller `max_tokens`:
+`maxConcurrencyWithinRate` solves it for a known rate. The default of 8 comes from EIS, where no limit
+was reached; a weaker connector, such as one with a tokens-per-minute quota of a few hundred
+thousand, may need it lowered. Where a run fails on rate limits, the model call retries twice, 30s
+apart, and then the page fails and is read again by the next run.
 
 ### Not measured
 

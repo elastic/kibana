@@ -125,7 +125,7 @@ describe('modelTraceDreamingThroughput', () => {
   it('counts whole starts in a minute, so 45s batches start twice', () => {
     const result = modelTraceDreamingThroughput({
       ...defaults,
-      pageTokens: 100_000,
+      pageTokens: 200_000,
       batchLatencySeconds: 45,
       connectorTokensPerMinute: 150_000,
     });
@@ -168,6 +168,49 @@ describe('modelTraceDreamingThroughput', () => {
     expect(at(4)).toBe(120);
     expect(at(8)).toBe(60);
     expect(at(12)).toBe(60);
+  });
+
+  it('counts the waves that start in the first minute, up to the page', () => {
+    // 24s of model call and 6s of engine time make a 30s wave, so two waves start in a minute.
+    const peak = (concurrency: number) =>
+      modelTraceDreamingThroughput({
+        ...defaults,
+        concurrency,
+        batchLatencySeconds: 24,
+        waveOverheadSeconds: 6,
+      }).peakTokensPerMinute;
+    expect(peak(4)).toBe(400_000);
+    expect(peak(6)).toBe(600_000);
+    expect(peak(8)).toBe(600_000);
+    expect(peak(12)).toBe(600_000);
+  });
+
+  it('never submits more in a minute than the page holds', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      concurrency: 8,
+      pageTokens: 150_000,
+      batchLatencySeconds: 10,
+    });
+    expect(result.peakTokensPerMinute).toBe(150_000);
+  });
+
+  it('finds the concurrency a connector rate allows from the same peak', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      batchLatencySeconds: 24,
+      waveOverheadSeconds: 6,
+      connectorTokensPerMinute: 450_000,
+    });
+    expect(result.maxConcurrencyWithinRate).toBe(4);
+    expect(
+      modelTraceDreamingThroughput({
+        ...defaults,
+        concurrency: 5,
+        batchLatencySeconds: 24,
+        waveOverheadSeconds: 6,
+      }).peakTokensPerMinute
+    ).toBe(500_000);
   });
 
   it('does not count more batches in flight than a page holds', () => {

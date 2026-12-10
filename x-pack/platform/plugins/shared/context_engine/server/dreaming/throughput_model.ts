@@ -74,9 +74,9 @@ export interface TraceDreamingThroughput {
   /** Batches in flight at once: the concurrency, or fewer when the task capacity or the page's batches are fewer. */
   batchesInFlight: number;
   /**
-   * Input tokens the batches submit within one minute at the start of a wave: each batch sends its
-   * input when it starts, so this is not spread over the batch latency. Batches faster than a
-   * minute start again within it.
+   * Input tokens the batches submit within the first minute of a page: each batch sends its input
+   * when it starts, so this is not spread over the batch latency. Waves that start within the
+   * minute, given the batch latency and the engine time per wave, add to it, up to the page.
    */
   peakTokensPerMinute: number;
   /** Input tokens per minute averaged over the whole run. */
@@ -135,7 +135,20 @@ export const modelTraceDreamingThroughput = ({
 
   const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
   const startsPerMinute = Math.ceil(60 / waveSeconds);
-  const peakTokensPerMinute = batchesInFlight * batchTokens * startsPerMinute;
+  // Waves that start within the first minute of a page submit their batches then, up to the page.
+  const peakFor = (inFlight: number) =>
+    Math.min(Math.min(inFlight, batchesPerPage) * startsPerMinute, batchesPerPage) * batchTokens;
+  const peakTokensPerMinute = Math.min(peakFor(effectiveConcurrency), tokensPerPage);
+  const maxConcurrencyWithin = (rate: number) => {
+    const ceiling = Math.min(DEFAULT_PARALLEL_MAX_CONCURRENCY, Math.max(1, taskManagerCapacity));
+    let best = 0;
+    for (let inFlight = 1; inFlight <= ceiling; inFlight++) {
+      if (Math.min(peakFor(inFlight), tokensPerPage) <= rate) {
+        best = inFlight;
+      }
+    }
+    return best;
+  };
   const tokensPerRun = fitsTimeout && fitsBatchTimeout ? pagesPerRun * tokensPerPage : 0;
 
   return {
@@ -153,10 +166,7 @@ export const modelTraceDreamingThroughput = ({
     withinConnectorRate:
       connectorTokensPerMinute === undefined || peakTokensPerMinute <= connectorTokensPerMinute,
     ...(connectorTokensPerMinute !== undefined && {
-      maxConcurrencyWithinRate: Math.min(
-        DEFAULT_PARALLEL_MAX_CONCURRENCY,
-        Math.max(0, Math.floor(connectorTokensPerMinute / (batchTokens * startsPerMinute)))
-      ),
+      maxConcurrencyWithinRate: maxConcurrencyWithin(connectorTokensPerMinute),
     }),
   };
 };
