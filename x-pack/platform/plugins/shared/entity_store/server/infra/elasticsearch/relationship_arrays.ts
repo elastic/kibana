@@ -16,7 +16,15 @@ import { MAX_TERMS, type RelationshipsIndex } from './relationships_reader';
 // search carries fewer of them than on the edges index, to keep requests the same size: with every
 // kind's ids in one request, 25 kinds made requests of about 65 MB.
 
-const idsField = (kind: string): string => `entity.relationships.${kind}.ids`;
+const IDS_PREFIX = 'entity.relationships.';
+const IDS_SUFFIX = '.ids';
+const idsField = (kind: string): string => `${IDS_PREFIX}${kind}${IDS_SUFFIX}`;
+
+/** The kind whose relationships an ids field holds, or undefined for any other field. */
+export const kindOfIdsField = (field: string): string | undefined =>
+  field.startsWith(IDS_PREFIX) && field.endsWith(IDS_SUFFIX)
+    ? field.slice(IDS_PREFIX.length, -IDS_SUFFIX.length)
+    : undefined;
 
 /**
  * The relationship arrays on the space's latest entities index, read for relationships of these
@@ -54,12 +62,27 @@ export const relationshipArraysIndex = async (
               ],
             },
           },
+    queryAll:
+      fields.length === 0
+        ? { match_none: {} }
+        : {
+            bool: {
+              filter: [
+                {
+                  bool: {
+                    should: fields.map(({ field }) => ({ exists: { field } })),
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
     docvalueFields: [ENTITY_ID_FIELD, ...fields.map(({ field }) => field)],
     relationshipsIn: (hit, targetIds) => {
       const entityId = String(hit[ENTITY_ID_FIELD]?.[0] ?? '');
       return fields.flatMap(({ kind, field }) =>
         ((hit[field] ?? []) as string[])
-          .filter((targetEntityId) => targetIds.has(targetEntityId))
+          .filter((targetEntityId) => !targetIds || targetIds.has(targetEntityId))
           .map((targetEntityId) => ({ entityId, kind, targetEntityId }))
       );
     },

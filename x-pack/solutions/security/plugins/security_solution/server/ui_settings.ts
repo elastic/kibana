@@ -371,7 +371,8 @@ export const initUiSettings = (
         technicalPreview: true,
       },
     }),
-    ...(experimentalFeatures.entityAnalyticsBlastRadius && {
+    ...((experimentalFeatures.entityAnalyticsBlastRadius ||
+      experimentalFeatures.entityAnalyticsGraphDailyJob) && {
       [BLAST_RADIUS_RELATIONSHIPS_SETTING]: {
         name: i18n.translate('xpack.securitySolution.uiSettings.blastRadiusRelationshipsLabel', {
           defaultMessage: 'Blast radius relationships',
@@ -380,7 +381,7 @@ export const initUiSettings = (
           'xpack.securitySolution.uiSettings.blastRadiusRelationshipsDescription',
           {
             defaultMessage:
-              'Where the blast radius daily job reads relationships from in this space: the edges index, with one document per relationship, or the relationship arrays on each entity. Takes effect from the next run.',
+              'Where the blast radius and graph daily jobs read relationships from in this space: the edges index, with one document per relationship, or the relationship arrays on each entity. Takes effect from the next run.',
           }
         ),
         type: 'select',

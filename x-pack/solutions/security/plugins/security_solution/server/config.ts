@@ -214,6 +214,43 @@ export const configSchema = schema.object({
        */
       runRecord: schema.boolean({ defaultValue: false }),
     }),
+    /**
+     * The graph daily job: A2 to A8 on the space's whole graph, held in Kibana's memory. Each setting
+     * takes effect when Kibana restarts.
+     */
+    graphDailyJob: schema.object({
+      /**
+       * How the job reads the graph. `passes` leaves it in Elasticsearch: it walks back from the
+       * crown jewels hop by hop for A2, A3 and A7, and reads every entity's relationship arrays
+       * again on each pass for A4, A5, A6 and A8. `memory` reads the whole graph into Kibana's
+       * memory once and runs every algorithm there.
+       */
+      mode: schema.oneOf([schema.literal('passes'), schema.literal('memory')], {
+        defaultValue: 'passes',
+      }),
+      /**
+       * Requests to Elasticsearch the daily job keeps open at once: searches while it reads the graph
+       * (each read is cut into this many slices), then bulk requests while it writes results.
+       */
+      requestsInFlight: schema.number({ defaultValue: 4, min: 1, max: 4 }),
+      /** A space with more entities than this is not read: the run stops and writes nothing. */
+      maxEntities: schema.number({ defaultValue: 10_000_000, min: 1, max: 2_000_000_000 }),
+      /** A run that reads more relationships than this stops and writes nothing. */
+      maxRelationshipsRead: schema.number({
+        defaultValue: 100_000_000,
+        min: 1,
+        max: 2_000_000_000,
+      }),
+      /** Links A7 picks: the fixes that cut the most attack paths. */
+      fixes: schema.number({ defaultValue: 10, min: 1, max: 100 }),
+      /** The most passes of risk propagation (A4) and of clustering (A5). */
+      passes: schema.number({ defaultValue: 20, min: 1, max: 1000 }),
+      /**
+       * Risk propagation stops after the first pass that moves no entity's risk by more than this
+       * share of the largest risk, as clustering stops once no label changes. 0 runs every pass.
+       */
+      riskTolerance: schema.number({ defaultValue: 0.001, min: 0, max: 1 }),
+    }),
     assetCriticality: schema.object({
       csvUpload: schema.object({
         errorRetries: schema.number({ defaultValue: 1 }),

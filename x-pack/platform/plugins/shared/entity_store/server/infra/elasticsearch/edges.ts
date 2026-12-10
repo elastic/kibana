@@ -23,8 +23,9 @@ export const edgesIndex = (namespace: string, kinds: readonly string[]): Relatio
       const intoTargets: QueryDslQueryContainer = { terms: { dst: [...targetIds] } };
       return { bool: { filter: [ofKinds, intoTargets] } };
     },
+    queryAll: { bool: { filter: [ofKinds] } },
     docvalueFields: ['src', 'kind', 'dst'],
-    // The query only matches edges into the targets, so each hit is one relationship.
+    // Either query only matches edges that were asked for, so each hit is one relationship.
     relationshipsIn: ({ src, kind, dst }) => [
       { entityId: src?.[0] ?? '', kind: kind?.[0] ?? '', targetEntityId: dst?.[0] ?? '' },
     ],

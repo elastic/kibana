@@ -29,7 +29,10 @@ type MaintainerRun = RegisterEntityMaintainerConfig['run'];
 type MaintainerState = Awaited<ReturnType<MaintainerRun>>;
 type RunResult = { readonly outcome: string } & Readonly<Record<string, number | string>>;
 
-const toEdgeReader = (relationships: RelationshipsReader, record?: RunRecord): EdgeReader => ({
+export const toEdgeReader = (
+  relationships: RelationshipsReader,
+  record?: RunRecord
+): EdgeReader => ({
   async *edgesInto(nodeIds) {
     for await (const page of relationships.relationshipsInto(nodeIds)) {
       record?.page(page);
@@ -43,7 +46,7 @@ const toEdgeReader = (relationships: RelationshipsReader, record?: RunRecord): E
 });
 
 /** The space's choice of where to read relationships from, read at the start of each run. */
-const readRelationshipsFormat = async (
+export const readRelationshipsFormat = async (
   getStartServices: StartServicesAccessor,
   namespace: string
 ): Promise<RelationshipsFormat> => {

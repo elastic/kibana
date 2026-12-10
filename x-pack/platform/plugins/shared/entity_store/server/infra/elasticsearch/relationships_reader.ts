@@ -37,9 +37,14 @@ export interface RelationshipsIndex {
   readonly chunkSize: number;
   /** Matches the documents holding a relationship into any of these entities. */
   readonly query: (targetIds: readonly string[]) => QueryDslQueryContainer;
+  /** Matches every document holding a relationship, for a reader of the whole graph. */
+  readonly queryAll: QueryDslQueryContainer;
   readonly docvalueFields: readonly string[];
-  /** The relationships a matched document holds into any of these entities. */
-  readonly relationshipsIn: (fields: HitFields, targetIds: ReadonlySet<string>) => Relationship[];
+  /**
+   * The relationships a matched document holds into any of these entities, or every relationship
+   * it holds when no entities are given.
+   */
+  readonly relationshipsIn: (fields: HitFields, targetIds?: ReadonlySet<string>) => Relationship[];
 }
 
 export class RelationshipsIndexNotFoundError extends Error {

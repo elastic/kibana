@@ -59,6 +59,13 @@ export { isEntityTypeCreatableFromSingleDocument } from '../common/domain/defini
 export type { EntityMetadataClient } from './domain/entity_metadata';
 export type {
   RelationshipsClient,
+  EntityRelationships,
+  EntityRowsReader,
+  EntityRowsReaderOptions,
+  GraphEntity,
+  GraphReader,
+  GraphReaderOptions,
+  GraphSearch,
   Relationship,
   RelationshipsFormat,
   RelationshipsReader,
