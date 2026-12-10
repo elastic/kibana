@@ -134,7 +134,9 @@ export default function (providerContext: FtrProviderContext) {
           }
         }
         await supertest
-          .delete(`/api/fleet/epm/packages/${integrationName}/${CUSTOM_INTEGRATION_INITIAL_VERSION}`)
+          .delete(
+            `/api/fleet/epm/packages/${integrationName}/${CUSTOM_INTEGRATION_INITIAL_VERSION}`
+          )
           .set('kbn-xsrf', 'xxxx')
           .send({ force: true })
           .catch(() => {});
