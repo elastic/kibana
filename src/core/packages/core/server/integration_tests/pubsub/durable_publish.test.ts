@@ -41,7 +41,7 @@ describe('durable pubsub topics on Elasticsearch', () => {
   const startPubSub = async () => {
     const service = new PubSubService(mockCoreContext.create());
     service.setup().registerTopic('ordersPlugin', ordersTopic, { durable: true });
-    return service.start({ elasticsearchClient: client });
+    return service.start({ elasticsearchClient: client, esCapabilities: { serverless: false } });
   };
 
   const storedEvents = async (): Promise<StoredEventSource[]> => {

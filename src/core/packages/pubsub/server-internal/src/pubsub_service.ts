@@ -18,7 +18,6 @@ import {
   type PubSubSubscription,
   type Topic,
 } from '@kbn/core-pubsub-server';
-import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { scopeConsumerName } from './consumer_name';
 import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
@@ -51,7 +50,7 @@ interface AcceptedEvent {
 
 /** @internal */
 export interface PubSubServiceOptions {
-  readonly createEventStore?: (client: ElasticsearchClient, logger: Logger) => EventStore;
+  readonly createEventStore?: typeof createEventStore;
 }
 
 interface Subscription {
@@ -78,7 +77,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
-  private readonly createEventStore: (client: ElasticsearchClient, logger: Logger) => EventStore;
+  private readonly createEventStore: typeof createEventStore;
   /** Only set when a durable topic is registered. */
   private eventStore?: EventStore;
   private phase: Phase = 'created';
@@ -107,14 +106,21 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
-  public async start({ elasticsearchClient }: PubSubStartDeps): Promise<InternalPubSubStart> {
+  public async start({
+    elasticsearchClient,
+    esCapabilities,
+  }: PubSubStartDeps): Promise<InternalPubSubStart> {
     if (this.phase !== 'setup') {
       throw new Error('Pubsub cannot start before setup.');
     }
 
     const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
     if (hasDurableTopics) {
-      const eventStore = this.createEventStore(elasticsearchClient, this.logger.get('durable'));
+      const eventStore = this.createEventStore(
+        elasticsearchClient,
+        this.logger.get('durable'),
+        esCapabilities
+      );
       await eventStore.ensureIndex();
       this.eventStore = eventStore;
     }

@@ -20,7 +20,10 @@ import { PUBSUB_MAX_DATA_BYTES, PUBSUB_MAX_PENDING_EVENTS, PubSubService } from 
 
 const PLUGIN = 'ordersPlugin';
 
-const startDeps = { elasticsearchClient: elasticsearchClientMock.createElasticsearchClient() };
+const startDeps = {
+  elasticsearchClient: elasticsearchClientMock.createElasticsearchClient(),
+  esCapabilities: { serverless: false },
+};
 
 interface NamedData {
   message: string;
