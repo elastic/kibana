@@ -34,11 +34,11 @@ const healthLabel = i18n.translate('xpack.nightshift.header.healthButtonText', {
   defaultMessage: 'Health',
 });
 
-const HEALTH_ICON: Record<HealthStatus, 'checkInCircleFilled' | 'warning' | 'error' | 'question'> =
+const HEALTH_ICON: Record<HealthStatus, 'checkCircle' | 'warning' | 'crossCircle' | 'question'> =
   {
-    healthy: 'checkInCircleFilled',
+    healthy: 'checkCircle',
     warning: 'warning',
-    error: 'error',
+    error: 'crossCircle',
     unverified: 'question',
   };
 
