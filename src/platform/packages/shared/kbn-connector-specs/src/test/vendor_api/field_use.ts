@@ -51,6 +51,19 @@ export interface FieldUse {
   readonly conditions: Set<string>;
 }
 
+/** Every kind of use a `FieldUse` records. */
+export const FIELD_USE_KINDS = [
+  'read',
+  'copied',
+  'returned',
+  'sent',
+  'selected',
+  'aliased',
+  'values',
+  'occurrences',
+  'conditions',
+] as const satisfies ReadonlyArray<keyof FieldUse>;
+
 export const createFieldUse = (): FieldUse => ({
   read: new Set(),
   copied: new Set(),

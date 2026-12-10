@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "nextToken",
+            "sizeParam": "maxResults"
+          },
+          "response": {
+            "itemsPath": "clusters",
+            "nextPath": "nextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/clusters",
+        "source": "eks"
+      }
+    ],
     "associateAccessPolicy": [
       {
         "method": "post",

@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/workers",
+        "source": "common"
+      }
+    ],
     "getDirectReports": [
       {
         "method": "get",

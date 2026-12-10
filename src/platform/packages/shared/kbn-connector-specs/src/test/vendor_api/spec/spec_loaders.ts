@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isAglioFormat, isMarkdownFormat } from '../manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../manifest';
 import type { LoadedVendorSpec, VendorSpecSource } from './load_vendor_spec';
 import { loadVendorSpec } from './load_vendor_spec';
 import type { LoadProtocolSpecOptions, ProtocolSpec } from './protocol_sources';
@@ -39,11 +39,11 @@ export const createSpecLoadersOnce = (): SpecLoaders => {
   const protocolSpecs = new Map<string, Promise<ProtocolSpec>>();
   return {
     vendor: async (url, fetchText, source = {}) => {
-      // Only Markdown and Aglio references are read by their format, and only Markdown by its
+      // Only Markdown and HTML references are read by their format, and only Markdown by its
       // pages; other formats are told from the document, so a load that names one shares the
       // entry of a load that doesn't.
       const { format, pages } = source;
-      const readAs = isMarkdownFormat(format) || isAglioFormat(format) ? format : null;
+      const readAs = isMarkdownFormat(format) || isHtmlFormat(format) ? format : null;
       const key = JSON.stringify([url, readAs, isMarkdownFormat(format) ? (pages ?? null) : null]);
       const loaded = vendorSpecs.get(key) ?? loadVendorSpec(url, fetchText, source);
       vendorSpecs.set(key, loaded);

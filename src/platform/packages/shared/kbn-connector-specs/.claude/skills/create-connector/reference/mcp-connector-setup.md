@@ -182,7 +182,7 @@ first, in this order:
 3. Anything a plain `GET` can't fetch, because it needs credentials or an MCP request: fetch the
    `tools/list` result yourself, save it to a file and record with
    `--capture <source>=<file> --note <source>="<what capturing it took>"` (a first capture needs the
-   note). The source is pinned, so drift is only found when someone captures it again.
+   note). A captured source is never fetched, so drift is only found when someone captures it again.
 
 See [GraphQL and MCP sources](../../../../src/test/vendor_api/README.md#graphql-and-mcp-sources) in
 the vendor API tooling README. Only if none of these is possible, add it to

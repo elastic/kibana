@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/account-info",
+        "source": "v2"
+      }
+    ],
     "checkUrl": [
       {
         "method": "post",

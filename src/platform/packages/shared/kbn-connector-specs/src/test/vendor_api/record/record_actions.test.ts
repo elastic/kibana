@@ -9,7 +9,8 @@
 
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
-import { NoUsableAuthTypeError, recordActions } from './record_actions';
+import { createFieldUse } from '../field_use';
+import { NoUsableAuthTypeError, recordActions, toRecordedFieldUse } from './record_actions';
 
 const item = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } };
 const ok = (schema: unknown) => ({
@@ -133,6 +134,35 @@ describe('recordActions', () => {
     });
 
     expect(expanded).toEqual({ v1: ['label', 'manager', 'owner', 'tags'] });
+  });
+
+  it('records an enabled test as the _test action, with what it calls', async () => {
+    const tested: ConnectorSpec = {
+      ...connector,
+      test: {
+        enabled: true,
+        handler: async ({ client }) => {
+          await client.get(`${V1}/items/me`);
+          await client.get(`${V1}/whoami`);
+          return {};
+        },
+      },
+      actions: { getItem: connector.actions.getItem },
+    };
+
+    const { operations, unmatched } = await recordActions({ connector: tested, specs });
+
+    expect(operations._test).toEqual([{ source: 'v1', method: 'get', path: '/items/{id}' }]);
+    expect(unmatched).toEqual({ _test: [{ method: 'get', path: '/v1/whoami' }] });
+  });
+
+  it('leaves a disabled test out', async () => {
+    const { operations } = await recordActions({
+      connector: { ...connector, actions: { getItem: connector.actions.getItem } },
+      specs,
+    });
+
+    expect(Object.keys(operations)).toEqual(['getItem']);
   });
 
   it('records requests that match no operation, and the handler errors they cause', async () => {
@@ -676,6 +706,20 @@ describe('recordActions with GraphQL aliases, fragments, nested arguments and GE
     expect(use('viaGet')).toMatchObject({
       read: ['items', 'items/name'],
       selected: ['name'],
+      sent: ['limit'],
+    });
+  });
+});
+
+describe('toRecordedFieldUse', () => {
+  it('sorts each kind, and leaves out the optional kinds that are empty', () => {
+    const use = createFieldUse();
+    ['b', 'a'].forEach((field) => use.read.add(field));
+    use.sent.add('limit');
+    expect(toRecordedFieldUse(use)).toEqual({
+      read: ['a', 'b'],
+      copied: [],
+      returned: [],
       sent: ['limit'],
     });
   });

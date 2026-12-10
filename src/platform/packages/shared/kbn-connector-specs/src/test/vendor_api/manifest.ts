@@ -340,6 +340,15 @@ export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
 
 export const isNamedCall = (call: ManifestCall): call is ManifestNamedOperation => 'name' in call;
 
+/**
+ * The operations a manifest recorded, for a path several sources describe to stay on the source it
+ * was recorded from. Named operations, which GraphQL and MCP sources record, are matched by name.
+ */
+export const preferredOperationsOf = (manifest?: VendorApiManifest): ManifestOperation[] =>
+  Object.values(manifest?.operations ?? {})
+    .flat()
+    .filter((call): call is ManifestOperation => !isNamedCall(call));
+
 /** A manifest descriptor, as the contract mock takes it; fails to compile if the two diverge. */
 export const toPaginationDescriptor = (
   pagination: Exclude<ManifestPagination, 'none'>

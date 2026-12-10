@@ -29,6 +29,7 @@ import {
 } from 'graphql';
 import type { ChangeKind, SpecChange } from './detect_drift';
 import type { MatchedOperation } from '../matched_operation';
+import { operationLabel } from '../matched_operation';
 import { buildSnapshotSchema } from '../spec/protocol_sources';
 
 /** A GraphQL root field an action calls, as the manifest's named operation records it. */
@@ -245,7 +246,7 @@ export const diffGraphQLSchemas = (
           {
             ...rootField,
             typeName: rootTypeOf(before, rootField.method)?.name,
-            operation: `${rootField.method.toUpperCase()} ${rootField.path}`,
+            operation: operationLabel({ method: rootField.method, path: rootField.path }),
             responses,
             requests: inputTypesOf(before, field, responses),
           },

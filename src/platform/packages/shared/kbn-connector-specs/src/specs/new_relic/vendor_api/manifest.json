@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "query actor",
+        "source": "nerdgraph"
+      }
+    ],
     "acknowledgeIssue": [
       {
         "name": "mutation aiIssuesAckIssue",
