@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
+import { apiTest, tags } from '@kbn/scout';
 import type { KibanaRole } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { apiTest } from '../fixtures';
 import {
   CASES_FILE_KIND,
   FILE_CONTENT,
@@ -49,6 +48,13 @@ const allPrivilegeUsers: Scenario[] = [
 
 const allFileKinds = [CASES_FILE_KIND, OBSERVABILITY_FILE_KIND, SECURITY_SOLUTION_FILE_KIND];
 
+/**
+ * The cluster is shared, so the list endpoint can return files created by other suites: look the
+ * suite's own file up by id instead of asserting on the total or on the first entry.
+ */
+const findFileById = (files: Array<{ id: string; name: string }>, fileId: string) =>
+  files.find(({ id }) => id === fileId);
+
 apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.classic }, () => {
   apiTest.beforeEach(async ({ apiClient, samlAuth }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
@@ -69,7 +75,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with read privileges can list ${fileKind} files`,
       async ({ apiClient, samlAuth }) => {
         const adminSession = await samlAuth.asInteractiveUser('admin');
-        await createAndUploadFile(apiClient, adminSession.cookieHeader, fileKind);
+        const fileId = await createAndUploadFile(apiClient, adminSession.cookieHeader, fileKind);
 
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
         const response = await apiClient.post(getFileUrl(fileKind, '/list'), {
@@ -78,8 +84,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
           responseType: 'json',
         });
         expect(response).toHaveStatusCode(200);
-        expect(response.body.total).toBe(1);
-        expect(response.body.files[0].name).toBe(FILE_NAME);
+        expect(findFileById(response.body.files, fileId)?.name).toBe(FILE_NAME);
       }
     );
 
@@ -105,7 +110,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with all privileges can list ${fileKind} files`,
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-        await createAndUploadFile(apiClient, cookieHeader, fileKind);
+        const fileId = await createAndUploadFile(apiClient, cookieHeader, fileKind);
 
         const response = await apiClient.post(getFileUrl(fileKind, '/list'), {
           headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
@@ -113,8 +118,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
           responseType: 'json',
         });
         expect(response).toHaveStatusCode(200);
-        expect(response.body.total).toBe(1);
-        expect(response.body.files[0].name).toBe(FILE_NAME);
+        expect(findFileById(response.body.files, fileId)?.name).toBe(FILE_NAME);
       }
     );
 

@@ -5,11 +5,10 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
+import { apiTest, tags } from '@kbn/scout';
 import type { ApiClientFixture, KibanaRole } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { GENERAL_CASES_OWNER } from '../../../../common/constants';
-import { apiTest } from '../fixtures';
 import {
   casesAll,
   casesV2All,

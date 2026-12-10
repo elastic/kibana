@@ -12,11 +12,6 @@ const buildRole = (feature: Record<string, string[]>): KibanaRole => ({
   kibana: [{ base: [], feature, spaces: ['*'] }],
 });
 
-export const NO_KIBANA_PRIVILEGES_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [{ names: ['*'], privileges: ['all'] }] },
-  kibana: [],
-};
-
 export const secAll = buildRole({ siem: ['all'], securitySolutionCases: ['all'] });
 export const secCasesV2All = buildRole({ siem: ['all'], securitySolutionCasesV2: ['all'] });
 export const secCasesV3All = buildRole({ siem: ['all'], securitySolutionCasesV3: ['all'] });

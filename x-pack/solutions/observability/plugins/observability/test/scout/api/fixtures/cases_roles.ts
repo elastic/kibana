@@ -12,11 +12,6 @@ const buildRole = (feature: Record<string, string[]>): KibanaRole => ({
   kibana: [{ base: [], feature, spaces: ['*'] }],
 });
 
-export const NO_KIBANA_PRIVILEGES_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [{ names: ['*'], privileges: ['all'] }] },
-  kibana: [],
-};
-
 export const obsCasesAll = buildRole({ observabilityCases: ['all'] });
 export const obsCasesV2All = buildRole({ observabilityCasesV2: ['all'] });
 export const obsCasesV3All = buildRole({ observabilityCasesV3: ['all'] });

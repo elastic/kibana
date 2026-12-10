@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
+import { apiTest, tags } from '@kbn/scout';
 import type { KibanaRole } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { apiTest } from '../fixtures';
 import {
   CASES_FILE_KIND,
   FILE_CONTENT,
