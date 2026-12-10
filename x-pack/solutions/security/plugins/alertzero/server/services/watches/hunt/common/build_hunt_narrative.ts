@@ -357,22 +357,10 @@ const everySearchRan = (result: HuntCoordinatorCoreResult): boolean => {
 const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
   if (result.completeness === 'complete') return [];
   const unlinked = unlinkedMatches(result);
-  // A run that ran out of generation budget does not carry its unlinked matches forward.
-  const { pending_technique_ids: pendingIds } = result;
-  const looksAgain =
-    pendingIds === undefined ||
-    unlinked.some(
-      ({ technique_id: techniqueId }) =>
-        techniqueId !== undefined && pendingIds.includes(techniqueId)
-    );
   const unlinkedLines =
     unlinked.length > 0
       ? [
-          `**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. ${
-            looksAgain
-              ? 'A sweep that retries it for another reason looks at them again.'
-              : 'This run reached its query budget, so the next sweep goes to the techniques that were never searched and does not look at these again.'
-          }`,
+          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
           ...unlinked.map(({ detail }) => `- ${detail}`),
         ]
       : [];

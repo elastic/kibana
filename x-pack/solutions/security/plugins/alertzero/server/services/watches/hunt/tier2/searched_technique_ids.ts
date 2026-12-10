@@ -17,17 +17,13 @@ import type { HuntBehaviorResult } from './types';
  * the query dropped), which a retry would reproduce. A technique also counts when it was
  * `collapsed` onto a sibling, which `huntBehavior` only does once that sibling's query executed
  * conclusively. A technique that failed, was refused, or lost the budget has not been searched and
- * stays out, so it is tried again. So does one whose match was not tied to the report (see
- * `isUnlinkedMatch`), unless this run ran out of generation budget. Then it counts as searched,
- * so the next run spends its budget on the techniques that never got a query.
+ * stays out, so it is tried again. So does one whose match was not tied to the report: see
+ * `isUnlinkedMatch`.
  */
 export const getSearchedTechniqueIds = ({
   behaviors,
   incomplete = [],
 }: Pick<HuntBehaviorResult, 'behaviors' | 'incomplete'>): string[] => {
-  const ranOutOfBudget = behaviors.some(
-    ({ execution }) => execution?.inconclusive_reason === 'generation_budget'
-  );
   const executed = behaviors
     .filter(
       ({ execution }) =>
@@ -35,7 +31,7 @@ export const getSearchedTechniqueIds = ({
         (!execution.inconclusive_reason ||
           !(
             isRetryableIncompleteReason(execution.inconclusive_reason) ||
-            (isUnlinkedMatch(execution.inconclusive_reason) && !ranOutOfBudget)
+            isUnlinkedMatch(execution.inconclusive_reason)
           ))
     )
     .map(({ technique_id: techniqueId }) => techniqueId);

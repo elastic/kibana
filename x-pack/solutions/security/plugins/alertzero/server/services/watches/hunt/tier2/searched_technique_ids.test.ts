@@ -65,7 +65,7 @@ describe('getSearchedTechniqueIds', () => {
     ).toEqual([]);
   });
 
-  it('counts a match not tied to the report as searched when the run ran out of budget, so the next run starts with what never ran', () => {
+  it('leaves out a match not tied to the report when the run also ran out of budget, so a later run cannot end clean without it', () => {
     expect(
       getSearchedTechniqueIds({
         behaviors: [
@@ -83,7 +83,7 @@ describe('getSearchedTechniqueIds', () => {
           }),
         ],
       })
-    ).toEqual(['T1001']);
+    ).toEqual([]);
   });
 
   it('leaves out an executed behavior whose inconclusive result a retry could change', () => {

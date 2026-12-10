@@ -44,7 +44,7 @@ describe('getPendingTechniqueIds', () => {
     ).toEqual(['T1001']);
   });
 
-  it('carries the technique that lost the budget and not the unlinked match beside it', () => {
+  it('carries the unlinked match along with the technique that lost the budget', () => {
     expect(
       getPendingTechniqueIds({
         behaviors: [
@@ -66,7 +66,7 @@ describe('getPendingTechniqueIds', () => {
           { reason: 'generation_budget', detail: 'over budget', technique_id: 'T1002' },
         ],
       })
-    ).toEqual(['T1002']);
+    ).toEqual(['T1001', 'T1002']);
   });
 
   it('leaves out a technique whose gap a retry would reproduce', () => {

@@ -716,27 +716,6 @@ describe('buildHuntNarrative', () => {
       expect(unlinked).toContain('- The query for T1543.002 matched 2 rows in the hunt window.');
     });
 
-    it('does not promise another look when the run ran out of budget and the match is not carried forward', () => {
-      const narrative = buildHuntNarrative(
-        unlinkedOnly({
-          completeness: 'incomplete_retryable',
-          pending_technique_ids: ['T1105'],
-          tier2: tier2([unlinkedBehavior], {
-            incomplete: [
-              { reason: 'generation_budget', detail: 'over budget', technique_id: 'T1105' },
-              unlinkedGap,
-            ],
-          }),
-        }),
-        ctx
-      );
-
-      expect(narrative).toContain(
-        'They do not bring the report back on their own. This run reached its query budget, so the next sweep goes to the techniques that were never searched and does not look at these again.\n- The query for T1543.002'
-      );
-      expect(narrative).not.toContain('looks at them again');
-    });
-
     it('says so in the headline instead of calling coverage incomplete', () => {
       expect(buildHuntHeadline(unlinkedOnly())).toBe(
         'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match not tied to the report'
