@@ -21,6 +21,8 @@ import {
   type AddObservableRequest,
   type UpdateObservableRequest,
   type BulkAddObservablesRequest,
+  type BulkCreateObservablesRequest,
+  type BulkCreateObservablesResponse,
   type BulkDeleteObservablesRequest,
   type BulkGetObservablesRequest,
   type ObservablePost,
@@ -29,6 +31,8 @@ import {
   AddObservableRequestSchema,
   UpdateObservableRequestSchema,
   BulkAddObservablesRequestSchema,
+  BulkCreateObservablesRequestSchema,
+  BulkCreateObservablesResponseSchema,
   BulkDeleteObservablesRequestSchema,
   BulkGetObservablesRequestSchema,
 } from '../../../common/types/api';
@@ -47,6 +51,7 @@ import {
   validateChangedObservableLengths,
   validateDuplicatedObservablesInRequest,
   validateObservableTypeKeyExists,
+  validateObservableTypeKeysExist,
   validateObservableValue,
 } from '../validators';
 import { processObservables } from './utils';
@@ -853,6 +858,69 @@ export const bulkAddObservables = async (
 
   emitObservablesAddedEvent(clientArgs, caseForEmit, observablesForEmit);
   return decodedCase;
+};
+
+/**
+ * Adds up to 1,000 observables and lists the ones it skipped as repeats or over the limit, instead
+ * of failing when it added none. Backs the internal bulk create route.
+ */
+export const bulkCreateObservables = async (
+  caseId: string,
+  params: BulkCreateObservablesRequest,
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
+): Promise<BulkCreateObservablesResponse> => {
+  const {
+    services: { caseService, licensingService, observableService },
+    authorization,
+  } = clientArgs;
+
+  const hasPlatinumLicenseOrGreater = await licensingService.isAtLeastPlatinum();
+
+  if (!hasPlatinumLicenseOrGreater) {
+    throw Boom.forbidden(
+      'In order to assign observables to cases, you must be subscribed to an Elastic Platinum license'
+    );
+  }
+
+  licensingService.notifyUsage(LICENSING_CASE_OBSERVABLES_FEATURE);
+
+  // Checked before the write's error boundary, which would turn their 403, 404 and 400 into a 400.
+  const { observables } = decodeWithExcessOrThrowZod(BulkCreateObservablesRequestSchema)(params);
+  const retrievedCase = await caseService.getCase({ id: caseId });
+  await ensureUpdateAuthorized(authorization, retrievedCase);
+  await validateObservableTypeKeysExist(casesClient, {
+    caseOwner: retrievedCase.attributes.owner,
+    observableTypeKeys: observables.map(({ typeKey }) => typeKey),
+  });
+  observables.forEach(({ typeKey, value }) => validateObservableValue(typeKey, value));
+
+  // As in addObservable, the emit runs outside the boundary and after the response is decoded.
+  const { response, applied } = await (async () => {
+    const result = await applyObservablesToCase(caseId, observables, clientArgs, retrievedCase);
+    const totalObservables =
+      (result.status === 'added' ? result.caseWithPatch.attributes.total_observables : undefined) ??
+      (retrievedCase.attributes.observables ?? []).length +
+        (await observableService.getter.countForCase(caseId));
+
+    return {
+      applied: result,
+      response: decodeOrThrowZod(BulkCreateObservablesResponseSchema)({
+        added: result.status === 'added' ? result.newlyAddedObservables : [],
+        skipped_duplicates: result.skipped.duplicates,
+        skipped_over_limit: result.skipped.overLimit,
+        total_observables: totalObservables,
+      }),
+    };
+  })().catch((error) => {
+    throw toObservableAddError(error);
+  });
+
+  if (applied.status === 'added') {
+    emitObservablesAddedEvent(clientArgs, applied.caseWithPatch, applied.newlyAddedObservables);
+  }
+
+  return response;
 };
 
 /**
