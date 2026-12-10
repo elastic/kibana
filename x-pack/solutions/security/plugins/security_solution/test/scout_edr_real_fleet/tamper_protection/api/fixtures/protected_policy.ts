@@ -33,10 +33,20 @@ export interface EndpointAgentPolicy {
   indexedPolicy: IndexedFleetEndpointPolicyResponse;
 }
 
-const isProtectionEnabledInFullPolicy = async (
+/**
+ * TODO(elastic/security-team#21373): remove or revisit once elastic/kibana#302182 merges.
+ *
+ * Since elastic/elastic-agent#18319 the agent advertises `uninstallable` by default. Fleet Server
+ * then treats an UNENROLL ack as step 1 of a remote uninstall: it keeps the agent active and
+ * never sets `unenrolled_at`, and Kibana can't send the UNINSTALL that finishes it yet, so the
+ * agent stays `unenrolling`. Turning the feature off keeps the legacy unenroll the specs assert.
+ */
+const REMOTE_UNINSTALL_OPT_OUT = { name: 'remote_uninstall', enabled: false };
+
+const readFullAgentPolicySettings = async (
   kbnClient: KbnClient,
   agentPolicyId: string
-): Promise<boolean> => {
+): Promise<{ protectionEnabled: boolean; remoteUninstallEnabled: boolean | undefined }> => {
   const { data } = await kbnClient
     .request<GetFullAgentPolicyResponse>({
       method: 'GET',
@@ -45,7 +55,10 @@ const isProtectionEnabledInFullPolicy = async (
     })
     .catch(catchHttpErrorFormatAndThrow);
 
-  return data.item.agent?.protection?.enabled === true;
+  return {
+    protectionEnabled: data.item.agent?.protection?.enabled === true,
+    remoteUninstallEnabled: data.item.agent?.features?.[REMOTE_UNINSTALL_OPT_OUT.name]?.enabled,
+  };
 };
 
 /**
@@ -59,9 +72,12 @@ const readBackRevision = async (
   expectedProtection: boolean
 ): Promise<number> => {
   const { is_protected: isProtected, revision } = await fetchAgentPolicy(kbnClient, agentPolicyId);
-  const protectionEnabled = await isProtectionEnabledInFullPolicy(kbnClient, agentPolicyId);
+  const { protectionEnabled, remoteUninstallEnabled } = await readFullAgentPolicySettings(
+    kbnClient,
+    agentPolicyId
+  );
   log.info(
-    `[edr_real_fleet] agent policy ${agentPolicyId}: is_protected=${isProtected}, full policy agent.protection.enabled=${protectionEnabled}, revision=${revision}`
+    `[edr_real_fleet] agent policy ${agentPolicyId}: is_protected=${isProtected}, full policy agent.protection.enabled=${protectionEnabled}, agent.features.remote_uninstall.enabled=${remoteUninstallEnabled}, revision=${revision}`
   );
 
   if (Boolean(isProtected) !== expectedProtection || protectionEnabled !== expectedProtection) {
@@ -69,6 +85,12 @@ const readBackRevision = async (
       `Expected tamper protection ${
         expectedProtection ? 'on' : 'off'
       } on agent policy ${agentPolicyId} (is_protected=${isProtected}, agent.protection.enabled=${protectionEnabled})`
+    );
+  }
+
+  if (remoteUninstallEnabled !== false) {
+    throw new Error(
+      `Expected agent.features.remote_uninstall.enabled=false on agent policy ${agentPolicyId}, got ${remoteUninstallEnabled}`
     );
   }
 
@@ -114,6 +136,13 @@ const createConfiguredEndpointPolicy = async (
     }
 
     await configure({ agentPolicyId, packagePolicyId });
+    log.info(`[edr_real_fleet] disabling remote_uninstall on agent policy ${agentPolicyId}`);
+    await updateAgentPolicy(
+      kbnClient,
+      agentPolicyId,
+      { agent_features: [REMOTE_UNINSTALL_OPT_OUT] },
+      true
+    );
     const revision = await readBackRevision(kbnClient, log, agentPolicyId, expectedProtection);
     const { revision: packagePolicyRevision } = await fetchIntegrationPolicy(
       kbnClient,
