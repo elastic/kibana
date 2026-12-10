@@ -14,6 +14,10 @@ import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_
 import { ALERT_ENTITY_ID } from '../../../../common/field_maps/field_names';
 import type { EntityType } from '../../../../common/search_strategy';
 import { DEFAULT_ALERT_SAMPLE_SIZE, MAX_INPUTS_COUNT, RIEMANN_ZETA_S_VALUE } from './constants';
+import {
+  RESOLUTION_RELATIONSHIP_TYPE,
+  SELF_RELATIONSHIP_TYPE,
+} from './maintainer/lookup/lookup_types';
 import { assertValidEsqlSourceIndex } from './validate_esql_source_index';
 
 // Ranks risk inputs by their numeric score and returns the input strings. Ranking the
@@ -215,25 +219,34 @@ export const getBaseScoreWithStoreJoinESQL = (
   pageSize: number,
   index: string,
   entityStoreIndex: string
-): string => {
-  const baseQuery = getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index);
-  return `${baseQuery.trimEnd()}${buildStoreJoinClause(entityStoreIndex)}\n  `;
-};
+): string =>
+  appendStoreJoin(
+    getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index),
+    entityStoreIndex,
+    'entity_id',
+    BASE_SCORE_ROW_COLUMNS
+  );
 
 /** The join follows the page `LIMIT`, so it looks up one page of entities and not every alert group. */
-function buildStoreJoinClause(entityStoreIndex: string): string {
+function appendStoreJoin(
+  query: string,
+  entityStoreIndex: string,
+  groupKey: string,
+  columns: readonly string[]
+): string {
   assertValidEsqlSourceIndex(entityStoreIndex);
 
-  return `
-    | RENAME entity_id AS entity.id
+  return `${query.trimEnd()}
+    | RENAME ${groupKey} AS entity.id
     | LOOKUP JOIN ${entityStoreIndex} ON entity.id
-    | KEEP ${BASE_SCORE_ROW_COLUMNS.join(', ')}`;
+    | KEEP ${columns.join(', ')}
+  `;
 }
 
 /**
- * `LOOKUP JOIN` returns no match flag, so a null value in this column marks an entity without a
- * store document. Every entity store write path sets `@timestamp`, and the base query renames the
- * alert timestamp to `time`, so no other column is named `@timestamp` at the join.
+ * The join does not report whether it found a match. If this column is empty, the entity has no
+ * store document. The alert timestamp is gone before the join, so this column can only come from
+ * the store.
  */
 export const STORE_PRESENCE_FIELD = '@timestamp';
 
@@ -250,6 +263,18 @@ export const BASE_SCORE_ROW_COLUMNS = [
   'source_alert_counts',
   'entity.id',
   ...STORE_JOIN_FIELDS,
+] as const;
+
+export const RESOLUTION_SCORE_ROW_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'contributing_entities_raw',
+  'entity.id',
+  ...STORE_JOIN_FIELDS,
+  // This column should always be empty, because a target never points to another target. It is
+  // read anyway in case that ever happens.
+  'entity.relationships.resolution.resolved_to',
 ] as const;
 
 export const getResolutionCompositeQuery = (
@@ -375,6 +400,54 @@ export const getResolutionScoreESQLByRange = (
   });
 };
 
+export const getResolutionScoreWithTargetJoinESQLByIds = (
+  entityType: EntityType,
+  resolutionTargetIds: string[],
+  sampleSize: number,
+  pageSize: number,
+  alertsIndex: string,
+  lookupIndex: string,
+  entityStoreIndex: string
+): string =>
+  appendStoreJoin(
+    getResolutionScoreESQLByIds(
+      entityType,
+      resolutionTargetIds,
+      sampleSize,
+      pageSize,
+      alertsIndex,
+      lookupIndex
+    ),
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
+
+export const getResolutionScoreWithTargetJoinESQLByRange = (
+  entityType: EntityType,
+  bounds: { lower?: string; upper: string },
+  calculationRunId: string,
+  sampleSize: number,
+  pageSize: number,
+  alertsIndex: string,
+  lookupIndex: string,
+  entityStoreIndex: string
+): string =>
+  appendStoreJoin(
+    getResolutionScoreESQLByRange(
+      entityType,
+      bounds,
+      calculationRunId,
+      sampleSize,
+      pageSize,
+      alertsIndex,
+      lookupIndex
+    ),
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
+
 const buildResolutionScoreESQL = ({
   entityType,
   membershipClause,
@@ -451,3 +524,94 @@ const buildResolutionScoreESQL = ({
 
   return query;
 };
+
+/**
+ * Same scoring as `buildResolutionScoreESQL`, adapted to join the entity store instead of the Phase 0
+ * lookup index. Copied rather than changed because the Phase 0 code stays until it is deleted in
+ * https://github.com/elastic/security-team/issues/20807.
+ */
+export function getResolutionPageScoreESQL({
+  entityType,
+  first,
+  last,
+  sampleSize,
+  pageSize,
+  alertsIndex,
+  entityStoreIndex,
+}: {
+  entityType: EntityType;
+  first: string;
+  last: string;
+  sampleSize: number;
+  pageSize: number;
+  alertsIndex: string;
+  entityStoreIndex: string;
+}): string {
+  assertValidEsqlSourceIndex(alertsIndex);
+  assertEsqlInterpolatableIds([first, last]);
+
+  const definition = getBuiltInEntityDefinition(entityType);
+  const containsIdFilter = euid.esql.getEuidDocumentsContainsIdFilter(definition);
+  const fieldEvals = euid.esql.getFieldEvaluations(definition);
+  const fieldEvalsClause = fieldEvals ? `| EVAL ${fieldEvals}` : '';
+  const computedIdClause = `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', {
+    withTypeId: true,
+  })}`;
+
+  // The stamp wins when the alert has one. The ID computed from the alert fields is the fallback.
+  const query = /* esql */ `
+  SET unmapped_fields="nullify";
+  FROM ${alertsIndex} METADATA _index
+    | WHERE kibana.alert.risk_score IS NOT NULL AND (${containsIdFilter})
+    ${fieldEvalsClause}
+    ${computedIdClause}
+    | EVAL entity_id = ${stampedEntityId(entityType, 'entity_id')}
+    | RENAME @timestamp AS time,
+             kibana.alert.risk_score AS risk_score,
+             kibana.alert.rule.name AS rule_name,
+             kibana.alert.uuid AS alert_id,
+             event.kind AS category
+    | KEEP _index, entity_id, time, risk_score, rule_name, alert_id, category
+    | RENAME entity_id AS entity.id
+    | LOOKUP JOIN ${entityStoreIndex} ON entity.id
+    | EVAL resolution_target_id = COALESCE(entity.relationships.resolution.resolved_to, entity.id),
+           relationship_type = CASE(
+             entity.relationships.resolution.resolved_to IS NULL,
+             "${SELF_RELATIONSHIP_TYPE}",
+             "${RESOLUTION_RELATIONSHIP_TYPE}"
+           )
+    | WHERE resolution_target_id >= "${escapeEsqlStringLiteral(first)}"
+        AND resolution_target_id <= "${escapeEsqlStringLiteral(last)}"
+    | EVAL rule_name_b64 = TO_BASE64(rule_name),
+           category_b64 = TO_BASE64(category)
+    | EVAL input = CONCAT(""" {"risk_score": """", risk_score::keyword, """", "time": """", time::keyword, """", "index": """", _index, """", "rule_name_b64": """", rule_name_b64, """\", "category_b64": """", category_b64, """\", "id": \"""", alert_id, """\" } """)
+    | EVAL entity_with_rel = CONCAT(entity.id, "|", relationship_type)
+    | STATS
+        alert_count = count(risk_score),
+        scores = MV_PSERIES_WEIGHTED_SUM(TOP(risk_score, ${sampleSize}, "desc"), ${RIEMANN_ZETA_S_VALUE}),
+        risk_inputs = ${RISK_INPUTS_TOP},
+        contributing_entities_raw = VALUES(entity_with_rel)
+        BY resolution_target_id
+    | SORT scores DESC
+    | LIMIT ${pageSize}
+  `;
+
+  return appendStoreJoin(
+    query,
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
+}
+
+function stampedEntityId(entityType: EntityType, fallback: string): string {
+  const f = ALERT_ENTITY_ID;
+  const p = `"${entityType}:"`;
+  return (
+    `CASE(` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
+    `${fallback})`
+  );
+}

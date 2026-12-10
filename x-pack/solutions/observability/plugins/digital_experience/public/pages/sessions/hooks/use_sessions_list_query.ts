@@ -25,6 +25,7 @@ const FILTER_KEYS = [
   'withFailedRequests',
   'withFrustration',
   'withReplay',
+  'withoutUser',
   'frustrationTarget',
   'frustrationPage',
   'duration',
@@ -40,6 +41,7 @@ export interface SessionsListState {
   withFailedRequests: boolean;
   withFrustration: boolean;
   withReplay: boolean;
+  withoutUser: boolean;
   frustrationTarget?: string;
   frustrationPage?: string;
   duration?: DurationBucket;
@@ -60,6 +62,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   withFailedRequests: query.withFailedRequests ?? false,
   withFrustration: query.withFrustration ?? false,
   withReplay: query.withReplay ?? false,
+  withoutUser: query.withoutUser ?? false,
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
   duration: query.duration,

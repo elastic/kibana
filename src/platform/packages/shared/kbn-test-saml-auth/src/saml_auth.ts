@@ -19,13 +19,13 @@ import type { Cookie } from 'tough-cookie';
 import { parse as parseCookie } from 'tough-cookie';
 import Url from 'url';
 import { randomInt } from 'crypto';
+import { blockCloudHost, getCloudHostCooldownMs } from './cloud_host_cooldown';
 import { isValidUrl } from './helper';
 import type {
   CloudSamlSessionParams,
   CreateSamlSessionParams,
   CustomRealmSamlSessionParams,
   LocalSamlSessionParams,
-  RetryParams,
   SAMLCallbackParams,
   SAMLResponseValueParams,
   UserProfile,
@@ -45,6 +45,154 @@ export class Session {
 }
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS = 60_000;
+// A rate limited endpoint is not helped by quick retries, so the first wait is not short.
+const INITIAL_RETRY_DELAY_MS = 5_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+// A retry is only made when this much time is left for the attempt itself.
+const MIN_ATTEMPT_MS = 5_000;
+
+interface CloudHttpError extends Error {
+  kind: 'cloud-http';
+  status: number;
+  retryAfterMs?: number;
+}
+
+const isCloudHttpError = (error: unknown): error is CloudHttpError =>
+  error instanceof Error && 'kind' in error && error.kind === 'cloud-http';
+
+const cloudSessionRejected = (message: string): Error & { cloudSessionRejected: true } =>
+  Object.assign(new Error(message), { cloudSessionRejected: true as const });
+
+const isCloudSessionRejected = (error: unknown): boolean =>
+  error instanceof Error && 'cloudSessionRejected' in error && error.cloudSessionRejected === true;
+
+const parseRetryAfter = (value: string | null): number | undefined => {
+  if (!value) return undefined;
+  if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1_000;
+  const retryAt = Date.parse(value);
+  return Number.isNaN(retryAt) ? undefined : Math.max(0, retryAt - Date.now());
+};
+
+/** A failure to reach the server or to finish the request, as opposed to an error in our code. */
+const isNetworkError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.name === 'AbortError' ||
+    (error instanceof TypeError && /fetch failed|terminated/.test(error.message)));
+
+const isRetryable = (error: unknown): boolean =>
+  isCloudHttpError(error) ? error.status === 429 || error.status >= 500 : isNetworkError(error);
+
+const getHost = (url: string): string => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+/**
+ * Runs a request to the Cloud console and repeats it while the console is rate limiting or failing,
+ * until 'deadline'. Waits get longer with every attempt and are randomized, so that test processes
+ * started together do not retry together. Anything else, such as a rejected password or session,
+ * is thrown right away.
+ */
+const retryCloudRequest = async <T>({
+  host,
+  deadline,
+  log,
+  request,
+}: {
+  host: string;
+  deadline: number;
+  log: ToolingLog;
+  request: (signal: AbortSignal) => Promise<T>;
+}): Promise<T> => {
+  let attempts = 0;
+  while (true) {
+    // Cloud may have asked to wait after an earlier request of this process, do not send another
+    // one before that, and do not wait for longer than the time left.
+    const cooldownMs = getCloudHostCooldownMs(host);
+    if (cooldownMs > 0) {
+      if (cooldownMs + MIN_ATTEMPT_MS > deadline - Date.now()) {
+        throw new Error(
+          `Cloud asked to wait ${cooldownMs} ms (Retry-After) before the next request to ${host}, more than the time left for this request`
+        );
+      }
+      log.warning(`Cloud asked to wait, waiting ${cooldownMs} ms before the next request`);
+      await delay(cooldownMs);
+    }
+
+    attempts++;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - Date.now()))
+    );
+    try {
+      return await request(controller.signal);
+    } catch (error) {
+      if (!isRetryable(error)) throw error;
+
+      const remainingMs = deadline - Date.now();
+      const backoffCapMs = Math.min(
+        MAX_RETRY_DELAY_MS,
+        INITIAL_RETRY_DELAY_MS * 2 ** Math.min(attempts - 1, 15)
+      );
+      const jitteredDelayMs = Math.round(backoffCapMs / 2 + (Math.random() * backoffCapMs) / 2);
+      const retryAfterMs = isCloudHttpError(error) ? error.retryAfterMs : undefined;
+      if (retryAfterMs !== undefined) blockCloudHost(host, retryAfterMs);
+      // The wait Cloud asked for is kept in full. Our own backoff is shortened to leave time for
+      // the attempt, so a short Retry-After does not end the budget with time left.
+      const askedWaitMs =
+        retryAfterMs === undefined ? 0 : retryAfterMs + Math.round(Math.random() * 1_000);
+      const waitMs = Math.max(askedWaitMs, Math.min(jitteredDelayMs, remainingMs - MIN_ATTEMPT_MS));
+      if (waitMs <= 0 || waitMs + MIN_ATTEMPT_MS > remainingMs) {
+        log.error(
+          `Cloud request retry budget exhausted after ${attempts} attempt(s): ${describeError(error)}`
+        );
+        throw error;
+      }
+      log.warning(
+        `${describeError(error)}\nAttempt ${attempts} failed, waiting ${waitMs} ms before the next one ` +
+          `(${retryAfterMs === undefined ? 'backoff' : 'Retry-After'}), ${remainingMs} ms of the retry budget left`
+      );
+      await delay(waitMs);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
+/** The error message, with the code of the underlying network failure when there is one. */
+const describeError = (error: unknown): string => {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = cause instanceof Error && 'code' in cause ? String(cause.code) : undefined;
+  return code ? `${String(error)} (${code})` : String(error);
+};
+
+const cloudHttpError = (message: string, response: Response): CloudHttpError => {
+  const retryAfter = response.headers.get('retry-after');
+  const requestId = response.headers.get('x-request-id');
+  const isRateLimitedOrDown = response.status === 429 || response.status >= 500;
+  return Object.assign(
+    new Error(
+      message +
+        (requestId ? `; X-Request-ID: ${requestId}` : '') +
+        // Say so when it is missing, to know whether Cloud tells us how long to wait
+        (retryAfter
+          ? `; Retry-After: ${retryAfter}`
+          : isRateLimitedOrDown
+            ? '; Retry-After: not sent'
+            : '')
+    ),
+    {
+      kind: 'cloud-http' as const,
+      status: response.status,
+      retryAfterMs: parseRetryAfter(retryAfter),
+    }
+  );
+};
 
 const getCookieFromResponseHeaders = (headers: Headers, body: string, errorMessage: string) => {
   // Headers.getSetCookie() is the Node 22 / undici way to read multi-valued
@@ -74,89 +222,55 @@ const getCloudUrl = (hostname: string, pathname: string) => {
   });
 };
 
-export const createCloudSession = async (
-  params: CreateSamlSessionParams,
-  retryParams: RetryParams = {
-    attemptsCount: 3,
-    attemptDelay: 10_000,
-  }
-): Promise<string> => {
+export const createCloudSession = async (params: CreateSamlSessionParams): Promise<string> => {
   const { hostname, email, password, log } = params;
+  const retryBudgetMs = params.retryBudgetMs ?? DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS;
+  if (!Number.isFinite(retryBudgetMs) || retryBudgetMs <= 0) {
+    throw new Error(`Invalid Cloud login retry budget: ${retryBudgetMs}`);
+  }
   const cloudLoginUrl = getCloudUrl(hostname, '/api/v1/saas/auth/_login');
 
-  let attemptsLeft = retryParams.attemptsCount;
-  while (attemptsLeft > 0) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    try {
+  return retryCloudRequest({
+    host: getHost(cloudLoginUrl),
+    deadline: params.deadline ?? Date.now() + retryBudgetMs,
+    log,
+    request: async (signal) => {
       const sessionResponse = await fetch(cloudLoginUrl, {
         method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
-        },
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }),
         redirect: 'manual',
-        signal: controller.signal,
+        signal,
       });
-      clearTimeout(timeoutId);
       if (sessionResponse.status !== 200) {
-        throw new Error(
-          `Failed to create the new cloud session: 'POST ${cloudLoginUrl}' returned ${sessionResponse.status}`
+        await sessionResponse.body?.cancel().catch(() => {});
+        throw cloudHttpError(
+          `Failed to create the new cloud session: 'POST ${cloudLoginUrl}' returned ${sessionResponse.status}`,
+          sessionResponse
         );
       }
 
       const data = (await sessionResponse.json()) as Record<string, unknown> | null;
-      const token = data?.token as string | undefined;
-      if (token) {
-        return token;
-      }
+      const token = data?.token;
+      if (typeof token === 'string' && token.length > 0) return token;
 
       const keysToRedact = ['user_id', 'okta_session_id'];
       if (data !== null && typeof data === 'object') {
         Object.keys(data).forEach((key) => {
-          if (keysToRedact.includes(key)) {
-            data[key] = 'REDACTED';
-          }
+          if (keysToRedact.includes(key)) data[key] = 'REDACTED';
         });
-
         log.error(`Error occurred, cloud login response: \n${JSON.stringify(data)}`);
-
-        // MFA must be disabled for test accounts
         if (data.mfa_required === true) {
-          // Changing MFA configuration requires manual action, skip retry
-          attemptsLeft = 0;
           throw new Error(
-            `Failed to create the new cloud session: MFA must be disabled for the test account`
+            'Failed to create the new cloud session: MFA must be disabled for the test account'
           );
         }
       }
-
       throw new Error(
-        `Failed to create the new cloud session: token is missing in response data\n${JSON.stringify(
-          data
-        )}`
+        `Failed to create the new cloud session: token is missing in response data\n${JSON.stringify(data)}`
       );
-    } catch (ex) {
-      clearTimeout(timeoutId);
-      if (--attemptsLeft > 0) {
-        // log only error message
-        log.error(`${ex.message}\nWaiting ${retryParams.attemptDelay} ms before the next attempt`);
-        await delay(retryParams.attemptDelay);
-      } else {
-        log.error(
-          `Failed to create the new cloud session with ${retryParams.attemptsCount} attempts for ${email} user`
-        );
-        // throw original error with stacktrace
-        throw ex;
-      }
-    }
-  }
-
-  // should never be reached
-  throw new Error(
-    `Failed to create the new cloud session, check retry arguments: ${JSON.stringify(retryParams)}`
-  );
+    },
+  });
 };
 
 export const createSAMLRequest = async (
@@ -211,38 +325,56 @@ export const createSAMLRequest = async (
 
 export const createSAMLResponse = async (params: SAMLResponseValueParams) => {
   const { location, ecSession, email, kbnHost, log } = params;
-  let value: string | undefined;
-  try {
-    const samlResponse = await fetch(location, {
-      headers: {
-        Cookie: `ec_session=${ecSession}`,
-      },
-      redirect: 'manual',
-    });
-    const responseStatus = samlResponse.status;
-    const requestId = samlResponse.headers.get('x-request-id') || 'not found';
 
-    if (responseStatus >= 300 && responseStatus < 400) {
-      const locationHeader = samlResponse.headers.get('location') || 'not found';
-      log.error(
-        `Create SAML Response (${location}) failed with status code ${responseStatus}: ${await samlResponse.text()}.\nLocation: ${locationHeader}.\nX-Request-ID: ${requestId}`
-      );
-    } else if (!samlResponse.ok) {
-      log.error(
-        `Create SAML Response (${location}) failed with status code ${responseStatus}: ${await samlResponse.text()}.\nX-Request-ID: ${requestId}`
-      );
-    } else {
-      value = cheerio
+  const value = await retryCloudRequest({
+    host: getHost(location),
+    deadline: params.deadline ?? Date.now() + DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS,
+    log,
+    request: async (signal) => {
+      let samlResponse: Response;
+      try {
+        samlResponse = await fetch(location, {
+          headers: {
+            Cookie: `ec_session=${ecSession}`,
+          },
+          redirect: 'manual',
+          signal,
+        });
+      } catch (err) {
+        log.error(`Create SAML Response (${location}) failed: ${err.message}`);
+        throw err;
+      }
+
+      const responseStatus = samlResponse.status;
+      const requestId = samlResponse.headers.get('x-request-id') || 'not found';
+      if (!samlResponse.ok) {
+        const locationHeader = samlResponse.headers.get('location');
+        const message =
+          `Create SAML Response (${location}) failed with status code ${responseStatus}: ${await samlResponse.text()}.\nX-Request-ID: ${requestId}` +
+          (locationHeader ? `\nLocation: ${locationHeader}` : '');
+        if (responseStatus === 429 || responseStatus >= 500) {
+          throw cloudHttpError(message, samlResponse);
+        }
+        log.error(message);
+        if (
+          responseStatus === 401 ||
+          responseStatus === 403 ||
+          (responseStatus >= 300 && responseStatus < 400)
+        ) {
+          throw cloudSessionRejected(message);
+        }
+        throw new Error(message);
+      }
+
+      return cheerio
         .load(await samlResponse.text())('input')
         .attr('value');
-    }
-  } catch (err) {
-    log.error(`Create SAML Response (${location}) failed: ${err.message}`);
-  }
+    },
+  });
 
   if (!value) {
     const hostname = new URL(location).hostname;
-    throw new Error(
+    throw cloudSessionRejected(
       `Failed to parse SAML response value.\nMost likely the '${email}' user has no access to the cloud deployment.
 Login to ${hostname} with the user from '.ftr/role_users.json' file and try to load
 ${kbnHost} in the same window.`
@@ -348,17 +480,28 @@ export const getSecurityProfile = async ({
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
   const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
   const cacheKey = { hostname, email };
+  // One budget for the whole session: a login and the SAML response that follows it are requests to
+  // the same rate limited console, and together they must fit in the time a test has for them.
+  const deadline =
+    Date.now() + (params.cloudLoginRetryBudgetMs ?? DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS);
 
-  // Returns nothing when Cloud rejected the session, e.g. because it was revoked before the cached
-  // lifetime was over. Only 'createSAMLResponse' sends the session, so failures of the Kibana
-  // requests around it are thrown as they are instead of discarding a working session.
+  // Only Cloud authentication rejection invalidates a cached token. Transient Cloud and Kibana
+  // failures leave it available for the next test.
   const createSessionFromCachedToken = async (ecSession: string) => {
     const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
 
     let samlResponse: string;
     try {
-      samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
+      samlResponse = await createSAMLResponse({
+        location,
+        ecSession,
+        email,
+        kbnHost,
+        log,
+        deadline,
+      });
     } catch (err) {
+      if (!isCloudSessionRejected(err)) throw err;
       log.warning(
         `Cached cloud session for '${email}' did not work, creating the new one: ${err.message}`
       );
@@ -376,14 +519,32 @@ export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => 
       return session;
     }
 
-    await sessionCache?.delete(cacheKey);
+    const refreshedToken = await sessionCache?.get(cacheKey);
+    if (refreshedToken && refreshedToken !== cachedSession) {
+      const refreshedSession = await createSessionFromCachedToken(refreshedToken);
+      if (refreshedSession) return refreshedSession;
+    }
   }
 
-  const ecSession = await createCloudSession({ hostname, email, password, log });
+  const ecSession = await createCloudSession({
+    hostname,
+    email,
+    password,
+    log,
+    retryBudgetMs: params.cloudLoginRetryBudgetMs,
+    deadline,
+  });
   await sessionCache?.set(cacheKey, ecSession);
 
   const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
-  const samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
+  const samlResponse = await createSAMLResponse({
+    location,
+    ecSession,
+    email,
+    kbnHost,
+    log,
+    deadline,
+  });
   const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
   return new Session(cookie, email);
 };

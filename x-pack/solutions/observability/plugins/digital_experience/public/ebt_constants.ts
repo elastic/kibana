@@ -214,6 +214,8 @@ export const REPORTS_EBT_ELEMENTS = {
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
+  TRACE_LINK: 'networkTraceLink',
+  TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
@@ -232,6 +234,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   REPLAY_FILTER: 'sessionsReplayFilter',
   PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
   RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
+  WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
@@ -251,6 +254,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   ACTIVITY_ROW: 'sessionActivityRow',
   ACTIVITY_SHOW_ALL: 'sessionActivityShowAll',
   TRACE_LINK: 'sessionTraceLink',
+  TRACE_DISCOVER_LINK: 'sessionTraceDiscoverLink',
   RAIL_SESSION: 'sessionsRailSession',
   RAIL_HIDE: 'sessionsRailHide',
   RAIL_EDIT_FILTERS: 'sessionsRailEditFilters',

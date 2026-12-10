@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiPageSection } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
@@ -36,6 +36,7 @@ import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
@@ -79,6 +80,16 @@ export function MobileApplicationPage({
   const shareAction = useShareAction({ serviceName, source: SOURCE, tab });
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
+  const { readyKey } = useMobileSummariesReady();
+  const { refresh: refreshKpis } = kpisState;
+  // Summaries built since the KPIs were read: read them again, and the tabs with them.
+  const refreshedKey = useRef(readyKey);
+  useEffect(() => {
+    if (refreshedKey.current !== readyKey) {
+      refreshedKey.current = readyKey;
+      refreshKpis();
+    }
+  }, [readyKey, refreshKpis]);
   const isUnsupportedTab = !isMobileTab(selectedTab);
   const { environment } = useEnvironment();
   const { value: osName } = useQueryParam('osName');
@@ -142,11 +153,11 @@ export function MobileApplicationPage({
       {!isUnsupportedTab && (
         <EuiPageSection paddingSize="m" restrictWidth={false}>
           {tab === 'crashes' ? (
-            <MobileCrashesTab serviceName={serviceName} kpisState={kpisState} />
+            <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'alerts' ? (
             <AlertsTab serviceName={serviceName} isMobile />
           ) : (
-            <MobileOverview serviceName={serviceName} kpisState={kpisState} />
+            <MobileOverview key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           )}
         </EuiPageSection>
       )}
