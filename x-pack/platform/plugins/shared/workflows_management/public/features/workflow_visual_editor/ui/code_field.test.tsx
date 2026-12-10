@@ -179,8 +179,8 @@ describe('CodeField', () => {
       expect(onExpand).not.toHaveBeenCalled();
     });
 
-    it('keeps JSON strings with runs of spaces out of the inline editor', () => {
-      const { onExpand } = setup({ language: 'json', value: { text: 'a  b' } });
+    it('keeps a JSON text that is not JSON out of the inline editor', () => {
+      const { onExpand } = setup({ language: 'json', value: 'a  b' });
       fireEvent.click(screen.getByTestId(TEST_ID));
       expect(onExpand).toHaveBeenCalledTimes(1);
     });
@@ -258,7 +258,91 @@ describe('CodeField', () => {
     it('shows a value that changed from outside', () => {
       const { rerender } = setup({ language: 'json', value: { a: 1 } });
       act(() => rerender({ b: 3 }));
-      expect(screen.getByTestId(TEST_ID)).toHaveTextContent('{ "b": 3 }');
+      expect(screen.getByTestId(TEST_ID)).toHaveTextContent('{"b":3}');
+    });
+  });
+  describe('a JSON value with runs of spaces inside a string', () => {
+    const value = { text: 'foo  bar' };
+
+    it('shows the JSON on one line with the string as it is', () => {
+      setup({ language: 'json', value, withExpand: false });
+      expect(screen.getByTestId(TEST_ID)).toHaveTextContent('{"text":"foo  bar"}', {
+        normalizeWhitespace: false,
+      });
+    });
+
+    it('writes the string back as it is when another part of the value is edited', () => {
+      const { onChange } = setup({ language: 'json', value, withExpand: false });
+      fireEvent.focusIn(screen.getByTestId(TEST_ID));
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+
+      fireEvent.change(editor, {
+        target: { value: '{"text":"foo  bar","n":1}', selectionStart: 24 },
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith({ text: 'foo  bar', n: 1 });
+    });
+  });
+
+  describe('a value typed with a run of spaces', () => {
+    const edit = (text: string) => {
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+      fireEvent.change(editor, { target: { value: text, selectionStart: text.length } });
+    };
+
+    it('stays editable anywhere in the text while the editor is open, as the parent echoes it back', () => {
+      const { onChange, rerender } = setup({ language: 'plaintext', value: 'a' });
+      fireEvent.focusIn(screen.getByTestId(TEST_ID));
+
+      edit('a ');
+      act(() => rerender('a '));
+      edit('a  ');
+      expect(onChange).toHaveBeenLastCalledWith('a  ');
+      act(() => rerender('a  '));
+
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+      expect(editor.value).toBe('a  ');
+
+      // An edit before the end, which a preview would have to drop.
+      edit('xa  ');
+      expect(onChange).toHaveBeenLastCalledWith('xa  ');
+    });
+
+    it('is shown collapsed, and opens the expanded editor, when it comes from outside', () => {
+      const { onExpand, rerender } = setup({ language: 'plaintext', value: 'a' });
+      act(() => rerender('a  b'));
+      expect(screen.getByTestId(TEST_ID)).toHaveTextContent('a b');
+      fireEvent.click(screen.getByTestId(TEST_ID));
+      expect(onExpand).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the insert button on a preview', () => {
+    it('opens the picker without mounting the inline editor', () => {
+      setup({ language: 'plaintext', value: 'first line\nsecond line' });
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigDataReference'));
+
+      expect(screen.getByTestId('mockInsert')).toBeInTheDocument();
+      expect(document.querySelector('[data-mode="edit"]')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('a reference picked into a JSON field', () => {
+    it('is written as a JSON string, so the field still parses', () => {
+      const { onChange } = setup({ language: 'json', value: undefined });
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigDataReference'));
+      fireEvent.click(screen.getByTestId('mockInsert'));
+
+      expect(onChange).toHaveBeenLastCalledWith('${{ event.a }}');
+    });
+  });
+
+  describe('the inline editors', () => {
+    it('leave a drop to the field, which inserts it once', () => {
+      setup({ language: 'esql', value: 'FROM logs' });
+      expect(mockCodeEditorState.mountedOptions.at(-1)?.dropIntoEditor).toEqual({ enabled: false });
     });
   });
 });

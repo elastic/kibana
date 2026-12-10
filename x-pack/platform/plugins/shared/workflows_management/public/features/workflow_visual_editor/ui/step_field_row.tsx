@@ -29,8 +29,6 @@ import { CodeField } from './code_field';
 import { ConnectorIdField } from './connector_id_field';
 import { KeyValueField } from './key_value_field';
 import { ListField } from './list_field';
-import { ReferenceCapableField } from './reference_capable_field';
-import { ReferenceTextInput } from './reference_text_input';
 import { ReferenceValueBox } from './reference_value_box';
 import { FieldDescriptionIconSlot, StepValidatedFormRow } from './step_validated_form_row';
 import type { ValueSource } from './value_source_toggle';
@@ -799,28 +797,21 @@ export function StepFieldRow({
           </StepValidatedFormRow>
         );
       }
+      // Free text, as in a plaintext code field: a text with line breaks (or runs of spaces) is a
+      // preview that opens the expanded editor, so editing it inline never rewrites its whitespace.
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
-          <ReferenceCapableField
+          <CodeField
+            field={{ ...field, kind: 'code', language: 'plaintext' }}
+            value={value}
             catalog={referenceCatalog}
-            value={value === undefined || value === null ? '' : String(value)}
             onChange={onChange}
+            testSubj={testSubj}
+            isInvalid={isInvalid}
+            onBlur={accuseIfInvalid}
+            onDraftErrorChange={setDraftError}
             onExpand={onExpand}
-            openOnBrace
-          >
-            {(bind) => (
-              <ReferenceTextInput
-                bind={bind}
-                catalog={referenceCatalog}
-                ariaLabel={field.label}
-                isInvalid={isInvalid}
-                onBlur={accuseIfInvalid}
-                onChange={bind.reportChange}
-                testSubj={testSubj}
-                warnContainersInSentence
-              />
-            )}
-          </ReferenceCapableField>
+          />
         </StepValidatedFormRow>
       );
   }

@@ -38,15 +38,22 @@ const canonicalJson = (text: string): string | undefined => {
 };
 
 /**
- * Whether the collapsed text, written back, still says what `text` says. JSON may lose the
+ * The one line an Inputs field shows. JSON is shown compact, which leaves the strings in it as
+ * they are; any other text has its whitespace collapsed.
+ */
+const displayText = (text: string, isJson: boolean): string =>
+  (isJson ? canonicalJson(text) : undefined) ?? collapseWhitespaceForDisplay(text);
+
+/**
+ * Whether the shown text, written back, still says what `text` says. JSON may lose the
  * whitespace between its tokens, but not inside a string.
  */
 const survivesCollapse = (text: string, isJson: boolean): boolean => {
-  const collapsed = collapseWhitespaceForDisplay(text);
-  if (collapsed === text) return true;
+  const shown = displayText(text, isJson);
+  if (shown === text) return true;
   if (!isJson) return false;
   const original = canonicalJson(text);
-  return original !== undefined && original === canonicalJson(collapsed);
+  return original !== undefined && original === canonicalJson(shown);
 };
 
 /**
@@ -98,15 +105,30 @@ export function CodeField({
     return String(value);
   }, [value, isJson, isJsonLiquid]);
 
+  // What this field last wrote to the parent, which echoes it back: an echo is the user's own
+  // text, not a change from outside.
+  const writtenRef = useRef<string | undefined>(undefined);
+  const isEcho = useCallback(
+    (text: string): boolean =>
+      writtenRef.current !== undefined &&
+      (isJson ? canonicalJson(text) : text) === writtenRef.current,
+    [isJson]
+  );
+
   // Inline Inputs show a whitespace-collapsed string. Where writing that back would change the
-  // value (a multi-line text, a JSON string with runs of spaces), the field is a preview that
-  // opens the expanded editor instead, so no edit rewrites what the user did not touch.
+  // value (a multi-line text, a JSON string that is not JSON), the field is a preview that
+  // opens the expanded editor instead, so no edit rewrites what the user did not touch. Text the
+  // user typed here is not such a value, even when it has runs of spaces: it is shown as typed.
   const editsInExpanded = useMemo(
-    () => !usesInlineMonaco && onExpand !== undefined && !survivesCollapse(external, isJson),
-    [usesInlineMonaco, onExpand, external, isJson]
+    () =>
+      !usesInlineMonaco &&
+      onExpand !== undefined &&
+      !survivesCollapse(external, isJson) &&
+      !isEcho(external),
+    [usesInlineMonaco, onExpand, external, isJson, isEcho]
   );
   const [draft, setDraft] = useState(() =>
-    usesInlineMonaco ? external : collapseWhitespaceForDisplay(external)
+    usesInlineMonaco ? external : displayText(external, isJson)
   );
 
   // The parent hands a new `onDraftErrorChange` on every render; only a new value resets the draft.
@@ -114,13 +136,12 @@ export function CodeField({
   useEffect(() => {
     setDraft((typed) => {
       if (usesInlineMonaco) return external;
-      // The parent echoes valid JSON back re-formatted; keep what the user typed, not the echo.
-      const typedJson = isJson ? canonicalJson(typed) : undefined;
-      if (typedJson !== undefined && typedJson === canonicalJson(external)) return typed;
-      return collapseWhitespaceForDisplay(external);
+      // The parent echoes what was typed back, JSON re-formatted: keep what the user typed.
+      if (isEcho(external)) return typed;
+      return displayText(external, isJson);
     });
     clearDraftError();
-  }, [external, usesInlineMonaco, isJson, clearDraftError]);
+  }, [external, usesInlineMonaco, isJson, isEcho, clearDraftError]);
 
   const {
     chipCss,
@@ -155,6 +176,7 @@ export function CodeField({
     (text: string) => {
       setDraft(text);
       if (!isJson) {
+        writtenRef.current = text;
         onDraftErrorChange(undefined);
         onChange(text);
         return;
@@ -165,7 +187,9 @@ export function CodeField({
         return;
       }
       try {
-        onChange(JSON.parse(text));
+        const parsed = JSON.parse(text);
+        writtenRef.current = JSON.stringify(parsed);
+        onChange(parsed);
         onDraftErrorChange(undefined);
       } catch {
         // Keep the last valid value in the fragment; surface draft error for FormRow.
@@ -249,6 +273,8 @@ export function CodeField({
                 }}
                 options={{
                   readOnly,
+                  // The field around the editor inserts a dropped reference itself: Monaco would insert it again.
+                  dropIntoEditor: { enabled: false },
                   automaticLayout: true,
                   fontSize: 12,
                   minimap: { enabled: false },
@@ -316,6 +342,7 @@ export function CodeField({
       onExpand={onExpand}
       openOnBrace={field.language === 'plaintext'}
       valueFormWhenWhole={field.valueFormWhenWhole}
+      jsonText={isJson}
     >
       {(bind) => (
         <ReferenceTextInput
