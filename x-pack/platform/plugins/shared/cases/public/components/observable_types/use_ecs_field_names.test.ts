@@ -12,7 +12,22 @@ const mockLoadEcs = jest.fn();
 
 jest.mock('@elastic/ecs', () => {
   mockLoadEcs();
-  return { EcsFlat: { 'client.ip': {}, 'user.id': {} } };
+  return {
+    EcsFlat: {
+      'client.ip': { type: 'ip' },
+      'user.id': { type: 'keyword' },
+      // Extraction keeps only string values, so fields of these types are not suggested.
+      'destination.port': { type: 'long' },
+      'process.pid': { type: 'long' },
+      'event.sequence': { type: 'long' },
+      'tls.established': { type: 'boolean' },
+      'host.geo.location': { type: 'geo_point' },
+      labels: { type: 'object' },
+      'process.io': { type: 'flattened' },
+      'threat.indicator.nested': { type: 'nested' },
+      'host.cpu.usage': { type: 'scaled_float' },
+    },
+  };
 });
 
 // The tests run in order, because the hook keeps the loaded names for the life of the module.
@@ -25,7 +40,7 @@ describe('useEcsFieldNames', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it('returns the ECS field names after load is called', async () => {
+  it('returns only the ECS field names that can hold a string after load is called', async () => {
     const { result } = renderHook(() => useEcsFieldNames());
 
     act(() => result.current.load());

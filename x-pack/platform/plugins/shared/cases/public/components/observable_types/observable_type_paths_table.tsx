@@ -134,6 +134,8 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   const [selectedPath, setSelectedPath] = useState('');
   const newPath = searchPath || selectedPath;
   const [pendingPath, setPendingPath] = useState<string | undefined>();
+  // EUI keeps its own copy of the search text, so a new key is the way to clear it after a save.
+  const [comboBoxKey, setComboBoxKey] = useState(0);
   const {
     ecsFieldNames,
     isLoading: isLoadingEcsFieldNames,
@@ -163,7 +165,9 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
   useEffect(() => {
     if (pendingPath !== undefined && paths.some(({ path }) => path === pendingPath)) {
       setSelectedPath('');
+      setSearchPath('');
       setPendingPath(undefined);
+      setComboBoxKey((key) => key + 1);
     }
   }, [paths, pendingPath]);
 
@@ -371,6 +375,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem onInputCapture={onInputCapture} onKeyDownCapture={onKeyDownCapture}>
             <EuiComboBox
+              key={comboBoxKey}
               fullWidth
               singleSelection={{ asPlainText: true }}
               placeholder={i18n.FIELD_NAME_PLACEHOLDER}

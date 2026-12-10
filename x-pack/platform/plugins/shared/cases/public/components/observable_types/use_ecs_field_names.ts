@@ -9,11 +9,29 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 let ecsFieldNamesPromise: Promise<string[]> | undefined;
 
+// Extraction keeps only string values from the flattened _source, and these field types do not hold one.
+const UNEXTRACTABLE_ECS_TYPES: ReadonlySet<string> = new Set([
+  'object',
+  'nested',
+  'flattened',
+  'geo_point',
+  'boolean',
+  'long',
+  'integer',
+  'float',
+  'double',
+  'scaled_float',
+]);
+
 // @elastic/ecs is large, so it loads on demand and stays out of the page-load bundle.
 const loadEcsFieldNames = (): Promise<string[]> => {
   if (ecsFieldNamesPromise === undefined) {
     ecsFieldNamesPromise = import('@elastic/ecs')
-      .then(({ EcsFlat }) => Object.keys(EcsFlat))
+      .then(({ EcsFlat }) =>
+        Object.entries(EcsFlat)
+          .filter(([, { type }]) => !UNEXTRACTABLE_ECS_TYPES.has(type))
+          .map(([name]) => name)
+      )
       .catch(() => {
         ecsFieldNamesPromise = undefined;
         return [];

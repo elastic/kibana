@@ -258,6 +258,29 @@ describe('ObservableTypePathsTable', () => {
       expect(getInput()).toHaveValue('');
     });
 
+    it('saves the typed text and clears the input when Add is clicked while a suggestion is highlighted', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await findSuggestion('client.ip');
+      await userEvent.keyboard('{ArrowDown}');
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: 'client', enabled: true },
+      ]);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client', enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
+
     it('adds a field that is on and has no excluded values', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
