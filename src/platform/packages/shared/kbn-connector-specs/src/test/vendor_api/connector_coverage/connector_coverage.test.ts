@@ -93,10 +93,10 @@ describe('getRecordedApiTypeActions', () => {
     ).toEqual({ markdown: 1 });
   });
 
-  it('maps Aglio HTML formats to html', () => {
+  it.each(['threatq-html', 'otx-html', 'abuseipdb-html'])('maps %s to html', (format) => {
     expect(
       getRecordedApiTypeActions(
-        recorded({ sources: { v1: 'threatq-html' }, operations: { search: ['v1'] } })
+        recorded({ sources: { v1: format }, operations: { search: ['v1'] } })
       )
     ).toEqual({ html: 1 });
   });

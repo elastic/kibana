@@ -24,14 +24,14 @@ import type {
   ManifestOperation,
   ManifestPagination,
   ManifestSource,
-  AglioSourceFormat,
+  HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
   UnmatchedRequest,
   VendorApiManifest,
 } from '../manifest';
 import {
-  isAglioFormat,
+  isHtmlFormat,
   isMarkdownFormat,
   isNamedCall,
   isProtocolFormat,
@@ -69,9 +69,9 @@ export interface UpdateVendorApiOptions {
   readonly directory: string;
   /** Sources to add or point elsewhere, by name; the manifest's are kept otherwise. */
   readonly sources?: Readonly<Record<string, string>>;
-  /** Sources that are Markdown or Aglio references, GraphQL or MCP, by name. */
+  /** Sources that are Markdown or HTML references, GraphQL or MCP, by name. */
   readonly formats?: Readonly<
-    Record<string, MarkdownSourceFormat | AglioSourceFormat | ProtocolFormat>
+    Record<string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat>
   >;
   /** Per GraphQL or MCP source, the URLs the connector calls; see `ManifestSource`. */
   readonly endpoints?: Readonly<Record<string, readonly string[]>>;
@@ -308,11 +308,9 @@ export const updateVendorApi = async ({
       return captures[name];
     };
   // The formats whose source can't be told from its document, so the loader has to be told.
-  const referenceFormatOf = (
-    name: string
-  ): MarkdownSourceFormat | AglioSourceFormat | undefined => {
+  const referenceFormatOf = (name: string): MarkdownSourceFormat | HtmlSourceFormat | undefined => {
     const format = formatFlags[name] ?? previous?.sources[name]?.format;
-    return isMarkdownFormat(format) || isAglioFormat(format) ? format : undefined;
+    return isMarkdownFormat(format) || isHtmlFormat(format) ? format : undefined;
   };
   const pagesOf = (name: string): readonly string[] | undefined =>
     pageFlags[name] ?? previous?.sources[name]?.pages;

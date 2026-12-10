@@ -1,0 +1,47 @@
+{
+  "operations": {
+    "bulkCheck": [
+      {
+        "method": "get",
+        "path": "/check-block",
+        "source": "docs"
+      }
+    ],
+    "checkIp": [
+      {
+        "method": "get",
+        "path": "/check",
+        "source": "docs"
+      }
+    ],
+    "getBlacklist": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/blacklist",
+        "source": "docs"
+      }
+    ],
+    "getIpInfo": [
+      {
+        "method": "get",
+        "path": "/check",
+        "source": "docs"
+      }
+    ],
+    "reportIp": [
+      {
+        "method": "post",
+        "path": "/report",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2026-11-30T23:56:10.264Z",
+      "format": "abuseipdb-html",
+      "url": "https://docs.abuseipdb.com/"
+    }
+  }
+}

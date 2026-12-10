@@ -19,13 +19,16 @@ export const isMarkdownFormat = (
 ): format is z.infer<typeof markdownSourceFormatSchema> =>
   markdownSourceFormatSchema.safeParse(format).success;
 
-/** API references published as one Aglio page (static HTML), by the vendor whose template it is. */
-export const aglioSourceFormatSchema = z.enum(['threatq-html']);
+/**
+ * API references published as one static HTML page, by the vendor whose page it is: rendered by
+ * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`).
+ */
+export const htmlSourceFormatSchema = z.enum(['threatq-html', 'otx-html', 'abuseipdb-html']);
 
-export const isAglioFormat = (
+export const isHtmlFormat = (
   format: string | undefined
-): format is z.infer<typeof aglioSourceFormatSchema> =>
-  aglioSourceFormatSchema.safeParse(format).success;
+): format is z.infer<typeof htmlSourceFormatSchema> =>
+  htmlSourceFormatSchema.safeParse(format).success;
 
 /** Protocols whose operations go by name, with snapshots of their own format. */
 export const protocolSourceFormatSchema = z.enum(['graphql', 'mcp']);
@@ -52,11 +55,11 @@ const sourceSchema = z
     format: z.union([
       z.enum(['openapi', 'swagger', 'discovery', 'smithy']),
       markdownSourceFormatSchema,
-      aglioSourceFormatSchema,
+      htmlSourceFormatSchema,
       protocolSourceFormatSchema,
     ]),
     /**
-     * The spec, or for Markdown references, their `llms.txt` index, or for an Aglio reference, its
+     * The spec, or for Markdown references, their `llms.txt` index, or for an HTML reference, its
      * page. For GraphQL, a document with SDL or an introspection result; for MCP, one with a
      * `tools/list` result.
      */
@@ -320,7 +323,7 @@ export type ManifestNamedOperation = z.infer<typeof namedOperationSchema>;
 export type ManifestCall = ManifestOperation | ManifestNamedOperation;
 export type ManifestSource = z.infer<typeof sourceSchema>;
 export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
-export type AglioSourceFormat = z.infer<typeof aglioSourceFormatSchema>;
+export type HtmlSourceFormat = z.infer<typeof htmlSourceFormatSchema>;
 export type ProtocolFormat = z.infer<typeof protocolSourceFormatSchema>;
 export type UnmatchedRequest = z.infer<typeof unmatchedSchema>;
 export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
