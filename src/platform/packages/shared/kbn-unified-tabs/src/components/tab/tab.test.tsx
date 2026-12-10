@@ -466,6 +466,105 @@ describe('Tab', () => {
     expect(screen.getByTestId(tabButtonTestSubj)).not.toHaveFocus();
   });
 
+  it.each([
+    ['selected', true],
+    ['inactive', false],
+  ])(
+    'does not let Escape from the actions of a %s tab reach window listeners, e.g. of a flyout',
+    async (_, isSelected) => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const onWindowKeyDown = jest.fn();
+      window.addEventListener('keydown', onWindowKeyDown);
+
+      try {
+        render(
+          <Tab
+            tabContentId={tabContentId}
+            tabsSizeConfig={tabsSizeConfig}
+            item={tabItem}
+            isSelected={isSelected}
+            services={servicesMock}
+            getTabMenuItems={() => []}
+            getPreviewData={getPreviewDataMock}
+            onLabelEdited={jest.fn()}
+            onSelect={jest.fn()}
+            onClose={jest.fn()}
+            focusSelectedTab={jest.fn()}
+          />
+        );
+
+        act(() => screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`).focus());
+        await user.keyboard('{Escape}');
+
+        expect(onWindowKeyDown).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener('keydown', onWindowKeyDown);
+      }
+    }
+  );
+
+  it('keeps propagating Escape pressed elsewhere in the tab', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const onWindowKeyDown = jest.fn();
+    window.addEventListener('keydown', onWindowKeyDown);
+
+    try {
+      render(
+        <Tab
+          tabContentId={tabContentId}
+          tabsSizeConfig={tabsSizeConfig}
+          item={tabItem}
+          isSelected
+          services={servicesMock}
+          getTabMenuItems={() => []}
+          getPreviewData={getPreviewDataMock}
+          onLabelEdited={jest.fn()}
+          onSelect={jest.fn()}
+          onClose={jest.fn()}
+        />
+      );
+
+      act(() => screen.getByTestId(tabButtonTestSubj).focus());
+      await user.keyboard('{Escape}');
+
+      expect(onWindowKeyDown).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', onWindowKeyDown);
+    }
+  });
+
+  it('dismisses the tab preview on Escape from the actions', async () => {
+    const user = userEvent.setup({ delay: null, advanceTimers: jest.advanceTimersByTime });
+    const previewTestSubj = `unifiedTabs_tabPreviewCodeBlock_${tabItem.id}`;
+
+    render(
+      <Tab
+        tabContentId={tabContentId}
+        tabsSizeConfig={tabsSizeConfig}
+        item={tabItem}
+        isSelected={false}
+        services={servicesMock}
+        getTabMenuItems={() => []}
+        getPreviewData={getPreviewDataMock}
+        onLabelEdited={jest.fn()}
+        onSelect={jest.fn()}
+        onClose={jest.fn()}
+        focusSelectedTab={jest.fn()}
+      />
+    );
+
+    await user.hover(screen.getByTestId(tabButtonTestSubj));
+    act(() => {
+      jest.advanceTimersByTime(1250);
+    });
+    expect(await screen.findByTestId(previewTestSubj)).toBeInTheDocument();
+
+    act(() => screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`).focus());
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByTestId(previewTestSubj)).not.toBeInTheDocument());
+  });
+
   it('leaves Escape inside the open actions menu to the menu', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     const focusSelectedTab = jest.fn();

@@ -188,8 +188,10 @@ export const Tab: React.FC<TabProps> = (props) => {
   );
 
   // The Actions and Close buttons sit outside the tab, so Escape returns focus to the tablist,
-  // where the arrow keys switch tabs. The event keeps propagating so that Escape also dismisses
-  // an open tab preview.
+  // where the arrow keys switch tabs. The Escape is consumed here: otherwise it would also reach
+  // the window-level listeners of a surrounding flyout or modal and close it, although the user
+  // only meant to leave the tab actions. The tab preview is dismissed explicitly, since its own
+  // window-level Escape listener no longer sees the event.
   const onTabActionsKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const { key, target, currentTarget } = event;
@@ -200,6 +202,9 @@ export const Tab: React.FC<TabProps> = (props) => {
         return;
       }
 
+      event.stopPropagation();
+      hidePreview();
+
       if (isSelected || !focusSelectedTab) {
         tabInteractiveElementRef.current?.focus();
         return;
@@ -207,7 +212,7 @@ export const Tab: React.FC<TabProps> = (props) => {
 
       focusSelectedTab();
     },
-    [isSelected, focusSelectedTab]
+    [isSelected, focusSelectedTab, hidePreview]
   );
 
   const fontWeight = isSelected ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular;
