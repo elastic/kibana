@@ -156,9 +156,9 @@ describe('createSecurityRuleTypeWrapper', () => {
       values: [],
     });
     (ml.jobServiceProvider as jest.Mock).mockReturnValue({
-      jobsSummary: jest.fn().mockResolvedValue([
-        { id: 'my-job', jobState: 'opened', datafeedState: 'started' },
-      ]),
+      jobsSummary: jest
+        .fn()
+        .mockResolvedValue([{ id: 'my-job', jobState: 'opened', datafeedState: 'started' }]),
     });
     (ml.mlSystemProvider as jest.Mock).mockReturnValue({
       mlAnomalySearch: jest.fn().mockResolvedValue({
