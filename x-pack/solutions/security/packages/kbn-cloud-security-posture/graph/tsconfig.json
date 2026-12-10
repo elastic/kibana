@@ -25,5 +25,6 @@
     "@kbn/react-query",
     "@kbn/entity-store",
     "@kbn/xyflow-styles",
+    "@kbn/object-utils",
   ]
 }

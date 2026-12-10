@@ -664,6 +664,7 @@ src/platform/packages/shared/kbn-lens-common-2 @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lens-embeddable-utils @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lens-test-helpers @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-licensing-types @elastic/kibana-core
+src/platform/packages/shared/kbn-liquid-engine @elastic/kibana-security @elastic/workflows-eng @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lock-manager @elastic/nightshift-context-and-research-team
 src/platform/packages/shared/kbn-logging @elastic/kibana-core
 src/platform/packages/shared/kbn-logging-mocks @elastic/kibana-core
@@ -3625,6 +3626,7 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/ui/ @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_* @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/review_harness @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_gaps @elastic/security-detection-engineering

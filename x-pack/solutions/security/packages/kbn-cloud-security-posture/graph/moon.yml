@@ -36,6 +36,7 @@ dependsOn:
   - '@kbn/react-query'
   - '@kbn/entity-store'
   - '@kbn/xyflow-styles'
+  - '@kbn/object-utils'
   - '@kbn/fleet-plugin'
 tags:
   - shared-browser
