@@ -3176,6 +3176,38 @@ describe('EditOutputFlyout', () => {
           expect(mockSendPutOutput).not.toHaveBeenCalled();
         });
 
+        it('should keep the error of the managed endpoint when the protocol changes', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'managed otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'https://managed.example.com:4317');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+
+          fireEvent.click(utils.getByLabelText('HTTP/Protobuf'));
+
+          expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument();
+          expect(mockSendPostOutput).not.toHaveBeenCalled();
+        });
+
+        it('should check the endpoint of a preconfigured output whose exporter can be edited', async () => {
+          // the server only exempts the preconfiguration of Fleet, not an edit by a user
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            is_preconfigured: true,
+            allow_edit: ['otlp_exporter'],
+          } as Output);
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+          expect(mockSendPutOutput).not.toHaveBeenCalled();
+        });
+
         it('should accept any endpoint when there is no managed OTLP endpoint', async () => {
           mockStartServices(false);
           const { utils } = renderFlyout();

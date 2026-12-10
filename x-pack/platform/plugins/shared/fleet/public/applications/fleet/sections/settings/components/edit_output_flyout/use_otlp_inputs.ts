@@ -233,7 +233,7 @@ export function useOtlpInputs(
       disabled
     ),
     // the defaults of the sending queue depend on whether the endpoint is the managed one
-    { managedOtlpUrl }
+    { managedOtlpUrl, skipManagedEndpointCheck }
   );
   const isManaged = isManagedOtlpEndpointUrl(otlpEndpointInput.value.trim(), managedOtlpUrl);
   const queueDefaults = getOtlpQueueDefaults(isManaged);
@@ -827,8 +827,13 @@ export function changeOtlpProtocol(inputs: OtlpInputs, protocol: OtlpProtocol) {
 
   // the endpoint is kept, but an error shown for the previous protocol may not apply to the new one
   if (inputs.otlpEndpointInput.errors) {
+    const { managedOtlpUrl, skipManagedEndpointCheck } = inputs.otlpEndpointInput;
     inputs.otlpEndpointInput.setErrors(
-      getOtlpEndpointValidator(protocol)(inputs.otlpEndpointInput.value)
+      withoutManagedEndpoint(
+        getOtlpEndpointValidator(protocol),
+        managedOtlpUrl,
+        skipManagedEndpointCheck
+      )(inputs.otlpEndpointInput.value)
     );
   }
 

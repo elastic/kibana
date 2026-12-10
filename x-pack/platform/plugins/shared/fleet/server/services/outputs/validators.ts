@@ -171,8 +171,9 @@ export const validateOtlpTlsCertificatesHaveNoPrivateKey = (
  * Rejects an OTLP exporter that sends data to the managed OTLP endpoint, for any signal. A user
  * created output can only authenticate to it with a broad API key that the user supplies, which
  * would have to be migrated once Fleet issues scoped keys for the managed endpoint itself
- * (elastic/ingest-dev#10857). Remove this check when that support lands. Preconfigured outputs
- * are not checked, as the agentless ones target the managed endpoint.
+ * (elastic/ingest-dev#10857). Remove this check when that support lands. The callers skip it for
+ * the outputs that Fleet preconfiguration creates, as the agentless ones target the managed
+ * endpoint, but not for an output that only has `is_preconfigured` set, which a request can do.
  */
 export const validateOtlpExporterDoesNotUseManagedEndpoint = (
   exporter: Partial<OtlpExporterConfig> | null | undefined

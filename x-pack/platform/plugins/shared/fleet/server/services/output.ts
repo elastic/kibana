@@ -907,7 +907,8 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(output);
 
     if (isOtlpOutput(output)) {
-      if (!isPreconfigured) {
+      // only Fleet's own preconfiguration is exempt: `is_preconfigured` can be set by the request
+      if (!options?.fromPreconfiguration) {
         validateOtlpExporterDoesNotUseManagedEndpoint(output.otlp_exporter);
       }
       validateOtlpAuth({
@@ -1529,7 +1530,8 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(validatedData);
 
     if (mergedType === outputType.Otlp) {
-      if (!isPreconfigured) {
+      // only Fleet's own preconfiguration is exempt: `is_preconfigured` can be set by a request
+      if (!fromPreconfiguration) {
         // the exporter the output has once the update is saved
         validateOtlpExporterDoesNotUseManagedEndpoint(
           getMergedOtlpExporter(

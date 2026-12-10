@@ -2613,6 +2613,24 @@ describe('Output Service', () => {
           ).resolves.toBeDefined();
         });
 
+        it('rejects the managed endpoint when the request only claims to be preconfigured', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              {
+                is_default: false,
+                is_default_monitoring: false,
+                is_preconfigured: true,
+                name: 'OTLP',
+                type: 'otlp',
+                otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+              } as any,
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow(unsupportedError);
+        });
+
         it('allows the managed endpoint in a preconfigured output', async () => {
           await expect(
             createOtlp(
@@ -6318,6 +6336,18 @@ describe('Output Service', () => {
           });
 
           expect(soClient.update).toHaveBeenCalled();
+        });
+
+        it('rejects the managed endpoint in an update of a stored output that is flagged as preconfigured', async () => {
+          // the flag can be set by a request, so only the preconfiguration of Fleet is exempt
+          await expect(
+            outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-preconfigured-otlp-output',
+              { otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' } }
+            )
+          ).rejects.toThrow(unsupportedError);
         });
 
         it('allows the managed endpoint in an update of a preconfigured output', async () => {
