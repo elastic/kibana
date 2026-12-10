@@ -168,11 +168,38 @@ export interface AuthContext {
 
 export type AuthMode = 'per-user' | 'shared';
 
+/** An OAuth 2 grant an auth type sends to its token URL, and how it reads the token. */
+export interface AuthTypeTokenGrant {
+  readonly grantType: string;
+  /** How the token request body is encoded. Defaults to `form`. */
+  readonly bodyFormat?: 'form' | 'json';
+  /** The body field that carries a `password` grant's username, when not `username`. */
+  readonly usernameField?: string;
+  /** Where the access token is read from the token response, when not `access_token`. */
+  readonly accessTokenPath?: string;
+}
+
+/** The OAuth 2 requests an auth type sends to get a token. */
+export interface AuthTypeTokenRequests {
+  readonly grants: readonly AuthTypeTokenGrant[];
+  /** The token URL, when it's fixed; `{name}` stands for one path segment. Else the user enters it. */
+  readonly tokenUrl?: string;
+  /** Whether the user is first sent to an authorization URL. */
+  readonly authorizes?: boolean;
+  /** The authorization URL, when it's fixed. */
+  readonly authorizationUrl?: string;
+}
+
 export interface AuthTypeDefinition {
   id: string;
   schema: z.ZodObject<Record<string, z.ZodType>>;
   normalizeSchema?: (defaults?: Record<string, unknown>) => z.ZodObject<Record<string, z.ZodType>>;
   authMode?: AuthMode;
+  /**
+   * The OAuth 2 token requests the auth type sends, given the connector's auth defaults, so a
+   * stand-in for the vendor (the connector emulator) can answer them.
+   */
+  tokenRequests?: (defaults: Readonly<Record<string, unknown>>) => AuthTypeTokenRequests;
 }
 
 export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTypeDefinition {

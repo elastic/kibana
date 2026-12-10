@@ -11,7 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
-import { getGcpAccessToken, parseServiceAccountKey } from './gcp_jwt_helpers';
+import { gcpTokenRequests, getGcpAccessToken, parseServiceAccountKey } from './gcp_jwt_helpers';
 
 const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
@@ -56,6 +56,7 @@ type AuthSchemaType = z.infer<typeof authSchema>;
 export const GcpServiceAccountAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'gcp_service_account',
   schema: authSchema,
+  tokenRequests: gcpTokenRequests,
   configure: async (
     ctx: AuthContext,
     axiosInstance: AxiosInstance,
