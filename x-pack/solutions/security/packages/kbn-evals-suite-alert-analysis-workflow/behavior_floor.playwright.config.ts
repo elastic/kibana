@@ -6,11 +6,13 @@
  */
 
 import { createPlaywrightEvalsConfig } from '@kbn/evals';
-import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID } from './src/constants';
 
-// The suite reads the workflow to run from this variable when it loads in a worker, and the workers
-// inherit it from here. An explicit value wins, so a run can still point at another copy.
-process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID ||= ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID;
+// The suite reads the workflow to run from this variable when `src/constants.ts` loads, in the
+// runner and in every worker. So it is set before anything imports that file: importing the
+// workflow id from there would load it with the original's id in the runner, which then lists
+// scenarios the workers drop. The id mirrors `ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID`. An
+// explicit value wins, so a run can still point at another copy.
+process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID ||= 'system-security-floor-alert-analysis';
 
 /**
  * The same behavior baseline as `behavior.playwright.config.ts`, run against the Alert Triage
