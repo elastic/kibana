@@ -497,6 +497,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           onClosePopover={() => {
             setShowTagsAddRemove(false);
             closeTagsActionsMenuRef.current?.();
+            closeTagsActionsMenuRef.current = undefined;
           }}
         />
       )}

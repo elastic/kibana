@@ -322,6 +322,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
                 onClosePopover={() => {
                   setShowTagsAddRemove(false);
                   closeTagsActionsMenuRef.current?.();
+                  closeTagsActionsMenuRef.current = undefined;
                 }}
               />
             )}

@@ -161,6 +161,14 @@ jest.mock('./components/search_and_filter_bar', () => {
   };
 });
 
+jest.mock('./components/tags_add_remove', () => ({
+  TagsAddRemove: ({ onClosePopover }: { onClosePopover: () => void }) => (
+    <button data-test-subj="mockCloseTagsPopover" onClick={onClosePopover}>
+      Close tags
+    </button>
+  ),
+}));
+
 jest.mock('./components/add_collector_flyout', () => ({
   AddCollectorFlyout: ({
     onClose,
@@ -527,6 +535,45 @@ describe('agent_list_page', () => {
       });
 
       expect(renderResult.queryByTestId('uninstall-command-flyout')).toBeInTheDocument();
+    });
+  });
+
+  describe('Add / remove tags', () => {
+    it('should close the agent actions menu when the tags popover closes', async () => {
+      mockedSendGetAgentsForRq.mockResolvedValue({
+        items: mapAgents(['agent1']),
+        total: 1,
+        statusSummary: { online: 1 },
+      });
+      mockedSendGetAgentStatus.mockResolvedValue({
+        data: { results: { inactive: 0 }, totalInactive: 0 },
+      });
+
+      const renderer = createFleetTestRendererMock();
+      let renderResult: RenderResult;
+      await act(async () => {
+        renderResult = renderer.render(<AgentListPage />);
+      });
+      await waitFor(() => {
+        expect(renderResult.queryByText('Showing 1 agent')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(renderResult.getByTestId('agentActionsBtn'));
+      });
+      await act(async () => {
+        fireEvent.click(renderResult.getByText('Add / remove tags'));
+      });
+      expect(renderResult.getByText('View agent')).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(renderResult.getByTestId('mockCloseTagsPopover'));
+      });
+
+      await waitFor(() => {
+        expect(renderResult.queryByText('View agent')).not.toBeInTheDocument();
+      });
+      expect(renderResult.queryByTestId('mockCloseTagsPopover')).not.toBeInTheDocument();
     });
   });
 
