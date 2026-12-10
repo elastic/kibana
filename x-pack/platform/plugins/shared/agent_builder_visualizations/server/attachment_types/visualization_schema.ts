@@ -27,7 +27,7 @@ const timeRangeSchema = z.object({
 
 /**
  * A Lens or Vega payload. `renderer` is optional because attachments predating the
- * discriminator are Lens; `esql` is required because a chart is always query-backed.
+ * discriminator are Lens; `esql` is absent for a Lens chart copied from a data view.
  */
 const chartVisualizationSchema = z
   .object({
@@ -37,7 +37,7 @@ const chartVisualizationSchema = z
     query: z.string().max(2048),
     visualization: z.record(z.string().max(1024), z.unknown()),
     chart_type: z.string().max(256).optional(),
-    esql: z.string().max(4096),
+    esql: z.string().max(4096).optional(),
     time_range: timeRangeSchema.optional(),
   })
   .check((ctx) => {

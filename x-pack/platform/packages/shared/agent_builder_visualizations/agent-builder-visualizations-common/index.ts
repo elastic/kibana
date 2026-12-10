@@ -19,6 +19,7 @@ export type {
 export {
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isEditableVisualization,
   readAttachmentQueries,
   toQueryList,
 } from './visualization_types';
