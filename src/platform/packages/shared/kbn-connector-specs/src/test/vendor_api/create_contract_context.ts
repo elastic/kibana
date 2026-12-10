@@ -129,6 +129,8 @@ const placeholdersFor = (key: string): readonly string[] => [
   'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
   // OneLogin's token URL, on the account's own subdomain.
   'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
+  // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
+  'https://contract-mock.zslogin.net/oauth2/v1/token',
   'contract-mock@example.com',
   samplePrivateKey(),
 ];
@@ -192,7 +194,7 @@ const createAuthContext = (mockFetch: typeof fetch): AuthContext => ({
   getCustomHostSettings: () => undefined,
   // A token the mock issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
-  getToken: async ({ scope }) => `Bearer ${issueAccessToken(scope)}`,
+  getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
   sslSettings: {},
   fetchTestOnly: mockFetch,

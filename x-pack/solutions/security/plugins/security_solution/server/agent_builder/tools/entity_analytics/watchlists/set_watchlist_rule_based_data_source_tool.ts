@@ -236,6 +236,7 @@ Resolve the watchlist id via \`security.get_watchlist_id\` first when the user n
           spaceId,
           type: 'write',
           action: 'configure watchlist entity sources',
+          requireManage: true,
         });
         if (!accessResult.allowed) {
           telemetryTracker.recordFailure(accessResult.result.data.message);

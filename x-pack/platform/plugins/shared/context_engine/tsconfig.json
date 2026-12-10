@@ -10,7 +10,8 @@
     "server/**/*",
     "server/**/*.json",
     "scripts/**/*",
-    "test/scout_agent_builder/**/*"
+    "test/scout_agent_builder/**/*",
+    "test/scout_ebt_helpers/**/*"
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
