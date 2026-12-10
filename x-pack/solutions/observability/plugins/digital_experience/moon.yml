@@ -92,6 +92,7 @@ dependsOn:
   - '@kbn/workflows-management-plugin'
   - '@kbn/zod'
   - '@kbn/core-test-helpers-deprecations-getters'
+  - '@kbn/core-saved-objects-server'
 tags:
   - plugin
   - prod
