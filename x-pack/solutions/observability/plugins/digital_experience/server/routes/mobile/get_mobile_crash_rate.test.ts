@@ -111,7 +111,9 @@ describe('getMobileCrashRate', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
+    expect(request.query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
     expect(request.query).toContain('EVAL @timestamp = start_time');
     expect(request.query).toContain(
       'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET('

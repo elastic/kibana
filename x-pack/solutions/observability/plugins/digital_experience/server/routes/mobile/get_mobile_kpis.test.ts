@@ -74,7 +74,9 @@ describe('getMobileKpis', () => {
 
     expect(requests).toHaveLength(5);
     requests.forEach(({ query }) => {
-      expect(query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
+      expect(query).toMatch(
+        new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+      );
     });
   });
 

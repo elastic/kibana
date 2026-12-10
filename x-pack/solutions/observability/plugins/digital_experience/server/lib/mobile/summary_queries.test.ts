@@ -9,10 +9,14 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
-import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+} from '../../../common/sessions';
 import {
   MAX_RELEASE_ROWS,
   getMobileFreezeReports,
+  mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
   mobileCrashRateSeriesQuery,
   mobileEnvironmentsQuery,
@@ -180,8 +184,16 @@ describe('mobile summaries queries', () => {
     ['OS names', mobileOsNamesQuery()],
     ['environments', mobileEnvironmentsQuery()],
     ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
-  ])('reads the %s from the session summaries', (_name, query) => {
-    expect(query.toRequest().query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
+  ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
+    expect(query.toRequest().query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
+  });
+
+  it('reads the crash group summaries with their unmapped fields as null', () => {
+    expect(mobileCrashGroupsQuery({ start, end }).toRequest().query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}\\b`)
+    );
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {

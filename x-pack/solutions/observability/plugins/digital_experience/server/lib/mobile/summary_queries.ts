@@ -192,8 +192,17 @@ export const mobileSummaryKpiStats = (): string[] => [
 /** Releases listed in the release picker. */
 export const MAX_RELEASE_ROWS = 1000;
 
+/**
+ * The summaries of `pattern`, to pipe a query onto. A pattern that matches no index, as before the
+ * summaries are set up or for a user who can't read them, has no columns, so its fields read as
+ * null instead of failing the query: it answers as an empty index.
+ */
+const summariesOf = (pattern: string): ComposerQuery =>
+  esql.from(pattern).addSetCommand('unmapped_fields', 'nullify');
+
 /** The mobile session summaries, to pipe a query onto. */
-export const mobileSessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_READ_PATTERN);
+export const mobileSessionSummaries = (): ComposerQuery =>
+  summariesOf(MOBILE_SESSIONS_READ_PATTERN);
 
 /** The KPI row of the session summaries, with their count of sessions. */
 export const mobileKpiQuery = (): ComposerQuery =>
@@ -209,9 +218,8 @@ export const mobileReleasesQuery = (): ComposerQuery =>
 /** The sessions per OS name and platform, most first. */
 export const mobileOsNamesQuery = (): ComposerQuery =>
   mobileSessionSummaries()
-    .pipe(
-      `STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, ${col('platform')} = platform`
-    )
+    // Not `platform = platform`: aliasing a field to its own name fails while it's unmapped.
+    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, platform`)
     .pipe(`SORT ${col('sessions')} DESC`)
     .pipe(`LIMIT ${OS_NAME_ROWS}`);
 
@@ -237,7 +245,7 @@ export const mobileLatestReleasesQuery = (limit: number): ComposerQuery =>
 
 /** The crash group summaries, to pipe a query onto. */
 export const mobileCrashGroupSummaries = (): ComposerQuery =>
-  esql.from(MOBILE_CRASH_GROUPS_READ_PATTERN);
+  summariesOf(MOBILE_CRASH_GROUPS_READ_PATTERN);
 
 /** When the crashes a crash group query counts happened: `[start, end)`, in milliseconds. */
 export interface CrashRange {
@@ -644,7 +652,7 @@ export const getMobileFreezeReports = async ({
   end: number;
   environment?: string;
 }): Promise<FreezeReports> => {
-  const query = esql.from(MOBILE_SESSIONS_READ_PATTERN).pipe`STATS ${[
+  const query = mobileSessionSummaries().pipe`STATS ${[
     Builder.expression.where([
       esql.exp`${resultColumn('anrs')} = COUNT(*)`,
       esql.exp`anr_count > 0`,

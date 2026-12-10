@@ -120,7 +120,9 @@ describe('getMobileAppStarts', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
+    expect(request.query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
     expect(request.query).toContain('SUM(app_start.cold.sum_ms)');
     expect(request.query).toContain('/ SUM(app_start.cold.count)');
     expect(request.query).toContain('cold_starts = SUM(app_start.cold.count)');

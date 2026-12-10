@@ -110,7 +110,9 @@ describe('getMobileFreezes', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
+    expect(request.query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
     expect(request.query).toContain('anrs = SUM(anr_count), hangs = SUM(hang_count)');
     expect(request.query).toContain('TBUCKET(');
     expect(request.time_zone).toBe('Europe/Madrid');

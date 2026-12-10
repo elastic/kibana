@@ -21,7 +21,7 @@ import {
 import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
-const SUMMARIES = `FROM ${MOBILE_SESSIONS_READ_PATTERN}`;
+const SUMMARIES = `SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}`;
 
 describe('applicationsQuery', () => {
   const { query } = applicationsQuery().toRequest();
