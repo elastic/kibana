@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import {
   AgentAccessControlMode,
+  AgentBuilderErrorCode,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
   TimelineEventType,
@@ -367,6 +368,48 @@ apiTest.describe(
         expect(read).toHaveStatusCode(200);
       }
     );
+
+    apiTest(
+      "a thread shows its parent's access control and names the parent's owner",
+      async ({ apiClient }) => {
+        const parentRead = await apiClient.get(conversationUrl(parentConversationId), {
+          headers: headersFor(owner),
+          responseType: 'json',
+        });
+        const threadRead = await apiClient.get(conversationUrl(threadId), {
+          headers: headersFor(shared),
+          responseType: 'json',
+        });
+        expect(parentRead).toHaveStatusCode(200);
+        expect(threadRead).toHaveStatusCode(200);
+
+        const parent = parentRead.body as GetConversationResponse;
+        const thread = threadRead.body as GetConversationResponse;
+        expect(thread.access_control).toStrictEqual(parent.access_control);
+        expect(thread.parent_conversation?.user).toStrictEqual(parent.user);
+        expect(thread.user.id).not.toBe(parent.user.id);
+      }
+    );
+
+    apiTest('a thread of a public conversation cannot be steered', async ({ apiClient }) => {
+      const publicParent = await createConversationAs(
+        apiClient,
+        owner,
+        ConversationAccessControlMode.Public
+      );
+      const publicThreadId = await createThreadAs(apiClient, stranger, publicParent.id);
+
+      // Refused before the run is looked at, so no run needs to be active.
+      const steer = await apiClient.post(`${internalConversationUrl(publicThreadId)}/_steer`, {
+        headers: headersFor(stranger),
+        body: { message: 'Use a table', event_id: randomUUID() },
+        responseType: 'json',
+      });
+      expect(steer).toHaveStatusCode(409);
+      expect((steer.body as { attributes: { code: string } }).attributes.code).toBe(
+        AgentBuilderErrorCode.conversationNotSteerable
+      );
+    });
 
     apiTest(
       'deleting a parent deletes the threads other users started',
