@@ -560,13 +560,12 @@ describe('session memory client', () => {
       createClient().remember({ ...input, ...overrides });
     const remembered = () => sessionMemory.remember.mock.calls[0];
 
-    it('rejects a managed AI index without writing the memory', async () => {
+    it('accepts a managed AI index', async () => {
       aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, true));
 
-      await expect(remember({ aiIndexIds: ['shared'] })).rejects.toThrow(
-        "AI index 'shared' is not writable. It is managed, and managed AI indices do not take memories."
-      );
-      expect(sessionMemory.remember).not.toHaveBeenCalled();
+      await remember({ aiIndexIds: ['shared'] });
+
+      expect(remembered()[1]).toEqual(expect.objectContaining({ aiIndexIds: ['shared'] }));
     });
 
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
@@ -1377,26 +1376,26 @@ describe('session memory client', () => {
       overrides: Partial<MemoryWriteCandidate> = {}
     ): MemoryWriteCandidate => ({
       id,
-      managed: false,
       dreaming,
       dest: { type: 'data_stream', value: `ai-index-ds-${id}` },
       ...overrides,
     });
+    const managedCandidate = { ...candidate('shared'), managed: true };
     const writableIds = (aiIndices: MemoryWriteCandidate[]) =>
       createClient().getMemoryWritableAiIndexIds(aiIndices);
 
-    it('returns the AI indices that take memories and whose backing index the caller can write', async () => {
+    it('returns the AI indices that take memories and whose backing index the caller can write, managed or not', async () => {
       notWritableDests.add('ai-index-ds-sales');
 
       await expect(
         writableIds([
           candidate('ops'),
           candidate('sales'),
-          candidate('elastic', { managed: true }),
+          managedCandidate,
           candidate('dormant', { dreaming: { ...dreaming, enabled: false } }),
           candidate('plain', { dreaming: undefined }),
         ])
-      ).resolves.toEqual(new Set(['ops']));
+      ).resolves.toEqual(new Set(['ops', 'shared']));
     });
 
     it('checks the Context Engine write privilege and each backing index of an AI index that takes memories, in one check', async () => {
@@ -1404,7 +1403,7 @@ describe('session memory client', () => {
         candidate('ops'),
         candidate('ops-copy', { dest: { type: 'data_stream', value: 'ai-index-ds-ops' } }),
         candidate('sales'),
-        candidate('elastic', { managed: true }),
+        candidate('dormant', { dreaming: { ...dreaming, enabled: false } }),
       ]);
 
       expect(checkPrivileges).toHaveBeenCalledTimes(1);
@@ -1424,9 +1423,9 @@ describe('session memory client', () => {
     });
 
     it('checks no privilege when no AI index takes memories', async () => {
-      await expect(writableIds([candidate('elastic', { managed: true })])).resolves.toEqual(
-        new Set()
-      );
+      await expect(
+        writableIds([candidate('dormant', { dreaming: { ...dreaming, enabled: false } })])
+      ).resolves.toEqual(new Set());
       await expect(writableIds([])).resolves.toEqual(new Set());
       expect(checkPrivileges).not.toHaveBeenCalled();
     });
@@ -1446,8 +1445,10 @@ describe('session memory client', () => {
 
     it('agrees with saveEvents and remember on which AI indices the caller can write', async () => {
       notWritableDests.add('ai-index-ds-sales');
-      const candidates = [candidate('ops'), candidate('sales')];
-      aiIndexService.get.mockImplementation(async (id: string) => candidate(id));
+      const candidates = [candidate('ops'), candidate('sales'), managedCandidate];
+      aiIndexService.get.mockImplementation(async (id: string) =>
+        id === managedCandidate.id ? managedCandidate : candidate(id)
+      );
       const client = createClient();
 
       const writable = await client.getMemoryWritableAiIndexIds(candidates);
@@ -1463,7 +1464,7 @@ describe('session memory client', () => {
           await expect(remember).rejects.toThrow(new AiIndexWriteForbiddenError(id));
         }
       }
-      expect(writable).toEqual(new Set(['ops']));
+      expect(writable).toEqual(new Set(['ops', 'shared']));
     });
   });
 });

@@ -88,7 +88,7 @@ export interface ListSessionMemoriesInput {
 }
 
 /** The fields of an AI index that decide whether a caller can write memories to it. */
-export type MemoryWriteCandidate = Pick<AiIndexItem, 'id' | 'managed' | 'dreaming' | 'dest'>;
+export type MemoryWriteCandidate = Pick<AiIndexItem, 'id' | 'dreaming' | 'dest'>;
 
 export interface ForgetSessionMemoriesInput {
   /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
@@ -296,25 +296,14 @@ export const createSessionMemoryClient = (
 
   /**
    * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index, or, with
-   * `rejectManaged`, when an AI index is managed. Run it
+   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
    * only for an authorized caller: looking up a managed AI index can create it.
    */
-  const assertAiIndicesWritable = async (
-    aiIndexIds: readonly string[],
-    { rejectManaged = false }: { rejectManaged?: boolean } = {}
-  ): Promise<void> => {
+  const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
     if (aiIndexIds.length === 0) {
       return;
     }
     const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
-    const managed = rejectManaged ? aiIndices.find((aiIndex) => aiIndex.managed) : undefined;
-    if (managed) {
-      throw new AiIndexWriteForbiddenError(
-        managed.id,
-        'It is managed, and managed AI indices do not take memories.'
-      );
-    }
     const { privileges } = await checkPrivileges({
       elasticsearch: backingIndexWritePrivileges(aiIndices.map(({ dest }) => dest.value)),
     });
@@ -396,7 +385,7 @@ export const createSessionMemoryClient = (
       let scope: SessionMemoryScope;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds, { rejectManaged: true });
+        await assertAiIndicesWritable(uniqueAiIndexIds);
         scope = { space, userId: targetUserId };
         if (id !== undefined && !(await sessionMemory.get(scope, id))) {
           throw new SessionMemoryNotFoundError(id);
