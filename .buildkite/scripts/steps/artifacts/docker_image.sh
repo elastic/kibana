@@ -155,7 +155,8 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
   CDN_ASSETS_FOLDER="$(mktemp -d)"
   tar -xf "kibana-$BASE_VERSION-cdn-assets.tar.gz" -C "$CDN_ASSETS_FOLDER" --strip=1
 
-  cdn_gcloud storage cp -r "$CDN_ASSETS_FOLDER/*" "gs://$GCS_SA_CDN_BUCKET/$GIT_ABBREV_COMMIT"
+  # The CDN writers are create-only; a retried upload must skip assets that already landed
+  cdn_gcloud storage cp -r --no-clobber "$CDN_ASSETS_FOLDER/*" "gs://$GCS_SA_CDN_BUCKET/$GIT_ABBREV_COMMIT"
 
   echo "--- Validate CDN assets"
   node "$(git rev-parse --show-toplevel)/.buildkite/scripts/steps/artifacts/validate_cdn_assets.ts" \
