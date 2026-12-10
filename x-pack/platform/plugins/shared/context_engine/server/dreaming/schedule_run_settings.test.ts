@@ -24,6 +24,8 @@ import {
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
   relationshipsWorkflowIdFor,
+  shouldDream,
+  shouldMaintain,
   transcriptDreamingWorkflowIdFor,
   type DreamingWorkflowsApi,
 } from './schedule';
@@ -143,6 +145,30 @@ describe('dreaming schedule and run settings', () => {
       ).toEqual([]);
     });
   });
+
+  it.each([
+    ['dreaming on, everything on', {}, {}],
+    ['relationships off', { run_automations: { link_relationships: false } }, {}],
+    ['tidy up off', {}, { maintenance: { enabled: false } }],
+    ['dreaming off', {}, { enabled: false }],
+  ])(
+    'agrees with the runtime gates on what runs: %s',
+    (_name, indexOverrides, dreamingOverrides) => {
+      const index = aiIndex({
+        ...indexOverrides,
+        dreaming: { ...aiIndex().dreaming!, ...dreamingOverrides },
+      });
+      const kinds = dreamingAutomationKindsOf(index);
+
+      expect(kinds.includes('tidy_up')).toBe(shouldMaintain(index));
+      expect(kinds.length > 0).toBe(shouldDream(index));
+      expect(
+        service()
+          .getWorkflowIds({ aiIndex: index, spaceId: SPACE })
+          .includes(relationshipsWorkflowIdFor('support', SPACE))
+      ).toBe(kinds.includes('relationships'));
+    }
+  );
 
   it('installs each automation with its own interval, so a row change leaves the others alone', async () => {
     installed.set(transcriptDreamingWorkflowIdFor('support', SPACE), {
