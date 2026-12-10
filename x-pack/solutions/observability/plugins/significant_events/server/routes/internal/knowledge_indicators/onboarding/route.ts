@@ -266,6 +266,9 @@ const onboardingStatusRoute = createServerRoute({
   },
 });
 
+// Largest epoch millisecond accepted by JavaScript Date (prevents RangeError in esqlTimeRange).
+const MAX_EPOCH_MS = 8_640_000_000_000_000;
+
 const canOnboardRoute = createServerRoute({
   endpoint: 'GET /internal/streams/{sourceId}/onboarding/_can_onboard',
   options: {
@@ -283,11 +286,14 @@ const canOnboardRoute = createServerRoute({
       // Positive: an empty value coerces to 0, and must not read as a window.
       query: z
         .object({
-          start: z.coerce.number().int().positive().optional(),
-          end: z.coerce.number().int().positive().optional(),
+          start: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
+          end: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
         })
         .refine(({ start, end }) => Boolean(start) === Boolean(end), {
           message: '[start] and [end] must be given together',
+        })
+        .refine(({ start, end }) => start === undefined || end === undefined || start <= end, {
+          message: '[start] must be less than or equal to [end]',
         })
         .optional(),
     })
@@ -360,12 +366,12 @@ const onboardingBulkStatusRoute = createServerRoute({
       request,
     });
 
-    const idsWithReason = Object.entries(knownStatuses).flatMap(([sourceId, status]) =>
-      status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation?.reason
+    const idsWithCancellation = Object.entries(knownStatuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation
         ? [sourceId]
         : []
     );
-    const readableIds = new Set(await filterReadableSourceIds(idsWithReason, sourcesClient));
+    const readableIds = new Set(await filterReadableSourceIds(idsWithCancellation, sourcesClient));
 
     const statuses: Record<string, SignificantEventsWorkflowStatusResult> = {};
     for (const sourceId of sourceIds) {

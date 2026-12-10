@@ -21,10 +21,20 @@ interface OnboardingCancellationBadgeProps {
   finishedAt?: string;
 }
 
-const NOTHING_TO_FIX_CODES: ReadonlySet<string> = new Set<OnboardingBlockerCode>([
-  'no_documents',
-  'no_recent_documents',
-]);
+type CancellationBadgeColor = 'warning' | 'hollow';
+
+const BADGE_COLOR_BY_CODE: Readonly<Record<OnboardingBlockerCode, CancellationBadgeColor>> = {
+  invalid_query: 'warning',
+  invalid_timestamp: 'warning',
+  index_not_found: 'warning',
+  no_documents: 'hollow',
+  no_recent_documents: 'hollow',
+};
+
+export const getCancellationBadgeColor = (code?: string): CancellationBadgeColor =>
+  code && Object.hasOwn(BADGE_COLOR_BY_CODE, code)
+    ? BADGE_COLOR_BY_CODE[code as OnboardingBlockerCode]
+    : 'hollow';
 
 export const OnboardingCancellationBadge = ({
   cancellation,
@@ -33,7 +43,7 @@ export const OnboardingCancellationBadge = ({
   const dateFormat = useKibana().services.uiSettings.get<string>('dateFormat');
   const reason = cancellation?.reason;
   const label = getOnboardingCancellationLabel(cancellation?.code);
-  const color = cancellation && !NOTHING_TO_FIX_CODES.has(cancellation.code) ? 'warning' : 'hollow';
+  const color = getCancellationBadgeColor(cancellation?.code);
   if (!reason && !finishedAt) {
     return <EuiBadge color={color}>{label}</EuiBadge>;
   }
