@@ -871,20 +871,19 @@ class ConversationClientImpl implements ConversationClient {
       conversationId,
       access: 'converse',
     });
+
     const conversation = toResponseConversation({
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
       accessSubject,
     });
-    const isOwner = hasConversationOwnerAccess({
-      conversation: fromEsWithoutRounds(document, this.getUser()),
-      user: this.getUser(),
-    });
-    if (!isOwner) {
+
+    if (!conversation.permissions.feedback) {
       const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
       return conversationWithoutFeedback;
     }
+
     return conversation;
   }
 
@@ -1599,7 +1598,6 @@ class ConversationClientImpl implements ConversationClient {
   async delete(conversationId: string): Promise<boolean> {
     const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
 
-    // Only a direct delete: a parent's cascade deletes its threads.
     assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
 
     return this.deleteWithCascade(conversationId, new Set<string>());
@@ -1635,7 +1633,6 @@ class ConversationClientImpl implements ConversationClient {
     return this.deleteDocument(conversationId);
   }
 
-  /** Deletes the stored document only, with no access check or cascade. A missing document counts as deleted. */
   private async deleteDocument(conversationId: string): Promise<boolean> {
     try {
       const { result } = await this.storage.getClient().delete({ id: conversationId });

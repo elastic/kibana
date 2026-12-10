@@ -101,7 +101,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         user: { id: 'workflow-user', username: 'workflow-user' },
-        permissions: { rename: true, delete: true, update_access_control: true },
+        permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
       };
       storedConversations.set(id, conversation);
       return conversation;

@@ -339,6 +339,7 @@ apiTest.describe(
           rename: false,
           delete: false,
           update_access_control: false,
+          feedback: true,
         });
       }
     );

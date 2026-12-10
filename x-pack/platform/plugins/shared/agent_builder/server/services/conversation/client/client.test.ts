@@ -297,6 +297,7 @@ describe('ConversationClient', () => {
       rename: true,
       delete: true,
       update_access_control: true,
+      feedback: true,
     });
   };
 
@@ -305,6 +306,7 @@ describe('ConversationClient', () => {
       rename: false,
       delete: false,
       update_access_control: false,
+      feedback: false,
     });
   };
 
@@ -469,6 +471,7 @@ describe('ConversationClient', () => {
         rename: true,
         delete: false,
         update_access_control: false,
+        feedback: true,
       });
     });
 
@@ -1142,7 +1145,7 @@ describe('ConversationClient', () => {
     });
 
     describe('permissions', () => {
-      it('gives the owner of the parent rename, but not delete or access control', async () => {
+      it('gives the owner of the parent rename only, on a thread someone else started', async () => {
         serveDocuments(
           threadDocument(OTHER_USER),
           parentDocument({ userId: 'user-1', username: 'test-user' })
@@ -1154,15 +1157,21 @@ describe('ConversationClient', () => {
           rename: true,
           delete: false,
           update_access_control: false,
+          feedback: false,
         });
       });
 
-      it("gives the thread's creator in the parent's entries nothing to manage", async () => {
+      it("gives the thread's creator in the parent's entries feedback only", async () => {
         serveDocuments(threadDocument(), parentDocument({ entries: sharedWith('user-1') }));
 
         const thread = await client.get(THREAD_ID);
 
-        expectParticipantPermissions(thread);
+        expect(thread.permissions).toEqual({
+          rename: false,
+          delete: false,
+          update_access_control: false,
+          feedback: true,
+        });
       });
 
       it("shows the feedback to the thread's creator only", async () => {
@@ -4490,8 +4499,8 @@ describe('ConversationClient', () => {
       expectNoReadByInList(results);
       expectNoRoundsInList(results);
       expect(results.map(({ permissions }) => permissions)).toEqual([
-        { rename: true, delete: true, update_access_control: true },
-        { rename: false, delete: false, update_access_control: false },
+        { rename: true, delete: true, update_access_control: true, feedback: true },
+        { rename: false, delete: false, update_access_control: false, feedback: false },
       ]);
       expect(results.map(({ id }) => id)).toEqual(['owned', 'participating']);
     });

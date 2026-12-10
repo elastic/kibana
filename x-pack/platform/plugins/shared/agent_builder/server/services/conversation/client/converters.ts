@@ -51,6 +51,7 @@ import type {
 } from '../../../../common/http_api/conversations';
 import {
   hasConversationDeleteAccess,
+  hasConversationOwnerAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
 } from '../access_control';
@@ -334,15 +335,23 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   user: CurrentUser;
   accessSubject?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
-  const thread = isThread(conversation);
+  const rename = hasConversationRenameAccess({ conversation: accessSubject, user });
+  const feedback = hasConversationOwnerAccess({ conversation, user });
+
+  if (isThread(conversation)) {
+    return {
+      ...conversation,
+      permissions: { rename, delete: false, update_access_control: false, feedback },
+    };
+  }
 
   return {
     ...conversation,
     permissions: {
-      rename: hasConversationRenameAccess({ conversation: accessSubject, user }),
-      delete: !thread && hasConversationDeleteAccess({ conversation: accessSubject, user }),
-      update_access_control:
-        !thread && hasConversationUpdateAccessControlAccess({ conversation: accessSubject, user }),
+      rename,
+      delete: hasConversationDeleteAccess({ conversation, user }),
+      update_access_control: hasConversationUpdateAccessControlAccess({ conversation, user }),
+      feedback,
     },
   };
 };

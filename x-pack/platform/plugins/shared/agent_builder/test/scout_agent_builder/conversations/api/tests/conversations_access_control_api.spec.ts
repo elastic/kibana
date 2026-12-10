@@ -740,11 +740,13 @@ apiTest.describe(
               rename: true,
               delete: true,
               update_access_control: true,
+              feedback: true,
             });
             expect((await getAs(bob)).permissions).toStrictEqual({
               rename: false,
               delete: false,
               update_access_control: false,
+              feedback: false,
             });
 
             const listedForBob = await apiClient.get(`${accessControlApiBase}/conversations`, {
@@ -759,6 +761,7 @@ apiTest.describe(
               rename: false,
               delete: false,
               update_access_control: false,
+              feedback: false,
             });
           }
         );
@@ -1119,6 +1122,7 @@ apiTest.describe(
             rename: false,
             delete: false,
             update_access_control: false,
+            feedback: false,
           });
 
           expect(

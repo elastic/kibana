@@ -1013,6 +1013,7 @@ export interface ConversationPermissions {
   rename: boolean;
   delete: boolean;
   update_access_control: boolean;
+  feedback: boolean;
 }
 
 export type ConversationWithPermissions = Conversation & {

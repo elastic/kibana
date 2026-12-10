@@ -58,6 +58,7 @@ const renderRow = (
             rename: false,
             delete: false,
             update_access_control: false,
+            feedback: false,
             ...permissions,
           }}
         />

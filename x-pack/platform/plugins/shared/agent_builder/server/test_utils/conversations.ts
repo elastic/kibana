@@ -32,7 +32,7 @@ export const createEmptyConversation = (
       id: 'unknown',
       username: 'unknown',
     },
-    permissions: { rename: true, delete: true, update_access_control: true },
+    permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
     ...parts,
   };
 };
