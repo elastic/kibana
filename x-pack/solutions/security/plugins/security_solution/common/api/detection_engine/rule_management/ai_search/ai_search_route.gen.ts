@@ -17,14 +17,14 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
- * Why AI search cannot run at all, in the order the gate checks it.
+ * Why AI search cannot run, in the order the server checks it.
  */
-export const RuleAiSearchGateReason = lazySchema(() =>
+export const RuleAiSearchUnavailableReason = lazySchema(() =>
   z.enum(['license', 'ai_features_off', 'models_missing'])
 );
-export type RuleAiSearchGateReason = z.infer<typeof RuleAiSearchGateReason>;
-export type RuleAiSearchGateReasonEnum = typeof RuleAiSearchGateReason.enum;
-export const RuleAiSearchGateReasonEnum = RuleAiSearchGateReason.enum;
+export type RuleAiSearchUnavailableReason = z.infer<typeof RuleAiSearchUnavailableReason>;
+export type RuleAiSearchUnavailableReasonEnum = typeof RuleAiSearchUnavailableReason.enum;
+export const RuleAiSearchUnavailableReasonEnum = RuleAiSearchUnavailableReason.enum;
 
 /**
   * Why an AI search request failed. 400: `too_many_filtered_rules`. 503: `unavailable`, for
@@ -49,19 +49,6 @@ export const RuleAiSearchErrorResponse = lazySchema(() =>
 );
 export type RuleAiSearchErrorResponse = z.infer<typeof RuleAiSearchErrorResponse>;
 
-export const RuleAiSearchGate = lazySchema(() =>
-  z
-    .object({
-      open: z.boolean(),
-      /**
-       * Set when `open` is false.
-       */
-      reason: RuleAiSearchGateReason.optional().describe('Set when `open` is false.'),
-    })
-    .strict()
-);
-export type RuleAiSearchGate = z.infer<typeof RuleAiSearchGate>;
-
 export const DisableRuleAiSearchResponse = lazySchema(() => z.object({}).strict());
 export type DisableRuleAiSearchResponse = z.infer<typeof DisableRuleAiSearchResponse>;
 
@@ -71,7 +58,12 @@ export type EnableRuleAiSearchResponse = z.infer<typeof EnableRuleAiSearchRespon
 export const GetRuleAiSearchStatusResponse = lazySchema(() =>
   z
     .object({
-      gate: RuleAiSearchGate,
+      /**
+       * Set only when AI search cannot run, and tells why.
+       */
+      unavailable_reason: RuleAiSearchUnavailableReason.optional().describe(
+        'Set only when AI search cannot run, and tells why.'
+      ),
       /**
        * The workflow of the space is installed, on and able to run.
        */

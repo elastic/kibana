@@ -16,7 +16,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import type { GetRuleAiSearchStatusResponse } from '../../../../../common/api/detection_engine/rule_management';
-import { GATE_REASONS } from '../rules_table/ai_search/translations';
+import { UNAVAILABLE_REASONS } from '../rules_table/ai_search/translations';
 import * as i18n from './translations';
 
 const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
@@ -75,14 +75,16 @@ export const RuleAiSearchSettings = ({
       </EuiText>
       <EuiSpacer size="s" />
       <EuiFormRow
-        helpText={status?.gate.reason ? GATE_REASONS[status.gate.reason] : undefined}
+        helpText={
+          status?.unavailable_reason ? UNAVAILABLE_REASONS[status.unavailable_reason] : undefined
+        }
         data-test-subj="ruleAiSearchSwitchRow"
       >
         <EuiSwitch
           label={i18n.SETTINGS_SWITCH_LABEL}
           checked={checked}
-          // Turning off stays possible when the gate closes, for example after a license change.
-          disabled={isDisabled || !status || (status.gate.reason != null && !checked)}
+          // Turning off stays possible when AI search cannot run, for example after a license change.
+          disabled={isDisabled || !status || (status.unavailable_reason != null && !checked)}
           onChange={(event) => onChange(event.target.checked)}
           data-test-subj="ruleAiSearchSwitch"
         />

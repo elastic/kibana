@@ -23,7 +23,7 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import { APP_ID } from '../../../../../../../common/constants';
 import type {
   GetRuleAiSearchStatusResponse,
-  RuleAiSearchGateReason,
+  RuleAiSearchUnavailableReason,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
@@ -95,7 +95,7 @@ export class RuleAiSearchService {
   private async getUnavailableReason(
     request: KibanaRequest,
     { checkModels }: { checkModels: boolean }
-  ): Promise<RuleAiSearchGateReason | undefined> {
+  ): Promise<RuleAiSearchUnavailableReason | undefined> {
     const { core, licensing } = this.deps;
     // Enterprise on stateful. On Serverless the license is always Enterprise, and the product
     // feature is on only in the Security Complete tier.
@@ -197,11 +197,10 @@ export class RuleAiSearchService {
     spaceId: string;
   }): Promise<GetRuleAiSearchStatusResponse> {
     const reason = await this.getUnavailableReason(request, { checkModels: true });
-    const gate = reason ? { open: false, reason } : { open: true };
     // Without the license, the Workflows API rejects every call, and no sync can run.
     if (reason === 'license') {
       return {
-        gate,
+        unavailable_reason: reason,
         enabled: false,
         first_sync_complete: false,
         first_sync_failed: false,
@@ -213,7 +212,7 @@ export class RuleAiSearchService {
     ]);
     const firstSyncComplete = marker?.first_sync_complete === true;
     return {
-      gate,
+      unavailable_reason: reason,
       enabled,
       first_sync_complete: firstSyncComplete,
       first_sync_failed:

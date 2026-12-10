@@ -38,7 +38,7 @@ export const useIsRuleAiSearchAvailable = (): boolean => {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  return data?.gate.open === true && data.enabled && data.first_sync_complete;
+  return data != null && !data.unavailable_reason && data.enabled && data.first_sync_complete;
 };
 
 export const useInvalidateRuleAiSearchStatusQuery = () => {

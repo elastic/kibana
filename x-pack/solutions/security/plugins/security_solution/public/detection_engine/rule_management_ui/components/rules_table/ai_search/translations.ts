@@ -8,11 +8,11 @@
 import { i18n } from '@kbn/i18n';
 import type {
   RuleAiSearchErrorReason,
-  RuleAiSearchGateReason,
+  RuleAiSearchUnavailableReason,
 } from '../../../../../../common/api/detection_engine/rule_management';
 import { RULE_AI_SEARCH_MAX_FILTERED_RULES } from '../../../../../../common/detection_engine/rule_management/ai_search';
 
-export const GATE_REASONS: Record<RuleAiSearchGateReason, string> = {
+export const UNAVAILABLE_REASONS: Record<RuleAiSearchUnavailableReason, string> = {
   license: i18n.translate('xpack.securitySolution.detectionEngine.rules.aiSearch.reason.license', {
     defaultMessage:
       'AI search needs an Enterprise license, or the Security Complete tier on Serverless.',

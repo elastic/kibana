@@ -21,13 +21,13 @@ paths:
                 type: object
                 additionalProperties: false
                 required:
-                  - gate
                   - enabled
                   - first_sync_complete
                   - first_sync_failed
                 properties:
-                  gate:
-                    $ref: '#/components/schemas/RuleAiSearchGate'
+                  unavailable_reason:
+                    description: Set only when AI search cannot run, and tells why.
+                    $ref: '#/components/schemas/RuleAiSearchUnavailableReason'
                   enabled:
                     type: boolean
                     description: The workflow of the space is installed, on and able to run.
@@ -89,9 +89,9 @@ paths:
 
 components:
   schemas:
-    RuleAiSearchGateReason:
+    RuleAiSearchUnavailableReason:
       type: string
-      description: Why AI search cannot run at all, in the order the gate checks it.
+      description: Why AI search cannot run, in the order the server checks it.
       enum:
         - license
         - ai_features_off
@@ -123,15 +123,3 @@ components:
             - 503
         reason:
           $ref: '#/components/schemas/RuleAiSearchErrorReason'
-
-    RuleAiSearchGate:
-      type: object
-      additionalProperties: false
-      required:
-        - open
-      properties:
-        open:
-          type: boolean
-        reason:
-          description: Set when `open` is false.
-          $ref: '#/components/schemas/RuleAiSearchGateReason'
