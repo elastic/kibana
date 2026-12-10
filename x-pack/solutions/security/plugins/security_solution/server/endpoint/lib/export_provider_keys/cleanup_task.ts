@@ -149,6 +149,11 @@ export const runExportProviderKeyCleanup = async ({
 
     scanned += batch.length;
     deleted += deletedInBatch;
+
+    // Checked here too, so an abort during this batch doesn't fetch another page.
+    if (signal.aborted) {
+      break;
+    }
   }
 
   logger.debug(

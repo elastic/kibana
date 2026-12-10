@@ -303,4 +303,25 @@ describe('runExportProviderKeyCleanup()', () => {
       signal: abortController.signal,
     });
   });
+
+  it('does not request the next page once the signal is aborted during a batch', async () => {
+    const abortController = new AbortController();
+    let pagesPulled = 0;
+    keyClientMock.findAllKeys.mockImplementation(async function* () {
+      pagesPulled++;
+      yield [createKeyMetadata({ id: 'key-1', package_policy_id: 'missing-1' })];
+      pagesPulled++;
+      yield [createKeyMetadata({ id: 'key-2', package_policy_id: 'missing-2' })];
+    });
+    keyClientMock.deleteKeys.mockImplementation(async (keys) => {
+      abortController.abort();
+      return keys.map(({ id }) => id);
+    });
+    packagePolicyServiceMock.getByIDs.mockResolvedValue([]);
+
+    await run(abortController.signal);
+
+    expect(pagesPulled).toBe(1);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledTimes(1);
+  });
 });
