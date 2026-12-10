@@ -76,9 +76,9 @@ describe('workflow.awaitExecutions', () => {
   const parent = () =>
     fixture.workflowExecutionRepositoryMock.workflowExecutions.get(PARENT_EXECUTION_ID);
   const joinStep = () =>
-    Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-      (step) => step.stepId === 'join' && step.stepType === 'workflow.awaitExecutions'
-    );
+    fixture
+      .stepExecutions()
+      .find((step) => step.stepId === 'join' && step.stepType === 'workflow.awaitExecutions');
 
   /** Advances the fake clock until `isDone` holds, so in-process poll sleeps can elapse. */
   const advanceUntil = async (isDone: () => boolean): Promise<void> => {
@@ -191,7 +191,7 @@ describe('workflow.awaitExecutions', () => {
 
     expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
     expect(joinStep()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(joinStep()?.output).toEqual({
+    expect(fixture.readOutput(joinStep())).toEqual({
       results: [
         expect.objectContaining({ executionId: 'child-exec-1', output: { enriched: 0 } }),
         expect.objectContaining({ executionId: 'child-exec-2', output: { enriched: 1 } }),
@@ -210,7 +210,7 @@ describe('workflow.awaitExecutions', () => {
     expect(joinStep()?.error?.message).toBe(
       'Awaited execution child-exec-1 of workflow "child-workflow" ended with status failed: lookup failed'
     );
-    expect(joinStep()?.output).toEqual({
+    expect(fixture.readOutput(joinStep())).toEqual({
       results: [
         expect.objectContaining({
           executionId: 'child-exec-1',
@@ -265,7 +265,7 @@ steps:
     await runWorkflow(PARALLEL_FAN_OUT_YAML);
 
     expect(joinStep()?.status).toBe(ExecutionStatus.WAITING);
-    expect(joinStep()?.input).toEqual({ 'from-steps': ['fan_out'], mode: 'settled' });
+    expect(fixture.readInput(joinStep())).toEqual({ 'from-steps': ['fan_out'], mode: 'settled' });
     expect(joinStep()?.state?.__durableStepState).toEqual(
       expect.objectContaining({
         customState: {
@@ -282,7 +282,7 @@ steps:
     await resumeAfterTaskManagerWake();
 
     expect(joinStep()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(joinStep()?.output).toEqual({
+    expect(fixture.readOutput(joinStep())).toEqual({
       results: expect.arrayContaining([
         expect.objectContaining({ executionId: 'child-exec-1', status: 'completed' }),
         expect.objectContaining({ executionId: 'child-exec-2', status: 'failed' }),
@@ -339,13 +339,14 @@ steps:
           from-steps: [scan_host]
 `);
 
-    const joins = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values())
+    const joins = fixture
+      .stepExecutions()
       .filter(
         ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
       )
       .sort((left, right) => left.globalExecutionIndex - right.globalExecutionIndex);
     expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(joins.map(({ output }) => output)).toEqual([
+    expect(joins.map((step) => fixture.readOutput(step))).toEqual([
       { results: [expect.objectContaining({ executionId: 'child-exec-1' })] },
       { results: [expect.objectContaining({ executionId: 'child-exec-2' })] },
     ]);
@@ -353,13 +354,15 @@ steps:
 
   describe('when the start step and the await share a parallel branch', () => {
     const joinSteps = () =>
-      Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).filter(
-        ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
-      );
+      fixture
+        .stepExecutions()
+        .filter(
+          ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
+        );
 
     const expectEachBranchJoinedOnlyItsChild = () => {
       const joinResults = joinSteps().map(
-        ({ output }) => (output as { results: Array<{ executionId: string }> }).results
+        (step) => (fixture.readOutput(step) as { results: Array<{ executionId: string }> }).results
       );
       expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
       expect(joinResults).toHaveLength(3);

@@ -75,14 +75,18 @@ steps:
         workflowYaml: buildYaml(),
         inputs: { innerArray },
       });
-      const outerForeachChildConnectorStepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'outerForeachChildConnectorStep');
+      const outerForeachChildConnectorStepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'outerForeachChildConnectorStep');
       expect(outerForeachChildConnectorStepExecutions.length).toBe(2);
       outerArray.forEach((item, index) => {
-        expect((outerForeachChildConnectorStepExecutions[index].input as JsonObject).message).toBe(
-          `Foreach item: ${item}; Foreach index: ${index}; Foreach total: 2`
-        );
+        expect(
+          (
+            workflowRunFixture.readInput(
+              outerForeachChildConnectorStepExecutions[index]
+            ) as JsonObject
+          ).message
+        ).toBe(`Foreach item: ${item}; Foreach index: ${index}; Foreach total: 2`);
         expect(outerForeachChildConnectorStepExecutions[index].status).toBe(
           ExecutionStatus.COMPLETED
         );
@@ -121,9 +125,9 @@ steps:
         workflowYaml: buildYaml(),
         inputs: { innerArray },
       });
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'innerForeachChildConnectorStep');
+      const stepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'innerForeachChildConnectorStep');
       expect(stepExecutions.length).toBe(6);
     });
 
@@ -132,9 +136,9 @@ steps:
         workflowYaml: buildYaml(),
         inputs: { innerArray },
       });
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'innerForeachStep');
+      const stepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'innerForeachStep');
       expect(stepExecutions.length).toBe(outerArray.length);
     });
 
@@ -143,9 +147,7 @@ steps:
         workflowYaml: buildYaml(),
         inputs: { innerArray },
       });
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       const iterations = stepExecutions.filter((se) => se.stepType === 'foreach-iteration');
       const outerIterations = iterations.filter(
         (se) =>
@@ -160,7 +162,7 @@ steps:
       expect(innerIterations).toHaveLength(outerArray.length * innerArray.length);
 
       const outerForeach = stepExecutions.find((se) => se.stepId === 'outerForeachStep');
-      expect(outerForeach?.input).toEqual(
+      expect(workflowRunFixture.readInput(outerForeach)).toEqual(
         expect.objectContaining({
           items: outerArray,
         })
@@ -168,7 +170,7 @@ steps:
 
       outerArray.forEach((item, index) => {
         const iteration = outerIterations.find((se) => se.stepId === `iteration-${index}`);
-        expect(iteration?.input).toEqual({ item });
+        expect(workflowRunFixture.readInput(iteration)).toEqual({ item });
       });
 
       outerArray.forEach((_, outerIndex) => {
@@ -178,7 +180,7 @@ steps:
               se.stepId === `iteration-${innerIndex}` &&
               se.scopeStack?.some((frame) => frame.stepId === `iteration-${outerIndex}`)
           );
-          expect(iteration?.input).toEqual({ item: innerItem });
+          expect(workflowRunFixture.readInput(iteration)).toEqual({ item: innerItem });
         });
       });
 
@@ -438,11 +440,15 @@ steps:
         })
       );
 
-      const iterations = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepType === 'foreach-iteration');
-      expect(iterations.find((se) => se.stepId === 'iteration-0')?.input).toEqual({ item: 'a' });
-      expect(iterations.find((se) => se.stepId === 'iteration-1')?.input).toEqual({ item: 'b' });
+      const iterations = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepType === 'foreach-iteration');
+      expect(
+        workflowRunFixture.readInput(iterations.find((se) => se.stepId === 'iteration-0'))
+      ).toEqual({ item: 'a' });
+      expect(
+        workflowRunFixture.readInput(iterations.find((se) => se.stepId === 'iteration-1'))
+      ).toEqual({ item: 'b' });
     });
   });
 
@@ -480,10 +486,10 @@ steps:
         )?.status
       ).toBe(ExecutionStatus.WAITING);
 
-      const innerForeach = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((step) => step.stepId === 'inner');
-      expect(innerForeach?.input).toEqual(
+      const innerForeach = workflowRunFixture
+        .stepExecutions()
+        .find((step) => step.stepId === 'inner');
+      expect(workflowRunFixture.readInput(innerForeach)).toEqual(
         expect.objectContaining({
           foreach: '{{ foreach.item }}',
           items: outerItem,
@@ -679,9 +685,7 @@ steps:
       );
       expect(execution?.status).toBe(ExecutionStatus.FAILED);
 
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       const foreachStep = stepExecutions.find((se) => se.stepId === 'loop');
       const iteration0 = stepExecutions.find(
         (se) => se.stepId === 'iteration-0' && se.stepType === 'foreach-iteration'
@@ -721,9 +725,9 @@ steps:
       });
 
       it('should have only one step execution for outerForeachStep with failed status', async () => {
-        const outerForeachStepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        ).filter((se) => se.stepId === 'outerForeachStep');
+        const outerForeachStepExecutions = workflowRunFixture
+          .stepExecutions()
+          .filter((se) => se.stepId === 'outerForeachStep');
         expect(outerForeachStepExecutions.length).toBe(1);
         expect(outerForeachStepExecutions[0].status).toBe(ExecutionStatus.FAILED);
       });

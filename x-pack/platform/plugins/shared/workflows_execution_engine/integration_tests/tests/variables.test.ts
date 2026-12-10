@@ -72,11 +72,9 @@ steps:
     await workflowRunFixture.runWorkflow({
       workflowYaml: buildYaml(),
     });
-    const debugStep = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find((x) => x.stepId === 'debug');
+    const debugStep = workflowRunFixture.stepExecutions().find((x) => x.stepId === 'debug');
     expect(debugStep).toBeDefined();
-    const parsedMessage = JSON.parse(debugStep?.output as string);
+    const parsedMessage = JSON.parse(workflowRunFixture.readOutput(debugStep) as string);
     expect(parsedMessage.primitive).toBe(42);
     expect(parsedMessage.array).toEqual([
       '1',

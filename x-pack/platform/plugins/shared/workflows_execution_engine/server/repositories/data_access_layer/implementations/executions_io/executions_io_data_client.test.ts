@@ -37,7 +37,7 @@ describe('ExecutionsIoDataClient', () => {
     expect(stepExecutionsDataClient.getByIds).not.toHaveBeenCalled();
   });
 
-  it('returns stream hits and normalizes missing size and executionId', async () => {
+  it('returns stream hits and fills executionId without inventing size', async () => {
     streamClient.getByIds.mockResolvedValue({
       items: [
         {
@@ -68,7 +68,6 @@ describe('ExecutionsIoDataClient', () => {
           executionId: 'step-1',
           type: 'input',
           value: { a: 1 },
-          size: 0,
           '@timestamp': '2026-01-01T00:00:00.000Z',
         },
         index: '.ds-io-000002',
@@ -76,6 +75,7 @@ describe('ExecutionsIoDataClient', () => {
         primaryTerm: 1,
       },
     ]);
+    expect(result.items[0].document).not.toHaveProperty('size');
   });
 
   it('reads input and output from the step client when the stream misses', async () => {

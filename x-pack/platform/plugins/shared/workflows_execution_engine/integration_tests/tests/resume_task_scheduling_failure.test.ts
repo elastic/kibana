@@ -28,9 +28,7 @@ describe('workflow when the resume task cannot be scheduled', () => {
     );
 
   const getStepExecutions = (stepId: string) =>
-    Array.from(workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()).filter(
-      (stepExecution) => stepExecution.stepId === stepId
-    );
+    workflowRunFixture.stepExecutions().filter((stepExecution) => stepExecution.stepId === stepId);
 
   const expectFailedWithSchedulingError = () => {
     const workflowExecution = getWorkflowExecution();
@@ -81,11 +79,11 @@ steps:
     });
 
     it('does not leave any step execution non-terminal', () => {
-      const nonTerminalSteps = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter(
-        ({ status }) => status !== ExecutionStatus.FAILED && status !== ExecutionStatus.COMPLETED
-      );
+      const nonTerminalSteps = workflowRunFixture
+        .stepExecutions()
+        .filter(
+          ({ status }) => status !== ExecutionStatus.FAILED && status !== ExecutionStatus.COMPLETED
+        );
       expect(nonTerminalSteps).toEqual([]);
     });
   });

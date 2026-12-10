@@ -60,15 +60,13 @@ steps:
         `,
       });
 
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       const outStep = stepExecutions.find((se) => se.stepId === 'out_step');
 
       expect(outStep).toBeDefined();
       expect(outStep?.status).toBe(ExecutionStatus.COMPLETED);
       expect(outStep?.stepType).toBe('workflow.output');
-      expect(outStep?.output).toEqual({ result: 'done' });
+      expect(workflowRunFixture.readOutput(outStep)).toEqual({ result: 'done' });
     });
   });
 
@@ -107,9 +105,7 @@ steps:
       expect(workflowExecution?.status).toBe(ExecutionStatus.COMPLETED);
       expect(workflowExecution?.context?.output).toEqual({ value: 'early exit' });
 
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       expect(stepExecutions).toHaveLength(2); // first_step + out_step
 
       const firstStep = stepExecutions.find((se) => se.stepId === 'first_step');

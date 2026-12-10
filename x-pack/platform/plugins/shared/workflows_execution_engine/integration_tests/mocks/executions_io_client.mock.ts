@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import type { JsonObject } from '@kbn/utility-types';
-import type { EsWorkflowStepExecution } from '@kbn/workflows';
+import type { JsonObject, JsonValue } from '@kbn/utility-types';
+import type { ExecutionIoType } from '@kbn/workflows/server';
 import { executionIoId } from '@kbn/workflows/server';
-import type { StepExecutionRepositoryMock } from './step_execution_repository.mock';
 import type {
   ExecutionsIoClient,
   GetExecutionsIoByIdsOptions,
@@ -26,18 +25,18 @@ const IO_INDEX = 'workflows-executions-io';
 /**
  * In-memory executions IO client for integration tests.
  * An existing id is overwritten, matching stream upserts.
- * Stored values are also copied onto the step execution record so existing
- * assertions can keep reading `input` and `output` from there.
+ * Values stay on IO documents only — use {@link getValue} in assertions.
  */
 export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
   private readonly documents = new Map<string, EsExecutionIo>();
 
-  constructor(private readonly stepExecutions: StepExecutionRepositoryMock) {
-    stepExecutions.setIoProjection((step) => this.project(step));
-  }
-
   public clear(): void {
     this.documents.clear();
+  }
+
+  /** Sync read of a stored IO value (assertion helper). */
+  public getValue(type: ExecutionIoType, executionId: string): JsonValue | null | undefined {
+    return this.documents.get(executionIoId(type, executionId))?.value;
   }
 
   public async getByIds(
@@ -88,7 +87,6 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
       '@timestamp': document['@timestamp'] || new Date().toISOString(),
     };
     this.documents.set(id, stored);
-    this.projectStep(document.executionId);
     return {
       id,
       index: IO_INDEX,
@@ -96,24 +94,6 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
       primaryTerm: 1,
       result: existed ? 'updated' : 'created',
     };
-  }
-
-  private projectStep(executionId: string): void {
-    const step = this.stepExecutions.stepExecutions.get(executionId);
-    if (step) {
-      this.project(step);
-    }
-  }
-
-  private project(step: EsWorkflowStepExecution): void {
-    const input = this.documents.get(executionIoId('input', step.id));
-    const output = this.documents.get(executionIoId('output', step.id));
-    if (input && input.value != null) {
-      step.input = input.value;
-    }
-    if (output) {
-      step.output = output.value ?? null;
-    }
   }
 }
 

@@ -133,10 +133,8 @@ const countOutputFetches = (spy: jest.SpyInstance): number =>
 const leafStepsNamed = (
   fixture: WorkflowRunFixture,
   prefix: string
-): Array<{ id: string; stepId: string; status: string; output?: unknown }> =>
-  Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).filter((step) =>
-    step.stepId.startsWith(prefix)
-  );
+): Array<{ id: string; stepId: string; status: string }> =>
+  fixture.stepExecutions().filter((step) => step.stepId.startsWith(prefix));
 
 const applyBudget = (fixture: WorkflowRunFixture): void => {
   (fixture.configMock as Record<string, unknown>).eviction = {
@@ -184,7 +182,9 @@ describe('StepIoService (LRU): cache retention', () => {
       'fake_workflow_execution_id'
     );
     const leafSteps = leafStepsNamed(fixture, 'step_');
-    const outputsRetainedInMock = leafSteps.filter((step) => step.output != null).length;
+    const outputsOnStepDocs = leafSteps.filter(
+      (step) => (step as { output?: unknown }).output != null
+    ).length;
     const { cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
     jest.clearAllMocks();
@@ -200,7 +200,7 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(execution?.error).toBeUndefined();
     expect(leafSteps).toHaveLength(STEP_COUNT);
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
-    expect(outputsRetainedInMock).toBe(0);
+    expect(outputsOnStepDocs).toBe(0);
     // Tiny inputs and outputs both fit under minPayloadSize and under the budget.
     expect(cacheEntries).toBe(STEP_COUNT * 2);
     expect(cacheBytes).toBeGreaterThan(0);
@@ -226,7 +226,9 @@ describe('StepIoService (LRU): cache retention', () => {
       'fake_workflow_execution_id'
     );
     const leafSteps = leafStepsNamed(fixture, 'step_');
-    const outputsRetainedInMock = leafSteps.filter((step) => step.output != null).length;
+    const outputsOnStepDocs = leafSteps.filter(
+      (step) => (step as { output?: unknown }).output != null
+    ).length;
     const outputFetchCalls = countOutputFetches(getByIdsSpy);
     const { cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
@@ -243,7 +245,7 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(execution?.error).toBeUndefined();
     expect(leafSteps).toHaveLength(STEP_COUNT);
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
-    expect(outputsRetainedInMock).toBe(0);
+    expect(outputsOnStepDocs).toBe(0);
     expect(outputFetchCalls).toBe(0);
     // Oversized outputs stay out; fitting step inputs still enter the LRU.
     expect(cacheEntries).toBe(STEP_COUNT);
@@ -282,13 +284,11 @@ describe('StepIoService (LRU): cache retention', () => {
     const recentProducer = producers.find(
       (step) => step.stepId === `produce_${LRU_PRODUCER_COUNT - 1}`
     );
-    const readRecent = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-      (step) => step.stepId === 'read_recent'
-    );
+    const readRecent = fixture.stepExecutions().find((step) => step.stepId === 'read_recent');
     const earlyReadSnapshots = leafStepsNamed(fixture, 'read_early_').map((step) => ({
       stepId: step.stepId,
       status: step.status,
-      output: step.output,
+      output: fixture.readOutput(step),
     }));
     const outputFetchCalls = countOutputFetches(getByIdsSpy);
     const fetchedIds = getByIdsSpy.mock.calls
@@ -311,7 +311,7 @@ describe('StepIoService (LRU): cache retention', () => {
     // Recent producer must still be in the LRU after flush; if admit rejected every
     // producer, this read would also hit ES and the id would appear below.
     expect(readRecent?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(String(readRecent?.output)).toBe(`recent-size=${UNDER_ADMIT_OUTPUT_BYTES}`);
+    expect(String(fixture.readOutput(readRecent))).toBe(`recent-size=${UNDER_ADMIT_OUTPUT_BYTES}`);
     expect(fetchedIds).not.toContain(
       recentProducer ? executionIoId('output', recentProducer.id) : undefined
     );

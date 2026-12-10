@@ -67,9 +67,7 @@ steps:
       it('connector step with large output fails with ResponseSizeLimitExceeded', () => {
         // Workflow should be COMPLETED (engine continues after step failure)
         // but the step itself should have failed
-        const stepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        );
+        const stepExecutions = workflowRunFixture.stepExecutions();
         const largeStep = stepExecutions.find((s) => s.stepId === 'large_step');
         expect(largeStep?.status).toBe(ExecutionStatus.FAILED);
         expect(largeStep?.error?.type).toBe('StepSizeLimitExceeded');
@@ -203,9 +201,7 @@ steps:
       });
 
       it('first step fails with size limit and second step still runs', () => {
-        const stepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        );
+        const stepExecutions = workflowRunFixture.stepExecutions();
         const largeStep = stepExecutions.find((s) => s.stepId === 'large_step_with_continue');
         const nextStep = stepExecutions.find((s) => s.stepId === 'next_step');
 
@@ -239,9 +235,7 @@ steps:
       });
 
       it('data.set step fails when output exceeds step-level max-step-size', () => {
-        const stepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        );
+        const stepExecutions = workflowRunFixture.stepExecutions();
         const dataStep = stepExecutions.find((s) => s.stepId === 'generate_large_data');
         expect(dataStep?.status).toBe(ExecutionStatus.FAILED);
         expect(dataStep?.error?.type).toBe('StepSizeLimitExceeded');
@@ -270,9 +264,7 @@ steps:
       });
 
       it('connector step output caught by Layer 2 base class guard', () => {
-        const stepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        );
+        const stepExecutions = workflowRunFixture.stepExecutions();
         const connectorStep = stepExecutions.find((s) => s.stepId === 'slack_like_step');
         expect(connectorStep?.status).toBe(ExecutionStatus.FAILED);
         expect(connectorStep?.error?.type).toBe('StepSizeLimitExceeded');
@@ -307,9 +299,7 @@ steps:
       });
 
       it('step fails when rendered input exceeds max-step-size', () => {
-        const stepExecutions = Array.from(
-          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-        );
+        const stepExecutions = workflowRunFixture.stepExecutions();
         const inputStep = stepExecutions.find((s) => s.stepId === 'receive_large_input');
         expect(inputStep?.status).toBe(ExecutionStatus.FAILED);
         expect(inputStep?.error?.type).toBe('StepSizeLimitExceeded');
@@ -339,9 +329,11 @@ steps:
       continue: true
 `;
     const stepExecutionsOf = (fixture: WorkflowRunFixture, stepId: string, stepType: string) =>
-      Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).filter(
-        (stepExecution) => stepExecution.stepId === stepId && stepExecution.stepType === stepType
-      );
+      fixture
+        .stepExecutions()
+        .filter(
+          (stepExecution) => stepExecution.stepId === stepId && stepExecution.stepType === stepType
+        );
     const attemptsOf = (fixture: WorkflowRunFixture) =>
       stepExecutionsOf(fixture, 'large_step', FakeConnectors.large_response.actionTypeId);
 

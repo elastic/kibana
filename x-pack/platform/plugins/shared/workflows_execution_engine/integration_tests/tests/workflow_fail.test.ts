@@ -97,9 +97,7 @@ steps:
         `,
       });
 
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
 
       const failStep = stepExecutions.find((se) => se.stepId === 'fail_step');
 
@@ -107,7 +105,7 @@ steps:
       expect(failStep?.status).toBe(ExecutionStatus.COMPLETED);
       // Step type should be workflow.output (internal transformation)
       expect(failStep?.stepType).toBe('workflow.output');
-      expect(failStep?.output).toEqual({
+      expect(workflowRunFixture.readOutput(failStep)).toEqual({
         message: 'Test failure',
       });
     });
@@ -145,9 +143,7 @@ steps:
       expect(workflowExecution?.error?.message).toBe('Amount cannot be negative: -10');
 
       // Verify the process step was never executed
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       const processStep = stepExecutions.find((se) => se.stepId === 'process');
       expect(processStep).toBeUndefined();
     });
@@ -182,9 +178,7 @@ steps:
       expect(workflowExecution?.status).toBe(ExecutionStatus.COMPLETED);
 
       // Verify the process step was executed
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       const processStep = stepExecutions.find((se) => se.stepId === 'process');
       expect(processStep).toBeDefined();
       expect(processStep?.status).toBe(ExecutionStatus.COMPLETED);
@@ -278,9 +272,7 @@ steps:
 
       expect(workflowExecution?.status).toBe(ExecutionStatus.FAILED);
 
-      const stepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      );
+      const stepExecutions = workflowRunFixture.stepExecutions();
       expect(stepExecutions).toHaveLength(2); // first_step + fail_step
 
       const firstStep = stepExecutions.find((se) => se.stepId === 'first_step');

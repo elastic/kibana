@@ -73,9 +73,7 @@ steps:
   });
 
   it('should have correct step execution count', () => {
-    const stepExecutionsWithStepId = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    );
+    const stepExecutionsWithStepId = workflowRunFixture.stepExecutions();
     // With a 2s timeout, step3 may not be created if timeout occurs before it starts
     // So we expect 2-3 step executions (step1, step2, and possibly step3)
     expect(stepExecutionsWithStepId.length).toBeGreaterThanOrEqual(2);
@@ -92,9 +90,9 @@ steps:
   });
 
   it('should have completed status for executed steps', () => {
-    const allStepExecutions = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter((se) => se.stepId && se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId);
+    const allStepExecutions = workflowRunFixture
+      .stepExecutions()
+      .filter((se) => se.stepId && se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId);
 
     // Step1 should always complete (finishes at ~1s, timeout is at 2s)
     // Step2 might complete OR fail depending on timing (finishes at ~2s, same as timeout)
@@ -123,13 +121,13 @@ steps:
   });
 
   it('should have failed status for step exceeding timeout', () => {
-    const allStepExecutions = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter(
-      (se) =>
-        se.stepId?.endsWith('Failed') &&
-        se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId
-    );
+    const allStepExecutions = workflowRunFixture
+      .stepExecutions()
+      .filter(
+        (se) =>
+          se.stepId?.endsWith('Failed') &&
+          se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId
+      );
 
     const step3Execution = allStepExecutions.find((se) => se.stepId === 'slowInferenceStep3Failed');
 
@@ -156,13 +154,13 @@ steps:
   });
 
   it('should not have started step following failed step', () => {
-    const slowInferenceStepExecution = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find(
-      (se) =>
-        se.stepId?.endsWith('NotStarted') &&
-        se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId
-    );
+    const slowInferenceStepExecution = workflowRunFixture
+      .stepExecutions()
+      .find(
+        (se) =>
+          se.stepId?.endsWith('NotStarted') &&
+          se.stepType === FakeConnectors.slow_1sec_inference.actionTypeId
+      );
     expect(slowInferenceStepExecution).toBeUndefined();
   });
 

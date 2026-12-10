@@ -67,11 +67,11 @@ steps:
   });
 
   it('consume step completes and reads produce output correctly', () => {
-    const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+    const steps = fixture.stepExecutions();
     const consumeStep = steps.find((s) => s.stepId === 'consume');
     expect(consumeStep?.status).toBe(ExecutionStatus.COMPLETED);
     // console step writes its rendered message as output; slice:0,3 of 'x'.repeat(100) = 'xxx'
-    expect(consumeStep?.output).toBe('xxx');
+    expect(fixture.readOutput(consumeStep)).toBe('xxx');
   });
 });
 
@@ -113,10 +113,10 @@ steps:
   });
 
   it('reader step renders variables set by setter', () => {
-    const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+    const steps = fixture.stepExecutions();
     const readerStep = steps.find((s) => s.stepId === 'reader');
     expect(readerStep?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(readerStep?.output).toBe('hello-42');
+    expect(fixture.readOutput(readerStep)).toBe('hello-42');
   });
 });
 
@@ -167,7 +167,7 @@ steps:
     });
 
     it('before_pause step is COMPLETED', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       expect(steps.find((s) => s.stepId === 'before_pause')?.status).toBe(
         ExecutionStatus.COMPLETED
       );
@@ -191,10 +191,10 @@ steps:
     });
 
     it('after_pause step reads before_pause output correctly', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const afterPause = steps.find((s) => s.stepId === 'after_pause');
       expect(afterPause?.status).toBe(ExecutionStatus.COMPLETED);
-      expect(afterPause?.output).toBe('xxx');
+      expect(fixture.readOutput(afterPause)).toBe('xxx');
     });
 
     it('readBatch fetches outputs from the executions IO client (load() excludes output fields)', () => {
@@ -273,10 +273,10 @@ steps:
     });
 
     it('consumer renders the producer output even though it does not fit the cache', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const consumer = steps.find((s) => s.stepId === 'consumer');
       expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
-      expect(consumer?.output).toBe('xxx');
+      expect(fixture.readOutput(consumer)).toBe('xxx');
     });
 
     it('readBatch fetches outputs from the executions IO client (cache always misses with maxCacheSize: 1)', () => {
@@ -327,14 +327,14 @@ steps:
   });
 
   it('failing_step status is FAILED with null output (null != cache miss)', () => {
-    const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+    const steps = fixture.stepExecutions();
     const failingStep = steps.find((s) => s.stepId === 'failing_step');
     expect(failingStep?.status).toBe(ExecutionStatus.FAILED);
-    expect(failingStep?.output).toBeNull();
+    expect(fixture.readOutput(failingStep)).toBeNull();
   });
 
   it('observer step completes — null output from failed step does not block execution', () => {
-    const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+    const steps = fixture.stepExecutions();
     const observer = steps.find((s) => s.stepId === 'observer');
     expect(observer?.status).toBe(ExecutionStatus.COMPLETED);
   });

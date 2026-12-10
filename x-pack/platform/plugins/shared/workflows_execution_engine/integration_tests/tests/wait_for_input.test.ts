@@ -38,7 +38,7 @@ steps:
 
     it('should set the step status to WAITING_FOR_INPUT', async () => {
       await fixture.runWorkflow({ workflowYaml: yaml });
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const askStep = steps.find((s) => s.stepId === 'ask');
       expect(askStep?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
     });
@@ -76,9 +76,9 @@ steps:
 
       await fixture.resumeWorkflow();
 
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const askStep = steps.find((s) => s.stepId === 'ask');
-      expect(askStep?.output).toEqual({
+      expect(fixture.readOutput(askStep)).toEqual({
         response: { approved: true, note: 'ok' },
         respondedBy: 'test-user',
       });
@@ -112,9 +112,7 @@ steps:
       expect(exec?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
       // Only the first iteration's ask_for_input should exist
-      const waitingSteps = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((s) => s.stepId === 'ask_for_input');
+      const waitingSteps = fixture.stepExecutions().filter((s) => s.stepId === 'ask_for_input');
       expect(waitingSteps.length).toBe(1);
       expect(waitingSteps[0].status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
     });
@@ -137,9 +135,7 @@ steps:
       expect(updated?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
       // Two ask_for_input steps now (one completed, one waiting)
-      const askSteps = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((s) => s.stepId === 'ask_for_input');
+      const askSteps = fixture.stepExecutions().filter((s) => s.stepId === 'ask_for_input');
       expect(askSteps.length).toBe(2);
       expect(askSteps.filter((s) => s.status === ExecutionStatus.COMPLETED).length).toBe(1);
       expect(askSteps.filter((s) => s.status === ExecutionStatus.WAITING_FOR_INPUT).length).toBe(1);
@@ -163,9 +159,7 @@ steps:
       expect(final?.status).toBe(ExecutionStatus.COMPLETED);
 
       // All three ask_for_input steps completed
-      const askSteps = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((s) => s.stepId === 'ask_for_input');
+      const askSteps = fixture.stepExecutions().filter((s) => s.stepId === 'ask_for_input');
       expect(askSteps.length).toBe(3);
       expect(askSteps.every((s) => s.status === ExecutionStatus.COMPLETED)).toBe(true);
     });
@@ -183,14 +177,24 @@ steps:
         await fixture.resumeWorkflow();
       }
 
-      const askSteps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values())
+      const askSteps = fixture
+        .stepExecutions()
         .filter((s) => s.stepId === 'ask_for_input')
         .sort((a, b) => (a.stepExecutionIndex ?? 0) - (b.stepExecutionIndex ?? 0));
 
       expect(askSteps.length).toBe(3);
-      expect(askSteps[0].output).toEqual({ response: { val: 'a' }, respondedBy: 'unknown' });
-      expect(askSteps[1].output).toEqual({ response: { val: 'b' }, respondedBy: 'unknown' });
-      expect(askSteps[2].output).toEqual({ response: { val: 'c' }, respondedBy: 'unknown' });
+      expect(fixture.readOutput(askSteps[0])).toEqual({
+        response: { val: 'a' },
+        respondedBy: 'unknown',
+      });
+      expect(fixture.readOutput(askSteps[1])).toEqual({
+        response: { val: 'b' },
+        respondedBy: 'unknown',
+      });
+      expect(fixture.readOutput(askSteps[2])).toEqual({
+        response: { val: 'c' },
+        respondedBy: 'unknown',
+      });
     });
   });
 
@@ -236,10 +240,8 @@ steps:
       );
       expect(updated?.status).toBe(ExecutionStatus.COMPLETED);
 
-      const step = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-        (s) => s.stepId === 'get_info'
-      );
-      expect(step?.output).toEqual({
+      const step = fixture.stepExecutions().find((s) => s.stepId === 'get_info');
+      expect(fixture.readOutput(step)).toEqual({
         response: { ticket: 'T-42', priority: 'high' },
         respondedBy: 'unknown',
       });
@@ -293,9 +295,7 @@ steps:
 
       await fixture.resumeWorkflow();
 
-      const askStep = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-        (s) => s.stepId === 'ask'
-      );
+      const askStep = fixture.stepExecutions().find((s) => s.stepId === 'ask');
 
       // The zombie shape we must never persist again: status=waiting_for_input
       // alongside finishedAt+error. Either the step is FAILED/TIMED_OUT (the

@@ -48,9 +48,9 @@ steps:
 
     it('should execute the inner step the expected number of times', async () => {
       await workflowRunFixture.runWorkflow({ workflowYaml: buildYaml() });
-      const innerStepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'inner_step');
+      const innerStepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'inner_step');
       expect(innerStepExecutions.length).toBe(maxIterations);
     });
 
@@ -88,9 +88,9 @@ steps:
       );
       expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-      const innerStepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'inner_step');
+      const innerStepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'inner_step');
       expect(innerStepExecutions.length).toBe(3);
     });
 
@@ -140,9 +140,9 @@ steps:
       );
       expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-      const innerStepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'inner_step');
+      const innerStepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'inner_step');
       expect(innerStepExecutions.length).toBe(1);
     });
   });
@@ -183,9 +183,9 @@ steps:
 
     it('should execute the leaf step outer*inner times', async () => {
       await workflowRunFixture.runWorkflow({ workflowYaml: buildNestedYaml() });
-      const leafStepExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'leaf_step');
+      const leafStepExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'leaf_step');
       expect(leafStepExecutions.length).toBe(outerMax * innerMax);
     });
 
@@ -230,11 +230,13 @@ steps:
       );
       expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-      const afterLoopExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'after_loop');
+      const afterLoopExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'after_loop');
       expect(afterLoopExecutions.length).toBe(1);
-      expect((afterLoopExecutions[0].input as JsonObject).message).toBe('done');
+      expect((workflowRunFixture.readInput(afterLoopExecutions[0]) as JsonObject).message).toBe(
+        'done'
+      );
     });
   });
 
@@ -267,9 +269,9 @@ steps:
       );
       expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-      const leafExecutions = Array.from(
-        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).filter((se) => se.stepId === 'leaf');
+      const leafExecutions = workflowRunFixture
+        .stepExecutions()
+        .filter((se) => se.stepId === 'leaf');
       expect(leafExecutions.length).toBe(items.length * whileMax);
 
       for (const item of items) {

@@ -183,7 +183,7 @@ function normalizeIoHit(item: IoHit): IoHit {
       id: item.document.id,
       executionId: item.document.executionId || parsed?.executionId || '',
       type,
-      size: item.document.size ?? 0,
+      // Leave size unset when the stream omitted it so cache/telemetry can measure.
       '@timestamp': item.document['@timestamp'] ?? '',
     },
   };

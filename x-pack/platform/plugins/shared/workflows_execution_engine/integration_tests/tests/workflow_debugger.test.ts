@@ -65,13 +65,11 @@ steps:
     // Neither mocked slack step should have invoked the real connector
     expect(workflowRunFixture.unsecuredActionsClientMock.execute).not.toHaveBeenCalled();
 
-    const stepExecs = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    );
+    const stepExecs = workflowRunFixture.stepExecutions();
     const mockedSlack = stepExecs.find((s) => s.stepId === 'mocked_slack');
     expect(mockedSlack?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(mockedSlack?.input).toEqual({ message: 'Hello user-99' });
-    expect(mockedSlack?.output).toEqual({
+    expect(workflowRunFixture.readInput(mockedSlack)).toEqual({ message: 'Hello user-99' });
+    expect(workflowRunFixture.readOutput(mockedSlack)).toEqual({
       status: 'mocked-ok',
       user: 'user-99',
     });
@@ -85,7 +83,7 @@ steps:
 
     const finalStep = stepExecs.find((s) => s.stepId === 'final_step');
     expect(finalStep?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(finalStep?.output).toBe(
+    expect(workflowRunFixture.readOutput(finalStep)).toBe(
       'mocked-ok -> Fallback caught SimulatedSlackError: Simulated failure for user-99'
     );
   });
@@ -108,10 +106,10 @@ steps:
     });
 
     expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledTimes(1);
-    const stepExec = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find((s) => s.stepId === 'real_slack');
-    expect(stepExec?.output).not.toEqual({ status: 'mocked-should-not-be-used' });
+    const stepExec = workflowRunFixture.stepExecutions().find((s) => s.stepId === 'real_slack');
+    expect(workflowRunFixture.readOutput(stepExec)).not.toEqual({
+      status: 'mocked-should-not-be-used',
+    });
   });
 
   it('pauses at a breakpoint after resolving step input and resumes to completion', async () => {
@@ -143,12 +141,12 @@ steps:
       );
     expect(pausedExecution?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const stepExecsWhenPaused = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    );
+    const stepExecsWhenPaused = workflowRunFixture.stepExecutions();
     const stepTwoPaused = stepExecsWhenPaused.find((s) => s.stepId === 'step_two');
     expect(stepTwoPaused?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
-    expect(stepTwoPaused?.input).toEqual({ message: 'second: from-step-one' });
+    expect(workflowRunFixture.readInput(stepTwoPaused)).toEqual({
+      message: 'second: from-step-one',
+    });
     expect(stepTwoPaused?.state).toMatchObject({
       breakpointPaused: true,
       breakpointHit: true,
@@ -169,12 +167,14 @@ steps:
       );
     expect(completedExecution?.status).toBe(ExecutionStatus.COMPLETED);
 
-    const stepTwoCompleted = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find((s) => s.stepId === 'step_two');
+    const stepTwoCompleted = workflowRunFixture
+      .stepExecutions()
+      .find((s) => s.stepId === 'step_two');
     expect(stepTwoCompleted?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(stepTwoCompleted?.input).toEqual({ message: 'overridden-at-breakpoint' });
-    expect(stepTwoCompleted?.output).toBe('overridden-at-breakpoint');
+    expect(workflowRunFixture.readInput(stepTwoCompleted)).toEqual({
+      message: 'overridden-at-breakpoint',
+    });
+    expect(workflowRunFixture.readOutput(stepTwoCompleted)).toBe('overridden-at-breakpoint');
     expect(stepTwoCompleted?.state).toMatchObject({
       breakpointPaused: false,
       breakpointHit: true,
@@ -209,12 +209,12 @@ steps:
     );
     expect(pausedIter0?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const stepExecsIter0 = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter((s) => s.stepId === 'loop_step');
+    const stepExecsIter0 = workflowRunFixture
+      .stepExecutions()
+      .filter((s) => s.stepId === 'loop_step');
     expect(stepExecsIter0).toHaveLength(1);
     expect(stepExecsIter0[0].status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
-    expect(stepExecsIter0[0].input).toEqual({ message: 'Item 0: alpha' });
+    expect(workflowRunFixture.readInput(stepExecsIter0[0])).toEqual({ message: 'Item 0: alpha' });
 
     // Resume from Iteration #0 -> should pause at Iteration #1
     if (pausedIter0) {
@@ -227,14 +227,14 @@ steps:
     );
     expect(pausedIter1?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const stepExecsIter1 = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter((s) => s.stepId === 'loop_step');
+    const stepExecsIter1 = workflowRunFixture
+      .stepExecutions()
+      .filter((s) => s.stepId === 'loop_step');
     expect(stepExecsIter1).toHaveLength(2);
     expect(stepExecsIter1[0].status).toBe(ExecutionStatus.COMPLETED);
-    expect(stepExecsIter1[0].output).toBe('Item 0: alpha');
+    expect(workflowRunFixture.readOutput(stepExecsIter1[0])).toBe('Item 0: alpha');
     expect(stepExecsIter1[1].status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
-    expect(stepExecsIter1[1].input).toEqual({ message: 'Item 1: beta' });
+    expect(workflowRunFixture.readInput(stepExecsIter1[1])).toEqual({ message: 'Item 1: beta' });
 
     // Resume from Iteration #1 -> should complete workflow
     if (pausedIter1) {
@@ -248,12 +248,12 @@ steps:
       );
     expect(completedExecution?.status).toBe(ExecutionStatus.COMPLETED);
 
-    const stepExecsFinal = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter((s) => s.stepId === 'loop_step');
+    const stepExecsFinal = workflowRunFixture
+      .stepExecutions()
+      .filter((s) => s.stepId === 'loop_step');
     expect(stepExecsFinal).toHaveLength(2);
     expect(stepExecsFinal[1].status).toBe(ExecutionStatus.COMPLETED);
-    expect(stepExecsFinal[1].output).toBe('Item 1: beta');
+    expect(workflowRunFixture.readOutput(stepExecsFinal[1])).toBe('Item 1: beta');
   });
 
   it('does not pause on a breakpoint inside a parallel branch', async () => {
@@ -283,9 +283,9 @@ steps:
     );
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-    const branchSteps = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).filter((s) => s.stepId === 'branch_step');
+    const branchSteps = workflowRunFixture
+      .stepExecutions()
+      .filter((s) => s.stepId === 'branch_step');
     expect(branchSteps).toHaveLength(2);
     for (const branchStep of branchSteps) {
       expect(branchStep.status).toBe(ExecutionStatus.COMPLETED);
@@ -337,9 +337,9 @@ steps:
       );
     expect(pausedAtIfChild?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const ifChildExec = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find((s) => s.stepId === 'nested_in_if' && s.stepType === 'slack');
+    const ifChildExec = workflowRunFixture
+      .stepExecutions()
+      .find((s) => s.stepId === 'nested_in_if' && s.stepType === 'slack');
     expect(ifChildExec?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
     expect(ifChildExec?.state).toMatchObject({ breakpointPaused: true, breakpointHit: true });
 
@@ -355,9 +355,9 @@ steps:
       );
     expect(pausedAtFallbackChild?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const fallbackChildExec = Array.from(
-      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
-    ).find((s) => s.stepId === 'nested_in_fallback');
+    const fallbackChildExec = workflowRunFixture
+      .stepExecutions()
+      .find((s) => s.stepId === 'nested_in_fallback');
     expect(fallbackChildExec?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
     expect(fallbackChildExec?.state).toMatchObject({ breakpointPaused: true, breakpointHit: true });
 

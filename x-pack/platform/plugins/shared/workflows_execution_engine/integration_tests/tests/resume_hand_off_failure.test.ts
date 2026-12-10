@@ -25,10 +25,7 @@ describe.each([
       if (!document) throw new Error('Expected persisted execution');
       return document;
     };
-    const gateStep = () =>
-      Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-        (step) => step.stepId === 'gate'
-      );
+    const gateStep = () => fixture.stepExecutions().find((step) => step.stepId === 'gate');
     const respond = (input: Record<string, unknown>, handOff: () => Promise<void>) =>
       resumeWaitingWorkflowExecution(
         {
@@ -100,7 +97,7 @@ steps:
       await fixture.resumeWorkflow();
 
       expect(execution().status).toBe(ExecutionStatus.COMPLETED);
-      expect(gateStep()?.output).toEqual(
+      expect(fixture.readOutput(gateStep())).toEqual(
         expect.objectContaining({ response: appliedResponse, respondedBy: 'analyst' })
       );
     });
@@ -134,7 +131,9 @@ steps:
       await fixture.resumeWorkflow();
 
       expect(execution().status).toBe(ExecutionStatus.COMPLETED);
-      expect(gateStep()?.output).toEqual(expect.objectContaining({ response: appliedResponse }));
+      expect(fixture.readOutput(gateStep())).toEqual(
+        expect.objectContaining({ response: appliedResponse })
+      );
     });
 
     it('cannot be taken back once a runner has taken it', async () => {
