@@ -27,6 +27,8 @@
     "@kbn/task-manager-plugin",
     "@kbn/core-logging-server-mocks",
     "@kbn/test",
-    "@kbn/tooling-log"
+    "@kbn/tooling-log",
+    "@kbn/notifications-plugin",
+    "@kbn/core-user-profile-server"
   ]
 }

@@ -15,6 +15,8 @@ export {
   NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT,
   NOTIFICATION_TYPE_FLAGS,
   NOTIFICATION_TYPE_ENABLED_DEFAULT,
+  NOTIFICATION_CHANNEL_EMAIL_FLAG,
+  NOTIFICATION_CHANNEL_EMAIL_DEFAULT,
 } from './feature_flags';
 
 export {
@@ -41,6 +43,8 @@ export {
   notificationReadSchema,
   notificationSenderSchema,
   ctaSchema,
+  notificationChannelSchema,
+  emailChannelSchema,
   SEVERITY,
   SEVERITIES,
 } from './notification_schema';
@@ -89,4 +93,6 @@ export type {
   TimeseriesSubmitIdParts,
   Severity,
   Cta,
+  NotificationChannel,
+  EmailChannel,
 } from './types';

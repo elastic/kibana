@@ -23,6 +23,13 @@ export const NOTIFICATION_CENTER_ROLLOUT_SEGMENT_FLAG = 'notificationCenter.roll
 export const NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT = 'search';
 
 /**
+ * Gate for the email delivery channel. Off by default; when off, `channels` on a submission are
+ * ignored and the in-app notification is written as usual.
+ */
+export const NOTIFICATION_CHANNEL_EMAIL_FLAG = 'notificationCenter.channels.email';
+export const NOTIFICATION_CHANNEL_EMAIL_DEFAULT = false;
+
+/**
  * Registry types keyed by `<namespace>.<typeId>`, mapped to their LaunchDarkly flag key. Only
  * types that declare a `feature_flag` are gated; a type with no entry always passes.
  *

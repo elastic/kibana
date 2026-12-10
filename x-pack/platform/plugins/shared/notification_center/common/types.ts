@@ -11,6 +11,8 @@ import type {
   notificationReadSchema,
   notificationQueryParamsSchema,
   ctaSchema,
+  notificationChannelSchema,
+  emailChannelSchema,
 } from './notification_schema';
 import type {
   NotificationTypeRef,
@@ -59,6 +61,11 @@ export interface NotificationContent {
   /** Target spaces. Omit (or pass `['*']`) to show the notification in every space. */
   space_ids?: string[];
   sender?: NotificationSender;
+  /**
+   * Extra delivery channels, such as email. Omit for in-app only. Channels fire only when this
+   * submission creates a new `notification_id`, and never fail the submit. They are not stored.
+   */
+  channels?: NotificationChannel[];
 }
 
 /** Producer id parts for a `state` type: the current state of an entity. */
@@ -87,6 +94,11 @@ export type NotificationDocument = z.output<typeof notificationWriteSchema> & {
 export type Severity = Notification['severity'];
 
 export type Cta = z.infer<typeof ctaSchema>;
+
+/** A delivery channel requested for one submission. */
+export type NotificationChannel = z.input<typeof notificationChannelSchema>;
+
+export type EmailChannel = z.input<typeof emailChannelSchema>;
 
 /** Params sent to internal query function, validated by the same schema as the HTTP GET route. */
 export type NotificationQueryParams = z.input<typeof notificationQueryParamsSchema>;

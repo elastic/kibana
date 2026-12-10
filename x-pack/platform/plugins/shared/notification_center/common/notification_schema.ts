@@ -133,6 +133,37 @@ export const ctaSchema = lazySchema(() =>
     })
 );
 
+/** Upper bound on addresses per recipient list of one email channel. */
+export const MAX_EMAIL_RECIPIENTS = 100;
+
+const emailAddressSchema = lazySchema(() => z.string().min(3).max(512));
+
+/**
+ * Email delivery channel, shaped after the `.email` connector params (`to`,
+ * `subject`, `message`, `messageHTML`). The connector itself is chosen by the `notifications`
+ * plugin, so producers never name one. `profile_uid` is resolved to addresses through user
+ * profiles. When no recipient is given the notification's own `profile_uid` is used.
+ * `subject` and `message` default to the notification title and call to action.
+ */
+export const emailChannelSchema = lazySchema(() =>
+  z
+    .object({
+      type: z.literal('email'),
+      to: z.array(emailAddressSchema).min(1).max(MAX_EMAIL_RECIPIENTS).optional(),
+      profile_uid: z.array(profileUidSchema).min(1).max(MAX_PROFILE_UIDS).optional(),
+      subject: z.string().min(1).max(998).optional(),
+      message: z.string().min(1).max(20000).optional(),
+      messageHTML: z.string().min(1).max(100000).nullable().optional(),
+    })
+    .strict()
+);
+
+/** Delivery channels a producer can request besides the in-app bell. Extend the union per channel. */
+export const notificationChannelSchema = lazySchema(() => emailChannelSchema);
+
+/** Channels per submission; one entry per channel type is enough. */
+export const MAX_CHANNELS = 4;
+
 /** Idempotency key; see notification_id.ts for the ID conventions. */
 export const notificationIdSchema = z.string().min(1).max(512);
 

@@ -6,10 +6,16 @@
  */
 
 import { firstValueFrom } from 'rxjs';
+import { z } from '@kbn/zod';
 import { inject, injectable } from 'inversify';
 import { CoreStart, InternalElasticsearchClient } from '@kbn/core-di-server';
 import type { ElasticsearchClient, FeatureFlagsStart } from '@kbn/core/server';
-import { ALL_SPACES, notificationWriteSchema } from '../../common/notification_schema';
+import {
+  ALL_SPACES,
+  MAX_CHANNELS,
+  notificationChannelSchema,
+  notificationWriteSchema,
+} from '../../common/notification_schema';
 import {
   NOTIFICATION_TYPE_FLAGS,
   NOTIFICATION_TYPE_ENABLED_DEFAULT,
@@ -24,12 +30,14 @@ import {
   buildTimeseriesNotificationId,
 } from '../../common/notification_id';
 import type {
+  NotificationChannel,
   NotificationContent,
   NotificationDocument,
   NotificationDraft,
   StateSubmitIdParts,
   TimeseriesSubmitIdParts,
 } from '../../common/types';
+import { EmailChannelService } from './email_channel';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
 import type { SubmitNotificationResult } from '../types';
 import { NotificationValidationError } from './notification_validation_error';
@@ -57,7 +65,12 @@ export const buildIdAndTimestamp = (
     }
     const { event, epochMs } = idParts;
     return {
-      notification_id: buildTimeseriesNotificationId({ namespace, type, event, epochMs }),
+      notification_id: buildTimeseriesNotificationId({
+        namespace,
+        type,
+        event,
+        epochMs,
+      }),
       event_timestamp: new Date(epochMs).toISOString(),
     };
   }
@@ -71,7 +84,14 @@ export const buildIdAndTimestamp = (
     );
   }
   const { entity, state } = idParts;
-  return { notification_id: buildStateNotificationId({ namespace, type, entity, state }) };
+  return {
+    notification_id: buildStateNotificationId({
+      namespace,
+      type,
+      entity,
+      state,
+    }),
+  };
 };
 
 /** A registered `(namespace, type)` pair with the registry `kind` that fixes its id scheme. */
@@ -91,34 +111,62 @@ export type NotificationSubmitPayload = NotificationContent &
 @injectable()
 export class NotificationSubmitService {
   constructor(
-    @inject(InternalElasticsearchClient) private readonly esClient: ElasticsearchClient,
-    @inject(CoreStart('featureFlags')) private readonly featureFlags: FeatureFlagsStart
+    @inject(InternalElasticsearchClient)
+    private readonly esClient: ElasticsearchClient,
+    @inject(CoreStart('featureFlags'))
+    private readonly featureFlags: FeatureFlagsStart,
+    @inject(EmailChannelService)
+    private readonly emailChannel: EmailChannelService
   ) {}
 
   public submit(
     { namespace, type, kind }: NotificationTypeTarget,
     input: NotificationSubmitPayload
   ): Promise<SubmitNotificationResult> {
-    const { title, severity, cta, profile_uid: profileUid, space_ids: spaceIds, sender } = input;
-    const { notification_id: notificationId, event_timestamp: eventTimestamp } =
-      buildIdAndTimestamp(kind, namespace, type, input);
-
-    return this.write({
-      notification_id: notificationId,
-      namespace,
-      type,
+    const {
       title,
       severity,
       cta,
-      ...(eventTimestamp && { event_timestamp: eventTimestamp }),
-      ...(profileUid && { profile_uid: profileUid }),
-      space_ids: spaceIds ?? [ALL_SPACES],
-      ...(sender && { sender }),
-    });
+      profile_uid: profileUid,
+      space_ids: spaceIds,
+      sender,
+      channels,
+    } = input;
+    const { notification_id: notificationId, event_timestamp: eventTimestamp } =
+      buildIdAndTimestamp(kind, namespace, type, input);
+
+    if (channels) {
+      const parsedChannels = z
+        .array(notificationChannelSchema)
+        .max(MAX_CHANNELS)
+        .safeParse(channels);
+      if (!parsedChannels.success) {
+        throw new NotificationValidationError(parsedChannels.error.message);
+      }
+    }
+
+    return this.write(
+      {
+        notification_id: notificationId,
+        namespace,
+        type,
+        title,
+        severity,
+        cta,
+        ...(eventTimestamp && { event_timestamp: eventTimestamp }),
+        ...(profileUid && { profile_uid: profileUid }),
+        space_ids: spaceIds ?? [ALL_SPACES],
+        ...(sender && { sender }),
+      },
+      channels
+    );
   }
 
   /** Validate a draft, gate on its type's feature flag, stamp `@timestamp`, and append one document. */
-  private async write(draft: NotificationDraft): Promise<SubmitNotificationResult> {
+  private async write(
+    draft: NotificationDraft,
+    channels?: NotificationChannel[]
+  ): Promise<SubmitNotificationResult> {
     const parsed = notificationWriteSchema.safeParse(draft);
     if (!parsed.success) {
       throw new NotificationValidationError(parsed.error.message);
@@ -146,6 +194,11 @@ export class NotificationSubmitService {
       '@timestamp': new Date().toISOString(),
     };
 
+    // Channels fire only for the first document of a `notification_id`. State notifications are
+    // resubmitted (e.g. at startup) and must not re-notify. Checked before the write so the new
+    // document does not match itself. A failed lookup counts as "not new": skip rather than spam.
+    const sendChannels = channels?.length ? await this.isNewNotification(document) : false;
+
     // A data stream accepts only `create`, so append with `op_type` rather than a plain index.
     // A rejected write throws, so there is no response body to inspect.
     await this.esClient.index<NotificationDocument>({
@@ -154,6 +207,22 @@ export class NotificationSubmitService {
       document,
     });
 
+    if (sendChannels && channels) {
+      await Promise.all(channels.map((channel) => this.emailChannel.send(channel, document)));
+    }
+
     return { status: 'submitted' };
+  }
+
+  private async isNewNotification({ notification_id: id }: NotificationDocument): Promise<boolean> {
+    try {
+      const { count } = await this.esClient.count({
+        index: NOTIFICATION_DATA_STREAM_NAME,
+        query: { term: { notification_id: id } },
+      });
+      return count === 0;
+    } catch {
+      return false;
+    }
   }
 }

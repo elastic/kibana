@@ -12,6 +12,7 @@ import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import { NotificationCleanupService } from '../cleanup_task/cleanup_expired_notifications';
 import { registerFeatures } from '../features';
 import { NotificationQueryService } from '../lib/query_notifications';
+import { EmailChannelService } from '../lib/email_channel';
 import { NotificationSubmitService } from '../lib/submit';
 import { UnreadStatusService } from '../lib/query_unread_status';
 import { ReadStateService } from '../lib/read_state';
@@ -30,6 +31,7 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
 
   bind(NotificationQueryService).toSelf().inSingletonScope();
   bind(UnreadStatusService).toSelf().inSingletonScope();
+  bind(EmailChannelService).toSelf().inSingletonScope();
   bind(NotificationSubmitService).toSelf().inSingletonScope();
   bind(NotificationCleanupService).toSelf().inSingletonScope();
 

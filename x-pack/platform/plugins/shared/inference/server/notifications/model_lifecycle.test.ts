@@ -12,7 +12,6 @@ import {
   MODEL_LIFECYCLE_STATE,
   modelLifecycleCtaLink,
   submitModelLifecycleNotification,
-  
   type ModelLifecycleSubmitter,
 } from './model_lifecycle';
 
@@ -95,6 +94,22 @@ describe('model lifecycle notifications', () => {
         sender: { id: 'catalog.sync', name: 'Model catalog' },
       })
     );
+  });
+
+  it('forwards channels only when the caller sets them', async () => {
+    const { submitter, submit } = createSubmitter();
+    const model = {
+      modelId: 'elser-v2',
+      state: MODEL_LIFECYCLE_STATE.deprecated,
+      title: 'ELSER v2 is deprecated',
+    };
+    const channels = [{ type: 'email' as const, profile_uid: ['u_abc'] }];
+
+    await submitModelLifecycleNotification(submitter, model);
+    await submitModelLifecycleNotification(submitter, { ...model, channels });
+
+    expect(submit.mock.calls[0][0]).not.toHaveProperty('channels');
+    expect(submit.mock.calls[1][0]).toEqual(expect.objectContaining({ channels }));
   });
 
   it('keeps an explicit call-to-action on that notification', async () => {

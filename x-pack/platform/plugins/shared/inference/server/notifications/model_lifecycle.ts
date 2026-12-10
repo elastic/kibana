@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { NOTIFICATION_TYPES, SEVERITY } from '@kbn/notification-center-plugin/common';
 import type {
   Cta,
+  NotificationChannel,
   NotificationSender,
   NotificationSubmitInput,
   Severity,
@@ -55,6 +56,11 @@ export interface ModelLifecycleNotificationInput {
   profile_uid?: string[];
   space_ids?: string[];
   sender?: NotificationSender;
+  /**
+   * Extra delivery channels, e.g. `{ type: 'email', profile_uid: [...] }`. Sent once, when this
+   * notification id is first created. Omit for in-app only.
+   */
+  channels?: NotificationChannel[];
 }
 
 export interface ModelLifecycleNotificationResult {
@@ -132,6 +138,7 @@ export const submitModelLifecycleNotification = async (
     profile_uid: profileUid,
     space_ids: spaceIds,
     sender,
+    channels,
   } = input;
   const cta =
     input.cta ??
@@ -151,6 +158,7 @@ export const submitModelLifecycleNotification = async (
     sender: sender ?? { id: MODEL_LIFECYCLE_SENDER_ID, name: senderName() },
     ...(profileUid && { profile_uid: profileUid }),
     ...(spaceIds && { space_ids: spaceIds }),
+    ...(channels && { channels }),
   });
 };
 

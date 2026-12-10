@@ -12,6 +12,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { NOTIFICATION_TYPES, SEVERITY } from '../../common';
 import type { NotificationDocument } from '../../common/types';
 import { buildIdAndTimestamp, NotificationSubmitService } from './submit';
+import type { EmailChannelService } from './email_channel';
 import { NotificationValidationError } from './notification_validation_error';
 
 const modelStatus = NOTIFICATION_TYPES.inference.modelStatus;
@@ -29,18 +30,29 @@ const createDependencies = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const { featureFlags } = coreMock.createStart();
   featureFlags.getBooleanValue$.mockReturnValue(of(enabled));
+  const emailChannel = { send: jest.fn().mockResolvedValue(undefined) };
+  esClient.count.mockResolvedValue({ count: 0 } as never);
   return {
     esClient,
     featureFlags,
+    emailChannel,
+    count: esClient.count,
     index: esClient.index,
     getBooleanValue$: featureFlags.getBooleanValue$,
   };
 };
 
 const setup = (opts: { enabled?: boolean } = {}) => {
-  const { esClient, featureFlags, index, getBooleanValue$ } = createDependencies(opts);
+  const { esClient, featureFlags, index, getBooleanValue$, emailChannel, count } =
+    createDependencies(opts);
   return {
-    service: new NotificationSubmitService(esClient, featureFlags),
+    service: new NotificationSubmitService(
+      esClient,
+      featureFlags,
+      emailChannel as unknown as EmailChannelService
+    ),
+    emailChannel,
+    count,
     index,
     getBooleanValue$,
   };
@@ -101,7 +113,10 @@ describe('NotificationSubmitService', () => {
   it('stores a producer-provided severity', async () => {
     const { service, index } = setup();
 
-    await service.submit(modelStatus, { ...content, severity: SEVERITY.warning });
+    await service.submit(modelStatus, {
+      ...content,
+      severity: SEVERITY.warning,
+    });
 
     const [request] = index.mock.calls[0];
     expect(appendedDocument(request).severity).toBe('warning');
@@ -138,7 +153,9 @@ describe('NotificationSubmitService', () => {
       const { NotificationSubmitService: IsolatedService } = await import('./submit');
       const { esClient, featureFlags, index, getBooleanValue$ } = createDependencies();
 
-      const result = await new IsolatedService(esClient, featureFlags).submit(modelStatus, content);
+      const result = await new IsolatedService(esClient, featureFlags, {
+        send: jest.fn(),
+      } as unknown as EmailChannelService).submit(modelStatus, content);
 
       expect(getBooleanValue$).not.toHaveBeenCalled();
       expect(index).toHaveBeenCalledTimes(1);
@@ -202,5 +219,77 @@ describe('buildIdAndTimestamp', () => {
         epochMs: 1750118400000,
       })
     ).toThrow(NotificationValidationError);
+  });
+
+  describe('channels', () => {
+    const email = { type: 'email' as const, to: ['a@example.com'] };
+
+    it('sends channels once for a new notification_id and still writes the document', async () => {
+      const { service, index, emailChannel } = setup();
+
+      await service.submit(modelStatus, { ...content, channels: [email] });
+
+      expect(index).toHaveBeenCalledTimes(1);
+      expect(emailChannel.send).toHaveBeenCalledWith(
+        email,
+        expect.objectContaining({
+          notification_id: 'inference:modelStatus:my-endpoint:deprecated',
+        })
+      );
+      // channels are delivery instructions, never stored
+      expect(appendedDocument(index.mock.calls[0][0])).not.toHaveProperty('channels');
+    });
+
+    it('does not send when the notification_id already exists', async () => {
+      const { service, count, index, emailChannel } = setup();
+      count.mockResolvedValue({ count: 1 } as never);
+
+      const result = await service.submit(modelStatus, {
+        ...content,
+        channels: [email],
+      });
+
+      expect(result).toEqual({ status: 'submitted' });
+      expect(index).toHaveBeenCalledTimes(1);
+      expect(emailChannel.send).not.toHaveBeenCalled();
+    });
+
+    it('does not send when the existence check fails', async () => {
+      const { service, count, emailChannel } = setup();
+      count.mockRejectedValue(new Error('boom'));
+
+      await service.submit(modelStatus, { ...content, channels: [email] });
+
+      expect(emailChannel.send).not.toHaveBeenCalled();
+    });
+
+    it('skips the lookup and the send without channels', async () => {
+      const { service, count, emailChannel } = setup();
+
+      await service.submit(modelStatus, content);
+
+      expect(count).not.toHaveBeenCalled();
+      expect(emailChannel.send).not.toHaveBeenCalled();
+    });
+
+    it('does not send when the type flag is off', async () => {
+      const { service, emailChannel } = setup({ enabled: false });
+
+      await service.submit(modelStatus, { ...content, channels: [email] });
+
+      expect(emailChannel.send).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid channel before writing anything', async () => {
+      const { service, index } = setup();
+
+      expect(() =>
+        service.submit(modelStatus, {
+          ...content,
+          channels: [{ type: 'sms' } as never],
+        })
+      ).toThrow(NotificationValidationError);
+      expect(index).not.toHaveBeenCalled();
+    });
   });
 });

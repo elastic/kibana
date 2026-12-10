@@ -12,6 +12,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 import { coreMock } from '@kbn/core/server/mocks';
 import { NOTIFICATION_TYPES } from '../../common';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
+import type { EmailChannelService } from '../lib/email_channel';
 import { NotificationSubmitService } from '../lib/submit';
 import { NotificationValidationError } from '../lib/notification_validation_error';
 
@@ -54,7 +55,9 @@ describe('NotificationSubmitService.submit [integration]', () => {
 
     const { featureFlags } = coreMock.createStart();
     featureFlags.getBooleanValue$.mockReturnValue(of(true));
-    service = new NotificationSubmitService(esClient, featureFlags);
+    service = new NotificationSubmitService(esClient, featureFlags, {
+      send: jest.fn(),
+    } as unknown as EmailChannelService);
   });
 
   afterAll(async () => {
