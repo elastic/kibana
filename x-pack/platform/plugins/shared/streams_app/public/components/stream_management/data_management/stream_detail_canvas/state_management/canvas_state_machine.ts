@@ -48,6 +48,7 @@ import {
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { applySourceCreate } from '../../../../../services/unit_component_save';
+import { getAddedComponents, recordNewComponents } from '../activity/new_components';
 import {
   UNCONNECTED_PIPELINE_REASON,
   getUnconnectedPipelines,
@@ -141,6 +142,18 @@ class CanvasSaveError extends Error {
 const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
   ...new Set([...reservedIds, ...collectUnitComponentIds(nextUnit.unit)]),
 ];
+
+/** The unit a save returned, from the full save or the save of a source create. */
+const getSavedUnit = (event: CanvasUrlEvent): Unit | undefined => {
+  switch (event.type) {
+    case 'xstate.done.actor.persistUnitDefinition':
+      return event.output.unit;
+    case 'xstate.done.actor.persistSourceCreate':
+      return event.output;
+    default:
+      return undefined;
+  }
+};
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   { guard: and(['isSourceCreate', 'isSaveOutcomeUnknown']), actions: 'rejectSourceCreate' },
@@ -314,6 +327,20 @@ export const canvasStateMachine = setup({
           }
         : context
     ),
+    // Runs before the store actions, while `context.unit` is still the unit before the save.
+    recordNewComponents: assign(({ context, event }) => {
+      const saved = getSavedUnit(event);
+      if (!saved) {
+        return {};
+      }
+      return {
+        newComponents: recordNewComponents(
+          context.newComponents,
+          getAddedComponents(context.unit, saved),
+          Date.now()
+        ),
+      };
+    }),
     storePersistedUnitDefinition: assign(({ event }) => {
       if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
         return {};
@@ -734,6 +761,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordNewComponents',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
@@ -758,6 +786,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordNewComponents',
                     'rebaseHistoryOnSavedSource',
                     'storeSavedSource',
                     'notifySourceSaved',
