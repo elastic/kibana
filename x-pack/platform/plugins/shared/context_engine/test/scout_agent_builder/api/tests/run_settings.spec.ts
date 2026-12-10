@@ -14,6 +14,12 @@ import { apiTest, testData } from '../fixtures';
 const { AI_INDEX_COLLECTION_PATH, API_HEADERS, CONTEXT_ENGINE_ALL, INTERNAL_API_HEADERS } =
   testData;
 
+const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
+
+interface GlobalUiSettingsResponse {
+  settings?: Record<string, { userValue?: boolean }>;
+}
+
 const AI_INDEX_ID = 'scout_run_settings_ai_index';
 const DEST = 'ai-index-ds-scout-run-settings';
 const aiIndexPath = `${AI_INDEX_COLLECTION_PATH}/${AI_INDEX_ID}`;
@@ -28,10 +34,18 @@ const NO_WORKFLOWS_ROLE: KibanaRole = {
 apiTest.describe('context engine run settings API', { tag: tags.stateful.classic }, () => {
   let admin: RoleApiCredentials;
   let noWorkflows: RoleApiCredentials;
+  let initialMemorySetting: { value: boolean | undefined } | undefined;
 
   apiTest.beforeAll(async ({ apiClient, esClient, kbnClient, requestAuth }) => {
     admin = await requestAuth.getApiKey('admin');
     noWorkflows = await requestAuth.getApiKeyForCustomRole(NO_WORKFLOWS_ROLE);
+    const { data } = await kbnClient.request<GlobalUiSettingsResponse>({
+      method: 'GET',
+      path: GLOBAL_SETTINGS_PATH,
+    });
+    initialMemorySetting = {
+      value: data.settings?.[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]?.userValue,
+    };
     await kbnClient.uiSettings.updateGlobal({ [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true });
     await kbnClient.uiSettings.waitForEventualCacheRefresh();
     await esClient.indices.createDataStream({ name: DEST }, { ignore: [400] });
@@ -52,12 +66,24 @@ apiTest.describe('context engine run settings API', { tag: tags.stateful.classic
     expect(created).toHaveStatusCode(201);
   });
 
-  apiTest.afterAll(async ({ apiClient, esClient }) => {
+  apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {
     await apiClient.delete(aiIndexPath, {
       headers: { ...admin.apiKeyHeader, ...API_HEADERS },
       responseType: 'json',
     });
     await esClient.indices.deleteDataStream({ name: DEST }, { ignore: [404] });
+    // Leave the global memory setting as it was, for the suites that share the deployment.
+    if (initialMemorySetting?.value === undefined) {
+      await kbnClient.request({
+        method: 'DELETE',
+        path: `${GLOBAL_SETTINGS_PATH}/${CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID}`,
+      });
+    } else {
+      await kbnClient.uiSettings.updateGlobal({
+        [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: initialMemorySetting.value,
+      });
+    }
+    await kbnClient.uiSettings.waitForEventualCacheRefresh();
   });
 
   const internal = () => ({ ...admin.apiKeyHeader, ...INTERNAL_API_HEADERS });

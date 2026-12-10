@@ -13,6 +13,12 @@ import { apiTest, testData } from '../fixtures';
 
 const { AI_INDEX_COLLECTION_PATH, API_HEADERS, INTERNAL_API_HEADERS } = testData;
 
+const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
+
+interface GlobalUiSettingsResponse {
+  settings?: Record<string, { userValue?: boolean }>;
+}
+
 const AI_INDEX_ID = 'scout_run_settings_workflows';
 const DEST = 'ai-index-ds-scout-run-settings-workflows';
 const aiIndexPath = `${AI_INDEX_COLLECTION_PATH}/${AI_INDEX_ID}`;
@@ -42,6 +48,7 @@ apiTest.describe(
   { tag: tags.stateful.classic },
   () => {
     let admin: RoleApiCredentials;
+    let initialMemorySetting: { value: boolean | undefined } | undefined;
 
     const internal = (credentials: RoleApiCredentials = admin) => ({
       ...credentials.apiKeyHeader,
@@ -50,6 +57,13 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ apiClient, esClient, kbnClient, requestAuth }) => {
       admin = await requestAuth.getApiKey('admin');
+      const { data } = await kbnClient.request<GlobalUiSettingsResponse>({
+        method: 'GET',
+        path: GLOBAL_SETTINGS_PATH,
+      });
+      initialMemorySetting = {
+        value: data.settings?.[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]?.userValue,
+      };
       await kbnClient.uiSettings.updateGlobal({
         [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
       });
@@ -72,12 +86,24 @@ apiTest.describe(
       expect(created).toHaveStatusCode(201);
     });
 
-    apiTest.afterAll(async ({ apiClient, esClient }) => {
+    apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {
       await apiClient.delete(`${aiIndexPath}?delete_automations=true`, {
         headers: { ...admin.apiKeyHeader, ...API_HEADERS },
         responseType: 'json',
       });
       await esClient.indices.deleteDataStream({ name: DEST }, { ignore: [404] });
+      // Leave the global memory setting as it was, for the suites that share the deployment.
+      if (initialMemorySetting?.value === undefined) {
+        await kbnClient.request({
+          method: 'DELETE',
+          path: `${GLOBAL_SETTINGS_PATH}/${CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID}`,
+        });
+      } else {
+        await kbnClient.uiSettings.updateGlobal({
+          [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: initialMemorySetting.value,
+        });
+      }
+      await kbnClient.uiSettings.waitForEventualCacheRefresh();
     });
 
     const getSettings = async (apiClient: any, credentials?: RoleApiCredentials) => {
@@ -97,11 +123,34 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       return response.body;
     };
+    /** Sets dreaming up on the Normal tier when a scenario starts without it, so no scenario relies on another. */
+    const ensureDreaming = async (apiClient: any) => {
+      const current = await apiClient.get(dreamingPath, {
+        headers: internal(),
+        responseType: 'json',
+      });
+      if (current.body.dreaming.facts?.length > 0 && current.body.dreaming.enabled) {
+        return;
+      }
+      await putSettings(apiClient, { budget: 'normal' });
+      const response = await apiClient.put(dreamingPath, {
+        headers: internal(),
+        responseType: 'json',
+        body: DREAMING,
+      });
+      expect(response).toHaveStatusCode(200);
+    };
     const rowOf = (rows: Row[], kind: string) => rows.find((row) => row.kind === kind);
 
     apiTest(
       'lands the first dreaming setup on the stored tier (R4.ac2, R1.ac2)',
       async ({ apiClient }) => {
+        // Start from not set up, whatever ran before.
+        await apiClient.put(dreamingPath, {
+          headers: internal(),
+          responseType: 'json',
+          body: { enabled: false },
+        });
         await putSettings(apiClient, { budget: 'heavy' });
         const response = await apiClient.put(dreamingPath, {
           headers: internal(),
@@ -128,6 +177,7 @@ apiTest.describe(
     );
 
     apiTest('writes each tier onto the workflows (R1.ac2, R11.ac2)', async ({ apiClient }) => {
+      await ensureDreaming(apiClient);
       const expected: Record<string, { learn: string; tidy: string | undefined }> = {
         light: { learn: '48h', tidy: undefined },
         normal: { learn: '24h', tidy: '24h' },
@@ -145,6 +195,7 @@ apiTest.describe(
     apiTest(
       'reads a row schedule change as Mixed and Custom (R10.ac2, R19.ac2)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
         const transcript = (await getSettings(apiClient)).workflows.find(
           (row: Row & { workflow_id: string }) => row.kind === 'transcript_dreaming'
@@ -183,6 +234,7 @@ apiTest.describe(
     apiTest(
       'reads a knob write and the deprecated field write identically (R21.ac3, R3.ac2)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
         await putSettings(apiClient, { knobs: { learn_every: '3h' } });
         const byKnob = (await getSettings(apiClient)).workflows.map(({ kind, interval }: Row) => ({
@@ -212,6 +264,7 @@ apiTest.describe(
     apiTest(
       'keeps tidy up off through a pause and a resume (R-g1-2.ac2)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
         await putSettings(apiClient, { knobs: { tidy_up: { enabled: false } } });
         const paused = await apiClient.post(`${runSettingsPath}/_pause`, {
@@ -235,6 +288,7 @@ apiTest.describe(
     apiTest(
       'resumes all after an automation was disabled outside the page (R24.ac1)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
         const transcript = (await getSettings(apiClient)).workflows.find(
           (row: Row & { workflow_id: string }) => row.kind === 'transcript_dreaming'
@@ -265,6 +319,7 @@ apiTest.describe(
     apiTest(
       'installs what is turned on while paused disabled, and resume enables it (R25.ac1, R17.ac2)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { knobs: { link_relationships: false } });
         await apiClient.post(`${runSettingsPath}/_pause`, {
           headers: internal(),
@@ -286,6 +341,7 @@ apiTest.describe(
     apiTest(
       'removes the dreaming workflows with dreaming.enabled=false and restores them (R-g1-3.ac1, R22.ac2)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
         const current = (
           await apiClient.get(dreamingPath, { headers: internal(), responseType: 'json' })
@@ -315,6 +371,7 @@ apiTest.describe(
     apiTest(
       'keeps a feedback analysis write while paused disabled, and reads the intent (R18.ac1)',
       async ({ apiClient }) => {
+        await ensureDreaming(apiClient);
         const feedbackPath = `internal/context_engine/ai_index/${AI_INDEX_ID}/feedback_analysis`;
         const putFeedback = (body: unknown) =>
           apiClient.put(feedbackPath, { headers: internal(), responseType: 'json', body });
