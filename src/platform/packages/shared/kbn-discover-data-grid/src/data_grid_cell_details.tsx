@@ -19,6 +19,7 @@ import {
   euiShadowMedium,
   keys,
   useEuiMemoizedStyles,
+  useEuiTheme,
   useResizeObserver,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -101,6 +102,21 @@ const placePanel = (
   }
 };
 
+// The z-index of the cell's outermost positioned ancestor that sets one, such as a flyout or a modal:
+// the stacking context that the details, portalled to the body, must rise above. EuiPopover measures
+// its anchor the same way.
+const getHostZIndex = (cell: HTMLElement): number => {
+  const ancestors: HTMLElement[] = [];
+  for (let ancestor = cell.offsetParent; ancestor instanceof HTMLElement;) {
+    ancestors.unshift(ancestor);
+    ancestor = ancestor.offsetParent;
+  }
+  const zIndex = ancestors
+    .map((ancestor) => parseInt(getComputedStyle(ancestor).zIndex, 10))
+    .find((value) => !Number.isNaN(value));
+  return zIndex ?? 0;
+};
+
 /**
  * A cell's details: a modal dialog with the consumer's content and every action of the cell with its
  * label. Like EuiDataGrid's cell popover, it has no Close button: Escape or a pointer down outside
@@ -116,6 +132,7 @@ export const DataGridCellDetails = ({
   children,
 }: DataGridCellDetailsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellDetailsStyles);
+  const { euiTheme } = useEuiTheme();
   // EuiPortal mounts its children after its own mount, so the panel is tracked with a callback ref.
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const setPanelRef = useCallback(
@@ -126,6 +143,15 @@ export const DataGridCellDetails = ({
     [panelRef]
   );
   const { height: panelHeight } = useResizeObserver(panel, 'height');
+
+  // Above the cell's host, such as a flyout or a modal, and the grid's sticky header, by the level of
+  // EUI's popovers.
+  useLayoutEffect(() => {
+    const { current: cell } = cellRef;
+    if (panel && cell) {
+      panel.style.zIndex = String(getHostZIndex(cell) + Number(euiTheme.levels.menu));
+    }
+  }, [cellRef, euiTheme.levels.menu, panel]);
 
   useLayoutEffect(() => {
     if (!panel) {
@@ -224,11 +250,9 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
 
   return {
-    // Above flyouts and the grid's sticky header, at the level of EUI's popovers.
     panel: css(
       {
         position: 'fixed',
-        zIndex: euiTheme.levels.menu,
         display: 'flex',
         flexDirection: 'column',
         boxSizing: 'border-box',
