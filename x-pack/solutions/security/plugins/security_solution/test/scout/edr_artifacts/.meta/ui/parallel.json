@@ -1,5 +1,5 @@
 {
-  "sha1": "f67296dfb3b048acaf3f80aeb5908d72c0705110",
+  "sha1": "322dbad9969fd1ac122ec7cf1bdcfc2e3131b82f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -825,7 +825,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
-        "line": 59,
+        "line": 62,
         "column": 10
       }
     },
@@ -841,7 +841,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
-        "line": 69,
+        "line": 72,
         "column": 22
       }
     },
@@ -857,7 +857,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
-        "line": 100,
+        "line": 103,
         "column": 17
       }
     },
@@ -873,7 +873,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
-        "line": 131,
+        "line": 134,
         "column": 50
       }
     },
@@ -889,8 +889,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
-        "line": 153,
+        "line": 156,
         "column": 27
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-e9668fb4375a265",
+      "title": "Trusted applications — condition builder changes the condition field of a Windows trusted application from Signature to Path",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 184,
+        "column": 22
       }
     },
     {

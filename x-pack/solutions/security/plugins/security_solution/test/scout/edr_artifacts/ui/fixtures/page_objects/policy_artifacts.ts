@@ -298,6 +298,12 @@ export class PolicyArtifactsPage {
     await input.pressSequentially(text);
   }
 
+  async replaceTrustedAppsConditionValue(entry: number, text: string) {
+    const input = this.trustedAppsConditionValueInput(entry);
+    await input.clear();
+    await input.pressSequentially(text);
+  }
+
   async addTrustedAppsAndCondition() {
     await this.page.testSubj.locator(`${TRUSTED_APPS_CONDITION_PREFIX}-AndButton`).click();
   }

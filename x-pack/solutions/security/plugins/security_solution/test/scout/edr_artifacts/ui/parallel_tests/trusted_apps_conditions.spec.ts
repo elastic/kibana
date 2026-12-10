@@ -19,6 +19,9 @@ const SIGNATURE = 'TestSignature';
 const SIGNATURE_SUFFIX = 'Next';
 const HASH = '323769d194406183912bb903e7fe738221543348';
 const MAC_PATH = '/dev/null';
+// `subject_name` of the Windows Signature condition `artifact_tabs_test_data.ts` seeds.
+const WINDOWS_SIGNATURE = 'abcd';
+const WINDOWS_PATHS = 'c:\\randomFolder\\randomFile.exe, c:\\randomFolder\\randomFile2.exe';
 
 const macSignatureEntry = {
   entries: [
@@ -212,6 +215,41 @@ spaceTest.describe(
             .cardByName(pagePrefix, name)
             .getByTestId(`${pagePrefix}-card-criteriaConditions`)
         ).toHaveText(MAC_SIGNATURE_PATH_CRITERIA);
+      }
+    );
+
+    spaceTest(
+      'changes the condition field of a Windows trusted application from Signature to Path',
+      async ({ pageObjects, endpointArtifactItems, endpointPolicy }) => {
+        const { artifactListPage, policyArtifactsPage } = pageObjects;
+        const name = await endpointArtifactItems.create({
+          listId,
+          name: trustedApps.artifactName,
+          entries: trustedApps.entries,
+          osTypes: trustedApps.osTypes,
+          policyId: endpointPolicy.id,
+        });
+
+        await artifactListPage.goto(urlPath);
+        await artifactListPage.waitForList(pagePrefix);
+        await artifactListPage.openEditByName(pagePrefix, name);
+        await expect(policyArtifactsPage.trustedAppsConditionValueInput(0)).toHaveValue(
+          WINDOWS_SIGNATURE
+        );
+
+        await policyArtifactsPage.selectTrustedAppsConditionField(0, ConditionEntryField.PATH);
+        await policyArtifactsPage.replaceTrustedAppsConditionValue(0, WINDOWS_PATHS);
+        await expect(policyArtifactsPage.trustedAppsConditionValueInput(0)).toHaveValue(
+          WINDOWS_PATHS
+        );
+        await artifactListPage.submitFlyout(pagePrefix);
+
+        await expect(artifactListPage.flyout(pagePrefix)).toBeHidden();
+        await expect(
+          artifactListPage
+            .cardByName(pagePrefix, name)
+            .getByTestId(`${pagePrefix}-card-criteriaConditions`)
+        ).toHaveText(` OSIS WindowsAND process.executable.caselessIS ${WINDOWS_PATHS}`);
       }
     );
   }
