@@ -12,8 +12,8 @@ import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
 import { renderWithHomeContext } from './test_utils';
 import { IntegratedHomePage } from './integrated_home_page';
 
-jest.mock('./components/integrated_home_header', () => ({
-  IntegratedHomeHeader: () => <div data-test-subj="integratedHomeHeader" />,
+jest.mock('./components/integrated_connection_details', () => ({
+  IntegratedConnectionDetails: () => <div data-test-subj="elasticsearchHomeConnectionDetails" />,
 }));
 jest.mock('./components/onboarding_wizard_cards', () => ({
   OnboardingWizardCards: () => <div data-test-subj="onboardingWizardCards" />,
@@ -40,15 +40,12 @@ describe('IntegratedHomePage', () => {
   const renderPage = ({
     colorMode,
     isServerlessEnabled = false,
-    projectName,
   }: {
     colorMode?: 'light' | 'dark';
     isServerlessEnabled?: boolean;
-    projectName?: string;
   } = {}) => {
     const cloud = cloudMock.createStart();
     cloud.isServerlessEnabled = isServerlessEnabled;
-    cloud.serverless = { ...cloud.serverless, projectName };
 
     return renderWithHomeContext(
       <>
@@ -66,21 +63,24 @@ describe('IntegratedHomePage', () => {
   it('renders the header and the onboarding wizard cards', () => {
     renderPage();
 
-    expect(screen.getByTestId('integratedHomeHeader')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeHeader')).toBeInTheDocument();
     expect(screen.getByTestId('onboardingWizardCards')).toBeInTheDocument();
   });
 
-  it('renders the project name and logo on serverless', () => {
-    renderPage({ isServerlessEnabled: true, projectName: 'My project' });
+  it('renders the project-ready heading on serverless', () => {
+    renderPage({ isServerlessEnabled: true });
 
-    expect(screen.getByTestId('elasticsearchHomeProjectBadge')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeProjectName')).toHaveTextContent('My project');
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Your project is ready for data.' })
+    ).toBeInTheDocument();
   });
 
-  it('hides the project badge outside serverless', () => {
+  it('renders the cluster-ready heading outside serverless', () => {
     renderPage();
 
-    expect(screen.queryByTestId('elasticsearchHomeProjectBadge')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Your cluster is ready for data.' })
+    ).toBeInTheDocument();
   });
 
   it('paints the dot field with the prominent border color', () => {

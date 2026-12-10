@@ -9,6 +9,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { renderWithHomeContext } from '../test_utils';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
@@ -22,11 +23,20 @@ jest.mock('../hooks/use_elasticsearch_url', () => ({ useElasticsearchUrl: jest.f
 const mockUseElasticsearchUrl = useElasticsearchUrl as jest.Mock;
 const mockOpenConnectionDetails = openWiredConnectionDetails as jest.Mock;
 const application = applicationServiceMock.createStartContract();
+const chrome = chromeServiceMock.createStartContract();
 
+const API_KEYS_NAV_LINK_ID = 'management:api_keys';
 const ES_URL = 'https://my-project.es.example.com';
 
-const renderDetails = () =>
-  renderWithHomeContext(<IntegratedConnectionDetails />, { services: { application } });
+const renderDetails = ({ canManageApiKeys = true }: { canManageApiKeys?: boolean } = {}) => {
+  chrome.navLinks.has.mockImplementation(
+    (id: string) => canManageApiKeys && id === API_KEYS_NAV_LINK_ID
+  );
+
+  return renderWithHomeContext(<IntegratedConnectionDetails />, {
+    services: { application, chrome },
+  });
+};
 
 const openApiKeyOptions = () =>
   userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton'));
@@ -97,6 +107,16 @@ describe('IntegratedConnectionDetails', () => {
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith({
       props: { options: { defaultTabId: 'endpoints' } },
     });
+  });
+
+  it('hides manage API keys when the API key app is not available', async () => {
+    renderDetails({ canManageApiKeys: false });
+
+    await openApiKeyOptions();
+
+    expect(screen.queryByTestId('elasticsearchHomeManageApiKeysMenuItem')).not.toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeConnectionDetailsMenuItem')).toBeInTheDocument();
+    expect(application.navigateToApp).not.toHaveBeenCalled();
   });
 
   it('namespaces its telemetry ids under the host prefix', async () => {

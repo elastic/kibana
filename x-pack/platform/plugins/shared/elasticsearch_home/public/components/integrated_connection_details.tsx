@@ -36,6 +36,8 @@ import {
   endpointUrlFieldItem,
 } from './integrated_connection_details_styles';
 
+const API_KEYS_NAV_LINK_ID = 'management:api_keys';
+
 const GenerateApiKeyButton = ({
   testSubj,
   telemetryId,
@@ -43,10 +45,12 @@ const GenerateApiKeyButton = ({
   testSubj: string;
   telemetryId: string;
 }) => {
-  const { application } = useHomeServices();
+  const { application, chrome } = useHomeServices();
   const getTelemetryId = useTelemetryId();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const closePopover = () => setIsPopoverOpen(false);
+  // This link is registered only for users who can open API key management.
+  const canManageApiKeys = chrome.navLinks.has(API_KEYS_NAV_LINK_ID);
 
   const openConnectionDetails = (defaultTabId: 'apiKeys' | 'endpoints') => {
     closePopover();
@@ -78,18 +82,22 @@ const GenerateApiKeyButton = ({
           children: (
             <EuiContextMenuPanel
               items={[
-                <EuiContextMenuItem
-                  key="manageApiKeys"
-                  icon="key"
-                  data-test-subj="elasticsearchHomeManageApiKeysMenuItem"
-                  data-telemetry-id={getTelemetryId('connectionDetails-manageApiKeys')}
-                  onClick={() => {
-                    closePopover();
-                    application.navigateToApp('management', { path: '/security/api_keys' });
-                  }}
-                >
-                  {manageApiKeysLabel}
-                </EuiContextMenuItem>,
+                ...(canManageApiKeys
+                  ? [
+                      <EuiContextMenuItem
+                        key="manageApiKeys"
+                        icon="key"
+                        data-test-subj="elasticsearchHomeManageApiKeysMenuItem"
+                        data-telemetry-id={getTelemetryId('connectionDetails-manageApiKeys')}
+                        onClick={() => {
+                          closePopover();
+                          application.navigateToApp('management', { path: '/security/api_keys' });
+                        }}
+                      >
+                        {manageApiKeysLabel}
+                      </EuiContextMenuItem>,
+                    ]
+                  : []),
                 <EuiContextMenuItem
                   key="connectionDetails"
                   icon="plugs"

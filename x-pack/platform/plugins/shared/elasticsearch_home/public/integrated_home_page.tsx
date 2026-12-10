@@ -54,11 +54,10 @@ const dotFieldCss = ({ euiTheme }: UseEuiTheme) => css`
 `;
 
 export const IntegratedHomePage = () => {
-  const { cloud, docLinks } = useHomeServices();
+  const { docLinks } = useHomeServices();
   const { docsLink, solutionNav } = useHomeConfig();
   const getTelemetryId = useTelemetryId();
   const theme = useEuiTheme();
-  const isServerless = cloud?.isServerlessEnabled === true;
 
   return (
     <KibanaPageTemplate
