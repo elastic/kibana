@@ -312,9 +312,6 @@ export class WorkflowExecutionQueryService {
       page,
       sort,
       searchAfter: params.searchAfter,
-      outputProjection: params.outputFields?.length
-        ? { spaceId, fields: params.outputFields }
-        : undefined,
       collapse: params.collapse ? { field: params.collapse } : undefined,
       // First page only. Later pages reuse this flag. List filters stay off this query.
       // The name column follows the same document as the list, so a previous install's

@@ -745,11 +745,11 @@ describe('SignificantEventsKIsOnboardingClient', () => {
     });
 
     it('fetches details only for requested blocker runs', async () => {
-      const cancelled = (id: string, sourceId: string, reason?: string) => ({
+      const cancelled = (id: string, sourceId: string, cancellationReason?: string) => ({
         id,
         status: ExecutionStatus.CANCELLED,
         concurrencyGroupKey: onboardingKeyOf(sourceId),
-        context: reason ? { output: { reason } } : undefined,
+        cancellationReason,
       });
       const { client, managementApi, logger } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
@@ -794,10 +794,6 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         'logs.other': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-5' },
       });
       expect(logger.debug).toHaveBeenCalledWith(expect.stringMatching(/exec-2.*unavailable/));
-      expect(managementApi.getWorkflowExecutions).toHaveBeenCalledWith(
-        expect.objectContaining({ outputFields: ['reason'] }),
-        'default'
-      );
       expect(managementApi.getWorkflowExecution.mock.calls.map(([id]) => id).sort()).toEqual([
         'exec-1',
         'exec-2',

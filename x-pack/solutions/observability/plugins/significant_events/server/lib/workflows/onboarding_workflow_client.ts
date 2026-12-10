@@ -556,7 +556,7 @@ export class SignificantEventsKIsOnboardingClient {
       };
     }
 
-    const executions = await this.getRecentExecutions(request, { outputFields: ['reason'] });
+    const executions = await this.getRecentExecutions(request);
     const blockerExecutionIds = new Set<string>();
 
     for (const execution of executions) {
@@ -577,7 +577,7 @@ export class SignificantEventsKIsOnboardingClient {
       });
       if (
         execution.status === ExecutionStatus.CANCELLED &&
-        isOnboardingBlockerCode(readOnboardingOutput(execution).reason)
+        isOnboardingBlockerCode(execution.cancellationReason)
       ) {
         blockerExecutionIds.add(execution.id);
       }
@@ -851,10 +851,7 @@ export class SignificantEventsKIsOnboardingClient {
    * Skipped executions are left out, so a duplicate dropped by the concurrency limit neither hides
    * the run that executed nor counts as an onboarding attempt in the eligibility check.
    */
-  async getRecentExecutions(
-    request: KibanaRequest,
-    { outputFields }: { outputFields?: readonly string[] } = {}
-  ): Promise<WorkflowExecutionListItemDto[]> {
+  async getRecentExecutions(request: KibanaRequest): Promise<WorkflowExecutionListItemDto[]> {
     const { results } = await this.workflowExecutionService.getExecutions(
       {
         statuses: EXECUTED_STATUSES,
@@ -862,7 +859,6 @@ export class SignificantEventsKIsOnboardingClient {
         sortField: 'createdAt',
         sortOrder: 'desc',
         collapse: 'concurrencyGroupKey',
-        outputFields,
       },
       request.spaceId,
       request

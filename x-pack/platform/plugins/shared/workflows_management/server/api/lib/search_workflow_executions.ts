@@ -31,7 +31,6 @@ interface SearchWorkflowExecutionsParams {
   query: QueryDslQueryContainer;
   sort?: Sort;
   collapse?: { field: string };
-  outputProjection?: { spaceId: string; fields: readonly string[] };
   size?: number;
   from?: number;
   page?: number;
@@ -49,6 +48,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'spaceId',
   'stepId',
   'status',
+  'cancellationReason',
   'error',
   'isTestRun',
   'startedAt',
@@ -78,7 +78,6 @@ export const searchWorkflowExecutions = async ({
   query,
   sort = DEFAULT_SORT,
   collapse,
-  outputProjection,
   size = 100,
   from,
   page = 1,
@@ -89,12 +88,7 @@ export const searchWorkflowExecutions = async ({
     logger.debug('Searching workflow executions');
     const response = await workflowExecutionsDataClient.search({
       query,
-      _source: {
-        includes: [
-          ...WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES,
-          ...(outputProjection?.fields ?? []).map((field) => `context.output.${field}`),
-        ],
-      },
+      _source: { includes: [...WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES] },
       sort,
       size,
       // Prefer search_after for deep paging; `from` is only for legacy offset pages.
@@ -120,8 +114,7 @@ export const searchWorkflowExecutions = async ({
       response,
       page,
       size,
-      Boolean(namedExecutionQuery),
-      outputProjection?.spaceId
+      Boolean(namedExecutionQuery)
     );
   } catch (error) {
     if (isIndexNotFoundError(error)) {
@@ -170,8 +163,7 @@ function transformToWorkflowExecutionListModel(
   response: SearchResponse<EsWorkflowExecution>,
   page: number,
   size: number,
-  includeNamedExecution: boolean,
-  outputSpaceId?: string
+  includeNamedExecution: boolean
 ): WorkflowExecutionListDto {
   const total =
     typeof response.hits.total === 'number'
@@ -191,6 +183,7 @@ function transformToWorkflowExecutionListModel(
         managedVersion: source.managedVersion,
         stepId: source.stepId,
         status: source.status,
+        cancellationReason: source.cancellationReason,
         error: source.error || null,
         isTestRun: source.isTestRun ?? false,
         startedAt: source.startedAt,
@@ -204,11 +197,6 @@ function transformToWorkflowExecutionListModel(
         effectiveIdentity: source.effectiveIdentity,
         executedBy: source.executedBy ?? source.createdBy,
         concurrencyGroupKey: source.concurrencyGroupKey,
-        ...(outputSpaceId !== undefined &&
-          source.spaceId === outputSpaceId &&
-          source.context?.output !== undefined && {
-            context: { output: source.context.output },
-          }),
         ...pickWorkflowDocumentVersion(source),
       });
     }

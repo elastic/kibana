@@ -171,4 +171,14 @@ describe('KI onboarding workflow source check', () => {
     expect(matches({ canOnboard: false })).toBe(true);
     expect(matches()).toBe(false);
   });
+
+  it('cancels with the blocker code as reason, which becomes cancellationReason', () => {
+    const exit = workflow.steps.find(({ name }) => name === 'exit_if_cannot_onboard');
+
+    expect(exit?.steps?.[0]).toEqual(
+      expect.objectContaining({
+        with: expect.objectContaining({ reason: '{{ steps.check_source.output.code }}' }),
+      })
+    );
+  });
 });

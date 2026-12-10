@@ -85,33 +85,6 @@ describe('WorkflowExecutionQueryService', () => {
   describe('getWorkflowExecutions', () => {
     const emptyResponse = { hits: { hits: [], total: { value: 0 } } };
 
-    it('projects output fields only for runs in the requested space', async () => {
-      const context = { output: { reason: 'invalid_query' } };
-      mockEsClient.search.mockResolvedValue({
-        took: 1,
-        timed_out: false,
-        _shards: { total: 1, successful: 1, failed: 0 },
-        hits: {
-          hits: [
-            { _index: 'runs', _id: 'current', _source: { spaceId: 'my-space', context } },
-            { _index: 'runs', _id: 'legacy', _source: { context } },
-          ],
-        },
-      });
-
-      const projected = await service.getWorkflowExecutions(
-        { outputFields: ['reason'] },
-        'my-space'
-      );
-      const sourceFilter = mockEsClient.search.mock.lastCall?.[0]?._source as {
-        includes: string[];
-      };
-      expect(sourceFilter.includes.filter((field) => field.startsWith('context'))).toEqual([
-        'context.output.reason',
-      ]);
-      expect(projected.results.map((run) => run.context)).toEqual([context, undefined]);
-    });
-
     it('builds query with workflowId and spaceId filter', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);
 
