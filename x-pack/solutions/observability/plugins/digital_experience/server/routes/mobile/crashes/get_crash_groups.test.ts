@@ -218,6 +218,37 @@ describe('getCrashGroups', () => {
     expect(group.message).toBe('TrackRecorder is null');
   });
 
+  it('fails with the history, leaving no failure of the labels unhandled', async () => {
+    const { client, esClient } = createClient();
+    client.esql.query.mockImplementation(((request: { query: string }) => {
+      const kind = queryOf(request);
+      if (kind === 'groups') return Promise.resolve(esqlResponse([groupRow('npe')]));
+      if (kind === 'history') return Promise.reject(new Error('history failed'));
+      // The labels fail after the history, once nothing awaits them any more.
+      return new Promise((_, reject) => setTimeout(() => reject(new Error('labels failed')), 10));
+    }) as never);
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+
+    try {
+      await expect(
+        getCrashGroups({
+          summariesFrom: SUMMARIES_FROM,
+          esClient,
+          filters: { serviceName: 'trailmap-android' },
+          start: START,
+          end: END,
+        })
+      ).rejects.toThrow('history failed');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(requestsOf(client, 'labels')).toHaveLength(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it("reads each group's message and frame from its latest crash, in the session the summaries name", async () => {
     const { client, esClient } = createClient();
     answerWith(client, {
