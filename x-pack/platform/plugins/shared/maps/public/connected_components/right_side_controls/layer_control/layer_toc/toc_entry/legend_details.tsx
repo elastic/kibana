@@ -30,7 +30,7 @@ export function LegendDetails({ inspectorAdapters, layer }: Props) {
             {panelMessage ? (
               <PanelMessage
                 {...panelMessage}
-                severity={'error'} // increased severity so that it matches the header icon
+                severity="error" // increased severity so that it matches the header icon
               />
             ) : (
               <KbnDangerCallout announceOnMount size="s" title={title} css={errorTextStyle}>

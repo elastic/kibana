@@ -334,23 +334,30 @@ function endDataLoad(
 
 const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
 
+const getMissingDataSourceNames = (error: Error): readonly string[] => {
+  if (error instanceof UnknownIndexError) return error.indexNames;
+  if (
+    error instanceof SavedObjectNotFound &&
+    error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE &&
+    error.savedObjectId
+  ) {
+    return [error.savedObjectId];
+  }
+  return [];
+};
+
 // Shared panel messages talk about the panel, so missing data gets its own message that names the layer.
 // Converting here covers every source type, joins included, since all load errors are stored from this action.
 function toLayerError(error: Error): Error {
   const panelMessage = resolvePanelMessage(error);
-  const isUnknownIndexError = error instanceof UnknownIndexError;
-  const isSavedObjectError =
-    error instanceof SavedObjectNotFound &&
-    error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE &&
-    error.savedObjectId;
-  if (!panelMessage || !isUnknownIndexError || !isSavedObjectError) return error;
+  if (!panelMessage) return error;
 
-  const names = isUnknownIndexError
-    ? error.indexNames
-    : [(error as SavedObjectNotFound).savedObjectId];
+  const names = getMissingDataSourceNames(error);
+  if (!names.length) return error;
+
   return new PresentationPanelError(
     {
-      ...resolvePanelMessage(error)!,
+      ...panelMessage,
       body: i18n.translate('xpack.maps.layer.dataNotFoundBody', {
         defaultMessage:
           '{count, plural, one {This layer expects data from the {names} data source. Check that this data source looks correct, or wait for it to receive data, then try again.} other {This layer expects data from the {names} data sources. Check that these data sources look correct, or wait for them to receive data, then try again.}}',

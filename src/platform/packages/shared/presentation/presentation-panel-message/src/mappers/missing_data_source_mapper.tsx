@@ -54,11 +54,9 @@ const ViewDetailsPopover = ({ details }: { readonly details: string }) => {
 
 /** Shows a missing data view as the "Data not found" message. */
 export const mapMissingDataSource: PanelMessageMapper = (error) => {
-  if (
-    !(error instanceof SavedObjectNotFound && error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE)
-  ) {
-    return undefined;
-  }
+  if (!(error instanceof SavedObjectNotFound)) return undefined;
+  if (error.savedObjectType !== DATA_VIEW_SAVED_OBJECT_TYPE) return undefined;
+
   const { savedObjectId } = error;
   const cause = error.cause instanceof Error ? error.cause : error;
   const message = getDataSourceNotFoundMessage(
@@ -66,11 +64,13 @@ export const mapMissingDataSource: PanelMessageMapper = (error) => {
   );
   return {
     ...message,
-    'data-test-subj': 'dataSourceNotFoundMessage',
     body: (
       <>
         {message.body}{' '}
-        <ViewDetailsPopover details={cause.stack ?? `${cause.name}: ${cause.message}`} />.
+        <ViewDetailsPopover
+          details={(cause ? cause.stack : error.stack) ?? `${error.name}: ${error.message}`}
+        />
+        .
       </>
     ),
   };

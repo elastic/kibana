@@ -11,7 +11,7 @@ import { UnknownIndexError } from '@kbn/search-errors';
 import { getDataSourceNotFoundMessage } from './data_source_not_found_message';
 import type { PanelMessageMapper } from './types';
 
-/** Shows a search over missing data sources as the "Data source not found" message. */
+/** Shows a search over missing data sources as the "Data not found" message. */
 export const mapUnknownIndex: PanelMessageMapper = (error) => {
   if (!(error instanceof UnknownIndexError)) return undefined;
 
