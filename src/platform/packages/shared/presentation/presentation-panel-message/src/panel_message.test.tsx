@@ -87,7 +87,7 @@ describe('PanelMessage', () => {
     });
 
     expect(screen.getByTestId('panelMessage-body').textContent).toBe(
-      "Kibana couldn't find logs-*. Edit the panel to use another data view. Edit settings. View details."
+      "Kibana couldn't find logs-*. Edit the panel to use another data view. Edit settings View details"
     );
 
     await userEvent.click(screen.getByTestId('editSettingsLink'));
@@ -158,7 +158,7 @@ describe('PanelMessage', () => {
     });
 
     const body = screen.getByTestId('panelMessage-body');
-    expect(body.textContent).toBe('Kibana could not find logs-*. View details.');
+    expect(body.textContent).toBe('Kibana could not find logs-*. View details');
     expect(within(body).getByText('logs-*').tagName).toBe('STRONG');
   });
 });

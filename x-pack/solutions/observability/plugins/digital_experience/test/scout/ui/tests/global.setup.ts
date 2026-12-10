@@ -11,7 +11,7 @@ import {
   CRASH_DATA_NAMESPACES,
   ingestMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
-import { ingestMobileData } from '../../common/fixtures/mobile_data';
+import { indexMobileSummariesFixture, ingestMobileData } from '../../common/fixtures/mobile_data';
 import { ingestOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { ingestSessionsData } from '../../common/fixtures/sessions_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -29,6 +29,8 @@ globalSetupHook(
     // off.
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
     try {
+      // First, so the mobile summaries task's first run reads its events, which are hours old.
+      await indexMobileSummariesFixture(esClient, kbnClient);
       await ingestSessionsData(esClient, kbnClient);
     } finally {
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
