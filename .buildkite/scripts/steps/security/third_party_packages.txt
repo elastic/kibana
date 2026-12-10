@@ -16,6 +16,8 @@ pdf-lib
 @opentelemetry/exporter-metrics-otlp-http
 inversify
 @types/d3-color
+@types/d3-hierarchy
+d3-hierarchy
 undici
 liquidjs
 xml-formatter

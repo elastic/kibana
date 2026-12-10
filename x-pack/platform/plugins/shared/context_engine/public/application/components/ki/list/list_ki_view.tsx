@@ -5,24 +5,30 @@
  * 2.0.
  */
 
-import { EuiPanel } from '@elastic/eui';
 import React from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { KiViewer } from '../view/ki_viewer';
 import { ListKiBody } from './list_ki_body';
 import { ListKiFiltersRow } from './list_ki_filters_row';
+import type { KiViewMode } from '../ki_view_mode_toggle';
 import { ListKiHeader } from './list_ki_header';
 import { ListKiTypeTiles } from './list_ki_type_tiles';
 import { useListKiPanel } from './use_list_ki_panel';
-import { useListKiPanelStyles } from './list_ki_panel_styles';
 
-interface ListKiPanelProps {
+interface ListKiViewProps {
   aiIndex: GetAiIndexResponse;
   discoverHref?: string;
+  viewMode: KiViewMode;
+  onViewModeChange: (viewMode: KiViewMode) => void;
 }
 
-/** The Knowledge documents tab: header, type tiles, filters row, then the list next to the viewer. */
-export const ListKiPanel = ({ aiIndex, discoverHref }: ListKiPanelProps) => {
+/** List-mode Knowledge documents UI: header, tiles, filters, and grouped list. */
+export const ListKiView = ({
+  aiIndex,
+  discoverHref,
+  viewMode,
+  onViewModeChange,
+}: ListKiViewProps) => {
   const {
     aiIndexId,
     total,
@@ -47,16 +53,17 @@ export const ListKiPanel = ({ aiIndex, discoverHref }: ListKiPanelProps) => {
     error,
   } = useListKiPanel(aiIndex);
 
-  const styles = useListKiPanelStyles();
   const isRefetching = isFetching && !isLoading;
 
   return (
-    <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextListKiPanel">
+    <>
       <ListKiHeader
         total={total}
         isLoading={isLoading}
         hasError={Boolean(error)}
         discoverHref={discoverHref}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
       />
       <ListKiTypeTiles
         tiles={tiles}
@@ -98,6 +105,6 @@ export const ListKiPanel = ({ aiIndex, discoverHref }: ListKiPanelProps) => {
           ) : null
         }
       />
-    </EuiPanel>
+    </>
   );
 };
