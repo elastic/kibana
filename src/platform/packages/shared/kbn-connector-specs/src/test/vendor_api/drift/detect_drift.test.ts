@@ -505,7 +505,7 @@ components:
       }
     };
 
-    it('reports it as pinned without fetching it, so a source only credentials open raises nothing', async () => {
+    it('reports it as captured without fetching it, so a source only credentials open raises nothing', async () => {
       await capture('main');
       const fetchText = jest.fn(async () => {
         throw new Error('401 Unauthorized');
@@ -514,7 +514,7 @@ components:
       const drift = await detect({ fetchText });
 
       expect(fetchText).not.toHaveBeenCalled();
-      expect(drift.sources).toEqual({ main: { status: 'pinned' } });
+      expect(drift.sources).toEqual({ main: { status: 'captured' } });
       expect(drift).toMatchObject({ verdict: 'healthy', outcome: 'none' });
     });
 
@@ -530,9 +530,266 @@ components:
 
       expect(sources).toEqual({
         main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
-        extra: { status: 'pinned' },
+        extra: { status: 'captured' },
       });
       expect(outcome).toBe('issue');
+    });
+  });
+
+  describe('with a source that loads while another does not', () => {
+    const EXTRA_URL = 'https://specs.example.com/v1/extra.yaml';
+    const RELEASES_URL = 'https://specs.example.com/releases';
+
+    beforeEach(async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.extra = {
+        format: 'openapi',
+        url: EXTRA_URL,
+        fetchedAt: '2026-10-07T12:00:00.000Z',
+        latest: { url: RELEASES_URL, pattern: '/(v\\d+)/' },
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+      documents[EXTRA_URL] = documents[SPEC_URL];
+      delete documents[SPEC_URL];
+    });
+
+    it('reports it as not compared, with its newer-version check', async () => {
+      const { sources, outcome } = await detect();
+
+      expect(sources).toEqual({
+        main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
+        extra: {
+          status: 'not-compared',
+          url: EXTRA_URL,
+          newerVersionError: expect.any(String),
+        },
+      });
+      expect(outcome).toBe('issue');
+    });
+
+    it('reports a newer version of it', async () => {
+      documents[RELEASES_URL] = 'see /v1/ and /v2/';
+
+      const { sources } = await detect();
+
+      expect(sources.extra).toEqual({
+        status: 'not-compared',
+        url: EXTRA_URL,
+        newerVersion: { current: 'v1', latest: 'v2' },
+      });
+    });
+  });
+
+  describe('with a source at a fixed URL', () => {
+    const pin = async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.main = {
+        ...manifest.sources.main,
+        pinned: true,
+        note: 'The vendor publishes a file per release and no URL for the latest.',
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+    };
+
+    it('reports it as unchanged and marks it pinned when it answers with the snapshot', async () => {
+      await pin();
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main).toMatchObject({ status: 'unchanged', pinned: true, url: SPEC_URL });
+      expect(outcome).toBe('none');
+    });
+
+    it('still reports a change, and a source the vendor removed, marked pinned', async () => {
+      await pin();
+      documents[SPEC_URL] = specYaml({
+        itemProperties: '{ name: { type: string }, color: { type: string } }',
+      });
+
+      expect((await detect()).sources.main).toMatchObject({ status: 'changed', pinned: true });
+
+      delete documents[SPEC_URL];
+
+      expect((await detect()).sources.main).toMatchObject({ status: 'unreachable', pinned: true });
+    });
+
+    it('marks no source that the manifest does not pin', async () => {
+      const { sources } = await detect();
+
+      expect(sources.main).not.toHaveProperty('pinned');
+    });
+  });
+
+  describe('with a page naming the latest version', () => {
+    const VERSIONED_URL = 'https://specs.example.com/v1/openapi.yaml';
+    const RELEASES_URL = 'https://specs.example.com/releases';
+
+    beforeEach(async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.main = {
+        ...manifest.sources.main,
+        url: VERSIONED_URL,
+        latest: { url: RELEASES_URL, pattern: '/(v\\d+)/' },
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+      documents[VERSIONED_URL] = documents[SPEC_URL];
+    });
+
+    it('reports a higher version than the URL without deciding the outcome', async () => {
+      documents[RELEASES_URL] = 'see /v1/ and /v2/';
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main).toMatchObject({
+        status: 'unchanged',
+        newerVersion: { current: 'v1', latest: 'v2' },
+      });
+      expect(outcome).toBe('none');
+    });
+
+    it('raises nothing when the URL is at the highest version', async () => {
+      documents[RELEASES_URL] = 'see /v1/';
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main.newerVersion).toBeUndefined();
+      expect(outcome).toBe('none');
+    });
+
+    it('warns, and opens no issue, when the page cannot be read', async () => {
+      const warnings: string[] = [];
+
+      const { outcome } = await detect({
+        log: { info: () => {}, warning: (warning) => warnings.push(warning) },
+      });
+
+      expect(outcome).toBe('none');
+      expect(warnings).toEqual([
+        expect.stringContaining("couldn't check main for a newer version"),
+      ]);
+    });
+
+    it('records that the page could not be read, so an open issue is not closed', async () => {
+      const { sources } = await detect();
+
+      expect(sources.main.newerVersionError).toEqual(expect.any(String));
+    });
+
+    describe('the newer version', () => {
+      const NEWER_URL = 'https://specs.example.com/v2/openapi.yaml';
+
+      beforeEach(() => {
+        documents[RELEASES_URL] = 'see /v1/ and /v2/';
+      });
+
+      it('validates when the actions pass against it, at the URL with the version replaced', async () => {
+        documents[NEWER_URL] = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: { main: { current: 'v1', latest: 'v2', url: NEWER_URL } },
+          validates: true,
+          sentByConnector: false,
+        });
+        expect(newer?.drift).toMatchObject({
+          verdict: 'healthy',
+          sources: { main: { status: 'changed', url: NEWER_URL } },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('does not validate when the actions break against it', async () => {
+        documents[NEWER_URL] = specYaml({ itemsPath: '/things' });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          validates: false,
+          drift: { verdict: 'vendor-drift', outcome: 'issue' },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('compares it with the latest spec, so a refresh is not a change of the newer version', async () => {
+        const withColor = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+        documents[VERSIONED_URL] = withColor;
+        documents[NEWER_URL] = withColor;
+
+        const { sources, outcome, newer } = await detect();
+
+        expect(sources.main.status).toBe('changed');
+        expect(outcome).toBe('refresh');
+        expect(newer).toMatchObject({
+          validates: true,
+          drift: { sources: { main: { status: 'unchanged' } } },
+        });
+      });
+
+      it('is not checked when the latest specs need an issue already', async () => {
+        documents[VERSIONED_URL] = specYaml({ itemsPath: '/things' });
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { outcome, newer } = await detect();
+
+        expect(outcome).toBe('issue');
+        expect(newer).toMatchObject({
+          validates: false,
+          error: 'Not checked, as the latest specs need an issue first.',
+          sources: { main: { url: NEWER_URL } },
+        });
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('is not checked when a latest spec does not load', async () => {
+        delete documents[VERSIONED_URL];
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toBeUndefined();
+      });
+
+      it('does not validate when it does not load', async () => {
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({ validates: false });
+        expect(newer?.error).toContain(`main at ${NEWER_URL} didn't load`);
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('notes that the connector sends the version itself, at a URL of its own', async () => {
+        const manifestFile = path.join(directory, 'manifest.json');
+        const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+        const next = 'https://specs.example.com/stable/{version}/openapi.yaml';
+        manifest.sources.main.latest = {
+          ...manifest.sources.main.latest,
+          next,
+          sentByConnector: true,
+        };
+        await fs.writeFile(manifestFile, JSON.stringify(manifest));
+        documents['https://specs.example.com/stable/v2/openapi.yaml'] = documents[VERSIONED_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: {
+            main: {
+              url: 'https://specs.example.com/stable/v2/openapi.yaml',
+              sentByConnector: true,
+            },
+          },
+          validates: true,
+          sentByConnector: true,
+        });
+      });
     });
   });
 

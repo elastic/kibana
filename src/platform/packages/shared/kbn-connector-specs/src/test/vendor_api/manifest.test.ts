@@ -226,6 +226,74 @@ describe('MCP sources', () => {
       /A captured source needs a/
     );
   });
+
+  it('accepts a pinned source, which needs a note saying why it cannot follow the vendor', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1/openapi.json' };
+    const note = 'The vendor publishes a file per release and no URL for the latest.';
+
+    expect(parseManifest(withSource({ ...openapi, pinned: true, note })).sources.mcp).toMatchObject(
+      { pinned: true, note }
+    );
+    expect(() => parseManifest(withSource({ ...openapi, pinned: true }))).toThrow(
+      /A pinned source needs a/
+    );
+  });
+
+  it('accepts a latest page whose pattern finds a version in the URL, and rejects one that does not', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = { url: 'https://vendor.example.com/', pattern: '/(v\\d+\\.\\d+)/' };
+
+    expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
+    for (const pattern of ['/(v\\d+\\.\\d+)/x', '/v\\d+\\.\\d+/']) {
+      expect(() =>
+        parseManifest(withSource({ ...openapi, latest: { ...latest, pattern } }))
+      ).toThrow(/capture group that finds a version/);
+    }
+  });
+
+  it('says so when a latest pattern is not a regular expression', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = { url: 'https://vendor.example.com/', pattern: '(' };
+
+    expect(() => parseManifest(withSource({ ...openapi, latest }))).toThrow(
+      /a valid regular expression/
+    );
+  });
+
+  it('rejects a source that is both captured and pinned', () => {
+    expect(() =>
+      parseManifest(withSource({ ...mcp, captured: true, pinned: true, note: 'Both.' }))
+    ).toThrow(/captured or pinned, not both/);
+  });
+
+  it('rejects a captured source with a "latest"', () => {
+    const latest = { url: 'https://example.com/releases', pattern: '(example)' };
+    expect(() =>
+      parseManifest(withSource({ ...mcp, captured: true, latest, note: 'Captured.' }))
+    ).toThrow(/A captured source has no/);
+  });
+
+  it('accepts where the newer version is and that the connector sends it, and checks both', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = {
+      url: 'https://vendor.example.com/',
+      pattern: '/(v\\d+\\.\\d+)/',
+      next: 'https://vendor.example.com/{version}/openapi.json',
+      sentByConnector: true,
+    };
+
+    expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
+    for (const wrong of [
+      { next: 'https://vendor.example.com/v2/openapi.json' },
+      // The pattern finds no version in the URL this gives.
+      { next: 'https://vendor.example.com/releases/{version}.json' },
+      { sentByConnector: false },
+    ]) {
+      expect(() =>
+        parseManifest(withSource({ ...openapi, latest: { ...latest, ...wrong } }))
+      ).toThrow();
+    }
+  });
 });
 
 describe('fixtures', () => {
