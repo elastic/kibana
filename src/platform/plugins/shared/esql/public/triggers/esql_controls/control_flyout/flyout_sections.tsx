@@ -11,7 +11,7 @@ import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import { EsqlControlType } from '@kbn/esql-types';
+import { EsqlControlType, VariableNamePrefix } from '@kbn/esql-types';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { TooltipWrapper } from '@kbn/visualization-utils';
 import {
@@ -29,8 +29,12 @@ import {
   EuiBetaBadge,
   EuiToolTip,
   EuiCode,
+  EuiLink,
+  EuiText,
   useEuiMemoizedStyles,
 } from '@elastic/eui';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
+import type { ServiceDeps } from '../../../kibana_services';
 import { checkVariableExistence } from './helpers';
 
 const controlTypeOptions = [
@@ -113,26 +117,40 @@ export function VariableName({
   esqlVariables?: ESQLControlVariable[];
   onVariableNameChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const tooltipContent = i18n.translate('esql.flyout.variableName.tooltipText', {
-    defaultMessage:
-      'Start your control name with ? to replace values or with ?? to replace field names or functions.',
-  });
+  const {
+    services: { docLinks },
+  } = useKibana<ServiceDeps>();
+  const learnMoreLink = (
+    <EuiLink href={docLinks?.links.query.queryESQLVariableControls ?? ''} target="_blank">
+      {i18n.translate('esql.flyout.variableName.learnMore', {
+        defaultMessage: 'Learn more',
+      })}
+    </EuiLink>
+  );
 
-  const helpText = (
+  const helpText = variableName.startsWith(VariableNamePrefix.IDENTIFIER) ? (
     <FormattedMessage
-      id="esql.flyout.variableName.helpText"
-      defaultMessage="Start your control name with {valuesPrefix} to replace {valuesBold} or with {fieldsPrefix} to replace {fieldsBold} or {functionsBold}."
+      id="esql.flyout.variableName.fieldsHelpText"
+      defaultMessage="The control’s options are field or function names, as in {example}. To use values as options, start the name with {valuesPrefix}. {learnMoreLink}"
       values={{
+        example: <EuiCode>BY ??field</EuiCode>,
         valuesPrefix: <EuiCode>?</EuiCode>,
+        learnMoreLink,
+      }}
+    />
+  ) : (
+    <FormattedMessage
+      id="esql.flyout.variableName.valuesHelpText"
+      defaultMessage="The control’s options are values, as in {example}. To use field or function names as options, start the name with {fieldsPrefix}. {learnMoreLink}"
+      values={{
+        example: <EuiCode>WHERE host == ?host</EuiCode>,
         fieldsPrefix: <EuiCode>??</EuiCode>,
-        valuesBold: <strong>values</strong>,
-        fieldsBold: <strong>fields</strong>,
-        functionsBold: <strong>functions</strong>,
+        learnMoreLink,
       }}
     />
   );
   const isDisabledTooltipText = i18n.translate('esql.flyout.variableName.disabledTooltip', {
-    defaultMessage: 'You can’t edit a control name after it’s been created.',
+    defaultMessage: 'You can’t edit a variable name after it’s been created.',
   });
   const variableNameWithoutQuestionmark = variableName.replace(/^\?+/, '');
   const variableExists =
@@ -146,40 +164,47 @@ export function VariableName({
           defaultMessage: 'Variable name already exists',
         })
       : undefined;
+  const nameField = (
+    <EuiFieldText
+      placeholder={i18n.translate('esql.flyout.variableName.placeholder', {
+        defaultMessage: 'Set a variable name',
+      })}
+      disabled={isControlInEditMode}
+      value={variableName}
+      onChange={onVariableNameChange}
+      aria-label={i18n.translate('esql.flyout.variableName.placeholder', {
+        defaultMessage: 'Set a variable name',
+      })}
+      data-test-subj="esqlVariableName"
+      fullWidth
+      compressed
+      tabIndex={0}
+    />
+  );
   return (
     <EuiFormRow
       label={i18n.translate('esql.flyout.variableName.label', {
         defaultMessage: 'Name',
       })}
-      helpText={helpText}
+      helpText={isControlInEditMode ? undefined : helpText}
       fullWidth
       autoFocus
       isInvalid={!variableNameWithoutQuestionmark || variableExists}
       error={errorMessage}
     >
-      <EuiToolTip
-        content={isControlInEditMode ? isDisabledTooltipText : tooltipContent}
-        css={css`
-          width: 100%;
-        `}
-        display="block"
-      >
-        <EuiFieldText
-          placeholder={i18n.translate('esql.flyout.variableName.placeholder', {
-            defaultMessage: 'Set a variable name',
-          })}
-          disabled={isControlInEditMode}
-          value={variableName}
-          onChange={onVariableNameChange}
-          aria-label={i18n.translate('esql.flyout.variableName.placeholder', {
-            defaultMessage: 'Set a variable name',
-          })}
-          data-test-subj="esqlVariableName"
-          fullWidth
-          compressed
-          tabIndex={0}
-        />
-      </EuiToolTip>
+      {isControlInEditMode ? (
+        <EuiToolTip
+          content={isDisabledTooltipText}
+          css={css`
+            width: 100%;
+          `}
+          display="block"
+        >
+          {nameField}
+        </EuiToolTip>
+      ) : (
+        nameField
+      )}
     </EuiFormRow>
   );
 }
@@ -228,6 +253,19 @@ export function Header({
           </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
+      {!isInEditMode ? (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="s">
+            <p>
+              {i18n.translate('esql.flyout.intro', {
+                defaultMessage:
+                  'Create a variable that you can insert in your ES|QL queries. Once inserted, it appears as a control on your dashboard or in Discover.',
+              })}
+            </p>
+          </EuiText>
+        </>
+      ) : null}
     </EuiFlyoutHeader>
   );
 }
