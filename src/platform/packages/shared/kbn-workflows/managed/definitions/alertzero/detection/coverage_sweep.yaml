@@ -78,8 +78,9 @@ consts:
   # This constant is the empty-list fallback.
   no_rows: []
   # Coverage actions whose proposals can go stale when their rule changes.
-  enable_action: system-alertzero-action-enable-rule
-  install_action: system-alertzero-action-install-prebuilt-rule
+  expiry_actions:
+    - system-alertzero-action-enable-rule
+    - system-alertzero-action-install-prebuilt-rule
   author_name: "Rule Coverage worker"
 steps:
   # Pre-checks: the sweep checks its dependencies before anything else, so a missing one
@@ -150,197 +151,19 @@ steps:
         can't open investigations or proposals. No reviews were started. {{ steps.check_alertzero.error.message }}
 
   # Expire pending coverage proposals whose rule changed after they were created, so
-  # nobody is asked to approve a change that can't be applied as proposed. The actions
-  # run the same checks at approval, because an analyst can approve between sweeps.
-  # A failure here expires nothing and never stops the sweep.
-  #
-  # Only coverage reviews propose these actions, one proposal per review, and active
-  # reviews are capped at `max_open_checks`. So one page of 100 holds every one.
-  - name: list_pending_coverage_proposals
-    type: kibana.request
+  # nobody is asked to approve a change that can't be applied as proposed. Started
+  # without waiting, like the reviews: the gap search doesn't depend on it, and a
+  # failed start never stops the sweep.
+  - name: expire_stale_proposals
+    type: workflow.executeAsync
     with:
-      method: GET
-      path: "/s/{{ workflow.spaceId }}/internal/proposals"
-      headers:
-        elastic-api-version: "1"
-      query:
-        status: pending
-        origin: alertzero
-        actionWorkflowIds: "{{ consts.enable_action }},{{ consts.install_action }}"
-        includeActionMetadata: "false"
-        size: 100
+      workflow-id: system-security-expire-stale-proposals
+      run-as-mode: inherit
+      inputs:
+        action_workflow_ids: "${{ consts.expiry_actions }}"
+        author_name: "{{ consts.author_name }}"
     on-failure:
       continue: true
-
-  # One lookup per kind for the whole batch. Ids are joined with `or` term by term: the
-  # saved-objects filter matches `alert.id` only on a single value, not a value list.
-  - name: resolve_coverage_lookups
-    type: data.set
-    with:
-      enable_filter: >-
-        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.enable_action -%}
-        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.id: "alert:{{ proposal.actionInput.id | remove: '"' }}"{%- endfor -%}
-      install_filter: >-
-        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action -%}
-        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.attributes.params.ruleId: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
-      package_filter: >-
-        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action -%}
-        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}security-rule.rule_id: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
-
-  # `per_page` matches the proposal list size, so every target fits on one page.
-  - name: find_enable_rules
-    type: kibana.request
-    if: "${{ steps.resolve_coverage_lookups.output.enable_filter != blank }}"
-    with:
-      method: GET
-      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_coverage_lookups.output.enable_filter | url_encode }}"
-      headers:
-        elastic-api-version: "2023-10-31"
-    on-failure:
-      continue: true
-
-  - name: find_installed_rules
-    type: kibana.request
-    if: "${{ steps.resolve_coverage_lookups.output.install_filter != blank }}"
-    with:
-      method: GET
-      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_coverage_lookups.output.install_filter | url_encode }}"
-      headers:
-        elastic-api-version: "2023-10-31"
-    on-failure:
-      continue: true
-
-  # The installation review lists only the latest version of each rule not yet
-  # installed.
-  - name: review_prebuilt_rules
-    type: kibana.request
-    if: "${{ steps.resolve_coverage_lookups.output.package_filter != blank }}"
-    with:
-      method: POST
-      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/prebuilt_rules/installation/_review"
-      headers:
-        kbn-xsrf: "true"
-        elastic-api-version: "1"
-        Content-Type: application/json
-      body:
-        page: 1
-        per_page: 100
-        filter:
-          term: "{{ steps.resolve_coverage_lookups.output.package_filter }}"
-        fields: [rule_id, version, name]
-    on-failure:
-      continue: true
-
-  - name: expire_stale_enable_proposals
-    type: foreach
-    foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.enable_action }}"
-    steps:
-      - name: match_enable_rule
-        type: data.set
-        with:
-          rule: "${{ steps.find_enable_rules.output.data | default: consts.no_rows | where: 'id', foreach.item.actionInput.id | first }}"
-
-      # A rule missing from the batch is read once more, so only a real 404 expires it.
-      - name: fetch_missing_rule
-        type: kibana.request
-        if: "${{ steps.find_enable_rules.error == nil and steps.match_enable_rule.output.rule == nil }}"
-        with:
-          method: GET
-          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ foreach.item.actionInput.id | url_encode }}"
-          headers:
-            elastic-api-version: "2023-10-31"
-        on-failure:
-          continue: true
-
-      # Why the proposal no longer applies; blank when it still does. A rule enabled by
-      # hand stays proposed even if it was also edited: approving it changes nothing and
-      # the action says so in the investigation.
-      - name: resolve_enable_staleness
-        type: data.set
-        with:
-          reason: >-
-            {%- assign rule = steps.match_enable_rule.output.rule -%}
-            {%- if steps.find_enable_rules.error == nil and rule == nil and steps.fetch_missing_rule.error.message contains 'HTTP 404' -%}
-            The rule was deleted after this proposal was created, so it can't be enabled.
-            {%- elsif rule != nil and rule.enabled != true and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
-            The rule "{{ rule.name }}" was changed by "{{ rule.updated_by }}" after this proposal was created, so it can't be enabled.
-            {%- endif -%}
-
-      - name: expire_enable_proposal
-        type: proposals.updateProposal
-        if: "${{ steps.resolve_enable_staleness.output.reason != blank }}"
-        with:
-          proposalId: "{{ foreach.item.id }}"
-          status: expired
-          rationale: "{{ steps.resolve_enable_staleness.output.reason }}"
-        on-failure:
-          continue: true
-
-      - name: note_enable_expiry
-        type: ai.conversation.add_user_message
-        if: >-
-          ${{ steps.resolve_enable_staleness.output.reason != blank
-            and steps.expire_enable_proposal.error == nil
-            and foreach.item.conversationId != blank }}
-        with:
-          author_name: "{{ consts.author_name }}"
-          conversation_id: "{{ foreach.item.conversationId }}"
-          message: |-
-            **Proposal expired.** {{ steps.resolve_enable_staleness.output.reason }}
-
-            The gap stays pending, so a later review checks it again.
-        on-failure:
-          continue: true
-
-  - name: expire_stale_install_proposals
-    type: foreach
-    foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action }}"
-    steps:
-      - name: match_install_rule
-        type: data.set
-        with:
-          installed: "${{ steps.find_installed_rules.output.data | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
-          packaged: "${{ steps.review_prebuilt_rules.output.rules | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
-
-      # A rule missing from the review is left alone: it may only be hidden from this
-      # Worker, as machine learning rules are without machine learning privileges.
-      - name: resolve_install_staleness
-        type: data.set
-        with:
-          reason: >-
-            {%- assign installed = steps.match_install_rule.output.installed -%}
-            {%- assign packaged = steps.match_install_rule.output.packaged -%}
-            {%- if installed != nil -%}
-            The rule "{{ installed.name }}" was installed after this proposal was created.
-            {%- elsif packaged != nil and packaged.version != foreach.item.actionInput.version -%}
-            The rule "{{ packaged.name }}" is now at version {{ packaged.version }}, but this proposal was for version {{ foreach.item.actionInput.version }}.
-            {%- endif -%}
-
-      - name: expire_install_proposal
-        type: proposals.updateProposal
-        if: "${{ steps.resolve_install_staleness.output.reason != blank }}"
-        with:
-          proposalId: "{{ foreach.item.id }}"
-          status: expired
-          rationale: "{{ steps.resolve_install_staleness.output.reason }}"
-        on-failure:
-          continue: true
-
-      - name: note_install_expiry
-        type: ai.conversation.add_user_message
-        if: >-
-          ${{ steps.resolve_install_staleness.output.reason != blank
-            and steps.expire_install_proposal.error == nil
-            and foreach.item.conversationId != blank }}
-        with:
-          author_name: "{{ consts.author_name }}"
-          conversation_id: "{{ foreach.item.conversationId }}"
-          message: |-
-            **Proposal expired.** {{ steps.resolve_install_staleness.output.reason }}
-
-            The gap stays pending, so a later review checks it again.
-        on-failure:
-          continue: true
 
   # Step 1 of 8: list the reviews that are active in this space. A review is active from
   # its start until it ends. Each review has the concurrency key

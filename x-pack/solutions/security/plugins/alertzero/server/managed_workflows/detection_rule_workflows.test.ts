@@ -29,6 +29,7 @@ import {
   ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID,
   ALERTZERO_ACTION_EDIT_RULE_WORKFLOW_ID,
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
@@ -48,6 +49,7 @@ const DETECTION_WORKFLOW_IDS = [
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
+  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
 ];
 
 const getManagedYaml = (workflowId: string): string => {
@@ -934,89 +936,6 @@ describe('detection rule workflows', () => {
         expect(launchInputs.total_fp_count).toBe(
           '${{ steps.resolve_totals.output.row.2 | default: 0 }}'
         );
-      });
-
-      describe('expiring stale tuning proposals', () => {
-        const expireStaleProposalsStep = tuningSteps.find(
-          ({ name }) => name === 'expire_stale_tuning_proposals'
-        ) as NestedStep & {
-          foreach?: string;
-        };
-        const fetchProposalRuleStep = tuningSteps.find(
-          ({ name }) => name === 'fetch_proposal_rule'
-        )!;
-        const expireSteps = ['expire_deleted_rule_proposal', 'expire_changed_rule_proposal'].map(
-          (stepName) => tuningSteps.find(({ name }) => name === stepName)!
-        );
-
-        it('checks only exception proposals for staleness, not Rule Coverage proposals', () => {
-          const exception = { actionWorkflowId: 'system-alertzero-action-add-rule-exception' };
-          const install = { actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule' };
-          const context = {
-            consts: tuning.consts,
-            steps: {
-              list_pending_tuning_proposals: { output: { proposals: [exception, install] } },
-            },
-          };
-
-          expect(resolveExpression(expireStaleProposalsStep.foreach, context)).toEqual([exception]);
-        });
-
-        it("looks up an exception proposal's rule by rule_id, not id", async () => {
-          const path = await createWorkflowLiquidEngine().parseAndRender(
-            String(fetchProposalRuleStep.with?.path),
-            {
-              workflow: { spaceId: 'default' },
-              foreach: { item: { actionInput: { rule_id: 'rule-1' } } },
-            }
-          );
-
-          expect(path).toBe('/s/default/api/detection_engine/rules?id=rule-1');
-        });
-
-        const proposal = (expectedRevision?: number) => ({
-          id: 'proposal-1',
-          actionInput: { id: 'rule-1', expected_revision: expectedRevision },
-        });
-
-        it.each([
-          [
-            'a deleted rule',
-            { error: { message: 'HTTP 404: Not Found' } },
-            0,
-            ['expire_deleted_rule_proposal'],
-          ],
-          ['a failed rule read', { error: { message: 'HTTP 500: Internal Server Error' } }, 0, []],
-          ['an edited rule', { output: { revision: 1 } }, 0, ['expire_changed_rule_proposal']],
-          ['an unchanged rule', { output: { revision: 0 } }, 0, []],
-          ['a proposal without a revision', { output: { revision: 3 } }, undefined, []],
-        ])('handles %s', (_, fetchRule, expectedRevision, expected) => {
-          const context = {
-            foreach: { item: proposal(expectedRevision) },
-            steps: { fetch_proposal_rule: fetchRule },
-          };
-          const fired = expireSteps.filter((step) => resolveExpression(step.if, context) === true);
-
-          expect(fired.map(({ name }) => name)).toEqual(expected);
-        });
-
-        it('explains why in plain text', async () => {
-          const context = {
-            foreach: { item: proposal(0) },
-            steps: { fetch_proposal_rule: { output: { revision: 1, updated_by: 'jane' } } },
-          };
-          const engine = createWorkflowLiquidEngine();
-          const [deleted, changed] = await Promise.all(
-            expireSteps.map((step) => engine.parseAndRender(String(step.with?.rationale), context))
-          );
-
-          expect(deleted).toBe(
-            "The rule was deleted after this proposal was created, so this tuning can't be applied."
-          );
-          expect(changed).toBe(
-            'The rule was changed by "jane" after this proposal was created, so this tuning can\'t be applied.'
-          );
-        });
       });
 
       // The pool is cut in ES|QL before the enabled check runs, so it must exceed
@@ -2404,10 +2323,10 @@ describe('detection rule workflows', () => {
         expect(fanOut).not.toHaveProperty('timeout');
         expect(fanOut).not.toHaveProperty('branch-timeout');
 
-        expect(launches.map(({ name }) => name)).toEqual(['run_review']);
-        expect(launches[0].with?.['workflow-id']).toBe(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID);
+        expect(launches.map(({ name }) => name)).toEqual(['expire_stale_proposals', 'run_review']);
+        expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID);
         // A start the engine rejects must not stop the remaining rules' reviews.
-        expect(launches[0]['on-failure']).toEqual({ continue: true });
+        expect(launches[1]['on-failure']).toEqual({ continue: true });
         expect(tuningSteps.map(({ type }) => type)).not.toContain('waitForApproval');
         expect(tuningSteps.map(({ type }) => type)).not.toContain('workflow.execute');
 
@@ -2454,6 +2373,473 @@ describe('detection rule workflows', () => {
         expect(outputs.rules_truncated).toBe(
           '${{ steps.resolve_enabled_rules.output.truncated | default: false }}'
         );
+      });
+    });
+
+    describe('expire stale proposals', () => {
+      const expiry = parse(
+        getManagedYaml(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID)
+      ) as WorkflowYaml;
+      const expirySteps = flattenSteps(expiry.steps as unknown as NestedStep[]);
+      const consts = expiry.consts as Record<string, unknown>;
+      const step = (name: string) => expirySteps.find((s) => s.name === name)!;
+      const withOf = (name: string) => step(name).with as Record<string, unknown>;
+      const render = async (template: unknown, context: Record<string, unknown>) =>
+        (await createWorkflowLiquidEngine().parseAndRender(String(template), context)).trim();
+
+      const enableAction = 'system-alertzero-action-enable-rule';
+      const installAction = 'system-alertzero-action-install-prebuilt-rule';
+      const editAction = 'system-alertzero-action-edit-rule';
+      const exceptionAction = 'system-alertzero-action-add-rule-exception';
+      const enable = {
+        id: 'proposal-1',
+        actionWorkflowId: enableAction,
+        actionInput: { id: 'rule-1', expected_revision: 0 },
+      };
+      const install = {
+        id: 'proposal-2',
+        actionWorkflowId: installAction,
+        actionInput: { rule_id: 'prebuilt-1', version: 3 },
+      };
+      const edit = {
+        id: 'proposal-3',
+        actionWorkflowId: editAction,
+        actionInput: { id: 'rule-3', expected_revision: 0 },
+      };
+      const exception = {
+        id: 'proposal-4',
+        actionWorkflowId: exceptionAction,
+        actionInput: { rule_id: 'rule-4', expected_revision: 0 },
+      };
+      const confirm = {
+        id: 'proposal-5',
+        actionWorkflowId: 'system-alertzero-confirm',
+      };
+      const notFound = { error: { message: 'HTTP 404: Not Found' } };
+      const serverError = {
+        error: { message: 'HTTP 500: Internal Server Error' },
+      };
+      const found = (...rules: Array<Record<string, unknown>>) => ({
+        output: { data: rules },
+      });
+      const reviewed = (...rules: Array<Record<string, unknown>>) => ({
+        output: { rules },
+      });
+      const gapFooter = 'The gap stays pending, so a later review checks it again.';
+
+      describe.each([
+        [
+          ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+          [enableAction, installAction],
+          'Rule Coverage worker',
+        ],
+        [
+          ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
+          [editAction, exceptionAction],
+          'Rule Tuning worker',
+        ],
+      ])('called by %s', (sweepId, actions, author) => {
+        const sweep = parse(getManagedYaml(sweepId)) as WorkflowYaml;
+        const sweepSteps = flattenSteps(sweep.steps as unknown as NestedStep[]);
+        const call = sweepSteps.find(({ name }) => name === 'expire_stale_proposals')!;
+
+        it('starts it with its own actions and name, without waiting', async () => {
+          const context = { consts: sweep.consts };
+          const inputs = call.with?.inputs as Record<string, unknown>;
+
+          expect(call.type).toBe('workflow.executeAsync');
+          expect(call.with?.['workflow-id']).toBe(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID);
+          expect(call.with?.['run-as-mode']).toBe('inherit');
+          expect(call['on-failure']).toEqual({ continue: true });
+          expect(resolveExpression(inputs.action_workflow_ids, context)).toEqual(actions);
+          expect(await render(inputs.author_name, context)).toBe(author);
+        });
+
+        it('starts it before any review', () => {
+          const names = sweepSteps.map(({ name }) => name);
+
+          expect(names.indexOf('expire_stale_proposals')).toBeGreaterThanOrEqual(0);
+          expect(names.indexOf('expire_stale_proposals')).toBeLessThan(
+            names.indexOf('list_active_reviews')
+          );
+        });
+      });
+
+      // The sweeps don't wait for it, so a slow run must not overlap the next one.
+      it('runs once at a time per caller', async () => {
+        const { concurrency } = (expiry as unknown as { settings: Record<string, unknown> })
+          .settings as {
+          concurrency: { key: string; strategy: string; max: number };
+        };
+
+        expect(
+          await render(concurrency.key, {
+            inputs: { author_name: 'Rule Tuning worker' },
+          })
+        ).toBe('expire-stale-proposals-Rule Tuning worker');
+        expect(concurrency.strategy).toBe('drop');
+        expect(concurrency.max).toBe(1);
+      });
+
+      // The action checks the rule again at approval, so one page is enough.
+      it("lists one page of the caller's pending proposals", async () => {
+        const query = withOf('list_pending_proposals').query as Record<string, unknown>;
+
+        expect(
+          await render(query.actionWorkflowIds, {
+            inputs: { action_workflow_ids: [enableAction, installAction] },
+          })
+        ).toBe(`${enableAction},${installAction}`);
+        expect(query).toEqual({
+          status: 'pending',
+          origin: 'alertzero',
+          actionWorkflowIds: expect.any(String),
+          includeActionMetadata: 'false',
+          size: 100,
+        });
+      });
+
+      // A Kibana without the list's action filter returns every proposal.
+      it.each([
+        [
+          'a list with other proposals',
+          { output: { proposals: [enable, edit, install, confirm] } },
+          [enable, install],
+        ],
+        ['a failed list', serverError, []],
+      ])("keeps only the caller's proposals from %s", (_, list, expected) => {
+        expect(
+          resolveExpression(withOf('resolve_proposals').proposals, {
+            consts,
+            inputs: { action_workflow_ids: [enableAction, installAction] },
+            steps: { list_pending_proposals: list },
+          })
+        ).toEqual(expected);
+      });
+
+      it('never stops the caller', () => {
+        const names = [
+          'list_pending_proposals',
+          'find_rules_by_id',
+          'find_installed_rules',
+          'review_prebuilt_rules',
+          'fetch_missing_rule',
+          'expire_proposal',
+          'note_expiry',
+        ];
+
+        for (const name of names) {
+          expect(step(name)['on-failure']).toEqual({ continue: true });
+        }
+      });
+
+      describe('batched lookups', () => {
+        const filters = async (proposals: unknown[]) => {
+          const lookups = withOf('resolve_lookups') as Record<string, string>;
+          const context = {
+            consts,
+            steps: { resolve_proposals: { output: { proposals } } },
+          };
+          return {
+            rule_filter: await render(lookups.rule_filter, context),
+            install_filter: await render(lookups.install_filter, context),
+            package_filter: await render(lookups.package_filter, context),
+          };
+        };
+
+        // A quote would end the KQL string early, so it is dropped from the id.
+        it('finds every rule-backed target by id and every install target by rule_id', async () => {
+          const quoted = {
+            ...enable,
+            actionInput: { id: 'rule-2"', expected_revision: 0 },
+          };
+
+          expect(await filters([enable, quoted, edit, exception, install])).toEqual({
+            rule_filter:
+              'alert.id: "alert:rule-1" or alert.id: "alert:rule-2" or alert.id: "alert:rule-3" or alert.id: "alert:rule-4"',
+            install_filter: 'alert.attributes.params.ruleId: "prebuilt-1"',
+            package_filter: 'security-rule.rule_id: "prebuilt-1"',
+          });
+        });
+
+        it('skips each lookup that has no targets', async () => {
+          const output = await filters([confirm]);
+
+          for (const name of [
+            'find_rules_by_id',
+            'find_installed_rules',
+            'review_prebuilt_rules',
+          ]) {
+            expect(
+              resolveExpression(step(name).if, {
+                steps: { resolve_lookups: { output } },
+              })
+            ).toBe(false);
+          }
+        });
+
+        it('fetches one page of as many rules as it lists proposals', () => {
+          const size = (withOf('list_pending_proposals').query as { size: number }).size;
+
+          for (const name of ['find_rules_by_id', 'find_installed_rules']) {
+            expect(String(withOf(name).path)).toContain(`per_page=${size}&`);
+          }
+          expect((withOf('review_prebuilt_rules').body as { per_page: number }).per_page).toBe(
+            size
+          );
+        });
+      });
+
+      // Builds what the loop sees for one proposal, from the batched lookups. The match runs
+      // without `foreach`: the engine doesn't resolve it inside a quoted `where_exp`.
+      const loopContext = (
+        item: Record<string, unknown>,
+        steps: Record<string, unknown> = {}
+      ): Record<string, unknown> => {
+        const id = createWorkflowLiquidEngine().parseAndRenderSync(
+          String(withOf('resolve_target').id),
+          { foreach: { item } }
+        );
+        const targeted = { ...steps, resolve_target: { output: { id } } };
+        const rule = resolveExpression(withOf('match_rule').rule, { consts, steps: targeted });
+        return {
+          consts,
+          foreach: { item },
+          steps: { ...targeted, match_rule: { output: { rule } } },
+        };
+      };
+
+      it.each([
+        ['an edit', edit, 'rule-3'],
+        ['an exception', exception, 'rule-4'],
+      ])('matches %s proposal to its rule', (_, item, id) => {
+        const context = loopContext(item, {
+          find_rules_by_id: found({ id: 'other' }, { id }),
+        });
+
+        expect(
+          (context.steps as Record<string, { output: { rule: unknown } }>).match_rule.output.rule
+        ).toEqual({ id });
+      });
+
+      it.each([
+        ['missing from the batch', enable, found(), true],
+        ['in the batch', enable, found({ id: 'rule-1' }), false],
+        ['after a failed batch read', enable, serverError, false],
+        ['an install proposal', install, found(), false],
+      ])('reads a rule on its own only when it is %s', (_, item, batch, expected) => {
+        expect(
+          resolveExpression(
+            step('fetch_missing_rule').if,
+            loopContext(item, { find_rules_by_id: batch })
+          )
+        ).toBe(expected);
+      });
+
+      it.each([
+        [enableAction, 'enable'],
+        [installAction, 'install'],
+        [editAction, 'tuning'],
+        [exceptionAction, 'tuning'],
+        ['system-alertzero-confirm', ''],
+      ])('checks %s with the %s case', async (action, expected) => {
+        const check = step('check_by_action');
+
+        expect(
+          await render(check.expression, {
+            consts,
+            foreach: { item: { actionWorkflowId: action } },
+          })
+        ).toBe(expected);
+        expect((check.cases ?? []).map(({ match }) => match)).toEqual([
+          'enable',
+          'install',
+          'tuning',
+        ]);
+      });
+
+      const deletedRule =
+        "The rule was deleted after this proposal was created, so it can't be enabled.";
+      const ruleA = {
+        id: 'rule-1',
+        name: 'Rule A',
+        updated_by: 'jane',
+        enabled: false,
+      };
+
+      it.each([
+        ['a deleted rule', found(), notFound, deletedRule],
+        ['a missing rule that reads fine on its own', found(), { output: {} }, ''],
+        ['a missing rule whose read failed', found(), serverError, ''],
+        ['a failed batch read', serverError, undefined, ''],
+        [
+          'an edited rule',
+          found({ id: 'other' }, { ...ruleA, revision: 1 }),
+          undefined,
+          'The rule "Rule A" was changed by "jane" after this proposal was created, so it can\'t be enabled.',
+        ],
+        ['an unchanged rule', found({ ...ruleA, revision: 0 }), undefined, ''],
+        // Enabling bumps the revision. The action succeeds with a note on approval.
+        ['a rule enabled by hand', found({ ...ruleA, revision: 1, enabled: true }), undefined, ''],
+      ])('handles an enable proposal for %s', async (_, batch, missing, expected) => {
+        const context = loopContext(enable, {
+          find_rules_by_id: batch,
+          fetch_missing_rule: missing,
+        });
+
+        expect(await render(withOf('resolve_enable_reason').reason, context)).toBe(expected);
+      });
+
+      it('leaves an enable proposal without a revision alone', async () => {
+        const item = { ...enable, actionInput: { id: 'rule-1' } };
+        const context = loopContext(item, {
+          find_rules_by_id: found({ ...ruleA, revision: 3 }),
+        });
+
+        expect(await render(withOf('resolve_enable_reason').reason, context)).toBe('');
+      });
+
+      it.each([
+        [
+          'a rule installed since',
+          found({ rule_id: 'prebuilt-1', name: 'Rule B' }),
+          reviewed(),
+          'The rule "Rule B" was installed after this proposal was created.',
+        ],
+        ['a failed rule lookup', serverError, reviewed(), ''],
+        [
+          'a rule still at its version',
+          found(),
+          reviewed({ rule_id: 'prebuilt-1', version: 3 }),
+          '',
+        ],
+        [
+          'a newer package version',
+          found(),
+          reviewed(
+            { rule_id: 'x', version: 9 },
+            { rule_id: 'prebuilt-1', name: 'Rule B', version: 4 }
+          ),
+          'The rule "Rule B" is now at version 4, but this proposal was for version 3.',
+        ],
+        // Machine learning rules are hidden without machine learning privileges.
+        ['a rule missing from the review', found(), reviewed(), ''],
+        ['a failed review', found(), serverError, ''],
+      ])('handles an install proposal for %s', async (_, installed, packaged, expected) => {
+        const context = loopContext(install, {
+          find_installed_rules: installed,
+          review_prebuilt_rules: packaged,
+        });
+
+        expect(await render(withOf('resolve_install_reason').reason, context)).toBe(expected);
+      });
+
+      const tuningDeleted =
+        "The rule was deleted after this proposal was created, so this tuning can't be applied.";
+      const ruleC = { id: 'rule-3', updated_by: 'jane', enabled: true };
+
+      it.each([
+        ['a deleted rule', found(), notFound, tuningDeleted],
+        ['a failed batch read', serverError, undefined, ''],
+        [
+          'an edited rule, enabled or not',
+          found({ ...ruleC, revision: 1 }),
+          undefined,
+          'The rule was changed by "jane" after this proposal was created, so this tuning can\'t be applied.',
+        ],
+        ['an unchanged rule', found({ ...ruleC, revision: 0 }), undefined, ''],
+      ])('handles a tuning proposal for %s', async (_, batch, missing, expected) => {
+        const context = loopContext(edit, {
+          find_rules_by_id: batch,
+          fetch_missing_rule: missing,
+        });
+
+        expect(await render(withOf('resolve_tuning_reason').reason, context)).toBe(expected);
+      });
+
+      it("looks up an exception proposal's rule by rule_id", async () => {
+        const path = await render(withOf('fetch_missing_rule').path, {
+          ...loopContext(exception),
+          workflow: { spaceId: 'default' },
+        });
+
+        expect(path).toBe('/s/default/api/detection_engine/rules?id=rule-4');
+      });
+
+      // Other cases' steps can still hold output from an earlier proposal in the loop.
+      it.each([
+        [enable, 'enable reason', gapFooter],
+        [install, 'install reason', gapFooter],
+        [edit, 'tuning reason', ''],
+        [exception, 'tuning reason', ''],
+        [confirm, '', ''],
+      ])('reads only the case that ran for %s', async (item, reason, footer) => {
+        const context = {
+          consts,
+          foreach: { item },
+          steps: {
+            resolve_enable_reason: { output: { reason: 'enable reason' } },
+            resolve_install_reason: { output: { reason: 'install reason' } },
+            resolve_tuning_reason: { output: { reason: 'tuning reason' } },
+          },
+        };
+        const resolved = withOf('resolve_expiry');
+
+        expect(await render(resolved.reason, context)).toBe(reason);
+        expect(await render(resolved.footer, context)).toBe(footer);
+      });
+
+      describe('an expired proposal', () => {
+        const context = (
+          reason: string,
+          expired: unknown,
+          conversationId?: string,
+          footer = ''
+        ) => ({
+          inputs: { author_name: 'Rule Coverage worker' },
+          foreach: { item: { id: 'proposal-1', conversationId } },
+          steps: {
+            resolve_expiry: { output: { reason, footer } },
+            expire_proposal: expired,
+          },
+        });
+
+        it('is expired with the reason, and only when there is one', async () => {
+          expect(withOf('expire_proposal').status).toBe('expired');
+          expect(
+            await render(withOf('expire_proposal').rationale, context(deletedRule, undefined))
+          ).toBe(deletedRule);
+          expect(
+            resolveExpression(step('expire_proposal').if, context(deletedRule, undefined))
+          ).toBe(true);
+          expect(resolveExpression(step('expire_proposal').if, context('', undefined))).toBe(false);
+        });
+
+        it.each([
+          ['the proposal expired', deletedRule, { output: {} }, 'conversation-1', true],
+          ['nothing is stale', '', undefined, 'conversation-1', false],
+          ['the expiry failed', deletedRule, serverError, 'conversation-1', false],
+          ['the proposal has no conversation', deletedRule, { output: {} }, undefined, false],
+        ])(
+          'tells the investigation only when %s',
+          (_, reason, expired, conversationId, expected) => {
+            expect(
+              resolveExpression(step('note_expiry').if, context(reason, expired, conversationId))
+            ).toBe(expected);
+          }
+        );
+
+        it.each([
+          ['with', gapFooter, `**Proposal expired.** ${deletedRule}\n\n${gapFooter}`],
+          ['without', '', `**Proposal expired.** ${deletedRule}`],
+        ])('says why, %s what happens next', async (_, footer, expected) => {
+          const note = withOf('note_expiry');
+          const rendered = context(deletedRule, { output: {} }, 'conversation-1', footer);
+
+          expect(await render(note.message, rendered)).toBe(expected);
+          expect(await render(note.author_name, rendered)).toBe('Rule Coverage worker');
+          expect(note.conversation_id).toBe('{{ foreach.item.conversationId }}');
+        });
       });
     });
 
@@ -2653,335 +3039,8 @@ describe('detection rule workflows', () => {
           'report_worker_blocked',
           'fail_context_engine_unavailable',
           'fail_alertzero_unavailable',
-          'list_pending_coverage_proposals',
+          'expire_stale_proposals',
         ]);
-      });
-
-      describe('expiring stale coverage proposals', () => {
-        const enable = {
-          id: 'proposal-1',
-          actionWorkflowId: 'system-alertzero-action-enable-rule',
-          actionInput: { id: 'rule-1', expected_revision: 0 },
-        };
-        const install = {
-          id: 'proposal-2',
-          actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule',
-          actionInput: { rule_id: 'prebuilt-1', version: 3 },
-        };
-        const edit = { id: 'proposal-3', actionWorkflowId: 'system-alertzero-action-edit-rule' };
-        const confirm = { id: 'proposal-4' };
-        const expireSteps = sweepSteps.filter(({ type }) => type === 'proposals.updateProposal');
-        const noteSteps = sweepSteps.filter(
-          ({ type }) => type === 'ai.conversation.add_user_message'
-        );
-        const reasonOf = async (name: string, context: Record<string, unknown>) =>
-          (
-            await createWorkflowLiquidEngine().parseAndRender(String(withOf(name).reason), context)
-          ).trim();
-        const deleted =
-          "The rule was deleted after this proposal was created, so it can't be enabled.";
-        const changed =
-          'The rule "Rule A" was changed by "jane" after this proposal was created, so it can\'t be enabled.';
-        const notFound = { error: { message: 'HTTP 404: Not Found' } };
-        const serverError = { error: { message: 'HTTP 500: Internal Server Error' } };
-
-        it('expires before it looks for gaps, so a stale proposal is gone the same sweep', () => {
-          const names = sweepSteps.map(({ name }) => name);
-
-          expect(names.indexOf('expire_stale_install_proposals')).toBeLessThan(
-            names.indexOf('list_active_reviews')
-          );
-        });
-
-        it('checks each loop only for its own action, and nothing else in the queue', () => {
-          const context = {
-            consts,
-            steps: {
-              list_pending_coverage_proposals: {
-                output: { proposals: [enable, install, edit, confirm] },
-              },
-            },
-          };
-          const loop = (name: string) =>
-            resolveExpression((step(name) as NestedStep & { foreach?: string }).foreach, context);
-
-          expect(loop('expire_stale_enable_proposals')).toEqual([enable]);
-          expect(loop('expire_stale_install_proposals')).toEqual([install]);
-        });
-
-        it('expires nothing when the proposals cannot be listed', () => {
-          const context = { consts, steps: { list_pending_coverage_proposals: serverError } };
-
-          for (const name of ['expire_stale_enable_proposals', 'expire_stale_install_proposals']) {
-            expect(
-              resolveExpression((step(name) as NestedStep & { foreach?: string }).foreach, context)
-            ).toEqual([]);
-          }
-        });
-
-        // Every pending enable or install proposal belongs to an active review, so one
-        // page as large as the active-review cap holds them all.
-        it('lists only enable and install proposals, all on one page', async () => {
-          const query = withOf('list_pending_coverage_proposals').query as Record<string, unknown>;
-          const actions = await createWorkflowLiquidEngine().parseAndRender(
-            String(query.actionWorkflowIds),
-            { consts }
-          );
-
-          expect(actions).toBe(
-            'system-alertzero-action-enable-rule,system-alertzero-action-install-prebuilt-rule'
-          );
-          expect(query).toEqual(expect.objectContaining({ status: 'pending', origin: 'alertzero' }));
-          expect(query.from).toBeUndefined();
-          expect(query.size).toBeGreaterThanOrEqual(consts.max_open_checks as number);
-        });
-
-        it('never stops the sweep', () => {
-          const names = [
-            'list_pending_coverage_proposals',
-            'find_enable_rules',
-            'find_installed_rules',
-            'review_prebuilt_rules',
-            'fetch_missing_rule',
-            ...expireSteps.map(({ name }) => name),
-            ...noteSteps.map(({ name }) => name),
-          ];
-
-          expect(expireSteps.map(({ name }) => name)).toEqual([
-            'expire_enable_proposal',
-            'expire_install_proposal',
-          ]);
-          expect(noteSteps.map(({ name }) => name)).toEqual([
-            'note_enable_expiry',
-            'note_install_expiry',
-          ]);
-          for (const name of names) {
-            expect(step(name)['on-failure']).toEqual({ continue: true });
-          }
-        });
-
-        describe('batched lookups', () => {
-          const second = {
-            ...enable,
-            id: 'proposal-5',
-            actionInput: { id: 'rule-2"', expected_revision: 0 },
-          };
-          const render = async (proposals: unknown[]) => {
-            const lookups = withOf('resolve_coverage_lookups') as Record<string, string>;
-            const context = {
-              consts,
-              steps: { list_pending_coverage_proposals: { output: { proposals } } },
-            };
-            const engine = createWorkflowLiquidEngine();
-            const [enableFilter, installFilter, packageFilter] = await Promise.all(
-              ['enable_filter', 'install_filter', 'package_filter'].map((key) =>
-                engine.parseAndRender(lookups[key], context)
-              )
-            );
-            return { enableFilter, installFilter, packageFilter };
-          };
-
-          // A quote would end the KQL string early, so it is dropped from the id.
-          it('joins every target into one filter per lookup', async () => {
-            expect(await render([enable, second, install, edit])).toEqual({
-              enableFilter: 'alert.id: "alert:rule-1" or alert.id: "alert:rule-2"',
-              installFilter: 'alert.attributes.params.ruleId: "prebuilt-1"',
-              packageFilter: 'security-rule.rule_id: "prebuilt-1"',
-            });
-          });
-
-          it('skips each lookup that has no targets', async () => {
-            const filters = await render([edit, confirm]);
-            const output = {
-              enable_filter: filters.enableFilter,
-              install_filter: filters.installFilter,
-              package_filter: filters.packageFilter,
-            };
-
-            for (const name of ['find_enable_rules', 'find_installed_rules', 'review_prebuilt_rules']) {
-              expect(
-                resolveExpression(step(name).if, {
-                  steps: { resolve_coverage_lookups: { output } },
-                })
-              ).toBe(false);
-            }
-          });
-
-          it('fetches at most one page of as many rules as it lists proposals', () => {
-            const size = (withOf('list_pending_coverage_proposals').query as { size: number }).size;
-
-            for (const name of ['find_enable_rules', 'find_installed_rules']) {
-              expect(String(withOf(name).path)).toContain(`per_page=${size}&`);
-            }
-            expect((withOf('review_prebuilt_rules').body as { per_page: number }).per_page).toBe(size);
-          });
-        });
-
-        const enableContext = (found: unknown, missing?: unknown) => {
-          const rule = resolveExpression(withOf('match_enable_rule').rule, {
-            consts,
-            foreach: { item: enable },
-            steps: { find_enable_rules: found },
-          });
-          return {
-            foreach: { item: enable },
-            steps: {
-              find_enable_rules: found,
-              match_enable_rule: { output: { rule } },
-              fetch_missing_rule: missing,
-            },
-          };
-        };
-        const foundRules = (...rules: Array<Record<string, unknown>>) => ({
-          output: { data: rules },
-        });
-
-        const ruleA = { id: 'rule-1', name: 'Rule A', updated_by: 'jane', enabled: false };
-
-        it.each([
-          ['a deleted rule', foundRules(), notFound, deleted],
-          ['a missing rule that reads fine on its own', foundRules(), { output: {} }, ''],
-          ['a missing rule whose read failed', foundRules(), serverError, ''],
-          ['a failed batch read', serverError, undefined, ''],
-          [
-            'an edited rule',
-            foundRules({ id: 'other' }, { ...ruleA, revision: 1 }),
-            undefined,
-            changed,
-          ],
-          ['an unchanged rule', foundRules({ ...ruleA, revision: 0 }), undefined, ''],
-          // Enabling bumps the revision. The action succeeds with a note on approval.
-          [
-            'a rule enabled by hand',
-            foundRules({ ...ruleA, revision: 1, enabled: true }),
-            undefined,
-            '',
-          ],
-        ])('handles an enable proposal for %s', async (_, found, missing, expected) => {
-          expect(await reasonOf('resolve_enable_staleness', enableContext(found, missing))).toBe(
-            expected
-          );
-        });
-
-        it.each([
-          ['missing from the batch', foundRules(), true],
-          ['in the batch', foundRules({ id: 'rule-1', revision: 0 }), false],
-          ['after a failed batch read', serverError, false],
-        ])('reads a rule on its own only when it is %s', (_, found, expected) => {
-          expect(resolveExpression(step('fetch_missing_rule').if, enableContext(found))).toBe(
-            expected
-          );
-        });
-
-        it('leaves an enable proposal without a revision alone', async () => {
-          const context = enableContext(foundRules({ ...ruleA, revision: 3 }));
-
-          expect(
-            await reasonOf('resolve_enable_staleness', {
-              ...context,
-              foreach: { item: { ...enable, actionInput: { id: 'rule-1' } } },
-            })
-          ).toBe('');
-        });
-
-        const installContext = (installed: unknown, packaged: unknown) => {
-          const match = withOf('match_install_rule') as Record<string, string>;
-          const steps = { find_installed_rules: installed, review_prebuilt_rules: packaged };
-          const resolve = (key: string) =>
-            resolveExpression(match[key], { consts, foreach: { item: install }, steps });
-          return {
-            foreach: { item: install },
-            steps: {
-              ...steps,
-              match_install_rule: {
-                output: { installed: resolve('installed'), packaged: resolve('packaged') },
-              },
-            },
-          };
-        };
-        const reviewed = (...rules: Array<Record<string, unknown>>) => ({ output: { rules } });
-
-        it.each([
-          [
-            'a rule installed since',
-            foundRules({ rule_id: 'prebuilt-1', name: 'Rule B' }),
-            reviewed(),
-            'The rule "Rule B" was installed after this proposal was created.',
-          ],
-          ['a failed rule lookup', serverError, reviewed(), ''],
-          [
-            'a rule still at its version',
-            foundRules(),
-            reviewed({ rule_id: 'prebuilt-1', version: 3 }),
-            '',
-          ],
-          [
-            'a newer package version',
-            foundRules(),
-            reviewed(
-              { rule_id: 'x', version: 9 },
-              { rule_id: 'prebuilt-1', name: 'Rule B', version: 4 }
-            ),
-            'The rule "Rule B" is now at version 4, but this proposal was for version 3.',
-          ],
-          // Machine learning rules are hidden without machine learning privileges.
-          ['a rule missing from the review', foundRules(), reviewed(), ''],
-          ['a failed review', foundRules(), serverError, ''],
-        ])('handles an install proposal for %s', async (_, installed, packaged, expected) => {
-          expect(
-            await reasonOf('resolve_install_staleness', installContext(installed, packaged))
-          ).toBe(expected);
-        });
-
-        describe.each([
-          ['enable', 'resolve_enable_staleness', 'expire_enable_proposal', 'note_enable_expiry'],
-          ['install', 'resolve_install_staleness', 'expire_install_proposal', 'note_install_expiry'],
-        ])('an expired %s proposal', (_, resolve, expire, note) => {
-          const context = (reason: string, expireResult: unknown, conversationId?: string) => ({
-            foreach: { item: { id: 'proposal-1', conversationId } },
-            steps: { [resolve]: { output: { reason } }, [expire]: expireResult },
-          });
-
-          it('is expired with the reason, and only when there is one', async () => {
-            expect(withOf(expire).status).toBe('expired');
-            expect(
-              await createWorkflowLiquidEngine().parseAndRender(
-                String(withOf(expire).rationale),
-                context(deleted, undefined)
-              )
-            ).toBe(deleted);
-            expect(resolveExpression(step(expire).if, context(deleted, undefined))).toBe(true);
-            expect(resolveExpression(step(expire).if, context('', undefined))).toBe(false);
-          });
-
-          it.each([
-            ['the proposal expired', deleted, { output: {} }, 'conversation-1', true],
-            ['nothing is stale', '', undefined, 'conversation-1', false],
-            ['the expiry failed', deleted, serverError, 'conversation-1', false],
-            ['the proposal has no conversation', deleted, { output: {} }, undefined, false],
-          ])(
-            'tells the investigation only when %s',
-            (__, reason, expireResult, conversationId, expected) => {
-              expect(
-                resolveExpression(step(note).if, context(reason, expireResult, conversationId))
-              ).toBe(expected);
-            }
-          );
-
-          it('says why and what happens next', async () => {
-            const message = await createWorkflowLiquidEngine().parseAndRender(
-              String(withOf(note).message),
-              context(deleted, { output: {} }, 'conversation-1')
-            );
-
-            expect(withOf(note).conversation_id).toBe('{{ foreach.item.conversationId }}');
-            expect(withOf(note).author_name).toBe('{{ consts.author_name }}');
-            expect(consts.author_name).toBe('Rule Coverage worker');
-            expect(message).toBe(
-              `**Proposal expired.** ${deleted}\n\nThe gap stays pending, so a later review checks it again.`
-            );
-          });
-        });
       });
 
       // Reviews record decisions through Context Engine. With it off, a decided gap stays
@@ -3128,12 +3187,15 @@ describe('detection rule workflows', () => {
 
         expect(loop.type).toBe('foreach');
         expect(String(loop.foreach)).toContain('steps.resolve_dispatch_batch.output.indicators');
-        expect(launches.map(({ name }) => name)).toEqual(['start_review']);
-        expect(launches[0].with?.['workflow-id']).toBe(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID);
-        expect((launches[0].with?.inputs as Record<string, string>).ki_id).toBe(
+        expect(launches.map(({ name }) => name)).toEqual([
+          'expire_stale_proposals',
+          'start_review',
+        ]);
+        expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID);
+        expect((launches[1].with?.inputs as Record<string, string>).ki_id).toBe(
           '{{ foreach.item._id }}'
         );
-        expect((launches[0].with?.inputs as Record<string, string>).autonomy_level).toBe(
+        expect((launches[1].with?.inputs as Record<string, string>).autonomy_level).toBe(
           "{{ inputs.autonomy_level | default: 'manual' }}"
         );
         expect(sweepTypes).not.toContain('workflow.execute');
