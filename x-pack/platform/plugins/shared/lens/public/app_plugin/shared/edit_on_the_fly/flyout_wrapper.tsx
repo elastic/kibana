@@ -162,15 +162,17 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              {layerTabs ? null : <EuiSpacer size="m" />}
             </>
           )}
           {/* Header row 3: Layer tabs */}
           {layerTabs ? (
             <div
-              // Adding negative margin to compensate for EuiFlyout header padding
+              // Adding negative margin to compensate for EuiFlyout header padding.
+              // The min height reserves the spacing below the toolbar when
+              // LayerTabs renders nothing (single layer).
               css={css({
                 marginInline: `-${euiTheme.size.base}`,
+                minBlockSize: euiTheme.size.base,
               })}
             >
               {layerTabs}
