@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import useDebounce from 'react-use/lib/useDebounce';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
@@ -384,14 +384,44 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
     useDebounce(() => setDebouncedSearch(search), 500, [search]);
     const query = debouncedSearch.field === field ? debouncedSearch.value : '';
 
-    const { data: suggestions = [], isLoading: isLoadingSuggestions } =
-      useGetTrustedDeviceSuggestions({
-        field,
-        query,
-        enabled: suggestionsEnabled,
-      });
+    const { data: defaultSuggestions, isInitialLoading: isLoadingDefaultSuggestions } =
+      useGetTrustedDeviceSuggestions({ field, enabled: suggestionsEnabled });
+    const { data: querySuggestions } = useGetTrustedDeviceSuggestions({
+      field,
+      query,
+      enabled: suggestionsEnabled && query !== '',
+    });
 
-    const showSuggestionsLoading = suggestionsEnabled && isLoadingSuggestions;
+    // While a refined search (same field, typed text extended) loads, the previous results stay
+    // listed so options don't disappear and come back as the user keeps typing. Those results
+    // already start with the previous text, so they're only kept when they can still match.
+    const [lastQuerySuggestions, setLastQuerySuggestions] = useState<{
+      field: string;
+      query: string;
+      values: string[];
+    }>();
+    useEffect(() => {
+      if (query && querySuggestions) {
+        setLastQuerySuggestions({ field, query, values: querySuggestions });
+      }
+    }, [field, query, querySuggestions]);
+
+    // Typed text is matched server side as a case-sensitive prefix, so the default (empty query)
+    // suggestions stay listed as well and EUI keeps matching them case-insensitively. Typed
+    // results are appended so options already on screen don't move when they arrive.
+    const suggestions = useMemo(() => {
+      const isRefinedSearch =
+        lastQuerySuggestions?.field === field && query.startsWith(lastQuerySuggestions.query);
+      const typedSuggestions = !query
+        ? []
+        : (querySuggestions ?? (isRefinedSearch ? lastQuerySuggestions.values : []));
+
+      return Array.from(new Set([...(defaultSuggestions ?? []), ...typedSuggestions]));
+    }, [defaultSuggestions, querySuggestions, lastQuerySuggestions, field, query]);
+
+    // EuiComboBox replaces all options with a spinner while loading, so only the default list
+    // (nothing to show yet) uses it; a typed search keeps the current options on screen.
+    const showSuggestionsLoading = isLoadingDefaultSuggestions;
 
     const handleSearchChange = useCallback((value: string) => setSearch({ field, value }), [field]);
 

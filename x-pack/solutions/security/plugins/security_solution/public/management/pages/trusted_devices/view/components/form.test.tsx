@@ -1049,6 +1049,94 @@ describe('Trusted devices form', () => {
         )
       );
     });
+
+    describe('when typing a value', () => {
+      beforeEach(() => {
+        // Queries without an entry here are still loading
+        const results: Record<string, string[]> = {
+          '': ['Host-Alpha', 'Host-Beta'],
+          'Host-Z': ['Host-Zulu'],
+          'host-a': [],
+        };
+
+        (useGetTrustedDeviceSuggestions as jest.Mock).mockImplementation(({ query = '' }) => ({
+          data: results[query],
+          isInitialLoading: !results[query],
+          isError: false,
+          error: null,
+        }));
+      });
+
+      it('should offer values returned by the server for the typed text', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+      });
+
+      it('should keep matching default suggestions case-insensitively when the server returns none', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'host-a');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'host-a' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Alpha' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Host-Beta' })).toBeNull();
+      });
+
+      it('should keep the options on screen while the typed search is loading', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'Host' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Alpha' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Host-Beta' })).toBeInTheDocument();
+        expect(screen.queryByText('Loading options')).toBeNull();
+      });
+
+      it('should keep the previous typed results while a refined search is loading', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+
+        await userEvent.type(getEntryValueField(), 'u');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'Host-Zu' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+      });
+
+      it('should not keep typed results for an unrelated search', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+
+        await userEvent.clear(getEntryValueField());
+        await userEvent.type(getEntryValueField(), 'zu');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'zu' })
+          )
+        );
+
+        expect(screen.queryByRole('option', { name: 'Host-Zulu' })).toBeNull();
+      });
+    });
   });
 
   describe('Assignment section visibility', () => {
