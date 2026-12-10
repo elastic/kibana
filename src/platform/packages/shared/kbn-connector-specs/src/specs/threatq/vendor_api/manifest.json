@@ -198,6 +198,8 @@
       "apiVersion": "6.16.0",
       "fetchedAt": "2026-11-18T21:09:19.345Z",
       "format": "threatq-html",
+      "note": "ThreatQ publishes its API reference as an HTML file per release and no URL for the latest; the unversioned name redirects to the help center. Refresh by moving the version.",
+      "pinned": true,
       "url": "https://helpcenter.threatq.com/assets/HTML/api/ThreatQ_REST_API_Reference_v6.16.0.html"
     }
   }
