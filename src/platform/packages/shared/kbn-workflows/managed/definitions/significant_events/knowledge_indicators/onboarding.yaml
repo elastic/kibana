@@ -111,7 +111,6 @@ steps:
     if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
     with:
       method: GET
-      # Without a window the route skips only its window check.
       path: |-
         /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard
         {%- if inputs.featuresStart and inputs.featuresEnd %}?start={{ inputs.featuresStart }}&end={{ inputs.featuresEnd }}{% endif -%}
