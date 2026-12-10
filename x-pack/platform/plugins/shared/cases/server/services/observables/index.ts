@@ -64,9 +64,10 @@ export class ObservableService {
   }
 
   /**
-   * Creates observables under the new ids the caller assigned, 1,000 a write, overwriting failed
-   * ones under the same ids, since a failed write can still have saved them. On failure,
-   * ObservableBulkCreateError carries the observables it created.
+   * Creates observables under the ids the caller assigned, 1,000 a write, writing failed ones again
+   * under the same ids. A 409 means an earlier attempt already created that id, so the observable
+   * counts as created, and the write waits until a search returns it, because the counts that follow
+   * search. On failure, ObservableBulkCreateError carries the observables it created.
    */
   public async bulkCreate({
     caseId,
@@ -103,10 +104,11 @@ export class ObservableService {
             },
             references,
           }));
-          const failures = await createWithRetry(
+          const { failures, conflicts } = await createWithRetry(
             this.context.unsecuredSavedObjectsClient,
             documents
           );
+          await this.waitUntilSearchable(caseId, conflicts);
 
           created.push(...documents.filter(({ id }) => !failures.has(id)).map(toObservable));
           if (failures.size > 0) {
@@ -169,6 +171,23 @@ export class ObservableService {
       log.error(
         `Failed to delete the observables of deleted cases ${casesLabel}, so they stay in the index: ${error}`,
         { error }
+      );
+    }
+  }
+
+  /**
+   * Waits for saved objects that would otherwise be missing from the case's count. It warns rather
+   * than throws when they stay unsearchable, because the objects are saved either way.
+   */
+  private async waitUntilSearchable(caseId: string, ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    const searchable = await this.getter.waitUntilSearchable(ids).catch(() => false);
+    if (!searchable) {
+      this.context.log.warn(
+        `${ids.length} observables an earlier attempt saved on case ${caseId} are not searchable yet, so the case's observable count can miss them`
       );
     }
   }
