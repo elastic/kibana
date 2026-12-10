@@ -26,7 +26,6 @@
     "@kbn/home-plugin",
     "@kbn/inspector-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/actions-plugin",
     "@kbn/alerting-plugin",
@@ -186,7 +185,8 @@
     "@kbn/core-http-browser-mocks",
     "@kbn/genai-common",
     "@kbn/slo-constants",
-    "@kbn/trace-latency-map"
+    "@kbn/trace-latency-map",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }
