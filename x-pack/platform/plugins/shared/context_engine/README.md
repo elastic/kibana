@@ -622,7 +622,9 @@ waves / page   = ceil(batches / in flight)
 page seconds   = waves x (batch latency + engine time per wave) + read and checkpoint time
 pages / run    = min(100, max(1, ceil(1440 / page seconds) - 1))   drain budget 1440s, loop cap 100
 tokens / run   = pages x page tokens                  0 when the run or a batch times out
-peak tokens / min = min(batches, in flight x ceil(60 / (batch latency + engine time))) x batch tokens
+peak tokens / min = batch tokens x the batches that start in the first 60s of a run: the waves of the
+                    first page (at 0, 1 wave time, 2 wave times, ...) and the following pages, each
+                    starting one page time after the last
 ```
 
 - The loop reads another page only while the time so far plus the slowest page stays under the
@@ -638,10 +640,14 @@ peak tokens / min = min(batches, in flight x ceil(60 / (batch latency + engine t
   there whatever its `concurrency` says. A larger capacity, as on a scaled deployment, lifts it.
 - A batch sends its whole input when it starts, so the tokens a connector sees in the first minute of
   a page are those of every batch that starts in it: the batches in flight, and the next waves that
-  start within the minute, up to the whole page. A 24s model call and 6s of engine time make a 30s
-  wave, so 2 waves start in a minute and a default page of 12 batches (600k tokens) is all submitted
-  in the first minute at concurrency 6 or more (8 batches, 400k, at 4). A connector that averages its
-  limit over a longer window sees less, so this is the conservative reading.
+  start within the minute, and the next pages when a page takes under a minute, because the drain loop
+  starts the next page at once and a connector's minute quota does not reset between pages. A 24s
+  model call and 6s of engine time make a 30s wave, so 2 waves start in a minute and a default page
+  of 12 batches (600k tokens) is all submitted in the first minute at concurrency 6 or more (8
+  batches, 400k, at 4); its 60s page makes the next page start after the minute. A quick page counts
+  several times: pages of 3 batches of 50k that take 10s put 6 pages, 900k tokens, in the first
+  minute. A connector that averages its limit over a longer window sees less, so this is the
+  conservative reading.
 - Batches are filled with whole sessions up to `batch_tokens`, so a page can hold more batches than
   `max_tokens / batch_tokens`, up to the 100 a read may return.
 - Tokens are the workflow's estimate of transcript size. The prompt and the output are on top of
@@ -710,12 +716,12 @@ What this says:
 
 | Setting | Was | Now | Why |
 |---|---|---|---|
-| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work. It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a page (see below). |
+| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work. It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a run (see below). |
 | `max_tokens`, `batch_tokens` | 600k, 50k | unchanged | Not varied. A larger page would cut the time lost to the last, partly empty wave. |
 | Run `timeout`, drain budget, batch timeout | 30m, 1440s, 25m | unchanged | The measured runs used a fraction of them. |
 | Memory dreaming and relationships `concurrency` | 4 | unchanged | Not measured. |
 
-What a connector sees in the first minute of a page depends on the concurrency and the batch
+What a connector sees in the first minute of a run depends on the concurrency and the batch
 latency. With the measured 24s model call and 6s of engine time per wave, a fully packed page of 12
 batches of 50k tokens submits:
 
