@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/v1/session/userinfo",
+        "source": "v1"
+      }
+    ],
     "getApplication": [
       {
         "method": "get",

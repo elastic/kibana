@@ -298,6 +298,64 @@
         "title": "alteredQueryToken",
         "type": "object"
       },
+      "microsoft.graph.assignedLicense": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "disabledPlans": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skuId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "assignedLicense",
+        "type": "object"
+      },
+      "microsoft.graph.assignedPlan": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "assignedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "capabilityStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "service": {
+            "nullable": true,
+            "type": "string"
+          },
+          "servicePlanId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "assignedPlan",
+        "type": "object"
+      },
       "microsoft.graph.attachment": {
         "allOf": [
           {
@@ -362,6 +420,98 @@
         ],
         "title": "Collection of attachment",
         "type": "object"
+      },
+      "microsoft.graph.authorizationInfo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "certificateUserIds": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "authorizationInfo",
+        "type": "object"
+      },
+      "microsoft.graph.automaticRepliesSetting": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "externalAudience": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.externalAudienceScope"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "externalReplyMessage": {
+            "nullable": true,
+            "type": "string"
+          },
+          "internalReplyMessage": {
+            "nullable": true,
+            "type": "string"
+          },
+          "scheduledEndDateTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.dateTimeTimeZone"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "scheduledStartDateTime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.dateTimeTimeZone"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.automaticRepliesStatus"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "automaticRepliesSetting",
+        "type": "object"
+      },
+      "microsoft.graph.automaticRepliesStatus": {
+        "enum": [
+          "disabled",
+          "alwaysEnabled",
+          "scheduled"
+        ],
+        "title": "automaticRepliesStatus",
+        "type": "string"
       },
       "microsoft.graph.bodyType": {
         "enum": [
@@ -459,6 +609,18 @@
         "title": "collapseProperty",
         "type": "object"
       },
+      "microsoft.graph.customSecurityAttributeValue": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "customSecurityAttributeValue",
+        "type": "object"
+      },
       "microsoft.graph.dateTimeTimeZone": {
         "properties": {
           "@odata.type": {
@@ -477,6 +639,59 @@
         ],
         "title": "dateTimeTimeZone",
         "type": "object"
+      },
+      "microsoft.graph.dayOfWeek": {
+        "enum": [
+          "sunday",
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ],
+        "title": "dayOfWeek",
+        "type": "string"
+      },
+      "microsoft.graph.delegateMeetingMessageDeliveryOptions": {
+        "enum": [
+          "sendToDelegateAndInformationToPrincipal",
+          "sendToDelegateAndPrincipal",
+          "sendToDelegateOnly"
+        ],
+        "title": "delegateMeetingMessageDeliveryOptions",
+        "type": "string"
+      },
+      "microsoft.graph.directoryObject": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "mapping": {
+                "#microsoft.graph.user": "#/components/schemas/microsoft.graph.user"
+              },
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "deletedDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "directoryObject",
+            "type": "object"
+          }
+        ]
       },
       "microsoft.graph.emailAddress": {
         "properties": {
@@ -498,13 +713,35 @@
         "title": "emailAddress",
         "type": "object"
       },
+      "microsoft.graph.employeeOrgData": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "costCenter": {
+            "nullable": true,
+            "type": "string"
+          },
+          "division": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "employeeOrgData",
+        "type": "object"
+      },
       "microsoft.graph.entity": {
         "discriminator": {
           "mapping": {
             "#microsoft.graph.attachment": "#/components/schemas/microsoft.graph.attachment",
+            "#microsoft.graph.directoryObject": "#/components/schemas/microsoft.graph.directoryObject",
             "#microsoft.graph.mailFolder": "#/components/schemas/microsoft.graph.mailFolder",
             "#microsoft.graph.message": "#/components/schemas/microsoft.graph.message",
-            "#microsoft.graph.outlookItem": "#/components/schemas/microsoft.graph.outlookItem"
+            "#microsoft.graph.outlookItem": "#/components/schemas/microsoft.graph.outlookItem",
+            "#microsoft.graph.user": "#/components/schemas/microsoft.graph.user"
           },
           "propertyName": "@odata.type"
         },
@@ -539,6 +776,15 @@
           "bookmark"
         ],
         "title": "entityType",
+        "type": "string"
+      },
+      "microsoft.graph.externalAudienceScope": {
+        "enum": [
+          "none",
+          "contactsOnly",
+          "all"
+        ],
+        "title": "externalAudienceScope",
         "type": "string"
       },
       "microsoft.graph.followupFlag": {
@@ -670,6 +916,71 @@
         "title": "itemBody",
         "type": "object"
       },
+      "microsoft.graph.licenseAssignmentState": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "assignedByGroup": {
+            "nullable": true,
+            "type": "string"
+          },
+          "disabledPlans": {
+            "items": {
+              "format": "uuid",
+              "nullable": true,
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastUpdatedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "skuId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          },
+          "state": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "licenseAssignmentState",
+        "type": "object"
+      },
+      "microsoft.graph.localeInfo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "displayName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "locale": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "localeInfo",
+        "type": "object"
+      },
       "microsoft.graph.mailFolder": {
         "allOf": [
           {
@@ -743,6 +1054,89 @@
           }
         ],
         "title": "Collection of mailFolder",
+        "type": "object"
+      },
+      "microsoft.graph.mailboxSettings": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "archiveFolder": {
+            "nullable": true,
+            "type": "string"
+          },
+          "automaticRepliesSetting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.automaticRepliesSetting"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "dateFormat": {
+            "nullable": true,
+            "type": "string"
+          },
+          "delegateMeetingMessageDeliveryOptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.delegateMeetingMessageDeliveryOptions"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.localeInfo"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "timeFormat": {
+            "nullable": true,
+            "type": "string"
+          },
+          "timeZone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userPurpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.userPurpose"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "workingHours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.workingHours"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "mailboxSettings",
         "type": "object"
       },
       "microsoft.graph.message": {
@@ -956,6 +1350,132 @@
         "title": "Collection of message",
         "type": "object"
       },
+      "microsoft.graph.objectIdentity": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "issuer": {
+            "nullable": true,
+            "type": "string"
+          },
+          "issuerAssignedId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "signInType": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "objectIdentity",
+        "type": "object"
+      },
+      "microsoft.graph.onPremisesExtensionAttributes": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "extensionAttribute1": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute10": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute11": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute12": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute13": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute14": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute15": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute2": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute3": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute4": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute5": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute6": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute7": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute8": {
+            "nullable": true,
+            "type": "string"
+          },
+          "extensionAttribute9": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "onPremisesExtensionAttributes",
+        "type": "object"
+      },
+      "microsoft.graph.onPremisesProvisioningError": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "category": {
+            "nullable": true,
+            "type": "string"
+          },
+          "occurredDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "propertyCausingError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "onPremisesProvisioningError",
+        "type": "object"
+      },
       "microsoft.graph.outlookItem": {
         "allOf": [
           {
@@ -1003,6 +1523,54 @@
             "type": "object"
           }
         ]
+      },
+      "microsoft.graph.passwordProfile": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "forceChangePasswordNextSignIn": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "forceChangePasswordNextSignInWithMfa": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "password": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "passwordProfile",
+        "type": "object"
+      },
+      "microsoft.graph.provisionedPlan": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "capabilityStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "provisioningStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "service": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "provisionedPlan",
+        "type": "object"
       },
       "microsoft.graph.recipient": {
         "discriminator": {
@@ -1439,6 +2007,35 @@
         "title": "searchResponse",
         "type": "object"
       },
+      "microsoft.graph.serviceProvisioningError": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "createdDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "isResolved": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "serviceInstance": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "serviceProvisioningError",
+        "type": "object"
+      },
       "microsoft.graph.sharePointOneDriveOptions": {
         "properties": {
           "@odata.type": {
@@ -1462,6 +2059,48 @@
         "title": "sharePointOneDriveOptions",
         "type": "object"
       },
+      "microsoft.graph.signInActivity": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "lastNonInteractiveSignInDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "lastNonInteractiveSignInRequestId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastSignInDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "lastSignInRequestId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastSuccessfulSignInDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "lastSuccessfulSignInRequestId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "signInActivity",
+        "type": "object"
+      },
       "microsoft.graph.sortProperty": {
         "properties": {
           "@odata.type": {
@@ -1480,6 +2119,550 @@
         ],
         "title": "sortProperty",
         "type": "object"
+      },
+      "microsoft.graph.timeZoneBase": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "timeZoneBase",
+        "type": "object"
+      },
+      "microsoft.graph.user": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.directoryObject"
+          },
+          {
+            "discriminator": {
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.user",
+                "type": "string"
+              },
+              "aboutMe": {
+                "nullable": true,
+                "type": "string"
+              },
+              "accountEnabled": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "ageGroup": {
+                "nullable": true,
+                "type": "string"
+              },
+              "assignedLicenses": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.assignedLicense"
+                },
+                "type": "array"
+              },
+              "assignedPlans": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.assignedPlan"
+                },
+                "type": "array"
+              },
+              "authorizationInfo": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.authorizationInfo"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "birthday": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "businessPhones": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "city": {
+                "nullable": true,
+                "type": "string"
+              },
+              "companyName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "consentProvidedForMinor": {
+                "nullable": true,
+                "type": "string"
+              },
+              "country": {
+                "nullable": true,
+                "type": "string"
+              },
+              "createdDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "creationType": {
+                "nullable": true,
+                "type": "string"
+              },
+              "customSecurityAttributes": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.customSecurityAttributeValue"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "department": {
+                "nullable": true,
+                "type": "string"
+              },
+              "deviceEnrollmentLimit": {
+                "format": "int32",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "number"
+              },
+              "displayName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "employeeHireDate": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "employeeId": {
+                "nullable": true,
+                "type": "string"
+              },
+              "employeeLeaveDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "employeeOrgData": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.employeeOrgData"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "employeeType": {
+                "nullable": true,
+                "type": "string"
+              },
+              "externalUserState": {
+                "nullable": true,
+                "type": "string"
+              },
+              "externalUserStateChangeDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "faxNumber": {
+                "nullable": true,
+                "type": "string"
+              },
+              "givenName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "hireDate": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "identities": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.objectIdentity"
+                },
+                "type": "array"
+              },
+              "identityParentId": {
+                "nullable": true,
+                "type": "string"
+              },
+              "imAddresses": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "interests": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "isManagementRestricted": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "isResourceAccount": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "jobTitle": {
+                "nullable": true,
+                "type": "string"
+              },
+              "lastPasswordChangeDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "legalAgeGroupClassification": {
+                "nullable": true,
+                "type": "string"
+              },
+              "licenseAssignmentStates": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.licenseAssignmentState"
+                },
+                "type": "array"
+              },
+              "mail": {
+                "nullable": true,
+                "type": "string"
+              },
+              "mailNickname": {
+                "nullable": true,
+                "type": "string"
+              },
+              "mailboxSettings": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.mailboxSettings"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "mobilePhone": {
+                "nullable": true,
+                "type": "string"
+              },
+              "mySite": {
+                "nullable": true,
+                "type": "string"
+              },
+              "officeLocation": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesDistinguishedName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesDomainName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesExtensionAttributes": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.onPremisesExtensionAttributes"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "onPremisesImmutableId": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesLastSyncDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "onPremisesProvisioningErrors": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.onPremisesProvisioningError"
+                },
+                "type": "array"
+              },
+              "onPremisesSamAccountName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesSecurityIdentifier": {
+                "nullable": true,
+                "type": "string"
+              },
+              "onPremisesSyncEnabled": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "onPremisesUserPrincipalName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "otherMails": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "passwordPolicies": {
+                "nullable": true,
+                "type": "string"
+              },
+              "passwordProfile": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.passwordProfile"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "pastProjects": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "postalCode": {
+                "nullable": true,
+                "type": "string"
+              },
+              "preferredDataLocation": {
+                "nullable": true,
+                "type": "string"
+              },
+              "preferredLanguage": {
+                "nullable": true,
+                "type": "string"
+              },
+              "preferredName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "print": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.userPrint"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "provisionedPlans": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.provisionedPlan"
+                },
+                "type": "array"
+              },
+              "proxyAddresses": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "responsibilities": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "schools": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "securityIdentifier": {
+                "nullable": true,
+                "type": "string"
+              },
+              "serviceProvisioningErrors": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.serviceProvisioningError"
+                },
+                "type": "array"
+              },
+              "showInAddressList": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "signInActivity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.signInActivity"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "signInSessionsValidFromDateTime": {
+                "format": "date-time",
+                "nullable": true,
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "skills": {
+                "items": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "state": {
+                "nullable": true,
+                "type": "string"
+              },
+              "streetAddress": {
+                "nullable": true,
+                "type": "string"
+              },
+              "surname": {
+                "nullable": true,
+                "type": "string"
+              },
+              "usageLocation": {
+                "nullable": true,
+                "type": "string"
+              },
+              "userPrincipalName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "userType": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "user",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.userPrint": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "userPrint",
+        "type": "object"
+      },
+      "microsoft.graph.userPurpose": {
+        "enum": [
+          "user",
+          "linked",
+          "shared",
+          "room",
+          "equipment",
+          "others",
+          "unknownFutureValue"
+        ],
+        "title": "userPurpose",
+        "type": "string"
+      },
+      "microsoft.graph.workingHours": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "daysOfWeek": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/microsoft.graph.dayOfWeek"
+                },
+                {
+                  "nullable": true,
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "endTime": {
+            "format": "time",
+            "nullable": true,
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?$",
+            "type": "string"
+          },
+          "startTime": {
+            "format": "time",
+            "nullable": true,
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?$",
+            "type": "string"
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.timeZoneBase"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "workingHours",
+        "type": "object"
       }
     }
   },
@@ -1488,6 +2671,63 @@
   },
   "openapi": "3.0.4",
   "paths": {
+    "/me": {
+      "get": {
+        "operationId": "me.user.GetUser",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "ConsistencyLevel",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/microsoft.graph.user"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      }
+    },
     "/me/mailFolders": {
       "get": {
         "operationId": "me.ListMailFolders",

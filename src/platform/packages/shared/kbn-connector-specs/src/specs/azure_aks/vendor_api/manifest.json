@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "$skiptoken"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "nextLink"
+          },
+          "style": "next_url"
+        },
+        "path": "/subscriptions",
+        "source": "subscriptions"
+      }
+    ],
     "getCluster": [
       {
         "method": "get",

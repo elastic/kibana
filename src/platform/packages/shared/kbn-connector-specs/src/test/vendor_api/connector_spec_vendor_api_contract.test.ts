@@ -16,6 +16,11 @@ import { findLostCoverage, vendorApiExemptionsSchema } from './exemptions';
 import type { FoundConnector } from './find_connector';
 import { listConnectors } from './find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
+import { checkRecordedConnector } from './response_checks/check_recorded_connector';
+import {
+  formatResponseFindings,
+  isResponseProblem,
+} from './response_checks/check_response_handling';
 
 const SPECS_DIR = path.join(__dirname, '..', '..', 'specs');
 const EXEMPTIONS = path.join(__dirname, 'vendor_api_exemptions.json');
@@ -26,6 +31,18 @@ const readExemptions = (json: string) => vendorApiExemptionsSchema.parse(JSON.pa
 const hasManifest = ({ directory }: FoundConnector) =>
   fs.existsSync(path.join(directory, 'manifest.json'));
 const relative = (file: string) => path.relative(REPO_ROOT, file);
+
+// Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
+const listRecorded = (): string[] =>
+  fs
+    .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
+    .filter(
+      (file) =>
+        path.basename(file) === 'manifest.json' &&
+        path.basename(path.dirname(file)) === 'vendor_api'
+    )
+    .map((file) => path.dirname(path.dirname(file)))
+    .sort();
 
 const git = (...args: string[]): string | undefined => {
   try {
@@ -108,18 +125,7 @@ describe('vendor API contract', () => {
   );
 
   describe('recorded artifacts', () => {
-    // Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
-    const recorded = fs
-      .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
-      .filter(
-        (file) =>
-          path.basename(file) === 'manifest.json' &&
-          path.basename(path.dirname(file)) === 'vendor_api'
-      )
-      .map((file) => path.dirname(path.dirname(file)))
-      .sort();
-
-    it.each(recorded)(
+    it.each(listRecorded())(
       '%s re-records offline without problems or changes',
       async (name) => {
         const found = connectors.find(
@@ -149,6 +155,32 @@ describe('vendor API contract', () => {
             (file) => `${file}: out of date; run ${SCRIPT} --connector ${id} and commit the result`
           ),
         }).toEqual({ problems: [], outOfDate: [] });
+      },
+      RECORDING_TIMEOUT
+    );
+  });
+
+  describe('response handling', () => {
+    it.each(listRecorded())(
+      '%s handles boundary, paginated and error responses',
+      async (name) => {
+        const found = connectors.find(
+          ({ directory }) => directory === path.join(SPECS_DIR, name, 'vendor_api')
+        );
+        if (!found) {
+          throw new Error(`specs/${name}/vendor_api belongs to no connector in all_specs.ts`);
+        }
+        const { connector, directory } = found;
+        // A check that can't vary an action's responses, as its fixture answers every call, is
+        // no problem with the handler.
+        const findings = (await checkRecordedConnector({ connector, directory })).filter(
+          isResponseProblem
+        );
+        if (findings.length > 0) {
+          throw new Error(
+            formatResponseFindings(findings, relative(path.join(directory, 'fixtures.json')))
+          );
+        }
       },
       RECORDING_TIMEOUT
     );

@@ -17,8 +17,7 @@ import type {
 } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../json_pointer';
-import type { VendorApiFixtures } from './fixtures';
-import { vendorApiFixturesSchema } from './fixtures';
+import { readFixtures } from './fixtures';
 import type {
   ManifestCall,
   ManifestOperation,
@@ -34,6 +33,7 @@ import {
   isHtmlFormat,
   isMarkdownFormat,
   isNamedCall,
+  preferredOperationsOf,
   isProtocolFormat,
   matchesPathTemplate,
   parseManifest,
@@ -184,6 +184,12 @@ const describeFinding = (finding: RecordingFinding): string => {
       return `the response override for ${finding.operation} breaks the spec: ${finding.violations
         .map(({ message }) => message)
         .join('; ')}`;
+    case 'loose-input': {
+      const { input, operation, parameter, gap } = finding.loose;
+      return `input "${input}" accepts more than ${operation} allows for its ${parameter}, which declares ${gap.keyword} ${gap.vendor} where the input declares ${gap.connector}; tighten the input, or record why it is looser under "looseInputs" in ${FIXTURES}`;
+    }
+    case 'unused-loose-input':
+      return `lists input "${finding.input}" under "looseInputs" in ${FIXTURES}, but it is no looser than the vendor field it feeds; remove it`;
   }
 };
 
@@ -201,7 +207,9 @@ const isProblem = ({ kind }: RecordingFinding): boolean =>
   kind === 'insufficient-scope' ||
   kind === 'read-scope' ||
   kind === 'unused-query' ||
-  kind === 'rejected-response';
+  kind === 'rejected-response' ||
+  kind === 'loose-input' ||
+  kind === 'unused-loose-input';
 
 /**
  * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor
@@ -232,10 +240,7 @@ export const updateVendorApi = async ({
   const previous: VendorApiManifest | undefined = manifestText
     ? parseManifest(manifestText)
     : undefined;
-  const fixturesText = await read(FIXTURES);
-  const fixtures: VendorApiFixtures = fixturesText
-    ? vendorApiFixturesSchema.parse(JSON.parse(fixturesText))
-    : {};
+  const fixtures = await readFixtures(directory);
   const overlayText = await read(OVERLAY);
   const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
 
@@ -436,12 +441,8 @@ export const updateVendorApi = async ({
   log.info(
     `Recording ${Object.keys(connector.actions).length} actions of ${connector.metadata.id}`
   );
-  // A path several sources describe stays on the source it was recorded from, so the latest
-  // specs adding it to another source doesn't move the actions there. Named operations, which
-  // GraphQL and MCP sources record, are matched by name rather than by path.
-  const preferredOperations = Object.values(previous?.operations ?? {})
-    .flat()
-    .filter((call): call is ManifestOperation => !isNamedCall(call));
+  // So the latest specs adding a recorded path to another source don't move the actions there.
+  const preferredOperations = preferredOperationsOf(previous);
   const recording = await recordActions({
     connector,
     specs: { ...specs, ...protocols },

@@ -1,5 +1,26 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 50,
+          "end": "missing",
+          "request": {
+            "cursorParam": "Marker",
+            "in": "query",
+            "sizeParam": "MaxItems"
+          },
+          "response": {
+            "itemsPath": "Functions",
+            "nextPath": "NextMarker"
+          },
+          "style": "cursor"
+        },
+        "path": "/2015-03-31/functions",
+        "source": "lambda"
+      }
+    ],
     "getFunction": [
       {
         "method": "get",

@@ -24,7 +24,7 @@ Inputs are parsed with the action's schema first. Auth secrets the test leaves o
 
 ## Vendor API artifacts
 
-Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on ([#295685](https://github.com/elastic/kibana/issues/295685)). `recordActions` (in `src/test/vendor_api`) produces most of it: it runs every action against the contract mock, with inputs generated from the action's schema, and records the vendor operations each one calls. The inputs are:
+Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on ([#295685](https://github.com/elastic/kibana/issues/295685)). `recordActions` (in `src/test/vendor_api`) produces most of it: it runs every action against the contract mock, with inputs generated from the action's schema, and records the vendor operations each one calls. The connector's `test` (the check behind **Test** in the connector flyout), when enabled, runs too, as the `_test` action the actions plugin routes it to: a `read` action without input, recorded, checked and listed in the manifest and fixtures like any other, so the emulator serves what it calls and an operation only the test calls is checked against the vendor spec. The inputs are:
 
 - one without optional properties, and one with them;
 - one at the schema's upper bounds: longest strings (`max` up to 65,536 characters, or 1024 characters when unbounded), largest numbers, fullest arrays and the last enum value;
@@ -76,7 +76,7 @@ node scripts/connector_vendor_api --connector monday_com --source "v2=https://ap
 
 The folder holds:
 
-- `manifest.json`: the sources and the operations each action calls.
+- `manifest.json`: the sources and the operations each action calls, and the test under `_test`.
 - `snapshots/<source>.openapi.json`: each vendor spec, converted to OpenAPI 3 if needed (from Swagger 2.0, from a Google API Discovery document such as `https://gmail.googleapis.com/$discovery/rest?version=v1`, or from an AWS Smithy model, such as the files in [`aws/api-models-aws`](https://github.com/aws/api-models-aws), read from `main` so that drift sees a change; `awsJson1_0` and `awsJson1_1` services, such as CloudWatch, become an operation per `POST /<Operation>`, marked `x-amz-json` so the mock serves them by `X-Amz-Target`) and cut down to the recorded operations (under `paths`, or AutoRest's `x-ms-paths` for specs such as Azure Blob Storage's) and what they reference. Microsoft Graph's navigation properties (`x-ms-navigationProperty`), which link to other entities and only come back when a request names them in `$expand`, are left out unless a recorded request expanded them: through them, a single `GET /me` reaches most of Graph. Descriptions, examples and `x-` extensions other than `x-speakeasy-pagination`, `x-ms-pageable` and `x-ms-skip-url-encoding` (which marks a path parameter that spans segments, such as Azure's `{scope}`), and the routing that converted Smithy models carry (`x-path-parameter` for S3's virtual-hosted buckets, `x-optional-fixed-query` for its `x-id`) are dropped so that wording changes don't produce diffs. Snapshots are the vendor's spec as published: the overlay is not applied to them, but they keep the components its updates reference.
 - `snapshots/<source>.graphql` and `snapshots/<source>.mcp.json`: for GraphQL and MCP sources, the root fields or tools the actions call and what they reach, without documentation. See [GraphQL and MCP sources](#graphql-and-mcp-sources).
 - `overlay.yaml` (optional): an [OpenAPI Overlay](https://spec.openapis.org/overlay/latest.html) correcting the vendor specs, applied whenever they are loaded, including while recording. An action that matches nothing in specs fetched from the vendor (`--refresh`, `--drift`) is reported, as the vendor may have fixed the spec. Offline runs (`--check`) don't report it: a snapshot only has the operations the connector calls, so the action may still be needed.
@@ -101,7 +101,7 @@ Connectors that can't have a vendor spec, such as ones that talk to a database d
 ```
 
 - `category`: `permanent` when the current tooling can never record the connector (a driver protocol, no outbound requests, a generic connector), or `temporary` when it is expected to be recorded once the elastic/kibana issue in `blockedBy` is done (a spec that needs credentials to fetch, a connector that has to migrate to a published API first).
-- `apiType`: what the connector talks to, or why its vendor publishes nothing to pin, which the coverage report (`--coverage`) shows: `mcp`, `database`, `graphql`, `jsonrpc`, `generic`, `not_an_api_client`, `self_hosted`, `spec_mismatch` or `no_public_spec`.
+- `apiType`: what the connector talks to, or why its vendor publishes nothing to record, which the coverage report (`--coverage`) shows: `mcp`, `database`, `graphql`, `jsonrpc`, `generic`, `not_an_api_client`, `self_hosted`, `spec_mismatch` or `no_public_spec`.
 - `reason`: free text saying what is missing, for reviewers. Nothing is derived from it; the coverage report passes it on as `exemption_reason`.
 
 The contract test fails on an entry without a category or API type. Existing connectors without a `vendor_api` folder or an exemption are simply not recorded yet.
@@ -110,6 +110,12 @@ Recording checks each action's `scope`. A `read` action may only send `GET`, `HE
 
 Recording also checks OAuth scopes. Auth types that get a token through `getToken` (such as `oauth_authorization_code` and `oauth_client_credentials`) receive one carrying the `scope` they request, usually the auth type's `defaults`, and the mock runs with `checkScopes: 'report'`: a request whose operation needs a scope the token lacks is still answered, so the recording doesn't change, but it is reported with the granted scopes and those that would do. The scopes a spec lists for an operation are read as alternatives, as vendors mean them. Scopes the contract context samples aren't checked: an auth type without a default `scope` requests its own fallback, as it would in Kibana. Where the vendor's spec is wrong about scopes, correct it in `overlay.yaml`.
 
+Recording also checks that each input is at least as strict as the vendor field it feeds (`checkInputStrictness` in `record/check_input_strictness.ts`). A request only shows that one generated value passes, so it can't show that an input accepts values the vendor refuses. The input's JSON Schema is compared with the vendor's over `format`, `pattern`, `enum`, and the length, size and numeric bounds. The connector may be stricter than the vendor, never looser. The check works as follows:
+
+- A path parameter is paired with the input whose value the request carries, so Trello's `cardId` is compared with `/cards/{id}`. Any other field is paired with the input of the same name once the two spellings are normalized (`pageSize` with `page_size`). Of several body fields with that name, the one sharing most of the input's path is used, so `remoteHosts.type` is compared with `data.remoteHosts.type` and not `data.application.type`.
+- A vendor floor of zero, or a field of a different type from the input, which the handler converts, says nothing. A pattern only has to be present, as whether one regex accepts everything another does can't be decided.
+- Where the vendor's spec is wrong, correct it in `overlay.yaml`. Where an input is loose on purpose, list it under `looseInputs` in `fixtures.json` with the reason.
+
 The script fails when:
 
 - a request breaks the spec;
@@ -117,6 +123,8 @@ The script fails when:
 - an operation an action calls needs OAuth scopes its auth type doesn't request;
 - a `queries` entry is never needed;
 - a response override breaks the spec;
+- an input accepts values the vendor field it feeds rejects, and isn't listed in `looseInputs`;
+- a `looseInputs` entry names an input that is no looser than the vendor field it feeds;
 - a request matches no operation and isn't listed in `unmatched`;
 - an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
 - an action throws before sending a request under every auth type, so nothing it calls would be recorded.
@@ -129,7 +137,46 @@ Other handler errors, auth types that can't be used against the contract mock, a
 
 - a connector has both a `vendor_api/manifest.json` and an exemption, or an exemption names no connector;
 - coverage shrinks since the merge base (`GITHUB_PR_MERGE_BASE` in CI, otherwise the merge base with `upstream/main` or `origin/main`): a connector that had a `vendor_api/manifest.json` there no longer has one, or a new connector has neither a `vendor_api/manifest.json` nor an exemption. Without a merge base, this check is skipped;
-- re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script.
+- re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script;
+- an action mishandles a response its vendor can send (see [Response handling checks](#response-handling-checks)).
+
+### Response handling checks
+
+The recorder answers every request with one sampled success, so it can't see how handlers cope with other responses. The contract test also runs each action of every connector with a `vendor_api/` folder, offline against its committed artifacts, with three kinds of response (`checkResponseHandling` in `response_checks/check_response_handling.ts`):
+
+- **Boundary responses**: values at the schema's bounds (longest strings, fullest arrays, last enum values, largest numbers). A handler that works with typical responses but throws on these fails. Requests the mock refuses are the recorder's concern, so they aren't reported here.
+- **Pagination**: for each operation with a `pagination` descriptor, against collections of no items, one, exactly one page and several pages. A handler that pages must stop within a bounded number of requests and return every item. One that sends a single request is taken to leave paging to the caller.
+- **Failures**: each operation an action calls is answered with 400, 401, 429 and 500 whether its spec declares them or not, and with every other error status it declares. The handler has to throw an explanatory error, so that Workflows fails the step (and can retry it) and Agent Builder gives the agent guidance for the status. It must not crash, as on a missing field in an error body, or return a result. A 404 is left out for `read` actions, where "no such resource" can be an answer, such as `{ found: false }`.
+
+Each action runs under the first of its auth types that it sends a request under, as an auth type may refuse the action before any request, and its operations are found with every generated input. The action's `responses` from `fixtures.json` keep answering the operations they name, and the boundary and pagination checks vary the responses of the others. When the fixture answers every call, or the paginated operation itself, there is nothing to vary: the check reports the action as skipped, without failing. Retry delays are shortened while the checks run, so a handler that backs off on 429 doesn't slow them down. A collection is at most 2,500 items, so the multi-page check is skipped for a vendor whose pages hold more than 2,499 items.
+
+A failure names the action, the status or collection size, and what the handler did. If an action behaves this way on purpose, opt it out of the check with a reason in its `fixtures.json` entry. Reviewers should read the reason:
+
+```json
+{
+  "putParameter": {
+    "responseChecks": { "boundary": "The action refuses to overwrite a SecureString, which the boundary sample is." }
+  }
+}
+```
+
+`responseChecks` takes `boundary`, `pagination` and `errors`. `pagination` takes `{ "reason": "…", "operations": [{ "source": "v1", "method": "get", "path": "/items" }] }`, which opts out only those operations, so the action's others are still checked. `errors` takes `operations`, `statuses` or both, so that a status an action answers on purpose doesn't opt out the failures it should still throw on:
+
+```json
+{
+  "addAllowedItem": {
+    "responseChecks": {
+      "errors": {
+        "reason": "Sophos answers 409 when the item is already allowed, which the action returns as { alreadyAllowed: true }.",
+        "operations": [{ "source": "endpoint", "method": "POST", "path": "/settings/allowed-items" }],
+        "statuses": [409]
+      }
+    }
+  }
+}
+```
+
+An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed.
 
 ### `manifest.json`
 
@@ -190,6 +237,8 @@ Per action:
 - `config`: merged into the connector config for the action's runs. Recording samples only the required config fields, so use this to set an optional field the action needs, such as a second server URL.
 - `queries`: for a `read` action, operations that use another method but only query, such as a search sent as `POST`. Each entry states that the operation changes no vendor state, so reviewers should check it. A `source` restricts an entry to one spec. Requests that match no operation (those in `"unmatched"`, such as calls to a vendor's MCP server) are matched by their path, where a `{name}` segment matches any segment.
 - `responses`: served by the mock for the action's runs instead of sampled responses, so handlers that branch on a response take the intended path. A `source` restricts an override to one spec, and a `when` (`path`, `query` and `headers` by value, and the `body` fields it lists) to the requests with those values. Overrides that break the spec, or name an operation it lacks, are reported.
+- `looseInputs`: `{ "reason": "…", "inputs": ["section"] }`, the inputs, by dotted path such as `scrapeOptions.waitFor`, that are looser than the vendor field they feed on purpose, so the strictness check leaves them alone. Reviewers should read the reason.
+- `responseChecks`: opts the action out of a [response handling check](#response-handling-checks) (`boundary`, `pagination` or `errors`), with the reason it behaves differently on purpose. For `pagination` and `errors`, it can name the operations to opt out, and for `errors` the statuses.
 
 `vendorApiFixturesSchema` is the schema.
 
@@ -205,7 +254,7 @@ node scripts/connector_vendor_api --connector monday_com \
 
 - A `graphql` source's URL serves SDL or an introspection result, and an `mcp` source's serves a `tools/list` result, wrapped in JSON-RPC or not. The URL is only read with `GET`, so a server that needs an introspection request or an MCP session, or credentials, is captured once and served from a file.
 - GraphQL sources take no overlay corrections or pagination declarations yet.
-- Where an MCP server's own `tools/list` needs a session or credentials but its vendor publishes a document per tool, `--tool name=url` pins those instead, as URLs absolute or relative to the source's URL. GitHub's server is an example: its repository publishes a definition per tool. This excerpt lists two of them, and a real source lists every tool the connector's actions call, as recording runs them all:
+- Where an MCP server's own `tools/list` needs a session or credentials but its vendor publishes a document per tool, `--tool name=url` lists those instead, as URLs absolute or relative to the source's URL. GitHub's server is an example: its repository publishes a definition per tool. This excerpt lists two of them, and a real source lists every tool the connector's actions call, as recording runs them all:
 
   ```bash
   node scripts/connector_vendor_api --connector github \
@@ -255,7 +304,7 @@ Each connector in the JSON report gets a `verdict` and an `outcome`, and each of
 node scripts/connector_vendor_api --surface --report target/drift.json --github-repo elastic/kibana --dry-run
 ```
 
-Each connector whose outcome is `issue`, or whose vendor names a newer version that it fails against or sends itself, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, under `adopt` the sources the refresh moves to a newer version, and the body of the refresh PR. It also says how much the check covers (`coverage`, and as Markdown in `coverageAnnotation`): how many connectors are recorded, exempt (permanent or temporary) or neither, read from the committed artifacts as `--coverage` reads them; how many of the checked connectors can detect a vendor change, because they have a source that is fetched rather than captured and every such source was fetched on this run (the others are counted as captured only, or as having an unreachable source); and per connector, how many of its actions are tracked, meaning they call an operation a source describes, out of every action it declares. Both per-connector counts come from the drift report, so a report saved from another checkout stays consistent; a report written before coverage existed is still surfaced, and the annotation says its connectors' actions, and whether they can detect a vendor change, are unknown. If the coverage report can't be built, `--surface` logs a warning and leaves coverage out. Each `--drift` entry carries the same per-connector numbers in `coverage`, with its following and captured sources and its unmatched requests. `--dry-run` reads the issues but only logs what it would write.
+Each connector whose outcome is `issue`, or whose vendor names a newer version that it fails against or sends itself, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, under `adopt` the sources the refresh moves to a newer version, and the body of the refresh PR. It also says how much the check covers (`coverage`, and as Markdown in `coverageAnnotation`): how many connectors are recorded, exempt (permanent or temporary) or neither, read from the committed artifacts as `--coverage` reads them; how many of the checked connectors can detect a vendor change, because they have a source that is fetched rather than captured and every such source was fetched on this run (the others are counted as captured only, or as having an unreachable source); and per connector, how many of its actions are tracked, meaning they call an operation a source describes, out of every action it declares. Both per-connector counts come from the drift report, so a report saved from another checkout stays consistent; a report written before coverage existed is still surfaced, and the annotation says its connectors' actions, and whether they can detect a vendor change, are unknown. If the coverage report can't be built, `--surface` logs a warning and leaves coverage out. Each `--drift` entry carries the same per-connector numbers in `coverage`, with its following sources, the pinned ones among them, its captured sources and its unmatched requests; the annotation marks the pinned ones, as their fixed URL only shows a vendor that edits or removes that file. `--dry-run` reads the issues but only logs what it would write.
 
 The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, shows the coverage in the build annotation, and refreshes the artifacts of the `refresh` connectors in a single bot PR, moving the `adopt` sources with `--source`, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
 
@@ -308,7 +357,7 @@ Exempt connectors, and those not recorded yet, have no `vendor_api/manifest.json
 ```mermaid
 flowchart TD
     conn(["A connector with a vendor_api/manifest.json"]) -- "the check stops with an error" --> errEntry(["A report entry with the error"])
-    conn --> snap["Record the actions offline against the committed snapshots.<br/>Result: snapshot problems"]
+    conn --> snap["Record the actions offline against the committed snapshots,<br/>and run the response handling checks against them.<br/>Result: snapshot problems"]
     snap --> eachSource["Do these steps for each source in manifest.json.<br/>Do the steps for all sources at the same time"]
     eachSource --> isCaptured{"Is the source #quot;captured#quot;?"}
     isCaptured -- "yes" --> stCaptured["status: #quot;captured#quot;<br/>Do not fetch the source"]
@@ -328,7 +377,7 @@ flowchart TD
     noNewer --> anyUnreachable
     newerError --> anyUnreachable{"Is a source unreachable?"}
     anyUnreachable -- "yes" --> noCompare["Do not compare.<br/>The loaded sources get status: #quot;not-compared#quot;.<br/>There are no latest problems"]
-    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>Result: latest problems, changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has #quot;newerVersion#quot;"]
+    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>If that succeeds, run the response handling checks against the copy.<br/>Result: latest problems (response handling problems the snapshots have too are left out), changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has #quot;newerVersion#quot;"]
     compare --> same{"For each loaded source:<br/>is the new snapshot the same as the committed snapshot?"}
     same -- "yes" --> stUnchanged["status: #quot;unchanged#quot;"]
     same -- "no" --> stChanged["status: #quot;changed#quot;<br/>oasdiff gives each change a kind: breaking, deprecation or non-breaking.<br/>Without oasdiff, the changes have no kind"]
@@ -501,6 +550,8 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | `vendor-drift` | They pass against the snapshots, but not against the latest specs. |
 | `kibana-regression` | They fail against the snapshots already, without any vendor change. |
 | `unknown` | A source was unreachable, so the actions weren't run against the latest specs. |
+
+Passing includes the [response handling checks](#response-handling-checks). Against the latest specs, only a problem the snapshots don't have counts, such as a vendor documenting a new error status that a handler returns a result for. Each problem is listed under its action as well.
 
 **Outcome** (`outcome`)
 

@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "NextToken",
+            "in": "body"
+          },
+          "response": {
+            "itemsPath": "Groups",
+            "nextPath": "NextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/Groups",
+        "source": "xray"
+      }
+    ],
     "batchGetTraces": [
       {
         "method": "post",

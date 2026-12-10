@@ -27,7 +27,8 @@ They cover the docs page location, the availability statement and workflow claim
 internal wording in the docs page,
 navigation links, action and parameter descriptions, and `.max()` bounds on input strings and arrays.
 The vendor API contract test covers whether the connector's `vendor_api/` artifacts are current, and
-whether any action sends a request its vendor spec rejects, including at every schema bound and enum value.
+whether any action, or the connectivity `test` (recorded as `_test`), sends a request its vendor spec
+rejects, including at every schema bound and enum value.
 The checklist below is for what a test cannot judge: whether those descriptions and limits are *right*,
 and whether the vendor API artifacts are trustworthy.
 
@@ -157,11 +158,21 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
   should say page 2 was fetched for each paging list action.
 - **Fixtures** (`fixtures.json`): every `queries` entry claims an operation changes no vendor state; check
   the vendor's docs agree, or the `read` scope is wrong. `input` and `responses` should only supply what
-  generated values can't, such as an ID in the vendor's format.
+  generated values can't, such as an ID in the vendor's format. A `looseInputs` or `responseChecks`
+  entry turns a check off, so its reason should name why the action is meant to differ: a refinement
+  that validates the input another way, or a response the action handles on purpose. "Makes the test
+  pass" isn't a reason. The contract test fails on an entry that no longer turns anything off, so a
+  change that tightens an input or drops a call should remove the entry too.
 - **Schema bounds**: a `.max()` tightened to make the contract test pass should match the vendor's
-  documented limit, and the action's `.describe()` text should state the same limit.
+  documented limit, and the action's `.describe()` text should state the same limit. A `.regex()`,
+  `.guid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
+  vendor field with that constraint. Flag one copied onto a filter, a prefix or a cursor, which then
+  rejects the wildcards or names its `.describe()` text gives as examples. Flag `.uuid()` for a
+  vendor `format: uuid`, which rejects UUIDs outside versions 1 to 8; `.guid()` matches the format.
+  Each such input should have a row in `src/connector_spec_input_formats.test.ts` whose values come
+  from the vendor's docs or real responses.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
-  from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
+  from `manifest.json` should match the handler changes, including the `test` handler's under `_test`. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.
 
 ### Keep the Spec Small

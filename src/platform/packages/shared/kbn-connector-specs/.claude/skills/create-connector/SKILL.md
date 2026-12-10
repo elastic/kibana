@@ -312,8 +312,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    and Google Discovery documents all work.
    The script runs every action against a mock built from the spec, under each auth type, with inputs
    generated from its schema: without and with optional properties, at every upper bound, and with each
-   enum value. After changing the connector, rerun it without `--source` to record offline against the
-   committed snapshots.
+   enum value. The connector's enabled `test` handler runs too, as the `_test` action, so the operation
+   **Test** calls is recorded and served by the emulator; its problems are reported, and fixed in
+   `fixtures.json` and `manifest.json`, under `_test` like an action's. After changing the connector,
+   rerun it without `--source` to record offline against the committed snapshots.
 2. **Fix every problem it reports.** Fix the connector first; correct the spec only with evidence:
    - *breaks the spec*: the action sent something the vendor rejects. A *String is too long* or
      *exceeds maximum* error usually means the action's schema is looser than the vendor's; tighten the
@@ -332,6 +334,23 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
      input; add the `input` it needs, or fix the handler.
    - *looks like it returns a collection, but has no pagination*: declare `pagination` for that
      operation in `manifest.json`, or `"none"` if it returns everything at once.
+   - *input "…" accepts more than … allows*: the input takes values the vendor field it feeds
+     rejects, for the `format`, `pattern`, `enum` or bound named. Give the input the same constraint
+     (`.guid()` for `format: uuid`, as zod's `.uuid()` also rejects UUIDs the vendor takes;
+     `.datetime({ offset: true })` for `date-time`; the vendor's `pattern` as a `.regex()`). An
+     `anyOf` finding lists every shape the vendor takes; accept all of them, not just the first.
+     Copy a constraint only onto the input the finding names: a filter, a prefix or a pagination
+     cursor isn't an identifier, even when it filters on one. If the input is looser on purpose, such
+     as a refinement that checks the value another way, list it under `looseInputs` in
+     `fixtures.json` with that reason. For every input you give a format or pattern, add a row to
+     `src/connector_spec_input_formats.test.ts` with values the vendor takes and values it doesn't.
+   - *failed on a response at the schema's bounds*, *crashed on HTTP …* or *returned a result for
+     HTTP …*: the handler throws on a response the vendor can send, or turns a vendor error into a
+     result. Fix the handler. *Stopped paging*, *didn't stop* or *returned a result missing … items*:
+     the handler's pagination disagrees with the operation's `pagination` descriptor; fix whichever
+     is wrong against the vendor's docs. Opt out under `responseChecks` in `fixtures.json` only when
+     the action behaves that way on purpose, and say why. A check *skipped* because the action's
+     fixture answers every call isn't a problem.
 3. **Review the warnings.** For each proposed `pagination` descriptor, check it against the vendor's docs:
    the parameter that selects the page, the page size parameter, and where the items and the next cursor
    sit in the response. Correct it in `manifest.json`; the script keeps what is declared. Handler errors
@@ -382,8 +401,9 @@ availability `supportedFeatureIds` allows (and only that), that a page for a con
 support does not describe workflow use, that the docs page avoids internal wording ("custom connector", "MCP-native",
 "connector spec"), that the navigation links resolve, that every tool action and input parameter has a
 description, and that every input string and array has a `.max()`. The vendor API contract test checks
-that the connector's `vendor_api/` artifacts are current and that no action sends a request the vendor's
-spec rejects. Do not re-check those by hand.
+that the connector's `vendor_api/` artifacts are current, that no action sends a request the vendor's
+spec rejects or has an input looser than the vendor field it feeds, and that each action handles the
+boundary, multi-page and error responses the spec allows. Do not re-check those by hand.
 
 Then, before treating the connector as done, re-read the whole diff once, end to end, specifically hunting for:
 
