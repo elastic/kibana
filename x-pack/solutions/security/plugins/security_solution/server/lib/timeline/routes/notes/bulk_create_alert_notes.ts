@@ -18,6 +18,8 @@ import {
 } from '../../../../../common/api/timeline';
 import { bulkCreateAlertNotes } from '../../saved_object/notes/bulk_create_alert_notes';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
+import { auditAlertNotesCreate } from './audit_alert_notes';
+import { findReadableAlertIds } from './find_readable_alert_ids';
 
 export const bulkCreateAlertNotesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -48,10 +50,33 @@ export const bulkCreateAlertNotesRoute = (
         const siemResponse = buildSiemResponse(response);
 
         try {
-          const frameworkRequest = await buildFrameworkRequest(context, request);
+          const [core, securitySolution] = await Promise.all([
+            context.core,
+            context.securitySolution,
+          ]);
           const { alert_ids: alertIds, note } = request.body;
 
-          const result = await bulkCreateAlertNotes({ request: frameworkRequest, alertIds, note });
+          const readableAlertIds = await findReadableAlertIds({
+            esClient: core.elasticsearch.client.asCurrentUser,
+            index: securitySolution.getAppClient().getAlertsIndex(),
+            alertIds,
+          });
+          const notFoundErrors = [...new Set(alertIds)]
+            .filter((alertId) => !readableAlertIds.has(alertId))
+            .map((alertId) => ({
+              alert_id: alertId,
+              message: 'Alert not found',
+              status_code: 404,
+            }));
+
+          const frameworkRequest = await buildFrameworkRequest(context, request);
+          const { created, errors } = await bulkCreateAlertNotes({
+            request: frameworkRequest,
+            alertIds: [...readableAlertIds],
+            note,
+          });
+          const result = { created, errors: [...notFoundErrors, ...errors] };
+          auditAlertNotesCreate(securitySolution.getAuditLogger(), result);
 
           if (eventBus) {
             for (const { noteId, createdBy, eventId } of result.created) {
