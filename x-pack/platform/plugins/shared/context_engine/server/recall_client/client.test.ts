@@ -9,7 +9,12 @@ import { errors } from '@elastic/elasticsearch';
 import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import type { RecallJsonResponse } from '@kbn/context-engine-common';
+import type {
+  RecallFormat,
+  RecallJsonResponse,
+  RecallResponse,
+  RecallYamlResponse,
+} from '@kbn/context-engine-common';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
@@ -71,7 +76,7 @@ describe('recall client', () => {
   let auditLog: jest.Mock;
   let auditAsScoped: jest.Mock;
 
-  const recall = (input: Partial<RecallInput> = {}) => {
+  const buildClient = () => {
     const uiSettingsClient = {
       get: jest.fn(async (key: string) => {
         if (!(key in settings)) {
@@ -102,12 +107,15 @@ describe('recall client', () => {
       recallService,
       getAiIndexDataReadService,
     } as unknown as RecallClientDeps;
-    return createRecallClient(deps, request).recall({
+    return createRecallClient(deps, request);
+  };
+
+  const recall = (input: Partial<RecallInput> = {}) =>
+    buildClient().recall({
       query: 'Why is checkout slow?',
       include: ['ai_index:*'],
       ...input,
     });
-  };
 
   const auditedEvents = () => auditLog.mock.calls.map(([event]) => event);
   const recallRequest = () => recallService.recall.mock.calls[0][1];
@@ -134,7 +142,13 @@ describe('recall client', () => {
     }));
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     asScoped = jest.fn(() => ({ asCurrentUser: esClient }));
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
+    readService = {
+      query: jest.fn(),
+      describe: jest.fn(),
+      export: jest.fn(),
+      list: jest.fn(),
+      search: jest.fn(),
+    };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
     recallService = { recall: jest.fn() };
     recallService.recall.mockResolvedValue(recalled);
@@ -336,7 +350,7 @@ describe('recall client', () => {
       );
     });
 
-    it('passes the session ids and token budget to the service', async () => {
+    it('passes the session ids and token budget to the service without format when omitted', async () => {
       await recall({
         include: ['session_events', 'ai_index:ops-memory'],
         sessionIds: ['s1', 's2'],
@@ -350,6 +364,50 @@ describe('recall client', () => {
         session_ids: ['s1', 's2'],
         token_budget: 2000,
       });
+      expect(recallRequest()).not.toHaveProperty('format');
+    });
+
+    it('defaults to json when format is omitted and forwards explicit json, yaml, and dynamic formats', async () => {
+      const yamlResponse: RecallYamlResponse = {
+        context:
+          'results:\n  - id: ki-1\n    source: ai_index:ops\n    content: Checkout depends on payments\n',
+        took_ms: 9,
+      };
+      const client = buildClient();
+
+      const defaultResponse: RecallJsonResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+      });
+      expect(defaultResponse).toBe(recalled);
+      expect(recallService.recall.mock.calls[0][1]).not.toHaveProperty('format');
+
+      const jsonResponse: RecallJsonResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: 'json',
+      });
+      expect(jsonResponse).toBe(recalled);
+      expect(recallService.recall.mock.calls[1][1]).toMatchObject({ format: 'json' });
+
+      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      const typedYamlResponse: RecallYamlResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: 'yaml',
+      });
+      expect(typedYamlResponse).toBe(yamlResponse);
+      expect(recallService.recall.mock.calls[2][1]).toMatchObject({ format: 'yaml' });
+
+      const dynamicFormat: RecallFormat = 'yaml';
+      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      const dynamicResponse: RecallResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: dynamicFormat,
+      });
+      expect(dynamicResponse).toBe(yamlResponse);
+      expect(recallService.recall.mock.calls[3][1]).toMatchObject({ format: 'yaml' });
     });
 
     it.each([
@@ -518,6 +576,38 @@ describe('recall client', () => {
             user: { target: { id: 'u_other' } },
           }),
         ]);
+      });
+
+      it('emits the same success audit event for yaml without leaking YAML content', async () => {
+        recallService.recall.mockResolvedValueOnce({
+          context: `results:\n  - id: m1\n    session_id: ${secretSessionId}\n    source: session_memory\n    date: 2026-11-21T10:00:00.000Z\n    content: ${secretContent}\n`,
+          took_ms: 8,
+        });
+
+        await recall({
+          query: secretQuery,
+          include: ['session_memory'],
+          sessionIds: [secretSessionId],
+          format: 'yaml',
+        });
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'User has recalled session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'success',
+            },
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+          },
+        ]);
+        const serialized = JSON.stringify(auditedEvents()[0]);
+        expect(serialized).not.toContain(secretQuery);
+        expect(serialized).not.toContain(secretContent);
+        expect(serialized).not.toContain(secretSessionId);
       });
     });
 
@@ -737,6 +827,34 @@ describe('recall client', () => {
               message: 'Error',
             },
           }),
+        ]);
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
+      });
+
+      it('sanitizes a failed yaml recall without leaking query details', async () => {
+        const error = new Error(`yaml recall failed for "${secretQuery}"`);
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(
+          recall({ query: secretQuery, include: ['session_memory'], format: 'yaml' })
+        ).rejects.toBe(error);
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'Error',
+              message: 'Error',
+            },
+          },
         ]);
         expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
       });

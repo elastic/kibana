@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { APPLIED_TAG, DISMISSED_TAG } from './common';
+export { ACKNOWLEDGED_TAG, APPLIED_TAG, DISMISSED_TAG } from './common';
 export {
   EXCEPTION_ENTRY,
   EXCEPTION_PROPOSAL,
@@ -17,10 +17,14 @@ export {
   RISK_SCORE_PROPOSAL,
 } from './proposals';
 export {
+  runReviewCase,
   runScriptedReviewCase,
   startReviewHarness,
+  STEP_TIMEOUT_MS,
   TEST_TIMEOUT_MS,
   type ReviewCaseFixtures,
+  type ReviewCaseResult,
+  type ReviewScenario,
 } from './review_case';
 export { cleanUpReviewCase } from './cleanup';
 export {
