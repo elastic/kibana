@@ -447,7 +447,7 @@ serverless: preview
 | **Action** | **Outcome** | **Description** |
 | --- | --- | --- |
 | `proposal_action_start` | `unknown` | User is executing action [workflow=x] of proposal [id=x]: an approved proposal's action has started running. `event.category` is `process`. `labels.action_workflow_id` names the action. `labels.decided_by` and `labels.decision_mode` name who approved it and how, when the proposal stores them. Never carries the action input. Refer to [Trace a proposal action](#proposal-action-details). |
-| `proposal_action_end` | `success` | Action [workflow=x] of proposal [id=x] succeeded. Carries the same labels as `proposal_action_start`, plus `labels.action_execution_id` when the run that executed the action is known. |
+| `proposal_action_end` | `success` | Action [workflow=x] of proposal [id=x] succeeded. Carries the same labels as `proposal_action_start`, plus `labels.ended_by`, which says how the action ended, and `labels.action_execution_id` when the run that executed the action is known. |
 | | `failure` | Action [workflow=x] of proposal [id=x] failed. `error.code` is the fixed `proposal_action_failed`; `error.message` is omitted, because the failure the action reported can quote the action input. The error itself stays on the proposal. |
 
 #### Trace a proposal action [proposal-action-details]
