@@ -13,7 +13,12 @@ const status = (
   name: string,
   isConnected: boolean,
   hasSessionSummaries: boolean | null
-): RemoteClusterStatus => ({ name, isConnected, hasSessionSummaries });
+): RemoteClusterStatus => ({
+  name,
+  isConnected,
+  problem: isConnected ? null : 'unreachable',
+  hasSessionSummaries,
+});
 
 describe('useClustersWithSummaries', () => {
   it('lists the connected clusters that have summaries', () => {

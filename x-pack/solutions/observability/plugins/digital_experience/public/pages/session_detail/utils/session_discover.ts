@@ -16,7 +16,7 @@ const AFTER_END_MS = 5 * 60_000;
 
 /**
  * Every raw event of the session, in time order: for what the session page doesn't show. It reads
- * the indices the views read, so a session of a remote cluster is found there too.
+ * the indices it is given, those of the cluster the session lives on.
  */
 export const sessionEsqlQuery = (
   { serviceName, sessionId }: Pick<SessionSummary, 'serviceName' | 'sessionId'>,

@@ -8,7 +8,10 @@
 import {
   CROSS_PROJECT_INDICES,
   LOCAL_INDICES,
+  REMOTE_CLUSTER_NAME_PATTERN,
   getRemoteClusterAliases,
+  indicesOfSession,
+  resolveClusterIndices,
   resolveIndices,
   searchesCluster,
 } from './indices';
@@ -116,4 +119,34 @@ describe('searchesCluster', () => {
   it('is false for every cluster when only this cluster is searched', () => {
     expect(searchesCluster(LOCAL_INDICES, 'eu-west')).toBe(false);
   });
+});
+
+describe('indicesOfSession', () => {
+  const selection = resolveIndices(['eu-west', 'us-east']);
+
+  it("is the cluster the session lives on's alone, whatever else the space searches", () => {
+    expect(indicesOfSession(selection, 'eu-west')).toEqual(resolveClusterIndices('eu-west'));
+  });
+
+  it("is this cluster's alone for a session of its own, so a remote cluster being down does not fail it", () => {
+    expect(indicesOfSession(selection, undefined)).toBe(LOCAL_INDICES);
+    expect(indicesOfSession(selection, null)).toBe(LOCAL_INDICES);
+  });
+
+  it("is the space's indices under cross-project search, which routes by itself", () => {
+    expect(indicesOfSession(CROSS_PROJECT_INDICES, undefined)).toBe(CROSS_PROJECT_INDICES);
+  });
+});
+
+describe('REMOTE_CLUSTER_NAME_PATTERN', () => {
+  it.each(['eu-west', 'eu_west', 'eu.west', 'EU1', 'a'])('takes %s', (name) => {
+    expect(REMOTE_CLUSTER_NAME_PATTERN.test(name)).toBe(true);
+  });
+
+  it.each(['foo,logs-*', 'eu-*', 'eu:west', '-eu-west', 'eu west', '', '*'])(
+    'does not take %j, which would search more than the cluster',
+    (name) => {
+      expect(REMOTE_CLUSTER_NAME_PATTERN.test(name)).toBe(false);
+    }
+  );
 });

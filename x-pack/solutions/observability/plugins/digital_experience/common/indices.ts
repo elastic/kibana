@@ -36,6 +36,12 @@ export const MAX_SELECTED_REMOTE_CLUSTERS = 100;
 export const REMOTE_CLUSTER_NAME_MAX_LENGTH = 256;
 
 /**
+ * What a remote cluster alias may be made of: a name is written into an index expression, where a
+ * comma, a wildcard, a colon or a leading `-` would search something else than that cluster.
+ */
+export const REMOTE_CLUSTER_NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
+/**
  * The remote cluster aliases the views search: `*` for all of them, else the selected ones this
  * cluster still has, as an alias it no longer has fails the whole search. A cluster that is down
  * stays in: the search skips it (`skip_unavailable`), and searching is what reconnects an idle one.
@@ -145,11 +151,20 @@ export interface RemoteClustersSettingsResponse {
   isCrossProjectSearch: boolean;
 }
 
+export type RemoteClusterProblem = 'removed' | 'unreachable' | 'failed';
+
 /** One remote cluster the views search, and whether they can use it. */
 export interface RemoteClusterStatus {
   name: string;
   /** Whether this cluster is connected to it; a selected cluster that was removed is not. */
   isConnected: boolean;
+  /**
+   * Why the cluster's data is missing, for the ones that are not connected: `removed` for a
+   * selected cluster this cluster does not have any more, `unreachable` for one the search skipped,
+   * `failed` for one the search reached but could not read, e.g. for lack of a privilege. `null`
+   * for a cluster that is searched.
+   */
+  problem: RemoteClusterProblem | null;
   /**
    * Whether it has session summaries, which only a cluster running the summaries task has. `null`
    * when that is not known: the cluster was not searched, or the probe failed, e.g. for lack of a
@@ -170,6 +185,21 @@ export interface RemoteClustersStatusResponse {
 export const clusterOfIndex = (index: string): string | undefined => {
   const separator = index.indexOf(':');
   return separator > 0 ? index.slice(0, separator) : undefined;
+};
+
+/**
+ * The indices a session's records are read from: those of the cluster it lives on, or when it has
+ * none named, its own cluster's alone (the projects of the space under cross-project search),
+ * whatever other clusters the space searches, as one of them being down must not fail it.
+ */
+export const indicesOfSession = (
+  indices: DigitalExperienceIndices,
+  cluster?: string | null
+): DigitalExperienceIndices => {
+  if (cluster) {
+    return resolveClusterIndices(cluster);
+  }
+  return indices.isCrossProjectSearch ? indices : LOCAL_INDICES;
 };
 
 /**

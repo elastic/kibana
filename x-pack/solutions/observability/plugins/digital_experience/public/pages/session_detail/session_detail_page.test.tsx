@@ -43,7 +43,7 @@ import {
   VIRTUALIZE_ABOVE_VISITS,
 } from './utils/journey_navigation';
 import { useIndices } from '../../hooks/use_indices';
-import { LOCAL_INDICES } from '../../../common/indices';
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 jest.mock('../../hooks/use_indices');
 jest.mock('../../breadcrumbs/use_route_breadcrumb');
@@ -713,6 +713,33 @@ describe('SessionDetailPage', () => {
     expect(screen.getByTestId('digitalExperienceSessionOpenInDiscover')).toHaveAttribute(
       'href',
       '/app/discover#/?esql'
+    );
+  });
+
+  it('opens the Discover query of a session in the cluster it lives on alone, not in every cluster the space searches', async () => {
+    jest.mocked(useIndices).mockReturnValue({
+      indices: resolveIndices(['eu-west', 'us-east']),
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+    const base = detail();
+    mockDetail.mockResolvedValue({ ...base, session: { ...base.session, cluster: 'eu-west' } });
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceSessionStarted');
+    await waitFor(() =>
+      expect(mockGetRedirectUrl).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: {
+            esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
+          },
+        })
+      )
+    );
+    expect(mockGetRedirectUrl).not.toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: { esql: expect.stringContaining('us-east:') },
+      })
     );
   });
 

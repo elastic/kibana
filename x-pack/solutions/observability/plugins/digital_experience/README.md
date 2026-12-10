@@ -357,14 +357,16 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   cluster. A remote cluster needs Kibana with sessions turned on to have any.
 - **Session detail and replay.** A session lives on one cluster. The summary is looked up across the
   selected clusters, the `_index` of the hit (`eu-west:digital-experience-sessions-browser-1-…`)
-  names the cluster that owns it, and the session's events are read from that cluster only. The
-  replay records are read across the selected clusters, as one session's sit on one of them.
+  names the cluster that owns it, and the session's events are read from that cluster only, the
+  Discover link and the replay records too, so another cluster being down does not make a session
+  partial. A session of this cluster's own reads this cluster alone.
 - **Links to the remote Kibana.** The summaries carry `kibana_url`, the public base URL of the
   Kibana that built them (`server.publicBaseUrl`; left out when it is not set), so the header of a
   session of another cluster has an "Open in <cluster>" item. The field was added without a
   `SESSIONS_VERSION` bump, as sessions have not shipped, so a summary has it once its session gets
   new events or the index is rebuilt. Older summaries have none, and their sessions have no such
-  item until then. It is mapped only once the index template is put again, which the task does
+  item until then. The link opens the default space of that Kibana: the summary does not carry
+  the space the feature is used in over there. It is mapped only once the index template is put again, which the task does
   when it rebuilds for a new version or finds the template missing, not when a new week's index is
   created: until then it lives in `_source` alone. The session detail and list read it from
   `_source`, so the missing mapping costs nothing, but an ES|QL read would find nothing.
@@ -379,6 +381,10 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
 - **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and the
   backend spans counted for a request or session, which are read from the indices APM is
   configured with, so a request found on a remote cluster counts none.
+- **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
+  them without the `monitor` privilege. Only users who can change the settings (the manage
+  privilege) are given the full list to pick from; users who only read are given the clusters
+  selected, which the views search anyway, and none when every cluster is searched.
 - **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
   `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
   privilege (`remote_indices`) of their role.
@@ -387,8 +393,10 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
 a cluster that is down instead of failing: ES|QL answers with `is_partial: true`, and a search with
 the cluster `skipped`. `GET /internal/digital_experience/settings/clusters` probes the selected
 clusters as the user, and the callout under the header of the Applications list and the application
-pages names the ones that are not connected ("Showing partial results") and the connected ones with
-no session summaries. Without the callout's data (the probe fails), nothing is shown.
+pages names the ones that are not connected ("Showing partial results"), the selected ones this
+cluster no longer has, the ones that are connected but could not be searched (a role that cannot
+read there), and the connected ones with no session summaries. Without the callout's data (the
+probe fails), nothing is shown. The status is read only while remote clusters are searched.
 
 ## Pages
 

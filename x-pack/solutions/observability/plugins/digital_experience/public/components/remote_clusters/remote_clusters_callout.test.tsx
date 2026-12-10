@@ -37,8 +37,8 @@ describe('RemoteClustersCallout', () => {
   it('names the clusters that are down as partial results', async () => {
     mockFetch.mockResolvedValue({
       clusters: [
-        { name: 'eu-west', isConnected: false, hasSessionSummaries: false },
-        { name: 'us-east', isConnected: true, hasSessionSummaries: true },
+        { name: 'eu-west', isConnected: false, problem: 'unreachable', hasSessionSummaries: false },
+        { name: 'us-east', isConnected: true, problem: null, hasSessionSummaries: true },
       ],
     });
     renderCallout();
@@ -54,7 +54,7 @@ describe('RemoteClustersCallout', () => {
 
   it('names the connected clusters without session summaries', async () => {
     mockFetch.mockResolvedValue({
-      clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: false }],
+      clusters: [{ name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: false }],
     });
     renderCallout();
 
@@ -65,7 +65,7 @@ describe('RemoteClustersCallout', () => {
 
   it('shows nothing while every remote cluster is fine', async () => {
     mockFetch.mockResolvedValue({
-      clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      clusters: [{ name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: true }],
     });
     const { container } = renderCallout();
 
@@ -81,14 +81,53 @@ describe('RemoteClustersCallout', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('says a selected cluster this cluster no longer has was not found, not that it is not connected', async () => {
+    mockFetch.mockResolvedValue({
+      clusters: [
+        { name: 'gone', isConnected: false, problem: 'removed', hasSessionSummaries: false },
+      ],
+    });
+    renderCallout();
+
+    const callout = await screen.findByTestId('digitalExperienceRemoteClustersRemoved');
+    expect(callout).toHaveTextContent('gone');
+    expect(callout).toHaveTextContent('no longer set up');
+    expect(screen.queryByTestId('digitalExperienceRemoteClustersDown')).not.toBeInTheDocument();
+  });
+
+  it('says a cluster that could not be searched is not a connection problem, and to check the role', async () => {
+    mockFetch.mockResolvedValue({
+      clusters: [
+        { name: 'eu-west', isConnected: false, problem: 'failed', hasSessionSummaries: null },
+      ],
+    });
+    renderCallout();
+
+    const callout = await screen.findByTestId('digitalExperienceRemoteClustersFailed');
+    expect(callout).toHaveTextContent('eu-west');
+    expect(callout).toHaveTextContent('could not be searched');
+    expect(screen.queryByTestId('digitalExperienceRemoteClustersDown')).not.toBeInTheDocument();
+  });
+
   it('reads the status again when the remote clusters change', async () => {
     mockFetch.mockResolvedValue({ clusters: [] });
     const { rerender } = renderCallout();
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
 
-    mockUseIndices.mockReturnValue({ indices: LOCAL_INDICES, isLoading: false });
+    mockUseIndices.mockReturnValue({
+      indices: resolveIndices(['eu-west', 'us-east']),
+      isLoading: false,
+    });
     rerender(<RemoteClustersCallout />);
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not read the status while only this cluster is searched', async () => {
+    mockUseIndices.mockReturnValue({ indices: LOCAL_INDICES, isLoading: false });
+    const { container } = renderCallout();
+
+    expect(container).toBeEmptyDOMElement();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

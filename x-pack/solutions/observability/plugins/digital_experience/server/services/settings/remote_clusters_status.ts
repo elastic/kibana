@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type {
   RemoteCluster,
+  RemoteClusterProblem,
   RemoteClusterStatus,
   RemoteClustersSettings,
 } from '../../../common/indices';
@@ -19,14 +20,15 @@ const RECONNECT_WAIT_MS = 1000;
 
 const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+    const done = () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
       resolve();
-    });
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
   });
 
-/** A cluster the settings name, and whether this cluster still has it. */
 export interface SettingsCluster {
   name: string;
   known: boolean;
@@ -50,6 +52,13 @@ export const clustersOfSettings = (
  * says whether the summaries are there and whether the user can search the cluster at all. A
  * cluster the search skips or fails on, or that was removed, is reported as not connected.
  */
+const toProblem = (isKnown: boolean, failed: boolean): RemoteClusterProblem => {
+  if (!isKnown) {
+    return 'removed';
+  }
+  return failed ? 'failed' : 'unreachable';
+};
+
 export const getRemoteClustersStatus = async ({
   esClient,
   clusters,
@@ -64,10 +73,18 @@ export const getRemoteClustersStatus = async ({
 }): Promise<RemoteClusterStatus[]> => {
   const known = clusters.filter((cluster) => cluster.known);
   if (known.length === 0) {
-    return clusters.map(({ name }) => ({ name, isConnected: false, hasSessionSummaries: false }));
+    return clusters.map(({ name }) => ({
+      name,
+      isConnected: false,
+      problem: 'removed',
+      hasSessionSummaries: false,
+    }));
   }
 
-  const probed = new Map<string, { searched: boolean; hasSessionSummaries: boolean }>();
+  const probed = new Map<
+    string,
+    { searched: boolean; failed: boolean; hasSessionSummaries: boolean }
+  >();
   let probeFailed = false;
   const probe = async (names: string[]) => {
     const response = await esClient.search(
@@ -84,6 +101,7 @@ export const getRemoteClustersStatus = async ({
       const searched = detail.status === 'successful' || detail.status === 'partial';
       probed.set(name, {
         searched,
+        failed: detail.status === 'failed',
         hasSessionSummaries: searched && (detail._shards?.total ?? 0) > 0,
       });
     });
@@ -104,10 +122,12 @@ export const getRemoteClustersStatus = async ({
 
   return clusters.map(({ name, known: isKnown }) => {
     const result = probed.get(name);
+    // A failed probe says nothing about the connection, so a cluster this cluster has stays up.
+    const isConnected = isKnown && (probeFailed || result?.searched === true);
     return {
       name,
-      // A failed probe says nothing about the connection, so a cluster this cluster has stays up.
-      isConnected: isKnown && (probeFailed || result?.searched === true),
+      isConnected,
+      problem: isConnected ? null : toProblem(isKnown, result?.failed === true),
       // A cluster that was removed has none; one that was not searched, or whose probe failed, is
       // not known to have none, which the UI must not tell users to fix by turning sessions on.
       hasSessionSummaries: !isKnown ? false : result?.searched ? result.hasSessionSummaries : null,

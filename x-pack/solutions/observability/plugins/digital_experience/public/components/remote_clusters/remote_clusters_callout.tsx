@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { EuiPageSection, EuiSpacer } from '@elastic/eui';
+import { EuiFlexGroup, EuiPageSection, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import type { RemoteClusterProblem } from '../../../common/indices';
 import { useRemoteClustersStatus } from '../../hooks/use_remote_clusters_status';
 
 /**
@@ -21,53 +22,99 @@ import { useRemoteClustersStatus } from '../../hooks/use_remote_clusters_status'
  */
 export function RemoteClustersCallout({ inPageSection = false }: { inPageSection?: boolean }) {
   const clusters = useRemoteClustersStatus();
-  const down = clusters.filter(({ isConnected }) => !isConnected).map(({ name }) => name);
+  const namesOf = (problem: RemoteClusterProblem) =>
+    clusters.filter((cluster) => cluster.problem === problem).map(({ name }) => name);
+  const down = namesOf('unreachable');
+  const removed = namesOf('removed');
+  const failed = namesOf('failed');
   const withoutSummaries = clusters
     .filter(({ isConnected, hasSessionSummaries }) => isConnected && hasSessionSummaries === false)
     .map(({ name }) => name);
-  if (down.length === 0 && withoutSummaries.length === 0) {
+  if (
+    down.length === 0 &&
+    removed.length === 0 &&
+    failed.length === 0 &&
+    withoutSummaries.length === 0
+  ) {
     return null;
   }
 
-  const callouts = (
+  const callouts = [
+    down.length > 0 && (
+      <KbnWarningCallout
+        key="Down"
+        data-test-subj="digitalExperienceRemoteClustersDown"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.downTitle', {
+          defaultMessage: 'Showing partial results',
+        })}
+        text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.downText', {
+          defaultMessage:
+            '{count, plural, one {The remote cluster {clusters} is} other {The remote clusters {clusters} are}} not connected, so {count, plural, one {its} other {their}} data is missing.',
+          values: { count: down.length, clusters: down.join(', ') },
+        })}
+      />
+    ),
+    removed.length > 0 && (
+      <KbnWarningCallout
+        key="Removed"
+        data-test-subj="digitalExperienceRemoteClustersRemoved"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.removedTitle', {
+          defaultMessage: 'Selected remote clusters not found',
+        })}
+        text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.removedText', {
+          defaultMessage:
+            '{count, plural, one {The remote cluster {clusters} is} other {The remote clusters {clusters} are}} selected in the remote cluster settings but {count, plural, one {is} other {are}} no longer set up on this cluster, so {count, plural, one {its} other {their}} data is missing. Update the selection in the settings.',
+          values: { count: removed.length, clusters: removed.join(', ') },
+        })}
+      />
+    ),
+    failed.length > 0 && (
+      <KbnWarningCallout
+        key="Failed"
+        data-test-subj="digitalExperienceRemoteClustersFailed"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.failedTitle', {
+          defaultMessage: 'Some remote clusters could not be searched',
+        })}
+        text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.failedText', {
+          defaultMessage:
+            '{count, plural, one {The remote cluster {clusters} is} other {The remote clusters {clusters} are}} connected but could not be searched, so {count, plural, one {its} other {their}} data is missing. Check that your role can read the indices there.',
+          values: { count: failed.length, clusters: failed.join(', ') },
+        })}
+      />
+    ),
+    withoutSummaries.length > 0 && (
+      <KbnInfoCallout
+        key="NoSummaries"
+        data-test-subj="digitalExperienceRemoteClustersNoSummaries"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.noSummariesTitle', {
+          defaultMessage: 'No session summaries on some remote clusters',
+        })}
+        text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.noSummariesText', {
+          defaultMessage:
+            'Sessions from {clusters} are missing from the Sessions list. Turn sessions on in the Kibana of {count, plural, one {that cluster} other {those clusters}}.',
+          values: { count: withoutSummaries.length, clusters: withoutSummaries.join(', ') },
+        })}
+      />
+    ),
+  ].filter(Boolean);
+
+  const content = (
     <>
-      {down.length > 0 && (
-        <KbnWarningCallout
-          data-test-subj="digitalExperienceRemoteClustersDown"
-          size="s"
-          title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.downTitle', {
-            defaultMessage: 'Showing partial results',
-          })}
-          text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.downText', {
-            defaultMessage:
-              '{count, plural, one {The remote cluster {clusters} is} other {The remote clusters {clusters} are}} not connected, so {count, plural, one {its} other {their}} data is missing.',
-            values: { count: down.length, clusters: down.join(', ') },
-          })}
-        />
-      )}
-      {down.length > 0 && withoutSummaries.length > 0 && <EuiSpacer size="s" />}
-      {withoutSummaries.length > 0 && (
-        <KbnInfoCallout
-          data-test-subj="digitalExperienceRemoteClustersNoSummaries"
-          size="s"
-          title={i18n.translate('xpack.digitalExperience.remoteClusters.callout.noSummariesTitle', {
-            defaultMessage: 'No session summaries on some remote clusters',
-          })}
-          text={i18n.translate('xpack.digitalExperience.remoteClusters.callout.noSummariesText', {
-            defaultMessage:
-              'Sessions from {clusters} are missing from the Sessions list. Turn sessions on in the Kibana of {count, plural, one {that cluster} other {those clusters}}.',
-            values: { count: withoutSummaries.length, clusters: withoutSummaries.join(', ') },
-          })}
-        />
-      )}
+      <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+        {callouts}
+      </EuiFlexGroup>
       {!inPageSection && <EuiSpacer size="m" />}
     </>
   );
   return inPageSection ? (
     <EuiPageSection paddingSize="m" restrictWidth={false}>
-      {callouts}
+      {content}
     </EuiPageSection>
   ) : (
-    callouts
+    content
   );
 }

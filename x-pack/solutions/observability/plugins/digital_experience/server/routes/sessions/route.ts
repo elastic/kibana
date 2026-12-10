@@ -59,7 +59,8 @@ import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
 import {
   REMOTE_CLUSTER_NAME_MAX_LENGTH,
-  resolveClusterIndices,
+  REMOTE_CLUSTER_NAME_PATTERN,
+  indicesOfSession,
   searchesCluster,
 } from '../../../common/indices';
 import { getIndices } from '../../lib/helpers/get_indices';
@@ -604,7 +605,12 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
         .object({
           cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
           /** The remote cluster the session lives on, whose records the recording is read from. */
-          cluster: z.string().min(1).max(REMOTE_CLUSTER_NAME_MAX_LENGTH).optional(),
+          cluster: z
+            .string()
+            .min(1)
+            .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+            .regex(REMOTE_CLUSTER_NAME_PATTERN)
+            .optional(),
         })
         .optional(),
     })
@@ -614,7 +620,8 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
     const indices = await getIndices(context.core, logger);
     const cluster = params.query?.cluster;
     // A session lives on one cluster, so its recording is read from that one alone: another
-    // cluster being down must not fail it. Only a cluster the space searches can be named. Under
+    // cluster being down must not fail it, a session of this cluster included, which names none.
+    // Only a cluster the space searches can be named. Under
     // cross-project search the name is the prefix of a linked project, which the space's routing
     // scopes, so there is no list of clusters to hold it against.
     if (
@@ -627,7 +634,7 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
-        indices: cluster === undefined ? indices : resolveClusterIndices(cluster),
+        indices: indicesOfSession(indices, cluster),
         cursor: params.query?.cursor,
         logger,
       });

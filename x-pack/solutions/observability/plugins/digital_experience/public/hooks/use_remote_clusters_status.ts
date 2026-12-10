@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import type { RemoteClusterStatus } from '../../common/indices';
 import { useApiClient } from './use_api_client';
@@ -17,8 +17,9 @@ export const REMOTE_CLUSTERS_STATUS_REFRESH_MS = 60_000;
 export interface RemoteClustersStatusState {
   clusters: RemoteClusterStatus[];
   /**
-   * Whether the first read is still in flight with remote clusters searched, so a view that
-   * chooses by the status waits for it instead of showing the choice it would make without it.
+   * Whether the status is not known yet: the indices that say which clusters are searched are
+   * loading, or the first read with remote clusters searched is in flight. A view that chooses by
+   * the status waits for it instead of showing the choice it would make without it.
    */
   isLoading: boolean;
 }
@@ -34,27 +35,21 @@ export const useRemoteClustersStatusState = (): RemoteClustersStatusState => {
   const apiClient = useApiClient();
   const {
     indices: { remoteClusters },
+    isLoading: isIndicesLoading,
   } = useIndices();
   const clustersKey = remoteClusters.join(',');
+  // Nothing to read while only this cluster is searched, nor until the indices say which are.
+  const isWatching = !isIndicesLoading && clustersKey !== '';
   const { value, error, refresh } = useAbortableAsync(
     ({ signal }) =>
-      apiClient.fetch('GET /internal/digital_experience/settings/clusters', { signal }),
-    [apiClient]
+      isIndicesLoading || clustersKey === ''
+        ? undefined
+        : apiClient.fetch('GET /internal/digital_experience/settings/clusters', { signal }),
+    [apiClient, isIndicesLoading, clustersKey]
   );
 
-  // The selection changed: read again, as the first read of the page is the one above.
-  const isFirstRead = useRef(true);
   useEffect(() => {
-    if (isFirstRead.current) {
-      isFirstRead.current = false;
-      return;
-    }
-    refresh();
-  }, [clustersKey, refresh]);
-
-  // Nothing to watch while only this cluster is searched.
-  useEffect(() => {
-    if (clustersKey === '') {
+    if (!isWatching) {
       return;
     }
     const refreshInView = () => {
@@ -68,11 +63,13 @@ export const useRemoteClustersStatusState = (): RemoteClustersStatusState => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', refreshInView);
     };
-  }, [clustersKey, refresh]);
+  }, [isWatching, refresh]);
 
   return {
     clusters: value?.clusters ?? [],
-    isLoading: clustersKey !== '' && value === undefined && error === undefined,
+    // Until the indices are known the clusters are not either, so a view that waits for them
+    // does not show the choice it would make with only this cluster searched.
+    isLoading: isIndicesLoading || (isWatching && value === undefined && error === undefined),
   };
 };
 

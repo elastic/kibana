@@ -10,6 +10,7 @@ import { LOCAL_INDICES, resolveIndices } from '../../common/indices';
 import {
   REMOTE_CLUSTERS_STATUS_REFRESH_MS,
   useRemoteClustersStatus,
+  useRemoteClustersStatusState,
 } from './use_remote_clusters_status';
 
 const mockFetch = jest.fn();
@@ -19,8 +20,13 @@ jest.mock('./use_api_client', () => ({ useApiClient: () => mockApiClient }));
 const mockUseIndices = jest.fn();
 jest.mock('./use_indices', () => ({ useIndices: () => mockUseIndices() }));
 
-const UP = { name: 'eu-west', isConnected: true, hasSessionSummaries: true };
-const DOWN = { name: 'eu-west', isConnected: false, hasSessionSummaries: null };
+const UP = { name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: true };
+const DOWN = {
+  name: 'eu-west',
+  isConnected: false,
+  problem: 'unreachable',
+  hasSessionSummaries: null,
+};
 
 const setVisibility = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -93,16 +99,37 @@ describe('useRemoteClustersStatus', () => {
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
   });
 
-  it('does not keep reading while only this cluster is searched', async () => {
+  it('does not read it while only this cluster is searched, as there is nothing to watch', async () => {
     mockUseIndices.mockReturnValue({ indices: LOCAL_INDICES, isLoading: false });
     renderHook(() => useRemoteClustersStatus());
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
 
     await act(async () => {
       jest.advanceTimersByTime(REMOTE_CLUSTERS_STATUS_REFRESH_MS * 3);
     });
 
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('waits for the indices before it reads, and is loading until then', async () => {
+    mockUseIndices.mockReturnValue({ indices: LOCAL_INDICES, isLoading: true });
+    const { result, rerender } = renderHook(() => useRemoteClustersStatusState());
+
+    expect(result.current.isLoading).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    mockUseIndices.mockReturnValue({ indices: resolveIndices(['eu-west']), isLoading: false });
+    rerender();
+
+    await waitFor(() => expect(result.current).toEqual({ clusters: [UP], isLoading: false }));
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not loading, with no clusters, once the indices say only this cluster is searched', () => {
+    mockUseIndices.mockReturnValue({ indices: LOCAL_INDICES, isLoading: false });
+
+    const { result } = renderHook(() => useRemoteClustersStatusState());
+
+    expect(result.current).toEqual({ clusters: [], isLoading: false });
   });
 
   it('has no clusters when the status can not be read', async () => {

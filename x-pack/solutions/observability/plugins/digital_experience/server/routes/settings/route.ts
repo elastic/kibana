@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import { badRequest } from '@hapi/boom';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
   MAX_SELECTED_REMOTE_CLUSTERS,
   REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  REMOTE_CLUSTER_NAME_PATTERN,
   type RemoteClustersSettingsResponse,
   type RemoteClustersStatusResponse,
 } from '../../../common/indices';
@@ -36,6 +38,13 @@ const OPTIONS = { access: 'internal' } as const;
 const READ_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
 };
+/** Reading the settings shows the remote clusters to pick from only to who can change them. */
+const READ_SECURITY_WITH_CLUSTERS = {
+  authz: {
+    requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
+    extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage],
+  },
+};
 const WRITE_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
 };
@@ -43,9 +52,10 @@ const WRITE_SECURITY = {
 const getRoute = createDigitalExperienceServerRoute({
   endpoint: SETTINGS_GET_ENDPOINT,
   options: OPTIONS,
-  security: READ_SECURITY,
+  security: READ_SECURITY_WITH_CLUSTERS,
   handler: async ({
     context,
+    request,
     logger,
     isCrossProjectSearch,
   }): Promise<RemoteClustersSettingsResponse> => {
@@ -54,9 +64,15 @@ const getRoute = createDigitalExperienceServerRoute({
       getRemoteClustersSettings(savedObjects.client),
       getRemoteClusters(elasticsearch.client.asInternalUser, logger),
     ]);
+    // The remote clusters are read as the internal user, which can see them without the monitor
+    // privilege: users who only read are told the ones the views search, not the rest to pick from.
+    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] === true;
+    const selected = new Set(settings.selectedRemoteClusters);
     return {
       settings,
-      remoteClusters: remoteClusters ?? [],
+      remoteClusters: (remoteClusters ?? []).filter(
+        ({ name }) => canManage || (!settings.useAllRemoteClusters && selected.has(name))
+      ),
       isCrossProjectSearch: isCrossProjectSearch(),
     };
   },
@@ -71,7 +87,9 @@ const saveRoute = createDigitalExperienceServerRoute({
       body: z.object({
         useAllRemoteClusters: z.boolean(),
         selectedRemoteClusters: z
-          .array(z.string().min(1).max(REMOTE_CLUSTER_NAME_MAX_LENGTH))
+          .array(
+            z.string().min(1).max(REMOTE_CLUSTER_NAME_MAX_LENGTH).regex(REMOTE_CLUSTER_NAME_PATTERN)
+          )
           .max(MAX_SELECTED_REMOTE_CLUSTERS),
       }),
     })
@@ -82,6 +100,11 @@ const saveRoute = createDigitalExperienceServerRoute({
     logger,
     isCrossProjectSearch,
   }): Promise<RemoteClustersSettingsResponse> => {
+    // The settings choose nothing under cross-project search, and a selection saved then would
+    // search clusters nobody picked once it is turned off.
+    if (isCrossProjectSearch()) {
+      throw badRequest('Remote clusters are not selected under cross-project search');
+    }
     const { savedObjects, elasticsearch } = await context.core;
     const [settings, remoteClusters] = await Promise.all([
       saveRemoteClustersSettings(savedObjects.client, params.body),

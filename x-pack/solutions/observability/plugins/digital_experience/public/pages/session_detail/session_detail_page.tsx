@@ -28,6 +28,7 @@ import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { AppHeaderBadge, AppHeaderMetadataItems } from '@kbn/app-header';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import { indicesOfSession } from '../../../common/indices';
 import type { SessionDetailResponse, SessionSummary as Session } from '../../../common/sessions';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
@@ -786,10 +787,13 @@ export function SessionDetailPage({
     [session]
   );
   const { indices, isLoading: isIndicesLoading } = useIndices();
-  // No link until the indices are known, so it never reads this cluster alone.
+  // The session's events are on the cluster it lives on, which another cluster being down must
+  // not make partial. Under cross-project search the space's indices say where, so wait for them.
   const remoteHref = remoteSessionHref(session);
   const discoverHref = useDiscoverHref(
-    session && !isIndicesLoading ? sessionEsqlQuery(session, indices) : undefined,
+    session && !isIndicesLoading
+      ? sessionEsqlQuery(session, indicesOfSession(indices, session.cluster))
+      : undefined,
     discoverTimeRange
   );
   const copyIdItem = {

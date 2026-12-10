@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES, resolveClusterIndices, resolveIndices } from '../../../common/indices';
+import { LOCAL_INDICES, resolveClusterIndices } from '../../../common/indices';
 import { isBoom } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
@@ -1082,7 +1082,7 @@ describe('sessions routes', () => {
       );
     });
 
-    it("reads every cluster of the space's selection when no cluster is named", async () => {
+    it("reads this cluster alone when no cluster is named, whichever clusters the space's selection holds", async () => {
       await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
         params: { path: PATH },
         configureCore: selectClusters,
@@ -1090,7 +1090,7 @@ describe('sessions routes', () => {
 
       expect(getSessionReplayEvents).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ ...PATH, indices: resolveIndices(['eu-west', 'us-east']) })
+        expect.objectContaining({ ...PATH, indices: LOCAL_INDICES })
       );
     });
 

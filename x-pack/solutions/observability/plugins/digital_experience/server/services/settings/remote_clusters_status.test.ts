@@ -94,9 +94,9 @@ describe('getRemoteClustersStatus', () => {
       expect.anything()
     );
     expect(statuses).toEqual([
-      { name: 'eu-west', isConnected: true, hasSessionSummaries: true },
-      { name: 'us-east', isConnected: true, hasSessionSummaries: true },
-      { name: 'gone', isConnected: false, hasSessionSummaries: false },
+      { name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: true },
+      { name: 'us-east', isConnected: true, problem: null, hasSessionSummaries: true },
+      { name: 'gone', isConnected: false, problem: 'removed', hasSessionSummaries: false },
     ]);
   });
 
@@ -108,7 +108,7 @@ describe('getRemoteClustersStatus', () => {
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('eu-west')], logger })
-    ).toEqual([{ name: 'eu-west', isConnected: true, hasSessionSummaries: false }]);
+    ).toEqual([{ name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: false }]);
   });
 
   it('reports a cluster the search skips twice as not connected, with its summaries unknown', async () => {
@@ -119,8 +119,31 @@ describe('getRemoteClustersStatus', () => {
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('eu-west')], logger })
-    ).toEqual([{ name: 'eu-west', isConnected: false, hasSessionSummaries: null }]);
+    ).toEqual([
+      { name: 'eu-west', isConnected: false, problem: 'unreachable', hasSessionSummaries: null },
+    ]);
     expect(esClient.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('says a cluster the search reached but could not read failed, not that it is not connected', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.search.mockResolvedValue(
+      searchResponse({
+        'eu-west': { status: 'successful', shards: 2 },
+        'us-east': { status: 'failed', shards: 0 },
+      })
+    );
+
+    expect(
+      await getRemoteClustersStatus({
+        esClient,
+        clusters: [cluster('eu-west'), cluster('us-east')],
+        logger,
+      })
+    ).toEqual([
+      { name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: true },
+      { name: 'us-east', isConnected: false, problem: 'failed', hasSessionSummaries: null },
+    ]);
   });
 
   it('searches a skipped cluster once more, as it connects when first searched', async () => {
@@ -141,8 +164,8 @@ describe('getRemoteClustersStatus', () => {
         logger,
       })
     ).toEqual([
-      { name: 'eu-west', isConnected: true, hasSessionSummaries: true },
-      { name: 'us-east', isConnected: true, hasSessionSummaries: true },
+      { name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: true },
+      { name: 'us-east', isConnected: true, problem: null, hasSessionSummaries: true },
     ]);
     expect(esClient.search).toHaveBeenLastCalledWith(
       expect.objectContaining({ index: ['us-east:digital-experience-sessions-*'] }),
@@ -155,7 +178,9 @@ describe('getRemoteClustersStatus', () => {
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('gone', false)], logger })
-    ).toEqual([{ name: 'gone', isConnected: false, hasSessionSummaries: false }]);
+    ).toEqual([
+      { name: 'gone', isConnected: false, problem: 'removed', hasSessionSummaries: false },
+    ]);
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
@@ -165,7 +190,7 @@ describe('getRemoteClustersStatus', () => {
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('eu-west')], logger })
-    ).toEqual([{ name: 'eu-west', isConnected: true, hasSessionSummaries: null }]);
+    ).toEqual([{ name: 'eu-west', isConnected: true, problem: null, hasSessionSummaries: null }]);
     expect(logger.warn).toHaveBeenCalled();
   });
 });
