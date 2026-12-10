@@ -9,18 +9,15 @@
 
 import { useCallback } from 'react';
 import useAsync from 'react-use/lib/useAsync';
-import { filter, firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { getLensESQLQuery, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import {
+  addAttachmentToChat,
+  buildLensChartAttachment,
+} from '@kbn/agent-builder-visualizations-common';
 import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { useCurrentDataView } from '../../state_management/redux';
-
-// the agent builder visualization attachment, which renders a Lens API config inline in the chat
-const VISUALIZATION_ATTACHMENT_TYPE = 'visualization';
-const QUERY_MAX_LENGTH = 2048;
-const ESQL_MAX_LENGTH = 4096;
 
 const ADD_TO_CHAT_LABEL = i18n.translate('discover.chart.addToChatButton', {
   defaultMessage: 'Add to chat',
@@ -46,34 +43,17 @@ export const useAddChartToChatActions = (): UnifiedHistogramChartProps['getAddit
       if (!agentBuilder || !canAddToChat) {
         return [];
       }
-      const onClick = async () => {
-        // the histogram title is a generated placeholder, so the copy is labelled by its data view
-        const { title, ...visualization } = new LensConfigBuilder().toAPIFormat(
-          attributes as LensAttributes
+      const onClick = () =>
+        addAttachmentToChat(
+          agentBuilder,
+          buildLensChartAttachment({
+            attributes: attributes as LensAttributes,
+            // the histogram title is a generated placeholder, so the copy is labelled by its data view
+            title: dataView.getName(),
+            dataSourceDescription: `Built on the data view ${dataView.id} (index pattern: ${dataView.getIndexPattern()})`,
+            timeRange: relativeTimeRange,
+          })
         );
-        const esql = getLensESQLQuery(visualization)?.slice(0, ESQL_MAX_LENGTH);
-        const attachment = {
-          type: VISUALIZATION_ATTACHMENT_TYPE,
-          data: {
-            renderer: 'lens',
-            query: (
-              esql ??
-              `Built on the data view ${dataView.id} (index pattern: ${dataView.getIndexPattern()})`
-            ).slice(0, QUERY_MAX_LENGTH),
-            visualization: { ...visualization, title: dataView.getName() },
-            chart_type: visualization.type,
-            ...(esql && { esql }),
-            time_range: { from: relativeTimeRange.from, to: relativeTimeRange.to },
-          },
-        };
-        const { activeConversation$ } = agentBuilder.events.ui;
-        if (!(await firstValueFrom(activeConversation$))) {
-          // opens with the Discover session and tools
-          agentBuilder.openChat();
-          await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
-        }
-        agentBuilder.addAttachment(attachment);
-      };
       return [
         {
           label: ADD_TO_CHAT_LABEL,

@@ -5,24 +5,20 @@
  * 2.0.
  */
 
-import { filter, firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
-import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
 import {
+  addAttachmentToChat,
+  buildLensChartAttachment,
   VISUALIZATION_ATTACHMENT_TYPE,
   type VisualizationAttachmentData,
 } from '@kbn/agent-builder-visualizations-common';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { isLensApi, type LensApi } from '@kbn/lens-plugin/public';
-import {
-  getLensESQLQuery,
-  LensConfigBuilder,
-  type LensAttributes,
-} from '@kbn/lens-embeddable-utils';
+import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
   apiHasParentApi,
   apiPublishesDataSources,
@@ -33,9 +29,6 @@ import {
 import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
 
 export const PANEL_ADD_TO_CHAT_PATHWAY = 'panel';
-const TITLE_MAX_LENGTH = 512;
-const QUERY_MAX_LENGTH = 2048;
-const ESQL_MAX_LENGTH = 4096;
 
 export interface AddToChatActionDeps {
   agentBuilder: Pick<
@@ -65,28 +58,6 @@ const describeDataViews = (embeddable: LensApi): string => {
         .map((dataView) => `${dataView.id} (index pattern: ${dataView.getIndexPattern()})`)
         .join(', ')}`
     : '';
-};
-
-const buildLensCopy = (
-  embeddable: LensApi
-): AttachmentInput<typeof VISUALIZATION_ATTACHMENT_TYPE, VisualizationAttachmentData> => {
-  const attributes = embeddable.getFullAttributes() as LensAttributes;
-  const { title, ...visualization } = new LensConfigBuilder().toAPIFormat(attributes);
-  const esql = getLensESQLQuery(visualization)?.slice(0, ESQL_MAX_LENGTH);
-  return {
-    type: VISUALIZATION_ATTACHMENT_TYPE,
-    data: {
-      renderer: 'lens',
-      query: (esql ?? describeDataViews(embeddable)).slice(0, QUERY_MAX_LENGTH),
-      visualization: {
-        ...visualization,
-        title: (getTitle(embeddable) || title || '').slice(0, TITLE_MAX_LENGTH),
-      },
-      chart_type: visualization.type,
-      ...(esql && { esql }),
-      time_range: getTimeRange(embeddable),
-    },
-  };
 };
 
 /** Sends a copy of a Lens panel outside dashboards to the chat. */
@@ -120,14 +91,15 @@ export const createAddToChatAction = ({
       if (!isLensApi(embeddable) || !(await canAddToChat(embeddable))) {
         return;
       }
-      const attachment = buildLensCopy(embeddable);
-      const { activeConversation$ } = agentBuilder.events.ui;
-      if (!(await firstValueFrom(activeConversation$))) {
-        // opens with the config of the page, e.g. the Discover session and tools
-        agentBuilder.openChat();
-        await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
-      }
-      agentBuilder.addAttachment(attachment);
+      await addAttachmentToChat(
+        agentBuilder,
+        buildLensChartAttachment({
+          attributes: embeddable.getFullAttributes() as LensAttributes,
+          title: getTitle(embeddable),
+          dataSourceDescription: describeDataViews(embeddable),
+          timeRange: getTimeRange(embeddable),
+        })
+      );
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
           pathway: PANEL_ADD_TO_CHAT_PATHWAY,

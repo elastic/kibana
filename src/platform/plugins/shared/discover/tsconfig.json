@@ -12,6 +12,7 @@
     ".storybook/**/*"
   ],
   "kbn_references": [
+    "@kbn/agent-builder-visualizations-common",
     "@kbn/search-sessions-management-plugin",
     "@kbn/core",
     "@kbn/charts-plugin",
