@@ -59,6 +59,10 @@ const EmbeddableMapRatioHolder = styled.div<EmbeddableMapProps>`
 
 const StyledEuiText = styled(EuiText)`
   margin-right: 16px;
+
+  @media only screen and (max-width: ${({ theme: { euiTheme } }) => euiTheme.breakpoint.s - 1}px) {
+    width: min-content;
+  }
 `;
 
 const StyledEuiAccordion = styled(EuiAccordion)`
