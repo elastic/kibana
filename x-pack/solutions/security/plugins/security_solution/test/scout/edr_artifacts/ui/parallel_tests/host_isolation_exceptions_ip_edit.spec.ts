@@ -17,22 +17,21 @@ const EDITED_IP = '2.2.2.2/24';
 
 // `global.setup.ts` creates the agnostic `endpoint_host_isolation_exceptions`
 // list once, and no spec wipes it, so the test only creates and deletes its own
-// item. The item is per policy: a global item would show up in the policy-tab
-// suite, which may run on another worker at the same time.
+// item. Created without a policy, the item has no policy tag, so it is not
+// global and does not show up on any policy tab.
 spaceTest.describe(
   'Host isolation exceptions — edit the IP',
   { tag: ARTIFACT_LIST_PAGE_TAGS },
   () => {
     spaceTest(
       'WRITE user can replace the IP with a CIDR range',
-      async ({ browserAuth, pageObjects, endpointArtifactItems, endpointPolicy }) => {
+      async ({ browserAuth, pageObjects, endpointArtifactItems }) => {
         const { artifactListPage, policyArtifactsPage } = pageObjects;
         const name = await endpointArtifactItems.create({
           listId,
           name: 'Host isolation exception IP edit',
           entries: entries.map((entry) => ({ ...entry, value: SEEDED_IP })),
           osTypes,
-          policyId: endpointPolicy.id,
         });
 
         await browserAuth.loginAsEndpointPolicyManager();
