@@ -462,7 +462,7 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
           onAlertsFilterChange={onAlertsFilterChange}
           onTimeframeChange={onTimeframeChange}
         />
-        <EuiHorizontalRule margin="s" />
+        <EuiHorizontalRule margin="l" />
         <EuiTitle size="xxs">
           <h4>{ADD_ACTION_MESSAGE_LABEL}</h4>
         </EuiTitle>
