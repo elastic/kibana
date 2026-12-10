@@ -4,18 +4,20 @@
 
 GCS_CI_ARTIFACT_REGIONS=("asia-south2" "europe-west2" "northamerica-northeast2" "southamerica-east1" "us-central1" "us-east1" "us-west1")
 
-download_tmp_artifact() {
-  local artifact_name="$1" dest_dir="$2" build_id="$3" fallback="${4:-true}"
-  local region use_gcs=false
-
+is_gcs_artifact_region() {
+  local candidate="${1:-}" region
   for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
-    if [[ "${BUILDKITE_AGENT_GCP_REGION:-}" == "$region" ]]; then
-      use_gcs=true
-      break
+    if [[ "$candidate" == "$region" ]]; then
+      return 0
     fi
   done
+  return 1
+}
 
-  if [[ "$use_gcs" == "true" ]]; then
+download_tmp_artifact() {
+  local artifact_name="$1" dest_dir="$2" build_id="$3" fallback="${4:-true}"
+
+  if is_gcs_artifact_region "${BUILDKITE_AGENT_GCP_REGION:-}"; then
     local expected_sha256
     expected_sha256="$(tmp_artifact_expected_sha256 "$artifact_name" "$build_id")"
 
@@ -55,16 +57,9 @@ upload_tmp_artifact() {
     return 0
   fi
 
-  if [[ "${GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY:-}" == "true" ]]; then
-    for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
-      if [[ "${BUILDKITE_AGENT_GCP_REGION:-}" == "$region" ]]; then
-        target_regions=("$region")
-        break
-      fi
-    done
-  fi
-
-  if [[ "${#target_regions[@]}" -eq 0 ]]; then
+  if [[ "${GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY:-}" == "true" ]] && is_gcs_artifact_region "${BUILDKITE_AGENT_GCP_REGION:-}"; then
+    target_regions=("$BUILDKITE_AGENT_GCP_REGION")
+  else
     target_regions=("${GCS_CI_ARTIFACT_REGIONS[@]}")
   fi
 

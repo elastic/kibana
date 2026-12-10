@@ -11,6 +11,7 @@ import { readFile } from 'fs/promises';
 import { relative } from 'path';
 import { globby } from 'globby';
 
+import { asyncForEachWithLimit } from '@kbn/std';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 const NOTICE_COMMENT_RE = /\/\*[\s\n\*]*@notice([\w\W]+?)\*\//g;
@@ -58,23 +59,16 @@ export async function generateNoticeFromSource({ productName, directory, log }: 
     absolute: true,
   });
   const noticeComments = new Set<string>();
-  let nextIndex = 0;
-
-  const worker = async () => {
-    while (nextIndex < files.length) {
-      const file = files[nextIndex++];
-      const source = await readFile(file, 'utf-8');
-      const relativeFile = relative(directory, file);
-      log.verbose(`Checking for @notice comments in ${relativeFile}`);
-      if (!source.includes('@notice')) continue;
-      for (const match of source.matchAll(NOTICE_COMMENT_RE)) {
-        log.info(`Found @notice comment in ${relativeFile}`);
-        noticeComments.add(match[1]);
-      }
+  await asyncForEachWithLimit(files, READ_CONCURRENCY, async (file) => {
+    const source = await readFile(file, 'utf-8');
+    const relativeFile = relative(directory, file);
+    log.verbose(`Checking for @notice comments in ${relativeFile}`);
+    if (!source.includes('@notice')) return;
+    for (const match of source.matchAll(NOTICE_COMMENT_RE)) {
+      log.info(`Found @notice comment in ${relativeFile}`);
+      noticeComments.add(match[1]);
     }
-  };
-
-  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, files.length) }, worker));
+  });
 
   let noticeText = '';
   noticeText += `${productName}\n`;

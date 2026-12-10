@@ -72,23 +72,29 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
     isolatedLog.setWriters(log.getWriters());
     return createRunner({ config, log: isolatedLog });
   };
+  const startBackground = (fn: () => Promise<void>) => {
+    // Attach a rejection handler immediately so a background failure before await
+    // does not trigger unhandledRejection while foreground tasks are still running.
+    const promise = fn();
+    promise.catch(() => {});
+    let done = false;
+    return {
+      wait: async () => {
+        if (done) return;
+        done = true;
+        await promise;
+      },
+      settle: async () => {
+        if (done) return;
+        done = true;
+        await promise.catch(() => {});
+      },
+    };
+  };
   const artifactTasks = [];
 
-  let nodeBuildsPromise: Promise<void> | undefined;
-  const ensureNodeBuilds = async () => {
-    if (!nodeBuildsPromise) return;
-    const pending = nodeBuildsPromise;
-    nodeBuildsPromise = undefined;
-    await pending;
-  };
-
-  let platformAssertionsPromise: Promise<void> | undefined;
-  const ensurePlatformAssertions = async () => {
-    if (!platformAssertionsPromise) return;
-    const pending = platformAssertionsPromise;
-    platformAssertionsPromise = undefined;
-    await pending;
-  };
+  let nodeBuilds: ReturnType<typeof startBackground> | undefined;
+  let platformAssertions: ReturnType<typeof startBackground> | undefined;
 
   try {
     /**
@@ -100,12 +106,12 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       // Node binaries are only read starting at CreateNoticeFile / CreateArchivesSources,
       // so overlap their download and extraction with package and bundle builds.
       const nodeRun = createConcurrentRunner();
-      nodeBuildsPromise = (async () => {
+      nodeBuilds = startBackground(async () => {
         await nodeRun(
           options.downloadFreshNode ? Tasks.DownloadNodeBuilds : Tasks.VerifyExistingNodeBuilds
         );
         await nodeRun(Tasks.ExtractNodeBuilds);
-      })();
+      });
     }
 
     /**
@@ -123,7 +129,7 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.CreatePackageJson);
       await globalRun(Tasks.InstallDependencies);
 
-      await ensureNodeBuilds();
+      await nodeBuilds?.wait();
 
       // Run on all source files — **/packages need to be read before DeletePackagesFromBuildRoot.
       // These three tasks touch disjoint outputs (shared_built_assets, NOTICE.txt, x-pack/NOTICE.txt).
@@ -144,7 +150,7 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.FetchAgentVersionsList);
     }
 
-    await ensureNodeBuilds();
+    await nodeBuilds?.wait();
 
     /**
      * copy generic build outputs into platform-specific build
@@ -162,11 +168,13 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.CreateDistributionDefaults);
 
       // Read-only assertions on the build directory; run concurrently and overlap with CreateArchives.
-      platformAssertionsPromise = Promise.all([
-        createConcurrentRunner()(Tasks.AssertFileTime),
-        createConcurrentRunner()(Tasks.AssertPathLength),
-        createConcurrentRunner()(Tasks.AssertNoUUID),
-      ]).then(() => undefined);
+      platformAssertions = startBackground(async () => {
+        await Promise.all([
+          createConcurrentRunner()(Tasks.AssertFileTime),
+          createConcurrentRunner()(Tasks.AssertPathLength),
+          createConcurrentRunner()(Tasks.AssertNoUUID),
+        ]);
+      });
     }
     // control w/ --skip-cdn-assets
     if (options.createCdnAssets) {
@@ -182,10 +190,10 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.CreateArchives);
     }
 
-    await ensurePlatformAssertions();
+    await platformAssertions?.wait();
   } finally {
-    await nodeBuildsPromise?.catch(() => {});
-    await platformAssertionsPromise?.catch(() => {});
+    await nodeBuilds?.settle();
+    await platformAssertions?.settle();
   }
 
   if (
