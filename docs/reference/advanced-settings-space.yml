@@ -45,7 +45,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: unavailable
+          serverless: ga
 
       - setting: "dateFormat:tz"
         id: dateformat-tz
