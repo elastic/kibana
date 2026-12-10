@@ -26,11 +26,13 @@ const searchErrorToastTitle = i18n.translate('xpack.agentBuilder.conversationSea
 export const useConversationList = ({
   agentId,
   pinned,
+  includeThreads,
   perPage,
   query,
 }: {
   agentId?: string;
   pinned?: boolean;
+  includeThreads?: boolean;
   perPage?: number;
   /**
    * When provided, the hook switches into server-side search mode (debounced, relevance-ranked).
@@ -80,8 +82,10 @@ export const useConversationList = ({
 
   // --- list mode ---------------------------------------------------------
   const listQueryKey = agentId
-    ? queryKeys.conversations.byAgent(agentId, { pinned })
-    : queryKeys.conversations.all;
+    ? queryKeys.conversations.byAgent(agentId, { pinned, includeThreads })
+    : includeThreads
+      ? queryKeys.conversations.listWithThreads
+      : queryKeys.conversations.all;
 
   const {
     data: listData,
@@ -96,6 +100,7 @@ export const useConversationList = ({
       conversationsService.list({
         agentId,
         pinned,
+        includeThreads,
         page: pageParam ?? 1,
         perPage: perPage ?? DEFAULT_CONVERSATIONS_PAGE_SIZE,
       }),

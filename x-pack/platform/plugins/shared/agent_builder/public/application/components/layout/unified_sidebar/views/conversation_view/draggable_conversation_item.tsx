@@ -5,14 +5,28 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { EuiDraggable } from '@elastic/eui';
+import { EuiDraggable, type UseEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 
 import type { ListConversationsResponseItem } from '../../../../../../../common/http_api/conversations';
 import { useStreamingContext } from '../../../../../context/streaming/streaming_context';
+import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { ConversationListItemRow } from './conversation_list_item_row';
-import { deriveDisplayStatus } from './derive_display_status';
+import { deriveDisplayStatus, deriveRolledUpDisplayStatus } from './derive_display_status';
+
+const conversationGroupStyles = ({ euiTheme }: UseEuiTheme) => css`
+  display: flex;
+  flex-direction: column;
+  gap: ${euiTheme.size.xs};
+`;
+
+const threadListStyles = ({ euiTheme }: UseEuiTheme) => css`
+  display: flex;
+  flex-direction: column;
+  gap: ${euiTheme.size.xs};
+`;
 
 interface DraggableConversationItemProps {
   agentId: string;
@@ -20,7 +34,7 @@ interface DraggableConversationItemProps {
   index: number;
   isActive: boolean;
   routeConversationId: string | undefined;
-  onItemClick?: () => void;
+  onItemClick?: (conversationId: string) => void;
 }
 
 export const DraggableConversationItem: React.FC<DraggableConversationItemProps> = ({
@@ -32,8 +46,41 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
   onItemClick,
 }) => {
   const { activeStreams } = useStreamingContext();
+  const isThreadsEnabled = useIsThreadsEnabled();
   const isStreaming = activeStreams.has(conversation.id);
-  const status = deriveDisplayStatus(conversation, isStreaming, isActive);
+  const threads = isThreadsEnabled ? (conversation.threads?.results ?? []) : [];
+  const hasThreads = threads.length > 0;
+  const hasActiveThread = threads.some((thread) => thread.id === routeConversationId);
+  const activeTargetId = !hasThreads
+    ? undefined
+    : hasActiveThread
+      ? routeConversationId
+      : isActive
+        ? conversation.id
+        : undefined;
+
+  const [isExpanded, setIsExpanded] = useState(activeTargetId !== undefined);
+  const prevActiveTargetIdRef = useRef(activeTargetId);
+
+  useEffect(() => {
+    if (activeTargetId !== undefined && activeTargetId !== prevActiveTargetIdRef.current) {
+      setIsExpanded(true);
+    }
+    prevActiveTargetIdRef.current = activeTargetId;
+  }, [activeTargetId]);
+
+  const toggleExpanded = useCallback(() => {
+    setIsExpanded((expanded) => !expanded);
+  }, []);
+
+  const threadStatuses = threads.map((thread) =>
+    deriveDisplayStatus(thread, activeStreams.has(thread.id), routeConversationId === thread.id)
+  );
+  const parentStatus = deriveDisplayStatus(conversation, isStreaming, isActive);
+  const displayedParentStatus =
+    hasThreads && !isExpanded
+      ? deriveRolledUpDisplayStatus(parentStatus, threadStatuses)
+      : parentStatus;
 
   return (
     <EuiDraggable
@@ -41,20 +88,68 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
       index={index}
       spacing="none"
       isDragDisabled={isStreaming}
+      customDragHandle={true}
+      hasInteractiveChildren={true}
     >
-      <ConversationListItemRow
-        agentId={agentId}
-        conversationId={conversation.id}
-        title={conversation.title || conversation.id}
-        isActive={isActive}
-        routeConversationId={routeConversationId}
-        showActionsMenu={!isStreaming}
-        onItemClick={onItemClick}
-        status={status}
-        read={conversation.read}
-        isPinned={conversation.pinned}
-        permissions={conversation.permissions}
-      />
+      {(provided) => (
+        <div css={conversationGroupStyles}>
+          <div
+            {...provided.dragHandleProps}
+            role={undefined}
+            tabIndex={undefined}
+            aria-describedby={undefined}
+          >
+            <ConversationListItemRow
+              agentId={agentId}
+              conversationId={conversation.id}
+              title={conversation.title || conversation.id}
+              isActive={isActive}
+              routeConversationId={routeConversationId}
+              showActionsMenu={!isStreaming}
+              onItemClick={onItemClick ? () => onItemClick(conversation.id) : undefined}
+              status={displayedParentStatus}
+              read={conversation.read}
+              isPinned={conversation.pinned}
+              permissions={conversation.permissions}
+              isThreadsExpanded={isExpanded}
+              onToggleThreads={hasThreads ? toggleExpanded : undefined}
+            />
+          </div>
+          {hasThreads && isExpanded && (
+            <div
+              css={threadListStyles}
+              data-test-subj={`agentBuilderSidebarConversationThreads-${conversation.id}`}
+            >
+              {threads.map((thread, threadIndex) => {
+                const isThreadActive = routeConversationId === thread.id;
+                const isThreadStreaming = activeStreams.has(thread.id);
+
+                return (
+                  <ConversationListItemRow
+                    key={thread.id}
+                    agentId={agentId}
+                    conversationId={thread.id}
+                    title={thread.title}
+                    isActive={isThreadActive}
+                    routeConversationId={routeConversationId}
+                    showActionsMenu={!isThreadStreaming}
+                    onItemClick={onItemClick ? () => onItemClick(thread.id) : undefined}
+                    status={threadStatuses[threadIndex]}
+                    read={thread.read}
+                    permissions={{
+                      rename: conversation.permissions.rename,
+                      delete: false,
+                      update_access_control: false,
+                    }}
+                    isThread={true}
+                    isLastThread={threadIndex === threads.length - 1}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </EuiDraggable>
   );
 };

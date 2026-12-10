@@ -21,6 +21,10 @@ jest.mock('../../hooks/use_conversation_list', () => ({
   useConversationList: jest.fn(),
 }));
 
+jest.mock('../../hooks/threads/use_is_threads_enabled', () => ({
+  useIsThreadsEnabled: () => false,
+}));
+
 jest.mock('../../hooks/use_infinite_scroll', () => ({
   useInfiniteScroll: () => jest.fn(),
 }));
