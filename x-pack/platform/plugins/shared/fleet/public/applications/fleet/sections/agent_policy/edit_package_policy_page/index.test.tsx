@@ -740,6 +740,19 @@ describe('edit package policy page', () => {
       expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
     });
 
+    it('locks the inputs while the setup waits on a launched stack', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ isInputToggleLocked: true }));
+
+      render();
+
+      expect(
+        await renderResult.findByText(
+          'Inputs are locked while the CloudFormation stack is created or updated'
+        )
+      ).toBeInTheDocument();
+      expect(lastStepConfigureProps?.isInputToggleLocked).toBe(true);
+    });
+
     it('keeps Save disabled with no change and no launched update', async () => {
       render();
       await waitFor(() => {

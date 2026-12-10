@@ -202,6 +202,38 @@ describe('IacKeyCheckCallout', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('offers to stop waiting while the report is awaited, and only then', async () => {
+      const onStopWaiting = jest.fn();
+      const { rerender } = renderWithIntl(
+        <IacKeyCheckCallout
+          {...baseProps}
+          result={mismatch}
+          updateLaunched
+          isWaitingForReport
+          onStopWaiting={onStopWaiting}
+        />
+      );
+
+      await userEvent.click(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON)
+      );
+      expect(onStopWaiting).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <I18nProvider>
+          <IacKeyCheckCallout
+            {...baseProps}
+            result={mismatch}
+            updateLaunched
+            onStopWaiting={onStopWaiting}
+          />
+        </I18nProvider>
+      );
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON)
+      ).not.toBeInTheDocument();
+    });
+
     it('says a late report still counts once the wait for it has ended', () => {
       renderWithIntl(
         <IacKeyCheckCallout {...baseProps} result={mismatch} updateLaunched isReportUnwatched />

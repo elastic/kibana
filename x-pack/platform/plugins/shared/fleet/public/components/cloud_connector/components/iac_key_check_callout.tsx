@@ -6,7 +6,13 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiTextColor } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingSpinner,
+  EuiTextColor,
+} from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
@@ -39,6 +45,9 @@ export interface IacKeyCheckCalloutProps {
   isUpdateOptional?: boolean;
   /** The launched stack can report its update back, and has not yet. */
   isWaitingForReport?: boolean;
+  /** Offered while waiting for the report: give the wait up, keeping the launch. */
+  onStopWaiting?: () => void;
+  isStoppingWait?: boolean;
   /**
    * The wait for the report ended without one, but a report is still recorded on the identity
    * whenever the stack sends it; nothing here will show it.
@@ -56,6 +65,8 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   isNewIdentity = false,
   isUpdateOptional = false,
   isWaitingForReport = false,
+  onStopWaiting,
+  isStoppingWait = false,
   isReportUnwatched = false,
 }) => {
   if (result.matches || !result.reason) {
@@ -133,12 +144,28 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
           <EuiFlexItem grow={false}>
             <EuiLoadingSpinner size="m" />
           </EuiFlexItem>
-          <EuiFlexItem>
+          <EuiFlexItem grow={false}>
             <FormattedMessage
               id="xpack.fleet.cloudConnector.iacCheck.waitingForReport"
               defaultMessage="Waiting for CloudFormation to report the updated stack"
             />
           </EuiFlexItem>
+          {onStopWaiting && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="both"
+                onClick={onStopWaiting}
+                isLoading={isStoppingWait}
+                data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON}
+              >
+                <FormattedMessage
+                  id="xpack.fleet.cloudConnector.iacCheck.stopWaitingButton"
+                  defaultMessage="Stop waiting"
+                />
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       )}
       {isReportUnwatched && (

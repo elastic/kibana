@@ -74,6 +74,12 @@ export interface IacKeyCheckProps {
   telemetrySurface?: IacKeyCheckActionSurface;
   /** The host saves whatever the check says, so a failed check reads "update available". */
   isUpdateOptional?: boolean;
+  /**
+   * Fired with true while the check waits for a launched stack update to report (its template
+   * grants the inputs enabled at launch, so the host locks them), and with false when the wait
+   * ends or the check unmounts.
+   */
+  onWaitingChange?: (isWaiting: boolean) => void;
 }
 
 /**
@@ -92,6 +98,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onTemplateRecorded,
   telemetrySurface = 'onboarding',
   isUpdateOptional = false,
+  onWaitingChange,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http, notifications } = useStartServices();
@@ -290,6 +297,34 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     });
   }, [callbackReported, notifications, queryClient]);
 
+  // Waiting on the stack, or on the server recording its report. Only for an update launched
+  // from this check: the hook's status alone says nothing about this identity and set.
+  const isWaitingForReport =
+    updateLaunched && (callbackStatus === 'pending' || callbackStatus === 'receiving');
+  const onWaitingChangeRef = useRef(onWaitingChange);
+  onWaitingChangeRef.current = onWaitingChange;
+  useEffect(() => {
+    onWaitingChangeRef.current?.(isWaitingForReport);
+  }, [isWaitingForReport]);
+  useEffect(() => () => onWaitingChangeRef.current?.(false), []);
+
+  // The way out of a wait the user does not want to see through, since the host locks the
+  // inputs for it: the record is retired, the launch still counts ("let them finish").
+  const [isStoppingWait, setIsStoppingWait] = useState(false);
+  const handleStopWaiting = useCallback(async () => {
+    setIsStoppingWait(true);
+    const outcome = await cancelCallback();
+    setIsStoppingWait(false);
+    if (outcome === 'failed') {
+      notifications.toasts.addDanger({
+        title: i18n.translate('xpack.fleet.cloudConnector.iacCheck.stopWaitingFailed', {
+          defaultMessage:
+            'Could not stop waiting for CloudFormation. Try again, or wait for the stack to report back.',
+        }),
+      });
+    }
+  }, [cancelCallback, notifications]);
+
   // A missing key blocks like a mismatched one: either way the deployed template is not known to
   // cover the selection.
   const isBlocking =
@@ -363,9 +398,9 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
         isUpdateOptional={isUpdateOptional}
-        isWaitingForReport={
-          updateLaunched && (callbackStatus === 'pending' || callbackStatus === 'receiving')
-        }
+        isWaitingForReport={isWaitingForReport}
+        onStopWaiting={handleStopWaiting}
+        isStoppingWait={isStoppingWait}
         isReportUnwatched={updateLaunched && callbackStatus === 'unwatched'}
       />
       {templateGenerationError && (

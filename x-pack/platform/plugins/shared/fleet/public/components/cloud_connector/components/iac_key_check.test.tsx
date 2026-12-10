@@ -59,7 +59,8 @@ const { updateCloudConnector: mockUpdateCloudConnector } = jest.requireMock(
 
 const mockHttp = { put: jest.fn() };
 const mockToastSuccess = jest.fn();
-const mockNotifications = { toasts: { addSuccess: mockToastSuccess } };
+const mockToastDanger = jest.fn();
+const mockNotifications = { toasts: { addSuccess: mockToastSuccess, addDanger: mockToastDanger } };
 
 const mockStartCallback = jest.fn();
 /** The callback hook in a given state; `start` resolves to the stack parameters of the record. */
@@ -1041,6 +1042,110 @@ describe('IacKeyCheck', () => {
       expect(
         screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
       ).not.toBeInTheDocument();
+    });
+
+    describe('the wait, as the host sees it', () => {
+      /** The template hook as the launch drives it: `onTemplateRendered` says the console opened. */
+      const captureOnTemplateRendered = () => {
+        let captured: ((r: TemplateRendered) => void) | undefined;
+        mockUseCloudConnectorTemplate.mockImplementation(({ onTemplateRendered }) => {
+          captured = onTemplateRendered;
+          return {
+            launchButtonProps: { onClick: mockLaunchOnClick },
+            isDisabled: false,
+            isGeneratingTemplate: false,
+            clearIacConfirm: jest.fn(),
+            isIacProvisionerEnabled: true,
+          };
+        });
+        return () => captured;
+      };
+      const RENDERED = { key: 'sha256:new', integrations: [], ...RENDERED_BLUEPRINT };
+
+      it('tells the host it is waiting once the launched update is pending, and that the wait is over once the stack has reported', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        setCallback({ status: 'pending' });
+        const onTemplateRendered = captureOnTemplateRendered();
+        const onWaitingChange = jest.fn();
+
+        const { rerender } = renderWithIntl(
+          <IacKeyCheck {...defaultProps} onWaitingChange={onWaitingChange} />
+        );
+        // A pending record alone is not a wait of this check's: nothing was launched from it.
+        expect(onWaitingChange).toHaveBeenLastCalledWith(false);
+
+        await act(async () => {
+          onTemplateRendered()?.(RENDERED);
+        });
+        expect(onWaitingChange).toHaveBeenLastCalledWith(true);
+
+        setCallback({ status: 'received', created: { id: 'connector-1', name: 'my-identity' } });
+        rerender(
+          withProviders(<IacKeyCheck {...defaultProps} onWaitingChange={onWaitingChange} />)
+        );
+        await waitFor(() => expect(onWaitingChange).toHaveBeenLastCalledWith(false));
+      });
+
+      it('tells the host the wait is over when it unmounts while waiting', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        setCallback({ status: 'pending' });
+        const onTemplateRendered = captureOnTemplateRendered();
+        const onWaitingChange = jest.fn();
+
+        const { unmount } = renderWithIntl(
+          <IacKeyCheck {...defaultProps} onWaitingChange={onWaitingChange} />
+        );
+        await act(async () => {
+          onTemplateRendered()?.(RENDERED);
+        });
+        expect(onWaitingChange).toHaveBeenLastCalledWith(true);
+
+        unmount();
+        expect(onWaitingChange).toHaveBeenLastCalledWith(false);
+      });
+
+      it('lets the user stop waiting, which retires the record and keeps the launch', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const cancel = jest.fn().mockResolvedValue('cancelled');
+        setCallback({ status: 'pending', cancel });
+        const onTemplateRendered = captureOnTemplateRendered();
+        const onValidityChange = jest.fn();
+        const user = userEvent.setup();
+
+        renderWithIntl(<IacKeyCheck {...defaultProps} onValidityChange={onValidityChange} />);
+        await act(async () => {
+          onTemplateRendered()?.(RENDERED);
+        });
+
+        await user.click(
+          await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON)
+        );
+
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(mockToastDanger).not.toHaveBeenCalled();
+        // "Let them finish": the launch still lifts the block.
+        expect(onValidityChange).toHaveBeenLastCalledWith(true);
+      });
+
+      it('says so when the wait could not be stopped because the record is still live', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const cancel = jest.fn().mockResolvedValue('failed');
+        setCallback({ status: 'pending', cancel });
+        const onTemplateRendered = captureOnTemplateRendered();
+        const user = userEvent.setup();
+
+        renderWithIntl(<IacKeyCheck {...defaultProps} />);
+        await act(async () => {
+          onTemplateRendered()?.(RENDERED);
+        });
+        await user.click(
+          await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON)
+        );
+
+        expect(mockToastDanger).toHaveBeenCalledWith({
+          title: expect.stringContaining('Could not stop waiting for CloudFormation'),
+        });
+      });
     });
 
     it('says it stopped waiting, and that a late report still counts, once the poll has ended on a launched update', async () => {
