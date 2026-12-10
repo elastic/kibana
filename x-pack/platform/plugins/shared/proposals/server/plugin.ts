@@ -180,6 +180,7 @@ export class ProposalsPlugin implements Plugin<
       // A gateless proposal is created and decided by the service itself, so
       // the attribution the gate workflow used to resolve is resolved here.
       resolveUser: (request) => this.requireUserResolver()(request),
+      audit: coreStart.security.audit,
     });
 
     void initializeManagedWorkflows({

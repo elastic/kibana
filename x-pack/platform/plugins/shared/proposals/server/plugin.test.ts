@@ -8,6 +8,7 @@
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { ExecutionStatus } from '@kbn/workflows';
 import {
   CheckDecidePrivilegesStepId,
   CloneProposalStepId,
@@ -74,8 +75,7 @@ const setupPlugin = () => {
   return { plugin, coreSetup, features, agentBuilder, workflowsExtensions, workflowsManagement };
 };
 
-const startPlugin = (plugin: ProposalsPlugin) => {
-  const coreStart = coreMock.createStart();
+const startPlugin = (plugin: ProposalsPlugin, coreStart = coreMock.createStart()) => {
   const workflowsExtensions = { initManagedWorkflowsClient: jest.fn() };
 
   const contract = plugin.start(
@@ -250,6 +250,102 @@ describe('ProposalsPlugin', () => {
       const { contract } = startPlugin(plugin);
 
       expect(contract.getProposalsService()).toBeDefined();
+    });
+
+    describe('auditing an action', () => {
+      /** An approved action, as the real storage adapter reads it back from Elasticsearch. */
+      const storedAction = {
+        rootProposalId: 'proposal-1',
+        revision: 1,
+        spaceId: 'default',
+        conversationId: 'conv-1',
+        title: 'Tune the noisy rule',
+        comment: 'Tune the noisy rule',
+        actionWorkflowId: 'system-alertzero-action-create-rule',
+        actionInput: { name: 'Suspicious PowerShell' },
+        status: 'executing',
+        decision: 'approved',
+        decidedBy: { username: 'analyst', fullName: null, email: null, profileUid: 'analyst-uid' },
+        decisionMode: 'manual',
+        impact: 'low',
+        confidence: 'medium',
+        category: 'tune',
+        origin: 'alertzero',
+        ranks: { impact: 3, confidence: 1 },
+        workflowExecutionId: 'gate-exec',
+        createdAt: '2026-09-01T00:00:00.000Z',
+      };
+
+      /**
+       * The service as the plugin built it, over the real storage adapter and a mocked
+       * Elasticsearch client: the only thing standing in for production is the cluster.
+       */
+      const startWithStoredAction = () => {
+        const { plugin, workflowsManagement } = setupPlugin();
+        Object.assign(workflowsManagement.management, {
+          getWorkflowExecutionStatuses: jest.fn().mockResolvedValue([
+            {
+              id: 'gate-exec',
+              workflowId: 'system-create-proposal',
+              status: ExecutionStatus.FAILED,
+            },
+          ]),
+        });
+        const coreStart = coreMock.createStart();
+        const es = jest.mocked(coreStart.elasticsearch.client.asInternalUser);
+        es.search.mockResolvedValue({
+          hits: {
+            hits: [{ _id: 'proposal-1', _source: storedAction, _seq_no: 7, _primary_term: 1 }],
+            total: { value: 1, relation: 'eq' },
+          },
+        } as never);
+        jest.mocked(es.index).mockResolvedValue({
+          _index: 'proposals-1',
+          _seq_no: 8,
+          _primary_term: 1,
+        } as never);
+        const { contract } = startPlugin(plugin, coreStart);
+        return { service: contract.getProposalsService(), audit: coreStart.security.audit, es };
+      };
+
+      it('reaches core’s audit service, scoped to the request of a workflow step that ended the action', async () => {
+        const { service, audit, es } = startWithStoredAction();
+        const request = { id: 'request' } as never;
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, 'default', {
+          workflowId: 'gate',
+          executionId: 'gate-exec',
+          request,
+        });
+
+        expect(es.index).toHaveBeenCalledTimes(1);
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        const scoped = jest.mocked(audit.asScoped).mock.results[0].value;
+        expect(scoped.log).toHaveBeenCalledTimes(1);
+        expect(scoped.log).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'proposal_action_end', outcome: 'success' }),
+          })
+        );
+        expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      });
+
+      it('reaches core’s audit service, without a request, when a read settles an orphaned action', async () => {
+        const { service, audit, es } = startWithStoredAction();
+        const request = { id: 'request' } as never;
+
+        await service.get('proposal-1', 'default', request);
+
+        expect(es.index).toHaveBeenCalledTimes(1);
+        expect(audit.asScoped).not.toHaveBeenCalled();
+        expect(audit.withoutRequest.log).toHaveBeenCalledTimes(1);
+        expect(audit.withoutRequest.log).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'proposal_action_end', outcome: 'failure' }),
+            labels: expect.objectContaining({ ended_by: 'orphan_settle' }),
+          })
+        );
+      });
     });
   });
 
