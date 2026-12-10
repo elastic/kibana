@@ -16,3 +16,7 @@ export type {
   PubSubStartDeps,
 } from './src/internal_contracts';
 export { EVENTS_CONCRETE_INDEX, EVENTS_INDEX } from './src/durable/events_index';
+export { createEventReader } from './src/durable/event_reader';
+export type { EventReader, ReadEventsResult, StoredEvent } from './src/durable/event_reader';
+export { createCheckpointWatcher, readGlobalCheckpoint } from './src/durable/global_checkpoint';
+export type { CheckpointWatcher } from './src/durable/global_checkpoint';
