@@ -15,8 +15,12 @@ type ToolChoice = ProxyRequestBody['tool_choice'];
 
 /** The forced tool call an Agent Builder agent makes for its structured answer. */
 const STRUCTURED_ANSWER_TOOL = 'structured_answer';
-/** Agent Builder wraps an output schema without a root type under this property. */
-const STRUCTURED_ANSWER_PROPERTY = 'response';
+/**
+ * The arguments of the `structured_answer` call, sent as given. Agent Builder expects the answer
+ * under `response` only when the output schema has no root type, so each worker's fixture builds
+ * the shape its schema needs.
+ */
+type StructuredAnswerArgs = Record<string, unknown>;
 /** Replies to the other forced calls of a review: the conversation title and the summary. */
 const FIXED_TOOL_ARGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   set_title: { title: 'Rule tuning review' },
@@ -40,12 +44,10 @@ const hasReply = (toolName: string): boolean =>
  * A plain text reply ends the agent's research phase, so the agent goes straight to its
  * structured answer. A forced call the model has no reply for also gets text.
  */
-const reply = (toolChoice: ToolChoice, structuredAnswer: object): LLMMessage => {
+const reply = (toolChoice: ToolChoice, structuredAnswer: StructuredAnswerArgs): LLMMessage => {
   const toolName = forcedToolName(toolChoice);
   if (toolName === STRUCTURED_ANSWER_TOOL) {
-    return createToolCallMessage(STRUCTURED_ANSWER_TOOL, {
-      [STRUCTURED_ANSWER_PROPERTY]: structuredAnswer,
-    });
+    return createToolCallMessage(STRUCTURED_ANSWER_TOOL, structuredAnswer);
   }
   const fixedArgs = toolName ? FIXED_TOOL_ARGS[toolName] : undefined;
   return fixedArgs && toolName
@@ -71,7 +73,7 @@ export const startScriptedModel = ({
 }: {
   proxy: LlmProxy;
   log: ToolingLog;
-  structuredAnswer: object;
+  structuredAnswer: StructuredAnswerArgs;
 }): ScriptedModel => {
   let stopped = false;
   const answeredToolCalls: string[] = [];
@@ -137,7 +139,7 @@ const UNMATCHED_MESSAGE =
 
 export interface ScriptedReview {
   /** Starts the scripted model once the space points at the proxy, and returns what stops it. */
-  start: (structuredAnswer: object) => () => void;
+  start: (structuredAnswer: StructuredAnswerArgs) => () => void;
   /** The started model. Throws before `start`. */
   model: () => ScriptedModel;
   /** Fails a wait as soon as a forced tool call goes unanswered, since that fails the review. */
