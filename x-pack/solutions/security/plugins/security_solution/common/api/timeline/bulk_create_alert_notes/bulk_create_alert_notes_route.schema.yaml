@@ -55,11 +55,20 @@ components:
         created:
           type: array
           items:
-            $ref: '../model/components.schema.yaml#/components/schemas/Note'
+            $ref: '#/components/schemas/BulkCreateAlertNoteCreated'
         errors:
           type: array
           items:
             $ref: '#/components/schemas/BulkCreateAlertNoteError'
+    BulkCreateAlertNoteCreated:
+      type: object
+      description: A created note. The note text is not repeated per alert.
+      required: [alert_id, note_id]
+      properties:
+        alert_id:
+          type: string
+        note_id:
+          type: string
     BulkCreateAlertNoteError:
       type: object
       required: [alert_id, message, status_code]
