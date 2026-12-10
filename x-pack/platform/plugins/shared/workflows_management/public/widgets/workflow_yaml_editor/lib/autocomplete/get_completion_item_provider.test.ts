@@ -826,6 +826,7 @@ describe('getCompletionItemProvider', () => {
     const buildTarget = (overrides: Partial<StepFragmentTarget> = {}): StepFragmentTarget => ({
       model: {
         uri: { toString: () => 'inmemory://model/shadow.yaml' },
+        getLineContent: jest.fn(() => ''),
       } as unknown as monaco.editor.ITextModel,
       virtual: {
         yaml: 'name: demo\nsteps:\n  - name: first\n    type: console\n',
