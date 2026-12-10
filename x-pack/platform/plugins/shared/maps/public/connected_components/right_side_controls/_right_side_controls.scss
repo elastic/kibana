@@ -10,7 +10,7 @@
   top: $euiSizeM;
   right: $euiSizeM;
   bottom: $euiSizeM;
-  left: $euiSizeM + $euiSizeXL + $euiSizeS; // Keeps widgets clear of the left-side map toolbar
+  left: $mapToolbarOffset + $mapToolbarButtonSize + $euiSizeS; // Keeps widgets clear of the left-side map toolbar
   pointer-events: none; /* 1 */
 }
 
