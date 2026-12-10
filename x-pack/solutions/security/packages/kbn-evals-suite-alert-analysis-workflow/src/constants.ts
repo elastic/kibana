@@ -31,8 +31,14 @@ export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysi
 export const ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE =
   process.env.ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE || undefined;
 
+/**
+ * The eval installs the template under its own name, so that it only ever deletes the workflow it
+ * installed and never one that a user installed from the library under the template's own name.
+ */
+export const LIBRARY_EVAL_WORKFLOW_NAME = 'Alert Analysis Eval';
+
 /** The id that installing the library template gives its workflow (it comes from the name). */
-export const LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID = 'alert-analysis';
+export const LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID = 'alert-analysis-eval';
 
 /**
  * Workflow the suite runs. Set `ALERT_ANALYSIS_EVAL_WORKFLOW_ID` to run the same suite against a

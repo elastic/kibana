@@ -14,6 +14,7 @@ import {
   ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE,
   ALERT_ANALYSIS_WORKFLOW_ID,
   ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE,
+  LIBRARY_EVAL_WORKFLOW_NAME,
   EVAL_TAG_PREFIX,
   SECURITY_SOLUTION_INTERNAL_API_VERSION,
   WORKFLOWS_API_VERSION,
@@ -61,6 +62,11 @@ export const configureAlertAnalysisWorkflow = async ({
   if (ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE) {
     // The library copy reads no space setting: its settings are the values it is installed with.
     // The install makes the same workflow id each time, so the one from the last run goes first.
+    // Only the workflow name differs from the template, so this id is the eval's own.
+    const yaml = readFileSync(ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE, 'utf8').replace(
+      /^name: .*$/m,
+      `name: "${LIBRARY_EVAL_WORKFLOW_NAME}"`
+    );
     await fetch(`/api/workflows/workflow/${ALERT_ANALYSIS_WORKFLOW_ID}?force=true`, {
       method: 'DELETE',
       version: WORKFLOWS_API_VERSION,
@@ -71,7 +77,7 @@ export const configureAlertAnalysisWorkflow = async ({
       version: SECURITY_SOLUTION_INTERNAL_API_VERSION,
       headers: { 'elastic-api-version': SECURITY_SOLUTION_INTERNAL_API_VERSION },
       body: JSON.stringify({
-        yaml: readFileSync(ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE, 'utf8'),
+        yaml,
         values: {
           'use-prompt': usePrompt,
           'connector-id': connectorId,
