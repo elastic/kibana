@@ -3891,6 +3891,22 @@ describe('ProposalsService', () => {
       );
     });
 
+    it('should filter by action, so a sweep reads only the proposals it can act on', async () => {
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.list(
+        listQuery({ actionWorkflowIds: ['action-a', 'action-b'] }),
+        SPACE_ID,
+        request
+      );
+
+      const [[searchArgs]] = storage.search.mock.calls;
+      expect(searchArgs.query.bool.filter).toEqual(
+        expect.arrayContaining([{ terms: { actionWorkflowId: ['action-a', 'action-b'] } }])
+      );
+    });
+
     it('should restrict to a set of conversations for in-process callers', async () => {
       const storage = createStorage(baseDocument());
       const { service } = createService(storage);

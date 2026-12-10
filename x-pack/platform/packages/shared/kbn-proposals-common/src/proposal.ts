@@ -8,6 +8,7 @@
 import type { ActionMetadata } from '@kbn/workflows';
 import { actionCategorySchema, actionImpactSchema } from '@kbn/workflows';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { ArrayFromString } from '@kbn/zod-helpers/v4';
 import { MAX_CHARTS_SUMMARY_BUCKETS, PROPOSAL_CATEGORY_TODO } from './constants';
 
 /**
@@ -120,6 +121,7 @@ export type DismissReason = z.infer<typeof dismissReasonSchema>;
  * unbounded body cannot be used to exhaust memory or the index.
  */
 const MAX_ID_LENGTH = 256;
+const MAX_ACTION_WORKFLOW_IDS = 20;
 const MAX_NAME_LENGTH = 256;
 /** One line in a queue row, and written by a worker's LLM, so it is kept short. */
 export const MAX_TITLE_LENGTH = 256;
@@ -419,6 +421,10 @@ export const listProposalsQuerySchema = lazySchema(() =>
   proposalFiltersSchema.extend({
     /** Filters to proposals in the given action category. */
     category: proposalCategorySchema.optional(),
+    /** Comma-separated action workflow ids; matches proposals for any of them. */
+    actionWorkflowIds: ArrayFromString(z.string().min(1).max(MAX_ID_LENGTH))
+      .pipe(z.array(z.string()).min(1).max(MAX_ACTION_WORKFLOW_IDS))
+      .optional(),
     /** Bounds the closed queue to a recency window rather than all decided history. */
     decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
     /**
