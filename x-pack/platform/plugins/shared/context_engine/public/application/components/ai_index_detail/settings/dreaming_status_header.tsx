@@ -6,7 +6,9 @@
  */
 
 import {
+  EuiAccordion,
   EuiBadge,
+  EuiCodeBlock,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
@@ -32,6 +34,48 @@ import { managedAutomationLabels } from './run_settings_labels';
 type HeaderState = 'notSetUp' | 'running' | 'failing' | 'paused' | 'partlyPaused' | 'active';
 
 const FAILED: ReadonlySet<string> = new Set([ExecutionStatus.FAILED, ExecutionStatus.TIMED_OUT]);
+
+const MAX_FAILURE_SUMMARY_LENGTH = 200;
+
+/** The first line of an error, cut to a readable length. */
+const summaryOf = (message: string): string => {
+  const [firstLine = ''] = message.trim().split('\n');
+  return firstLine.length > MAX_FAILURE_SUMMARY_LENGTH
+    ? `${firstLine.slice(0, MAX_FAILURE_SUMMARY_LENGTH).trimEnd()}…`
+    : firstLine;
+};
+
+/** Shows the summary of a failure, and the rest of it only when asked for. */
+const FailureDetail = ({ message }: { message: string }) => {
+  const summary = summaryOf(message);
+  const hasMore = summary !== message.trim();
+  return (
+    <>
+      <p data-test-subj="contextAiIndexDreamingFailedSummary">{summary}</p>
+      {hasMore && (
+        <EuiAccordion
+          id="contextAiIndexDreamingFailedDetail"
+          buttonContent={i18n.translate(
+            'xpack.contextEngine.aiIndexDetail.dreaming.failedDetailToggle',
+            { defaultMessage: 'Show the full error' }
+          )}
+          paddingSize="s"
+          buttonProps={{ 'data-test-subj': 'contextAiIndexDreamingFailedDetailToggle' }}
+        >
+          <EuiCodeBlock
+            fontSize="s"
+            paddingSize="s"
+            overflowHeight={200}
+            isCopyable
+            data-test-subj="contextAiIndexDreamingFailedDetail"
+          >
+            {message}
+          </EuiCodeBlock>
+        </EuiAccordion>
+      )}
+    </>
+  );
+};
 
 const learnedTypes = ['fact.*', 'entity.*', 'memory.relationship'];
 
@@ -303,7 +347,7 @@ export const DreamingStatusHeader = ({
             })}
             data-test-subj="contextAiIndexDreamingFailedCallout"
             {...(failedRun.execution.error?.message && {
-              text: <p>{failedRun.execution.error.message}</p>,
+              text: <FailureDetail message={failedRun.execution.error.message} />,
             })}
             actionProps={{
               primary: {

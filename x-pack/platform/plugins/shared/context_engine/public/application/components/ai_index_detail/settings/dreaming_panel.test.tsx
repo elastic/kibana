@@ -285,6 +285,62 @@ describe('DreamingPanel', () => {
       );
     });
 
+    it('shows only the first line of a long error, with the full text one click away', async () => {
+      const stack = `Step apply_dream_changes failed ${'x'.repeat(300)}\n    at run (a.js:1)\n    at next (b.js:2)`;
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [
+          {
+            workflowId: 'system-dreaming-tickets',
+            execution: {
+              id: 'exec-9',
+              status: ExecutionStatus.FAILED,
+              startedAt: '2026-12-01T00:00:00.000Z',
+              error: { type: 'Error', message: stack },
+            },
+          },
+        ],
+      });
+      renderPanel(factsOnly);
+
+      const summary = screen.getByTestId('contextAiIndexDreamingFailedSummary');
+      expect(summary.textContent?.length).toBeLessThanOrEqual(201);
+      expect(summary).toHaveTextContent('Step apply_dream_changes failed');
+      expect(summary).not.toHaveTextContent('at run');
+      expect(screen.getByTestId('contextAiIndexDreamingFailedViewRun')).toBeInTheDocument();
+      // The state is also in the title, so it does not rest on colour.
+      expect(screen.getByTestId('contextAiIndexDreamingFailedCallout')).toHaveTextContent(
+        'The last dreaming run failed'
+      );
+
+      await userEvent.click(screen.getByTestId('contextAiIndexDreamingFailedDetailToggle'));
+
+      expect(screen.getByTestId('contextAiIndexDreamingFailedDetail')).toHaveTextContent('at next');
+    });
+
+    it('offers no detail toggle for a one-line error', () => {
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [
+          {
+            workflowId: 'system-dreaming-tickets',
+            execution: {
+              id: 'exec-9',
+              status: ExecutionStatus.FAILED,
+              startedAt: '2026-12-01T00:00:00.000Z',
+              error: { type: 'Error', message: 'boom' },
+            },
+          },
+        ],
+      });
+      renderPanel(factsOnly);
+
+      expect(screen.getByTestId('contextAiIndexDreamingFailedSummary')).toHaveTextContent('boom');
+      expect(
+        screen.queryByTestId('contextAiIndexDreamingFailedDetailToggle')
+      ).not.toBeInTheDocument();
+    });
+
     it('saves edited instructions with the tab save bar, keeping everything else of the config', async () => {
       renderPanel(factsOnly);
 
