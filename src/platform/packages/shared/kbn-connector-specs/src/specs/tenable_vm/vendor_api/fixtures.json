@@ -1,0 +1,31 @@
+{
+  "searchVulnerabilities": {
+    "input": {
+      "filters": [
+        {
+          "filter": "plugin.attributes.cve.raw",
+          "quality": "eq",
+          "value": "CVE-2024-3400"
+        }
+      ]
+    }
+  },
+  "exportScan": {
+    "queries": [
+      {
+        "source": "vm",
+        "method": "POST",
+        "path": "/scans/{scan_id}/export"
+      }
+    ]
+  },
+  "requestVulnerabilityExport": {
+    "queries": [
+      {
+        "source": "vm",
+        "method": "POST",
+        "path": "/vulns/export"
+      }
+    ]
+  }
+}

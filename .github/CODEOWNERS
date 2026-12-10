@@ -2680,6 +2680,10 @@ x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion.test.ts
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query.ts @elastic/response-ops @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query.test.ts @elastic/response-ops @elastic/workchat-eng
 
+## Tenable API keys
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/tenable_api_keys.ts @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/tenable_api_keys.test.ts @elastic/workflows-eng
+
 ## EARS
 x-pack/platform/plugins/shared/actions/server/lib/ears @elastic/workchat-eng
 x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/ears_strategy.ts @elastic/workchat-eng @elastic/response-ops
@@ -2815,6 +2819,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/sophos_central/** @el
 src/platform/packages/shared/kbn-connector-specs/src/specs/ssf/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sublime_security/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/tavily/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_vm/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/threatq/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trello/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trend_vision_one/** @elastic/workflows-eng

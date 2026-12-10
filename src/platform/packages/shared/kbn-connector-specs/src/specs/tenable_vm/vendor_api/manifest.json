@@ -1,0 +1,189 @@
+{
+  "operations": {
+    "downloadScanExport": [
+      {
+        "method": "get",
+        "path": "/scans/{scan_id}/export/{file_id}/download",
+        "source": "vm"
+      }
+    ],
+    "downloadVulnerabilityExportChunk": [
+      {
+        "method": "get",
+        "path": "/vulns/export/{export_uuid}/chunks/{chunk_id}",
+        "source": "vm"
+      }
+    ],
+    "exportScan": [
+      {
+        "method": "post",
+        "path": "/scans/{scan_id}/export",
+        "source": "vm"
+      }
+    ],
+    "getPlugin": [
+      {
+        "method": "get",
+        "path": "/plugins/plugin/{id}",
+        "source": "vm"
+      }
+    ],
+    "getScan": [
+      {
+        "method": "get",
+        "path": "/scans/{scan_id}/latest-status",
+        "source": "vm"
+      }
+    ],
+    "getScanExportStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/scans/{scan_id}/export/{file_id}/status",
+        "source": "vm"
+      }
+    ],
+    "getScanHistory": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "history",
+            "totalPath": "pagination.total"
+          },
+          "style": "offset"
+        },
+        "path": "/scans/{scan_id}/history",
+        "source": "vm"
+      }
+    ],
+    "getScanResults": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/scans/{scan_id}",
+        "source": "vm"
+      }
+    ],
+    "getVulnerabilityExportStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/vulns/export/{export_uuid}/status",
+        "source": "vm"
+      }
+    ],
+    "launchScan": [
+      {
+        "method": "post",
+        "path": "/scans/{scan_id}/launch",
+        "source": "vm"
+      }
+    ],
+    "listAssetTags": [
+      {
+        "method": "get",
+        "path": "/tags/assets/{asset_uuid}/assignments",
+        "source": "platform"
+      }
+    ],
+    "listScanners": [
+      {
+        "method": "get",
+        "path": "/scanners",
+        "source": "platform"
+      }
+    ],
+    "listScans": [
+      {
+        "method": "get",
+        "path": "/scans",
+        "source": "vm"
+      }
+    ],
+    "listTagValues": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 5000,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "values",
+            "totalPath": "pagination.total"
+          },
+          "style": "offset"
+        },
+        "path": "/tags/values",
+        "source": "platform"
+      }
+    ],
+    "requestVulnerabilityExport": [
+      {
+        "method": "post",
+        "path": "/vulns/export",
+        "source": "vm"
+      }
+    ],
+    "searchAssets": [
+      {
+        "method": "get",
+        "path": "/workbenches/assets",
+        "source": "vm"
+      }
+    ],
+    "searchVulnerabilities": [
+      {
+        "method": "get",
+        "path": "/workbenches/assets/vulnerabilities",
+        "source": "vm"
+      },
+      {
+        "method": "get",
+        "path": "/workbenches/assets/{asset_id}/vulnerabilities",
+        "source": "vm"
+      }
+    ],
+    "stopScan": [
+      {
+        "method": "post",
+        "path": "/scans/{scan_id}/stop",
+        "source": "vm"
+      }
+    ],
+    "tagAssets": [
+      {
+        "method": "post",
+        "path": "/tags/assets/assignments",
+        "source": "platform"
+      }
+    ],
+    "untagAssets": [
+      {
+        "method": "post",
+        "path": "/tags/assets/assignments",
+        "source": "platform"
+      }
+    ]
+  },
+  "sources": {
+    "platform": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-08T14:13:29.816Z",
+      "format": "openapi",
+      "url": "https://developer.tenable.com/openapi/tenable-platform-settings.json"
+    },
+    "vm": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-08T14:13:29.481Z",
+      "format": "openapi",
+      "url": "https://developer.tenable.com/openapi/vulnerability-management.json"
+    }
+  }
+}
