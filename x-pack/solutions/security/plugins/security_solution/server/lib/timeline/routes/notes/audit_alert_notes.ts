@@ -6,15 +6,15 @@
  */
 
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
-import type { BulkCreateAlertNotesResponse } from '../../../../../common/api/timeline';
 import { noteSavedObjectType } from '../../saved_object_mappings/notes';
+import type { CreatedAlertNotes } from '../../saved_object/notes/bulk_create_alert_notes';
 
 const NOTE_CREATE_ACTION = 'note_create';
 
 /** Logs one `note_create` event per alert: success for each created note, failure for each error. */
 export const auditAlertNotesCreate = (
   auditLogger: AuditLogger | undefined,
-  { created, errors }: BulkCreateAlertNotesResponse
+  { created, errors }: CreatedAlertNotes
 ): void => {
   for (const { noteId, eventId } of created) {
     auditLogger?.log({

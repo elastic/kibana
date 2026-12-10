@@ -17,7 +17,16 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
-import { Note } from '../model/components.gen';
+/**
+ * A created note. The note text is not repeated per alert.
+ */
+export const BulkCreateAlertNoteCreated = lazySchema(() =>
+  z.object({
+    alert_id: z.string(),
+    note_id: z.string(),
+  })
+);
+export type BulkCreateAlertNoteCreated = z.infer<typeof BulkCreateAlertNoteCreated>;
 
 export const BulkCreateAlertNoteError = lazySchema(() =>
   z.object({
@@ -30,7 +39,7 @@ export type BulkCreateAlertNoteError = z.infer<typeof BulkCreateAlertNoteError>;
 
 export const BulkCreateAlertNotesResult = lazySchema(() =>
   z.object({
-    created: z.array(Note),
+    created: z.array(BulkCreateAlertNoteCreated),
     errors: z.array(BulkCreateAlertNoteError),
   })
 );
