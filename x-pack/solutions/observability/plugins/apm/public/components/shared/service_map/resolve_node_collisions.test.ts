@@ -28,8 +28,13 @@ const createNode = (id: string, x: number, y: number, overrides: Partial<Node> =
 const createBox = (id: string, x: number, y: number, width: number, height: number): Node =>
   createNode(id, x, y, { width, height, measured: { width, height } });
 
-const createMember = (id: string, boxId: string, x: number, y: number): Node =>
-  createNode(id, x, y, { parentId: boxId, extent: 'parent' });
+const createMember = (
+  id: string,
+  boxId: string,
+  x: number,
+  y: number,
+  overrides: Partial<Node> = {}
+): Node => createNode(id, x, y, { parentId: boxId, extent: 'parent', ...overrides });
 
 const getPosition = (nodes: Node[], id: string) => nodes.find((node) => node.id === id)?.position;
 
@@ -203,7 +208,6 @@ describe('resolveNodeCollisions', () => {
     const BOX_WIDTH = 400;
     const BOX_HEIGHT = 300;
     const INNER_MIN_Y = GROUP_BOX_PADDING + GROUP_BOX_HEADER_HEIGHT;
-    const INNER_MAX_X = BOX_WIDTH - GROUP_BOX_PADDING;
 
     it('pushes the box of an open group as one rectangle, with its members in it', () => {
       const nodes = [
@@ -245,7 +249,7 @@ describe('resolveNodeCollisions', () => {
     });
 
     it('pushes a member that a side of the box stops along the other axis', () => {
-      // Overlap with the gap: 46 px on x, 56 px on y. Along x the member could only move 6 px.
+      // Overlap with the gap: 46 px on x, 56 px on y. Along x the member would go past the side.
       const nodes = [
         createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('dropped', 'box', 200, 90),
@@ -254,14 +258,13 @@ describe('resolveNodeCollisions', () => {
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-      expect(getPosition(result, 'member')).toEqual({
-        x: INNER_MAX_X - NODE_SIZE.width,
-        y: 156,
-      });
+      expect(getPosition(result, 'member')).toEqual({ x: 270, y: 156 });
     });
 
-    it('does not push a member under the header of its box', () => {
-      // Overlap with the gap: 116 px on x, 46 px on y, with the member above the dropped one
+    it('pushes a member that the header stops past the dropped member', () => {
+      // Overlap with the gap: 116 px on x, 46 px on y, with the member above the dropped one. Going
+      // up would put it under the header, and going past the dropped member (86 px) is shorter
+      // than going to its right (116 px).
       const nodes = [
         createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('dropped', 'box', 100, 100),
@@ -270,7 +273,64 @@ describe('resolveNodeCollisions', () => {
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-      expect(getPosition(result, 'member')).toEqual({ x: 216, y: INNER_MIN_Y });
+      expect(getPosition(result, 'member')).toEqual({ x: 100, y: 166 });
+    });
+
+    it('pushes a member out of a corner the shortest way past the dropped member', () => {
+      // Drawn service nodes are about 95 x 122 px. Both ways away from the dropped member are
+      // walls, and going past it is 149 px on either axis: the axis with less overlap wins.
+      const SERVICE_SIZE = { width: 95, height: 122 };
+      const nodes = [
+        createBox('box', 0, 0, 808, 576),
+        createMember('member', 'box', GROUP_BOX_PADDING, INNER_MIN_Y, { measured: SERVICE_SIZE }),
+        createMember('dropped', 'box', 62, 83, { measured: SERVICE_SIZE }),
+      ];
+
+      const result = resolveNodeCollisions(nodes, new Set(['dropped']));
+
+      expect(result[2]).toBe(nodes[2]);
+      expect(getPosition(result, 'member')).toEqual({ x: 173, y: INNER_MIN_Y });
+    });
+
+    it('pushes a member out of a corner along the axis that is the shorter way', () => {
+      // Going past the dropped member is 74 px down or 132 px to the right
+      const nodes = [
+        createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
+        createMember('member', 'box', GROUP_BOX_PADDING, INNER_MIN_Y),
+        createMember('dropped', 'box', 40, 80),
+      ];
+
+      const result = resolveNodeCollisions(nodes, new Set(['dropped']));
+
+      expect(getPosition(result, 'member')).toEqual({ x: GROUP_BOX_PADDING, y: 146 });
+    });
+
+    it('leaves a member where it is when there is no room for it in the box', () => {
+      // The inside of the box is 112 x 74 px, too small for two members side by side
+      const nodes = [
+        createBox('box', 0, 0, 160, 170),
+        createMember('member', 'box', GROUP_BOX_PADDING, INNER_MIN_Y),
+        createMember('dropped', 'box', 30, 80),
+      ];
+
+      expect(resolveNodeCollisions(nodes, new Set(['dropped']))).toBe(nodes);
+    });
+
+    it('moves the other member of a pushed pair the whole way when a wall stops one of them', () => {
+      // Neither member of the pair was dropped: the one under the header cannot move up, so the
+      // other moves down by the whole overlap of 58 px.
+      const nodes = [
+        createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
+        createMember('a', 'box', GROUP_BOX_PADDING, INNER_MIN_Y),
+        createMember('b', 'box', 60, 80),
+        createMember('dropped', 'box', 270, 220),
+      ];
+
+      const result = resolveNodeCollisions(nodes, new Set(['dropped']));
+
+      expect(result[1]).toBe(nodes[1]);
+      expect(getPosition(result, 'b')).toEqual({ x: 60, y: 138 });
+      expect(result[3]).toBe(nodes[3]);
     });
 
     it('leaves a member that was dropped on the header there', () => {

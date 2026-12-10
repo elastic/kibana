@@ -111,6 +111,18 @@ function getShares(first: Box, second: Box): [number, number] {
   return [0.5, 0.5];
 }
 
+/** Moves the box along the axis, as far as the bounds let it, and returns how far it went (px). */
+function moveBy(box: Box, axis: Axis, delta: number, bounds: Bounds | undefined): number {
+  const from = box[axis];
+  box[axis] += delta;
+  clampToBounds(box, bounds);
+  return Math.abs(box[axis] - from);
+}
+
+/**
+ * Pushes the two boxes apart along the axis, away from each other, by their overlap. A pinned box
+ * does not move, and what a wall stops one box from moving, the other moves.
+ */
 function pushApart(
   first: Box,
   second: Box,
@@ -122,20 +134,91 @@ function pushApart(
   // Away from each other; boxes at the same place on the axis move the second one forward.
   const direction = getCenterDistance(first, second, axis) >= 0 ? 1 : -1;
   const [firstShare, secondShare] = getShares(first, second);
-  if (firstShare > 0) {
-    first[axis] -= direction * amount * firstShare;
-    clampToBounds(first, bounds);
+  const firstMoved =
+    firstShare > 0 ? moveBy(first, axis, -direction * amount * firstShare, bounds) : 0;
+  const secondMoved =
+    secondShare > 0 ? moveBy(second, axis, direction * (amount - firstMoved), bounds) : 0;
+  const rest = amount - firstMoved - secondMoved;
+  if (firstShare > 0 && rest > 0) {
+    moveBy(first, axis, -direction * rest, bounds);
   }
-  if (secondShare > 0) {
-    second[axis] += direction * amount * secondShare;
-    clampToBounds(second, bounds);
+}
+
+function fitsInBounds(box: Box, axis: Axis, position: number, bounds: Bounds): boolean {
+  const [min, max] = axis === 'x' ? [bounds.minX, bounds.maxX] : [bounds.minY, bounds.maxY];
+  return position >= min && position + box[SIZE_BY_AXIS[axis]] <= max;
+}
+
+/**
+ * Moves `mover` the shortest way that clears `fixed` and keeps it inside the bounds: right before
+ * or right after `fixed` on either axis, which is either away from it or past it, to its other
+ * side. On a tie, the first axis of `axes` wins, then the way away from `fixed`. Returns false,
+ * without moving it, when no such place fits.
+ */
+function moveClearOf(
+  mover: Box,
+  fixed: Box,
+  axes: readonly [Axis, Axis],
+  gap: number,
+  bounds: Bounds
+): boolean {
+  let best: { axis: Axis; position: number; distance: number } | undefined;
+  for (const axis of axes) {
+    const before = fixed[axis] - gap - mover[SIZE_BY_AXIS[axis]];
+    const after = fixed[axis] + fixed[SIZE_BY_AXIS[axis]] + gap;
+    const isAfter = getCenterDistance(fixed, mover, axis) >= 0;
+    for (const position of isAfter ? [after, before] : [before, after]) {
+      const distance = Math.abs(position - mover[axis]);
+      if (fitsInBounds(mover, axis, position, bounds) && (!best || distance < best.distance)) {
+        best = { axis, position, distance };
+      }
+    }
+  }
+  if (!best) {
+    return false;
+  }
+  mover[best.axis] = best.position;
+  clampToBounds(mover, bounds);
+  return true;
+}
+
+/**
+ * Separates two boxes inside an open group's box. Pushing straight apart can run into a wall: then
+ * a box next to a dropped one goes the shortest way that fits, past the dropped box if it has to,
+ * and two boxes that were not dropped try the other axis, then the same as a dropped and a pushed
+ * one. When nothing fits, such as in a full box, they are pushed as far as the walls let them.
+ */
+function separateWithinBounds(
+  first: Box,
+  second: Box,
+  axis: Axis,
+  bounds: Bounds,
+  options: Required<ResolveNodeCollisionsOptions>
+): void {
+  const { gap } = options;
+  const otherAxis: Axis = axis === 'x' ? 'y' : 'x';
+  // Both first and second can't be pinned at the same time, such case is dropped in `resolveCollisionsInArea` before calling this function.
+  const isPairPinned = first.isPinned || second.isPinned;
+  if (isPairPinned) {
+    const [fixed, mover] = first.isPinned ? [first, second] : [second, first];
+    if (moveClearOf(mover, fixed, [axis, otherAxis], gap, bounds)) {
+      return;
+    }
+  }
+
+  pushApart(first, second, axis, gap, bounds);
+  if (isOverlapping(first, second, options)) {
+    pushApart(first, second, otherAxis, gap, bounds);
+  }
+  if (!isPairPinned && isOverlapping(first, second, options)) {
+    moveClearOf(second, first, [axis, otherAxis], gap, bounds);
   }
 }
 
 /**
  * Pushes overlapping boxes apart, in place: each pair along the axis it overlaps less on, which is
- * the shorter way out, and again until none overlap or `maxIterations` passes are done. A box that
- * a wall of `bounds` stops is pushed along the other axis instead.
+ * the shorter way out, and again until none overlap or `maxIterations` passes are done. Inside
+ * `bounds`, a box that a wall stops goes another way; see `separateWithinBounds`.
  */
 function resolveCollisionsInArea(
   boxes: Box[],
@@ -167,9 +250,10 @@ function resolveCollisionsInArea(
 
         hasPushed = true;
         const axis: Axis = overlapX < overlapY ? 'x' : 'y';
-        pushApart(first, second, axis, gap, bounds);
-        if (isOverlapping(first, second, options)) {
-          pushApart(first, second, axis === 'x' ? 'y' : 'x', gap, bounds);
+        if (bounds) {
+          separateWithinBounds(first, second, axis, bounds, options);
+        } else {
+          pushApart(first, second, axis, gap, bounds);
         }
       }
     }
@@ -199,7 +283,8 @@ function getGroupBoxInnerBounds({ width, height }: { width: number; height: numb
  * the box of an open group is one rectangle that takes its members with it, and the inside of each
  * open group. Overlaps in the other areas are left as they are, so nothing moves away from the drop.
  * A member is only compared with the members of its own box, and one that is pushed stays inside the
- * box, below its header. A dropped member can stay where it is, the header included.
+ * box, below its header: when a wall is in the way, it goes the shortest way that fits, past the
+ * dropped member if it has to. A dropped member can stay where it is, the header included.
  *
  * Hidden nodes and nodes React Flow has not measured yet are left out.
  */
