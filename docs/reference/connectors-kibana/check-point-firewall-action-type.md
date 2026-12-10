@@ -145,7 +145,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 
 ### Behavior of the actions [check-point-firewall-action-behavior]
 
-* **Sessions.** Changes stay staged in the administrator's session until `publishSession` makes them visible, and `installPolicy` puts them on the gateways. `discardSession` drops staged changes. The server allows 100 sessions at the same time.
+* **Sessions.** Changes stay staged in the administrator's session until `publishSession` makes them visible, and `installPolicy` puts them on the gateways. `discardSession` drops staged changes. All runs that use one connector share the administrator's session, so a `publishSession` or `discardSession` from one run also acts on changes staged by another. Run the workflows that publish or discard one at a time, or give each workflow its own connector with its own API administrator. The server allows 100 sessions at the same time.
 * **Pagination.** `showAccessRulebase`, `listThreatIndicators`, and `listGateways` return one page per call, with `from`, `to`, and `total`. `limit` accepts 1 to 500 (default 50), and `offset` starts at 0. To read the next page, call the action again with `offset` increased by `limit`.
 * **Login rate limit.** Check Point allows 3 logins per minute for each administrator and domain. Every action logs in, so a fourth action within a minute fails with `err_too_many_requests`. Space the calls.
 * **Errors.** A failed request fails the action with the HTTP status and the error code and message that Check Point returned. The connector sends each request once and doesn't retry it.
