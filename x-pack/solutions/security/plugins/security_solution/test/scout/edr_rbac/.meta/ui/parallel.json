@@ -1,9 +1,292 @@
 {
-  "sha1": "70dd459d1e0e2bd24f1067f97101ba850a56476d",
+  "sha1": "48ae946e93fea32636a1338c0df07c23d59993c9",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "f484b5f5672c0c3-420318a066f2a98",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-a4023ccd91c5ff3",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-02a2f9b2f4e23f3",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-e85604fe0525d17",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-cae95a62ae94fc5",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-4033f05eacfea74",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-15e902cceb23527",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 51,
+        "column": 15
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-986eb57dea0630b",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 51,
+        "column": 15
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-16da926eaa548c6",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 51,
+        "column": 15
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-8253bc3695a957e",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens the Fleet agent list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 58,
+        "column": 69
+      }
+    },
+    {
+      "id": "0935e7610d9250f-d81fe1566eb44b4",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-bc8b0863b39a9c0",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-7f314cde9ac8dd5",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-6aec2a4c12b19fa",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-2c0c30e1a595608",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-5255e11068aeaf3",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-1c23862e33da411",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-cd9cd2436b99de4",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-3459568e9602ec6",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 16,
+        "column": 53
+      }
+    },
+    {
+      "id": "0935e7610d9250f-21baf5009c09097",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens the Fleet agent list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 21,
+        "column": 70
+      }
+    },
+    {
+      "id": "00900cf78ba1c46-b8853b1eb544d17",
+      "title": "Fleet access on Security Complete with Endpoint Complete as admin opens the Fleet agent list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/fleet_agent_list_access_admin.spec.ts",
+        "line": 20,
+        "column": 15
+      }
+    },
     {
       "id": "928b5411b7ac550-1b2ffbe892d8e38",
       "title": "Endpoint management navigation RBAC grants no management area to a role holding only the base privilege",

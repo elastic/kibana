@@ -84,12 +84,7 @@ export class APMPlugin implements Plugin<
 
     const currentConfig = this.initContext.config.get<APMConfig>();
     this.currentConfig = currentConfig;
-    this.stopRum = setupRum(
-      core,
-      plugins.taskManager,
-      currentConfig.managedRumEnabled,
-      logger.get('rum')
-    );
+    this.stopRum = setupRum(core, plugins.taskManager, logger.get('rum'));
 
     if (
       plugins.taskManager &&
@@ -169,6 +164,7 @@ export class APMPlugin implements Plugin<
               apmConfig: currentConfig,
               apmIndices,
               cloud: plugins.cloud,
+              docLinks: core.docLinks,
               observability: plugins.observability,
               isFleetPluginEnabled: !isEmpty(resourcePlugins.fleet),
               isManagedOtlpServiceFeatureEnabled,

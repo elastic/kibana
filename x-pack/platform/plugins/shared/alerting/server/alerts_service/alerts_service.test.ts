@@ -2696,6 +2696,7 @@ describe('Alerts Service', () => {
               ruleId: 'rule-1',
               alertInstanceId: 'alert-1',
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -2718,6 +2719,7 @@ describe('Alerts Service', () => {
             ruleId: 'rule-1',
             alertInstanceId: 'alert-1',
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -2731,6 +2733,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -2768,6 +2771,7 @@ describe('Alerts Service', () => {
               ruleId: 'rule-1',
               alertInstanceId: 'alert-1',
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);
@@ -2791,6 +2795,7 @@ describe('Alerts Service', () => {
               ruleId: 'rule-1',
               alertInstanceId: 'alert-1',
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -2813,6 +2818,7 @@ describe('Alerts Service', () => {
             ruleId: 'rule-1',
             alertInstanceId: 'alert-1',
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -2826,6 +2832,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -2863,6 +2870,7 @@ describe('Alerts Service', () => {
               ruleId: 'rule-1',
               alertInstanceId: 'alert-1',
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);
@@ -2885,6 +2893,7 @@ describe('Alerts Service', () => {
             alertsService.muteAllAlerts({
               ruleId: 'rule-1',
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -2906,6 +2915,7 @@ describe('Alerts Service', () => {
           await alertsService.muteAllAlerts({
             ruleId: 'rule-1',
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -2919,6 +2929,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -2952,6 +2963,7 @@ describe('Alerts Service', () => {
             alertsService.muteAllAlerts({
               ruleId: 'rule-1',
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);
@@ -2974,6 +2986,7 @@ describe('Alerts Service', () => {
             alertsService.unmuteAllAlerts({
               ruleId: 'rule-1',
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -2995,6 +3008,7 @@ describe('Alerts Service', () => {
           await alertsService.unmuteAllAlerts({
             ruleId: 'rule-1',
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -3008,6 +3022,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -3041,6 +3056,7 @@ describe('Alerts Service', () => {
             alertsService.unmuteAllAlerts({
               ruleId: 'rule-1',
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);
@@ -3123,6 +3139,7 @@ describe('Alerts Service', () => {
             alertsService.muteAlertInstances({
               targets: [{ ruleId: 'rule-1', alertInstanceIds: ['alert-1'] }],
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -3147,6 +3164,7 @@ describe('Alerts Service', () => {
               { ruleId: 'rule-2', alertInstanceIds: ['alert-2'] },
             ],
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -3160,6 +3178,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -3204,6 +3223,7 @@ describe('Alerts Service', () => {
             alertsService.muteAlertInstances({
               targets: [{ ruleId: 'rule-1', alertInstanceIds: ['alert-1'] }],
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);
@@ -3226,6 +3246,7 @@ describe('Alerts Service', () => {
             alertsService.unmuteAlertInstances({
               targets: [{ ruleId: 'rule-1', alertInstanceIds: ['alert-1'] }],
               indices: [],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(
@@ -3250,6 +3271,7 @@ describe('Alerts Service', () => {
               { ruleId: 'rule-2', alertInstanceIds: ['alert-2'] },
             ],
             indices: ['.alerts-default'],
+            spaceId: 'default',
             logger,
           });
 
@@ -3263,6 +3285,7 @@ describe('Alerts Service', () => {
               bool: {
                 minimum_should_match: 1,
                 must: [{ term: { 'kibana.alert.status': 'active' } }],
+                filter: [{ term: { 'kibana.space_ids': 'default' } }],
                 should: [
                   {
                     bool: {
@@ -3307,6 +3330,7 @@ describe('Alerts Service', () => {
             alertsService.unmuteAlertInstances({
               targets: [{ ruleId: 'rule-1', alertInstanceIds: ['alert-1'] }],
               indices: ['.alerts-default'],
+              spaceId: 'default',
               logger,
             })
           ).rejects.toThrowErrorMatchingInlineSnapshot(`"ES connection failed"`);

@@ -16,6 +16,14 @@ import type {
   PreconfiguredDownloadSource,
 } from './models/preconfiguration';
 
+/**
+ * How the post-install ES asset verification behaves:
+ * - enforce: fail the install when assets go missing during it
+ * - warn: only log missing assets
+ * - off: skip the verification
+ */
+export type AssetVerificationMode = 'enforce' | 'warn' | 'off';
+
 export interface FleetConfigType {
   enabled: boolean;
   isAirGapped?: boolean;
@@ -109,6 +117,7 @@ export interface FleetConfigType {
     activeAgentsSoftLimit?: number;
     retrySetupOnBoot: boolean;
     skipUploadPackageValidation?: boolean;
+    assetVerification?: AssetVerificationMode;
     registry: {
       kibanaVersionCheckEnabled: boolean;
       capabilities: string[];

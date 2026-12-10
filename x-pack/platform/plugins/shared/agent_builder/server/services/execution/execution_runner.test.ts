@@ -27,8 +27,10 @@ import {
   EventActorType,
   TimelineEventType,
   isRequestAbortedError,
+  serviceAccountUserId,
   type ChatAgentEvent,
   type ChatEvent,
+  type ConversationRoundAuthor,
   type RoundCompleteEvent,
   type RoundInterruptedEvent,
   type RoundStartedEvent,
@@ -48,6 +50,7 @@ import {
   loggingSystemMock,
   securityServiceMock,
 } from '@kbn/core/server/mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { UserAttributes } from '@kbn/inference-tracing';
@@ -137,16 +140,25 @@ const createTelemetryMocks = () => ({
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
 
+const createUserProfileMock = () => {
+  const userProfile = userProfileServiceMock.createStart();
+  userProfile.bulkGet.mockResolvedValue([]);
+  return userProfile;
+};
+
 const createDeps = ({
   conversationClient,
   telemetry = createTelemetryMocks(),
   analyticsService,
+  userProfile = createUserProfileMock(),
 }: {
   conversationClient: ReturnType<typeof createConversationClientMock>;
   telemetry?: TelemetryMocks;
   analyticsService?: { reportRoundComplete?: jest.Mock; reportRoundError?: jest.Mock };
+  userProfile?: ReturnType<typeof createUserProfileMock>;
 }) =>
   ({
+    userProfile,
     logger: loggingSystemMock.createLogger(),
     runAgent: jest.fn(),
     agentService: {
@@ -807,6 +819,36 @@ describe('handleAgentExecution', () => {
       expect(generateTitleMock).not.toHaveBeenCalled();
     });
 
+    it('generates a title for a stored thread without a title', async () => {
+      const conversation = createEmptyConversation({
+        id: 'conversation-1',
+        agent_id: 'test-agent',
+        title: '',
+      });
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockResolvedValue(conversation);
+      conversationClient.appendEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      conversationClient.replaceRoundEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
+      stubResolveServices(conversationClient);
+
+      const events$ = await runHandle({
+        agentParams: { agentId: 'test-agent', nextInput: { message: 'Summarize' } },
+        conversationClient,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+
+      expect(generateTitleMock).toHaveBeenCalled();
+    });
+
     it('marks a one-shot run as storing nothing, but not as read-only', async () => {
       const conversationClient = createConversationClientMock();
       mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
@@ -1172,6 +1214,181 @@ describe('handleAgentExecution', () => {
       // The placeholder owner is nobody, and no write will ever resolve one.
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserId, 'unknown');
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserName, 'unknown');
+    });
+
+    describe('user profile', () => {
+      const author = { id: 'author-id', username: '1234567890' };
+
+      const runWithProfile = async ({
+        roundAuthor = author,
+        agentParams = {},
+        includeUserData = true,
+      }: {
+        roundAuthor?: ConversationRoundAuthor;
+        agentParams?: Record<string, unknown>;
+        includeUserData?: boolean;
+      } = {}) => {
+        loadTracingPrivacySettingsMock.mockResolvedValueOnce({
+          enabled: true,
+          includeUserPrompts: true,
+          includeLlmResponses: true,
+          includeToolDetails: true,
+          includeSystemPrompt: true,
+          includeRealNames: true,
+          includeRealIds: true,
+          includeUserData,
+        });
+
+        const conversation = createEmptyConversation({
+          id: 'conversation-1',
+          agent_id: 'test-agent',
+          user: { id: 'owner-id', username: 'owner' },
+        });
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockResolvedValue(conversation);
+        conversationClient.update.mockResolvedValue(conversation);
+        conversationClient.getAuthor.mockReturnValue(roundAuthor);
+
+        const userProfile = createUserProfileMock();
+        userProfile.bulkGet.mockResolvedValue([
+          {
+            uid: 'author-id',
+            enabled: true,
+            user: {
+              username: '1234567890',
+              email: 'jane.doe@example.com',
+              full_name: 'Jane Doe',
+            },
+            data: {},
+          },
+        ]);
+
+        executeAgentMock.mockReturnValue(
+          of({
+            type: ChatEventType.roundComplete,
+            data: { round: createRound({}) },
+          } as RoundCompleteEvent)
+        );
+        stubResolveServices(conversationClient);
+
+        const events$ = await handleAgentExecution({
+          execution: {
+            executionId: 'execution-1',
+            executionMode: AgentExecutionMode.conversation,
+            owner: author,
+            agentParams: {
+              agentId: 'test-agent',
+              conversationId: 'conversation-1',
+              roundId: 'round-1',
+              conversationOperation: 'UPDATE',
+              receivedAt: '2024-01-01T00:00:00.000Z',
+              nextInput: { message: 'Hello' },
+              ...agentParams,
+            },
+          } as never,
+          deps: createDeps({ conversationClient, userProfile }),
+          request: { headers: {} } as never,
+          abortSignal: new AbortController().signal,
+        });
+        await lastValueFrom(events$.pipe(toArray()));
+
+        return { userProfile };
+      };
+
+      it('sets the email and full name of the traced user on the span', async () => {
+        const { userProfile } = await runWithProfile();
+
+        expect(userProfile.bulkGet).toHaveBeenCalledWith({ uids: new Set(['author-id']) });
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          'jane.doe@example.com'
+        );
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+      });
+
+      it('does not read the profile when user data is left out of traces', async () => {
+        const { userProfile } = await runWithProfile({ includeUserData: false });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          expect.anything()
+        );
+      });
+
+      it('does not read a profile for an external author', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserId, 'U123');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+      });
+
+      it('sets the full name an external author carries on the span', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack', full_name: 'Jane Slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Jane Slack'
+        );
+      });
+
+      it('sets the full name a service account author carries on the span', async () => {
+        const { userProfile } = await runWithProfile({
+          roundAuthor: {
+            id: serviceAccountUserId('account-1'),
+            username: 'account-1',
+            type: 'service_account',
+            full_name: 'Nightly triage',
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Nightly triage'
+        );
+      });
+
+      it('prefers the full name of the user profile over the one the author carries', async () => {
+        await runWithProfile({ roundAuthor: { ...author, full_name: 'Author Name' } });
+
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Author Name'
+        );
+      });
     });
   });
 
@@ -2404,6 +2621,24 @@ describe('setUserAttributes', () => {
 
     expect(span.setAttribute).toHaveBeenCalledTimes(1);
     expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserName, 'jane');
+  });
+
+  it('sets user.email and user.full_name when they are present', () => {
+    const span = { setAttribute: jest.fn() } as unknown as Span;
+
+    setUserAttributes(span, {
+      id: 'profile-1',
+      username: '1234567890',
+      email: 'jane.doe@example.com',
+      fullName: 'Jane Doe',
+    });
+
+    expect(span.setAttribute).toHaveBeenCalledTimes(4);
+    expect(span.setAttribute).toHaveBeenCalledWith(
+      UserAttributes.UserEmail,
+      'jane.doe@example.com'
+    );
+    expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
   });
 
   it('is a no-op when span is undefined', () => {

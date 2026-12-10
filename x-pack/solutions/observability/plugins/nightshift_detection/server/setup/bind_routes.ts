@@ -10,6 +10,7 @@ import { Route } from '@kbn/core-di-server';
 import { JudgeCaseReplayRoute } from '../routes/judge_case_replay/judge_case_replay_route';
 import { RunsRoute } from '../routes/debug/runs_route';
 import { HealthRoute } from '../routes/health/health_route';
+import { StrategiesRoute } from '../routes/strategies/strategies_route';
 import { ReconcileRoute } from '../routes/reconcile/reconcile_route';
 import { EnableServiceAccountRoute } from '../routes/service_account/enable_service_account_route';
 import { GetServiceAccountStatusRoute } from '../routes/service_account/get_service_account_status_route';
@@ -23,5 +24,6 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions): void {
   bind(Route).toConstantValue(ReconcileRoute);
   bind(Route).toConstantValue(JudgeCaseReplayRoute);
   bind(Route).toConstantValue(HealthRoute);
+  bind(Route).toConstantValue(StrategiesRoute);
   bind(Route).toConstantValue(RunsRoute);
 }

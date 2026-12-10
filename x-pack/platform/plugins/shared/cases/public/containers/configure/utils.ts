@@ -24,6 +24,7 @@ export const initialConfiguration: CasesConfigurationUI = {
   id: '',
   owner: '',
   observableTypes: [],
+  observableTypeSettings: [],
   extractObservables: false,
   workflowTags: [],
 };
