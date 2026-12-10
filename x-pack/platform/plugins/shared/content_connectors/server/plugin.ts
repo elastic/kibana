@@ -30,7 +30,7 @@ import { registerApiKeysRoutes } from './routes/api_keys';
 import type { SearchConnectorsConfig } from './config';
 import { AgentlessConnectorDeploymentsSyncService } from './task';
 import { AgentlessConnectorsInfraServiceFactory } from './services/infra_service_factory';
-import { registerTelemetryUsageCollector } from './collectors/connectors/telemetry';
+import { registerTelemetryUsageCollector } from './collectors/connectors/register_telemetry';
 
 export class SearchConnectorsPlugin implements Plugin<
   SearchConnectorsPluginSetup,

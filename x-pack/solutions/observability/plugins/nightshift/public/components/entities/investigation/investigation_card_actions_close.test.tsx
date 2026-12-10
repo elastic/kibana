@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Router } from '@kbn/shared-ux-router';
+import { createMemoryHistory } from 'history';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
@@ -59,7 +61,9 @@ const renderCard = () =>
       <KibanaContextProvider services={{ http: mockHttp, notifications: { toasts: mockToasts } }}>
         <I18nProvider>
           <EuiProvider>
-            <InvestigationCardActions investigation={investigation} />
+            <Router history={createMemoryHistory()}>
+              <InvestigationCardActions investigation={investigation} />
+            </Router>
           </EuiProvider>
         </I18nProvider>
       </KibanaContextProvider>

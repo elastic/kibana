@@ -66,6 +66,8 @@ interface Crash {
   message?: string;
   stacktrace?: string;
   source?: string;
+  /** `elastic.error.kind`, which picks a freeze's frame rules. */
+  errorKind?: string;
   storedFingerprint?: string;
   /** Unset for a crash whose resource has no device model. */
   deviceModel?: string;
@@ -505,6 +507,7 @@ const documents = [
         ...(crash.message ? { 'exception.message': crash.message } : {}),
         ...(crash.stacktrace ? { 'exception.stacktrace': crash.stacktrace } : {}),
         ...(crash.source ? { 'elastic.exception.source': crash.source } : {}),
+        ...(crash.errorKind ? { 'elastic.error.kind': crash.errorKind } : {}),
         ...(crash.storedFingerprint
           ? { 'elastic.error.grouping_key': crash.storedFingerprint }
           : {}),

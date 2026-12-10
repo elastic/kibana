@@ -15,6 +15,7 @@ import {
   esqlLogConditions,
 } from './overview_filters_esql';
 import { FILTER_SOURCE_FIELDS } from './overview_filter_fields';
+import { SESSIONS_INDEX_PATTERN } from './sessions';
 import { vitalEventConditions, type VitalTrendQueryParams } from './vitals_trend_esql';
 
 /** The columns of `audienceMapQuery`'s rows: the country's ISO 3166-1 alpha-2 code and the vital's p75. */
@@ -43,7 +44,27 @@ export const audienceMapQuery = (
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
     `| EVAL ${country} = ${countryValue}`,
     `| WHERE ${country} IS NOT NULL`,
-    `| STATS ${p75} = PERCENTILE(${SOURCE_WEB_VITAL_VALUE_FIELD}, 75) BY ${country}`,
+    `| STATS ${p75} = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${country}`,
+    `| SORT ${p75} DESC`,
+  ].join('\n');
+};
+
+/**
+ * The p75 of one web vital per country over the session summaries, for the same region map: the
+ * percentile merges the sessions' histograms of the vital, cast to `tdigest` for ES|QL's
+ * `PERCENTILE`. The summaries have no time field, so the query keeps the sessions that overlap the
+ * range Lens fills in (`?_tstart`, `?_tend`), and the map's filter (the usage's `summariesQuery`)
+ * the application, environment and filters.
+ */
+export const audienceMapSummariesQuery = (vital: CoreWebVital): string => {
+  const { country, p75 } = AUDIENCE_MAP_COLUMNS;
+  return [
+    `FROM ${SESSIONS_INDEX_PATTERN}`,
+    // The sessions that overlap the range Lens fills in, so the map follows any time picker.
+    `| WHERE start_time <= TO_DATETIME(?_tend) AND end_time >= TO_DATETIME(?_tstart)`,
+    `| WHERE geo.country_iso IS NOT NULL`,
+    `| STATS ${p75} = PERCENTILE(web_vital_histograms.${vital}::tdigest, 75) BY ${country} = geo.country_iso`,
+    `| WHERE ${p75} IS NOT NULL`,
     `| SORT ${p75} DESC`,
   ].join('\n');
 };
