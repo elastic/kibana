@@ -81,6 +81,15 @@ describe('release host step', () => {
     });
     afterEach(() => jest.useRealTimers());
 
+    it('should set the deadline 15 minutes after the request was sent when wait_timeout is omitted', async () => {
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      const started = await start();
+      if (!started || !('state' in started) || !started.state) throw new Error('Missing state');
+      expect(Date.parse(started.state.deadline_at) - Date.parse(started.state.started_at)).toBe(
+        15 * 60_000
+      );
+    });
+
     it.each([
       [['a', 'b'], 'success', []],
       [['a'], 'partial', ['b']],

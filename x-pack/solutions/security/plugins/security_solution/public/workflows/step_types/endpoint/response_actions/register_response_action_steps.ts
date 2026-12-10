@@ -18,7 +18,7 @@ const RESPONSE_ACTION_STEPS = [
     load: () => import('./isolate_host_step').then((m) => m.isolateHostStepDefinition),
   },
   {
-    productFeature: ProductFeatureSecurityKey.endpointHostIsolation,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
     load: () => import('./release_host_step').then((m) => m.releaseHostStepDefinition),
   },
 ] as const;

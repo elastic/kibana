@@ -67,7 +67,7 @@ endpoint/
 │   └── steps/              # find step common definition
 ├── integration_knowledge/  # security.searchIntegrationKnowledge: .integration_knowledge grounding
 ├── policies/               # typed policy reads, change assessment and apply
-├── response_actions/       # response action steps (security.isolateHost, security.releaseHost), registered on their own flag
+├── response_actions/       # response action steps (security.isolateHost, security.releaseHost), registered on their own flag and, per step, on the `endpointResponseActions` product feature
 │   ├── isolate_host/       # security.isolateHost handler
 │   ├── release_host/       # security.releaseHost handler
 │   ├── shared/             # shared validation, dispatch, polling and outputs

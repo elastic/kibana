@@ -23,7 +23,7 @@ const RESPONSE_ACTION_STEPS = [
   },
   {
     id: ReleaseHostStepId,
-    productFeature: ProductFeatureSecurityKey.endpointHostIsolation,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
     create: createReleaseHostStepDefinition,
   },
 ] as const;

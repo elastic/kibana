@@ -58,6 +58,11 @@ describe('isolate_host_step_common', () => {
       expect(details).toContain('waitForApproval');
       expect(details).toContain('approver');
       expect(details).toContain('STATUS_UNREADABLE_FORBIDDEN');
+      expect(details).toContain('creates no action');
+      expect(details).toContain(
+        'Security (Read) and Host Isolation (All). The response actions API checks both when the request is sent'
+      );
+      expect(details).not.toMatch(/Host Isolation \(All\) and Response Actions History/);
       expect(details).toContain('host may be isolated');
       expect(details).toContain('unless the workflow runs as a service account');
       expect(details).not.toMatch(/[{}]/);

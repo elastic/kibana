@@ -10,6 +10,9 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
+const ISOLATE = 'security.isolateHost';
+const RELEASE = 'security.releaseHost';
+
 describe('register_response_action_steps (server)', () => {
   describe('registerResponseActionWorkflowSteps', () => {
     const setup = () => ({
@@ -22,6 +25,14 @@ describe('register_response_action_steps (server)', () => {
       },
     });
 
+    const resolveAll = async (extensions: ReturnType<typeof setup>['extensions']) =>
+      Promise.all(
+        extensions.registerStepDefinition.mock.calls.map(([loader]) => {
+          if (typeof loader !== 'function') throw new Error('Expected an async loader');
+          return loader();
+        })
+      );
+
     it('should register nothing when the flag is off', () => {
       const { extensions, deps } = setup();
       deps.experimentalFeatures.responseActionsWorkflowStepsEnabled = false;
@@ -33,64 +44,65 @@ describe('register_response_action_steps (server)', () => {
       expect(deps.productFeaturesService.isEnabled).not.toHaveBeenCalled();
     });
 
-    describe.each([
-      [0, 'security.isolateHost', ProductFeatureSecurityKey.endpointResponseActions],
-      [1, 'security.releaseHost', ProductFeatureSecurityKey.endpointHostIsolation],
-    ] as const)('loader %s (%s)', (index, id, productFeature) => {
-      it.each(['enabled', 'disabled', 'throws'] as const)(
-        'should resolve the loader after start when the product feature is %s',
-        async (featureState) => {
-          const { extensions, deps } = setup();
-          if (featureState === 'throws') {
-            deps.productFeaturesService.isEnabled.mockImplementation(() => {
-              throw new Error('Product features are not configured');
-            });
-          } else {
-            deps.productFeaturesService.isEnabled.mockReturnValue(featureState === 'enabled');
-          }
+    it.each([
+      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE]],
+      [
+        'response actions only',
+        { responseActions: true, hostIsolation: false },
+        [ISOLATE, RELEASE],
+      ],
+      ['host isolation only', { responseActions: false, hostIsolation: true }, []],
+      ['both off', { responseActions: false, hostIsolation: false }, []],
+    ] as const)(
+      'should register the expected steps when %s',
+      async (_name, { responseActions, hostIsolation }, expectedIds) => {
+        const { extensions, deps } = setup();
+        deps.productFeaturesService.isEnabled.mockImplementation(
+          (feature) =>
+            (feature === ProductFeatureSecurityKey.endpointResponseActions && responseActions) ||
+            (feature === ProductFeatureSecurityKey.endpointHostIsolation && hostIsolation)
+        );
 
-          registerResponseActionWorkflowSteps(extensions, deps);
+        registerResponseActionWorkflowSteps(extensions, deps);
 
-          expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(2);
-          expect(deps.productFeaturesService.isEnabled).not.toHaveBeenCalled();
-          const [loader] = extensions.registerStepDefinition.mock.calls[index];
-          if (typeof loader !== 'function') throw new Error('Expected an async loader');
+        expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(2);
+        expect(deps.productFeaturesService.isEnabled).not.toHaveBeenCalled();
+        const definitions = await resolveAll(extensions);
 
-          const loading = loader();
-          expect(deps.getStartServices).toHaveBeenCalledTimes(1);
-          expect(deps.productFeaturesService.isEnabled).not.toHaveBeenCalled();
-          const definition = await loading;
-
-          expect(deps.productFeaturesService.isEnabled).toHaveBeenCalledTimes(1);
-          expect(deps.productFeaturesService.isEnabled).toHaveBeenCalledWith(productFeature);
-          if (featureState === 'enabled') {
-            expect(definition).toMatchObject({ id });
-          } else {
-            expect(definition).toBeUndefined();
-            expect(deps.logger.debug).toHaveBeenCalledTimes(1);
-            expect(deps.logger.debug).toHaveBeenCalledWith(
-              `Skipping ${id}: product feature is ${featureState === 'throws' ? 'unavailable' : 'disabled'}`
-            );
-          }
+        expect(definitions.flatMap((definition) => (definition ? [definition.id] : []))).toEqual(
+          expectedIds
+        );
+        expect(deps.getStartServices).toHaveBeenCalledTimes(2);
+        for (const call of deps.productFeaturesService.isEnabled.mock.calls) {
+          expect(call).toEqual([ProductFeatureSecurityKey.endpointResponseActions]);
         }
-      );
-    });
+        if (expectedIds.length === 0) {
+          expect(deps.logger.debug).toHaveBeenCalledWith(
+            `Skipping ${ISOLATE}: product feature is disabled`
+          );
+          expect(deps.logger.debug).toHaveBeenCalledWith(
+            `Skipping ${RELEASE}: product feature is disabled`
+          );
+        }
+      }
+    );
 
-    it('should offer only release when only host isolation is enabled', async () => {
+    it('should skip every step and log when the product feature check throws', async () => {
       const { extensions, deps } = setup();
-      deps.productFeaturesService.isEnabled.mockImplementation(
-        (feature) => feature === ProductFeatureSecurityKey.endpointHostIsolation
-      );
+      deps.productFeaturesService.isEnabled.mockImplementation(() => {
+        throw new Error('Product features are not configured');
+      });
+
       registerResponseActionWorkflowSteps(extensions, deps);
-      expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(2);
-      const definitions = await Promise.all(
-        extensions.registerStepDefinition.mock.calls.map(([loader]) => {
-          if (typeof loader !== 'function') throw new Error('Expected an async loader');
-          return loader();
-        })
+      const definitions = await resolveAll(extensions);
+
+      expect(definitions).toEqual([undefined, undefined]);
+      expect(deps.logger.debug).toHaveBeenCalledWith(
+        `Skipping ${ISOLATE}: product feature is unavailable`
       );
-      expect(definitions[0]).toBeUndefined();
-      expect(definitions[1]).toMatchObject({ id: 'security.releaseHost' });
+      expect(deps.logger.debug).toHaveBeenCalledWith(
+        `Skipping ${RELEASE}: product feature is unavailable`
+      );
     });
   });
 });
