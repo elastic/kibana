@@ -21,6 +21,14 @@ import {
   WORKFLOW_LIBRARY_INSTALL_ROUTE,
 } from './constants';
 
+const isNotFound = (error: unknown): boolean =>
+  error instanceof Error &&
+  'response' in error &&
+  typeof error.response === 'object' &&
+  error.response !== null &&
+  'status' in error.response &&
+  error.response.status === 404;
+
 /**
  * Configures the current space so the managed alert-analysis workflow runs against the
  * model under test. The workflow reads these values from uiSettings at run time (via its
@@ -71,8 +79,13 @@ export const configureAlertAnalysisWorkflow = async ({
       method: 'DELETE',
       version: WORKFLOWS_API_VERSION,
       headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-    }).catch(() => undefined);
-    await fetch(WORKFLOW_LIBRARY_INSTALL_ROUTE, {
+    }).catch((error: unknown) => {
+      // Nothing to delete on the first run. Any other error leaves the old workflow in place.
+      if (!isNotFound(error)) {
+        throw error;
+      }
+    });
+    const { workflowId } = await fetch<{ workflowId: string }>(WORKFLOW_LIBRARY_INSTALL_ROUTE, {
       method: 'POST',
       version: SECURITY_SOLUTION_INTERNAL_API_VERSION,
       headers: { 'elastic-api-version': SECURITY_SOLUTION_INTERNAL_API_VERSION },
@@ -90,6 +103,13 @@ export const configureAlertAnalysisWorkflow = async ({
         },
       }),
     });
+    // The suite runs `ALERT_ANALYSIS_WORKFLOW_ID`. If the install gave another id, that workflow
+    // still exists and would run with the settings of an earlier scenario.
+    if (workflowId !== ALERT_ANALYSIS_WORKFLOW_ID) {
+      throw new Error(
+        `Installing the library template made workflow "${workflowId}", but the suite runs "${ALERT_ANALYSIS_WORKFLOW_ID}"`
+      );
+    }
     return;
   }
 
