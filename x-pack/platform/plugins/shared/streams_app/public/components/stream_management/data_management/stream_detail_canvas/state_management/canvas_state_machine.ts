@@ -45,6 +45,7 @@ import { getUnitProblems } from '../../../../../services/unit_problems';
 import {
   clearAwaitingActivity,
   getComponentsAwaitingActivity,
+  endUnfedDestinationWaits,
   recordAwaitingActivity,
 } from '../activity/awaiting_activity';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
@@ -290,10 +291,13 @@ export const canvasStateMachine = setup({
         return {};
       }
       return {
-        awaitingActivity: recordAwaitingActivity(
-          context.awaitingActivity,
-          getComponentsAwaitingActivity(context.unit, saved),
-          Date.now()
+        awaitingActivity: endUnfedDestinationWaits(
+          recordAwaitingActivity(
+            context.awaitingActivity,
+            getComponentsAwaitingActivity(context.unit, saved),
+            Date.now()
+          ),
+          saved
         ),
       };
     }),
