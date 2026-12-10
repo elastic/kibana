@@ -110,6 +110,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
           entitiesCreated: number;
           entityCreationsSkipped: number;
           entityCreationsFailed: number;
+          scoresUnchangedInStore: number;
         }) =>
           reportRunStageSummary({
             stage: 'phase1_base_scoring',
@@ -121,6 +122,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
             entitiesCreated: input.entitiesCreated,
             entityCreationsSkipped: input.entityCreationsSkipped,
             entityCreationsFailed: input.entityCreationsFailed,
+            scoresUnchangedInStore: input.scoresUnchangedInStore,
           }),
         error: (input: { errorKind: MaintainerErrorKind }) =>
           reportRunStageSummary({
@@ -135,13 +137,18 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
     const startResolutionStage = () => {
       const stageStartedAtMs = Date.now();
       return {
-        success: (input: { pagesProcessed: number; scoresWritten: number }) =>
+        success: (input: {
+          pagesProcessed: number;
+          scoresWritten: number;
+          scoresUnchangedInStore: number;
+        }) =>
           reportRunStageSummary({
             stage: 'phase2_resolution_scoring',
             status: 'success',
             durationMs: Date.now() - stageStartedAtMs,
             pagesProcessed: input.pagesProcessed,
             scoresWritten: input.scoresWritten,
+            scoresUnchangedInStore: input.scoresUnchangedInStore,
           }),
         error: (input: { errorKind: MaintainerErrorKind }) =>
           reportRunStageSummary({

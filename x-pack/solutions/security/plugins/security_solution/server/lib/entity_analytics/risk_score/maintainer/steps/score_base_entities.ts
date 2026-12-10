@@ -25,7 +25,7 @@ import {
 import { RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import type { ParsedRiskScore } from './parse_esql_row';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
-import { readStoreJoin } from './store_join';
+import { readStoreJoin, scoreChanged } from './store_join';
 import type { AlertSourceCounts } from './tally_alert_sources';
 import { mergeAlertSourceCounts, buildSourceCountsResult } from './tally_alert_sources';
 import { applyScoreModifiersFromEntities } from '../../modifiers/apply_modifiers_from_entities';
@@ -82,6 +82,7 @@ export interface Phase1BaseScoringSummary extends StepResult {
   entityCreationsSkipped: number;
   /** Missing scores rejected by EUID/field validation or bulk creation. */
   entityCreationsFailed: number;
+  scoresUnchangedInStore: number;
   /** Alerts per source, split by whether their entity was in the store at lookup time. */
   alertSources: AlertSourceCounts;
 }
@@ -222,6 +223,7 @@ export const scoreBaseEntities = async ({
   let entitiesCreated = 0;
   let entityCreationsSkipped = 0;
   let entityCreationsFailed = 0;
+  let scoresUnchangedInStore = 0;
   const newScores: Record<string, number> = {};
   let alertSources: AlertSourceCounts = Object.create(null);
 
@@ -296,12 +298,18 @@ export const scoreBaseEntities = async ({
       refresh,
       pageTimings,
     });
+    const changedStoreScores = entityStoreScores.filter((score) =>
+      scoreChanged(score, page.entities.get(score.id_value)?.entity?.risk)
+    );
+    const unchangedCount = entityStoreScores.length - changedStoreScores.length;
+    scoresUnchangedInStore += unchangedCount;
+    pageTimings.count('scoresUnchangedInStore', unchangedCount);
     const { docsWritten, errorsCount } = await pageTimings.time(['store', 'write'], () =>
       persistScoresToEntityStore({
         crudClient: params.crudClient,
         logger: params.logger,
         entityType: params.entityType,
-        scores: entityStoreScores,
+        scores: changedStoreScores,
         refresh: entityStoreRefresh,
       })
     );
@@ -329,6 +337,7 @@ export const scoreBaseEntities = async ({
     entitiesCreated,
     entityCreationsSkipped,
     entityCreationsFailed,
+    scoresUnchangedInStore,
     alertSources,
   };
 };

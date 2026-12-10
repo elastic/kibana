@@ -532,6 +532,7 @@ const executeEntityTypeRun = async ({
       entitiesCreated: baseSummary.entitiesCreated,
       entityCreationsSkipped: baseSummary.entityCreationsSkipped,
       entityCreationsFailed: baseSummary.entityCreationsFailed,
+      scoresUnchangedInStore: baseSummary.scoresUnchangedInStore,
     });
     frameworkTelemetryStages.push({
       name: 'base',
@@ -627,6 +628,7 @@ const executeEntityTypeRun = async ({
         resolutionStage.success({
           pagesProcessed: resolutionResult.pagesProcessed,
           scoresWritten: resolutionResult.scoresWrittenRiskIndex,
+          scoresUnchangedInStore: resolutionResult.scoresUnchangedInStore,
         });
         frameworkTelemetryStages.push({
           name: 'resolution',

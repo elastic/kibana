@@ -101,4 +101,17 @@ describe('readStoreJoin', () => {
       'host:root'
     );
   });
+
+  it('reads the resolution score a target holds from the resolution columns', () => {
+    const entities = readStoreJoin(
+      [targetRow('host:t', { stored: { level: 'Low', score: 10, scoreNorm: 5 } })],
+      RESOLUTION_SCORE_ROW_COLUMNS
+    );
+
+    expect(entities.get('host:t')?.entity?.relationships?.resolution?.risk).toStrictEqual({
+      calculated_level: 'Low',
+      calculated_score: 10,
+      calculated_score_norm: 5,
+    });
+  });
 });

@@ -15,6 +15,7 @@ import { EntityRiskLevelsEnum } from '../../../../../../common/api/entity_analyt
 import { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import { runResolutionScoringStep } from './run_resolution_scoring_step';
 import { calculateResolutionGroupScores } from './resolution_scores';
+import type { ScoredEntityPage } from './pipeline_types';
 import { zeroResolutionScores } from './zero_resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 
@@ -42,17 +43,12 @@ const createRiskScore = (
   ...overrides,
 });
 
-async function* toAsyncGenerator<T>(pages: T[]) {
-  for (const page of pages) {
-    yield page;
-  }
-}
-
 async function* scorePages(
-  pages: EntityRiskScoreRecord[][]
-): AsyncGenerator<EntityRiskScoreRecord[], number> {
-  for (const page of pages) {
-    yield page;
+  pages: EntityRiskScoreRecord[][],
+  entities: ScoredEntityPage['entities'] = new Map()
+): AsyncGenerator<Pick<ScoredEntityPage, 'scores' | 'entities'>, number> {
+  for (const scores of pages) {
+    yield { scores, entities };
   }
   return pages.length;
 }
@@ -60,8 +56,8 @@ async function* scorePages(
 async function* scoreThenFail(
   page: EntityRiskScoreRecord[],
   failure: Error
-): AsyncGenerator<EntityRiskScoreRecord[], number> {
-  yield page;
+): AsyncGenerator<Pick<ScoredEntityPage, 'scores' | 'entities'>, number> {
+  yield { scores: page, entities: new Map() };
   throw failure;
 }
 
@@ -87,7 +83,7 @@ describe('runResolutionScoringStep', () => {
   it('does not report no_alias_groups when aborted before first page is processed', async () => {
     const abortController = new AbortController();
     abortController.abort();
-    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([[]]));
+    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(scorePages([[]]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -113,11 +109,12 @@ describe('runResolutionScoringStep', () => {
       pagesProcessed: 0,
       skippedReason: undefined,
       scores: {},
+      scoresUnchangedInStore: 0,
     });
   });
 
   it('reports no_alias_groups when no pages are returned', async () => {
-    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([]));
+    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(scorePages([]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -142,6 +139,7 @@ describe('runResolutionScoringStep', () => {
       pagesProcessed: 0,
       skippedReason: 'no_alias_groups',
       scores: {},
+      scoresUnchangedInStore: 0,
     });
   });
 
@@ -183,6 +181,58 @@ describe('runResolutionScoringStep', () => {
       expect(persistScoresToEntityStore).toHaveBeenCalledWith(
         expect.objectContaining({ refresh: false })
       );
+    });
+  });
+
+  describe('unchanged scores', () => {
+    const changed = createRiskScore({ id_value: 'host:changed' });
+    const unchanged = createRiskScore({ id_value: 'host:unchanged' });
+    const stored = {
+      calculated_level: unchanged.calculated_level,
+      calculated_score: Math.fround(unchanged.calculated_score),
+      calculated_score_norm: Math.fround(unchanged.calculated_score_norm),
+    };
+    const entities: ScoredEntityPage['entities'] = new Map([
+      ['host:unchanged', { entity: { relationships: { resolution: { risk: stored } } } }],
+    ]);
+
+    const run = (pageTimings = createPageStepTimings()) =>
+      runResolutionScoringStep({
+        pageTimings,
+        esClient,
+        crudClient,
+        logger,
+        entityType: EntityType.host,
+        alertsIndex: '.alerts-security.alerts-default',
+        pageSize: 1000,
+        sampleSize: 1000,
+        now: '2026-01-01T00:00:00.000Z',
+        calculationRunId: 'run-1',
+        watchlistConfigs: new Map(),
+        writer: {} as unknown as RiskEngineDataWriter,
+        alertFilters: [],
+      });
+
+    beforeEach(() => {
+      jest
+        .mocked(calculateResolutionGroupScores)
+        .mockReturnValue(scorePages([[changed, unchanged]], entities));
+      jest.mocked(persistScoresToRiskIndex).mockResolvedValue(2);
+    });
+
+    it('leaves unchanged scores out of the entity store write but not the risk index, and counts them', async () => {
+      const pageTimings = createPageStepTimings();
+
+      const result = await run(pageTimings);
+
+      expect(persistScoresToRiskIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ scores: [changed, unchanged] })
+      );
+      expect(persistScoresToEntityStore).toHaveBeenCalledWith(
+        expect.objectContaining({ scores: [changed] })
+      );
+      expect(result.scoresUnchangedInStore).toBe(1);
+      expect(pageTimings.summary().counters.scoresUnchangedInStore).toBe(1);
     });
   });
 
@@ -282,6 +332,7 @@ describe('runResolutionScoringStep', () => {
       await expect(run()).rejects.toBe(failure);
 
       expect(persistScoresToRiskIndex).toHaveBeenCalledTimes(1);
+      expect(persistScoresToEntityStore).toHaveBeenCalledTimes(1);
       expect(zeroResolutionScores).not.toHaveBeenCalled();
     });
 

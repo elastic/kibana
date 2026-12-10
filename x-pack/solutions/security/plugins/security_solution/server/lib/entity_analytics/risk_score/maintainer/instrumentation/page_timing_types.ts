@@ -72,6 +72,7 @@ export type PageCounter =
   | 'riskWriteFailures'
   | 'storeDocumentsWritten'
   | 'storeWriteFailures'
+  | 'scoresUnchangedInStore'
   | 'memberFilterPages'
   | 'memberFilterFallbackPages'
   | 'entityFetchFailures'

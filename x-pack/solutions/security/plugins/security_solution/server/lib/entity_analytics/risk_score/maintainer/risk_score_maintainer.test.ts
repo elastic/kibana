@@ -51,6 +51,7 @@ describe('createRiskScoreMaintainer run', () => {
     entitiesCreated: 0,
     entityCreationsSkipped: 0,
     entityCreationsFailed: 0,
+    scoresUnchangedInStore: 0,
     alertSources: {},
   };
 
