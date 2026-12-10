@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { timeoutSignal } from '@kbn/std';
+import type { OnboardingBlocker } from '@kbn/significant-events-schema';
 import { probeSampleColumns } from '../../../../lib/significant_events/features/probe_sample_columns';
 import { parseError } from '../../../../lib/streams/parse_error';
 import type { SourceCandidate } from './classify_sources';
@@ -16,10 +17,9 @@ const MAX_CONCURRENT_PROBES = 5;
 // A probe that runs out of time rejects nothing, so this only bounds how long the route waits.
 const PROBE_TIMEOUT_MS = 15_000;
 
-export interface UnsupportedSource {
+export interface UnsupportedSource extends OnboardingBlocker {
   sourceId: string;
   sourceSlug: string;
-  reason: string;
 }
 
 export const canOnboard = async ({
@@ -30,12 +30,12 @@ export const canOnboard = async ({
   index: string;
   esClient: ElasticsearchClient;
   logger: Logger;
-}): Promise<{ canOnboard: true } | { canOnboard: false; reason: string }> => {
+}): Promise<{ canOnboard: true } | ({ canOnboard: false } & OnboardingBlocker)> => {
   const signal = timeoutSignal(PROBE_TIMEOUT_MS);
   try {
     const probe = await probeSampleColumns({ esClient, index, logger, signal });
     return probe.kind === 'unsupported'
-      ? { canOnboard: false, reason: probe.problem }
+      ? { canOnboard: false, code: probe.code, reason: probe.problem }
       : { canOnboard: true };
   } catch (error) {
     // The probe could not answer: the run decides.
@@ -102,10 +102,10 @@ export const selectSupportedCandidates = async ({
         toSchedule.push(candidate);
         return;
       }
-      const { reason } = result;
+      const { code, reason } = result;
       const { sourceId, sourceSlug } = candidate;
       logger.debug(() => `Not scheduling onboarding of source ${sourceId}: ${reason}`);
-      unsupported.push({ sourceId, sourceSlug, reason });
+      unsupported.push({ sourceId, sourceSlug, code, reason });
     });
   }
 

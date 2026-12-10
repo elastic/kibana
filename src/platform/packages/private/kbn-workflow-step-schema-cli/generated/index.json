@@ -29,6 +29,7 @@
     ".cato",
     ".censys",
     ".cisco_duo",
+    ".cisco_fmc",
     ".cisco_ise",
     ".confluence-cloud",
     ".crowdstrike2",
@@ -40,6 +41,7 @@
     ".email",
     ".figma",
     ".firecrawl",
+    ".forescout_dex",
     ".forescout_eyesight",
     ".fortigate",
     ".gcp_cloud_functions",
@@ -501,6 +503,20 @@
     "cisco_duo.preauthUser",
     "cisco_duo.removeUserFromGroup",
     "cisco_duo.updateUser",
+    "cisco_fmc.addToNetworkGroup",
+    "cisco_fmc.createAccessRule",
+    "cisco_fmc.createNetworkObject",
+    "cisco_fmc.deployToDevices",
+    "cisco_fmc.getAccessRules",
+    "cisco_fmc.getDeploymentStatus",
+    "cisco_fmc.getNetworkGroup",
+    "cisco_fmc.getNetworkObject",
+    "cisco_fmc.getPendingChanges",
+    "cisco_fmc.listAccessPolicies",
+    "cisco_fmc.listDeployableDevices",
+    "cisco_fmc.listDevices",
+    "cisco_fmc.listSecurityZones",
+    "cisco_fmc.removeFromNetworkGroup",
     "cisco_ise.applyAncPolicy",
     "cisco_ise.clearAncPolicy",
     "cisco_ise.getAncEndpoint",
@@ -686,6 +702,9 @@
     "firecrawl.scrape",
     "firecrawl.search",
     "foreach",
+    "forescout_dex.addHostsToList",
+    "forescout_dex.removeHostsFromList",
+    "forescout_dex.updateHostFields",
     "forescout_eyesight.getHost",
     "forescout_eyesight.listHostFields",
     "forescout_eyesight.listHosts",
@@ -1901,11 +1920,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7ecb4112a75baa3fbfa23887229c1850ccea9641b41f2608d911ecdcf7da1636"
+      "sha256": "fc66381bdb63139626ff18e84754a55cd17800c859023e65387d939d462d0f09"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "bc039dae3fb46c869243fffd610e8ff14b157127754fbfcf5cec8e807c714c65"
+      "sha256": "8b313a24ac5e91f16b46c9b0701e98fba2aa102c3e809f308aafb16ef730e9e0"
     }
   }
 }

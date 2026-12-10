@@ -19,6 +19,7 @@
     "@kbn/core-user-settings-types",
     "@kbn/picomatcher",
     "@kbn/repo-packages",
+    "@kbn/crypto",
     "@kbn/oxfmt"
   ],
   "exclude": ["target/**/*"]
