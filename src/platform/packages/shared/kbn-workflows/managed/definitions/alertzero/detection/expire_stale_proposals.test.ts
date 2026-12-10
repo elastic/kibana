@@ -190,11 +190,7 @@ describe('expire_stale_proposals', () => {
     it('skips each lookup that has no targets', async () => {
       const output = await filters([confirm]);
 
-      for (const name of [
-        'find_rules_by_id',
-        'find_installed_rules',
-        'review_prebuilt_rules',
-      ]) {
+      for (const name of ['find_rules_by_id', 'find_installed_rules', 'review_prebuilt_rules']) {
         expect(
           resolveExpression(step(name).if, {
             steps: { resolve_lookups: { output } },
@@ -209,9 +205,7 @@ describe('expire_stale_proposals', () => {
       for (const name of ['find_rules_by_id', 'find_installed_rules']) {
         expect(String(withOf(name).path)).toContain(`per_page=${size}&`);
       }
-      expect((withOf('review_prebuilt_rules').body as { per_page: number }).per_page).toBe(
-        size
-      );
+      expect((withOf('review_prebuilt_rules').body as { per_page: number }).per_page).toBe(size);
     });
   });
 
@@ -276,11 +270,7 @@ describe('expire_stale_proposals', () => {
         foreach: { item: { actionWorkflowId: action } },
       })
     ).toBe(expected);
-    expect((check.cases ?? []).map(({ match }) => match)).toEqual([
-      'enable',
-      'install',
-      'tuning',
-    ]);
+    expect((check.cases ?? []).map(({ match }) => match)).toEqual(['enable', 'install', 'tuning']);
   });
 
   const deletedRule =
@@ -332,19 +322,11 @@ describe('expire_stale_proposals', () => {
       'The rule "Rule B" was installed after this proposal was created.',
     ],
     ['a failed rule lookup', serverError, reviewed(), ''],
-    [
-      'a rule still at its version',
-      found(),
-      reviewed({ rule_id: 'prebuilt-1', version: 3 }),
-      '',
-    ],
+    ['a rule still at its version', found(), reviewed({ rule_id: 'prebuilt-1', version: 3 }), ''],
     [
       'a newer package version',
       found(),
-      reviewed(
-        { rule_id: 'x', version: 9 },
-        { rule_id: 'prebuilt-1', name: 'Rule B', version: 4 }
-      ),
+      reviewed({ rule_id: 'x', version: 9 }, { rule_id: 'prebuilt-1', name: 'Rule B', version: 4 }),
       'The rule "Rule B" is now at version 4, but this proposal was for version 3.',
     ],
     // Machine learning rules are hidden without machine learning privileges.
@@ -415,12 +397,7 @@ describe('expire_stale_proposals', () => {
   });
 
   describe('an expired proposal', () => {
-    const context = (
-      reason: string,
-      expired: unknown,
-      conversationId?: string,
-      footer = ''
-    ) => ({
+    const context = (reason: string, expired: unknown, conversationId?: string, footer = '') => ({
       inputs: { author_name: 'Rule Coverage worker' },
       foreach: { item: { id: 'proposal-1', conversationId } },
       steps: {
@@ -434,9 +411,9 @@ describe('expire_stale_proposals', () => {
       expect(
         await render(withOf('expire_proposal').rationale, context(deletedRule, undefined))
       ).toBe(deletedRule);
-      expect(
-        resolveExpression(step('expire_proposal').if, context(deletedRule, undefined))
-      ).toBe(true);
+      expect(resolveExpression(step('expire_proposal').if, context(deletedRule, undefined))).toBe(
+        true
+      );
       expect(resolveExpression(step('expire_proposal').if, context('', undefined))).toBe(false);
     });
 
@@ -445,14 +422,11 @@ describe('expire_stale_proposals', () => {
       ['nothing is stale', '', undefined, 'conversation-1', false],
       ['the expiry failed', deletedRule, serverError, 'conversation-1', false],
       ['the proposal has no conversation', deletedRule, { output: {} }, undefined, false],
-    ])(
-      'tells the investigation only when %s',
-      (_, reason, expired, conversationId, expected) => {
-        expect(
-          resolveExpression(step('note_expiry').if, context(reason, expired, conversationId))
-        ).toBe(expected);
-      }
-    );
+    ])('tells the investigation only when %s', (_, reason, expired, conversationId, expected) => {
+      expect(
+        resolveExpression(step('note_expiry').if, context(reason, expired, conversationId))
+      ).toBe(expected);
+    });
 
     it.each([
       ['with', gapFooter, `**Proposal expired.** ${deletedRule}\n\n${gapFooter}`],

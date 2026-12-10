@@ -111,7 +111,10 @@ apiTest.describe(
             enabled: true,
             settings: { serviceAccountId, autonomy: 'assisted' },
           });
-          const executionId = await waitForReviewExecution({ ...space, timeoutMs: STEP_TIMEOUT_MS });
+          const executionId = await waitForReviewExecution({
+            ...space,
+            timeoutMs: STEP_TIMEOUT_MS,
+          });
           executionIds.push(executionId);
           const conversationId = await waitForInvestigation({
             ...space,
