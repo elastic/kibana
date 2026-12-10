@@ -112,9 +112,8 @@ const getAreaDescription = (
           defaultMessage: 'No enabled automations to check.',
         });
       }
-      const failing = new Set(
-        areaChecks.filter(isProblem).map(({ automationId }) => automationId)
-      ).size;
+      const failing = new Set(areaChecks.filter(isProblem).map(({ automationId }) => automationId))
+        .size;
       return i18n.translate('xpack.nightshift.health.description.automations', {
         defaultMessage:
           '{working} of {enabled} enabled automations are set up and working. {paused} paused.',
@@ -231,7 +230,11 @@ export function HealthFlyout({
                 </EuiFlexItem>
               </EuiFlexGroup>
               {description && (
-                <EuiText size="s" color="subdued" data-test-subj={`nightshiftHealthAreaDescription-${area}`}>
+                <EuiText
+                  size="s"
+                  color="subdued"
+                  data-test-subj={`nightshiftHealthAreaDescription-${area}`}
+                >
                   {description}
                 </EuiText>
               )}

@@ -17,7 +17,8 @@ export const getHealthSummary = (automations: NightshiftAutomationRecord[]): Hea
       trigger.rows.some(({ kind }) => kind === 'alert')
     ).length,
     connectorReferences: enabled.reduce(
-      (count, { completions }) => count + completions.filter(({ connectorId }) => connectorId).length,
+      (count, { completions }) =>
+        count + completions.filter(({ connectorId }) => connectorId).length,
       0
     ),
   };

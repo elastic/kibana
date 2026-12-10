@@ -60,13 +60,16 @@ export const getHealthRoute = createNightshiftInvestigationsServerRoute({
       slackChannelBindingChecker: getSlackChannelBindingChecker(),
     };
 
-    const [result, summary] = await Promise.all([runHealthChecks({
-      infrastructure: () => checkInfrastructure(health),
-      automations: () => checkAutomations(health),
-      model: () => checkModel(health),
-      connectors: () => checkConnectors(health),
-      alert_triggers: () => checkAlertTriggers(health),
-    }), getAutomations().then(getHealthSummary, () => undefined)]);
+    const [result, summary] = await Promise.all([
+      runHealthChecks({
+        infrastructure: () => checkInfrastructure(health),
+        automations: () => checkAutomations(health),
+        model: () => checkModel(health),
+        connectors: () => checkConnectors(health),
+        alert_triggers: () => checkAlertTriggers(health),
+      }),
+      getAutomations().then(getHealthSummary, () => undefined),
+    ]);
     return { ...result, summary };
   },
 });
