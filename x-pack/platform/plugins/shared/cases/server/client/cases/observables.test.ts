@@ -2959,7 +2959,11 @@ describe('bulkCreateObservables', () => {
 
   it('reports the total that the case update counted when writes go to dedicated storage', async () => {
     mockClientArgs.config.observablesTypeWrites = { enabled: true };
-    mockObservableService.getter.countForCase.mockResolvedValue(1);
+    // The batch counts before it saves, the case update after; a later count must not be used.
+    mockObservableService.getter.countForCase
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValue(99);
     mockObservableService.bulkCreate.mockImplementation(async ({ observables }) =>
       observables.map((observable) => ({ ...observable, updatedAt: null }))
     );
@@ -2974,7 +2978,33 @@ describe('bulkCreateObservables', () => {
       skipped_over_limit: [],
       total_observables: 2,
     });
+    expect(mockObservableService.getter.countForCase).toHaveBeenCalledTimes(2);
     expect(emitObservablesAdded).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the total from a new read when a retry finds the value a concurrent add saved', async () => {
+    const added = ipv4('10.0.0.1');
+    const heldConcurrently = { ...mockObservable, id: 'concurrent', value: added.value };
+    // The add starts from an empty field; after its write conflicts, every read holds the value.
+    mockCaseService.getCase
+      .mockResolvedValueOnce({ ...caseSO, attributes: { ...caseSO.attributes, observables: [] } })
+      .mockResolvedValue({
+        ...caseSO,
+        attributes: { ...caseSO.attributes, observables: [heldConcurrently] },
+      });
+    mockCaseService.patchCase.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id)
+    );
+
+    const result = await bulkCreate([added]);
+
+    expect(result).toEqual({
+      added: [],
+      skipped_duplicates: [added],
+      skipped_over_limit: [],
+      total_observables: 1,
+    });
+    expect(emitObservablesAdded).not.toHaveBeenCalled();
   });
 
   it('rejects a license below Platinum before reading the case', async () => {
