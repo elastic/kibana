@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiFlyoutBody } from '@elastic/eui';
+import { EuiFlyoutBody, EuiSpacer } from '@elastic/eui';
 import type { ESQLEditorTelemetryService } from '@kbn/esql-editor';
 import type { TimeRange } from '@kbn/es-query';
 import {
@@ -254,17 +254,17 @@ export function ESQLControlsFlyout({
     <>
       <Header isInEditMode={isControlInEditMode} ariaLabelledBy={ariaLabelledBy} />
       <EuiFlyoutBody css={flyoutStyles}>
-        <ControlType
-          isDisabled={!isValuesType(variableType)}
-          initialControlFlyoutType={controlFlyoutType}
-          onFlyoutTypeChange={onFlyoutTypeChange}
-        />
-
         <VariableName
           variableName={variableName}
           isControlInEditMode={isControlInEditMode}
           onVariableNameChange={onVariableNameChange}
           esqlVariables={esqlVariables}
+        />
+        <EuiSpacer size="m" />
+        <ControlType
+          isDisabled={!isValuesType(variableType)}
+          initialControlFlyoutType={controlFlyoutType}
+          onFlyoutTypeChange={onFlyoutTypeChange}
         />
         {formBody}
       </EuiFlyoutBody>
