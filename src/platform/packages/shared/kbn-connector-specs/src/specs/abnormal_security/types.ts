@@ -27,7 +27,8 @@ import {
   THREAT_TOPICS,
 } from './constants';
 
-const uuidField = (description: string) => z.uuid().max(36).describe(description);
+/** Abnormal IDs are 8-4-4-4-12 hex strings but not always RFC 4122 UUIDs, so z.uuid() would reject them. */
+const uuidField = (description: string) => z.guid().max(36).describe(description);
 
 /** An Abnormal ID without a documented format, used as one URL path segment. */
 const idField = (description: string) =>
@@ -247,6 +248,10 @@ export const ListVendorCasesInputSchema = lazySchema(() =>
 export type ListVendorCasesInput = z.infer<typeof ListVendorCasesInputSchema>;
 
 export const VendorCaseIdInputSchema = lazySchema(() =>
-  z.strictObject({ caseId: idField('Vendor case ID (vendorCaseId) from listVendorCases.') })
+  z.strictObject({
+    caseId: z
+      .union([z.number().int().min(0), idField('Vendor case ID.')])
+      .describe('Vendor case ID (vendorCaseId, an integer) from listVendorCases.'),
+  })
 );
 export type VendorCaseIdInput = z.infer<typeof VendorCaseIdInputSchema>;

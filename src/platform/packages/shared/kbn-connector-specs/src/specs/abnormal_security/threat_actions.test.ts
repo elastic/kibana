@@ -61,6 +61,13 @@ describe('threat actions', () => {
     expect(parse('getThreat', { threatId: THREAT_ID, pageSize: 5 }).success).toBe(false);
   });
 
+  it('accepts a threat ID in UUID shape without the RFC 4122 variant bits', () => {
+    const threatId = 'bf255f2d-a2ad-3f50-5075-fdcc24308bbd';
+    expect(parse('getThreat', { threatId }).success).toBe(true);
+    expect(parse('remediateThreat', { threatId, action: 'remediate' }).success).toBe(true);
+    expect(parse('getThreatActionStatus', { threatId, actionId: threatId }).success).toBe(true);
+  });
+
   it('getThreat throws the platform error of an unknown threat', async () => {
     mockClient.get.mockRejectedValueOnce(httpError(404, { message: 'Threat does not exist' }));
     await expect(run('getThreat', { threatId: THREAT_ID })).rejects.toThrow('status code 404');

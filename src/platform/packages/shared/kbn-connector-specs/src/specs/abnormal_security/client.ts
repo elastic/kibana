@@ -18,11 +18,15 @@ export const getApiOrigin = (ctx: ActionContext): string =>
   `https://${REGION_HOSTS[(ctx.config?.region as Region | undefined) ?? DEFAULT_REGION]}`;
 
 /** The absolute URL of a path below /v1; every path segment is encoded. */
-export const apiUrl = (ctx: ActionContext, ...segments: string[]): string =>
-  `${getApiOrigin(ctx)}${API_PREFIX}/${segments.map(encodeURIComponent).join('/')}`;
+export const apiUrl = (ctx: ActionContext, ...segments: Array<string | number>): string =>
+  `${getApiOrigin(ctx)}${API_PREFIX}/${segments.map((segment) => encodeURIComponent(segment)).join('/')}`;
 
 /** GET one Abnormal resource or page; array parameters repeat (status=a&status=b). */
-export const getJson = async (ctx: ActionContext, segments: string[], params?: Params) => {
+export const getJson = async (
+  ctx: ActionContext,
+  segments: Array<string | number>,
+  params?: Params
+) => {
   const { data } = await ctx.client.get(apiUrl(ctx, ...segments), {
     ...(params ? { params, paramsSerializer: { indexes: null } } : {}),
   });

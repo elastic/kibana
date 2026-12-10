@@ -9,13 +9,19 @@ applies_to:
 
 # Abnormal AI connector [abnormal-security-action-type]
 
-Use the Abnormal AI (formerly Abnormal Security) connector to investigate the email threats that Abnormal detected, Abnormal cases (account takeover and grouped incidents), the campaigns that users reported to the AI Security Mailbox, and suspected vendor compromise. Actions that change data can remediate or restore the messages of a threat, set the status of a case, and file a Detection 360 false-negative report for an attack that Abnormal missed. The connector works with Abnormal AI, a cloud (SaaS) service, through the Abnormal REST API of your tenant's region.
+Use the Abnormal AI (formerly Abnormal Security) connector to investigate email threats in Abnormal AI, a cloud (SaaS) service. It reads the threats that Abnormal detected, Abnormal cases (account takeover and grouped incidents), the campaigns that users reported to the AI Security Mailbox, and suspected vendor compromise. It can also remediate or restore the messages of a threat, set the status of a case, and file a Detection 360 false-negative report for an attack that Abnormal missed. The connector calls the Abnormal REST API of your tenant's region.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in Abnormal (`remediateThreat`, `updateCaseStatus`, and `submitFalseNegativeReport`) aren't available to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector.
 ::::
+
+## Prerequisites [abnormal-security-prerequisites]
+
+* An Enterprise license in {{kib}}.
+* Administrator access to the Abnormal portal, to generate the API token.
+* For the case actions (`listCases`, `getCase`, `updateCaseStatus`, `getCaseActionStatus`, and `getCaseAnalysis`), the Abnormal Account Takeover license. Without it, Abnormal returns a 403 error for them. The other actions need no extra license.
 
 ## Create connectors in {{kib}} [define-abnormal-security-ui]
 
@@ -30,7 +36,7 @@ The connector authenticates with an Abnormal REST API token.
 3. Generate a token and enter it in the connector's **API token** field.
 4. If you restrict the token to allowlisted IP addresses, add the outbound address of {{kib}}.
 
-The connector has the permissions of the token. Abnormal doesn't document per-action permissions. The case actions also need the Abnormal Account Takeover license (refer to [Required license](#abnormal-security-license)).
+The connector has the permissions of the token. Abnormal doesn't document per-action permissions.
 
 ### Connector configuration [abnormal-security-connector-configuration]
 
@@ -53,7 +59,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [abnormal-security-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test lists threat IDs, which confirms the region and the API token. A 401 error means the token is missing or not valid. A 403 error means the {{kib}} address isn't on the token's IP allowlist or the tenant has no API access.
+You can test connectors when you create or edit the connector in {{kib}}. The test lists threat IDs, which confirms the region and the API token. A 401 error means the token is missing or not valid. A 403 error means the {{kib}} address isn't on the token's IP allowlist.
 
 ## Connector actions [abnormal-security-connector-actions]
 
@@ -113,17 +119,12 @@ The Abnormal AI connector exposes the following actions:
 
 ### Behavior of the actions [abnormal-security-action-behavior]
 
-* **Pagination.** `listThreats`, `listCases`, `listAbuseCampaigns`, and `listVendorCases` return one page per call. Abnormal paginates results only when you pass `filter`: pass `nextPageNumber` back as `pageNumber`, with the same filter, to read the next page. `nextPageNumber` is absent on the last page. For these actions, `pageSize` is 1 to 100 and `pageNumber` is 1 to 100,000. The limit of 100 is a connector cap that keeps a page small enough for an agent. Abnormal's default page size is also 100.
-* **Identifiers.** `threatId`, `actionId`, `campaignId`, and the `campaignId` filter of `listThreats` must be UUIDs.
+* **Pagination.** `listThreats`, `listCases`, `listAbuseCampaigns`, and `listVendorCases` return one page per call. Abnormal paginates results only when you pass `filter`: pass `nextPageNumber` back as `pageNumber`, with the same filter, to read the next page. `nextPageNumber` is absent on the last page. `listAbuseCampaigns` can return `nextPageNumber` without a filter, but Abnormal applies `pageNumber` only with one, so pass `filter` to read the next pages. For these actions, `pageSize` is 1 to 100 and `pageNumber` is 1 to 100,000. The limit of 100 is a connector cap that keeps a page small enough for an agent. Abnormal's default page size is also 100.
+* **Identifiers.** `threatId`, `actionId`, `campaignId`, and the `campaignId` filter of `listThreats` must have the UUID shape (8-4-4-4-12 hexadecimal digits). The `caseId` of `getVendorCase` takes the integer `vendorCaseId` that `listVendorCases` returns.
 * **Input limits.** Abnormal documents a limit only for the comment of `updateCaseStatus`. The connector also limits the length of the other inputs and rejects a longer value before it sends a request.
-* **Errors.** A failed request fails the action with the HTTP status Abnormal returned. A 404 error means the threat, case, action, or campaign doesn't exist, or the filter isn't valid. A 429 error means too many concurrent requests for that resource type: try again later. In the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute), check `status`, `message`, and `service_message`. Abnormal's HTTP status is in `error_meta.statusCode`.
-
-## Required license [abnormal-security-license]
-
-The case actions (`listCases`, `getCase`, `updateCaseStatus`, `getCaseActionStatus`, and `getCaseAnalysis`) need the Abnormal Account Takeover license. Without it, Abnormal returns a 403 error for them. The other actions need no extra license.
+* **Errors.** A failed request fails the action with the HTTP status Abnormal returned. A 404 error means the threat, case, vendor case, action, or campaign doesn't exist, or the filter isn't valid. A 429 error means too many concurrent requests for that resource type: try again later. In the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute), check `status` and `message` (for example, `Request failed with status code 404`). Abnormal's HTTP status is in `error_meta.statusCode`.
 
 ## Usage notes [abnormal-security-usage-notes]
 
 * Abnormal limits the number of concurrent requests per resource type and publishes no number for it.
-* Remediation and case status changes are asynchronous: read their result with `getThreatActionStatus` and `getCaseActionStatus`.
-* The connector doesn't read the Abnormal threat intelligence feed, because the Abnormal REST API specification doesn't describe it.
+* The connector doesn't read the Abnormal threat intelligence feed.

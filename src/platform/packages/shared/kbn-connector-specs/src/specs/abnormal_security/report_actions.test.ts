@@ -99,8 +99,10 @@ describe('abuse campaign, report and vendor case actions', () => {
     mockClient.get
       .mockResolvedValueOnce({ data: { vendorCases: [{ vendorCaseId: 42 }] } })
       .mockResolvedValueOnce({ data: { vendorCaseId: 42, vendorDomain: 'example.com' } });
-    await run('listVendorCases', { filter: 'firstObservedTime gte 2026-11-01T00:00:00Z' });
-    await expect(run('getVendorCase', { caseId: '42' })).resolves.toEqual({
+    const { vendorCases } = (await run('listVendorCases', {
+      filter: 'firstObservedTime gte 2026-11-01T00:00:00Z',
+    })) as { vendorCases: Array<{ vendorCaseId: number }> };
+    await expect(run('getVendorCase', { caseId: vendorCases[0].vendorCaseId })).resolves.toEqual({
       vendorCaseId: 42,
       vendorDomain: 'example.com',
     });
@@ -125,6 +127,8 @@ describe('abuse campaign, report and vendor case actions', () => {
     ['listVendorCases', { filter: 'x'.repeat(513) }],
     ['getVendorCase', {}],
     ['getVendorCase', { caseId: 'x'.repeat(129) }],
+    ['getVendorCase', { caseId: -1 }],
+    ['getVendorCase', { caseId: 4.2 }],
   ])('%s rejects invalid input case %#', (name, input) => {
     expect(parse(name, input).success).toBe(false);
   });
