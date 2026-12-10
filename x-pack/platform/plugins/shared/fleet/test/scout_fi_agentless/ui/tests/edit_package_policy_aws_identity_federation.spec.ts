@@ -13,6 +13,13 @@ import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../common';
 import { ENABLE_IAC_PROVISIONER_FLAG } from '../../../../common/constants';
 import { mockPackagePoliciesEmpty } from '../../../scout/ui/fixtures/mocks';
 import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
+import {
+  callbackToken,
+  callbackUrlFor,
+  mockCallbackAvailable,
+  mockCallbackRecord,
+  type CallbackRecordMock,
+} from '../fixtures/callback_record';
 
 const policyId = 'agentless-policy-1';
 const editPath = `integrations/edit-integration/${policyId}?isAgentless=true`;
@@ -25,7 +32,6 @@ const saveButton = 'saveIntegration';
 const sharedExistingIdentity = 'awsIdentityFederationSetup-existingIdentity';
 const wideningInputSwitch = { name: 'Collect billing metrics' };
 const awsConsole = /console\.aws\.amazon\.com/;
-const callbackAvailabilityRoute = '**/internal/fleet/iac_provisioner/callback_availability';
 const renderTemplateRoute = '**/internal/fleet/iac_provisioner/render_template';
 const identitiesRoute = /\/api\/fleet\/cloud_connectors(\?.*)?$/;
 const identityRoute = /\/api\/fleet\/cloud_connectors\/[^/?]+(\?.*)?$/;
@@ -250,12 +256,23 @@ async function mockAgentlessPolicy(
   return saved;
 }
 
-/** Answers the stack-update launch; returns the render requests, which carry the set the template grants. */
-async function mockUpdateLaunch(page: ScoutPage) {
+/**
+ * Answers the stack-update launch: the render requests, which carry the set the template grants,
+ * and the record the updated stack reports to. The report is for `reportFor`'s stack.
+ */
+async function mockUpdateLaunch(
+  page: ScoutPage,
+  { reportFor = { connectorId: 'connector-a', stackArn: stackArnA } } = {}
+) {
   const renders: Array<Record<string, any>> = [];
-  await page.route(callbackAvailabilityRoute, (route) =>
-    route.fulfill({ json: { available: true, kibana_url: 'https://kibana.example.com' } })
-  );
+  await mockCallbackAvailable(page);
+  const record = await mockCallbackRecord(page, {
+    report: {
+      cloud_connector_id: reportFor.connectorId,
+      role_arn: roleArn,
+      stack_arn: reportFor.stackArn,
+    },
+  });
   await page.route(renderTemplateRoute, (route, request) => {
     renders.push((request.postDataJSON() as Record<string, any>) ?? {});
     return route.fulfill({
@@ -273,7 +290,7 @@ async function mockUpdateLaunch(page: ScoutPage) {
     .route(awsConsole, (route) =>
       route.fulfill({ contentType: 'text/html', body: '<html><body>AWS console</body></html>' })
     );
-  return renders;
+  return { renders, record };
 }
 
 async function openEdit(page: ScoutPage) {
@@ -301,13 +318,32 @@ async function saveAndCapture(page: ScoutPage, saved: Array<Record<string, any>>
   return saved[0];
 }
 
-async function launchUpdate(page: ScoutPage, stackArn: string) {
+/**
+ * Launches the stack update and checks the console opened on the identity's stack, told to
+ * report to a record made for that identity.
+ */
+async function launchUpdate(
+  page: ScoutPage,
+  {
+    record,
+    connectorId,
+    stackArn,
+  }: { record: CallbackRecordMock; connectorId: string; stackArn: string }
+) {
+  const recordsBefore = record.created.length;
   const popupPromise = page.waitForEvent('popup');
   await page.getByTestId(updateStackButton).click();
   const popup = await popupPromise;
   await popup.waitForURL(awsConsole);
   expect(popup.url()).toContain('stacks/update');
   expect(decodeURIComponent(popup.url())).toContain(stackArn);
+  expect(record.created).toHaveLength(recordsBefore + 1);
+  expect(record.created.at(-1)).toMatchObject({ cloud_connector_id: connectorId });
+  const stackParams = new URLSearchParams(new URL(popup.url()).hash.split('?')[1]);
+  expect(stackParams.getAll('param_ElasticCallbackUrl')).toStrictEqual([
+    callbackUrlFor(record.latestId()),
+  ]);
+  expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual([callbackToken]);
 }
 
 test.describe(
@@ -427,7 +463,7 @@ test.describe(
       await mockVerify(page, {
         'connector-a': { deploymentId: stackArnA, coversWidened: false, noKey: true },
       });
-      await mockUpdateLaunch(page);
+      const { record } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -441,7 +477,7 @@ test.describe(
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
-      await launchUpdate(page, stackArnA);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
@@ -457,7 +493,7 @@ test.describe(
           deployedForCloudwatchLogsAndMetrics: true,
         },
       });
-      const renders = await mockUpdateLaunch(page);
+      const { renders } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a', {
         cloudwatch: true,
       });
@@ -490,7 +526,7 @@ test.describe(
       await setFlags(apiServices);
       const store = await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
-      await mockUpdateLaunch(page);
+      const { record } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -499,7 +535,7 @@ test.describe(
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
-      await launchUpdate(page, stackArnA);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       expect(store.updates).toHaveLength(0);
 
@@ -568,7 +604,7 @@ test.describe(
         'connector-a': { deploymentId: stackArnA, coversWidened: true },
         'connector-b': { deploymentId: stackArnB, coversWidened: false },
       });
-      await mockUpdateLaunch(page);
+      const { record } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -580,7 +616,7 @@ test.describe(
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
-      await launchUpdate(page, stackArnB);
+      await launchUpdate(page, { record, connectorId: 'connector-b', stackArn: stackArnB });
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-b' });
@@ -596,7 +632,7 @@ test.describe(
         'connector-a': { deploymentId: stackArnA, coversWidened: false },
         'connector-b': { deploymentId: stackArnB, coversWidened: false },
       });
-      await mockUpdateLaunch(page);
+      const { record } = await mockUpdateLaunch(page);
       await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -607,7 +643,7 @@ test.describe(
 
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
-      await launchUpdate(page, stackArnB);
+      await launchUpdate(page, { record, connectorId: 'connector-b', stackArn: stackArnB });
       await expect(page.getByTestId(saveButton)).toBeEnabled();
     });
 
@@ -693,7 +729,7 @@ test.describe(
       await setFlags(apiServices);
       await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
-      const renders = await mockUpdateLaunch(page);
+      const { renders, record } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -703,7 +739,7 @@ test.describe(
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
-      await launchUpdate(page, stackArnA);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
       // The saved policy still collects GuardDuty until the swap is saved, so the update keeps it.
       const rendered = JSON.stringify(renders.at(-1)?.integrations);
       expect(rendered).toContain('billing');
@@ -723,7 +759,7 @@ test.describe(
         'connector-a': { coversWidened: false, noKey: true },
       };
       await mockVerify(page, coverage);
-      await mockUpdateLaunch(page);
+      const { record } = await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
@@ -740,7 +776,7 @@ test.describe(
       await page.getByTestId('cloudConnectorPoliciesFlyoutCloseButton').click();
 
       await expect(page.getByTestId(updateStackButton)).toBeVisible();
-      await launchUpdate(page, stackArnA);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
       // A launched update is a change on its own: nothing else is edited.
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
