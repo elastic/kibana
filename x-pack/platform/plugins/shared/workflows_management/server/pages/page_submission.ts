@@ -194,7 +194,7 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
     return schema;
   }
   const { default: defaultValue, ...rest } = schema;
-  const result: Record<string, unknown> = isPasswordWithDefault(schema)
+  const result: Record<string, unknown> = isPasswordWithDefault(resolveField(schema, root))
     ? rest
     : { ...rest, ...(defaultValue === undefined ? {} : { default: defaultValue }) };
   for (const key of SCHEMA_MAP_KEYS) {
