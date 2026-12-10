@@ -9,7 +9,7 @@ import type { FunctionComponent } from 'react';
 import React, { useMemo, useReducer } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { AlertsDataGrid } from './alerts_data_grid';
 import type { AlertsDataGridProps, BulkActionsState } from '../types';
 import type { AdditionalContext, RenderContext } from '../types';
@@ -95,7 +95,7 @@ export const mockDataGridProps: Partial<BaseAlertsDataGridProps> = {
   fieldsBrowserOptions: {
     createFieldButton: () => <EuiButton data-test-subj={FIELD_BROWSER_CUSTOM_CREATE_BTN_TEST_ID} />,
   },
-  casesConfiguration: { featureId: 'test-feature-id', owner: ['cases'] },
+  casesConfiguration: { owner: ['cases'] },
 };
 
 describe('AlertsDataGrid', () => {
@@ -179,6 +179,15 @@ describe('AlertsDataGrid', () => {
       });
 
       expect(mockRenderContext.onPageIndexChange).toHaveBeenCalledWith(1);
+    });
+
+    it('should hide the page size selector when not interactive', () => {
+      const { rerender } = render(<TestComponent {...mockDataGridProps} />);
+      expect(screen.getByTestId('tablePaginationPopoverButton')).toBeInTheDocument();
+
+      rerender(<TestComponent {...mockDataGridProps} isInteractive={false} />);
+      expect(screen.queryByTestId('tablePaginationPopoverButton')).not.toBeInTheDocument();
+      expect(screen.getByTestId('pagination-button-1')).toBeInTheDocument();
     });
 
     it('should show when it was updated', () => {
@@ -677,16 +686,12 @@ describe('AlertsDataGrid', () => {
 
       it('should provide IndividualTagsActionContext to child components', async () => {
         const TestChildComponent = () => {
-          try {
-            const context = useIndividualTagsActionContext();
-            return (
-              <div data-test-subj="context-test">
-                {context.isFlyoutOpen ? 'Flyout Open' : 'Flyout Closed'}
-              </div>
-            );
-          } catch (e) {
-            return <div data-test-subj="context-test">Context Not Available</div>;
-          }
+          const context = useIndividualTagsActionContext();
+          return (
+            <div data-test-subj="context-test">
+              {context.isFlyoutOpen ? 'Flyout Open' : 'Flyout Closed'}
+            </div>
+          );
         };
 
         render(

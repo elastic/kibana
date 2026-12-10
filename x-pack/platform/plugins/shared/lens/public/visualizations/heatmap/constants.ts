@@ -7,8 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { IconChartHeatmap } from '@kbn/chart-icons';
-
-export const LENS_HEATMAP_RENDERER = 'lens_heatmap_renderer';
+import type { DataType } from '@kbn/lens-common';
 
 export const LENS_HEATMAP_ID = 'lnsHeatmap';
 export const DEFAULT_PALETTE_NAME = 'temperature';
@@ -38,3 +37,5 @@ export const FUNCTION_NAME = 'heatmap';
 export const LEGEND_FUNCTION = 'heatmap_legend';
 
 export const HEATMAP_GRID_FUNCTION = 'heatmap_grid';
+
+export const NUMERIC_DATA_TYPES: DataType[] = ['number', 'number_range'];

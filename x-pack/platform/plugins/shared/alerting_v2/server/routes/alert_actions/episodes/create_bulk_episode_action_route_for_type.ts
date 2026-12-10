@@ -28,7 +28,7 @@ import { AlertingRouteContext } from '../../alerting_route_context';
 import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../../route_descriptions';
 
 export interface BulkEpisodeActionBody<
-  TAction extends CreateEpisodeAlertActionBody['action_type']
+  TAction extends CreateEpisodeAlertActionBody['action_type'],
 > {
   items: Array<
     Omit<Extract<CreateEpisodeAlertActionBody, { action_type: TAction }>, 'action_type'> & {
@@ -38,7 +38,7 @@ export interface BulkEpisodeActionBody<
 }
 
 interface CreateBulkEpisodeActionRouteForTypeOptions<
-  TAction extends CreateEpisodeAlertActionBody['action_type']
+  TAction extends CreateEpisodeAlertActionBody['action_type'],
 > {
   actionType: TAction;
   pathSuffix: string;
@@ -46,10 +46,11 @@ interface CreateBulkEpisodeActionRouteForTypeOptions<
   bodySchema: z.ZodType<BulkEpisodeActionBody<TAction>>;
   oasOperationObject?: RouteConfigOptions<RouteMethod>['oasOperationObject'];
   access?: RouteConfigOptions<RouteMethod>['access'];
+  availability?: RouteConfigOptions<RouteMethod>['availability'];
 }
 
 export const createBulkEpisodeActionRouteForType = <
-  TAction extends CreateEpisodeAlertActionBody['action_type']
+  TAction extends CreateEpisodeAlertActionBody['action_type'],
 >({
   actionType,
   pathSuffix,
@@ -57,6 +58,7 @@ export const createBulkEpisodeActionRouteForType = <
   bodySchema,
   oasOperationObject,
   access,
+  availability,
 }: CreateBulkEpisodeActionRouteForTypeOptions<TAction>): RouteDefinition<
   unknown,
   unknown,
@@ -74,8 +76,9 @@ export const createBulkEpisodeActionRouteForType = <
     };
     static routeOptions = {
       access,
+      availability,
       summary,
-      description: 'Create the same action for multiple alert episodes in a single request.',
+      description: 'Create the same action for multiple alerts in a single request.',
       oasOperationObject,
     } as const;
     static schemas = {
@@ -113,7 +116,7 @@ export const createBulkEpisodeActionRouteForType = <
             ({
               action_type: actionType,
               ...item,
-            } as BulkCreateEpisodeAlertActionItemBody)
+            }) as BulkCreateEpisodeAlertActionItemBody
         )
       );
 

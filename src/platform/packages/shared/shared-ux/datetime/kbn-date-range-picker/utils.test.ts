@@ -27,6 +27,7 @@ import {
   getStartDate,
   getEndDate,
 } from './utils';
+import { TZDate } from 'react-day-picker';
 
 describe('toLocalPreciseString', () => {
   it('formats a date using local time components (no Z)', () => {
@@ -347,6 +348,14 @@ describe('getStartDate', () => {
     expect(result).not.toBe(d);
     expect(d.getHours()).toBe(14);
   });
+
+  it('sets the start of the day in the requested time zone', () => {
+    const selectedDate = new TZDate(2026, 1, 10, 'Japan');
+
+    expect(getStartDate(selectedDate, 'Japan').getTime()).toBe(
+      Date.parse('2026-02-10T00:00:00.000+09:00')
+    );
+  });
 });
 
 describe('getEndDate', () => {
@@ -372,6 +381,14 @@ describe('getEndDate', () => {
     const result = getEndDate(d);
     expect(result).not.toBe(d);
     expect(d.getHours()).toBe(8);
+  });
+
+  it('sets the end of the day in the requested time zone', () => {
+    const selectedDate = new TZDate(2026, 1, 10, 'Japan');
+
+    expect(getEndDate(selectedDate, 'Japan').getTime()).toBe(
+      Date.parse('2026-02-10T23:59:59.999+09:00')
+    );
   });
 });
 
@@ -420,9 +437,29 @@ describe('msToAutoRefreshInterval (auto unit)', () => {
   });
 });
 
-describe('msToAutoRefreshInterval (explicit unit)', () => {
-  it('rounds count to the chosen unit', () => {
-    expect(msToAutoRefreshInterval(90_000, 'm')).toEqual({ count: 2, unit: 'm' });
+describe('msToAutoRefreshInterval (preferred unit)', () => {
+  it('uses the preferred unit when the count has up to two decimals', () => {
+    expect(msToAutoRefreshInterval(120_000, 's')).toEqual({ count: 120, unit: 's' });
+    expect(msToAutoRefreshInterval(3_600_000, 'm')).toEqual({ count: 60, unit: 'm' });
+    expect(msToAutoRefreshInterval(90_000, 'm')).toEqual({ count: 1.5, unit: 'm' });
+    expect(msToAutoRefreshInterval(1_800_000, 'h')).toEqual({ count: 0.5, unit: 'h' });
+  });
+
+  it('falls back to the largest whole unit when the preferred unit needs more decimals', () => {
+    expect(msToAutoRefreshInterval(10_000, 'm')).toEqual({ count: 10, unit: 's' });
+    expect(msToAutoRefreshInterval(59_000, 'm')).toEqual({ count: 59, unit: 's' });
+    expect(msToAutoRefreshInterval(60_000, 'h')).toEqual({ count: 1, unit: 'm' });
+  });
+});
+
+describe('autoRefreshIntervalToMs', () => {
+  it('converts decimal counts without floating-point noise', () => {
+    expect(autoRefreshIntervalToMs(1.1, 'm')).toBe(66_000);
+    expect(autoRefreshIntervalToMs(1.5, 's')).toBe(1_500);
+  });
+
+  it('rounds the count to two decimals', () => {
+    expect(autoRefreshIntervalToMs(1.255, 'm')).toBe(75_000);
   });
 });
 

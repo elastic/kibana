@@ -10,22 +10,23 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
 
 const registeredDomainCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const registeredDomainCommand = {
   name: Commands.REGISTERED_DOMAIN,
   methods: registeredDomainCommandMethods,
   metadata: {
+    docPreserving: true,
     preview: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.registeredDomainDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.registeredDomainDoc', {
       defaultMessage:
         'Parses an FQDN string and extracts domain parts into new columns using the public suffix list',
     }),

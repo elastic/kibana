@@ -18,8 +18,20 @@ import {
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import type { ScoutPlaywrightOptions, ScoutTestOptions } from '../types';
 import { VALID_CONFIG_MARKER } from '../types';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
+import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
+
+/**
+ * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
+ * default 60 s and the Cloud login gets its own retry budget on top, so a login waiting out a rate
+ * limit does not use up the time of the test or hook that triggered it.
+ */
+const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
+
+/** Kept below the 60 s test body, so a stalled navigation fails as one instead of as a test timeout. */
+const CLOUD_NAVIGATION_TIMEOUT_MS = 45_000;
 
 const isBuildkiteStepRetry = (): boolean => {
   const retryCount = Number.parseInt(process.env.BUILDKITE_RETRY_COUNT ?? '', 10);
@@ -64,27 +76,35 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'ech',
-      // Cloud SAML auth hits a real service and is slower than the local mock; 90 s gives
-      // enough headroom for auth + test body within a single Playwright test timeout.
-      timeout: 90_000,
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
         '**/ai_suggestions_*.spec.ts',
         // TODO: remove when we find a way to run "no data" tests without being affected by others
         '**/no_data_*.spec.ts',
       ],
-      use: { ...devices['Desktop Chrome'], configName: 'cloud_ech' },
+      use: {
+        ...devices['Desktop Chrome'],
+        configName: 'cloud_ech',
+        // Each test gets a fresh browser context, so every navigation is a cold, remote
+        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
+        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
+      },
     },
     {
       name: 'mki',
-      // Cloud SAML auth hits a real service and is slower than the local mock; 90 s gives
-      // enough headroom for auth + test body within a single Playwright test timeout.
-      timeout: 90_000,
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when we find a way to run "no data" tests without being affected by others
         '**/no_data_*.spec.ts',
       ],
-      use: { ...devices['Desktop Chrome'], configName: 'cloud_mki' },
+      use: {
+        ...devices['Desktop Chrome'],
+        configName: 'cloud_mki',
+        // Each test gets a fresh browser context, so every navigation is a cold, remote
+        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
+        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
+      },
     },
   ];
 
@@ -121,6 +141,22 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
         },
       ])
     : scoutDefaultProjects;
+
+  const chromiumArgs = [
+    // Chrome needs this even though the agent maps localhost to ::1; see setup_ipv6_only.sh.
+    ...(process.env.KIBANA_TEST_IPV6_ONLY === 'true'
+      ? ['--host-resolver-rules=MAP localhost [::1]']
+      : []),
+  ];
+  // Chromium strips credentials embedded in HTTP(S)_PROXY, so it cannot use
+  // Citadel's per-job authenticated proxy URL. Keep only the browser direct;
+  // the Playwright runner and the rest of the job remain proxied.
+  // The headless shell ignores --no-proxy-server, so hide the proxy variables from it.
+  const browserEnv = getBrowserEnvWithoutProxy();
+  const launchOptions = {
+    ...(chromiumArgs.length > 0 ? { args: chromiumArgs } : {}),
+    ...(browserEnv ? { env: browserEnv } : {}),
+  };
 
   return defineConfig<ScoutTestOptions>({
     testDir: options.testDir,
@@ -162,10 +198,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
       // storageState: './output/reports/state.json', // Store session state (like cookies)
       timezoneId: 'GMT',
       ignoreHTTPSErrors: true,
-      // Chrome needs this even though the agent maps localhost to ::1; see setup_ipv6_only.sh.
-      ...(process.env.KIBANA_TEST_IPV6_ONLY === 'true'
-        ? { launchOptions: { args: ['--host-resolver-rules=MAP localhost [::1]'] } }
-        : {}),
+      ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {}),
     },
 
     // Timeout for each test, includes test, hooks and fixtures

@@ -27,7 +27,9 @@ import type {
   SavedObjectsRawDoc,
   ISavedObjectsRepository,
   ElasticsearchClient,
+  SavedObjectErrorResult,
   SavedObjectsBulkCreateObject,
+  SavedObjectsBulkResponse,
   SavedObjectsBulkUpdateObject,
 } from '@kbn/core/server';
 
@@ -46,7 +48,9 @@ import { nodeBuilder } from '@kbn/es-query';
 import type { ExecutionContextStart } from '@kbn/core/server';
 
 import type { Result } from './lib/result_type';
-import { asOk, asErr, unwrap } from './lib/result_type';
+import { asOk, asErr, isErr } from './lib/result_type';
+import type { DecryptedTaskApiKeys } from './lib/task_api_keys';
+import { hasDecryptedCredential, keysBelongToTask, withDecryptedKeys } from './lib/task_api_keys';
 import type { ExecutionContextRunner } from './lib/execution_context';
 import { getExecutionContextRunner } from './lib/execution_context';
 
@@ -59,20 +63,32 @@ import type {
   PartialConcreteTaskInstance,
   PartialSerializedConcreteTaskInstance,
   ApiKeyOptions,
+  TaskCredential,
+  TaskInstanceWithId,
   TaskClaimCandidate,
+  TaskCost,
 } from './task';
-import { TaskStatus, TaskLifecycleResult } from './task';
+import {
+  TaskStatus,
+  TaskLifecycleResult,
+  getInstanceCostFromTaskCost,
+  getTaskCostFromInstance,
+} from './task';
 import type { TaskTypeDictionary } from './task_type_dictionary';
 import type { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { TaskValidator } from './task_validator';
 import { claimSort } from './queries/mark_available_tasks_as_claimed';
 import { MAX_PARTITIONS } from './lib/task_partitioner';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
-import { BulkUpdateError, MsearchError } from './lib/errors';
+import { BulkUpdateError, MsearchError, getUnreadableTaskError } from './lib/errors';
 import { TASK_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from './saved_objects';
 import type { ApiKeyStrategy, ApiKeySOFields, InvalidationTarget } from './api_key_strategy';
 import { getFirstRunAt } from './lib/get_first_run_at';
 import { isInterval } from './lib/intervals';
+import {
+  getServiceAccountCredentialAttributes,
+  SERVICE_ACCOUNT_CREDENTIAL_TYPE,
+} from './lib/service_account_credential';
 
 export interface StoreOpts {
   esClient: ElasticsearchClient;
@@ -138,9 +154,64 @@ export type BulkUpdateResult = Result<ConcreteTaskInstance, ErrorOutput>;
 
 export type PartialBulkUpdateResult = Result<PartialConcreteTaskInstance, ErrorOutput>;
 
+// A 409 lets callers that retry on conflicts read the task again.
+const TASK_CHANGED_ERROR: SavedObjectError = {
+  error: 'Conflict',
+  message: 'The task changed after it was read, so its API keys no longer belong to it',
+  statusCode: 409,
+};
+
 export type BulkGetResult = Array<
   Result<ConcreteTaskInstance, { type: string; id: string; error: SavedObjectError }>
 >;
+
+type TaskBulkCreateObject = SavedObjectsBulkCreateObject<SerializedConcreteTaskInstance>;
+type TaskBulkCreateResult =
+  SavedObjectsBulkResponse<SerializedConcreteTaskInstance>['saved_objects'][number];
+
+type ServiceAccountCredentialFields = ReturnType<typeof getServiceAccountCredentialAttributes>;
+
+type BulkScheduleTask =
+  | { action: 'conflict'; taskInstance: TaskInstanceWithId; conflict: SavedObjectErrorResult }
+  | { action: 'overwrite'; taskInstance: TaskInstanceWithId; version: string }
+  | {
+      action: 'create';
+      taskInstance: TaskInstanceWithId;
+      credentialFields?: ServiceAccountCredentialFields;
+    };
+
+type BulkScheduleWriteTask = Exclude<BulkScheduleTask, { action: 'conflict' }>;
+
+// `bulkCreate` takes `overwrite` for the whole call, and tasks with a credential are created by
+// another client, so each batch is written by its own call.
+const BULK_SCHEDULE_WRITE_BATCHES = ['createWithCredential', 'overwrite', 'create'] as const;
+type BulkScheduleWriteBatch = (typeof BULK_SCHEDULE_WRITE_BATCHES)[number];
+
+const getBulkScheduleWriteBatch = (task: BulkScheduleWriteTask): BulkScheduleWriteBatch =>
+  task.action === 'create' && task.credentialFields ? 'createWithCredential' : task.action;
+
+// Where each task's result is, so the response keeps the order of the input.
+type BulkSchedulePlacement =
+  | { batch: BulkScheduleWriteBatch; index: number }
+  | { conflict: SavedObjectErrorResult };
+
+const getCredentialConflict = (id: string): SavedObjectErrorResult => ({
+  id,
+  type: 'task',
+  error: SavedObjectsErrorHelpers.decorateConflictError(
+    new Error(
+      `Task "${id}" has a credential and can't be overwritten. Remove it and schedule it again.`
+    )
+  ).output.payload,
+});
+
+const getWriteErrorResult = (id: string, error: Error): SavedObjectErrorResult => ({
+  id,
+  type: 'task',
+  error: SavedObjectsErrorHelpers.isSavedObjectsClientError(error)
+    ? error.output.payload
+    : { error: 'Internal Server Error', message: error.message, statusCode: 500 },
+});
 
 /**
  * Wraps an elasticsearch connection and provides a task manager-specific
@@ -154,10 +225,12 @@ export class TaskStore {
 
   private esClient: ElasticsearchClient;
   private esoClient?: EncryptedSavedObjectsClient;
+  private isEncryptionError?: (error: Error) => boolean;
   private definitions: TaskTypeDictionary;
   private savedObjectsRepository: ISavedObjectsRepository;
   private savedObjectsService: SavedObjectsServiceStart;
   private _invalidationSoClient?: SavedObjectsClientContract;
+  private _serviceAccountSoClient?: SavedObjectsClientContract;
   private serializer: ISavedObjectsSerializer;
   private adHocTaskCounter: AdHocTaskCounter;
   private security: SecurityServiceStart;
@@ -174,6 +247,18 @@ export class TaskStore {
       });
     }
     return this._invalidationSoClient;
+  }
+
+  // Creates tasks that run as a service account. Unlike the internal repository it encrypts
+  // `encryptedCredential`, and it needs no request.
+  private get serviceAccountSoClient(): SavedObjectsClientContract {
+    if (!this._serviceAccountSoClient) {
+      this._serviceAccountSoClient = this.savedObjectsService.getUnsafeInternalClient({
+        includedHiddenTypes: [TASK_SO_NAME],
+        excludedExtensions: [SPACES_EXTENSION_ID],
+      });
+    }
+    return this._serviceAccountSoClient;
   }
 
   /**
@@ -211,8 +296,15 @@ export class TaskStore {
     });
   }
 
-  public registerEncryptedSavedObjectsClient(client: EncryptedSavedObjectsClient) {
+  public registerEncryptedSavedObjectsClient(
+    client: EncryptedSavedObjectsClient,
+    isEncryptionError?: (error: Error) => boolean
+  ) {
     this.esoClient = client;
+    // More than one plugin registers the client, and not all of them pass the predicate.
+    if (isEncryptionError) {
+      this.isEncryptionError = isEncryptionError;
+    }
   }
 
   public getEncryptedSavedObjectsClient(): EncryptedSavedObjectsClient | undefined {
@@ -232,6 +324,30 @@ export class TaskStore {
         'Unable to schedule task(s) with API keys because the Encrypted Saved Objects plugin has not been registered or is missing encryption key.'
       );
     }
+  }
+
+  private getServiceAccountCredentialAttributes(taskInstance: TaskInstance) {
+    const { runAs, taskType } = taskInstance;
+    if (!runAs) {
+      return undefined;
+    }
+    if (!this.security.serviceAccounts.isEnabled()) {
+      throw new Error(
+        'Unable to schedule task(s) with runAs because service accounts are disabled.'
+      );
+    }
+    if (!this.canEncryptSo()) {
+      throw new Error(
+        'Unable to schedule task(s) with runAs because the Encrypted Saved Objects plugin has not been registered or is missing encryption key.'
+      );
+    }
+    const attributes = getServiceAccountCredentialAttributes(runAs);
+    if (!this.definitions.get(taskType)?.runAs?.workloadTypes.includes(runAs.workloadType)) {
+      throw new Error(
+        `Task type "${taskType}" does not allow runAs with workload type "${runAs.workloadType}".`
+      );
+    }
+    return attributes;
   }
 
   private getSoClientForCreate(options: ApiKeyOptions) {
@@ -257,11 +373,24 @@ export class TaskStore {
       const docsWithApiKeys: ConcreteTaskInstance[] = [];
 
       docs.forEach((taskInstance) => {
-        if (docHasEncryptedApiKey(taskInstance)) {
+        if (
+          docHasEncryptedApiKey(taskInstance) &&
+          taskInstance.credential?.type !== SERVICE_ACCOUNT_CREDENTIAL_TYPE
+        ) {
           docsWithApiKeys.push(taskInstance);
           const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(taskInstance);
           if (targets.length > 0) {
-            invalidationTargets.push({ taskId: taskInstance.id, targets });
+            const { id, status, startedAt } = taskInstance;
+            const runningTask =
+              status === TaskStatus.Running && startedAt
+                ? // Set when replacing the key while the task is running. Together they
+                  // identify that run, so invalidation can wait until the task finishes.
+                  { taskId: id, taskStartedAt: startedAt.toISOString() }
+                : {};
+            invalidationTargets.push({
+              taskId: id,
+              targets: targets.map((target) => ({ ...target, ...runningTask })),
+            });
           }
         }
       });
@@ -326,6 +455,7 @@ export class TaskStore {
       return await this.apiKeyStrategy.grantApiKeys(taskInstances, request, this.security, {
         ...(options?.onEsKey === true ? { onEsKey: true } : {}),
         ...(options?.cloneApiKey === true ? { cloneApiKey: true } : {}),
+        ...(options?.refreshApiKey !== undefined ? { refreshApiKey: options.refreshApiKey } : {}),
         onApiKeyCreated: (target) => createdTargets.push(target),
       });
     } catch (e) {
@@ -377,7 +507,7 @@ export class TaskStore {
 
   private async bulkGetDecryptedTaskApiKeys(
     taskIds: string[]
-  ): Promise<Map<string, { apiKey?: string; uiamApiKey?: string }>> {
+  ): Promise<Map<string, DecryptedTaskApiKeys>> {
     if (!this.canEncryptSo() || !taskIds.length) {
       return new Map();
     }
@@ -422,7 +552,7 @@ export class TaskStore {
       })
     );
 
-    const result = new Map<string, { apiKey?: string; uiamApiKey?: string }>();
+    const result = new Map<string, DecryptedTaskApiKeys>();
     const finder =
       await this.esoClient!.createPointInTimeFinderDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
         {
@@ -436,6 +566,8 @@ export class TaskStore {
         result.set(savedObject.id, {
           apiKey: savedObject.attributes.apiKey,
           uiamApiKey: savedObject.attributes.uiamApiKey,
+          userScope: savedObject.attributes.userScope,
+          version: savedObject.version,
         });
       });
     }
@@ -474,6 +606,69 @@ export class TaskStore {
     return tasksWithDecryptedApiKeys;
   }
 
+  /** Reads the keys of a task by id, which unlike the search cannot be behind the task. */
+  private async getCurrentDecryptedKeys(
+    id: string
+  ): Promise<Result<DecryptedTaskApiKeys, SavedObjectError>> {
+    try {
+      // The search that came before found keys, so the encrypted saved objects client is set.
+      const current =
+        await this.esoClient!.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+          TASK_SO_NAME,
+          id
+        );
+      const { apiKey, uiamApiKey, userScope } = current.attributes;
+      return asOk({ apiKey, uiamApiKey, userScope, version: current.version });
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return asErr({ error: 'Not Found', message: `Task ${id} not found`, statusCode: 404 });
+      }
+      this.errors$.next(error);
+      return asErr({
+        error: 'Internal Server Error',
+        message: `Unable to read the task's API keys: ${error.message}`,
+        statusCode: 500,
+      });
+    }
+  }
+
+  /**
+   * The keys to merge into a task: the ones the search found when they belong to the task, else
+   * the current ones. `undefined` keeps the task as stored.
+   */
+  private async getKeysForTask(
+    task: ConcreteTaskInstance,
+    keysFromSearch: DecryptedTaskApiKeys | undefined
+  ): Promise<Result<DecryptedTaskApiKeys | undefined, SavedObjectError>> {
+    if (!hasDecryptedCredential(keysFromSearch)) return asOk(undefined);
+    if (keysBelongToTask(task, keysFromSearch)) return asOk(keysFromSearch);
+
+    // the search is behind the task, a read by id is not
+    const currentKeys = await this.getCurrentDecryptedKeys(task.id);
+    if (isErr(currentKeys)) return currentKeys;
+    if (keysBelongToTask(task, currentKeys.value)) return currentKeys;
+
+    return asErr(TASK_CHANGED_ERROR);
+  }
+
+  /**
+   * Merges decrypted keys into tasks, for callers that turn the keys into a request (the claim and
+   * the schedule update). Keys that do not belong to a task are withheld and reported for that task.
+   */
+  private async bulkGetTasksWithCheckedApiKeys(
+    tasks: ConcreteTaskInstance[]
+  ): Promise<Array<Result<ConcreteTaskInstance, SavedObjectError>>> {
+    const keyedTaskIds = tasks.filter((task) => task.apiKey || task.uiamApiKey).map(({ id }) => id);
+    const keysFromSearch = await this.bulkGetDecryptedTaskApiKeys(keyedTaskIds);
+
+    return Promise.all(
+      tasks.map(async (task) => {
+        const keys = await this.getKeysForTask(task, keysFromSearch.get(task.id));
+        return isErr(keys) ? keys : asOk(withDecryptedKeys(task, keys.value));
+      })
+    );
+  }
+
   /**
    * Convert ConcreteTaskInstance Ids to match their SavedObject format as serialized
    * in Elasticsearch
@@ -492,7 +687,7 @@ export class TaskStore {
    */
   public async schedule(
     taskInstance: TaskInstance,
-    options?: ApiKeyOptions
+    options?: ApiKeyOptions & { refresh?: boolean }
   ): Promise<ConcreteTaskInstance> {
     return this.executionContextRunner.run(() => this._schedule(taskInstance, options), {
       id: 'schedule',
@@ -500,7 +695,7 @@ export class TaskStore {
   }
   private async _schedule(
     taskInstance: TaskInstance,
-    options?: ApiKeyOptions
+    options?: ApiKeyOptions & { refresh?: boolean }
   ): Promise<ConcreteTaskInstance> {
     try {
       this.validateCanEncryptSavedObjects(options?.request);
@@ -509,13 +704,18 @@ export class TaskStore {
       throw e;
     }
     this.definitions.ensureHas(taskInstance.taskType);
+    const serviceAccountAttributes = this.getServiceAccountCredentialAttributes(taskInstance);
 
     const apiKeySOFieldsMap =
-      (await this.grantApiKeysFromRequest([taskInstance], options)) || new Map();
+      (serviceAccountAttributes
+        ? null
+        : await this.grantApiKeysFromRequest([taskInstance], options)) || new Map();
     const grantedApiKeyFields = apiKeySOFieldsMap.get(taskInstance.id);
     const apiKeySOFields = grantedApiKeyFields || {};
 
-    const soClient = this.getSoClientForCreate(options || {});
+    const soClient = serviceAccountAttributes
+      ? this.serviceAccountSoClient
+      : this.getSoClientForCreate(options || {});
 
     let savedObject;
     try {
@@ -528,9 +728,10 @@ export class TaskStore {
         {
           ...taskInstanceToAttributes(validatedTaskInstance, id),
           ...apiKeySOFields,
+          ...serviceAccountAttributes,
           runAt: getFirstRunAt({ taskInstance: validatedTaskInstance, logger: this.logger }),
         },
-        { id, refresh: false }
+        { id, refresh: options?.refresh ?? false }
       );
       if (
         get(taskInstance, 'schedule.interval', null) == null &&
@@ -579,104 +780,259 @@ export class TaskStore {
       this.errors$.next(e);
       throw e;
     }
-    // Assign generated ids before granting so every credential remains correlated with the saved
-    // object request and response, including per-item failures.
-    const taskInstancesWithIds = taskInstances.map((taskInstance) => ({
-      ...taskInstance,
-      id: taskInstance.id ?? v4(),
-    }));
-    const apiKeySOFieldsMap =
-      (await this.grantApiKeysFromRequest(taskInstancesWithIds, options)) || new Map();
+    const tasks = await this.planBulkSchedule(taskInstances);
 
-    const soClient = this.getSoClientForCreate(options || {});
+    const taskInstancesToGrant = tasks
+      .filter(
+        (task) =>
+          task.action === 'overwrite' || (task.action === 'create' && !task.credentialFields)
+      )
+      .map(({ taskInstance }) => taskInstance);
+    const apiKeySOFieldsMap: Map<string, ApiKeySOFields> =
+      (taskInstancesToGrant.length
+        ? await this.grantApiKeysFromRequest(taskInstancesToGrant, options)
+        : null) || new Map();
 
-    // Tasks rejected during local preparation never reach `bulkCreate`, so they get no entry in
-    // the bulk response; collect their granted keys here so they are still invalidated below.
-    const omittedTaskApiKeys: Array<ApiKeySOFields | undefined> = [];
-    let savedObjects;
+    let writes;
     try {
-      const objects = taskInstancesWithIds.reduce(
-        (
-          acc: Array<SavedObjectsBulkCreateObject<SerializedConcreteTaskInstance>>,
-          taskInstance
-        ) => {
-          const apiKeySOFields = apiKeySOFieldsMap.get(taskInstance.id) || {};
-          const { id } = taskInstance;
-          this.definitions.ensureHas(taskInstance.taskType);
-
-          try {
-            const validatedTaskInstance =
-              this.taskValidator.getValidatedTaskInstanceForUpdating(taskInstance);
-
-            return [
-              ...acc,
-              {
-                type: 'task',
-                attributes: {
-                  ...taskInstanceToAttributes(validatedTaskInstance, id),
-                  ...apiKeySOFields,
-                  runAt: getFirstRunAt({
-                    taskInstance: validatedTaskInstance,
-                    logger: this.logger,
-                  }),
-                },
-                id,
-              },
-            ];
-          } catch (e) {
-            this.logger.error(
-              `[TaskStore] An error occured. Task ${taskInstance.id} will not be updated. Error: ${e.message}`
-            );
-            omittedTaskApiKeys.push(apiKeySOFieldsMap.get(taskInstance.id));
-            return acc;
-          }
-        },
-        []
-      );
-
-      savedObjects = await soClient.bulkCreate<SerializedConcreteTaskInstance>(objects, {
-        refresh: false,
-        overwrite: true,
-      });
-      this.adHocTaskCounter.increment(
-        taskInstancesWithIds.filter((task) => {
-          return get(task, 'schedule.interval', null) == null;
-        }).length
-      );
+      writes = this.buildBulkScheduleWrites(tasks, apiKeySOFieldsMap);
     } catch (e) {
       await this.invalidateUnpersistedApiKeys([...apiKeySOFieldsMap.values()]);
       this.errors$.next(e);
       throw e;
     }
+    const { objects, placements, omittedTaskApiKeys } = writes;
+
+    const results = await this.executeBulkScheduleWrites(
+      objects,
+      apiKeySOFieldsMap,
+      omittedTaskApiKeys,
+      options
+    );
+
+    this.adHocTaskCounter.increment(
+      tasks.filter(({ taskInstance }) => {
+        return get(taskInstance, 'schedule.interval', null) == null;
+      }).length
+    );
+
+    const savedObjects = placements.map((placement) =>
+      'conflict' in placement ? placement.conflict : results[placement.batch][placement.index]
+    );
 
     if (options?.request && !this.getIsSecurityEnabled()) {
       this.logger.info(
         `Trying to bulk schedule tasks ${JSON.stringify(
-          savedObjects.saved_objects.map((so) => so.id)
+          savedObjects.map((so) => so.id)
         )} with user scope but security is disabled. Tasks will run without user scope.`
       );
     }
 
-    const failedTaskIds = savedObjects.saved_objects
-      .filter(isSavedObjectErrorResult)
-      .map(({ id }) => id);
-
-    const unpersistedApiKeys = [
-      ...omittedTaskApiKeys,
-      ...failedTaskIds.map((taskId) => apiKeySOFieldsMap.get(taskId)),
-    ];
-
-    if (unpersistedApiKeys.length) {
-      await this.invalidateUnpersistedApiKeys(unpersistedApiKeys);
-    }
-
-    return savedObjects.saved_objects.map((so) => {
+    return savedObjects.map((so) => {
       if (isSavedObjectErrorResult(so)) {
         throw so.error;
       }
       const taskInstance = savedObjectToConcreteTaskInstance(so);
       return this.taskValidator.getValidatedTaskInstanceFromReading(taskInstance);
     });
+  }
+
+  // Overwriting an existing id must never replace a task's credential, nor give a task one. Tasks
+  // with `runAs` are always created, and the others only overwrite a task read without a
+  // credential, at the version that was read.
+  private async planBulkSchedule(taskInstances: TaskInstance[]): Promise<BulkScheduleTask[]> {
+    // Assign generated ids before granting so every credential remains correlated with the saved
+    // object request and response, including per-item failures.
+    const taskInstancesWithIds = taskInstances.map((taskInstance) => ({
+      ...taskInstance,
+      id: taskInstance.id ?? v4(),
+    }));
+    const credentialFields = taskInstancesWithIds.map((taskInstance) => {
+      if (!taskInstance.runAs) {
+        return undefined;
+      }
+      this.definitions.ensureHas(taskInstance.taskType);
+      return this.getServiceAccountCredentialAttributes(taskInstance);
+    });
+
+    const existingTasks = await this.getExistingTasksToOverwrite(
+      taskInstancesWithIds
+        .filter((taskInstance, index) => !taskInstance.runAs && taskInstances[index].id)
+        .map(({ id }) => id)
+    );
+
+    return taskInstancesWithIds.map((taskInstance, index): BulkScheduleTask => {
+      const serviceAccountFields = credentialFields[index];
+      if (serviceAccountFields) {
+        return { action: 'create', taskInstance, credentialFields: serviceAccountFields };
+      }
+      const existingTask = existingTasks.get(taskInstance.id);
+      if (existingTask?.hasCredential) {
+        return {
+          action: 'conflict',
+          taskInstance,
+          conflict: getCredentialConflict(taskInstance.id),
+        };
+      }
+      if (existingTask?.version) {
+        return { action: 'overwrite', taskInstance, version: existingTask.version };
+      }
+      return { action: 'create', taskInstance };
+    });
+  }
+
+  private buildBulkScheduleWrites(
+    tasks: BulkScheduleTask[],
+    apiKeySOFieldsMap: Map<string, ApiKeySOFields>
+  ) {
+    const objects: Record<BulkScheduleWriteBatch, TaskBulkCreateObject[]> = {
+      createWithCredential: [],
+      overwrite: [],
+      create: [],
+    };
+    const placements: BulkSchedulePlacement[] = [];
+    // Tasks rejected during local preparation never reach `bulkCreate`, so they get no entry in
+    // the bulk response; collect their granted keys here so they are still invalidated.
+    const omittedTaskApiKeys: Array<ApiKeySOFields | undefined> = [];
+
+    for (const task of tasks) {
+      const { taskInstance } = task;
+      this.definitions.ensureHas(taskInstance.taskType);
+
+      if (task.action === 'conflict') {
+        placements.push({ conflict: task.conflict });
+        continue;
+      }
+
+      const batch = getBulkScheduleWriteBatch(task);
+      const apiKeySOFields = apiKeySOFieldsMap.get(taskInstance.id);
+      try {
+        const index = objects[batch].push(this.toBulkCreateObject(task, apiKeySOFields)) - 1;
+        placements.push({ batch, index });
+      } catch (e) {
+        this.logger.error(
+          `[TaskStore] An error occured. Task ${taskInstance.id} will not be updated. Error: ${e.message}`
+        );
+        omittedTaskApiKeys.push(batch === 'createWithCredential' ? undefined : apiKeySOFields);
+      }
+    }
+
+    return { objects, placements, omittedTaskApiKeys };
+  }
+
+  private toBulkCreateObject(
+    task: BulkScheduleWriteTask,
+    apiKeySOFields?: ApiKeySOFields
+  ): TaskBulkCreateObject {
+    const { taskInstance } = task;
+    const { id } = taskInstance;
+    const validatedTaskInstance =
+      this.taskValidator.getValidatedTaskInstanceForUpdating(taskInstance);
+    const credentialAttributes =
+      task.action === 'create' && task.credentialFields ? task.credentialFields : apiKeySOFields;
+
+    return {
+      type: 'task',
+      attributes: {
+        ...taskInstanceToAttributes(validatedTaskInstance, id),
+        ...credentialAttributes,
+        runAt: getFirstRunAt({ taskInstance: validatedTaskInstance, logger: this.logger }),
+      },
+      id,
+      ...(task.action === 'overwrite' ? { version: task.version } : {}),
+    };
+  }
+
+  // Settles every write before cleaning up, so a failed write never invalidates the keys of a
+  // write that persisted.
+  private async executeBulkScheduleWrites(
+    objects: Record<BulkScheduleWriteBatch, TaskBulkCreateObject[]>,
+    apiKeySOFieldsMap: Map<string, ApiKeySOFields>,
+    omittedTaskApiKeys: Array<ApiKeySOFields | undefined>,
+    options?: ApiKeyOptions
+  ): Promise<Record<BulkScheduleWriteBatch, TaskBulkCreateResult[]>> {
+    const soClient = this.getSoClientForCreate(options || {});
+    const settledWrites = await Promise.allSettled(
+      BULK_SCHEDULE_WRITE_BATCHES.map(
+        async (batch): Promise<SavedObjectsBulkResponse<SerializedConcreteTaskInstance>> => {
+          if (!objects[batch].length) {
+            return { saved_objects: [] };
+          }
+          const client = batch === 'createWithCredential' ? this.serviceAccountSoClient : soClient;
+          return client.bulkCreate<SerializedConcreteTaskInstance>(objects[batch], {
+            refresh: false,
+            overwrite: batch === 'overwrite',
+          });
+        }
+      )
+    );
+
+    const results: Record<BulkScheduleWriteBatch, TaskBulkCreateResult[]> = {
+      createWithCredential: [],
+      overwrite: [],
+      create: [],
+    };
+    const unpersistedApiKeys = [...omittedTaskApiKeys];
+    let writeError: Error | undefined;
+    for (const [index, write] of settledWrites.entries()) {
+      const batch = BULK_SCHEDULE_WRITE_BATCHES[index];
+      const getGrantedApiKeys = (taskId?: string) =>
+        batch === 'createWithCredential' || !taskId ? undefined : apiKeySOFieldsMap.get(taskId);
+      if (write.status === 'rejected') {
+        writeError = writeError ?? write.reason;
+        unpersistedApiKeys.push(...objects[batch].map(({ id }) => getGrantedApiKeys(id)));
+        continue;
+      }
+      results[batch] = write.value.saved_objects;
+      unpersistedApiKeys.push(
+        ...write.value.saved_objects
+          .filter(isSavedObjectErrorResult)
+          .map(({ id }) => getGrantedApiKeys(id))
+      );
+    }
+
+    if (unpersistedApiKeys.length) {
+      await this.invalidateUnpersistedApiKeys(unpersistedApiKeys);
+    }
+
+    if (writeError) {
+      this.errors$.next(writeError);
+      throw writeError;
+    }
+
+    return results;
+  }
+
+  private async getExistingTasksToOverwrite(
+    ids: string[]
+  ): Promise<Map<string, { version?: string; hasCredential: boolean }>> {
+    const existingTasks = new Map<string, { version?: string; hasCredential: boolean }>();
+    if (!ids.length) {
+      return existingTasks;
+    }
+
+    let result;
+    try {
+      result = await this.savedObjectsRepository.bulkGet<SerializedConcreteTaskInstance>(
+        ids.map((id) => ({ type: 'task', id }))
+      );
+    } catch (e) {
+      this.errors$.next(e);
+      throw e;
+    }
+
+    // A task that failed to read for another reason than not existing is created without
+    // overwrite, so it fails with a conflict if it does exist.
+    for (const so of result.saved_objects) {
+      if (!isSavedObjectErrorResult(so)) {
+        const { credential, encryptedCredential } = so.attributes;
+        existingTasks.set(so.id, {
+          version: so.version,
+          hasCredential: credential !== undefined || encryptedCredential !== undefined,
+        });
+      }
+    }
+    return existingTasks;
   }
 
   /**
@@ -771,8 +1127,9 @@ export class TaskStore {
     const { invalidationTargets } = regenerateResult;
 
     // Docs rejected during local validation never reach `bulkUpdate`, so they get no entry in the
-    // bulk response; track them here so their regenerated keys are still invalidated below.
-    const omittedDocIds: string[] = [];
+    // bulk response; give them an error result so they're reported, and their regenerated keys
+    // invalidated, like any other task that fails to update.
+    const omittedDocResults: SavedObjectErrorResult[] = [];
     const newDocs = docs.reduce(
       (acc: Map<string, SavedObjectsBulkUpdateObject<SerializedConcreteTaskInstance>>, doc) => {
         try {
@@ -783,7 +1140,7 @@ export class TaskStore {
           const apiKey = updatedFields?.apiKey || doc?.apiKey;
           const uiamApiKey = updatedFields?.uiamApiKey || doc?.uiamApiKey;
           const userScope = updatedFields?.userScope || doc?.userScope;
-          const { credential, encryptedCredential } = doc;
+          const { credential, encryptedCredential, unrecognizedCost } = doc;
           // The encryption-aware client can't rewrite such a task: a merged update re-encrypts the
           // API key without credential in its AAD, and a full replace encrypts encryptedCredential
           // twice.
@@ -811,6 +1168,10 @@ export class TaskStore {
               ...(!mergeAttributes && encryptedCredential !== undefined
                 ? { encryptedCredential }
                 : {}),
+              // A cost tier only a newer version of Kibana knows is kept for that version to read.
+              ...(!mergeAttributes && doc.cost === undefined && unrecognizedCost !== undefined
+                ? { cost: unrecognizedCost }
+                : {}),
             },
             mergeAttributes,
           });
@@ -818,7 +1179,11 @@ export class TaskStore {
           this.logger.error(
             `[TaskStore] An error occured. Task ${doc.id} will not be updated. Error: ${e.message}`
           );
-          omittedDocIds.push(doc.id);
+          omittedDocResults.push({
+            id: doc.id,
+            type: 'task',
+            error: { error: 'Bad Request', message: e.message, statusCode: 400 },
+          });
         }
         return acc;
       },
@@ -836,41 +1201,45 @@ export class TaskStore {
       (object) => !plainRepositoryObjects.includes(object)
     );
 
-    let updatedSavedObjects: Awaited<
-      ReturnType<typeof soClientToUpdate.bulkUpdate<SerializedConcreteTaskInstance>>
-    >['saved_objects'];
-    try {
-      const [soClientResult, plainRepositoryResult] = await Promise.all([
-        soClientToUpdate.bulkUpdate<SerializedConcreteTaskInstance>(soClientObjects, {
-          refresh: false,
-        }),
-        plainRepositoryObjects.length
-          ? this.savedObjectsRepository.bulkUpdate<SerializedConcreteTaskInstance>(
-              plainRepositoryObjects,
-              { refresh: false }
-            )
-          : { saved_objects: [] },
-      ]);
-      updatedSavedObjects = [
-        ...soClientResult.saved_objects,
-        ...plainRepositoryResult.saved_objects,
-      ];
-    } catch (e) {
+    const [soClientWrite, plainRepositoryWrite] = await Promise.allSettled([
+      soClientToUpdate.bulkUpdate<SerializedConcreteTaskInstance>(soClientObjects, {
+        refresh: false,
+      }),
+      plainRepositoryObjects.length
+        ? this.savedObjectsRepository.bulkUpdate<SerializedConcreteTaskInstance>(
+            plainRepositoryObjects,
+            { refresh: false }
+          )
+        : { saved_objects: [] },
+    ]);
+    const writes = [
+      { objects: soClientObjects, write: soClientWrite },
+      { objects: plainRepositoryObjects, write: plainRepositoryWrite },
+    ];
+
+    const writeErrors = writes.flatMap(({ write }) =>
+      write.status === 'rejected' ? [write.reason] : []
+    );
+    writeErrors.forEach((e) => this.errors$.next(e));
+    const hasPersistedWrite = writes.some(
+      ({ objects, write }) => objects.length > 0 && write.status === 'fulfilled'
+    );
+    if (writeErrors.length && !hasPersistedWrite) {
       await this.invalidateUnpersistedApiKeys([...apiKeySOFieldsMap.values()]);
-      this.errors$.next(e);
-      throw e;
+      throw writeErrors[0];
     }
+
+    // A failed write fails only its own tasks, so the other write's results are kept.
+    const updatedSavedObjects = [
+      ...writes.flatMap(({ objects, write }) =>
+        write.status === 'fulfilled'
+          ? write.value.saved_objects
+          : objects.map(({ id }) => getWriteErrorResult(id, write.reason))
+      ),
+      ...omittedDocResults,
+    ];
 
     const allInvalidationTargets: InvalidationTarget[] = [];
-
-    for (const omittedDocId of omittedDocIds) {
-      // Same as the error-result branch below: the regenerated key never made it onto the task,
-      // but an omitted doc has no bulk response entry, so it has to be queued explicitly.
-      const granted = apiKeySOFieldsMap.get(omittedDocId);
-      if (granted) {
-        allInvalidationTargets.push(...this.apiKeyStrategy.getApiKeyIdsForInvalidation(granted));
-      }
-    }
 
     const updates = updatedSavedObjects.map((updatedSavedObject) => {
       if (isSavedObjectErrorResult(updatedSavedObject)) {
@@ -1057,13 +1426,22 @@ export class TaskStore {
   }
 
   private async _bulkRemove(taskIds: string[]): Promise<SavedObjectsBulkDeleteResponse> {
-    const taskInstances = await this._bulkGet(taskIds);
+    const result = await this.bulkGetTaskSavedObjects(taskIds);
+
+    // Unlike bulkGet, a task that can't be read fails the whole removal: deleting it would leave
+    // its API keys referenced by nothing, and never invalidated.
+    const tasks: ConcreteTaskInstance[] = [];
+    result.saved_objects.forEach((task) => {
+      if (!isSavedObjectErrorResult(task)) {
+        tasks.push(savedObjectToConcreteTaskInstance(task));
+      }
+    });
+    const taskInstances = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
     const allInvalidationTargets: InvalidationTarget[] = [];
 
     taskInstances.forEach((taskInstance) => {
-      const unwrappedTaskInstance = unwrap(taskInstance) as ConcreteTaskInstance;
-      if (docHasEncryptedApiKey(unwrappedTaskInstance)) {
-        const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(unwrappedTaskInstance);
+      if (docHasEncryptedApiKey(taskInstance)) {
+        const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(taskInstance);
         allInvalidationTargets.push(...targets);
       }
     });
@@ -1138,6 +1516,82 @@ export class TaskStore {
   }
 
   /**
+   * Gets a task's stored credential, without decrypting the task.
+   *
+   * @param {string} id
+   * @returns {Promise<TaskCredential | undefined>}
+   */
+  public async getCredential(id: string): Promise<TaskCredential | undefined> {
+    return this.executionContextRunner.run(() => this._getCredential(id), {
+      id: 'get-credential',
+    });
+  }
+
+  private async _getCredential(id: string): Promise<TaskCredential | undefined> {
+    try {
+      const { attributes } = await this.savedObjectsRepository.get<SerializedConcreteTaskInstance>(
+        'task',
+        id
+      );
+      return attributes.credential;
+    } catch (e) {
+      if (!SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        this.errors$.next(e);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Gets a task's credential by decrypting the task, which fails if the credential was changed
+   * after the task was created. Resolves to an error when that integrity check fails, and throws
+   * for any other failure.
+   *
+   * @param {string} id
+   * @returns {Promise<Result<TaskCredential, Error>>}
+   */
+  public async getVerifiedCredential(id: string): Promise<Result<TaskCredential, Error>> {
+    return this.executionContextRunner.run(() => this._getVerifiedCredential(id), {
+      id: 'get-verified-credential',
+    });
+  }
+
+  private async _getVerifiedCredential(id: string): Promise<Result<TaskCredential, Error>> {
+    const { esoClient, isEncryptionError } = this;
+    // Without these, a decryption failure can't be told apart from an outage.
+    if (!esoClient || !isEncryptionError || !this.canEncryptSo()) {
+      throw new Error(
+        'Unable to verify the task credential because the Encrypted Saved Objects plugin has not been registered or is missing encryption key.'
+      );
+    }
+
+    let attributes: SerializedConcreteTaskInstance;
+    try {
+      ({ attributes } = await esoClient.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+        TASK_SO_NAME,
+        id
+      ));
+    } catch (e) {
+      if (isEncryptionError(e)) {
+        return asErr(new Error(`Task credential failed its integrity check: ${e.message}`));
+      }
+      if (!SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        this.errors$.next(e);
+      }
+      throw e;
+    }
+
+    // Decryption checks the credential only when there is an encryptedCredential to decrypt.
+    const { credential, encryptedCredential } = attributes;
+    if (!credential || !encryptedCredential) {
+      return asErr(
+        new Error('Task credential failed its integrity check: the credential is incomplete')
+      );
+    }
+    return asOk(credential);
+  }
+
+  /**
    * Gets tasks by ids
    *
    * @param {Array<string>} ids
@@ -1149,24 +1603,54 @@ export class TaskStore {
     });
   }
 
-  private async _bulkGet(ids: string[]): Promise<BulkGetResult> {
-    let result;
+  private async bulkGetTaskSavedObjects(ids: string[]) {
     try {
-      result = await this.savedObjectsRepository.bulkGet<SerializedConcreteTaskInstance>(
+      return await this.savedObjectsRepository.bulkGet<SerializedConcreteTaskInstance>(
         ids.map((id) => ({ type: 'task', id }))
       );
     } catch (e) {
       this.errors$.next(e);
       throw e;
     }
+  }
+
+  private async _bulkGet(ids: string[]): Promise<BulkGetResult> {
+    const result = await this.bulkGetTaskSavedObjects(ids);
 
     const tasks: ConcreteTaskInstance[] = [];
+    const taskErrors = new Map<string, SavedObjectError>();
     result.saved_objects.forEach((task) => {
       if (!isSavedObjectErrorResult(task)) {
-        tasks.push(savedObjectToConcreteTaskInstance(task));
+        try {
+          tasks.push(savedObjectToConcreteTaskInstance(task));
+        } catch (e) {
+          taskErrors.set(task.id, getUnreadableTaskError(e.message));
+        }
       }
     });
-    const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
+
+    let tasksWithDecryptedApiKeys = tasks;
+    try {
+      const checkedTasks = await this.bulkGetTasksWithCheckedApiKeys(tasks);
+      tasksWithDecryptedApiKeys = [];
+      checkedTasks.forEach((checked, index) => {
+        if (isErr(checked)) {
+          taskErrors.set(tasks[index].id, checked.error);
+        } else {
+          tasksWithDecryptedApiKeys.push(checked.value);
+        }
+      });
+    } catch (e) {
+      this.errors$.next(e);
+      const decryptionError: SavedObjectError = {
+        error: 'Internal Server Error',
+        message: `Unable to decrypt the task's API keys: ${e.message}`,
+        statusCode: 500,
+      };
+      tasks
+        .filter((task) => task.apiKey || task.uiamApiKey)
+        .forEach((task) => taskErrors.set(task.id, decryptionError));
+    }
 
     const taskMap = new Map();
     tasksWithDecryptedApiKeys.forEach((task) => taskMap.set(task.id, task));
@@ -1174,6 +1658,10 @@ export class TaskStore {
     return result.saved_objects.map((task) => {
       if (isSavedObjectErrorResult(task)) {
         return asErr({ id: task.id, type: task.type, error: task.error });
+      }
+      const error = taskErrors.get(task.id);
+      if (error) {
+        return asErr({ id: task.id, type: task.type, error });
       }
       return asOk(taskMap.get(task.id));
     });
@@ -1270,14 +1758,20 @@ export class TaskStore {
     }));
     const searches = queries.flatMap((query) => [{}, query]);
 
-    const result = await this.esClient.msearch<SavedObjectsRawDoc['_source']>(
-      {
-        index: this.index,
-        ignore_unavailable: true,
-        searches,
-      },
-      { retryOnTimeout: false }
-    );
+    let result: estypes.MsearchResponse<SavedObjectsRawDoc['_source']>;
+    try {
+      result = await this.esClient.msearch<SavedObjectsRawDoc['_source']>(
+        {
+          index: this.index,
+          ignore_unavailable: true,
+          searches,
+        },
+        { retryOnTimeout: false }
+      );
+    } catch (e) {
+      this.errors$.next(e);
+      throw e;
+    }
     const { responses } = result;
 
     const versionMap = this.createVersionMap([]);
@@ -1329,9 +1823,8 @@ export class TaskStore {
 
       const versionMap = this.createVersionMap(tasks);
       const concreteTasks = this.filterTasks(tasks);
-      const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
-        concreteTasks
-      );
+      const tasksWithDecryptedApiKeys =
+        await this.bulkGetAndMergeTasksWithDecryptedApiKey(concreteTasks);
 
       return {
         docs: tasksWithDecryptedApiKeys,
@@ -1462,6 +1955,21 @@ export function docHasEncryptedApiKey(
   return Boolean((doc.apiKey || doc.uiamApiKey) && doc.userScope);
 }
 
+function costToAttributes(cost?: TaskCost): Pick<SerializedConcreteTaskInstance, 'cost'> {
+  const instanceCost = getInstanceCostFromTaskCost(cost);
+  return instanceCost ? { cost: instanceCost } : {};
+}
+
+function costFromAttributes(
+  cost?: string
+): Pick<ConcreteTaskInstance, 'cost' | 'unrecognizedCost'> {
+  if (!cost) {
+    return {};
+  }
+  const taskCost = getTaskCostFromInstance(cost);
+  return taskCost === undefined ? { unrecognizedCost: cost } : { cost: taskCost };
+}
+
 export function taskInstanceToAttributes(
   doc: TaskInstance,
   id: string
@@ -1475,8 +1983,12 @@ export function taskInstanceToAttributes(
       'apiKey',
       'uiamApiKey',
       'credential',
-      'encryptedCredential'
+      'encryptedCredential',
+      'runAs',
+      'cost',
+      'unrecognizedCost'
     ),
+    ...costToAttributes(doc.cost),
     params: JSON.stringify(doc.params || {}),
     state: JSON.stringify(doc.state || {}),
     attempts: (doc as ConcreteTaskInstance).attempts || 0,
@@ -1501,8 +2013,11 @@ export function partialTaskInstanceToAttributes(
       'apiKey',
       'uiamApiKey',
       'credential',
-      'encryptedCredential'
+      'encryptedCredential',
+      'cost',
+      'unrecognizedCost'
     ),
+    ...costToAttributes(doc.cost),
     ...(doc.params ? { params: JSON.stringify(doc.params) } : {}),
     ...(doc.state ? { state: JSON.stringify(doc.state) } : {}),
     ...(doc.scheduledAt ? { scheduledAt: doc.scheduledAt.toISOString() } : {}),
@@ -1515,9 +2030,10 @@ export function partialTaskInstanceToAttributes(
 export function savedObjectToConcreteTaskInstance(
   savedObject: Omit<SavedObject<SerializedConcreteTaskInstance>, 'references'>
 ): ConcreteTaskInstance {
-  const { userScope, ...attributes } = savedObject.attributes;
+  const { userScope, cost, ...attributes } = savedObject.attributes;
   return {
     ...attributes,
+    ...costFromAttributes(cost),
     ...(userScope
       ? {
           userScope: {
@@ -1544,9 +2060,10 @@ export function savedObjectToConcreteTaskInstance(
 export function savedObjectToTaskClaimCandidate(
   savedObject: Omit<SavedObject<SerializedConcreteTaskInstance>, 'references'>
 ): TaskClaimCandidate {
-  const { userScope } = savedObject.attributes;
+  const { userScope, cost } = savedObject.attributes;
   return {
-    ...omit(savedObject.attributes, 'state', 'params', 'apiKey', 'uiamApiKey', 'userScope'),
+    ...omit(savedObject.attributes, 'state', 'params', 'apiKey', 'uiamApiKey', 'userScope', 'cost'),
+    ...costFromAttributes(cost),
     ...(userScope
       ? {
           userScope: {

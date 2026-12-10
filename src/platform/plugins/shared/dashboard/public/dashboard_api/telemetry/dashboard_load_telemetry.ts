@@ -22,7 +22,7 @@ import {
 import { coreServices } from '../../services/kibana_services';
 import { DASHBOARD_LOADED_EVENT } from '../../utils/telemetry_constants';
 import { DASHBOARD_DURATION_START_MARK } from './dashboard_duration_start_mark';
-import type { DashboardApi } from '../types';
+import type { DashboardApi, DashboardInternalApi } from '../types';
 
 type DashboardLoadType = 'sessionFirstLoad' | 'dashboardFirstLoad' | 'dashboardSubsequentLoad';
 
@@ -43,6 +43,7 @@ const loadTypesMapping: { [key in DashboardLoadType]: number } = {
 
 export function startTrackingDashboardLoadTelemetry(
   dashboard: DashboardApi,
+  dashboardInternalApi: Pick<DashboardInternalApi, 'replayCacheLastFetched$'>,
   performanceState: PerformanceState
 ) {
   return dashboard.children$
@@ -84,8 +85,8 @@ export function startTrackingDashboardLoadTelemetry(
       const loadType: DashboardLoadType = isFirstDashboardLoadOfSession
         ? 'sessionFirstLoad'
         : performanceState.firstLoad
-        ? 'dashboardFirstLoad'
-        : 'dashboardSubsequentLoad';
+          ? 'dashboardFirstLoad'
+          : 'dashboardSubsequentLoad';
 
       const queryHasStarted = !wasDashboardStillLoading && isDashboardStillLoading;
       const queryHasFinished = wasDashboardStillLoading && !isDashboardStillLoading;
@@ -121,6 +122,10 @@ export function startTrackingDashboardLoadTelemetry(
           panelCount,
           totalLoadTime: completeLoadDuration,
           loadType,
+          // Only the load that opens the dashboard replays; later loads in the session fetch.
+          isReplayedLoad:
+            loadType !== 'dashboardSubsequentLoad' &&
+            dashboardInternalApi.replayCacheLastFetched$.value !== undefined,
           children: Object.values(dashboard.children$.getValue()),
         });
       }
@@ -128,21 +133,12 @@ export function startTrackingDashboardLoadTelemetry(
 }
 
 /**
- * Returns an integer describing how dashboard results were accelerated:
- *   0 - no acceleration (standard query execution)
- *   1 - at least one panel used ES|QL approximation
- *   2 - at least one panel used cached data (not yet implemented)
+ * Returns whether any panel used ES|QL approximation.
  */
-function getAccelerationStrategy(children: unknown[]): number {
-  // TODO: return 2 before either check below if any panel uses cached data
-  if (
-    children.some(
-      (child) => apiPublishesEsql(child) && child.approximationApplied$.getValue() === true
-    )
-  ) {
-    return 1;
-  }
-  return 0;
+function getApproximationApplied(children: unknown[]): boolean {
+  return children.some(
+    (child) => apiPublishesEsql(child) && child.approximationApplied$.getValue() === true
+  );
 }
 
 function reportPerformanceMetrics({
@@ -150,12 +146,14 @@ function reportPerformanceMetrics({
   panelCount,
   totalLoadTime,
   loadType,
+  isReplayedLoad,
   children,
 }: {
   timeToData: number;
   panelCount: number;
   totalLoadTime: number;
   loadType: DashboardLoadType;
+  isReplayedLoad: boolean;
   children: unknown[];
 }) {
   const duration =
@@ -182,12 +180,14 @@ function reportPerformanceMetrics({
     value2: panelCount,
     key4: 'load_type',
     value4: loadTypesMapping[loadType],
-    key5: 'acceleration_strategy',
-    value5: getAccelerationStrategy(children),
     key8: 'mean_panel_prerender',
     value8: meanPanelPrerender,
     key9: 'mean_panel_rendering',
     value9: meanPanelRenderComplete,
+    meta: {
+      approximationApplied: getApproximationApplied(children),
+      ...(isReplayedLoad ? { isReplayedLoad: true } : {}),
+    },
   };
 
   reportPerformanceMetricEvent(coreServices.analytics, performanceMetricEvent);

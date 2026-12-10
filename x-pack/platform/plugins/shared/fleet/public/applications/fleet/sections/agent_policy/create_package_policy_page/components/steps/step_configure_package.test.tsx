@@ -13,8 +13,6 @@ import { validateAgentConditionExpression } from '@kbn/elastic-agent-condition-l
 import type { TestRenderer } from '../../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
 import type { NewPackagePolicy, PackageInfo } from '../../../../../types';
-import { ExperimentalFeaturesService } from '../../../../../services';
-import { allowedExperimentalValues } from '../../../../../../../../common/experimental_features';
 
 import { validatePackagePolicy, isInputCompatibleWithVarGroupSelections } from '../../services';
 
@@ -34,7 +32,7 @@ describe('StepConfigurePackage', () => {
 
   let testRenderer: TestRenderer;
   let renderResult: ReturnType<typeof testRenderer.render>;
-  const render = (isAgentlessSelected = false) => {
+  const render = (isAgentlessSelected = false, isInputToggleLocked = false) => {
     const validationResults = validatePackagePolicy(packagePolicy, packageInfo, deps);
 
     renderResult = testRenderer.render(
@@ -45,6 +43,7 @@ describe('StepConfigurePackage', () => {
         validationResults={validationResults}
         submitAttempted={false}
         isAgentlessSelected={isAgentlessSelected}
+        isInputToggleLocked={isInputToggleLocked}
       />
     );
   };
@@ -192,6 +191,31 @@ describe('StepConfigurePackage', () => {
       fireEvent.click(renderResult.getByRole('switch'));
     });
     expect(mockUpdatePackagePolicy.mock.calls[0][0].inputs[0].enabled).toEqual(false);
+  });
+
+  it('locks every input and stream switch, and says why, while a stack is being created', async () => {
+    mockUpdatePackagePolicy.mockClear();
+    render(false, true);
+
+    expect(
+      await renderResult.findByText('Inputs are locked while the CloudFormation stack is created')
+    ).toBeInTheDocument();
+    const switches = renderResult.getAllByRole('switch');
+    expect(switches.length).toBeGreaterThan(0);
+    switches.forEach((toggle) => expect(toggle).toBeDisabled());
+    act(() => {
+      fireEvent.click(switches[0]);
+    });
+    expect(mockUpdatePackagePolicy).not.toHaveBeenCalled();
+  });
+
+  it('shows no lock callout when the inputs are not locked', async () => {
+    render();
+
+    await renderResult.findByText('Collect logs from Nginx instances');
+    expect(
+      renderResult.queryByText('Inputs are locked while the CloudFormation stack is created')
+    ).not.toBeInTheDocument();
   });
 
   it('should render without data streams or vars', async () => {
@@ -714,12 +738,7 @@ describe('isSingleInputAndStreams behavior', () => {
     mockUpdatePackagePolicy.mockClear();
   });
 
-  it('should render toggle switch when feature flag is on, single policy template, single input, and single stream', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
+  it('should render toggle switch and expand stream settings by default for single policy template, single input, and single stream', async () => {
     const validationResults = validatePackagePolicy(
       singleInputPackagePolicy,
       singleInputPackageInfo,
@@ -739,43 +758,14 @@ describe('isSingleInputAndStreams behavior', () => {
       expect(
         renderResult.getByTestId('PackagePolicy.InputStreamConfig.Switch')
       ).toBeInTheDocument();
+      expect(renderResult.getByTestId('PackagePolicy.InputConfig.streams')).toBeInTheDocument();
     });
-  });
-
-  it('should render toggle switch when feature flag is off', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: false,
-    });
-
-    const validationResults = validatePackagePolicy(
-      singleInputPackagePolicy,
-      singleInputPackageInfo,
-      deps
-    );
-    renderResult = testRenderer.render(
-      <StepConfigurePackagePolicy
-        packageInfo={singleInputPackageInfo}
-        packagePolicy={singleInputPackagePolicy}
-        updatePackagePolicy={mockUpdatePackagePolicy}
-        validationResults={validationResults}
-        submitAttempted={false}
-      />
-    );
-
-    await waitFor(() => {
-      expect(
-        renderResult.getByTestId('PackagePolicy.InputStreamConfig.Switch')
-      ).toBeInTheDocument();
-    });
+    expect(
+      renderResult.getByRole('button', { name: 'Change default settings for Collect logs' })
+    ).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should render toggle switch when there are multiple inputs', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const multiInputPackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [
@@ -910,11 +900,6 @@ describe('isSingleInputAndStreams behavior', () => {
   });
 
   it('should render toggle switch when there are multiple policy templates', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const multiTemplatePackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [
@@ -1033,11 +1018,6 @@ describe('isSingleInputAndStreams behavior', () => {
   });
 
   it('should show deprecated policy template callout on edit page', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const deprecatedTemplatePackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [

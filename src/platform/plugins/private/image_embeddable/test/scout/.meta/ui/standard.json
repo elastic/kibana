@@ -1,0 +1,21 @@
+{
+  "sha1": "575b77ca3acdc8617cd416eb0ff109b2d3d4c908",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "1fe67376abbd8c7-aa43753c9f3342d",
+      "title": "Image embeddable image embeddable smoke test",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/image_embeddable/test/scout/ui/tests/image_embeddable.spec.ts",
+        "line": 31,
+        "column": 63
+      }
+    }
+  ]
+}

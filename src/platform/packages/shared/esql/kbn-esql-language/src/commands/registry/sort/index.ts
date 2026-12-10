@@ -9,20 +9,21 @@
 import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
 
 const sortCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
-  validate,
+  validate: validateCommandArguments,
 };
 
 export const sortCommand = {
   name: Commands.SORT,
   methods: sortCommandMethods,
   metadata: {
-    description: i18n.translate('kbn-esql-language.esql.definitions.sortDoc', {
+    docPreserving: true,
+    description: i18n.translate('esqlLanguage.esql.definitions.sortDoc', {
       defaultMessage:
         'Sorts all results by the specified fields. By default, null values are treated as being larger than any other value. With an ascending sort order, null values are sorted last, and with a descending sort order, null values are sorted first. You can change that by providing NULLS FIRST or NULLS LAST',
     }),

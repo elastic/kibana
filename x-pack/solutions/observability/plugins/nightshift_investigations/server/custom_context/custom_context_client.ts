@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { i18n } from '@kbn/i18n';
 import { firstValueFrom } from 'rxjs';
 import type { CoreStart, KibanaRequest, SavedObject } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
@@ -14,6 +15,7 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { NIGHTSHIFT_API_PRIVILEGES, NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { getUserDisplayName } from '@kbn/user-profile-components/server';
 import {
   MAX_CUSTOM_CONTEXT_AUTHOR_NAME_LENGTH,
   MAX_CUSTOM_CONTEXT_SNIPPETS,
@@ -64,21 +66,30 @@ const UNKNOWN_AUTHOR = 'Unknown';
 const validateSnippets = (snippets: ReadonlyArray<{ text: string }>): void => {
   if (snippets.length > MAX_CUSTOM_CONTEXT_SNIPPETS) {
     throw new CustomContextValidationError(
-      `At most ${MAX_CUSTOM_CONTEXT_SNIPPETS} snippets are allowed`
+      i18n.translate('xpack.nightshiftInvestigations.customContext.tooManySnippets', {
+        defaultMessage: 'At most {max} snippets are allowed',
+        values: { max: MAX_CUSTOM_CONTEXT_SNIPPETS },
+      })
     );
   }
   let totalLength = 0;
   for (const { text } of snippets) {
     if (text.length > MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH) {
       throw new CustomContextValidationError(
-        `Each snippet must be at most ${MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH} characters`
+        i18n.translate('xpack.nightshiftInvestigations.customContext.snippetTooLong', {
+          defaultMessage: 'Each snippet must be at most {max} characters',
+          values: { max: MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH },
+        })
       );
     }
     totalLength += text.length;
   }
   if (totalLength > MAX_CUSTOM_CONTEXT_TOTAL_LENGTH) {
     throw new CustomContextValidationError(
-      `Snippets must be at most ${MAX_CUSTOM_CONTEXT_TOTAL_LENGTH} characters in total`
+      i18n.translate('xpack.nightshiftInvestigations.customContext.snippetsTooLong', {
+        defaultMessage: 'Snippets must be at most {max} characters in total',
+        values: { max: MAX_CUSTOM_CONTEXT_TOTAL_LENGTH },
+      })
     );
   }
 };
@@ -156,7 +167,7 @@ export const createCustomContextClient = ({
 
   const getAuthorName = (request: KibanaRequest): string => {
     const user = getDeps().security?.authc.getCurrentUser(request);
-    const name = user?.full_name || user?.username || UNKNOWN_AUTHOR;
+    const name = user ? getUserDisplayName(user) : UNKNOWN_AUTHOR;
     return name.slice(0, MAX_CUSTOM_CONTEXT_AUTHOR_NAME_LENGTH);
   };
 

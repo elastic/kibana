@@ -72,7 +72,9 @@ export const getAllColumns = (
  * Rebinds existing layer columns (and their dimension mappings) to the columns
  * returned by a changed layer query, so configured dimensions survive query edits.
  *
- * Tie-breaking order per query column, each existing column used at most once:
+ * Exact matches are reserved across all query columns before applying fallbacks,
+ * so an earlier same-type output cannot consume a later output's field binding.
+ * Each existing column is used at most once, with this matching priority:
  * 1. exact match — same `fieldName` as the query column id/name
  * 2. positional match — existing column at the same index, if the meta type matches
  * 3. first unused existing column with the same meta type (best-effort: with
@@ -90,6 +92,8 @@ export const reconcileQueryColumns = (
   columnsFromQuery: DatatableColumn[],
   preferredColumnIds: Set<string> = new Set()
 ): TextBasedLayerColumn[] => {
+  const allocatedColumnIds = new Set(existingColumns.map(({ columnId }) => columnId));
+  const queryColumnIds = new Set(columnsFromQuery.map(({ id }) => id));
   const usedColumnIds = new Set<string>();
   const findPreferredFirst = (
     predicate: (column: TextBasedLayerColumn) => boolean
@@ -98,7 +102,7 @@ export const reconcileQueryColumns = (
       (column) => preferredColumnIds.has(column.columnId) && predicate(column)
     ) ?? existingColumns.find(predicate);
 
-  return columnsFromQuery.map((queryColumn, index) => {
+  const exactMatches = columnsFromQuery.map((queryColumn) => {
     const queryFieldName = queryColumn.variable ? `??${queryColumn.variable}` : queryColumn.id;
     const exactMatch = findPreferredFirst(
       (column) =>
@@ -107,6 +111,15 @@ export const reconcileQueryColumns = (
           column.fieldName === queryColumn.id ||
           column.fieldName === queryColumn.name)
     );
+    if (exactMatch) {
+      usedColumnIds.add(exactMatch.columnId);
+    }
+    return exactMatch;
+  });
+
+  return columnsFromQuery.map((queryColumn, index) => {
+    const queryFieldName = queryColumn.variable ? `??${queryColumn.variable}` : queryColumn.id;
+    const exactMatch = exactMatches[index];
     const positionalMatch = existingColumns[index];
     // A positional match must not shadow an unused dimension-bound column of the
     // same type (e.g. on a duplicated layer, an orphan duplicate at the query
@@ -132,8 +145,17 @@ export const reconcileQueryColumns = (
     const existingColumn = exactMatch ?? compatiblePositionalMatch ?? compatibleMatch;
 
     if (!existingColumn) {
+      let columnId = queryColumn.id;
+      let suffix = 1;
+      while (
+        allocatedColumnIds.has(columnId) ||
+        (columnId !== queryColumn.id && queryColumnIds.has(columnId))
+      ) {
+        columnId = `${queryColumn.id}_${suffix++}`;
+      }
+      allocatedColumnIds.add(columnId);
       return {
-        columnId: queryColumn.id,
+        columnId,
         fieldName: queryFieldName,
         label: queryColumn.name,
         meta: queryColumn.meta,
@@ -159,17 +181,22 @@ export const isNumeric = (column: TextBasedLayerColumn | DatatableColumn) =>
 export const isNotNumeric = (column: TextBasedLayerColumn | DatatableColumn) => !isNumeric(column);
 
 export function resolveTextBasedColumnType(
-  column: TextBasedLayerColumn,
+  column: Pick<TextBasedLayerColumn, 'meta'>,
   activeColumn?: DatatableColumn
 ): DataType {
   return (activeColumn?.meta?.type ?? column.meta?.type) as DataType;
 }
 
+export const isNumericMetric = ({
+  dataType,
+  isBucketed,
+}: Pick<OperationMetadata, 'dataType' | 'isBucketed'>) => dataType === 'number' && !isBucketed;
+
 /**
- * Whether the layer has at least one numeric column, resolved against the Query Result Type
- * overlay when `activeColumns` is available, and falling back to the persisted column type otherwise.
+ * Whether the layer has at least one numeric metric column, resolved against the Query Result Type
+ * overlay when `activeColumns` is available, and falling back to the persisted column otherwise.
  */
-export function hasNumericColumn(
+export function hasNumericMetricColumn(
   columns: TextBasedLayerColumn[],
   activeColumns?: DatatableColumn[]
 ): boolean {
@@ -177,24 +204,27 @@ export function hasNumericColumn(
     ? new Map(activeColumns.map((activeColumn) => [activeColumn.id, activeColumn]))
     : undefined;
 
-  return columns.some(
-    (column) =>
-      resolveTextBasedColumnType(column, activeColumnById?.get(column.columnId)) === 'number'
+  return columns.some((column) =>
+    isNumericMetric(operationFromColumn(column, activeColumnById?.get(column.columnId)))
   );
 }
 
 /**
- * Derives the type-shaped operation metadata (dataType, isBucketed, scale) from a single
- * resolved Query Result Type from activeData, so these fields never disagree with each other.
+ * Derives the type-shaped operation metadata (dataType, isBucketed, scale) from a column,
+ * resolved against activeData when available, so these fields never disagree with each other.
  */
-export function operationFromDataType(
-  dataType: DataType
+export function operationFromColumn(
+  column: Pick<TextBasedLayerColumn, 'meta'>,
+  activeColumn?: DatatableColumn
 ): Pick<OperationMetadata, 'dataType' | 'isBucketed' | 'scale'> {
+  const dataType = resolveTextBasedColumnType(column, activeColumn);
   switch (dataType) {
     case 'date':
       return { dataType, isBucketed: true, scale: 'interval' };
     case 'number':
-      return { dataType, isBucketed: false, scale: 'ratio' };
+      return (activeColumn ?? column).meta?.esMeta?.bucket !== undefined
+        ? { dataType, isBucketed: true, scale: 'interval' }
+        : { dataType, isBucketed: false, scale: 'ratio' };
     default:
       return { dataType, isBucketed: true, scale: 'ordinal' };
   }
@@ -214,9 +244,11 @@ export function canColumnBeDroppedInMetricDimension(
 export function canColumnBeUsedBeInMetricDimension(
   hasNumberColumn: boolean,
   columnCount: number,
-  selectedColumnType?: string
+  selectedOperation: Pick<OperationMetadata, 'dataType' | 'isBucketed'>
 ): boolean {
-  return !hasNumberColumn || columnCount >= MAX_NUM_OF_COLUMNS || selectedColumnType === 'number';
+  return (
+    !hasNumberColumn || columnCount >= MAX_NUM_OF_COLUMNS || isNumericMetric(selectedOperation)
+  );
 }
 
 export function mergeLayer({

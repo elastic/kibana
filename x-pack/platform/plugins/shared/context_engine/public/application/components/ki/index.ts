@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export { KiListPanel } from './ki_list_panel';
-export { KiRow } from './ki_row';
+export { KnowledgeDocumentsPanel } from './knowledge_documents_panel';

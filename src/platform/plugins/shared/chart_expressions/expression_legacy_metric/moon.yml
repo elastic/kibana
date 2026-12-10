@@ -26,12 +26,13 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/coloring'
   - '@kbn/utility-types'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/analytics'
   - '@kbn/ui-theme'
   - '@kbn/chart-expressions-common'
   - '@kbn/react-kibana-context-render'
   - '@kbn/visualizations-common'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
@@ -44,6 +45,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

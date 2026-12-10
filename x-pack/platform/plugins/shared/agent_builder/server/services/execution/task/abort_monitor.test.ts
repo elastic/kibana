@@ -7,7 +7,7 @@
 
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { AgentExecutionMode } from '@kbn/agent-builder-common';
-import { ExecutionStatus } from '@kbn/agent-builder-common';
+import { EventActorType, ExecutionStatus } from '@kbn/agent-builder-common';
 import type { AgentExecutionClient } from '../persistence';
 import { AbortMonitor } from './abort_monitor';
 
@@ -22,7 +22,7 @@ const createMockExecutionClient = (
     peek: jest.fn(),
     readEvents: jest.fn(),
     ...overrides,
-  } as jest.Mocked<AgentExecutionClient>);
+  }) as jest.Mocked<AgentExecutionClient>;
 
 describe('AbortMonitor', () => {
   let logger: MockedLogger;
@@ -50,7 +50,10 @@ describe('AbortMonitor', () => {
   });
 
   it('should trigger abort when execution status is aborted, forwarding the recorded reason', async () => {
-    const abortReason = { source: 'api' as const, actor: { id: 'u1', username: 'alice' } };
+    const abortReason = {
+      source: 'api' as const,
+      actor: { type: EventActorType.user, id: 'u1', username: 'alice' },
+    };
     executionClient.get.mockResolvedValue({
       executionId: 'exec-1',
       '@timestamp': new Date().toISOString(),

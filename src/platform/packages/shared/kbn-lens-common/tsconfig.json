@@ -27,6 +27,7 @@
     "@kbn/presentation-publishing",
     "@kbn/coloring",
     "@kbn/esql-types",
+    "@kbn/esql-utils",
     "@kbn/inspector-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/interpreter",
@@ -44,7 +45,6 @@
     "@kbn/core-ui-settings-browser",
     "@kbn/data-view-editor-plugin",
     "@kbn/data-view-field-editor-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/serverless",
     "@kbn/spaces-plugin",
     "@kbn/unified-search-plugin",
@@ -57,6 +57,8 @@
     "@kbn/palettes",
     "@kbn/esql-language",
     "@kbn/calculate-auto",
-    "@kbn/core-lifecycle-browser-mocks"
+    "@kbn/core-lifecycle-browser-mocks",
+    "@kbn/chart-icons",
+    "@kbn/kibana-utils-browser"
   ]
 }

@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/logging'
   - '@kbn/config-schema'
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-server'
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-common'
@@ -50,6 +51,8 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
 fileGroups:
   src:
@@ -58,6 +61,4 @@ fileGroups:
     - server/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
-  jest-config:
-    - jest.config.js
 tasks: {}

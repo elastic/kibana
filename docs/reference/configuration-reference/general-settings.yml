@@ -201,8 +201,11 @@ groups:
         datatype: array of strings
         applies_to:
           stack: ga
-          ech: unavailable
+          ech: ga
           self: ga
+        note: |
+          :applies_to: stack: ga 9.6.1!
+          Kibana enforces `img-src`, `font-src` and `media-src` directives by default, so fonts and media no longer fall back to `csp.default_src`. Images use the sources you list here unless you also set `csp.img_src`.
 
       - setting: csp.font_src
         description: |
@@ -210,8 +213,11 @@ groups:
         datatype: array of strings
         applies_to:
           stack: ga
-          ech: unavailable
+          ech: ga
           self: ga
+        note: |
+          :applies_to: stack: ga 9.6.1!
+          Kibana allows fonts from `'self'` and `data:` by default and blocks fonts from any other source. If you set `csp.font_src`, those defaults are not applied and only `'self'` and the sources you list are allowed. Include `data:` in your list, because Kibana loads some of its own fonts from `data:` URLs. If you set `csp.font_src` to an empty list, Kibana does not send a `font-src` directive. Fonts then use the `csp.default_src` sources, or have no restriction when `csp.default_src` is not set.
 
       - setting: csp.frame_src
         description: |
@@ -228,8 +234,11 @@ groups:
         datatype: array of strings
         applies_to:
           stack: ga
-          ech: unavailable
+          ech: ga
           self: ga
+        note: |
+          :applies_to: stack: ga 9.6.1!
+          Kibana allows images from `'self'`, `data:`, `blob:`, `https:` and `http:` by default. If you set `csp.img_src`, those defaults are not applied and only `'self'` and the sources you list are allowed. Include `data:` and `blob:` in your list if you need them. If you set `csp.default_src` without `csp.img_src`, images use the `csp.default_src` sources instead of these defaults. If you set `csp.img_src` to an empty list, Kibana does not send an `img-src` directive. Images then use the `csp.default_src` sources, or have no restriction when `csp.default_src` is not set.
 
       - setting: csp.object_src
         description: |
@@ -245,9 +254,12 @@ groups:
           Add sources for the [Content Security Policy `media-src` directive](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/media-src).
         datatype: array of strings
         applies_to:
-          - "stack: ga 9.6"
-          - "ech: unavailable"
-          - "self: ga"
+          stack: ga 9.6
+          ech: ga
+          self: ga
+        note: |
+          :applies_to: stack: ga 9.6.1!
+          Kibana allows media from `'self'` and `kibana.estccdn.com` by default and blocks media from any other source. If you set `csp.media_src`, those defaults are not applied and only `'self'` and the sources you list are allowed. Include `kibana.estccdn.com` in your list if you need it. If you set `csp.media_src` to an empty list, Kibana does not send a `media-src` directive. Media then uses the `csp.default_src` sources, or has no restriction when `csp.default_src` is not set. On Elastic Cloud Hosted, you can set this from 9.6.1.
 
       - setting: csp.frame_ancestors
         description: |
@@ -944,6 +956,82 @@ groups:
           self: ga
         note: "To reload the logging settings, send a SIGHUP signal to {{kib}}. For more logging configuration options, see the [Configure Logging in {{kib}}](docs-content://deploy-manage/monitor/logging-configuration/kibana-logging.md) guide."
 
+  - group: Async search settings
+    id: async-search-settings
+    description: |
+      Configure how {{kib}} submits and polls asynchronous searches, including those in Discover and Dashboards. Set these options in `kibana.yml`.
+    settings:
+
+      - setting: data.search.asyncSearch.waitForCompletion
+        description: |
+          How long {{es}} waits for a search to complete when {{kib}} first submits it. If the search is still running when this time elapses, {{kib}} can poll for results.
+        datatype: string
+        default: 200ms
+        applies_to:
+          stack: ga
+          ech: unavailable
+          ece: unavailable
+          eck: ga
+          self: ga
+          serverless: unavailable
+
+      - setting: data.search.asyncSearch.keepAlive
+        description: |
+          How long {{es}} retains an asynchronous search after submission or its most recent poll. {{es}} deletes the search and any stored results when this period expires. Saving a search to the background extends its retention according to [`data.search.sessions.defaultExpiration`](./search-sessions-settings.md#data-search-sessions-defaultexpiration).
+        datatype: string
+        default: 1m
+        applies_to:
+          stack: ga
+          ech: unavailable
+          ece: unavailable
+          eck: ga
+          self: ga
+          serverless: unavailable
+
+      - setting: data.search.asyncSearch.batchedReduceSize
+        description: |
+          The number of shard results {{es}} combines at a time when processing an asynchronous Query DSL search. This affects how often partial results become available.
+        datatype: int
+        default: 64
+        applies_to:
+          stack: ga
+          ech: unavailable
+          ece: unavailable
+          eck: ga
+          self: ga
+          serverless: unavailable
+
+      - setting: data.search.asyncSearch.pollInterval
+        description: |
+          Time in milliseconds between receiving a poll response and sending the next poll request. The minimum configurable interval is 200 milliseconds.
+          If you omit this setting, the default depends on whether the browser has detected HTTP/2 or HTTP/3 when the search starts. If it has, {{kib}} sends the next poll as soon as it receives the previous response. Otherwise, {{kib}} increases the delay between polls as the search runs.
+        datatype: int
+        applies_to:
+          stack: ga
+          ech: unavailable
+          ece: unavailable
+          eck: ga
+          self: ga
+          serverless: unavailable
+        note: |
+          :applies_to: stack: ga 9.0-9.3
+          When this setting is omitted, {{kib}} increases the delay between polls as the search runs, regardless of the HTTP version.
+
+      - setting: data.search.asyncSearch.pollLength
+        description: |
+          Maximum time that each poll request waits for results. Accepts a duration string.
+          If you omit this setting, {{kib}} uses `30s` for searches that use long polling over HTTP/2 or HTTP/3. Over HTTP/1, polls return the available results immediately by default.
+        datatype: string
+        applies_to:
+          stack: ga 9.4+
+          ech: unavailable
+          ece: unavailable
+          eck: ga
+          self: ga
+          serverless: unavailable
+        tip: |
+          If your reverse proxy times out before a poll returns, increase the proxy timeout or set `data.search.asyncSearch.pollLength` to a duration shorter than the proxy timeout.
+
   - group: Server settings
     id: server-settings
     settings:
@@ -965,7 +1053,7 @@ groups:
         datatype: string
         applies_to:
           stack: ga
-          ech: unavailable
+          ech: ga
           self: ga
 
       - setting: server.selfHttp.maxRedirects
@@ -1340,7 +1428,7 @@ groups:
         description: |
           Controls whether the [`Permissions-Policy`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy) header is used in all responses to the client from the {{kib}} server, and specifies what value is used. Allowed values are any text value or `null`. Refer to the [`Permissions-Policy` documentation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy) for defined directives, values, and text format. To disable, set to `null`.
         datatype: string
-        default: "camera=(), display-capture=(), fullscreen=(self), geolocation=(), microphone=(), web-share=()"
+        default: "camera=(), display-capture=(), fullscreen=(self \"https://play.vidyard.com\"), geolocation=(self), microphone=(), web-share=()"
         applies_to:
           - "stack: preview"
           - "ech: ga"
@@ -1698,7 +1786,7 @@ groups:
         default: false
         applies_to:
           stack: ga
-          ech: unavailable
+          ech: ga
           self: ga
 
       - setting: xpack.discoverEnhanced.actions.exploreDataInChart.enabled
@@ -1773,12 +1861,25 @@ groups:
           ech: unavailable
           self: ga
 
-      - setting: xpack.upgrade_assistant.ui.enabled
+      - setting: xpack.subscription_status.enabled
         description: |
-          Set this value to false to disable the Upgrade Assistant UI.
+          Set this value to false to hide the license badge in the {{kib}} header. The badge shows trial and Basic license information.
         datatype: bool
         default: true
+        applies_to:
+          stack: ga 9.7
+          ech: unavailable
+          self: ga
+
+      - setting: xpack.upgrade_assistant.ui.enabled
+        description: |
+          Shows or hides the Upgrade Assistant UI without disabling the plugin. Set this value to `true` to show the UI, or to `false` to hide it.
+        datatype: bool
+        default: false
         applies_to:
           stack: ga
           ech: unavailable
           self: ga
+        note: |
+          :applies_to: stack: ga =9.0
+          In this version, this setting defaults to `true`.

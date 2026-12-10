@@ -1,7 +1,7 @@
 # Kibana Platform Serverless Tests
 
 The tests and helper methods (services, page objects) defined here in
-`x-pack/platform/test/serverless` cover the platform-shared serverless functionality that works across all serverless project types (Security, Observability, Search, Workplace AI).
+`x-pack/platform/test/serverless` cover the platform-shared serverless functionality that works across all serverless project types (Security, Observability, Search, VectorDB).
 
 **Important**: Only tests that validate platform-shared functionality should be located here. Solution-specific serverless tests should be located in their respective solution directories: `x-pack/solutions/<solution>/test/serverless`.
 
@@ -190,7 +190,7 @@ describe("my internal APIs test suite", async function() {
 With custom native roles now enabled for Security, Search, and Observability projects on MKI, FTR supports
 defining and authenticating with custom roles in both UI functional and API integration tests.
 
-To test custom roles on a project type that doesn't yet support them, use a feature flags test config ([example](./functional/test_suites/data_usage/privileges.ts)). This allows testing in the Kibana CI before the feature is enabled on MKI. Once the project type officially supports custom roles, move the tests to a standard FTR config to enable execution on MKI.
+To test custom roles on a project type that doesn't yet support them, use a feature flags test config. This allows testing in the Kibana CI before the feature is enabled on MKI. Once the project type officially supports custom roles, move the tests to a standard FTR config to enable execution on MKI.
 
 When running tests locally against MKI, ensure that the `.ftr/role_users.json` file includes the reserved role name `custom_role_worker_1` along with its credentials. This role name has been updated for compatibility with Scout, which supports parallel test execution and allows multiple credential pairs to be passed.
 
@@ -349,6 +349,19 @@ Steps to follow to run on QA environment:
 ```bash
 TEST_CLOUD=1 TEST_CLOUD_HOST_NAME="CLOUD_HOST_NAME" TEST_ES_URL="https://testing-internal:testing-internal_pwd@ES_HOSTNAME:443" TEST_KIBANA_URL="https://testing-internal:testing-internal_pwd@KIBANA_HOSTNAME:443" node scripts/functional_test_runner.js --config x-pack/platform/test/serverless/api_integration/configs/search/config.group1.ts --exclude-tag=skipMKI
 ```
+
+### Cloud session cache
+
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. The cache is only used when running against Cloud, and a token rejected by
+Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
+
+Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
+`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
+logs in for every session. Cloud login retries 429, 5xx and network failures with jittered backoff,
+for one minute by default and two minutes in Scout, and honors `Retry-After` when present.
 
 ## Skipping tests for MKI run
 

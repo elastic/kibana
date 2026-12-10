@@ -89,6 +89,7 @@ export const performBulkUpdate = async <T>(
     encryption: encryptionHelper,
     migration: migrationHelper,
     user: userHelper,
+    validation: validationHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const { migrationVersionCompatibility } = options;
@@ -295,12 +296,13 @@ export const performBulkUpdate = async <T>(
           savedObjectNamespace = getNamespaceId(objectNamespace);
         }
 
+        // The update rewrites the whole document, so it keeps the stored ACL.
         const document = getSavedObjectFromSource<T>(
           registry,
           type,
           id,
           actualResult as SavedObjectsRawDoc,
-          { migrationVersionCompatibility }
+          { migrationVersionCompatibility, includeAcl: true }
         );
 
         let migrated: SavedObject<T>;
@@ -346,6 +348,16 @@ export const performBulkUpdate = async <T>(
             references: documentToSave.references,
           }),
         });
+
+        try {
+          validationHelper.validateObjectForUpdate(
+            type,
+            migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
+          );
+        } catch (error) {
+          return left({ id, type, error: errorContent(error) });
+        }
+
         const updatedMigratedDocumentToSave = serializer.savedObjectToRaw(
           migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
         );

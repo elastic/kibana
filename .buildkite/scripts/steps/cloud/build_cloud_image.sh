@@ -3,40 +3,41 @@
 set -euo pipefail
 
 source .buildkite/scripts/common/util.sh
+source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
 .buildkite/scripts/bootstrap.sh
 
 export KBN_NP_PLUGINS_BUILT=true
 
+load_cdn_config
+
 VERSION="$(jq -r '.version' package.json)-SNAPSHOT"
-
-echo "--- Download Kibana Distribution"
-
-mkdir -p ./target
-download_tmp_artifact "kibana-default.tar.zst" ./target "${KIBANA_BUILD_ID:-$BUILDKITE_BUILD_ID}"
-mv ./target/kibana-default.tar.zst ./target/kibana-$VERSION-linux-x86_64.tar.zst
+BUILD_OUTPUT_IMAGE="docker.elastic.co/kibana-ci/kibana-cloud:$VERSION-$GIT_COMMIT"
+KIBANA_CLOUD_IMAGE="$(kibana_ci_image_repository kibana-cloud):$VERSION-$GIT_COMMIT"
 
 echo "--- Build Cloud Distribution"
 
-node scripts/build \
-  --skip-initialize \
-  --skip-generic-folders \
-  --skip-platform-folders \
-  --skip-cdn-assets \
-  --skip-archives \
-  --tar-zstd \
-  --docker-images \
-  --docker-tag-qualifier="$GIT_COMMIT" \
-  --docker-push \
-  --skip-docker-ubi \
-  --skip-docker-cloud-fips \
-  --skip-docker-fips \
-  --skip-docker-wolfi \
-  --skip-docker-serverless \
-  --skip-docker-contexts
+set +e
+DISTRIBUTION_EXISTS=$(docker manifest inspect $KIBANA_CLOUD_IMAGE &> /dev/null; echo $?)
+set -e
 
-CLOUD_IMAGE=$(docker images --format "{{.Repository}}:{{.Tag}}" docker.elastic.co/kibana-ci/kibana-cloud)
+# ECH deployments may serve static assets from the CDN (server.cdn.url), so the image is only reusable with its CDN assets
+if [ $DISTRIBUTION_EXISTS -eq 0 ] && cdn_assets_ready; then
+  echo "Distribution and CDN assets already exist, skipping build"
+else
+  node scripts/build \
+    --cloud \
+    --skip-docker-contexts \
+    --skip-docker-image-archive \
+    --tar-zstd \
+    --docker-tag-qualifier="$GIT_COMMIT"
+  retag_and_push_image "$BUILD_OUTPUT_IMAGE" "$KIBANA_CLOUD_IMAGE"
+
+  echo "--- Upload CDN assets"
+  upload_cdn_assets "target/kibana-$VERSION-cdn-assets.tar.gz"
+fi
+
 cat <<EOF | buildkite-agent annotate --style "info" --context kibana-cloud-image
 
-  Kibana cloud image: \`$CLOUD_IMAGE\`
+  Kibana cloud image: \`$KIBANA_CLOUD_IMAGE\`
 EOF

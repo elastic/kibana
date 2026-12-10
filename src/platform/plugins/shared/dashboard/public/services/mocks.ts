@@ -19,6 +19,7 @@ import { embeddablePluginMock } from '@kbn/embeddable-plugin/public/mocks';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import { indexPatternEditorPluginMock } from '@kbn/data-view-editor-plugin/public/mocks';
 import { inspectorPluginMock } from '@kbn/inspector-plugin/public/mocks';
+import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import { navigationPluginMock } from '@kbn/navigation-plugin/public/mocks';
 import { noDataPagePublicMock } from '@kbn/no-data-page-plugin/public/mocks';
 import { observabilityAIAssistantPluginMock } from '@kbn/observability-ai-assistant-plugin/public/mock';
@@ -30,6 +31,7 @@ import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import { urlForwardingPluginMock } from '@kbn/url-forwarding-plugin/public/mocks';
 
+import type { DashboardStartDependencies } from '../plugin';
 import { setKibanaServices } from './kibana_services';
 import { setLogger } from './logger';
 import type { DashboardCapabilities } from '../../common';
@@ -42,7 +44,7 @@ const defaultDashboardCapabilities: DashboardCapabilities = {
   storeSearchSession: true,
 };
 
-export const setStubKibanaServices = () => {
+export const setStubKibanaServices = (overrides: Partial<DashboardStartDependencies> = {}) => {
   const core = coreMock.createStart();
   (core.application.capabilities as any).dashboard_v2 = defaultDashboardCapabilities;
 
@@ -54,6 +56,7 @@ export const setStubKibanaServices = () => {
     embeddable: embeddablePluginMock.createStartContract(),
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     inspector: inspectorPluginMock.createStartContract(),
+    lens: { stateHelperApi: jest.fn().mockResolvedValue(null) } as unknown as LensPublicStart,
     navigation: navigationPluginMock.createStartContract(),
     noDataPage: noDataPagePublicMock.createStart(),
     observabilityAIAssistant: observabilityAIAssistantPluginMock.createStartContract(),
@@ -68,6 +71,7 @@ export const setStubKibanaServices = () => {
     unifiedSearch: unifiedSearchPluginMock.createStartContract(),
     urlForwarding: urlForwardingPluginMock.createStartContract(),
     usageCollection: usageCollectionPluginMock.createSetupContract(),
+    ...overrides,
   });
 };
 

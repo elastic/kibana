@@ -66,7 +66,10 @@ const setupMocks = ({
   isConfigurationFetched?: boolean;
   isConfigurationError?: boolean;
 } = {}) => {
-  useCasesContext.mockReturnValue({ permissions: { update: permissionsUpdate } });
+  useCasesContext.mockReturnValue({
+    owner: ['securitySolution'],
+    permissions: { update: permissionsUpdate },
+  });
   useCasesConfig.mockReturnValue({ runWorkflowsEnabled });
   mockUseWorkflowsCapabilities.mockReturnValue({ canExecuteWorkflow, canReadWorkflow });
   mockUseWorkflowsUIEnabledSetting.mockReturnValue(workflowsUIEnabled);
@@ -85,7 +88,7 @@ const makeTaggedWorkflow = (id: string, tags: string[]): WorkflowListItemDto =>
     valid: true,
     tags,
     definition: { tags },
-  } as unknown as WorkflowListItemDto);
+  }) as unknown as WorkflowListItemDto;
 
 // ---- tests ----
 
@@ -166,6 +169,15 @@ describe('useRunCaseWorkflow', () => {
           origin: { type: CASE_WORKFLOW_ORIGIN_TYPE, caseId: basicCase.id },
         })
       );
+    });
+
+    it('reports the case-level origin over one case with the owner', () => {
+      const { result } = renderHookWithDefaults();
+      expect(result.current.telemetry).toEqual({
+        origin: CASE_WORKFLOW_ORIGIN_TYPE,
+        itemCount: 1,
+        owner: 'securitySolution',
+      });
     });
   });
 });
@@ -255,7 +267,7 @@ describe('createCaseWorkflowFilter', () => {
       enabled: true,
       valid: true,
       definition: { tags },
-    } as unknown as WorkflowListItemDto);
+    }) as unknown as WorkflowListItemDto;
 
   it('passes all workflows when the configured tag list is empty', () => {
     const filter = createCaseWorkflowFilter([]);
@@ -303,7 +315,7 @@ describe('createCaseWorkflowComparator', () => {
         tags,
         triggers: triggerTypes.map((type) => ({ type })),
       },
-    } as unknown as WorkflowListItemDto);
+    }) as unknown as WorkflowListItemDto;
 
   it('sorts workflows with a configured tag before those without', () => {
     const compare = createCaseWorkflowComparator(['cases']);

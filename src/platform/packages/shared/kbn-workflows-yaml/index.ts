@@ -35,6 +35,7 @@ export {
   TEMPLATE_VALUE_DEF_NAME,
 } from './common/json_schema/build_template_tolerant_json_schema';
 export { validateLiquidTemplate } from './common/liquid/validate_liquid_template';
+export { parseTemplateString } from './common/liquid/liquid_parse_cache';
 export { updateYamlField } from './common/yaml/update_yaml_field';
 export {
   buildWorkflowLookup,
@@ -91,6 +92,7 @@ export type {
 
 // Workflow context schema (variable/step/foreach context used by validation and autocomplete)
 export type {
+  CalledWorkflowOutputs,
   RegisteredStepOutput,
   WorkflowContextRegistry,
 } from './common/validation/context/registry';
@@ -111,5 +113,12 @@ export { validateLiquidYamlScalars } from './common/validation/variables/validat
 export { validateLiquidForLoopCollections } from './common/validation/variables/validate_liquid_for_loop_collections';
 
 // Yaml editing utilities
-export { insertStep, modifyStep, modifyStepProperty, deleteStep } from './lib/yaml_edit';
+export {
+  insertStep,
+  modifyStep,
+  modifyStepProperty,
+  modifyWorkflowProperty,
+  deleteStep,
+  WORKFLOW_PROPERTY_KEYS,
+} from './lib/yaml_edit';
 export type { StepDefinition } from './lib/yaml_edit';

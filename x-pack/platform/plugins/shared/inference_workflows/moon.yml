@@ -25,11 +25,13 @@ dependsOn:
   - '@kbn/inference-plugin'
   - '@kbn/inference-common'
   - '@kbn/search-inference-endpoints'
+  - '@kbn/config-schema'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
 fileGroups:
   src:
@@ -37,6 +39,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

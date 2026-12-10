@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { isEqual, pick } from 'lodash';
@@ -43,14 +44,21 @@ import {
   useMultipleAgentPolicies,
   useFleetStatus,
   sendCreatePackagePolicyForRq,
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
 } from '../../../../../hooks';
-import { isVerificationError, packageToPackagePolicy } from '../../../../../services';
+import {
+  getAgentVersionBlockFromError,
+  isVerificationError,
+  packageToPackagePolicy,
+} from '../../../../../services';
 import {
   FLEET_ELASTIC_AGENT_PACKAGE,
   FLEET_SYSTEM_PACKAGE,
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   SO_SEARCH_LIMIT,
 } from '../../../../../../../../common';
+import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
@@ -61,6 +69,8 @@ import {
   isInputVisibleForVarGroupSelections,
 } from '../../services';
 import type { PackagePolicyValidationResults } from '../../services';
+import { getHiddenVarGroupOptionsForPolicyTemplate } from '../../services/var_group_helpers';
+import { usePackagePolicyVarGroups } from '../../components/steps/components/hooks';
 import type { PackagePolicyFormState, SavedPolicyResult } from '../../types';
 import type { RegistryVarGroup } from '../../../../../types';
 import { SelectedPolicyTab } from '../../components';
@@ -76,6 +86,7 @@ import { useYaml } from '../../../../../../../services';
 
 import { useAgentless, useSetupTechnology } from './setup_technology';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
+import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
 
 const DEFAULT_AGENTLESS_LIMIT = 50;
 
@@ -83,15 +94,19 @@ export async function createAgentPolicy({
   packagePolicy,
   newAgentPolicy,
   withSysMonitoring,
+  isOtlpDataOutput = false,
 }: {
   packagePolicy: NewPackagePolicy;
   newAgentPolicy: NewAgentPolicy;
   withSysMonitoring: boolean;
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy> {
-  // do not create agent policy with system integration if package policy already is for system package
-  const packagePolicyIsSystem = packagePolicy?.package?.name === FLEET_SYSTEM_PACKAGE;
+  // do not create agent policy with system monitoring if the package policy is already for the
+  // system monitoring package (`system`, or the OTel host metrics package with an OTLP data output)
+  const packagePolicyIsSysMonitoring =
+    packagePolicy?.package?.name === getSysMonitoringPackageName(isOtlpDataOutput);
   const resp = await sendCreateAgentPolicy(newAgentPolicy, {
-    withSysMonitoring: withSysMonitoring && !packagePolicyIsSystem,
+    withSysMonitoring: withSysMonitoring && !packagePolicyIsSysMonitoring,
   });
   if (resp.error) {
     throw resp.error;
@@ -108,21 +123,34 @@ export const createAgentPolicyIfNeeded = async ({
   newAgentPolicy,
   packagePolicy,
   packageInfo,
+  isOtlpDataOutput = false,
 }: {
   selectedPolicyTab: SelectedPolicyTab;
   withSysMonitoring: boolean;
   newAgentPolicy: NewAgentPolicy;
   packagePolicy: NewPackagePolicy;
   packageInfo?: PackageInfo;
+  /** With an OTLP data output, Fleet adds the OTel host metrics package instead of `system`. */
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
+    // Skip policy creation for agentless as it's done through the managed integrations API, which
+    // also installs the integration. An agentless policy has no monitoring, so nothing needs
+    // pre-installing either; doing it anyway made the save wait for the system and elastic_agent
+    // installs.
+    if (newAgentPolicy.supports_agentless) {
+      return;
+    }
+
     if ((withSysMonitoring || newAgentPolicy.monitoring_enabled?.length) ?? 0 > 0) {
       const packagesToPreinstall: Array<string | { name: string; version: string }> = [];
       // skip preinstall of input package, to be able to rollback when package policy creation fails
       if (packageInfo && packageInfo.type !== 'input') {
         packagesToPreinstall.push({ name: packageInfo.name, version: packageInfo.version });
       }
-      if (withSysMonitoring) {
+      // With an OTLP data output, agent policy creation installs the OTel host metrics package
+      // instead of `system`, so there is nothing to preinstall for system monitoring
+      if (withSysMonitoring && !isOtlpDataOutput) {
         packagesToPreinstall.push(FLEET_SYSTEM_PACKAGE);
       }
       if (newAgentPolicy.monitoring_enabled?.length ?? 0 > 0) {
@@ -134,15 +162,11 @@ export const createAgentPolicyIfNeeded = async ({
       }
     }
 
-    // Skip policy creation for agentless as it's done through the managed integrations API
-    if (newAgentPolicy.supports_agentless) {
-      return;
-    }
-
     return await createAgentPolicy({
       newAgentPolicy,
       packagePolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
     });
   }
 };
@@ -184,8 +208,8 @@ async function savePackagePolicy(
 export const updateAgentlessCloudConnectorConfig = (
   packagePolicy: NewPackagePolicy,
   newAgentPolicy: NewAgentPolicy,
-  setNewAgentPolicy: (policy: NewAgentPolicy) => void,
-  setPackagePolicy: (policy: NewPackagePolicy) => void,
+  setNewAgentPolicy: Dispatch<SetStateAction<NewAgentPolicy>>,
+  setPackagePolicy: Dispatch<SetStateAction<NewPackagePolicy>>,
   varGroups?: RegistryVarGroup[]
 ) => {
   const targetCsp = detectTargetCsp(packagePolicy, varGroups);
@@ -195,18 +219,19 @@ export const updateAgentlessCloudConnectorConfig = (
     !targetCsp &&
     (newAgentPolicy.agentless?.cloud_connectors || packagePolicy.supports_cloud_connector)
   ) {
-    setNewAgentPolicy({
-      ...newAgentPolicy,
+    // Functional updates, so that they apply on top of the changes queued earlier in the same render
+    setNewAgentPolicy((prev) => ({
+      ...prev,
       agentless: {
-        ...newAgentPolicy.agentless,
+        ...prev.agentless,
         cloud_connectors: undefined,
       },
-    });
+    }));
 
-    setPackagePolicy({
-      ...packagePolicy,
+    setPackagePolicy((prev) => ({
+      ...prev,
       supports_cloud_connector: false,
-    });
+    }));
     return;
   }
 
@@ -220,21 +245,21 @@ export const updateAgentlessCloudConnectorConfig = (
     (cloudConnectorPolicyMismatch ||
       newAgentPolicy.agentless?.cloud_connectors?.target_csp !== targetCsp)
   ) {
-    setNewAgentPolicy({
-      ...newAgentPolicy,
+    setNewAgentPolicy((prev) => ({
+      ...prev,
       agentless: {
-        ...newAgentPolicy.agentless,
+        ...prev.agentless,
         cloud_connectors: {
           enabled: cloudConnectorPolicyEnabled,
           target_csp: targetCsp as CloudProvider,
         },
       },
-    });
+    }));
 
-    setPackagePolicy({
-      ...packagePolicy,
+    setPackagePolicy((prev) => ({
+      ...prev,
       supports_cloud_connector: cloudConnectorPolicyEnabled,
-    });
+    }));
   }
 };
 
@@ -247,6 +272,8 @@ const DEFAULT_PACKAGE_POLICY = {
   enabled: true,
   inputs: [],
 };
+
+const ignoreSelectionsChange = () => {};
 
 export function useOnSubmit({
   agentCount,
@@ -261,6 +288,7 @@ export function useOnSubmit({
   setSelectedPolicyTab,
   isAddIntegrationFlyout,
   defaultPolicyData,
+  isDefineStepReplaced = false,
 }: {
   packageInfo?: PackageInfo;
   newAgentPolicy: NewAgentPolicy;
@@ -270,10 +298,12 @@ export function useOnSubmit({
   queryParamsPolicyId: string | undefined;
   integrationToEnable?: string;
   hasFleetAddAgentsPrivileges: boolean;
-  setNewAgentPolicy: (policy: NewAgentPolicy) => void;
+  setNewAgentPolicy: Dispatch<SetStateAction<NewAgentPolicy>>;
   setSelectedPolicyTab: (tab: SelectedPolicyTab) => void;
   isAddIntegrationFlyout?: boolean;
   defaultPolicyData?: Partial<NewPackagePolicy>;
+  /** A `package-policy-replace-define-step` extension renders the define step instead. */
+  isDefineStepReplaced?: boolean;
 }) {
   const { notifications, docLinks } = useStartServices();
   const { reportCredentialsAdded, reportDeployClicked, reportEnrollmentSucceeded } =
@@ -283,12 +313,22 @@ export function useOnSubmit({
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
+  const { isOtlpDataOutput, isLoading: isDataOutputLoading } = useIsOtlpDataOutput(
+    newAgentPolicy.data_output_id
+  );
   const varGroups = packageInfo?.var_groups;
 
   // only used to store the resulting policy (package or agentless) once saved
   const [savedPackagePolicy, setSavedPackagePolicy] = useState<SavedPolicyResult>();
   // Create dataset templates toggle (checked/recommended by default)
   const [createDatasetTemplates, setCreateDatasetTemplates] = useState<boolean>(true);
+  // Set from the incompatible agent version callout, to create the package policy even though some
+  // agents don't satisfy the package's agent version condition
+  const [acknowledgeAgentVersionIncompatibility, setAcknowledgeAgentVersionIncompatibility] =
+    useState<boolean>(false);
+  // Set when Fleet rejected the package policy because some agents don't satisfy the package's
+  // agent version condition, so that it can be acknowledged even if the agent counts don't show it
+  const [serverAgentVersionBlock, setServerAgentVersionBlock] = useState<AgentVersionBlock>();
   // Form state
   const [formState, setFormState] = useState<PackagePolicyFormState>('VALID');
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -303,6 +343,15 @@ export function useOnSubmit({
     ...DEFAULT_PACKAGE_POLICY,
   });
   const [integration, setIntegration] = useState<string | undefined>(integrationToEnable);
+
+  // An acknowledgement only applies to the agent policies and package version it was given for
+  const agentVersionGuardKey = `${packagePolicy.package?.version}|${packagePolicy.policy_ids.join(
+    ','
+  )}`;
+  useEffect(() => {
+    setAcknowledgeAgentVersionIncompatibility(false);
+    setServerAgentVersionBlock(undefined);
+  }, [agentVersionGuardKey]);
 
   // Validation state
   const [validationResults, setValidationResults] = useState<PackagePolicyValidationResults>();
@@ -411,6 +460,7 @@ export function useOnSubmit({
               defaultPolicyData,
               'name',
               'description',
+              'condition',
               'namespace',
               'policy_ids',
               'output_id',
@@ -418,7 +468,8 @@ export function useOnSubmit({
               'cloud_connector_name',
               'inputs',
               'vars',
-              'elasticsearch',
+              // `elasticsearch` is intentionally not carried over: it is server-owned (derived
+              // from the package on create) and the create API rejects it.
               'overrides',
               'supports_agentless',
               'supports_cloud_connector',
@@ -493,6 +544,46 @@ export function useOnSubmit({
   const isAgentlessSelected =
     getAgentlessStatusForPackage(packageInfo).isAgentless &&
     selectedSetupTechnology === SetupTechnology.AGENTLESS;
+
+  const hiddenVarGroupOptions = useMemo(
+    () =>
+      getHiddenVarGroupOptionsForPolicyTemplate(
+        packageInfo,
+        integrationToEnable,
+        isAgentlessSelected
+      ),
+    [packageInfo, integrationToEnable, isAgentlessSelected]
+  );
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: isInitialized ? varGroups : undefined,
+    isAgentlessEnabled: isAgentlessSelected,
+    // A replaced define step owns its own state: derive the selections but do not write them.
+    onSelectionsChange: isDefineStepReplaced ? ignoreSelectionsChange : updatePackagePolicy,
+    packagePolicy,
+    hideInVarGroupOptions: hiddenVarGroupOptions,
+  });
+  const {
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+    onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
+    varGroups,
+    varGroupSelections: packageVarGroups.selections,
+    isAgentless: isAgentlessSelected,
+    isDefineStepReplaced,
+    disabledIdentityFederationProviders: packageVarGroups.disabledIdentityFederationProviders,
+  });
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
@@ -587,6 +678,12 @@ export function useOnSubmit({
       force?: boolean;
       skipConfirmModal?: boolean;
     } = {}) => {
+      if (isIdentityFederationSaveBlocked) return;
+      // The system monitoring package of a new agent policy depends on its data output type
+      if (selectedPolicyTab === SelectedPolicyTab.NEW && withSysMonitoring && isDataOutputLoading) {
+        return;
+      }
+
       setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
         setFormState('INVALID');
@@ -627,6 +724,7 @@ export function useOnSubmit({
             withSysMonitoring,
             packageInfo,
             selectedPolicyTab,
+            isOtlpDataOutput,
           });
           if (newPolicy) {
             createdPolicy = newPolicy;
@@ -726,6 +824,9 @@ export function useOnSubmit({
             policy_ids: agentPolicyIdToSave,
             force: forceInstall,
             create_dataset_templates: createDatasetTemplates,
+            ...(acknowledgeAgentVersionIncompatibility && {
+              acknowledge_agent_version_incompatibility: true,
+            }),
           },
           varGroups,
           packageInfo,
@@ -734,6 +835,11 @@ export function useOnSubmit({
             onIacPersistError: () =>
               notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
           }
+        );
+
+        // The policy is saved either way; only the identity's template details are missing.
+        await persistRecordedIacTemplateAfterSave(() =>
+          notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
         );
 
         if (savedPolicyResult.policy.package) {
@@ -842,6 +948,11 @@ export function useOnSubmit({
           }
           return;
         }
+        const agentVersionBlock = getAgentVersionBlockFromError(error);
+        if (agentVersionBlock) {
+          setServerAgentVersionBlock(agentVersionBlock);
+          setAcknowledgeAgentVersionIncompatibility(false);
+        }
         notifications.toasts.addError(error, {
           title: 'Error',
         });
@@ -849,6 +960,8 @@ export function useOnSubmit({
       }
     },
     [
+      isIdentityFederationSaveBlocked,
+      persistRecordedIacTemplateAfterSave,
       formState,
       hasErrors,
       agentCount,
@@ -861,6 +974,8 @@ export function useOnSubmit({
       packagePolicy,
       newAgentPolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
+      isDataOutputLoading,
       updatePackagePolicy,
       notifications.toasts,
       docLinks.links.fleet.agentlessIntegrations,
@@ -870,6 +985,7 @@ export function useOnSubmit({
       onSaveNavigate,
       confirmForceInstall,
       createDatasetTemplates,
+      acknowledgeAgentVersionIncompatibility,
       reportCredentialsAdded,
       reportDeployClicked,
       reportEnrollmentSucceeded,
@@ -899,8 +1015,23 @@ export function useOnSubmit({
     selectedSetupTechnology,
     defaultSetupTechnology,
     isAgentlessSelected,
+    packageVarGroups,
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
+    isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
     setCreateDatasetTemplates,
+    acknowledgeAgentVersionIncompatibility,
+    setAcknowledgeAgentVersionIncompatibility,
+    serverAgentVersionBlock,
   };
 }

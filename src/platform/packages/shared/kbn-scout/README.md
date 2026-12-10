@@ -7,9 +7,10 @@
 1. Overview
 2. Folder Structure
 3. Key Components
-4. How to Use
-5. Contributing
-6. Running tests on CI
+4. Test Tags
+5. How to Use
+6. Contributing
+7. Running tests on CI
 
 ### Overview
 
@@ -140,7 +141,7 @@ Synthetic APM / logs / infra data via [`@kbn/synthtrace`](https://github.com/ela
 
 For Observability plugins that normally use `@kbn/scout-oblt`, include both `@kbn/scout-oblt` and `@kbn/scout-synthtrace`.
 
-2. **UI tests (platform)** — merge `synthtraceFixture` into the Scout `test` object, then extend with your plugin fixtures. Use `mergeTests` from `@kbn/scout` (not `playwright/test`) so Scout ESLint rules stay satisfied:
+2. **UI tests (platform)** — merge `synthtraceFixture` into the Scout `test` object, then extend with your plugin fixtures. Use `mergeTests` from `@kbn/scout` (not `playwright/test`) so Scout lint rules stay satisfied:
 
 ```ts
 // e.g. test/scout/ui/fixtures/index.ts
@@ -340,6 +341,121 @@ export const spaceTest = spaceBaseTest.extend<DiscoverTestFixtures, ScoutParalle
 
 Here we have logic to start Kibana and Elasticsearch servers using `kbn-test` functionality in Scout flavor. The instance of the `Config` class is passed to start servers for the specific deployment type. The `flags.ts` file contains server-related command-line flags and options. The `loadServersConfig` function not only returns a `kbn-test` compatible config instance, but also converts it to `ScoutServiceConfig` format and saves it on disk to `./scout/servers/local.json` in the Kibana root directory. Scout `config` fixture reads it and exposes it to UI tests.
 
+### Test Tags
+
+Tags come from the `tags` export of `@kbn/scout` and drive both **test discovery** (which configs CI schedules) and **test execution** (which tests actually run). There are two kinds.
+
+#### Test target tags
+
+These select the deployments a test runs on. Every test needs at least one of them, otherwise it is never discovered:
+
+```ts
+import { test, tags } from '@kbn/scout';
+
+test.describe('My test suite', { tag: tags.deploymentAgnostic }, () => {
+  // ...
+});
+```
+
+Available sets include `tags.stateful.classic`, `tags.serverless.search`, `tags.serverless.observability.complete`, `tags.deploymentAgnostic` and `tags.performance`. Each expands to `@<location>-<arch>-<domain>` tags such as `@local-stateful-classic`.
+
+#### Limit tags
+
+Limit tags **narrow** an existing test target selection based on **test target attributes** — properties of the environment the tests will run in. They never replace a test target tag; a test carrying only limit tags is rejected at runtime.
+
+The format is `@limit/<selection-method>-<target-attr>`:
+
+| Selection method | Description                                    |
+| ---------------- | ---------------------------------------------- |
+| `only`           | Run the test only if the attribute is present  |
+| `except`         | Run the test only if the attribute is _absent_ |
+
+| Target attribute | Description                             |
+| ---------------- | --------------------------------------- |
+| `fips`           | Kibana is running with FIPS-mode enabled |
+
+A test without any limit tag is attribute-agnostic and runs in both cases.
+
+```ts
+import { test, tags } from '@kbn/scout';
+
+// Only runs against a FIPS-enabled Kibana
+test.describe(
+  'FIPS-specific behavior',
+  { tag: [...tags.deploymentAgnostic, tags.limit.only.fips] },
+  () => {
+    // ...
+  }
+);
+
+// Never runs against a FIPS-enabled Kibana
+test.describe(
+  'relies on a non-FIPS-approved algorithm',
+  { tag: [...tags.deploymentAgnostic, tags.limit.except.fips] },
+  () => {
+    // ...
+  }
+);
+```
+
+Tagging a single test works the same way: `test('...', { tag: [tags.limit.only.fips] }, ...)` — the test target tag can come from the enclosing `describe`.
+
+Two limit tags for the same attribute (`tags.limit.only.fips` **and** `tags.limit.except.fips`) is rejected: such a test could never run. Limit tags on their own are rejected too, for the same reason — they narrow a target selection rather than being one.
+
+All tag rules live in one place, `testTags.findIssues()` in `@kbn/scout-info`, and are applied twice:
+
+- the `validateTags` fixture applies all of them to every UI test that runs;
+- `scout discover-playwright-configs --validate` (which CI runs on every pull request) applies them to the committed manifests. A test without a selection tag, or with conflicting limits, is filtered out before it ever executes, so the fixture alone would never see it. Tags outside Scout's vocabulary are not rejected here: API tests have never been tag-validated, and Playwright turns `@words` in test titles into tags.
+
+#### Declaring target attributes
+
+Target attributes are never auto-detected — whoever starts a test distribution or test run declares them, via a CLI flag or the equivalent environment variable:
+
+```bash
+# Distribution
+node scripts/scout create-test-tracks --testTarget local-stateful-classic --targetAttribute fips
+node scripts/scout discover-playwright-configs --target local --targetAttribute fips --save
+
+# Execution
+node scripts/scout run-tests --arch stateful --domain classic --targetAttribute fips \
+  --config <plugin-path>/test/scout/ui/playwright.config.ts
+
+# Or, for any of the above
+export SCOUT_TARGET_ATTRIBUTES=fips
+```
+
+`--targetAttribute` is repeatable and accepts comma-separated values; it falls back to `SCOUT_TARGET_ATTRIBUTES` when omitted. With no attributes declared, `@limit/only-*` tests are excluded and `@limit/except-*` tests run.
+
+On CI, `.buildkite/scripts/common/env.sh` exports `SCOUT_TARGET_ATTRIBUTES=fips` whenever FIPS mode is enabled for the build (`TEST_ENABLE_FIPS_VERSION` or a `ci:enable-fips-140-*-agent` PR label), and the Scout test-run builder passes `--targetAttribute fips` to the distribution commands.
+
+Limits are applied the same way test targets are: as a Playwright `--grep-invert` next to the `--grep` that selects the target. `scout run-tests` builds it from the declared attributes; CI lanes, which call the Playwright binary directly, receive the one `create-test-tracks` built for their track. A plain `playwright test` applies neither, so it runs every test regardless of target or limit — which is also what lets committed test config manifests (`**/test/scout/.meta/*.json`) record every test with its raw tags.
+
+#### Target attributes in test events and runtime statistics
+
+Every Scout test event records the attributes its run was executed under as `test_run.target.attributes`. `scout update-test-config-stats` groups runtime statistics by that attribute set, and `scout create-test-tracks` prefers statistics gathered under the attributes the lane is about to run with — a FIPS run is not a useful runtime prediction for a non-FIPS one, and vice versa.
+
+When an attribute has no history, lane packing falls back to statistics measured without attributes (logging a warning) rather than to a full-lane estimate per config. Attribute history is slow to appear — the attribute-carrying pipelines run daily rather than per commit, and `update-test-config-stats` looks at one pipeline at a time — so this fallback is the normal state for a while after a new attribute is introduced, not a rare edge case.
+
+The `test_run.target.attributes` mapping ships with the code. `scout initialize-report-datastream` applies it explicitly; failing that, the first event carrying the field creates it dynamically. Until either happens the column does not exist, and `update-test-config-stats` logs a warning and falls back to attribute-blind statistics rather than failing.
+
+#### Published runtime statistics
+
+`scout export-test-config-stats --outputDir <dir>` writes the runtime statistics of every pipeline that reported Scout runs in the past 7 days (`--lookbackDays`) to `<dir>/<pipeline slug>.json`, one `update-test-config-stats` result per pipeline. It fails rather than writing nothing when no pipeline reported runs.
+
+On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-ci-scout-metadata/test_config_stats/` (`.buildkite/scripts/steps/test/scout/publish_test_config_stats.sh`), so they can be baked into the CI agent images. The upload mirrors the directory, so pipelines that stop reporting are removed. When the export fails, including on partial results from Elasticsearch, nothing is uploaded: the published stats stay as they were and the step soft-fails, so the batch build's test results are unaffected. Each file records when it was generated as `lastUpdated`, since copies lose their file modification time.
+
+#### Target branch in test events
+
+Every Scout test event records the branch its build targets as `buildkite.target_branch`: the pull request's or merge queue's target branch, or the build's own branch (`buildkite.branch`) otherwise. On pull request and merge queue builds `buildkite.branch` is the source or a temporary branch, so `target_branch` is the one to group runs by.
+
+#### Test run scope in test events
+
+Every Scout test event records why its run was started as `test_run.scope`, read from `SCOUT_TEST_RUN_SCOPE` (`unknown` when unset). On CI, each pipeline that reports test events sets it in its pipeline resource definition (`.buildkite/pipeline-resource-definitions/`), e.g. `pull-request`, `on-merge` or `batch-daily-ipv6`. It is reporting metadata only, used to filter test events after ingestion; it never affects which tests run or how.
+
+#### Elastic Cloud target in test events
+
+Test events from a run against Elastic Cloud record which serverless project or hosted deployment it used under `test_run.target.elastic_cloud`: `project.id`, `deployment.id`, `region` and `environment`, read from `SCOUT_TARGET_ELASTIC_CLOUD_PROJECT_ID`, `SCOUT_TARGET_ELASTIC_CLOUD_DEPLOYMENT_ID`, `SCOUT_TARGET_ELASTIC_CLOUD_REGION` and `SCOUT_TARGET_ELASTIC_CLOUD_ENVIRONMENT`. The pipeline that creates the project or deployment sets them, so that a failure can be traced to the project's own logs. The field is absent when neither ID is set.
+
 ### Test Types and Directory Structure
 
 Scout supports two distinct types of tests: UI and API, each with their own directory structure and import patterns:
@@ -469,6 +585,10 @@ When writing tests for your plugin, consider the following guidelines to ensure 
 
 ### How to Use
 
+Day to day, [`scout pick`](#picking-tests-interactively) is the shortest path to a running test: it
+asks what to run and takes care of the servers. The sections below cover the commands it builds on
+and the setup they need.
+
 Scout uses Playwright's [projects concept](https://playwright.dev/docs/test-projects) to define the environment where tests are executed. The following projects are supported:
 
 - **`local`**: Tests are executed against servers started locally. Configuration is auto-generated by Scout and saved to `KIBANA_REPO_ROOT/.scout/servers/local.json`.
@@ -490,6 +610,8 @@ Scout uses Playwright's [projects concept](https://playwright.dev/docs/test-proj
   }
 }
 ```
+
+Custom roles (`custom_role_worker_<n>`) can't be assigned to Cloud users on ECH. If the deployment has a SAML realm that trusts Kibana's mock IdP (QAF adds one named `qaf` with `--add-custom-saml-realm`), set `"customSamlProviderName": "qaf"` and custom roles log in through it. Predefined roles still use the users from `cloudUsersFilePath`.
 
 - **`mki`**: Tests are executed against a Serverless project created in Elastic Cloud (MKI). Configuration is **manually** defined in `KIBANA_REPO_ROOT/.scout/servers/cloud_mki.json`.
 
@@ -536,9 +658,10 @@ For `security` and `oblt` MKI projects, `productTier` is **required** (one of `c
 
 `cloud_ech.json` and `cloud_mki.json` are validated when Scout loads them; errors are reported in a single message with the file path and `'<field>'` paths. Use the examples above as the source of truth for required fields. A few rules worth calling out:
 
-- `projectType` (serverless only) must be one of `es | oblt | security | workplaceai`.
+- `projectType` (serverless only) must be one of `es | oblt | security | vectordb`.
 - Stateful configs (`serverless: false`) must not set `projectType`, `productTier`, `organizationId`, or `linkedProject`.
 - `license` is optional and defaults to `"trial"`.
+- `customSamlProviderName` is only allowed in `cloud_ech.json`.
 - You don't need to set `uiam` or `http2` — Scout manages them; the schema rejects inconsistent values.
 
 #### Starting Servers Only
@@ -608,11 +731,78 @@ Enable it via the `http2` server config set; tests don't need any changes.
 
 ```bash
 node scripts/scout start-server --arch stateful --domain classic --serverConfigSet http2
-node scripts/scout run-tests --arch stateful --domain classic --serverConfigSet http2 \
-  --config <plugin-path>/test/scout/ui/playwright.config.ts
+node scripts/playwright test --config <plugin-path>/test/scout/ui/playwright.config.ts --project local
 ```
 
 Supported `--arch`/`--domain` combinations are the ones defined under `src/servers/configs/config_sets/http2/`.
+
+#### Picking Tests Interactively
+
+`scout pick` is the quickest way to run tests while you work on them. It asks what to run, finds
+or starts the servers for it, and stays open so you can rerun without retyping anything:
+
+```bash
+node scripts/scout pick
+```
+
+It opens with the entry points you are most likely to want:
+
+- **Run last** -- repeat the previous run, config, specs and target included.
+- **Changed tests** -- the Scout configs covering the specs you changed on your branch or haven't
+  committed yet. Only `*.spec.ts` counts: a page object, fixture or es_archive can be imported from
+  any module, so which specs a change to one affects can't be told from its path. Change one and
+  pick the config yourself.
+- **A pinned config** -- the configs you marked as yours on first use.
+- **Find another config** -- search all Scout configs by group, module and path.
+- **Remove pinned configs** -- unpin the ones you no longer use. Configs are pinned when you
+  pick them.
+
+Then it asks what to run from that config (changed specs, the whole config, or specs you pick), on
+which test target, and how to get the servers.
+
+Only targets the chosen specs actually declare are offered, so a run can't come back with
+`No tests found` -- a config's own targets are the union over all of its tests, and a single spec
+usually declares fewer. Targets that run some but not all of the chosen specs say so:
+
+```
+? Target  type to filter
+❯ stateful · classic
+  serverless · search      only 1 of 2 specs
+```
+
+Tags come from the committed test config manifests (`**/test/scout/.meta/*.json`), which a
+scheduled job keeps up to date. Editing a spec doesn't discard them, since tags change far less
+often than test bodies. A spec the manifests don't list at all, a new one for instance, can't be
+narrowed: every target of the config is offered with a warning, and configs with no manifest are
+marked `no manifest yet` in the lists.
+
+There are two ways to get the servers:
+
+- **Start them in another terminal** -- prints the matching `start-server` command and waits. The
+  servers stay up between runs, which makes reruns fast, and the tests run through Playwright
+  directly.
+- **Start them with the tests** -- one `run-tests` call, servers stopped afterwards. Server output
+  goes to `.scout/logs/scout_pick.log` so only test results are on screen.
+
+Servers already running for the chosen target are detected and reused, but only once Kibana
+answers and only when they were started from this checkout -- a stack that is still booting, or
+one belonging to another worktree, is reported rather than used. Servers running for a
+*different* target are offered for shutdown first, since they hold the ports the new ones need.
+
+After a run you can rerun the same tests, **rerun only the ones that failed** (with servers kept
+running), toggle headed mode and log verbosity, or pick something else. Headed mode and verbosity
+are settings there rather than questions, so a run starts with test results only and nothing to
+answer. `Esc` goes back a question at a time, `Ctrl+C` stops the tests without closing the session.
+
+In any list: type to filter, `↑`/`↓` to move, `Enter` to confirm, and in multi-select `Space` to
+toggle and `Ctrl+A` to select all. In the spec list, the specs you changed are marked `changed`
+and start selected, whichever way you got to the config; clearing the whole selection re-asks
+rather than quietly running the entire config. Questions with a single answer are skipped, and your settings
+carry over to the next run.
+
+Pins, the last run and your settings are stored in `KIBANA_REPO_ROOT/.scout/pick/pins.json`, so they are
+per checkout -- a separate git worktree starts with its own pins. The command needs an interactive
+terminal and relies on `ps` to find running servers, so it is macOS and Linux only.
 
 #### Running Servers and Tests Locally
 
@@ -675,6 +865,15 @@ node scripts/scout run-tests \
 ```
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
+
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
+minutes; the default is 30 minutes and `0` disables the cache. A token is replaced earlier when Cloud rejects it.
+Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
+when present. The `ech` and `mki` projects allow tests 180 seconds (60 seconds for the test plus the
+two minute login budget), `local` keeps the 60 second default.
 
 **Using Playwright CLI:**
 

@@ -41,6 +41,7 @@ export const useChangeHistoryDetail = ({
       objectId,
       changeId: changeId ?? '__none__',
       scope,
+      supports,
     }),
     ({ signal }) => {
       if (!changeId) {
@@ -59,8 +60,8 @@ export const useChangeHistoryDetail = ({
     pendingChange && isPendingSelection
       ? toChangeHistoryPendingDetail(pendingChange)
       : changeId
-      ? data
-      : undefined;
+        ? data
+        : undefined;
 
   return {
     change,

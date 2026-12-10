@@ -31,7 +31,7 @@ Props description:
 | **controlColumnIds** | (optional)string[] | List of used control columns (available: 'openDetails', 'select'). |
 | **rowHeightState** | (optional)number | Row height from state. |
 | **onUpdateRowHeight** | (optional)(rowHeight: number) => void; | Update row height state. |
-| **isPlainRecord** | (optional)boolean | Is text base lang mode enabled. |
+| **dataSource** | (optional)DataSource | Data source of the rows. An ES\|QL source enables ES\|QL mode; column types come from it. |
 | **rowsPerPageState** | (optional)number | Current state value for rowsPerPage. |
 | **onUpdateRowsPerPage** | (optional)(rowsPerPage: number) => void; | Update rows per page state. |
 | **onFieldEdited** | (optional)() => void; | Callback to execute on edit runtime field. |
@@ -50,7 +50,6 @@ Props description:
 | **visibleCellActions** | (optional)number | An optional value for a custom number of the visible cell actions in the table. By default is up to 3. |
 | **externalCustomRenderers** | (optional)Record<string,(props: EuiDataGridCellValueElementProps) => React.ReactNode>; | An optional settings for a specified fields rendering like links. Applied only for the listed fields rendering. |
 | **consumer** | (optional)string | Name of the UnifiedDataTable consumer component or application. |
-| **componentsTourSteps** | (optional)Record<string,string> | Optional key/value pairs to set guided onboarding steps ids for a data table components included to guided tour. |~~~~
 | **onUpdateDataGridDensity** | (optional)(DataGridDensity) => void; | Optional callback when the data grid density configuration is modified. |
 
 *Required **services** list:
@@ -101,7 +100,7 @@ Usage example:
       onUpdateRowHeight={(rowHeight: number) => {
         // Do the state update with the new setting of the row height
       }}
-      isPlainRecord={isTextBasedQuery}
+      dataSource={dataSource}
       rowsPerPageState={50}
       onUpdateRowsPerPage={(rowHeight: number) => {
         // Do the state update with the new number of the rows per page
@@ -153,7 +152,6 @@ Usage example:
       }}
       configRowHeight={3}
       showMultiFields={true}
-      componentsTourSteps={'expandButton': DISCOVER_TOUR_STEP_ANCHOR_IDS.expandDocument}
     />
 ```
 
@@ -181,8 +179,6 @@ Usage example:
 ```
 
 ## Utils
-
-* `getRowsPerPageOptions(currentRowsPerPage)` - gets list of the table defaults for perPage options.
 
 * `getDisplayedColumns(currentRowsPerPage)` - gets list of the table columns with the logic to define the empty list with _source column.
 

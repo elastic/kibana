@@ -11,6 +11,8 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { isContextLengthExceededError } from '@kbn/inference-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
+  ENRICH_REPORT_CORE_MAX_ARTIFACTS,
+  ENRICH_REPORT_CORE_MAX_BEHAVIORS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type SeverityLevel,
@@ -35,12 +37,18 @@ import {
   selectOverflowRetryArticleContext,
   type ArticleContext,
 } from './article_context';
+import { requireParsedStructuredOutput } from './structured_output';
 
 const closedSet = <T extends string>(allowed: readonly T[], max: number) =>
   z
     .array(z.string())
     .transform((values) => values.filter((value): value is T => allowed.includes(value as T)))
     .transform((values) => [...new Set(values)].slice(0, max));
+
+// No `.max()` on model-output arrays: as `maxItems` it makes Gemini on Vertex AI answer 400 to
+// this schema (as in #297860). `enrichReportCore` caps behaviors/artifacts at the response
+// schema's limits, and its `approvedIds` sets keep only ids from the batch that call reviewed,
+// so repeats and out-of-batch ids are dropped.
 
 const ATTACK_TECHNIQUE_ID_PATTERN = /^T\d{4}(?:\.\d{3})?$/;
 
@@ -108,17 +116,25 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
         .transform((value) => value.slice(0, 2_000))
         .optional(),
     }),
-    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)).max(300),
-    behaviors: z.array(behaviorSchema).max(100),
-    artifacts: z.array(artifactSchema).max(200),
+    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
+    behaviors: z.array(behaviorSchema),
+    artifacts: z.array(artifactSchema),
   })
 );
 
-const iocAdjudicationOnlySchema = lazySchema(() =>
+export const iocAdjudicationOnlySchema = lazySchema(() =>
   z.object({
-    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)).max(300),
+    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
   })
 );
+
+const capWithWarning = <T>(values: T[], max: number, field: string, logger: Logger): T[] => {
+  if (values.length <= max) {
+    return values;
+  }
+  logger.warn(`enrich_report_core returned ${values.length} ${field}; keeping the first ${max}`);
+  return values.slice(0, max);
+};
 
 export type ReportCoreModelOutput = z.infer<typeof reportCoreModelOutputSchema>;
 
@@ -139,7 +155,8 @@ export interface ReportBehavior extends z.infer<typeof behaviorSchema> {
 }
 
 export interface EnrichReportCoreResult
-  extends Omit<ReportCoreModelOutput, 'approved_ioc_candidate_ids' | 'severity' | 'behaviors'>,
+  extends
+    Omit<ReportCoreModelOutput, 'approved_ioc_candidate_ids' | 'severity' | 'behaviors'>,
     AdjudicateIocsResult {
   severity: {
     level: SeverityLevel;
@@ -163,10 +180,17 @@ const candidatePayload = (candidates: IocAdjudicationCandidate[]) =>
   }));
 
 const iocCandidateInstructions = `IOC candidates were extracted deterministically from the complete source. Return IDs only for
-URLs or domains the source explicitly attributes to attacker-controlled or malicious
-infrastructure. Never approve citations, vendor/documentation links, researcher PoCs, navigation,
-shared-platform roots, examples, or same-origin article links. Candidate IDs preserve exact values;
-do not rewrite an IOC.`;
+URLs, domains, file hashes, or email addresses the source explicitly attributes to
+attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
+address only when the source says the attacker used or controls it, for example a phishing or
+spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
+a registrant, or an attacker-created account. Never approve citations,
+vendor/documentation links, researcher PoCs, navigation, shared-platform roots, examples,
+same-origin article links, git commit or object SHAs, certificate or key fingerprints,
+package or patch checksums, or hashes of legitimate or vendor-signed binaries. Never approve
+contact, reporting, support, or press addresses of the publisher, a vendor, or an agency;
+researcher addresses; victim or recipient addresses; or addresses used only to illustrate a
+format or a proof of concept. Candidate IDs preserve exact values; do not rewrite an IOC.`;
 
 const buildPrompt = (
   params: EnrichReportCoreParams,
@@ -354,16 +378,12 @@ export const enrichReportCore = async (
 
   const coreStartedAt = Date.now();
   const coreCall = await invokeWithOverflowBounds({
-    // withStructuredOutput casts the raw tool-call args to the schema's inferred
-    // type without validating them; re-parse so technique_id normalization,
-    // description/artifact truncation, and the categories/regions closed sets
-    // actually run, instead of letting unbounded model output reach persistence.
     invoke: async (prompt) => {
       const invoked = (await coreStructured.invoke(prompt)) as {
         raw: { response_metadata: Record<string, unknown> };
-        parsed: unknown;
+        parsed: ReportCoreModelOutput | null;
       };
-      return { raw: invoked.raw, parsed: reportCoreModelOutputSchema.parse(invoked.parsed) };
+      return requireParsedStructuredOutput(invoked, 'enrich_report_core');
     },
     build: (text, candidates) => buildPrompt(params, text, candidates),
     articleText: params.text,
@@ -393,9 +413,9 @@ export const enrichReportCore = async (
         invoke: async (prompt) => {
           const invoked = (await adjudicationStructured.invoke(prompt)) as {
             raw: { response_metadata: Record<string, unknown> };
-            parsed: unknown;
+            parsed: z.infer<typeof iocAdjudicationOnlySchema> | null;
           };
-          return { raw: invoked.raw, parsed: iocAdjudicationOnlySchema.parse(invoked.parsed) };
+          return requireParsedStructuredOutput(invoked, 'enrich_report_core_ioc_batch');
         },
         build: (candidates) => buildAdjudicationOnlyPrompt(params, candidates),
         prepared: withBatchPrepared(prepared, batch),
@@ -469,12 +489,22 @@ export const enrichReportCore = async (
       score: severityScore(parsed.severity.level),
       ...(parsed.severity.rationale ? { rationale: parsed.severity.rationale } : {}),
     },
-    behaviors: parsed.behaviors.map((behavior) => ({
+    behaviors: capWithWarning(
+      parsed.behaviors,
+      ENRICH_REPORT_CORE_MAX_BEHAVIORS,
+      'behaviors',
+      logger
+    ).map((behavior) => ({
       ...behavior,
       id: behaviorId(behavior),
       llm_confidence: behavior.confidence,
     })),
-    artifacts: parsed.artifacts,
+    artifacts: capWithWarning(
+      parsed.artifacts,
+      ENRICH_REPORT_CORE_MAX_ARTIFACTS,
+      'artifacts',
+      logger
+    ),
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

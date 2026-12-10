@@ -21,7 +21,8 @@ export class DashboardAddPanelService extends FtrService {
   private readonly appMenu = this.ctx.getPageObject('appMenu');
 
   private async dismissToastsAndClick(element: WebElementWrapper) {
-    await this.toasts.dismissAll();
+    // The default find timeout waits 10s when no toast is showing; a toast that appears later is handled by the click-intercepted retry below.
+    await this.toasts.dismissAll({ timeout: 500 });
     try {
       await element.click();
     } catch (err) {
@@ -51,10 +52,10 @@ export class DashboardAddPanelService extends FtrService {
     await this.openAddPanelFlyout();
     await this.clickAddNewPanelFromUIActionLink('Vega');
   }
-  async clickAddMarkdownPanel() {
-    this.log.debug('DashboardAddPanel.clickAddMarkdownPanel');
+
+  async clickAddTsvb() {
     await this.openAddPanelFlyout();
-    await this.clickAddNewPanelFromUIActionLink('Markdown text');
+    await this.clickAddNewPanelFromUIActionLink('TSVB');
   }
 
   async clickAddMapPanel() {

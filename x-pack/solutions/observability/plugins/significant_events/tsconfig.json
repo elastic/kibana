@@ -14,10 +14,13 @@
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/elastic-apps-common",
+    "@kbn/elastic-apps-plugin",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/nightshift-shared",
-    "@kbn/streams-plugin",
+    "@kbn/nightshift-sources-plugin",
     "@kbn/core",
+    "@kbn/std",
     "@kbn/core-pricing-common",
     "@kbn/significant-events-schema",
     "@kbn/agent-builder-common",
@@ -48,6 +51,7 @@
     "@kbn/alerting-plugin",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-schemas",
+    "@kbn/alerting-v2-constants",
     "@kbn/logging",
     "@kbn/workflows-management-plugin",
     "@kbn/spaces-plugin",
@@ -65,7 +69,6 @@
     "@kbn/licensing-plugin",
     "@kbn/fields-metadata-plugin",
     "@kbn/actions-plugin",
-    "@kbn/connector-specs",
     "@kbn/encrypted-saved-objects-plugin",
     "@kbn/inference-plugin",
     "@kbn/security-plugin",
@@ -78,6 +81,10 @@
     "@kbn/cps-server-utils",
     "@kbn/esql-utils",
     "@kbn/nightshift-investigations-plugin",
-    "@kbn/core-elasticsearch-server-mocks"
+    "@kbn/agentic-investigations-plugin",
+    "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-http-server-mocks",
+    "@kbn/std",
+    "@kbn/task-manager-plugin"
   ]
 }

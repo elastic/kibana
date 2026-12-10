@@ -11,30 +11,26 @@ import type {
   BuiltInToolConfirmationPolicy,
   ToolHandlerContext,
 } from '@kbn/agent-builder-server/tools';
-import type { StartServicesAccessor } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { z } from '@kbn/zod/v4';
+import { DeviceControlAccessLevel } from '../../../../../common/endpoint/types';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import {
   EndpointAuthorizationError,
-  EndpointHttpError,
   NotFoundError as EndpointNotFoundError,
 } from '../../../../endpoint/errors';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
 import {
-  DEVICE_POPUP_ENABLED_UNSUPPORTED_MESSAGE,
   POLICY_CHANGE_PREPARATION_ERROR_CODE,
   POLICY_CHANGE_SCHEMA_MESSAGE,
   PolicyChangePreparationError,
-  nonWritablePathMessage,
-  unknownCurrentValueMessage,
-} from '../domain/impact';
-import type { EndpointPolicyManagementService } from '../services/endpoint_policy_management_service';
-import { createEndpointPolicyManagementService } from '../services/endpoint_policy_management_service';
+  PolicyChangeRejectedError,
+} from '../../../../endpoint/services/policy_management/domain/impact';
+import type { EndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
+import { createEndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
 import {
   InvalidEndpointPolicyError,
-  POLICY_ERROR_MESSAGES,
   PolicyAmbiguousNameError,
   PolicyBaselineUnavailableError,
   PolicyBlockedChangeError,
@@ -43,16 +39,16 @@ import {
   PolicyVersionConflictError,
   PolicyWriteRejectedError,
   PolicyWriteUnverifiedError,
-} from '../services/policy_errors';
-import {
-  POLICY_TOOL_ERROR_MESSAGES,
-  classifyPolicyError,
-  createPolicyTool,
-} from './create_policy_tool';
+} from '../../../../endpoint/services/policy_management/services/policy_errors';
+import { POLICY_TOOL_ERROR_MESSAGES } from '../../../../endpoint/services/policy_management/presentation/present_policy_error';
+import { createPolicyTool } from './create_policy_tool';
 
-jest.mock('../services/endpoint_policy_management_service', () => ({
-  createEndpointPolicyManagementService: jest.fn(),
-}));
+jest.mock(
+  '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service',
+  () => ({
+    createEndpointPolicyManagementService: jest.fn(),
+  })
+);
 
 const SPACE_ID = 'space-marketing';
 const TOOL_ID = 'security.policy_management.test_policy_tool';
@@ -84,11 +80,6 @@ const createContext = (
   );
 };
 
-const createGetStartServices = (): StartServicesAccessor =>
-  jest.fn(async () => [
-    { savedObjects: { getScopedClient: jest.fn().mockReturnValue({}) } },
-  ]) as unknown as StartServicesAccessor;
-
 const mockedCreateEndpointPolicyManagementService = jest.mocked(
   createEndpointPolicyManagementService
 );
@@ -103,7 +94,6 @@ const getHandlerResult = async (
 ) => {
   const logger = options.logger ?? createLogger();
   const endpointAppContextService = createMockEndpointAppContextService();
-  const getStartServices = createGetStartServices();
   const ctx = createContext(logger);
   const mockService = {
     getPolicy: jest.fn(),
@@ -113,7 +103,6 @@ const getHandlerResult = async (
 
   const tool = createPolicyTool({
     endpointAppContextService,
-    getStartServices,
     id: TOOL_ID,
     description: 'Test policy tool',
     schema: testSchema,
@@ -131,93 +120,15 @@ const getHandlerResult = async (
     ctx,
     result: result.results[0],
     endpointAppContextService,
-    getStartServices,
     mockService,
     logger,
   };
 };
 
-describe('classifyPolicyError', () => {
-  it('classifies local not-found, ambiguous, and invalid errors', () => {
-    expect(classifyPolicyError(new PolicyNotFoundError())).toBe('not_found');
-    expect(classifyPolicyError(new PolicyAmbiguousNameError([{ id: 'a', name: 'alpha' }], 1))).toBe(
-      'ambiguous_name'
-    );
-    expect(classifyPolicyError(new InvalidEndpointPolicyError())).toBe('invalid_policy');
-  });
-
-  it('classifies Endpoint authorization and not-found classes', () => {
-    expect(classifyPolicyError(new EndpointAuthorizationError())).toBe('not_authorized');
-    expect(classifyPolicyError(new EndpointNotFoundError('missing'))).toBe('not_found');
-  });
-
-  it('classifies HTTP 403 and 404 as not_authorized and not_found', () => {
-    expect(classifyPolicyError(new EndpointHttpError('forbidden', 403))).toBe('not_authorized');
-    expect(classifyPolicyError(new EndpointHttpError('missing', 404))).toBe('not_found');
-  });
-
-  it('classifies expected PolicyChangePreparationError codes and ignores raw messages', () => {
-    const leakyPath = 'linux.advanced.artifacts.global.channel';
-    expect(
-      classifyPolicyError(
-        new PolicyChangePreparationError(
-          POLICY_CHANGE_PREPARATION_ERROR_CODE.non_writable_path,
-          nonWritablePathMessage(leakyPath)
-        )
-      )
-    ).toBe('non_writable_path');
-    expect(
-      classifyPolicyError(
-        new PolicyChangePreparationError(
-          POLICY_CHANGE_PREPARATION_ERROR_CODE.unsupported_operation,
-          DEVICE_POPUP_ENABLED_UNSUPPORTED_MESSAGE
-        )
-      )
-    ).toBe('unsupported_operation');
-    expect(
-      classifyPolicyError(
-        new PolicyChangePreparationError(
-          POLICY_CHANGE_PREPARATION_ERROR_CODE.invalid_input,
-          POLICY_CHANGE_SCHEMA_MESSAGE
-        )
-      )
-    ).toBe('invalid_input');
-    expect(
-      classifyPolicyError(
-        new PolicyChangePreparationError(
-          POLICY_CHANGE_PREPARATION_ERROR_CODE.unknown_current_value,
-          unknownCurrentValueMessage(leakyPath)
-        )
-      )
-    ).toBe('unknown_current_value');
-    expect(
-      classifyPolicyError(
-        new PolicyChangePreparationError('unknown_code' as 'invalid_input', leakyPath)
-      )
-    ).toBe('unknown_error');
-  });
-
-  it('classifies bad requests and unknown faults as unknown_error, never as not_found', () => {
-    expect(classifyPolicyError(new EndpointHttpError('bad request', 400))).toBe('unknown_error');
-    expect(classifyPolicyError(new EndpointHttpError('server', 500))).toBe('unknown_error');
-    expect(classifyPolicyError(new Error('ECONNREFUSED es.internal.local:9200'))).toBe(
-      'unknown_error'
-    );
-    expect(classifyPolicyError('string error')).toBe('unknown_error');
-    expect(classifyPolicyError(new Error(POLICY_ERROR_MESSAGES.baseline_unavailable))).toBe(
-      'unknown_error'
-    );
-    expect(classifyPolicyError(new Error(POLICY_ERROR_MESSAGES.write_unverified))).toBe(
-      'unknown_error'
-    );
-  });
-});
-
 describe('createPolicyTool', () => {
   it('creates a builtin tool and forwards optional maxResultTokens', () => {
     const tool = createPolicyTool({
       endpointAppContextService: createMockEndpointAppContextService(),
-      getStartServices: createGetStartServices(),
       id: TOOL_ID,
       description: 'Test policy tool',
       schema: testSchema,
@@ -232,7 +143,6 @@ describe('createPolicyTool', () => {
   it('omits maxResultTokens and confirmation when the caller does not set them', () => {
     const tool = createPolicyTool({
       endpointAppContextService: createMockEndpointAppContextService(),
-      getStartServices: createGetStartServices(),
       id: TOOL_ID,
       description: 'Test policy tool',
       schema: testSchema,
@@ -261,13 +171,11 @@ describe('createPolicyTool', () => {
 
   it('constructs the request-scoped service from the handler request and spaceId and does not authorize in the wrapper', async () => {
     const run = jest.fn(async () => ({ ok: true }));
-    const { result, ctx, endpointAppContextService, getStartServices, mockService } =
-      await getHandlerResult(run);
+    const { result, ctx, endpointAppContextService, mockService } = await getHandlerResult(run);
 
     expect(mockedCreateEndpointPolicyManagementService).toHaveBeenCalledTimes(1);
     expect(mockedCreateEndpointPolicyManagementService).toHaveBeenCalledWith({
       endpointAppContextService,
-      getStartServices,
       request: ctx.request,
       spaceId: SPACE_ID,
     });
@@ -361,7 +269,7 @@ describe('createPolicyTool', () => {
     expect((result.data as ErrorResultData).metadata).not.toHaveProperty('observed');
     expect(serialized).not.toContain('proposedConfig');
     expect(serialized).not.toContain('config');
-    expect(logger.debug).toHaveBeenCalledWith(`Error in ${TOOL_ID}: write_unverified`);
+    expect(logger.warn).toHaveBeenCalledWith(`Write unverified in ${TOOL_ID} for policy policy-1`);
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -381,8 +289,9 @@ describe('createPolicyTool', () => {
       revision: 5,
       version: overlongVersion,
     };
+    const cause = new Error('so version conflict');
     const run = jest.fn(async () => {
-      throw new PolicyWriteUnverifiedError(before, observed);
+      throw new PolicyWriteUnverifiedError(before, observed, cause);
     });
     const { result } = await getHandlerResult(run, { logger });
     const serialized = JSON.stringify(result.data);
@@ -411,67 +320,84 @@ describe('createPolicyTool', () => {
       },
     });
     expect(serialized).not.toContain('proposedConfig');
-    expect(logger.debug).toHaveBeenCalledWith(`Error in ${TOOL_ID}: write_unverified`);
+    expect(result.data).not.toHaveProperty('cause');
+    expect(result.data).not.toHaveProperty('meta');
+    expect(result.data).not.toHaveProperty('debug');
+    expect(result.data).not.toHaveProperty('stack');
+    expect(logger.warn).toHaveBeenCalledWith(
+      `Write unverified in ${TOOL_ID} for policy policy-1: so version conflict`
+    );
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      'non_writable_path',
-      new PolicyChangePreparationError(
-        POLICY_CHANGE_PREPARATION_ERROR_CODE.non_writable_path,
-        nonWritablePathMessage('linux.advanced.artifacts.global.channel')
-      ),
-      ['linux.advanced.artifacts.global.channel', 'Path is not a writable policy field'],
-    ],
-    [
-      'unsupported_operation',
-      new PolicyChangePreparationError(
-        POLICY_CHANGE_PREPARATION_ERROR_CODE.unsupported_operation,
-        DEVICE_POPUP_ENABLED_UNSUPPORTED_MESSAGE
-      ),
-      ['device_control.enabled'],
-    ],
-    [
-      'invalid_input',
-      new PolicyChangePreparationError(
-        POLICY_CHANGE_PREPARATION_ERROR_CODE.invalid_input,
-        POLICY_CHANGE_SCHEMA_MESSAGE
-      ),
-      [],
-    ],
-    [
-      'unknown_current_value',
-      new PolicyChangePreparationError(
-        POLICY_CHANGE_PREPARATION_ERROR_CODE.unknown_current_value,
-        unknownCurrentValueMessage('windows.advanced.malware.mode')
-      ),
-      ['windows.advanced.malware.mode', 'current value is not present in the live policy'],
-    ],
-  ] as const)(
-    'returns a canned %s refusal without raw preparation text or paths and debug-logs it',
-    async (errorClass, thrown, leakedFragments) => {
-      const logger = createLogger();
-      const run = jest.fn(async () => {
-        throw thrown;
-      });
-      const { result } = await getHandlerResult(run, { logger });
-      const serialized = JSON.stringify(result.data);
+  it('returns rejected_operations with paths, reasons, and accepted values verbatim', async () => {
+    const logger = createLogger();
+    const thrown = new PolicyChangeRejectedError([
+      {
+        operationIndexes: [0],
+        path: 'windows.antivirus_registration.enabled',
+        reason: 'derived_setting',
+      },
+      {
+        operationIndexes: [1],
+        path: 'windows.device_control.usb_storage',
+        reason: 'invalid_value',
+        acceptedValues: {
+          type: 'enum',
+          values: [
+            DeviceControlAccessLevel.audit,
+            DeviceControlAccessLevel.read_only,
+            DeviceControlAccessLevel.no_execute,
+            DeviceControlAccessLevel.deny_all,
+          ],
+        },
+      },
+    ]);
+    const run = jest.fn(async () => {
+      throw thrown;
+    });
+    const { result } = await getHandlerResult(run, { logger });
+    const serialized = JSON.stringify(result.data);
 
-      expect(result.type).toBe(ToolResultType.error);
-      expect(result.data).toEqual({
-        message: POLICY_TOOL_ERROR_MESSAGES[errorClass],
-        metadata: { error: errorClass },
-      });
-      expect(result.data).not.toHaveProperty('stack');
-      expect(serialized).not.toContain(thrown.message);
-      for (const fragment of leakedFragments) {
-        expect(serialized).not.toContain(fragment);
-      }
-      expect(logger.debug).toHaveBeenCalledWith(`Error in ${TOOL_ID}: ${errorClass}`);
-      expect(logger.error).not.toHaveBeenCalled();
-    }
-  );
+    expect(result.type).toBe(ToolResultType.error);
+    expect(result.data).toEqual({
+      message: POLICY_TOOL_ERROR_MESSAGES.rejected_operations,
+      metadata: {
+        error: 'rejected_operations',
+        rejections: thrown.rejections,
+        rejections_total: 2,
+      },
+    });
+    expect(result.data).not.toHaveProperty('stack');
+    expect(serialized).not.toContain('Path is not a writable policy field');
+    expect(serialized).not.toContain('current value is not present in the live policy');
+    expect(logger.debug).toHaveBeenCalledWith(`Error in ${TOOL_ID}: rejected_operations`);
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('returns a canned invalid_input refusal without raw preparation text and debug-logs it', async () => {
+    const logger = createLogger();
+    const thrown = new PolicyChangePreparationError(
+      POLICY_CHANGE_PREPARATION_ERROR_CODE.invalid_input,
+      POLICY_CHANGE_SCHEMA_MESSAGE
+    );
+    const run = jest.fn(async () => {
+      throw thrown;
+    });
+    const { result } = await getHandlerResult(run, { logger });
+    const serialized = JSON.stringify(result.data);
+
+    expect(result.type).toBe(ToolResultType.error);
+    expect(result.data).toEqual({
+      message: POLICY_TOOL_ERROR_MESSAGES.invalid_input,
+      metadata: { error: 'invalid_input' },
+    });
+    expect(result.data).not.toHaveProperty('stack');
+    expect(serialized).not.toContain(thrown.message);
+    expect(logger.debug).toHaveBeenCalledWith(`Error in ${TOOL_ID}: invalid_input`);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
 
   it('error-logs unknown faults and returns a stable non-sensitive message', async () => {
     const logger = createLogger();

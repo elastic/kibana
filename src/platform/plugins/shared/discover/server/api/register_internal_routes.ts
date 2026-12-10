@@ -23,8 +23,8 @@ import type {
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
 import {
-  DISCOVER_SESSION_API_VERSION,
   DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
+  DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
 import {
   discoverSessionInternalParamsSchema,
@@ -34,6 +34,7 @@ import {
   type DiscoverSessionInternalResponse,
 } from './internal_schema';
 import type { DiscoverSessionWarning } from './schema';
+import { deleteDiscoverSession } from './session_delete';
 import { transformInternalDiscoverSessionIn } from './transforms/transform_discover_session_in';
 import { transformInternalDiscoverSessionOut } from './transforms/transform_discover_session_out';
 import {
@@ -64,7 +65,7 @@ export const registerInternalRoutes = (
     })
     .addVersion(
       {
-        version: DISCOVER_SESSION_API_VERSION,
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
         validate: {
           request: { body: discoverSessionInternalDataSchema },
           response: {
@@ -98,7 +99,7 @@ export const registerInternalRoutes = (
     })
     .addVersion(
       {
-        version: DISCOVER_SESSION_API_VERSION,
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
         validate: {
           request: {
             params: discoverSessionInternalParamsSchema,
@@ -132,7 +133,12 @@ export const registerInternalRoutes = (
             return response.created({ body });
           }
 
-          const savedObject = await updateStoredDiscoverSession(context, id, storedSession);
+          const savedObject = await updateStoredDiscoverSession(
+            context,
+            id,
+            storedSession,
+            existing
+          );
           const { body } = toInternalSessionResponse(savedObject);
           trackDiscoverSessionAction(userActivity, 'update', body);
 
@@ -151,7 +157,7 @@ export const registerInternalRoutes = (
     })
     .addVersion(
       {
-        version: DISCOVER_SESSION_API_VERSION,
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
         validate: {
           request: { params: discoverSessionInternalParamsSchema },
           response: {
@@ -181,6 +187,39 @@ export const registerInternalRoutes = (
 
           return handleSessionError(error, id, logger, request, response);
         }
+      }
+    );
+
+  router
+    .delete({
+      path: `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/{id}`,
+      summary: 'Delete a Discover session',
+      description: 'Permanently deletes the session with this exact ID. Aliases are not resolved.',
+      ...routeConfig,
+    })
+    .addVersion(
+      {
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: discoverSessionInternalParamsSchema },
+          response: {
+            204: { description: 'Deleted' },
+            403: { description: 'Forbidden' },
+            404: { description: 'Not found' },
+          },
+        },
+      },
+      async (context, request, response) => {
+        const { id } = request.params;
+
+        try {
+          const deletedSession = await deleteDiscoverSession(context, id);
+          trackDiscoverSessionAction(userActivity, 'delete', deletedSession);
+        } catch (error) {
+          return handleSessionError(error, id, logger, request, response);
+        }
+
+        return response.noContent();
       }
     );
 };

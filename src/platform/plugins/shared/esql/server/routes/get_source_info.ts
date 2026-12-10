@@ -8,13 +8,18 @@
  */
 import { schema } from '@kbn/config-schema';
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
-import { getNamedParams, fixESQLQueryWithVariables } from '@kbn/esql-utils';
+import {
+  getNamedParams,
+  fixESQLQueryWithVariables,
+  parseTimeFieldFromESQLQuery,
+} from '@kbn/esql-utils';
 import { ESQLVariableType, SOURCE_INFO_ROUTE } from '@kbn/esql-types';
 import { buildEsQuery, getTimeZoneFromSettings } from '@kbn/es-query';
 import { getTime, getEsQueryConfig } from '@kbn/data-plugin/common';
 import type { ESQLColumn, ESQLSearchResponse } from '@kbn/es-types';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 import { getMaxNestingDepth, MAX_NESTING_DEPTH } from './get_timefield';
+import { routeSecurity } from './route_security';
 
 const DATE_FORMAT_TZ_SETTING = 'dateFormat:tz';
 const QUERY_ERROR_STATUS_CODES = new Set([400, 404]);
@@ -42,12 +47,7 @@ export const registerGetSourceInfoRoute = (
   router.post(
     {
       path: SOURCE_INFO_ROUTE,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       validate: {
         body: schema.object({
           query: schema.string({ maxLength: 1000000 }),
@@ -94,9 +94,13 @@ export const registerGetSourceInfoRoute = (
         const dateFormatTZ = await core.uiSettings.client.get<string>(DATE_FORMAT_TZ_SETTING);
         const timeZone = getTimeZoneFromSettings(dateFormatTZ ?? 'UTC');
 
+        // `TBUCKET(<count>)` needs the time range as a filter on @timestamp to run, even with LIMIT 0.
+        // The query can tell the time field (TBUCKET, or the column used with ?_tstart / ?_tend).
+        const timeFilterField =
+          timeFieldName ?? (timeRange ? parseTimeFieldFromESQLQuery(fixedQuery) : undefined);
         const timeFilter =
-          timeRange && timeFieldName
-            ? getTime(undefined, timeRange, { fieldName: timeFieldName })
+          timeRange && timeFilterField
+            ? getTime(undefined, timeRange, { fieldName: timeFilterField })
             : undefined;
         const filter = timeFilter
           ? buildEsQuery(undefined, [], [timeFilter], esQueryConfigs)
@@ -137,11 +141,7 @@ export const registerGetSourceInfoRoute = (
           ...(_meta !== undefined ? { columnMeta: _meta } : {}),
         }));
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'source_info',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('source_info');
         return response.ok({ body: { columns } });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
@@ -149,10 +149,7 @@ export const registerGetSourceInfoRoute = (
         // Errors in the query text (invalid or partial query, unknown index) are expected while
         // typing: answer 200 with no columns and the error, which clients treat as a failure.
         const isQueryError = QUERY_ERROR_STATUS_CODES.has(statusCode);
-        esqlRouteRequestCounter.add(1, {
-          route: 'source_info',
-          outcome: 'failure',
-          'http.response.status_code': isQueryError ? 200 : statusCode,
+        recordRouteFailure('source_info', isQueryError ? 200 : statusCode, {
           'error.type': String(statusCode),
         });
         if (isQueryError) {

@@ -75,7 +75,9 @@ tags:
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -84,6 +86,4 @@ fileGroups:
     - server/**/*.json
     - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

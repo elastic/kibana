@@ -1,9 +1,425 @@
 {
-  "sha1": "ace4503f78b1c287dd57b749d5fb94259aa961f9",
+  "sha1": "14c3dbc2f9714520cde93402deaf04da30944ee0",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "33c338f018e8d9c-7418b93d33783d4",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model calls true positives [true-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-2c5fe6258e8d7d5",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model calls true positives [true-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-fc3adfc97a5c612",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model calls false positives [false-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-b2f18db01eecad4",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model calls false positives [false-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-3089cd86b7c3fca",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model cannot decide [inconclusive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-60e2243f3faa6a2",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model cannot decide [inconclusive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-75549a8eb6f99ab",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: one alert of each classification in one call [mixed-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-48a32f8ef8abc40",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: one alert of each classification in one call [mixed-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-4e7f98ec2246c0e",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: false positives below, at and above the minimum, and a true positive [auto-close-thresholds]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-466eecaee5dd86e",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: false positives below, at and above the minimum, and a true positive [auto-close-thresholds]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8345db715100271",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a minimum of 0.5 and a maximum of 0.8, with confidence on both sides of the maximum [auto-close-range]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-43dd1254bda1001",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a minimum of 0.5 and a maximum of 0.8, with confidence on both sides of the maximum [auto-close-range]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-25fb9cbaa9c4857",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a confident false positive while auto-close is off [auto-close-off]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5a63520d6461db2",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a confident false positive while auto-close is off [auto-close-off]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-e63ad4409726f1d",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a custom tag prefix with auto-close on [custom-prefix]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5248e420da6252a",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a custom tag prefix with auto-close on [custom-prefix]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-86ff0fde03cdb81",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: 51 alerts, which the workflow splits into two model calls [large-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-76d86e54a535e8a",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: 51 alerts, which the workflow splits into two model calls [large-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-a9f3bb89c7c971e",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the reply repeats one id and adds an id that was not asked about [reply-with-extra-ids]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-e7315dd239ca7b4",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the reply repeats one id and adds an id that was not asked about [reply-with-extra-ids]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-9d5f7ab0fb35298",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the reply leaves out one of the two alerts [missing-verdict]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8ea51913a534ca3",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the reply leaves out one of the two alerts [missing-verdict]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8e1b692167f2fc8",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the model fails once, and the workflow retries and gets a verdict [model-error-then-success]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-c85de89ad156554",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the model fails once, and the workflow retries and gets a verdict [model-error-then-success]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-fc6eca29dc072c5",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the model fails on every attempt [model-error-exhausted]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-471abbd8103d03e",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the model fails on every attempt [model-error-exhausted]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-2cea3d6a4bc3844",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: one alert already has the analysis tag and one does not [already-analyzed]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-3a21872145b9c08",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: one alert already has the analysis tag and one does not [already-analyzed]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-91665934205a538",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the workflow is switched off in the configuration [workflow-disabled]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-f13e6ab38888d52",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the workflow is switched off in the configuration [workflow-disabled]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-bf40d8d93007fe9",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the configuration has no connector [no-connector]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-f2c4f40c31c8824",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the configuration has no connector [no-connector]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
     {
       "id": "a8b69efd19fc2c2-67fc0a7e5a14a6e",
       "title": "Alert Analysis managed workflow — caller alerts gates skip-path run without calledByWorker completes and does not hit the empty-alerts fail gate",
@@ -56,8 +472,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/create_rule_step.spec.ts",
-        "line": 96,
-        "column": 55
+        "line": 124,
+        "column": 9
+      }
+    },
+    {
+      "id": "68c20e17ad478b8-0ab6d6a14822b92",
+      "title": "security.createRule workflow step creates an enabled rule when \"enabled\" is true",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/create_rule_step.spec.ts",
+        "line": 150,
+        "column": 23
       }
     },
     {
@@ -70,8 +500,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/create_rule_step.spec.ts",
-        "line": 122,
-        "column": 61
+        "line": 174,
+        "column": 39
       }
     },
     {
@@ -116,6 +546,286 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_trigger_registration.spec.ts",
         "line": 44,
         "column": 25
+      }
+    },
+    {
+      "id": "6a8358ded703340-b45f0f77b83acb3",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.alertAssigneesChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-4bf0d777fd0b2c5",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.alertStatusChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-9f43890b3b843c5",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.alertTagsChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-a4a8200a0b98cf4",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.attackAssigneesChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-d1612fc227849ee",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.attackStatusChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-9d228fabfa8475f",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.attackTagsChanged event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-1c24b32dc7da8cd",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.noteCreated event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-fe0ce80abd3ba6a",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security.noteUpdated event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 109,
+        "column": 16
+      }
+    },
+    {
+      "id": "6a8358ded703340-c662603b9b34dfc",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation reports unknown security trigger event fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 123,
+        "column": 34
+      }
+    },
+    {
+      "id": "6a8358ded703340-81ada9e7bbba996",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation resolves security step output fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 139,
+        "column": 5
+      }
+    },
+    {
+      "id": "6a8358ded703340-43cc9b43ee40c07",
+      "title": "Security Solution - Workflow schemas introspection workflow YAML validation reports unknown security step output fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 155,
+        "column": 29
+      }
+    },
+    {
+      "id": "6a8358ded703340-c1e574506481774",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.alertAssigneesChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-1e18d8d23ed8c47",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.alertStatusChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-e2c8f98898fdaf2",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.alertTagsChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-03d49fef829bec5",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.attackAssigneesChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-4936c0cb3281e86",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.attackStatusChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-94e03a70bc139e5",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.attackTagsChanged event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-ea6b3ad92b081f1",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.noteCreated event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-f9277a0e78e3c42",
+      "title": "Security Solution - Workflow schemas introspection trigger definitions agent tool exposes security.noteUpdated event context schema",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 161,
+        "column": 70
+      }
+    },
+    {
+      "id": "6a8358ded703340-3a2c692a1b81d07",
+      "title": "Security Solution - Workflow schemas introspection step definitions agent tool exposes security step input params and output summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/security_workflow_schemas_introspection.spec.ts",
+        "line": 179,
+        "column": 5
       }
     }
   ]

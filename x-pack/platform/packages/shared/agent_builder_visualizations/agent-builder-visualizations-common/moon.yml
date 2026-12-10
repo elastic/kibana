@@ -16,7 +16,8 @@ project:
   channel: ''
   owner: '@elastic/kibana-dashboards'
   sourceRoot: x-pack/platform/packages/shared/agent_builder_visualizations/agent-builder-visualizations-common
-dependsOn: []
+dependsOn:
+  - '@kbn/vega-constants'
 tags:
   - shared-common
   - package
@@ -28,6 +29,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

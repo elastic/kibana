@@ -29,6 +29,17 @@ if [[ -z "${TEST_RUN_ID:-}" ]] && [[ -n "${BUILDKITE_BUILD_ID:-}" ]]; then
   export TEST_RUN_ID="bk-${BUILDKITE_BUILD_ID}"
 fi
 
+# A Buildkite retry reuses the build-scoped TEST_RUN_ID (set above or inherited from the
+# fanout), so a retried pin-enabled step would export its scores under the same execution
+# ID as the failed attempt's partial export and pin the union of both attempts. Salting
+# the seed per job gives every attempt its own execution: the pin and the comparisons
+# read the full execution ID back from this job's metadata, so nothing needs the unsalted
+# form. Only the executing per-connector step salts (EVAL_PROJECT), and only once.
+if [[ "${EVAL_PIN_BASELINE:-}" == "1" && -n "${EVAL_PROJECT:-}" && -n "${TEST_RUN_ID:-}" &&
+  -n "${BUILDKITE_JOB_ID:-}" && "${TEST_RUN_ID}" != *"-job-"* ]]; then
+  export TEST_RUN_ID="${TEST_RUN_ID}-job-${BUILDKITE_JOB_ID}"
+fi
+
 # Bootstrap workspace deps + download build artifacts (same setup as FTR/Scout CI steps)
 source .buildkite/scripts/steps/functional/common.sh
 
@@ -36,9 +47,17 @@ EVAL_SUITE_INFO="$(
   node x-pack/platform/packages/shared/kbn-evals/scripts/ci/get_suite_info.js "$EVAL_SUITE_ID" || true
 )"
 EVAL_SUITE_NAME="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.name // empty' 2>/dev/null || true)"
+# Suites comparing against a pinned baseline don't get the fresh-baseline refresh flow:
+# unblocking it would post an ungated branch comparison over the pinned verdict.
+EVAL_SUITE_PINNED_BASELINE="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.pinnedBaseline // false' 2>/dev/null || echo false)"
 EVAL_SUITE_SLACK_CHANNEL="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.slackChannel // empty' 2>/dev/null || true)"
 # Per-suite step timeout for suites that legitimately need longer than the 120m default.
 EVAL_SUITE_STEP_TIMEOUT="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.stepTimeoutInMinutes // empty' 2>/dev/null || true)"
+# A one-shard step runs a fraction of the suite, so a suite can give it a shorter budget than a
+# step that runs every spec (a grep run, or a suite without shards).
+EVAL_SUITE_SHARD_STEP_TIMEOUT="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.shardStepTimeoutInMinutes // empty' 2>/dev/null || true)"
+# Per-suite fanout concurrency for suites with more shards than the default 4 lets run at once.
+EVAL_SUITE_FANOUT_CONCURRENCY="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.fanoutConcurrency // empty' 2>/dev/null || true)"
 # The suite's Scout arch/domain, for steps (e.g. the weekly pipeline) that don't pass them. The
 # suite's domain only applies to its own arch, so an EVAL_SCOUT_ARCH override falls back to the
 # run_suite.sh default domain for that arch instead of e.g. `stateful/observability_complete`.
@@ -48,6 +67,10 @@ if [[ -z "${EVAL_SCOUT_DOMAIN:-}" && "${EVAL_SCOUT_ARCH:-stateful}" == "$_suite_
   EVAL_SCOUT_DOMAIN="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.scoutDomain // empty' 2>/dev/null || true)"
 fi
 unset _suite_scout_arch
+# Resolve the Scout serverConfigSet: explicit override, else the suite's own (the on-demand pipeline
+# doesn't forward it, and the default evals_tracing stack disables suite plugins), else evals_tracing.
+source .buildkite/scripts/steps/evals/resolve_server_config_set.sh
+EVAL_SERVER_CONFIG_SET="$(resolve_server_config_set "${EVAL_SUITE_INFO}")"
 
 cleanup() {
   if [[ -n "${SCOUT_PID:-}" ]]; then
@@ -129,7 +152,7 @@ source .buildkite/scripts/steps/evals/setup_connectors.sh
 # This is the only practical way to run all connector projects within the 1h job timeout.
 EVAL_FANOUT="${EVAL_FANOUT:-}"
 EVAL_PROJECT="${EVAL_PROJECT:-}"
-EVAL_FANOUT_CONCURRENCY="${EVAL_FANOUT_CONCURRENCY:-4}"
+EVAL_FANOUT_CONCURRENCY="${EVAL_FANOUT_CONCURRENCY:-${EVAL_SUITE_FANOUT_CONCURRENCY:-4}}"
 
 # Optional: extend eval connectors with EIS models (Elastic Inference Service).
 # This is intentionally done here (post-bootstrap) so Node scripts can import repo packages if needed.
@@ -174,7 +197,7 @@ if [[ "${EVAL_FANOUT:-}" == "1" ]] && [[ -z "${EVAL_PROJECT:-}" ]]; then
   if ! command -v buildkite-agent >/dev/null 2>&1; then
     echo "EVAL_FANOUT=1 requires buildkite-agent; falling back to running all projects in-process"
   else
-    # One JSON object per line: { connectorId, shardId, specFiles }. Read below with `jq`.
+    # One JSON object per line: { connectorId, shardId, specFiles, judge? }. Read below with `jq`.
     # Weekly runs apply specModelGroups[] so a connector only gets the specs in a shard that asked for it.
     FANOUT_MATRIX="$(
       EVAL_SUITE_INFO="${EVAL_SUITE_INFO}" \
@@ -239,6 +262,11 @@ EOF
       # most suite/model combinations through without per-suite special-casing.
       timeout_in_minutes="${EVAL_STEP_TIMEOUT_IN_MINUTES:-${EVAL_SUITE_STEP_TIMEOUT:-120}}"
 
+      # The reason is free-form prose going into a double-quoted YAML scalar that
+      # buildkite-agent interpolates on upload: escape backslashes, quotes and `$`
+      # (as `$$`), and flatten newlines, or the upload fails or substitutes env vars.
+      eval_pin_baseline_reason_yaml="$(printf '%s' "${EVAL_PIN_BASELINE_REASON:-}" | tr '\r\n' '  ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/$$/g')"
+
       fanout_step_keys=()
       fanout_connector_ids=()
       # Each matrix row is one step, a JSON object { connectorId, shardId, specFiles }. shardId is ""
@@ -261,6 +289,30 @@ EOF
         fi
         fanout_step_keys+=("$step_key")
 
+        # A shard's `judge` in evals.suites.json pins its evaluation connector. The agent model
+        # stays EVAL_PROJECT, and shards without one keep the suite-wide judge.
+        row_judge="$(jq -r '.judge // ""' <<<"$row")"
+        step_judge_connector="${row_judge:-${EVAL_CONNECTOR_ID:-}}"
+
+        # A shard in one of the suite's `concurrencyGroups` shares that group's limit, across builds,
+        # instead of the suite-wide one, so heavy shards can be capped without holding back the rest.
+        step_timeout_in_minutes="${timeout_in_minutes}"
+        if [[ -n "$shard_id" && -z "${EVAL_STEP_TIMEOUT_IN_MINUTES:-}" && -n "${EVAL_SUITE_SHARD_STEP_TIMEOUT:-}" ]]; then
+          step_timeout_in_minutes="${EVAL_SUITE_SHARD_STEP_TIMEOUT}"
+        fi
+
+        step_concurrency_group="kbn-evals-${group_key_safe}"
+        step_concurrency="${EVAL_FANOUT_CONCURRENCY}"
+        row_concurrency_group="$(jq -r '.concurrencyGroup // ""' <<<"$row")"
+        if [[ -n "$row_concurrency_group" ]]; then
+          step_concurrency="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r --arg group "$row_concurrency_group" '.concurrencyGroups[$group] // empty')"
+          if [[ ! "$step_concurrency" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Shard ${shard_id} names concurrencyGroup \"${row_concurrency_group}\", which the suite's concurrencyGroups does not define" >&2
+            exit 1
+          fi
+          step_concurrency_group="${step_concurrency_group}-$(printf '%s' "$row_concurrency_group" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9_-]+/-/g; s/-+/-/g; s/^-|-$//g')"
+        fi
+
         cat >>"$FANOUT_PIPELINE_FILE" <<EOF
       - label: "${step_label}"
         key: "${step_key}"
@@ -271,7 +323,7 @@ EOF
           FTR_EIS_CCM: "${FTR_EIS_CCM:-}"
           EVAL_INCLUDE_EIS_MODELS: "${EVAL_INCLUDE_EIS_MODELS:-}"
           EVAL_MODEL_GROUPS: "${EVAL_MODEL_GROUPS:-}"
-          EVAL_CONNECTOR_ID: "${EVAL_CONNECTOR_ID:-}"
+          EVAL_CONNECTOR_ID: "${step_judge_connector}"
           EVAL_SUITE_ID: "${EVAL_SUITE_ID}"
           EVAL_SUITE_NAME: "${EVAL_SUITE_NAME:-}"
           EVAL_SUITE_SLACK_CHANNEL: "${EVAL_SUITE_SLACK_CHANNEL:-}"
@@ -287,9 +339,11 @@ EOF
           EVAL_SPEC_FILES: "${shard_spec_file_args}"
           EVAL_REPETITIONS: "${EVAL_REPETITIONS:-}"
           EVAL_CONCURRENCY: "${EVAL_CONCURRENCY:-}"
-        timeout_in_minutes: ${timeout_in_minutes}
-        concurrency_group: "kbn-evals-${group_key_safe}"
-        concurrency: ${EVAL_FANOUT_CONCURRENCY}
+          EVAL_PIN_BASELINE: "${EVAL_PIN_BASELINE:-}"
+          EVAL_PIN_BASELINE_REASON: "${eval_pin_baseline_reason_yaml}"
+        timeout_in_minutes: ${step_timeout_in_minutes}
+        concurrency_group: "${step_concurrency_group}"
+        concurrency: ${step_concurrency}
         agents:
           image: family/kibana-ubuntu-2404
           imageProject: elastic-images-prod
@@ -306,6 +360,7 @@ EOF
         if [[ "$fanout_preemptible" == "true" ]]; then
           cat >>"$FANOUT_PIPELINE_FILE" <<EOF
           preemptible: true
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         retry:
           automatic:
             - exit_status: "-1"
@@ -332,7 +387,7 @@ EOF
       EVAL_NOTIFY_BRANCH="${BUILDKITE_PIPELINE_DEFAULT_BRANCH:-main}"
       
       # Enable the suite owner notify step when there is somewhere to send triage:
-      # - weekly: the suite's team channel
+      # - weekly and daily: their channel, on the default branch only
       # - any run: a PR comment (PR context) or EVAL_SLACK_NOTIFICATION_CHANNEL
       enable_suite_owner_notify="false"
       if [[ "${KBN_EVALS_WEEKLY:-}" =~ ^(1|true)$ ]] && [[ -n "${EVAL_SUITE_SLACK_CHANNEL:-}" ]] && [[ "${BUILDKITE_BRANCH:-}" == "${EVAL_NOTIFY_BRANCH}" ]]; then
@@ -340,10 +395,17 @@ EOF
       elif [[ -n "${resolved_pr_number}" ]]; then
         enable_suite_owner_notify="true"
       elif [[ -n "${EVAL_SLACK_NOTIFICATION_CHANNEL:-}" ]]; then
-        enable_suite_owner_notify="true"
+        # A daily build on another branch (possible by overriding the pipeline's branch filter)
+        # would otherwise report that branch as a daily regression.
+        if [[ "${KBN_EVALS_DAILY:-}" =~ ^(1|true)$ ]] && [[ "${BUILDKITE_BRANCH:-}" != "${EVAL_NOTIFY_BRANCH}" ]]; then
+          echo "Daily evals on ${BUILDKITE_BRANCH:-?}: skipping the Slack notification (only ${EVAL_NOTIFY_BRANCH} posts)"
+        else
+          enable_suite_owner_notify="true"
+        fi
       fi
 
       if [[ "${enable_suite_owner_notify}" == "true" ]]; then
+        fanout_step_keys_csv="$(IFS=,; echo "${fanout_step_keys[*]}")"
         cat >>"$FANOUT_PIPELINE_FILE" <<EOF
       - label: "LLM Evals: ${EVAL_SUITE_ID} (suite owner notify)"
         key: "kbn-evals-${group_key_safe}-suite-owner-notify"
@@ -351,11 +413,13 @@ EOF
         env:
           KBN_EVALS: "1"
           KBN_EVALS_WEEKLY: "${KBN_EVALS_WEEKLY:-}"
+          KBN_EVALS_DAILY: "${KBN_EVALS_DAILY:-}"
           EVAL_SUITE_ID: "${EVAL_SUITE_ID}"
           EVAL_SUITE_SLACK_CHANNEL: "${EVAL_SUITE_SLACK_CHANNEL:-}"
           EVAL_SLACK_NOTIFICATION_CHANNEL: "${EVAL_SLACK_NOTIFICATION_CHANNEL:-}"
           EVAL_PR_NUMBER: "${resolved_pr_number}"
           EVAL_SUITE_NAME: "${EVAL_SUITE_NAME:-}"
+          EVAL_FANOUT_STEP_KEYS: "${fanout_step_keys_csv}"
         depends_on:
 EOF
         for key in "${fanout_step_keys[@]}"; do
@@ -372,6 +436,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 
@@ -404,10 +469,14 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
         # Refresh baseline block + trigger (top-level — 2-space indent).
         # The trigger fires a fresh main eval run so the PR comment is updated
-        # with a same-day baseline when the auto-discovered one is stale.
+        # with a same-day baseline when the auto-discovered one is stale. Pinned-baseline
+        # suites skip it: their reference is the pin, and the fresh-baseline run would
+        # post an ungated branch comparison over the pinned verdict.
+        if [[ "${EVAL_SUITE_PINNED_BASELINE}" != "true" ]]; then
         cat >>"$FANOUT_PIPELINE_FILE" <<EOF
   - block: "LLM Evals: Refresh ${suite_display_name}"
     key: "kbn-evals-${group_key_safe}-refresh-block"
@@ -436,6 +505,7 @@ EOF
         EVAL_SCOUT_ARCH: "${EVAL_SCOUT_ARCH:-}"
         EVAL_SCOUT_DOMAIN: "${EVAL_SCOUT_DOMAIN:-}"
 EOF
+        fi
       elif [[ -n "${FRESH_BASELINE_PR_EXPERIMENT_ID:-}" ]]; then
         # Fresh-baseline mode: emit the post-comparison step inside the fanout so
         # it starts only after all model steps have written their execution IDs to
@@ -448,7 +518,7 @@ EOF
           KBN_EVALS: "1"
           EVAL_SUITE_ID: "${EVAL_SUITE_ID}"
           EVAL_SUITE_IDS: "${EVAL_SUITE_ID}"
-          GITHUB_PR_NUMBER: "${EVAL_PR_NUMBER:-}"
+          EVAL_PR_NUMBER: "${EVAL_PR_NUMBER:-}"
           FRESH_BASELINE_PR_EXPERIMENT_ID: "${FRESH_BASELINE_PR_EXPERIMENT_ID}"
         depends_on:
 EOF
@@ -464,6 +534,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 
@@ -482,6 +553,12 @@ EOF
       )"
       buildkite-agent meta-data set "kbn-evals:connectors:${EVAL_SUITE_ID}" "$_connectors_csv" 2>/dev/null || true
 
+      # The `evals gate` waits on this status until the post-comparison step replaces it with the
+      # verdict. No-op for suites without a regressionGate.
+      if [[ -n "${BUILDKITE_PULL_REQUEST:-}" && "${BUILDKITE_PULL_REQUEST}" != "false" ]]; then
+        node .buildkite/scripts/steps/evals/regression_gate.ts pending "$EVAL_SUITE_ID" || true
+      fi
+
       echo "Fanout uploaded. Exiting parent step."
       exit 0
     fi
@@ -496,15 +573,26 @@ df -h .
 du -sh .es node_modules "${KIBANA_BUILD_LOCATION:-}" 2>/dev/null || true
 
 # A suite's `scoutHook` reads the evals config on stdin and prints `{ env }`, exported for Scout and
-# Playwright so the suite's server config set can read it.
+# Playwright so the suite's server config set can read it. A suite with a `vaultSecret` gets its own
+# secret instead of the general config, so its credentials rotate without touching other suites.
 EVAL_SUITE_SCOUT_HOOK="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.scoutHook // empty' 2>/dev/null || true)"
+EVAL_SUITE_VAULT_SECRET="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '.vaultSecret // empty' 2>/dev/null || true)"
 if [[ -n "$EVAL_SUITE_SCOUT_HOOK" ]]; then
-  if [[ -n "${KBN_EVALS_CONFIG_B64:-}" ]]; then
+  if [[ -n "$EVAL_SUITE_VAULT_SECRET" ]]; then
+    if [[ ! "$EVAL_SUITE_VAULT_SECRET" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+      echo "Invalid vaultSecret \"$EVAL_SUITE_VAULT_SECRET\" in evals.suites.json" >&2
+      exit 1
+    fi
+    _scout_hook_config="$(retry 5 5 vault kv get -field=config "kv/ci-shared/kbn-evals/$EVAL_SUITE_VAULT_SECRET" | base64 -d)"
+  elif [[ -n "${KBN_EVALS_CONFIG_B64:-}" ]]; then
     _scout_hook_config="$(printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d)"
   else
     _scout_hook_config='{}'
   fi
   _scout_hook_output="$(printf '%s' "$_scout_hook_config" | bash "$EVAL_SUITE_SCOUT_HOOK")"
+  # The native evals CLI invokes this hook again; give it the same suite-owned input.
+  KBN_EVALS_SCOUT_HOOK_CONFIG_B64="$(printf '%s' "$_scout_hook_config" | base64)"
+  export KBN_EVALS_SCOUT_HOOK_CONFIG_B64
   # Piped, not `<<<`: older bash backs here-strings with a temp file, and this holds the private key.
   while IFS= read -r _scout_hook_name; do
     [[ -z "$_scout_hook_name" ]] && continue
@@ -530,11 +618,7 @@ es_curl() {
 
 # Start Scout server in background (run Kibana from the distributable)
 SCOUT_SERVER_ARGS=(start-server --location local --arch "$SCOUT_ARCH" --domain "$SCOUT_DOMAIN" --kibanaInstallDir "${KIBANA_BUILD_LOCATION:?}")
-if [[ -n "${EVAL_SERVER_CONFIG_SET:-}" ]]; then
-  SCOUT_SERVER_ARGS+=(--serverConfigSet "$EVAL_SERVER_CONFIG_SET")
-else
-  SCOUT_SERVER_ARGS+=(--serverConfigSet evals_tracing)
-fi
+SCOUT_SERVER_ARGS+=(--serverConfigSet "$EVAL_SERVER_CONFIG_SET")
 
 node scripts/scout "${SCOUT_SERVER_ARGS[@]}" &
 SCOUT_PID=$!
@@ -669,19 +753,126 @@ if [[ -n "${EVAL_SPEC_FILES:-}" ]]; then
   EVAL_RUN_ARGS+=(${EVAL_SPEC_FILE_LIST[@]+"${EVAL_SPEC_FILE_LIST[@]}"})
 fi
 
+# stdin is detached so the CLI never prompts for a profile on agents that attach a terminal.
 run_eval_suite() {
   if [[ -n "${EVAL_PROJECT:-}" ]]; then
     KBN_EVALS_RUN_LOG="$(mktemp -t kbn-evals-run.XXXXXX.log)"
     export KBN_EVALS_RUN_LOG
     set +e
-    node scripts/evals run --suite "$EVAL_SUITE_ID" --project "$EVAL_PROJECT" "${EVAL_RUN_ARGS[@]}" 2>&1 | tee "$KBN_EVALS_RUN_LOG"
+    node scripts/evals run --suite "$EVAL_SUITE_ID" --project "$EVAL_PROJECT" "${EVAL_RUN_ARGS[@]}" </dev/null 2>&1 | tee "$KBN_EVALS_RUN_LOG"
     local eval_exit="${PIPESTATUS[0]}"
     set -e
     return "${eval_exit}"
   fi
 
-  node scripts/evals run --suite "$EVAL_SUITE_ID" "${EVAL_RUN_ARGS[@]}"
+  node scripts/evals run --suite "$EVAL_SUITE_ID" "${EVAL_RUN_ARGS[@]}" </dev/null
 }
 
+# Static pin preconditions, knowable before the suite runs: an off-main or filtered run
+# that can never pin must fail up front, not after an hour of evaluating every model.
+validate_pin_preconditions() {
+  if [[ "${EVAL_PIN_BASELINE:-}" != "1" ]]; then
+    return 0
+  fi
+  # A baseline must represent main: `on_demand.sh` passes EVAL_PIN_BASELINE through, so
+  # without this check an on-demand run of a feature branch could become the reference
+  # every PR is compared against. The override is two deliberate variables, not one
+  # accident, for the rare legitimate pin from another ref.
+  if [[ "${BUILDKITE_BRANCH:-}" != "main" && "${EVAL_PIN_BASELINE_ALLOW_BRANCH:-}" != "1" ]]; then
+    echo "EVAL_PIN_BASELINE=1 on branch '${BUILDKITE_BRANCH:-unknown}': baselines are pinned from main only. Set EVAL_PIN_BASELINE_ALLOW_BRANCH=1 to pin from another ref deliberately."
+    return 1
+  fi
+  # The branch is a build label, not proof of the checked-out code: an on-demand build
+  # selects branch and commit separately. Require the evaluated commit to sit on main's
+  # history too, whenever the ref is available to check against. The local origin/main
+  # can be stale on agents that check out by SHA, so refresh it first: a commit newer
+  # than a stale ref would otherwise be rejected as off-main.
+  if [[ "${EVAL_PIN_BASELINE_ALLOW_BRANCH:-}" != "1" ]]; then
+    git fetch --quiet origin main 2>/dev/null || true
+    if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+      if ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+        echo "EVAL_PIN_BASELINE=1 but the checked-out commit is not on main's history; refusing to pin it as the baseline."
+        return 1
+      fi
+    fi
+  fi
+  # An explicitly requested pin that cannot be published must fail the step: a scheduled
+  # baseline run finishing green with the active baseline unchanged would go unnoticed.
+  if [[ -n "${EVAL_GREP:-}" || -n "${EVAL_GREP_INVERT:-}" ]]; then
+    echo "EVAL_PIN_BASELINE=1 with EVAL_GREP/EVAL_GREP_INVERT would pin a filtered run as the suite baseline; refusing."
+    return 1
+  fi
+  # Spec-file filtering restricts the run the same way grep does; sharded suites set it
+  # too, but they are refused on EVAL_SHARD_ID below, so this covers unsharded use.
+  if [[ -n "${EVAL_SPEC_FILES:-}" ]]; then
+    echo "EVAL_PIN_BASELINE=1 with EVAL_SPEC_FILES would pin a subset of the suite as the baseline; refusing."
+    return 1
+  fi
+  # Shards of one suite/model share a composite execution ID but run as independent
+  # steps, so a per-shard pin could publish a partial execution as the baseline (and a
+  # successful shard would pin even when a sibling shard failed).
+  if [[ -n "${EVAL_SHARD_ID:-}" ]]; then
+    echo "Baseline pinning is not supported for sharded suites; cannot pin shard ${EVAL_SHARD_ID}."
+    return 1
+  fi
+}
+
+validate_pin_preconditions
 run_eval_suite
 
+# Scheduled baseline runs (EVAL_PIN_BASELINE=1, e.g. the monthly regression baseline
+# pipeline) pin this run's scores as the new baseline for the suite/model after the run
+# succeeds. PR runs never set this: they only compare against the pinned baseline.
+pin_baseline() {
+  if [[ "${EVAL_PIN_BASELINE:-}" != "1" ]]; then
+    return 0
+  fi
+  # Re-checked after the run: the env cannot change mid-step, but a refactor moving the
+  # pre-run call must not silently drop these guards.
+  validate_pin_preconditions || return 1
+  if [[ -z "${EVAL_PROJECT:-}" ]]; then
+    echo "EVAL_PIN_BASELINE=1 requires a per-connector step (EVAL_PROJECT); cannot pin."
+    return 1
+  fi
+
+  local composite=""
+  local ingest_failures=""
+  if command -v buildkite-agent >/dev/null 2>&1; then
+    composite="$(buildkite-agent meta-data get "kbn-evals:execution-id:${EVAL_SUITE_ID}:${EVAL_PROJECT}" 2>/dev/null || true)"
+    # evaluate.ts records score-export failures under this key, scoped by job ID so a
+    # clean retry of the step is not poisoned by a previous attempt's marker. With
+    # `--default ''` an unset key reads as empty with exit 0, so a non-zero exit is a
+    # metadata API error: pinning without knowing whether the export completed fails closed.
+    if ! ingest_failures="$(buildkite-agent meta-data get "kbn-evals:score-ingest-failures:${EVAL_SUITE_ID}:${EVAL_PROJECT}:${BUILDKITE_JOB_ID:-}" --default '' 2>/dev/null)"; then
+      echo "Could not read the score-ingest-failure marker for ${EVAL_SUITE_ID}/${EVAL_PROJECT}; refusing to pin without confirmation that the score export completed."
+      return 1
+    fi
+  fi
+  if [[ -z "$composite" ]]; then
+    echo "No execution ID recorded for ${EVAL_SUITE_ID}/${EVAL_PROJECT}; cannot pin baseline."
+    return 1
+  fi
+  # The execution-id key is build-scoped while pin executions are attempt-scoped (the
+  # job-salted TEST_RUN_ID): if this attempt's key write was lost, the key may still hold
+  # a previous attempt's execution, whose export this attempt's ingest marker says
+  # nothing about. Only pin what this attempt exported.
+  if [[ -n "${TEST_RUN_ID:-}" && "$composite" != "${TEST_RUN_ID}::"* ]]; then
+    echo "Execution ${composite} does not belong to this attempt (expected base ${TEST_RUN_ID}); refusing to pin another attempt's scores."
+    return 1
+  fi
+  # A green run can still have holes in its exported scores, and a baseline must be a
+  # complete snapshot. evaluate.ts also fails the eval step itself when a pin-enabled run
+  # loses scores; this marker is the backstop in case that signal is lost.
+  if [[ -n "$ingest_failures" ]]; then
+    echo "Score export reported ${ingest_failures} ingest failure(s) for ${EVAL_SUITE_ID}/${EVAL_PROJECT}; refusing to pin an incomplete baseline."
+    return 1
+  fi
+
+  echo "--- Pinning baseline for ${EVAL_SUITE_ID}/${EVAL_PROJECT}: ${composite}"
+  node scripts/evals ext pin-baseline \
+    --suite "$EVAL_SUITE_ID" \
+    --execution-id "$composite" \
+    --reason "${EVAL_PIN_BASELINE_REASON:-scheduled baseline run}"
+}
+
+pin_baseline
