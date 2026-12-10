@@ -214,7 +214,7 @@ const AUTH_CONTEXT: AuthContext = {
   getCustomHostSettings: () => undefined,
   // A token the emulator issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
-  getToken: async ({ scope }) => `Bearer ${issueAccessToken(scope)}`,
+  getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
   sslSettings: {},
 };

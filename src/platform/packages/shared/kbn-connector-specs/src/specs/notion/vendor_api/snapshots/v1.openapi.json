@@ -3481,7 +3481,6 @@
                 }
               ]
             },
-            "maxItems": 100,
             "type": "array"
           },
           "type": {

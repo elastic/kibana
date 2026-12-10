@@ -74,7 +74,7 @@
   "sources": {
     "v1": {
       "apiVersion": "version not set",
-      "fetchedAt": "2026-12-03T14:57:36.456Z",
+      "fetchedAt": "2026-12-07T11:16:34.434Z",
       "format": "swagger",
       "url": "https://raw.githubusercontent.com/argoproj/argo-cd/master/assets/swagger.json"
     }

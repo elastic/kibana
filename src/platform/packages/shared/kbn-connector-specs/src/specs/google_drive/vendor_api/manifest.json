@@ -61,7 +61,7 @@
   "sources": {
     "v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-12-03T14:56:32.743Z",
+      "fetchedAt": "2026-12-10T12:55:20.880Z",
       "format": "discovery",
       "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"
     }

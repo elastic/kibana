@@ -80,7 +80,7 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0.0",
-      "fetchedAt": "2026-12-03T14:56:36.260Z",
+      "fetchedAt": "2026-12-07T11:14:11.769Z",
       "format": "openapi",
       "url": "https://developers.notion.com/openapi.json"
     }

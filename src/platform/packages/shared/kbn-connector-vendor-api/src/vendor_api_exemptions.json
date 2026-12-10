@@ -19,6 +19,11 @@
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to one endpoint per service ({baseUrl}/api/v1.x/jsonrpc/{service}, such as network or incidents) and the method name is in the request body. Bitdefender publishes no OpenAPI/Swagger description, only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html), and OpenAPI path templates cannot distinguish the methods of a service."
   },
+  ".cisco_fmc": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Cisco publishes no official public machine-readable spec for the on-premises Secure Firewall Management Center REST API. The current spec can only be downloaded from the API Explorer of each appliance, behind the appliance sign-in. The only public copy is a stale 2022 Swagger file kept as a test fixture in CiscoDevNet/FMCAnsible (GPL-3.0), and Cisco states no redistribution terms for the spec."
+  },
   ".cisco_ise": {
     "category": "permanent",
     "apiType": "no_public_spec",

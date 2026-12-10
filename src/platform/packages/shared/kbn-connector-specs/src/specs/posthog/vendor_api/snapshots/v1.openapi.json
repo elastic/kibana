@@ -3998,6 +3998,15 @@
         ],
         "type": "string"
       },
+      "AnnotationsStyle": {
+        "enum": [
+          "markers",
+          "lines",
+          "hover"
+        ],
+        "title": "AnnotationsStyle",
+        "type": "string"
+      },
       "AssigneeTypeEnum": {
         "enum": [
           "user",
@@ -10260,6 +10269,17 @@
           "p99_count_per_actor"
         ],
         "title": "CountPerActorMathType",
+        "type": "string"
+      },
+      "CreationContextEnum": {
+        "enum": [
+          "feature_flags",
+          "experiments",
+          "surveys",
+          "early_access_features",
+          "web_experiments",
+          "product_tours"
+        ],
         "type": "string"
       },
       "CurrencyCode": {
@@ -25278,7 +25298,7 @@
           "creation_context": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/FeatureFlagCreationContextEnum"
+                "$ref": "#/components/schemas/CreationContextEnum"
               }
             ],
             "writeOnly": true
@@ -25479,17 +25499,6 @@
           }
         },
         "type": "object"
-      },
-      "FeatureFlagCreationContextEnum": {
-        "enum": [
-          "feature_flags",
-          "experiments",
-          "surveys",
-          "early_access_features",
-          "web_experiments",
-          "product_tours"
-        ],
-        "type": "string"
       },
       "FeatureFlagExperimentSetMetadata": {
         "properties": {
@@ -45200,7 +45209,8 @@
           "keyword_gap",
           "spend_without_conversions",
           "striking_distance",
-          "keyword_tracking"
+          "keyword_tracking",
+          "conversion_mismatch"
         ],
         "title": "MarketingAnalyticsRecommendationRule",
         "type": "string"
@@ -45627,6 +45637,18 @@
       "MarketingAnalyticsRecommendationsSource": {
         "additionalProperties": false,
         "properties": {
+          "adGroupTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgrouptable"
+          },
           "adTable": {
             "anyOf": [
               {
@@ -88981,6 +89003,17 @@
               }
             ],
             "default": null
+          },
+          "annotationsStyle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnnotationsStyle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "markers"
           },
           "breakdown_histogram_bin_count": {
             "anyOf": [
