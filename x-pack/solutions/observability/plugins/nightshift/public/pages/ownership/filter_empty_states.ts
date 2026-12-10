@@ -14,7 +14,7 @@ import type { FilterEmptyState } from './filter_dropdown';
  * links move around inside Nightshift; with no router (a test) the text shows without a link.
  */
 export const useFilterEmptyStates = (): Record<
-  'team' | 'service' | 'source' | 'learnedIn',
+  'team' | 'service' | 'source' | 'connector' | 'learnedIn',
   FilterEmptyState
 > => {
   const history = useHistory() as ReturnType<typeof useHistory> | undefined;
@@ -59,6 +59,20 @@ export const useFilterEmptyStates = (): Record<
       }),
       action: action(
         i18n.translate('xpack.nightshift.filterEmpty.sourceAction', {
+          defaultMessage: 'Connect a source',
+        }),
+        '/sources'
+      ),
+    },
+    connector: {
+      title: i18n.translate('xpack.nightshift.filterEmpty.connectorTitle', {
+        defaultMessage: 'No connectors yet',
+      }),
+      description: i18n.translate('xpack.nightshift.filterEmpty.connectorDescription', {
+        defaultMessage: 'Connect PagerDuty, Rootly or GitHub to start learning.',
+      }),
+      action: action(
+        i18n.translate('xpack.nightshift.filterEmpty.connectorAction', {
           defaultMessage: 'Connect a source',
         }),
         '/sources'

@@ -70,11 +70,13 @@ describe('TeamCell on one line', () => {
     expect(cell).toHaveStyle({ flexWrap: 'nowrap', overflow: 'hidden', minWidth: '0' });
   });
 
-  it('shows +N for the other teams and lists their names in a plain tooltip', async () => {
+  it('shows two team badges, with +N for the rest listed in a tooltip', async () => {
     wrap(<TeamCell metadata={{ team: 'streams', teams: ['streams', 'cloud', 'platform'] }} />);
 
+    expect(screen.getByTestId('nightshiftTeamCellChip')).toHaveTextContent(LONG);
+    expect(screen.getByTestId('nightshiftTeamCellChip-cloud')).toHaveTextContent('Cloud');
     const more = screen.getByTestId('nightshiftTeamCellMore');
-    expect(more).toHaveTextContent('+2');
+    expect(more).toHaveTextContent('+1');
     fireEvent.mouseOver(more);
 
     const list = await screen.findByTestId('nightshiftTeamCellAll');
@@ -82,6 +84,18 @@ describe('TeamCell on one line', () => {
     expect(list).toHaveTextContent('Cloud');
     expect(list).toHaveTextContent('Platform');
     expect(list).not.toHaveTextContent(/confirmed|suggested/);
+  });
+
+  it('shows responsible and impacted as badges together', () => {
+    wrap(
+      <TeamCell
+        metadata={{ team: 'cloud', teams: ['cloud'], affected_teams: ['platform'] }}
+      />
+    );
+
+    expect(screen.getByTestId('nightshiftTeamCellChip')).toHaveTextContent('Cloud');
+    expect(screen.getByTestId('nightshiftTeamCellChip-platform')).toHaveTextContent('Platform');
+    expect(screen.queryByTestId('nightshiftTeamCellMore')).not.toBeInTheDocument();
   });
 
   it('shows a plain name link with no suggested styling or accept click', () => {

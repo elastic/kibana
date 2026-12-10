@@ -6,67 +6,43 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { createOwnershipClient, OwnershipNotFoundError } from './ownership_client';
+import { createMemoryOwnershipStore } from './ownership_store';
 import type { Team } from '../../common/ownership';
 
 const request = httpServerMock.createKibanaRequest();
 
-/** A saved objects client that keeps one object in memory, like the real one would. */
+/** An ownership client over an in-memory store, like the ES store would keep one doc per space. */
 const setup = () => {
-  let teams: Team[] | undefined;
-  let version = 0;
-  const so = {
-    get: jest.fn(async () => {
-      if (!teams) {
-        throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          'nightshift-ownership',
-          'ownership'
-        );
-      }
-      return { attributes: { teams }, version: String(version) };
-    }),
-    create: jest.fn(async (_type: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      version += 1;
-      return { attributes };
-    }),
-    update: jest.fn(async (_type: string, _id: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      version += 1;
-      return { attributes };
-    }),
-  };
+  const store = createMemoryOwnershipStore();
   const client = createOwnershipClient({
+    getStore: () => store,
     getDeps: () =>
       ({
-        savedObjects: {
-          getScopedClient: () => ({ asScopedToNamespace: () => so }),
-        },
         security: { authc: { getCurrentUser: () => ({ username: 'ana', full_name: 'Ana' }) } },
       }) as never,
   });
   const seed = (initial: Team[]) => {
-    teams = initial;
+    store.seed({ teams: initial });
   };
-  return { client, so, seed };
+  return { client, store, seed };
 };
 
 describe('ownership client', () => {
   it('reads the records once for calls that follow each other, and again after a write', async () => {
-    const { client, so } = setup();
+    const { client, store } = setup();
     await client.upsertTeam(request, undefined, { name: 'Opex Team' });
-    so.get.mockClear();
+    store.calls.read = 0;
 
     await Promise.all([client.listTeams(request), client.listServices(request)]);
     await client.listTeams(request);
-    expect(so.get).toHaveBeenCalledTimes(1);
+    expect(store.calls.read).toBe(1);
 
     await client.upsertTeam(request, 'opex-team', { email: 'opex@example.com' });
-    so.get.mockClear();
+    store.calls.read = 0;
     const [team] = await client.listTeams(request);
     expect(team.email).toBe('opex@example.com');
-    expect(so.get).toHaveBeenCalledTimes(1);
+    expect(store.calls.read).toBe(1);
   });
 
   it('creates a team with a slug and a history entry', async () => {

@@ -176,6 +176,8 @@ export interface InvestigationOwnerEvidence {
   /** The source's own words, which may carry a link. */
   evidence?: string;
   seen_at?: string;
+  /** The Nightshift work that found it (investigation, scan, chat), when known. */
+  learned_in?: { kind: string; id: string; label: string; at: string; source?: string };
 }
 
 /** A team suggested for the investigation, with why. Never routes by itself. */

@@ -24,7 +24,7 @@ import { useOwnershipApiActions } from '../../data/ownership/use_ownership_api';
 import { useConnectedSources } from './connected_sources';
 import { ago } from './freshness';
 import { oneLine, RowDecisions, shrinkable } from './flyout_section';
-import { useOpenSuggestion } from './object_flyout';
+import { useOpenObject, useOpenSuggestion } from './object_flyout';
 import type { ObjectRef } from './object_navigation';
 import { suggestionSource } from './suggestion_flyout';
 import type { SuggestionView } from './suggestions';
@@ -102,6 +102,7 @@ export const SuggestionsTab = ({
   const actions = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
   const open = useOpenSuggestion(target);
+  const openObject = useOpenObject();
   // A service's own "self" suggestion is Confirm in the header, not a row.
   const rows = suggestions.filter(({ field }) => field !== 'self');
 
@@ -158,7 +159,14 @@ export const SuggestionsTab = ({
         const text = suggestionValue(view);
         return (
           <EuiLink
-            onClick={() => open(view)}
+            onClick={() => {
+              // Suggested services open the service flyout (inherit); other fields open suggestion detail.
+              if (view.field === 'services') {
+                openObject({ kind: 'service', id: view.objectId });
+                return;
+              }
+              open(view);
+            }}
             css={oneLine}
             title={text}
             data-test-subj={`nightshiftSuggestionOpen-${view.key}`}

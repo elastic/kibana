@@ -24,7 +24,7 @@ import {
 export interface OwnershipView extends InvestigationRoutingView {
   /** Services causing the problem, which need the fix; usually one, often none yet. */
   causalServices: string[];
-  /** Services affected by the problem; the alerted-on one, the symptom, is first by default. */
+  /** Services impacted by the problem; the alerted-on one, the symptom, is first by default. */
   impactedServices: string[];
   /** The two service roles come from what a person chose, not from the stored combined list. */
   servicesSetByPerson: boolean;
@@ -58,8 +58,9 @@ const NO_OWNER_STATES: InvestigationRoutingState[] = ['no_owner', 'not_recorded'
 /**
  * The stored view with what the ownership records say now: for an investigation nobody owns
  * (routed by an accepted owner link), the owners suggested for its service and the teams that own
- * its other impacted services, each with the proof. Never routes: a person confirms from the
- * header. A routed investigation is returned as it is.
+ * its other impacted services, each with the proof. An unconfirmed link stays even when that team
+ * is already listed as impacted, so the header can ask someone to confirm it. Never routes: a
+ * person confirms from the header. A routed investigation is returned as it is.
  */
 export const withLiveRouting = (
   stored: OwnershipView,
@@ -73,12 +74,19 @@ export const withLiveRouting = (
   const suggested = live.suggested.filter(({ team }) => !responsibleIds.has(team));
   const suggestedAffected = (live.suggested_affected ?? []).filter(
     ({ team }) =>
-      !stored.affected.some(({ team_id: id }) => id === team) &&
       !responsibleIds.has(team) &&
       !removedTeams.includes(team) &&
       !suggested.some(({ team: id }) => id === team)
   );
   const service = stored.service ?? live.service;
+  const offeredAffected = live.affected.filter(
+    (role) =>
+      !stored.affected.some(({ team_id: id }) => id === role.team_id) &&
+      !responsibleIds.has(role.team_id) &&
+      !suggested.some(({ team }) => team === role.team_id) &&
+      !suggestedAffected.some(({ team }) => team === role.team_id) &&
+      !removedTeams.includes(role.team_id)
+  );
   let state: InvestigationRoutingState;
   if (stored.responsible.length > 0) {
     state = 'fallback';
@@ -93,6 +101,7 @@ export const withLiveRouting = (
     ...stored,
     state,
     service,
+    affected: [...stored.affected, ...offeredAffected],
     suggested,
     suggested_affected: suggestedAffected,
   };
@@ -146,10 +155,11 @@ export const readOwnership = (metadata: RawMetadata | undefined = {}): Ownership
       ];
   // Investigations with only the combined list (alerted-on first, then the rest): all of it is
   // impacted, the alerted-on service first, as the symptom. A cause leaves the impacted list.
+  const storedImpacted = list(metadata.impacted_services).map((name) => name.toLowerCase());
   const impactedServices = [
     ...new Set(
-      servicesSetByPerson
-        ? list(metadata.impacted_services).map((name) => name.toLowerCase())
+      servicesSetByPerson || storedImpacted.length > 0
+        ? storedImpacted
         : [
             ...alertedFirst,
             ...services,

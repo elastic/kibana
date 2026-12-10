@@ -22,7 +22,7 @@ const team = (partial: Partial<Team> & Pick<Team, 'slug' | 'name'>): Team => ({
 
 describe('the record model', () => {
   it('reads old confirmed records as accepted without writing anything', async () => {
-    const { client, seed, so } = setupOwnership();
+    const { client, seed, store } = setupOwnership();
     seed({
       teams: [
         team({
@@ -44,8 +44,7 @@ describe('the record model', () => {
       ['autoops', 'accepted'],
       ['billing', 'suggested'],
     ]);
-    expect(so.update).not.toHaveBeenCalled();
-    expect(so.create).not.toHaveBeenCalled();
+    expect(store.calls.write).toBe(0);
   });
 
   it('stores the new contact fields and the kind and telemetry names of a service', async () => {

@@ -73,6 +73,11 @@ export interface ConversationTemplateDetailsFlyoutDescriptor {
     metaBlocks?: FlyoutHeaderMetaBlockProps[];
     badges?: FlyoutHeaderBadgeProps[];
     infoBlocks?: FlyoutHeaderInfoBlockProps[];
+    /**
+     * When false, the flyout header stays expanded while the body scrolls (no collapse jump).
+     * Defaults to true. Investigation details turn this off so title / status / severity stay put.
+     */
+    collapseOnScroll?: boolean;
   };
   footer?: {
     primary?: FlyoutFooterPrimaryActionProps;

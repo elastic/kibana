@@ -81,7 +81,14 @@ export const useOwnership = (
   const provider = getTeamProvider();
   const isRouted = stored.responsible.some(({ reason }) => reason !== 'fallback');
   const { data: live } = useQuery({
-    queryKey: routingQueryKey(conversationId),
+    // The services the run recorded are part of the key: when it finishes and records them, the
+    // live read runs again, so the header fills in without a reload.
+    queryKey: [
+      ...routingQueryKey(conversationId),
+      metadata.causal_services,
+      metadata.impacted_services,
+      metadata.services,
+    ],
     queryFn: async () => (await provider!.getRouting!(conversationId)) ?? null,
     enabled: Boolean(provider?.getRouting) && !isRouted,
     staleTime: 15_000,

@@ -106,6 +106,12 @@ export interface FlyoutHeaderProps {
    * scroll position. The description, meta blocks, badges, and info blocks are not shown.
    */
   collapsed?: boolean;
+  /**
+   * When false, the header does not collapse as the body scrolls. Defaults to true. Turn off when
+   * the header already shows only what should stay pinned (title, status, severity) and the rest
+   * of the metadata lives in the scroll body — otherwise collapse animates and the content jumps.
+   */
+  collapseOnScroll?: boolean;
 }
 
 /** A block part authors its value as children, and the header zone fills in its `id`. */

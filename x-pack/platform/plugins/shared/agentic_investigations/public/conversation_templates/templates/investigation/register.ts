@@ -205,8 +205,9 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
-      // The hand-off offer and "Who's involved" open the Overview tab. Inside the flyout the module
-      // is loaded and the flyout's provider is around the tab, so it renders at once.
+      // Hand-off, ownership 2×2 card, and "Who's involved" open the Overview tab. Inside the
+      // flyout the module is loaded and the flyout's provider is around the tab, so it renders at once.
+      compactHeader: true,
       renderBelowBlocks: ({ conversationId, conversation }) =>
         ownershipModule
           ? React.createElement(ownershipModule.OverviewOwnership, { conversationId, conversation })
@@ -228,22 +229,18 @@ export const investigationTemplate: TemplateDefinition = {
             )
         : undefined,
       // The header's title, read from the investigation it polls with the overview; and, with
-      // escalations, whether the user may open one.
+      // escalations, whether the user may open one. Ownership blocks live in Overview (compactHeader).
       loadDetailsFlyoutContext: async () => {
-        const [Provider, { useInvestigationTitle }, ownership, escalationPrivileges] =
-          await Promise.all([
-            loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
-            import('./flyout/use_investigation_title'),
-            loadOwnership(),
-            escalationsEnabled
-              ? import('../../../escalations/hooks/use_escalation_privileges')
-              : undefined,
-          ]);
+        const [Provider, { useInvestigationTitle }, escalationPrivileges] = await Promise.all([
+          loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
+          import('./flyout/use_investigation_title'),
+          escalationsEnabled
+            ? import('../../../escalations/hooks/use_escalation_privileges')
+            : undefined,
+        ]);
         return {
           Provider,
           useTitle: useInvestigationTitle,
-          // Responsible, Affected and Services, in the panel with Status, Severity and Assignees.
-          useHeaderBlocks: ownership.useOwnershipHeaderBlocks,
           ...(escalationPrivileges && {
             useCanOpenEscalation: escalationPrivileges.useCanManageEscalations,
           }),

@@ -39,6 +39,9 @@ export const onboardTeamSkill = defineSkillType({
        line each with where you saw it. Record each with \`${OWNERSHIP_REPORT_TOOL_ID}\` so it
        shows as a suggestion the user can accept on the Teams page, and ask them to accept the
        ones that are right. Do not accept for them.
+       How to cite: one report per source, with \`evidence_source\` (the system you read it in, such
+       as github or pagerduty, never your own name), \`url\` (the exact page or file) and
+       \`evidence\` (a short quote). Never report from memory.
     4. **Knowledge.** In one line say how many wiki pages relate to the team and what it owns.
     5. **Gaps.** If a source that would help is not connected (for example PagerDuty for on-call,
        GitHub for code owners), recommend it in one line and say where to add it.

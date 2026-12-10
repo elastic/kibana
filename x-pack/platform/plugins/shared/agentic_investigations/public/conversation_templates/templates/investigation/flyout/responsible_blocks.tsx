@@ -12,7 +12,7 @@ import { i18n } from '@kbn/i18n';
 import type { InvestigationRoutingView, InvestigationTeamRole } from '../../../../../common';
 import { useOpenOwnershipObject } from './use_open_ownership_object';
 
-/** Why an affected team is there, for its tooltip. */
+/** Why an impacted team is there, for its tooltip. */
 export const affectedWhy = (role: InvestigationTeamRole, alerted?: string): string => {
   if (role.reason === 'person' && !role.was_responsible_until) {
     return role.set_by_user
@@ -194,10 +194,10 @@ export const WhoIsInvolved: React.FC<{ routing: InvestigationRoutingView }> = ({
           {joinNames(affected.map(({ team_id: id, name }) => teamLink(id, name)))}
           {affected.length === 1
             ? i18n.translate('xpack.agenticInvestigations.who.affectedOne', {
-                defaultMessage: ' is affected',
+                defaultMessage: ' is impacted',
               })
             : i18n.translate('xpack.agenticInvestigations.who.affectedMany', {
-                defaultMessage: ' are affected',
+                defaultMessage: ' are impacted',
               })}
           {affectedServices.length > 0 ? (
             <>

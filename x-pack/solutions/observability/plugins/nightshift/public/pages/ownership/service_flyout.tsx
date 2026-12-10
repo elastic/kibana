@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiText } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiLoadingSpinner,
+  EuiText,
+} from '@elastic/eui';
 import {
   SERVICE_KINDS,
   type ServiceKind,
@@ -27,9 +35,9 @@ import { useKibana } from '../../hooks/use_kibana';
 import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { FreshnessDot } from './freshness';
-import { askHelpUpdate } from './ask_missing';
+import { askHelpUpdate, askSuggestField } from './ask_missing';
 import { InvestigationsSection } from './investigations_section';
-import { KnowledgeSection } from './knowledge_card';
+import { KnowledgeSection, useKnowledgeEntryCount } from './knowledge_card';
 import {
   DetailsSection,
   HeaderDecision,
@@ -50,6 +58,7 @@ import {
   recordUpdatedAt,
   serviceSources,
   serviceState,
+  teamState,
   type KnownState,
 } from './ownership_model';
 import { seenInDataLine } from './seen_in_data';
@@ -57,7 +66,7 @@ import { SuggestionsTab } from './suggestions_tab';
 import { sameAsRowsFor, serviceSameAsRows } from './same_as';
 import { buildEvidenceRows } from './evidence_rows';
 import { stateTooltip } from './record_line';
-import { OwnershipStateBadge, StateMark, stateMarkLabel } from './state_badge';
+import { OwnershipStateBadge, TeamStateBadge } from './state_badge';
 import { FIELD_LABELS } from './to_confirm';
 import { useObjectEvidence } from './use_object_evidence';
 
@@ -128,6 +137,7 @@ export const ServiceFlyout = ({
   const investigations = investigationCounts.find(
     (entry) => entry.service.trim().toLowerCase() === id.trim().toLowerCase()
   )?.count;
+  const knowledgeCount = useKnowledgeEntryCount({ service: id });
   const state = service ? (serviceState(service) as KnownState) : undefined;
   const sources = service ? serviceSources(service) : [];
   const evidence = service
@@ -143,6 +153,7 @@ export const ServiceFlyout = ({
         sources,
         aliases: service.aliases,
         linked: service.linked_observations,
+        learnedIn: service.learned_in,
       })
     : [];
 
@@ -202,10 +213,18 @@ export const ServiceFlyout = ({
               save(record, FIELD_LABELS.telemetry_names, { telemetry_names: names }),
           };
   const rowProps = (field: ServiceField) => ({
-    suggestions: suggestionsForField(suggestions, field),
+    // Owner children already show the current owner (and Confirm when suggested) — do not
+    // also render InlineSuggestion for that same team.
+    suggestions: suggestionsForField(suggestions, field).filter(
+      (view) => field !== 'owner' || view.objectId !== service?.owner?.team
+    ),
     onOpenSuggestion: openSuggestion,
     onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
     onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
+    onAskSuggest:
+      ask && service
+        ? () => ask(askSuggestField('service', service.name, FIELD_LABELS[field]))
+        : undefined,
     edit: canManage && service ? editOf(service, field) : undefined,
   });
   const telemetryNames = service?.telemetry_names ?? [];
@@ -242,7 +261,7 @@ export const ServiceFlyout = ({
           />
         ) : undefined,
         confirm:
-          canManage && service && state !== 'confirmed' ? (
+          canManage && service && state === 'suggested' ? (
             <HeaderDecision
               noun="service"
               onConfirm={() =>
@@ -256,9 +275,7 @@ export const ServiceFlyout = ({
                     }),
                 })
               }
-              onDismiss={
-                state === 'suggested' ? () => dismissService.mutate(decisionOf(service)) : undefined
-              }
+              onDismiss={() => dismissService.mutate(decisionOf(service))}
               confirmTestSubject="nightshiftServiceFlyoutConfirm"
               dismissTestSubject="nightshiftServiceFlyoutDismiss"
             />
@@ -318,31 +335,82 @@ export const ServiceFlyout = ({
               <FieldRow field="owner" label={FIELD_LABELS.owner} {...rowProps('owner')}>
                 {service.owner ? (
                   <div data-test-subj="nightshiftServiceOwner">
-                    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-                      <EuiFlexItem grow={false} css={{ minInlineSize: 0, maxInlineSize: '100%' }}>
-                        <RelatedLink to={{ kind: 'team', id: service.owner.team }} truncate>
-                          {service.owner.name}
-                        </RelatedLink>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <FreshnessDot
-                          value={service.owner.name}
-                          meta={service.meta?.owner}
-                          testSubject="nightshiftServiceOwnerDot"
-                          dotOnly
-                        />
-                      </EuiFlexItem>
-                      {/* The owner's own state: a suggested owner is not a confirmed one. */}
-                      <EuiFlexItem grow={false} data-test-subj="nightshiftServiceOwnerState">
-                        <StateMark
-                          state={service.owner.status === 'suggested' ? 'suggested' : 'confirmed'}
-                          label={stateMarkLabel({
-                            state: service.owner.status === 'suggested' ? 'suggested' : 'confirmed',
-                            lastSet: service.meta?.owner?.last_set,
-                          })}
-                        />
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
+                    {(() => {
+                      const owner = service.owner;
+                      const team = teamList?.teams.find((item) => item.slug === owner.team);
+                      const recordState = team ? teamState(team) : undefined;
+                      return (
+                        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                          <EuiFlexItem
+                            grow={false}
+                            css={{ minInlineSize: 0, maxInlineSize: '100%' }}
+                          >
+                            {/* Team record state lives in the badge; the link status is separate. */}
+                            <TeamStateBadge
+                              state={recordState}
+                              testSubject="nightshiftServiceOwnerState"
+                            >
+                              <RelatedLink to={{ kind: 'team', id: owner.team }} truncate>
+                                {owner.name}
+                              </RelatedLink>
+                            </TeamStateBadge>
+                          </EuiFlexItem>
+                          <EuiFlexItem grow={false}>
+                            <FreshnessDot
+                              value={owner.name}
+                              meta={service.meta?.owner}
+                              testSubject="nightshiftServiceOwnerDot"
+                              dotOnly
+                              onlyWhenStale
+                            />
+                          </EuiFlexItem>
+                          <EuiFlexItem grow={false}>
+                            <EuiText size="xs">
+                              {owner.status === 'suggested' ? (
+                                <EuiLink
+                                  onClick={() => openSuggestion({ key: `owner:${owner.team}` })}
+                                  data-test-subj="nightshiftServiceOwnerLink"
+                                >
+                                  {i18n.translate(
+                                    'xpack.nightshift.serviceFlyout.ownerSuggestion',
+                                    { defaultMessage: 'Suggestion' }
+                                  )}
+                                </EuiLink>
+                              ) : (
+                                <EuiLink
+                                  onClick={() => tabs.setTab('evidence')}
+                                  data-test-subj="nightshiftServiceOwnerLink"
+                                >
+                                  {i18n.translate(
+                                    'xpack.nightshift.serviceFlyout.ownerConfirmed',
+                                    { defaultMessage: 'owner confirmed' }
+                                  )}
+                                </EuiLink>
+                              )}
+                            </EuiText>
+                          </EuiFlexItem>
+                          {canManage && owner.status === 'suggested' ? (
+                            <EuiFlexItem grow={false}>
+                              <EuiButtonEmpty
+                                size="xs"
+                                flush="both"
+                                onClick={() =>
+                                  acceptService.mutate({
+                                    id: service.name,
+                                    team: owner.team,
+                                  })
+                                }
+                                data-test-subj="nightshiftServiceOwnerConfirm"
+                              >
+                                {i18n.translate('xpack.nightshift.serviceFlyout.confirmOwner', {
+                                  defaultMessage: 'Confirm',
+                                })}
+                              </EuiButtonEmpty>
+                            </EuiFlexItem>
+                          ) : null}
+                        </EuiFlexGroup>
+                      );
+                    })()}
                   </div>
                 ) : undefined}
               </FieldRow>
@@ -383,10 +451,15 @@ export const ServiceFlyout = ({
           <InvestigationsSection filter={{ service: service.name }} total={investigations} />
         ) : undefined
       }
-      knowledge={
-        service ? (
-          <KnowledgeSection filter={{ service: service.name }} name={service.name} />
-        ) : undefined
+      knowledgeTab={
+        service
+          ? {
+              count: knowledgeCount,
+              content: (
+                <KnowledgeSection filter={{ service: service.name }} name={service.name} />
+              ),
+            }
+          : undefined
       }
     />
   );

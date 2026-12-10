@@ -17,6 +17,7 @@ import {
   learnedInKindsOf,
   matchesLearnedIn,
   mergeChanges,
+  scanRunsOf,
   splitRunIds,
   toRows,
 } from './learned_in';
@@ -99,5 +100,16 @@ describe('learned in helpers', () => {
     expect(
       learnedInFromParams(new URLSearchParams('learned_in=a,b&learned_in_kind=scan,nope'))
     ).toEqual({ runIds: ['a', 'b'], kinds: ['scan'] });
+  });
+
+  it('knows the scans connectors ran, even when no entry carries them', () => {
+    const runs = scanRunsOf([
+      {
+        latest: { scan_id: 'es-2', label: 'Overview - Production scan · 9 Dec' },
+        history: [{ scan_id: 'es-1' }],
+      },
+    ]);
+    expect([...runs.keys()]).toEqual(['es-2', 'es-1']);
+    expect(runs.get('es-2')?.label).toBe('Overview - Production scan · 9 Dec');
   });
 });

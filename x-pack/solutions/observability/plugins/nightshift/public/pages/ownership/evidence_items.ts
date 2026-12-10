@@ -8,15 +8,20 @@
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { EvidenceItem, EvidenceItemLink } from '../../components/ui/evidence_tab';
-import type { EvidenceLink, EvidenceRow } from './evidence_rows';
-import { AGENT_ID, knownSource, resolveObservationSource } from './observation_source';
+import type { EvidenceLink, EvidenceMethod, EvidenceRow } from './evidence_rows';
+import {
+  AGENT_ID,
+  NIGHTSHIFT_AGENT_LABEL,
+  knownSource,
+  resolveObservationSource,
+} from './observation_source';
 import { FIELD_LABELS } from './to_confirm';
 
 /**
- * Turns a team's or service's evidence rows into the Evidence tab's items: one event per row, each
- * tagged with the system it was seen in (never the agent that reported it), the marks (found,
- * confirmed) among them.
- * Investigations and wiki entries are not evidence of where it was seen, so they are left out.
+ * Turns a team's or service's evidence rows into the Evidence tab's items: one event per row.
+ * Source is always the connector or system it was read in (GitHub, Elasticsearch, a person...).
+ * Learned in is how it was found (an investigation, a scan, an import, the UI...). The agent that
+ * reported it is never a source. Investigations and wiki entries of their own are left out.
  */
 
 interface Resolved {
@@ -31,10 +36,85 @@ const PERSON = i18n.translate('xpack.nightshift.evidenceItems.person', {
 
 const FALLBACK_ICON: IconType = 'plugs';
 
+/** Where nothing says which system it was read in: never the agent that reported it. */
+const UNKNOWN_SOURCE = {
+  id: 'unknown',
+  label: i18n.translate('xpack.nightshift.evidenceItems.unknownSource', {
+    defaultMessage: 'Unknown source',
+  }),
+  icon: 'question' as IconType,
+};
+
+const NIGHTSHIFT_SOURCE = {
+  id: 'nightshift',
+  label: 'Nightshift',
+  icon: 'sparkles' as IconType,
+};
+
+const reportedBy = (reporter: string) =>
+  i18n.translate('xpack.nightshift.evidenceItems.reportedBy', {
+    defaultMessage: 'Reported by {reporter}',
+    values: { reporter },
+  });
+
+/** How it was found, for the Learned in column. Never a connector name. */
+export const methodLabel = (method: EvidenceMethod): string => {
+  const named = method.label?.trim();
+  const generic =
+    named && ['investigation', 'scan', 'chat', 'import'].includes(named.toLowerCase())
+      ? undefined
+      : named;
+  switch (method.kind) {
+    case 'investigation':
+      return (
+        generic ??
+        i18n.translate('xpack.nightshift.evidenceItems.method.investigation', {
+          defaultMessage: 'Investigation',
+        })
+      );
+    case 'scan':
+      return (
+        generic ??
+        i18n.translate('xpack.nightshift.evidenceItems.method.scan', {
+          defaultMessage: 'Scan',
+        })
+      );
+    case 'chat':
+      return (
+        generic ??
+        i18n.translate('xpack.nightshift.evidenceItems.method.chat', {
+          defaultMessage: 'Chat',
+        })
+      );
+    case 'import':
+      return i18n.translate('xpack.nightshift.evidenceItems.method.import', {
+        defaultMessage: 'Import',
+      });
+    case 'ui':
+      return i18n.translate('xpack.nightshift.evidenceItems.method.ui', {
+        defaultMessage: 'Edited in the UI',
+      });
+    case 'api':
+      return i18n.translate('xpack.nightshift.evidenceItems.method.api', {
+        defaultMessage: 'Set via API',
+      });
+    case 'telemetry':
+      return i18n.translate('xpack.nightshift.evidenceItems.method.telemetry', {
+        defaultMessage: 'Seen in data',
+      });
+    default:
+      return generic ?? method.kind;
+  }
+};
+
 const isMark = (key: string) =>
   key === 'mark' || key === 'created' || key === 'previously_dismissed';
 const isLeftOut = (key: string) =>
   key.startsWith('wiki:') || key === 'investigations' || key.startsWith('alias:');
+const isInvestigationRow = (row: EvidenceRow) =>
+  row.key === 'learned:investigation' ||
+  row.key === 'source:investigation' ||
+  row.source === 'investigation';
 
 /** "Owner: Risk", "Kind: service": built from the field and value, not from the long text. */
 export const observedSummary = (field: string, value: string): string =>
@@ -60,9 +140,29 @@ export const toEvidenceItems = (
     if (isLeftOut(row.key)) {
       continue;
     }
+    const method = row.method ? methodLabel(row.method) : undefined;
     if (isMark(row.key)) {
       const fromPerson = !row.source || row.source === 'person';
       const found = fromPerson ? undefined : resolveObservationSource({ source: row.source! });
+      // An agent that found it is the reporter, not a system: say so under "Unknown source".
+      if (found?.id === AGENT_ID) {
+        merged.set(row.key, {
+          key: row.key,
+          title: i18n.translate('xpack.nightshift.evidenceItems.foundByAgentTitle', {
+            defaultMessage: 'Found, but the system it was read in was not recorded',
+          }),
+          note: reportedBy(NIGHTSHIFT_AGENT_LABEL),
+          source: UNKNOWN_SOURCE,
+          method:
+            method ??
+            i18n.translate('xpack.nightshift.evidenceItems.method.agent', {
+              defaultMessage: 'Nightshift agent',
+            }),
+          at: row.at,
+          links: [],
+        });
+        continue;
+      }
       const shown = found ? resolve(found.id) : undefined;
       merged.set(row.key, {
         key: row.key,
@@ -74,10 +174,37 @@ export const toEvidenceItems = (
               icon: shown!.icon,
             }
           : row.source
-            ? { id: 'person', label: row.actor ?? PERSON, icon: 'user' }
-            : { id: 'nightshift', label: 'Nightshift', icon: 'sparkles' },
+            ? { id: 'person', label: PERSON, icon: 'user' }
+            : NIGHTSHIFT_SOURCE,
+        method:
+          method ??
+          (fromPerson
+            ? i18n.translate('xpack.nightshift.evidenceItems.method.ui', {
+                defaultMessage: 'Edited in the UI',
+              })
+            : undefined),
         at: row.at,
         links: [],
+      });
+      continue;
+    }
+    if (isInvestigationRow(row)) {
+      // How = investigation; Source = Nightshift (it learned it), never "Investigation".
+      merged.set(row.key, {
+        key: row.key,
+        title:
+          row.title ??
+          i18n.translate('xpack.nightshift.evidenceItems.foundDuringInvestigation', {
+            defaultMessage: 'Found during an investigation',
+          }),
+        source: NIGHTSHIFT_SOURCE,
+        method:
+          method ??
+          i18n.translate('xpack.nightshift.evidenceItems.method.investigation', {
+            defaultMessage: 'Investigation',
+          }),
+        at: row.at,
+        links: row.links.map((link) => linkOf(link)),
       });
       continue;
     }
@@ -91,18 +218,27 @@ export const toEvidenceItems = (
           evidence: observed?.evidence,
           url: row.links.find(({ url }) => url)?.url,
         });
+    const isAgentOnly = resolved.id === AGENT_ID;
     const shown = resolve(resolved.id);
     const own = knownSource(resolved.id);
     // A system we know is named as we name it; anything else, by the connector's own name.
-    const label = own.known || resolved.id === AGENT_ID ? resolved.label : shown.name;
+    const label = own.known ? resolved.label : shown.name;
     const icon = shown.icon === FALLBACK_ICON && own.icon ? own.icon : shown.icon;
+    const source = isAgentOnly
+      ? UNKNOWN_SOURCE
+      : row.source === 'unknown' || resolved.id === 'unknown'
+        ? UNKNOWN_SOURCE
+        : resolved.id === 'nightshift'
+          ? NIGHTSHIFT_SOURCE
+          : { id: resolved.id, label, icon };
+    const note = isAgentOnly ? NIGHTSHIFT_AGENT_LABEL : (resolved.viaAgent ?? row.reportedBy);
     const links = row.links.map((link) =>
-      link.url
+      link.url && source.id !== 'unknown'
         ? linkOf({
             ...link,
             label: i18n.translate('xpack.nightshift.evidenceItems.openIn', {
               defaultMessage: 'Open in {source}',
-              values: { source: label },
+              values: { source: source.label },
             }),
           })
         : linkOf(link)
@@ -114,14 +250,27 @@ export const toEvidenceItems = (
         : row.text;
     // One row per source, field and value: "reported" and "suggested" are the same thing seen.
     const key = observed
-      ? `${resolved.id}|${observed.field}|${observed.value}`.toLowerCase()
+      ? `${source.id}|${observed.field}|${observed.value}`.toLowerCase()
       : row.key;
     const detail =
       observed?.evidence && observed.evidence.trim() !== title ? observed.evidence : undefined;
+    const connector =
+      observed?.connectorName?.trim() ||
+      observed?.connectorId?.trim() ||
+      undefined;
     const item: EvidenceItem = {
       key,
       title,
-      source: { id: resolved.id, label, icon },
+      source,
+      method:
+        method ??
+        (isData
+          ? i18n.translate('xpack.nightshift.evidenceItems.method.telemetry', {
+              defaultMessage: 'Seen in data',
+            })
+          : undefined),
+      ...(connector ? { connector } : {}),
+      note: note ? reportedBy(note) : undefined,
       detail,
       at: row.at,
       links,
@@ -137,8 +286,17 @@ export const toEvidenceItems = (
     merged.set(key, {
       ...base,
       detail: base.detail ?? other.detail,
+      method: base.method ?? other.method,
+      connector: base.connector ?? other.connector,
       links: [...(base.links ?? []), ...(other.links ?? []).filter(({ href }) => !hrefs.has(href))],
     });
   }
-  return [...merged.values()];
+  const all = [...merged.values()];
+  // "Found by the agent" with no system adds nothing once another row names a system.
+  const named = all.some(({ source }) => source.id !== 'unknown');
+  return named
+    ? all.filter(
+        ({ key, source }) => source.id !== 'unknown' || !(isMark(key) || key === 'source:unknown')
+      )
+    : all;
 };

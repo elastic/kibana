@@ -342,10 +342,22 @@ export const planTeams = ({
   return { plans, skipped };
 };
 
-/** The ids a service or incident refers to, for resolving names from `included`. */
-export const serviceNamesFor = (incident: RootlyResource, included: RootlyResource[]): string[] => {
+/**
+ * Service names an incident links to. Prefers `included` from the same read; falls back to the
+ * space's full services list so a sparse include still resolves names for the wiki / graph.
+ */
+export const serviceNamesFor = (
+  incident: RootlyResource,
+  included: RootlyResource[],
+  knownServices: RootlyResource[] = []
+): string[] => {
   const byId = new Map(
-    included.filter(({ type }) => type === 'services').map((row) => [row.id, nameOf(row)])
+    [...knownServices, ...included]
+      .filter(({ type }) => type === 'services')
+      .flatMap((row) => {
+        const name = nameOf(row);
+        return name ? [[row.id, name] as const] : [];
+      })
   );
   return relatedIds(incident, 'services')
     .map((id) => byId.get(id))
@@ -353,9 +365,18 @@ export const serviceNamesFor = (incident: RootlyResource, included: RootlyResour
 };
 
 /** Names of the teams (Rootly groups) an incident was handled by, from `included`. */
-export const teamNamesFor = (incident: RootlyResource, included: RootlyResource[]): string[] => {
+export const teamNamesFor = (
+  incident: RootlyResource,
+  included: RootlyResource[],
+  knownTeams: RootlyResource[] = []
+): string[] => {
   const byId = new Map(
-    included.filter(({ type }) => type === 'groups').map((row) => [row.id, nameOf(row)])
+    [...knownTeams, ...included]
+      .filter(({ type }) => type === 'groups')
+      .flatMap((row) => {
+        const name = nameOf(row);
+        return name ? [[row.id, name] as const] : [];
+      })
   );
   return relatedIds(incident, 'groups')
     .map((id) => byId.get(id))

@@ -47,14 +47,16 @@ export {
 export const EVIDENCE_HASH = '#evidence';
 export const SERVICES_HASH = '#services';
 export const SUGGESTIONS_HASH = '#suggestions';
+export const KNOWLEDGE_HASH = '#knowledge';
 
-export type ObjectTab = 'overview' | 'services' | 'suggestions' | 'evidence';
+export type ObjectTab = 'overview' | 'services' | 'suggestions' | 'evidence' | 'knowledge';
 
 const TAB_HASH: Record<ObjectTab, string> = {
   overview: '',
   services: SERVICES_HASH,
   suggestions: SUGGESTIONS_HASH,
   evidence: EVIDENCE_HASH,
+  knowledge: KNOWLEDGE_HASH,
 };
 
 /**
@@ -72,7 +74,9 @@ export const useObjectTabs = (startOn?: ObjectTab) => {
         ? 'services'
         : hash === SUGGESTIONS_HASH
           ? 'suggestions'
-          : (startOn ?? 'overview')
+          : hash === KNOWLEDGE_HASH
+            ? 'knowledge'
+            : (startOn ?? 'overview')
   );
   const setTab = (next: ObjectTab) => {
     setTabState(next);
@@ -647,7 +651,7 @@ export const DetailsSection = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** The order of an object's sections on its Overview tab. */
-export const OBJECT_SECTIONS = ['details', 'related', 'investigations', 'knowledge'] as const;
+export const OBJECT_SECTIONS = ['details', 'related', 'investigations'] as const;
 export type ObjectSection = (typeof OBJECT_SECTIONS)[number];
 
 const Section = ({ name, children }: { name: ObjectSection; children: React.ReactNode }) => (
@@ -668,9 +672,10 @@ export interface ObjectFlyoutProps {
   /** Each section below is a {@link FlyoutSection}, so they all look alike. */
   related?: React.ReactNode;
   investigations?: React.ReactNode;
-  knowledge?: React.ReactNode;
   /** A team's services: its own tab, "Services (N)", between Overview and Evidence. */
   servicesTab?: { count: number; content: React.ReactNode };
+  /** Wiki entries about the object: its own tab after Evidence. */
+  knowledgeTab?: { count: number; content: React.ReactNode };
   /** Everything suggested about the object: its own tab, between Services and Evidence. */
   suggestionsTab?: { count: number; content: React.ReactNode };
   evidence: EvidenceItem[];
@@ -694,8 +699,8 @@ export const ObjectFlyout = ({
   details,
   related,
   investigations,
-  knowledge,
   servicesTab,
+  knowledgeTab,
   suggestionsTab,
   evidence,
   evidenceViewAll,
@@ -709,11 +714,12 @@ export const ObjectFlyout = ({
       {details ? <Section name="details">{details}</Section> : null}
       {related ? <Section name="related">{related}</Section> : null}
       {investigations ? <Section name="investigations">{investigations}</Section> : null}
-      {knowledge ? <Section name="knowledge">{knowledge}</Section> : null}
     </>
   );
   const tab =
-    (tabs.tab === 'services' && !servicesTab) || (tabs.tab === 'suggestions' && !suggestionsTab)
+    (tabs.tab === 'services' && !servicesTab) ||
+    (tabs.tab === 'suggestions' && !suggestionsTab) ||
+    (tabs.tab === 'knowledge' && !knowledgeTab)
       ? 'overview'
       : tabs.tab;
   const tabSpecs: ObjectTabSpec[] = [
@@ -741,6 +747,17 @@ export const ObjectFlyout = ({
       }),
       count: evidence.length,
     },
+    ...(knowledgeTab
+      ? [
+          {
+            id: 'knowledge',
+            label: i18n.translate('xpack.nightshift.objectFlyout.knowledgeTab', {
+              defaultMessage: 'Knowledge',
+            }),
+            count: knowledgeTab.count,
+          },
+        ]
+      : []),
     ...(suggestionsTab
       ? [
           {
@@ -854,6 +871,8 @@ export const ObjectFlyout = ({
           />
         ) : tab === 'services' && servicesTab ? (
           servicesTab.content
+        ) : tab === 'knowledge' && knowledgeTab ? (
+          knowledgeTab.content
         ) : tab === 'suggestions' && suggestionsTab ? (
           suggestionsTab.content
         ) : (

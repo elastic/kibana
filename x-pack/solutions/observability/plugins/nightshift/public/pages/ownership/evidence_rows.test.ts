@@ -117,9 +117,9 @@ describe('buildEvidenceRows', () => {
     });
     expect(withSources.map(({ key }) => key)).toEqual([
       'mark',
-      'source:PagerDuty',
-      'source:Rootly',
-      'source:GitHub',
+      'source:pagerduty',
+      'source:rootly',
+      'source:github',
       'alias:cp-infra',
       'observed:slack_channel',
     ]);
@@ -146,7 +146,7 @@ describe('buildEvidenceRows', () => {
     expect(marked.map(({ key, title, at: when }) => [key, title, when])).toEqual([
       ['mark', 'Confirmed by elastic in the UI', at(60)],
       ['created', 'Found by the PagerDuty import', at(4320)],
-      ['source:Rootly', undefined, at(30)],
+      ['source:rootly', undefined, at(30)],
       ['observed:owner', undefined, at(30)],
     ]);
   });
@@ -168,7 +168,7 @@ describe('buildEvidenceRows', () => {
       },
       now,
     });
-    expect(named.map(({ key }) => key)).toEqual(['mark', 'source:PagerDuty']);
+    expect(named.map(({ key }) => key)).toEqual(['mark', 'source:pagerduty']);
     expect(named[1]).toMatchObject({
       text: 'Known as CP Hosted Infra in PagerDuty',
       at: at(30),
@@ -178,5 +178,116 @@ describe('buildEvidenceRows', () => {
 
   it('has no rows for a record with nothing behind it', () => {
     expect(buildEvidenceRows({ record: {} })).toEqual([]);
+  });
+});
+
+describe('where it was found', () => {
+  const sourcesOf = (rows: ReturnType<typeof buildEvidenceRows>) =>
+    rows.filter(({ key }) => key.startsWith('source:'));
+
+  it('names the system an agent read, never the agent', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      sources: ['nightshift-agent', 'Nightshift agent'],
+      meta: {
+        owner: {
+          observation: {
+            value: 'Commerce',
+            source: 'nightshift-agent',
+            seen_at: at(5),
+            evidence_source: 'github',
+            evidence: 'CODEOWNERS https://github.com/elastic/x/blob/main/CODEOWNERS',
+          },
+        },
+      },
+      now,
+    });
+    const [row, ...rest] = sourcesOf(rows);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      source: 'github',
+      text: 'Found in GitHub',
+      reportedBy: 'Nightshift agent',
+    });
+    expect(row.links).toEqual([
+      { label: 'View in GitHub', url: 'https://github.com/elastic/x/blob/main/CODEOWNERS' },
+    ]);
+  });
+
+  it('uses the scan that wrote the record when an agent reporter names no system', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      sources: ['nightshift-agent'],
+      learnedIn: { kind: 'scan', id: 's1', label: 'GitHub scan', at: at(1), source: 'github' },
+      now,
+    });
+    expect(sourcesOf(rows).map(({ source }) => source)).toEqual(['github']);
+  });
+
+  it('shows one Unknown source row when nothing names a system, and links an investigation as how', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      sources: ['nightshift-agent', 'investigation'],
+      learnedIn: { kind: 'investigation', id: 'c 1', label: 'Slow checkout', at: at(1) },
+      now,
+    });
+    expect(sourcesOf(rows).map(({ key }) => key)).toEqual(['source:unknown']);
+    const learned = rows.find(({ key }) => key === 'learned:investigation');
+    expect(learned).toMatchObject({
+      source: 'nightshift',
+      method: { kind: 'investigation', label: 'Slow checkout', id: 'c 1' },
+      text: 'Found during an investigation',
+    });
+    expect(learned?.links[0]).toMatchObject({ app: 'nightshift' });
+    expect(learned?.links[0].path).toContain('investigationId=c%201');
+  });
+
+  it('uses an investigation reporter’s evidence_source as Source, never Investigation', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      sources: ['investigation'],
+      meta: {
+        owner: {
+          observation: {
+            value: 'Commerce',
+            source: 'investigation',
+            seen_at: at(5),
+            evidence_source: 'pagerduty',
+            evidence: 'PagerDuty service checkout https://acme.pagerduty.com/service-directory/P1',
+          },
+        },
+      },
+      learnedIn: { kind: 'investigation', id: 'c1', label: 'Slow checkout', at: at(1) },
+      now,
+    });
+    expect(sourcesOf(rows).map(({ source }) => source)).toEqual(['pagerduty']);
+    expect(rows.find(({ key }) => key === 'learned:investigation')).toMatchObject({
+      method: { kind: 'investigation', id: 'c1' },
+    });
+  });
+
+  it('keeps the connector as Source and the scan as Learned in', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      sources: ['github'],
+      learnedIn: { kind: 'scan', id: 's1', label: 'GitHub scan', at: at(1), source: 'github' },
+      now,
+    });
+    expect(sourcesOf(rows)[0]).toMatchObject({
+      source: 'github',
+      method: { kind: 'scan', label: 'GitHub scan', id: 's1' },
+    });
+  });
+
+  it('drops "by unknown" from a field a person set', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      meta: { name: { last_set: { by: 'unknown', via: 'ui', at: at(3) } } },
+      now,
+    });
+    expect(rows.find(({ key }) => key === 'set:name')).toMatchObject({
+      title: expect.stringMatching(/^Name set in the UI$/i),
+      actor: undefined,
+    });
   });
 });

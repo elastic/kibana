@@ -724,4 +724,23 @@ describe('FlyoutTemplate Header collapsed prop', () => {
 
     expect(targets.length).toBeGreaterThan(0);
   });
+
+  it('does not collapse on scroll when collapseOnScroll is false', () => {
+    expect(
+      trackScrollListenerTargets(() =>
+        render(
+          <FlyoutTemplate onClose={noop} session="never">
+            <FlyoutTemplate.Header
+              title="Pinned title"
+              description="A timestamp"
+              collapseOnScroll={false}
+            />
+            <FlyoutTemplate.Body>
+              <span>content</span>
+            </FlyoutTemplate.Body>
+          </FlyoutTemplate>
+        )
+      )
+    ).toHaveLength(0);
+  });
 });

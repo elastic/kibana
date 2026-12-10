@@ -24,7 +24,7 @@ export interface LearnedIn {
   kind: LearnedInKind;
   /** The conversation id (investigation, chat) or the scan id (scan). */
   id: string;
-  /** What a person reads, e.g. "GitHub scan · 9 Dec" or the investigation's title. */
+  /** What a person reads, e.g. "GitHub scan · 9 Dec, 10:00:00" or the investigation's title. */
   label: string;
   /** When the work wrote it (ISO). */
   at: string;
@@ -53,13 +53,45 @@ export const LEARNED_IN_DEFAULT_LABELS: Record<LearnedInKind, string> = {
   chat: 'Chat',
 };
 
-/** "9 Dec": the day a scan ran, as its label shows it. */
-export const learnedInDay = (at: Date): string =>
-  at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/**
+ * "9 Dec, 10:00:00": when a scan ran (UTC), day plus time to the second so two scans the same
+ * day stay distinct in Recent scans.
+ */
+export const learnedInWhen = (at: Date): string => {
+  const day = at.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+  const time = at.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  });
+  return `${day}, ${time}`;
+};
 
-/** "GitHub scan · 9 Dec". */
+/** @deprecated Prefer {@link learnedInWhen}; kept for callers that only needed the day. */
+export const learnedInDay = learnedInWhen;
+
+/** "GitHub scan · 9 Dec, 10:00:00". */
 export const scanLearnedInLabel = (connectorName: string, at: Date): string =>
-  `${connectorName.trim() || 'Source'} scan · ${learnedInDay(at)}`;
+  `${connectorName.trim() || 'Source'} scan · ${learnedInWhen(at)}`;
+
+/** Connector name from a stored scan label ("Rootly scan · 9 Dec" → "Rootly"). */
+export const scanConnectorNameFromLabel = (label: string): string =>
+  label.replace(/\s+scan\s*·[\s\S]*$/i, '').trim() || 'Source';
+
+/**
+ * Prefer a fresh timestamped label for scans so Recent scans stay distinct even when the stored
+ * label only had the day.
+ */
+export const displayLearnedInLabel = (learnedIn: Pick<LearnedIn, 'kind' | 'label' | 'at'>): string =>
+  learnedIn.kind === 'scan'
+    ? scanLearnedInLabel(scanConnectorNameFromLabel(learnedIn.label), new Date(learnedIn.at))
+    : learnedIn.label;
 
 const isKind = (value: unknown): value is LearnedInKind =>
   typeof value === 'string' && (LEARNED_IN_KINDS as readonly string[]).includes(value);

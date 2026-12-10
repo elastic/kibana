@@ -63,6 +63,15 @@ const mockPages = () => [
     learned_in_changes: [{ ...mockScan, change: 'created' }],
   },
 ];
+jest.mock('./use_source_rescan', () => ({
+  WIKI_SCAN_REFETCH_MS: 2500,
+  useSourceRescan: () => ({
+    sources: [],
+    runningIds: new Set<string>(),
+    isScanning: () => false,
+    rescan: jest.fn(),
+  }),
+}));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => ({ data: { pages: mockPages() }, isLoading: false, isError: false }),
 }));

@@ -28,7 +28,7 @@ import {
 import {
   countsSummary,
   describeRunning,
-  learnedInPath,
+  foundPath,
   reviewPath,
   sourceLabel,
 } from '../../../data/source_scan/scan_summary';
@@ -102,8 +102,10 @@ export function ConnectorScanLine({
   if (!scan) return null;
   const { latest } = scan;
   const testSubj = `nightshiftConnectorScan-${connector.id}`;
+  // One line, always: the text gives way (ellipsis, the whole of it in the tooltip) and the
+  // links, which are what people click, never shrink or wrap.
   const link = (label: string, onClick: () => void, id: string) => (
-    <EuiFlexItem grow={false}>
+    <EuiFlexItem grow={false} css={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
       <EuiLink onClick={onClick} data-test-subj={`${testSubj}-${id}`}>
         <EuiText size="xs" component="span">
           {label}
@@ -115,8 +117,9 @@ export function ConnectorScanLine({
     <EuiFlexGroup
       gutterSize="s"
       alignItems="center"
-      wrap
+      wrap={false}
       responsive={false}
+      css={{ minWidth: 0, flexWrap: 'nowrap', overflow: 'hidden' }}
       data-test-subj={testSubj}
       data-scan-state={latest.state}
     >
@@ -124,14 +127,19 @@ export function ConnectorScanLine({
     </EuiFlexGroup>
   );
   const text = (value: string, color: 'subdued' | 'danger' | 'warning' = 'subdued') => (
-    <EuiFlexItem grow={false}>
-      <EuiText size="xs" color={color}>
+    <EuiFlexItem grow css={{ minWidth: 0 }}>
+      <EuiText
+        size="xs"
+        color={color}
+        title={value}
+        css={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+      >
         {value}
       </EuiText>
     </EuiFlexItem>
   );
   const icon = (type: 'warning', color: 'danger' | 'warning') => (
-    <EuiFlexItem grow={false}>
+    <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
       <EuiIcon type={type} color={color} size="s" aria-hidden={true} />
     </EuiFlexItem>
   );
@@ -140,7 +148,7 @@ export function ConnectorScanLine({
     case 'running':
       return line(
         <>
-          <EuiFlexItem grow={false}>
+          <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
             <EuiLoadingSpinner size="s" />
           </EuiFlexItem>
           {text(describeRunning(latest))}
@@ -165,7 +173,7 @@ export function ConnectorScanLine({
             i18n.translate('xpack.nightshift.connectorScan.seeFound', {
               defaultMessage: 'See what we found',
             }),
-            () => go(learnedInPath(latest.scan_id)),
+            () => go(foundPath(latest)),
             'seeFound'
           )}
           {link(

@@ -150,6 +150,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.platformNightshift}.slack_read`,
   `${internalNamespaces.platformNightshift}.ownership.report`,
   `${internalNamespaces.platformNightshift}.ownership.lookup`,
+  `${internalNamespaces.platformNightshift}.wiki.write`,
   // DEMO ONLY: Nightshift assistant automations tools.
   `${internalNamespaces.platformNightshift}.automations.list`,
   `${internalNamespaces.platformNightshift}.automations.propose`,

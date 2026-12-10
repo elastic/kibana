@@ -112,6 +112,39 @@ describe('useInvestigationDetailsFlyout', () => {
     ]);
   });
 
+  it('with compactHeader pins status, severity and assignees and turns off collapse-on-scroll', () => {
+    const descriptor = renderInvestigation({
+      compactHeader: true,
+      renderStatus: () => <button type="button">Open</button>,
+      renderSeverity: () => <button type="button">High</button>,
+      renderAssignees: () => <span>Ana</span>,
+    });
+
+    expect(descriptor.header.infoBlocks).toEqual([]);
+    expect(descriptor.header.badges).toEqual([]);
+    expect(descriptor.header.collapseOnScroll).toBe(false);
+
+    renderWithKibanaRenderContext(<>{descriptor.header.description}</>);
+    expect(screen.getByTestId('investigationFlyoutCompactMeta')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'High' })).toBeInTheDocument();
+    expect(screen.getByText('Ana')).toBeInTheDocument();
+    expect(screen.getByText(/Since/)).toBeInTheDocument();
+  });
+
+  it('with compactHeader ignores context header blocks (ownership belongs in Overview)', () => {
+    const useHeaderBlocks = jest.fn(() => [
+      { id: 'responsible', title: 'Responsible', value: <span>team</span> },
+    ]);
+    const descriptor = renderInvestigation({
+      compactHeader: true,
+      context: { useHeaderBlocks },
+    });
+
+    expect(descriptor.header.infoBlocks).toEqual([]);
+    expect(useHeaderBlocks).toHaveBeenCalled();
+  });
+
   it('puts the context header blocks between severity and assignees, built from the conversation', () => {
     const useHeaderBlocks = jest.fn(({ conversation: shown }: { conversation: Conversation }) => [
       {

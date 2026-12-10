@@ -163,6 +163,7 @@ const DetailsTemplate = ({
         description={header.description}
         isLoading={header.isLoading}
         loadingLabel={header.loadingLabel}
+        collapseOnScroll={header.collapseOnScroll}
         data-test-subj={TEST_SUBJ.header}
       >
         {header.metaBlocks?.map((block, index) => (

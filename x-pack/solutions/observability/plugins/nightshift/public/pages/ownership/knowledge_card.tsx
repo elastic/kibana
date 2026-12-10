@@ -6,6 +6,7 @@
  */
 
 import {
+  EuiBasicTable,
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
@@ -14,6 +15,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiToolTip,
+  type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
@@ -21,7 +23,11 @@ import React, { useMemo, useState } from 'react';
 import { wikiFilterPath } from '../../common/ownership_urls';
 import { useInAppClick } from '../../components/ui/service_link';
 import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipServices } from '../../data/ownership/use_ownership_api';
+import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
 import { useKibana } from '../../hooks/use_kibana';
+import { useDecisionTrees } from '../knowledge/decision_trees/use_decision_trees';
+import { useAllMemoryPages } from '../knowledge/wiki/use_all_knowledge';
 import { buildFacetIndex, createFacets, type FacetIndex } from '../knowledge/wiki/facets';
 import {
   buildKnowledgeGraph,
@@ -38,7 +44,6 @@ import { KIND_ICONS, useKindColors } from '../knowledge/wiki/kind_style';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { useWikiPages } from '../knowledge/wiki/use_wiki';
 import { askFindKnowledge } from './ask_missing';
-import { FlyoutSection, ItemRow, oneLine } from './flyout_section';
 import { useOpenObject } from './object_flyout';
 import { relativeTime, shortAgo } from './seen_in_data';
 
@@ -74,16 +79,13 @@ export const knowledgeCounts = (
 };
 
 /** At most this many entries are listed in a flyout; the rest are a click away in the wiki. */
-export const MAX_KNOWLEDGE_ENTRIES = 5;
+export const MAX_KNOWLEDGE_ENTRIES = 10;
 
 /** Teams and services are Related, not knowledge, so they are not listed as entries. */
 const NOT_ENTRIES: ReadonlySet<KnowledgeNodeKind> = new Set(['team', 'service']);
 
-const RANK: Partial<Record<KnowledgeNodeKind, number>> = { runbook: 0, alert: 1 };
-
 /**
- * The wiki entries about a team or a service, by the wiki's own filter rules: runbooks first, then
- * alerts, then the rest newest first.
+ * The wiki entries about a team or a service, by the wiki's own filter rules, newest first.
  */
 export const knowledgeEntries = (
   graph: KnowledgeGraph,
@@ -97,14 +99,11 @@ export const knowledgeEntries = (
     'team' in filter ? { team: [filter.team] } : { service: [filter.service] },
     { showEmpty: false }
   );
-  const rank = (node: KnowledgeNode) => RANK[node.kind] ?? 2;
   return matching
     .filter((node) => node.id !== self && !NOT_ENTRIES.has(node.kind))
     .sort(
       (a, b) =>
-        rank(a) - rank(b) ||
-        (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
-        a.label.localeCompare(b.label)
+        (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.label.localeCompare(b.label)
     );
 };
 
@@ -119,55 +118,6 @@ export const entryTypeCounts = (
   return [...counts]
     .map(([kind, count]) => ({ kind, count }))
     .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
-};
-
-const EntryRow = ({ node }: { node: KnowledgeNode }) => {
-  const open = useOpenObject();
-  const colors = useKindColors();
-  return (
-    <ItemRow
-      testSubject={`nightshiftKnowledgeEntry-${node.id}`}
-      icon={
-        <EuiIcon
-          type={KIND_ICONS[node.kind]}
-          color={colors[node.kind]}
-          aria-label={getKindLabel(node.kind)}
-        />
-      }
-      name={
-        <EuiLink
-          onClick={() => open({ kind: 'entry', id: node.id })}
-          title={node.label}
-          css={oneLine}
-          data-test-subj={`nightshiftKnowledgeEntryOpen-${node.id}`}
-        >
-          {node.label}
-        </EuiLink>
-      }
-      trailing={[
-        <ConfidenceMeter key="confidence" level={confidenceOf(node).level} />,
-        node.updatedAt ? (
-          <EuiToolTip
-            key="time"
-            content={i18n.translate('xpack.nightshift.ownershipPages.knowledge.updated', {
-              defaultMessage: 'Updated {when}',
-              values: { when: relativeTime(node.updatedAt) },
-            })}
-          >
-            <EuiText
-              size="xs"
-              color="subdued"
-              tabIndex={0}
-              css={{ whiteSpace: 'nowrap' }}
-              data-test-subj="nightshiftKnowledgeEntryTime"
-            >
-              {shortAgo(node.updatedAt)}
-            </EuiText>
-          </EuiToolTip>
-        ) : null,
-      ]}
-    />
-  );
 };
 
 /** A type filter button: the type's icon and its count; the name is in the tooltip and label. */
@@ -209,42 +159,115 @@ const TypeChip = ({
 };
 
 /**
- * "Knowledge (N)", open: type chips that narrow the list, up to five entries that replace the
- * flyout when opened, and "View all N in the wiki" with the same filter. Empty, it offers "Find knowledge",
- * which asks the agent to explore the connected sources.
+ * Knowledge tab for a team or service flyout: type chips, up to ten newest entries as a table,
+ * and "View all N in the wiki". Empty, it offers "Find knowledge".
  */
 export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; name: string }) => {
   const { application } = useKibana().services;
   const inAppClick = useInAppClick();
   const askMessage = useAskNightshiftMessage();
+  const open = useOpenObject();
+  const colors = useKindColors();
   const { data } = useWikiPages();
   const { data: ownership } = useTeams();
+  // The same inputs the wiki page builds its graph from (shared query cache), so the Team and
+  // Service filters match the same entries there: memories, decision trees and service records.
+  const { data: serviceRecords } = useOwnershipServices();
+  const { services: serviceCounts } = useFetchInvestigationServices();
+  const { memories } = useAllMemoryPages();
+  const { data: treeData } = useDecisionTrees();
   const [type, setType] = useState<KnowledgeNodeKind>();
   const team = 'team' in filter ? filter.team : undefined;
   const service = 'service' in filter ? filter.service : undefined;
   const entries = useMemo(() => {
     const teams = ownership?.teams ?? [];
-    const graph = buildKnowledgeGraph({ pages: data?.pages ?? [], teams, serviceCounts: [] });
+    const graph = buildKnowledgeGraph({
+      pages: data?.pages ?? [],
+      teams,
+      serviceCounts,
+      memories,
+      trees: treeData?.trees ?? [],
+      services: serviceRecords?.services ?? [],
+    });
     return knowledgeEntries(
       graph,
       buildFacetIndex(graph, teams),
       team !== undefined ? { team } : { service: service ?? '' }
     );
-  }, [data, ownership, team, service]);
+  }, [data, ownership, serviceCounts, memories, treeData, serviceRecords, team, service]);
   const counts = entryTypeCounts(entries);
   const shown = type ? entries.filter(({ kind }) => kind === type) : entries;
+  const rows = shown.slice(0, MAX_KNOWLEDGE_ENTRIES);
   const href = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: wikiFilterPath(filter, type, 'type'),
   });
+  const columns: Array<EuiBasicTableColumn<KnowledgeNode>> = [
+    {
+      field: 'label',
+      name: i18n.translate('xpack.nightshift.ownershipPages.knowledge.columnTitle', {
+        defaultMessage: 'Title',
+      }),
+      truncateText: true,
+      render: (label: string, node) => (
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+          <EuiFlexItem grow={false}>
+            <EuiIcon
+              type={KIND_ICONS[node.kind]}
+              color={colors[node.kind]}
+              aria-label={getKindLabel(node.kind)}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem css={{ minInlineSize: 0 }}>
+            <EuiLink
+              onClick={() => open({ kind: 'entry', id: node.id })}
+              title={label}
+              data-test-subj={`nightshiftKnowledgeEntryOpen-${node.id}`}
+            >
+              {label}
+            </EuiLink>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
+    },
+    {
+      name: i18n.translate('xpack.nightshift.ownershipPages.knowledge.columnConfidence', {
+        defaultMessage: 'Confidence',
+      }),
+      width: '100px',
+      render: (node: KnowledgeNode) => <ConfidenceMeter level={confidenceOf(node).level} />,
+    },
+    {
+      field: 'updatedAt',
+      name: i18n.translate('xpack.nightshift.ownershipPages.knowledge.columnUpdated', {
+        defaultMessage: 'Updated',
+      }),
+      width: '80px',
+      render: (updatedAt: string | undefined) =>
+        updatedAt ? (
+          <EuiToolTip
+            content={i18n.translate('xpack.nightshift.ownershipPages.knowledge.updated', {
+              defaultMessage: 'Updated {when}',
+              values: { when: relativeTime(updatedAt) },
+            })}
+          >
+            <EuiText
+              size="xs"
+              color="subdued"
+              tabIndex={0}
+              css={{ whiteSpace: 'nowrap' }}
+              data-test-subj="nightshiftKnowledgeEntryTime"
+            >
+              {shortAgo(updatedAt)}
+            </EuiText>
+          </EuiToolTip>
+        ) : (
+          '—'
+        ),
+    },
+  ];
 
   return (
-    <FlyoutSection
-      title={i18n.translate('xpack.nightshift.ownershipPages.knowledge.heading', {
-        defaultMessage: 'Knowledge',
-      })}
-      count={entries.length}
-      testSubject="nightshiftKnowledgeSection"
-    >
+    <div data-test-subj="nightshiftKnowledgeSection">
       {entries.length === 0 ? (
         <div data-test-subj="nightshiftKnowledgeEmpty">
           <EuiText size="s" color="subdued">
@@ -322,9 +345,17 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
             ))}
           </EuiFlexGroup>
           <EuiSpacer size="s" />
-          {shown.slice(0, MAX_KNOWLEDGE_ENTRIES).map((node) => (
-            <EntryRow key={node.id} node={node} />
-          ))}
+          <EuiBasicTable<KnowledgeNode>
+            items={rows}
+            itemId="id"
+            columns={columns}
+            tableCaption={i18n.translate('xpack.nightshift.ownershipPages.knowledge.tableCaption', {
+              defaultMessage: 'Knowledge entries, newest first',
+            })}
+            rowProps={(node) => ({
+              'data-test-subj': `nightshiftKnowledgeEntry-${node.id}`,
+            })}
+          />
           <EuiSpacer size="s" />
           <EuiText size="s">
             <EuiLink
@@ -340,6 +371,34 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
           </EuiText>
         </>
       )}
-    </FlyoutSection>
+    </div>
   );
+};
+
+/** Count of knowledge entries for a team/service (for the tab badge). */
+export const useKnowledgeEntryCount = (filter: KnowledgeFilter): number => {
+  const { data } = useWikiPages();
+  const { data: ownership } = useTeams();
+  const { data: serviceRecords } = useOwnershipServices();
+  const { services: serviceCounts } = useFetchInvestigationServices();
+  const { memories } = useAllMemoryPages();
+  const { data: treeData } = useDecisionTrees();
+  const team = 'team' in filter ? filter.team : undefined;
+  const service = 'service' in filter ? filter.service : undefined;
+  return useMemo(() => {
+    const teams = ownership?.teams ?? [];
+    const graph = buildKnowledgeGraph({
+      pages: data?.pages ?? [],
+      teams,
+      serviceCounts,
+      memories,
+      trees: treeData?.trees ?? [],
+      services: serviceRecords?.services ?? [],
+    });
+    return knowledgeEntries(
+      graph,
+      buildFacetIndex(graph, teams),
+      team !== undefined ? { team } : { service: service ?? '' }
+    ).length;
+  }, [data, ownership, serviceCounts, memories, treeData, serviceRecords, team, service]);
 };

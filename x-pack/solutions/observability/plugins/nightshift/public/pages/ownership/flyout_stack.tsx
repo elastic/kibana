@@ -328,17 +328,26 @@ const StackedFlyout = ({
   titleOf,
   renderEntry,
   overlay,
+  inheritSession,
 }: {
   stack: ObjectFlyoutStackApi;
   entry: StackEntry;
   index: number;
   /** Float over the page with a mask instead of pushing its content aside. */
   overlay?: boolean;
+  /**
+   * Open beside an already-active flyout session (e.g. the investigation): the first frame inherits
+   * instead of starting a history group that replaces the parent.
+   */
+  inheritSession?: boolean;
   titleOf: (entry: StackEntry) => string;
   renderEntry: (entry: StackEntry, context: StackEntryContext) => ReactNode;
 }) => {
   const { handleClose } = stack;
   const isChild = index > 0;
+  // Beside an investigation (or similar): every stack frame inherits so children open to the left
+  // of the parent, not as a new history group to the right. Standalone stacks still use start.
+  const inheritsParent = Boolean(inheritSession);
   // EUI re-registers a flyout, and so closes its history group, when its menu title changes: it
   // is whatever the entry was called when it opened, however its name loads afterwards.
   const [menuTitle] = useState(() => titleOf(entry));
@@ -351,16 +360,20 @@ const StackedFlyout = ({
     <FlyoutTemplate.Frame
       id={flyoutIdFor(stack.group, index)}
       onClose={onClose}
-      session="start"
-      historyKey={stack.historyKey}
-      size="m"
-      ownFocus={Boolean(overlay)}
-      {...(isChild
-        ? // Not resizable: a pixel width would be re-clamped under a nested session.
-          { minWidth: CHILD_MIN_WIDTH }
-        : overlay
-          ? { type: 'overlay', resizable: true }
-          : { type: 'push', pushMinBreakpoint: 'xl', resizable: true })}
+      {...(inheritsParent
+        ? { session: 'inherit' as const, size: 'm' as const, minWidth: CHILD_MIN_WIDTH }
+        : {
+            session: 'start' as const,
+            historyKey: stack.historyKey,
+            size: 'm' as const,
+            ...(isChild
+              ? // Not resizable: a pixel width would be re-clamped under a nested session.
+                { minWidth: CHILD_MIN_WIDTH }
+              : overlay
+                ? { type: 'overlay' as const, resizable: true }
+                : { type: 'push' as const, pushMinBreakpoint: 'xl' as const, resizable: true }),
+          })}
+      ownFocus={Boolean(overlay) && !inheritsParent}
       flyoutMenuProps={{ title: menuTitle, trailingActions }}
       closeButtonProps={
         entry.type === 'object' && entry.ref.kind === 'entry'
@@ -370,7 +383,7 @@ const StackedFlyout = ({
       data-test-subj={entryTestSubject(entry)}
     >
       <FlyoutMenuActionsContext.Provider value={setContentActions}>
-        {renderEntry(entry, { onClose, isChild })}
+        {renderEntry(entry, { onClose, isChild: isChild || inheritsParent })}
       </FlyoutMenuActionsContext.Provider>
     </FlyoutTemplate.Frame>
   );
@@ -386,10 +399,13 @@ export const ObjectFlyoutStack = ({
   titleOf,
   renderEntry,
   overlay,
+  inheritSession,
 }: {
   stack: ObjectFlyoutStackApi;
   /** Float over the page (a flyout opened from a page that has none of its own). */
   overlay?: boolean;
+  /** First frame inherits the active session (side child) instead of replacing it. */
+  inheritSession?: boolean;
   /** What EUI's history calls the entry; read once when its flyout opens. */
   titleOf: (entry: StackEntry) => string;
   renderEntry: (entry: StackEntry, context: StackEntryContext) => ReactNode;
@@ -404,6 +420,7 @@ export const ObjectFlyoutStack = ({
         titleOf={titleOf}
         renderEntry={renderEntry}
         overlay={overlay}
+        inheritSession={inheritSession}
       />
     ))}
   </>

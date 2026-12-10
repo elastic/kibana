@@ -31,7 +31,8 @@ const useWikiClient = () => {
   return nightshiftInvestigations?.investigationsClient;
 };
 
-export const useWikiPages = () => {
+/** `refetchInterval` reads the list again every so many ms, e.g. while a scan writes to it. */
+export const useWikiPages = ({ refetchInterval }: { refetchInterval?: number | false } = {}) => {
   const client = useWikiClient();
 
   return useQuery({
@@ -39,6 +40,7 @@ export const useWikiPages = () => {
     queryFn: ({ signal }) =>
       client!.fetch('GET /internal/nightshift/wiki/pages', { signal: signal ?? null }),
     enabled: client !== undefined,
+    refetchInterval: refetchInterval ?? false,
   });
 };
 

@@ -74,11 +74,7 @@ jest.mock('../../data/ownership/use_ownership_api', () => ({
   }),
 }));
 
-const mockConfirm = jest.fn();
 const mockOpen = jest.fn();
-jest.mock('../ownership/use_confirm_ownership_record', () => ({
-  useConfirmOwnershipRecord: () => ({ confirm: mockConfirm, canManage: true }),
-}));
 jest.mock('../ownership/use_open_object_in_place', () => ({
   useOpenObjectInPlace: () => mockOpen,
 }));
@@ -96,22 +92,17 @@ const rows = (panel: string) =>
   );
 
 describe('InvestigationTeamFilter', () => {
-  it('reads Team: Any and splits teams into Active, Discovered and Other', () => {
+  it('reads Team: Any and lists teams flat with a state mark, by count', () => {
     wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
     expect(screen.getByTestId('team')).toHaveTextContent('Team: Any');
     fireEvent.click(screen.getByTestId('team'));
 
-    expect(rows('teamPanel')).toEqual([
-      'No team3',
-      'Active',
-      'Payments5',
-      'Discovered',
-      'Search2Confirm',
-      'Other',
-      'ghost1',
-    ]);
-    expect(screen.getByTestId('teamGroup-active')).toBeInTheDocument();
-    expect(screen.getByTestId('teamGroup-suggested')).toBeInTheDocument();
+    expect(rows('teamPanel')).toEqual(['No team3', 'Payments5', 'Search2', 'ghost1']);
+    expect(screen.queryByTestId('teamGroup-active')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('teamGroup-suggested')).not.toBeInTheDocument();
+    expect(screen.getByTestId('teamMark-payments')).toBeInTheDocument();
+    expect(screen.getByTestId('teamMark-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('teamMark-ghost')).not.toBeInTheDocument();
   });
 
   it('is multi-select and reports the picked slugs', () => {
@@ -141,6 +132,22 @@ describe('matchesTeamFilter', () => {
     expect(matchesTeamFilter(meta({ team: 'a', affected_teams: ['b'] }), ['b'])).toBe(true);
     expect(matchesTeamFilter(meta({ team: 'a', affected_teams: ['b'] }), ['c'])).toBe(false);
     expect(matchesTeamFilter(meta({ team: 'a' }), ['c', 'a'])).toBe(true);
+  });
+
+  it('matches unconfirmed suggested owners and team suggestions', () => {
+    expect(
+      matchesTeamFilter(
+        meta({ routing: 'owner_not_confirmed', suggested_owners: ['fulfillment'] }),
+        ['fulfillment']
+      )
+    ).toBe(true);
+    expect(matchesTeamFilter(meta({ team_suggestions: ['logistics'] }), ['logistics'])).toBe(true);
+    expect(
+      matchesTeamFilter(
+        meta({ routing: 'owner_not_confirmed', suggested_owners: ['fulfillment'] }),
+        ['checkout']
+      )
+    ).toBe(false);
   });
 
   it('matches by slug or normalised name through the ownership records', () => {
@@ -178,26 +185,32 @@ describe('matchesTeamFilter', () => {
     ).toBe(false);
   });
 
-  it('matches "no team" only when there is neither a responsible nor an affected team', () => {
+  it('matches "no team" only when there is neither confirmed nor suggested involvement', () => {
     expect(matchesTeamFilter(meta({}), ['none'])).toBe(true);
     expect(matchesTeamFilter(meta({ affected_teams: ['b'] }), ['none'])).toBe(false);
     expect(matchesTeamFilter(meta({ team: 'a' }), ['none'])).toBe(false);
+    expect(
+      matchesTeamFilter(
+        meta({ routing: 'owner_not_confirmed', suggested_owners: ['fulfillment'] }),
+        ['none']
+      )
+    ).toBe(false);
+    expect(matchesTeamFilter(meta({ team_suggestions: ['logistics'] }), ['none'])).toBe(false);
   });
 });
 
-describe('Confirm and View in the filters', () => {
+describe('View in the filters', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('confirms a suggested team from the Team filter without picking it', () => {
-    const onChange = jest.fn();
-    wrap(<InvestigationTeamFilter selected={[]} onChange={onChange} testSubject="team" />);
+  it('does not offer Confirm on suggested teams or services', () => {
+    wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
     fireEvent.click(screen.getByTestId('team'));
-
+    expect(screen.queryByTestId('teamConfirm-search')).not.toBeInTheDocument();
     expect(screen.queryByTestId('teamConfirm-payments')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('teamConfirm-search'));
 
-    expect(mockConfirm).toHaveBeenCalledWith('team', 'search', 'Search');
-    expect(onChange).not.toHaveBeenCalled();
+    wrap(<InvestigationServiceFilter selected={[]} onChange={jest.fn()} testSubject="svc" />);
+    fireEvent.click(screen.getByTestId('svc'));
+    expect(screen.queryByTestId('svcConfirm-indexer')).not.toBeInTheDocument();
   });
 
   it('views a team and a service in their flyouts without picking them', () => {
@@ -209,33 +222,25 @@ describe('Confirm and View in the filters', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('confirms a suggested service from the Service filter', () => {
+  it('views a service from the Service filter', () => {
     wrap(<InvestigationServiceFilter selected={[]} onChange={jest.fn()} testSubject="svc" />);
     fireEvent.click(screen.getByTestId('svc'));
 
-    fireEvent.click(screen.getByTestId('svcConfirm-indexer'));
-    expect(mockConfirm).toHaveBeenCalledWith('service', 'indexer', 'indexer');
     fireEvent.click(screen.getByTestId('svcView-checkout'));
     expect(mockOpen).toHaveBeenCalledWith({ kind: 'service', id: 'checkout' });
   });
 });
 
 describe('InvestigationServiceFilter', () => {
-  it('splits services into Active (confirmed and known), Suggested and Other', () => {
+  it('lists services flat with a state mark, by count', () => {
     wrap(<InvestigationServiceFilter selected={[]} onChange={jest.fn()} testSubject="svc" />);
     expect(screen.getByTestId('svc')).toHaveTextContent('Service: Any');
     fireEvent.click(screen.getByTestId('svc'));
 
-    expect(rows('svcPanel')).toEqual([
-      'Active',
-      'checkout5',
-      'seen1',
-      'idle0',
-      'Discovered',
-      'indexer2Confirm',
-      'Other',
-      'orphan1',
-    ]);
+    expect(rows('svcPanel')).toEqual(['checkout5', 'indexer2', 'orphan1', 'seen1', 'idle0']);
+    expect(screen.getByTestId('svcMark-checkout')).toBeInTheDocument();
+    expect(screen.getByTestId('svcMark-indexer')).toBeInTheDocument();
+    expect(screen.queryByTestId('svcMark-orphan')).not.toBeInTheDocument();
   });
 });
 

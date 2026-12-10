@@ -518,7 +518,7 @@ export function NightshiftPage(): React.ReactElement | null {
       ) : isKnowledgePage ? (
         <Routes>
           <Route path="/knowledge/:tab?">
-            <KnowledgePage headerProps={{ onSourcesClick: navigateToSources, sourcesHref }} />
+            <KnowledgePage />
           </Route>
         </Routes>
       ) : (

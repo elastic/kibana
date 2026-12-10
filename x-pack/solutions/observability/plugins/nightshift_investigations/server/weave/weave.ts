@@ -101,7 +101,36 @@ const systemOf = (raw: string | undefined): string | undefined =>
 
 const aliasSource = (alias: string) => alias.match(/^([^:/]{1,40}):/)?.[1];
 
-/** The systems (`github`, `pagerduty`...) a set of records was found in. */
+/**
+ * Prefer a known brand id when the stamp is one (`PagerDuty` → `pagerduty`); otherwise keep the
+ * raw connector name so remote Elasticsearch finds stay on that connector, not `elasticsearch`.
+ */
+const provenanceOf = (raw: string | undefined): string | undefined => {
+  if (!raw || raw === NIGHTSHIFT_EVIDENCE_SOURCE || raw === 'person') {
+    return undefined;
+  }
+  return systemOf(raw) ?? raw;
+};
+
+/** Prefer a connector observer over a shared elasticsearch evidence brand. */
+const observationProvenance = (
+  evidenceSource: string | undefined,
+  source: string | undefined
+): string | undefined => {
+  const brand = systemOf(evidenceSource);
+  if (
+    brand === SEEN_IN_ELASTICSEARCH &&
+    source &&
+    source !== 'Elasticsearch data' &&
+    source.toLowerCase() !== SEEN_IN_ELASTICSEARCH &&
+    !systemOf(source)
+  ) {
+    return source;
+  }
+  return provenanceOf(evidenceSource) ?? provenanceOf(source);
+};
+
+/** The systems / connectors a set of records was found in. */
 export const recordSystems = (records: readonly Owner[]): string[] => {
   const out = new Set<string>();
   const add = (id: string | undefined) => {
@@ -110,25 +139,22 @@ export const recordSystems = (records: readonly Owner[]): string[] => {
     }
   };
   for (const owner of records) {
-    add(systemOf(owner.source));
-    add(systemOf(owner.created?.source));
+    add(provenanceOf(owner.source));
+    add(provenanceOf(owner.created?.source));
     for (const meta of Object.values(owner.meta ?? {})) {
       if (meta.observation) {
-        add(
-          normalizeEvidenceSource(meta.observation.evidence_source) ??
-            systemOf(meta.observation.source)
-        );
+        add(observationProvenance(meta.observation.evidence_source, meta.observation.source));
       }
     }
     for (const linked of owner.linked_observations ?? []) {
       add(
         linked.evidence_source === NIGHTSHIFT_EVIDENCE_SOURCE
           ? undefined
-          : (normalizeEvidenceSource(linked.evidence_source) ?? systemOf(linked.source))
+          : observationProvenance(linked.evidence_source, linked.source)
       );
     }
     for (const suggestion of owner.suggestions ?? []) {
-      add(normalizeEvidenceSource(suggestion.evidence_source) ?? systemOf(suggestion.source));
+      add(observationProvenance(suggestion.evidence_source, suggestion.source));
     }
     for (const alias of owner.aliases ?? []) {
       add(systemOf(aliasSource(alias)));
@@ -154,7 +180,7 @@ interface ServiceParts {
   all: OwnedService[];
 }
 
-const partsOf = (state: OwnershipState, name: string): ServiceParts => {
+export const partsOf = (state: OwnershipState, name: string): ServiceParts => {
   const entries = entriesOf(state, name);
   const standalone = findStandalone(state, name);
   return {
@@ -289,7 +315,7 @@ const otherSameAs = (
 };
 
 /** Adds a "Same as?" on `holder`, unless it is there already or a person said no. */
-const addSameAs = (
+export const addSameAs = (
   holder: Owner,
   ctx: WriteContext,
   other: Omit<SameAsSuggestion, 'suggested_at' | 'learned_in'>,

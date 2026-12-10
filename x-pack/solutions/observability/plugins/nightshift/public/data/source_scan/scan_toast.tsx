@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import type { SourceScanStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
-import { describeFinishedBrief, learnedInPath, sourceLabel } from './scan_summary';
+import { describeFinishedBrief, foundPath, sourceLabel } from './scan_summary';
 import { useScans, useStartScan } from './use_scans';
 
 const STORAGE_KEY = 'nightshift.scanToast.notified';
@@ -77,7 +77,8 @@ type Services = ReturnType<typeof useKibana>['services'];
 
 /**
  * The one place a finished scan is announced: "GitHub scan done · 140 services, 23 need an
- * owner" with See what we found, or the failure with Retry.
+ * owner" with See what we found (Services, Teams, or Wiki — wherever that scan wrote), or the
+ * failure with Retry.
  */
 export const showScanFinishedToast = ({
   services,
@@ -89,7 +90,7 @@ export const showScanFinishedToast = ({
   onRetry: (status: SourceScanStatus) => void;
 }) => {
   const { notifications, appParams } = services;
-  const label = sourceLabel(status.source);
+  const label = sourceLabel(status);
   if (status.state === 'done') {
     const brief = describeFinishedBrief(status);
     notifications.toasts.addSuccess({
@@ -105,7 +106,7 @@ export const showScanFinishedToast = ({
       text: toMountPoint(
         <EuiButton
           size="s"
-          onClick={() => appParams?.history.push(learnedInPath(status.scan_id))}
+          onClick={() => appParams?.history.push(foundPath(status))}
           data-test-subj="nightshiftScanToastSeeFound"
         >
           {i18n.translate('xpack.nightshift.scanToast.seeFound', {

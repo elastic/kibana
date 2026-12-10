@@ -19,9 +19,9 @@ import {
   type InvestigationTeamRole,
 } from '@kbn/agentic-investigations-plugin/common';
 import { isAccepted, splitServices, type Team } from '../../common/ownership';
-import { asList, type OwnershipConversations } from './apply_ownership';
+import { applyOwnership, asList, type OwnershipConversations } from './apply_ownership';
 import type { OwnershipClient } from './ownership_client';
-import { resolveRouting } from './routing';
+import { resolveRouting, unconfirmedOwnerSuggestion } from './routing';
 
 /** Conversations, plus the timeline the team change is written to. */
 export interface RoutingConversations extends OwnershipConversations {
@@ -89,7 +89,12 @@ export const getRoutingView = async (
     ownership.getFallbackTeam(request).catch(() => undefined),
   ]);
   const roles = readMetadata(metadata);
-  const otherServices = splitServices(asList(metadata.services));
+  const causalServices = splitServices(asList(metadata.causal_services));
+  // The services the investigation lists, plus the ones the agent recorded as impacted.
+  const otherServices = splitServices([
+    ...asList(metadata.impacted_services),
+    ...asList(metadata.services),
+  ]);
   const responsible = responsibleRoles(roles).map((role) => ({
     ...role,
     name: nameOf(teams, role.team_id),
@@ -117,16 +122,51 @@ export const getRoutingView = async (
     removed: roles.removed_teams,
     // The other impacted services: their owners are offered as affected teams.
     impactServices: otherServices,
-    suggestFor: otherServices[0],
+    // Where the problem originates: its owner is suggested as responsible, ahead of the alerted
+    // service's; without one, the first other service's owner is.
+    causalServices,
+    suggestFor: causalServices[0] ?? otherServices[0],
   });
   const [subject] = splitServices(subjects);
   const service = live.service ?? subject;
-  // Teams the live records offer as affected that the investigation does not have yet.
-  const suggestedAffected = live.suggestedAffected.filter(
-    ({ team }) =>
-      !affected.some(({ team_id: id }) => id === team) &&
+  // An unconfirmed owner stays even when that team is already listed: the "?" asks someone to
+  // confirm the link, it does not ask to add the team again. Also cover person-added affected
+  // roles whose service was not in the live impact list, so the evidence flyout still gets the
+  // source and link from the ownership record.
+  const fromStoredAffected = affected.flatMap((role) => {
+    const named = role.service?.trim().toLowerCase();
+    if (!named || responsible.some(({ team_id: id }) => id === role.team_id)) {
+      return [];
+    }
+    if (
+      live.suggestedAffected.some(
+        ({ team, service: svc }) => team === role.team_id && svc === named
+      ) ||
+      live.suggested.some(({ team }) => team === role.team_id)
+    ) {
+      return [];
+    }
+    const found = unconfirmedOwnerSuggestion({
+      teams,
+      service: named,
+      teamSlug: role.team_id,
+      removed: roles.removed_teams,
+    });
+    return found ? [found] : [];
+  });
+  const suggestedAffected = [...live.suggestedAffected, ...fromStoredAffected].filter(
+    ({ team }, index, all) =>
       !responsible.some(({ team_id: id }) => id === team) &&
-      !live.suggested.some(({ team: id }) => id === team)
+      !live.suggested.some(({ team: id }) => id === team) &&
+      all.findIndex((item) => item.team === team) === index
+  );
+  // A confirmed owner found after the run is impacted, not a "may own" suggestion.
+  const offeredAffected = live.affected.filter(
+    (role) =>
+      !affected.some(({ team_id: id }) => id === role.team_id) &&
+      !responsible.some(({ team_id: id }) => id === role.team_id) &&
+      !live.suggested.some(({ team }) => team === role.team_id) &&
+      !suggestedAffected.some(({ team }) => team === role.team_id)
   );
 
   const routedBy = responsible.filter(({ reason }) => reason !== 'fallback');
@@ -138,11 +178,13 @@ export const getRoutingView = async (
         : routedBy.every(({ set_by: by }) => by === 'person')
           ? 'person'
           : 'routed';
+    // Still surface owners of impacted services as affected when the investigation is already
+    // routed — otherwise Impacted teams stays empty after causal/impacted services are set.
     return {
       state,
       service,
       responsible,
-      affected,
+      affected: [...affected, ...offeredAffected],
       suggested: [],
       suggested_affected: suggestedAffected,
       fallback,
@@ -166,7 +208,7 @@ export const getRoutingView = async (
     state,
     service,
     responsible,
-    affected,
+    affected: [...affected, ...offeredAffected],
     suggested,
     suggested_affected: suggestedAffected,
     fallback,
@@ -368,19 +410,17 @@ const MAX_INVESTIGATION_SERVICES = 50;
 
 /**
  * A person chooses the causal services (the cause, which needs the fix) and the impacted ones
- * (affected by it), as the header shows them. Neither routes: routing reads the alert's own
- * service, so nothing here changes the investigation's teams. A causal service whose accepted
- * owner is not responsible is offered as the hand-off, for a person to accept; an offer about a
- * service no longer causal is dropped. The combined `services` list stays written, for the list's
- * service filter and for readers that predate the two fields; its first entry (the alerted-on
- * service) stays first while it is still listed.
+ * (affected by it), as the header shows them. Does not auto-route: only an accepted owner that a
+ * person confirms becomes Responsible. After writing the lists, refreshes ownership roles so
+ * Impacted teams fill from owners of the impacted services, and a causal accepted owner that is
+ * not yet responsible is offered as the hand-off.
  */
 export const setInvestigationServices = async (
   deps: RoutingDeps,
   conversationId: string,
   { causal, impacted }: { causal: string[]; impacted: string[] }
 ): Promise<void> => {
-  const { conversations, ownership, request } = deps;
+  const { conversations, ownership, request, alertServices } = deps;
   const { metadata = {} } = await conversations.get(conversationId);
   const causalServices = splitServices(causal).slice(0, MAX_INVESTIGATION_SERVICES);
   const impactedServices = splitServices(impacted)
@@ -402,8 +442,8 @@ export const setInvestigationServices = async (
     patch.handover_team = '';
     patch.handover_service = '';
   }
+  const teams = await ownership.listTeams(request);
   if (causalServices.length > 0) {
-    const teams = await ownership.listTeams(request);
     const responsible = new Set(responsibleRoles(roles).map(({ team_id: id }) => id));
     for (const name of causalServices) {
       const owner = teams.find(
@@ -419,4 +459,20 @@ export const setInvestigationServices = async (
     }
   }
   await conversations.patchMetadata(conversationId, patch);
+
+  // Fill Impacted (affected) teams from owners of the impacted services; never auto-route.
+  const subjects = await alertServices(conversationId);
+  const [servicesList, fallbackTeam] = await Promise.all([
+    ownership.listServices(request).catch(() => []),
+    ownership.getFallbackTeam(request).catch(() => undefined),
+  ]);
+  await applyOwnership({
+    conversations,
+    conversationId,
+    subjectServices: subjects,
+    impactServices: impactedServices,
+    teams,
+    knownServices: servicesList.map(({ name }) => name),
+    fallbackTeam,
+  });
 };

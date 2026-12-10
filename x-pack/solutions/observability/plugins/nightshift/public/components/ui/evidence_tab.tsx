@@ -28,9 +28,9 @@ import { relativeTime } from '../../pages/ownership/seen_in_data';
 
 /**
  * The Evidence tab of a team, service or wiki entry flyout: one table of evidence events, newest
- * first. Each says when, which system it came from (Elasticsearch, GitHub, Rootly...), what was
- * seen, and links to open it there. Investigations and wiki entries have their own sections
- * elsewhere in the flyout.
+ * first. Each says when, which connector it came from (Elasticsearch, GitHub, Rootly...), how it
+ * was found (an investigation, a scan, an import, the UI...), what was seen, and links to open it.
+ * Source is never "Investigation" — that belongs under Learned in.
  */
 
 export interface EvidenceItemLink {
@@ -55,6 +55,8 @@ export interface EvidenceItem {
   /** What was seen, one line: "Owner: Risk", "Known as Platform Billing in PagerDuty". */
   title: string;
   source: EvidenceItemSource;
+  /** Secondary text under the title, such as "Reported by Nightshift agent". */
+  note?: string;
   /** The long evidence text, folded under "Details". */
   detail?: string;
   /** ISO time. Rows without one show "Time not recorded" and sort last. */
@@ -64,12 +66,17 @@ export interface EvidenceItem {
   links?: EvidenceItemLink[];
   /** How it was found (an investigation, "Imported from PagerDuty"); the Method column shows when any row has one. */
   method?: React.ReactNode;
+  /** Sandbox connector instance (name), when known — separate from system Source. */
+  connector?: string;
   /** Something extra at the end of the row, such as a filter button. */
   action?: React.ReactNode;
 }
 
-/** With more rows than this, a source filter and a search box appear above the table. */
-export const EVIDENCE_CONTROLS_FROM = 8;
+/**
+ * With more rows than this, a source filter and a search box appear above the table.
+ * 0 = always show once there is any evidence (so short tables can still filter by source).
+ */
+export const EVIDENCE_CONTROLS_FROM = 0;
 /** The folded details show this many characters until "Show more". */
 export const EVIDENCE_DETAIL_CLAMP = 400;
 
@@ -104,7 +111,12 @@ export const evidenceRows = (
     (item) =>
       (!source || item.source.id === source) &&
       (!needle ||
-        [item.title, item.detail, item.source.label]
+        [
+          item.title,
+          item.detail,
+          item.source.label,
+          typeof item.method === 'string' ? item.method : undefined,
+        ]
           .filter(Boolean)
           .some((text) => text!.toLowerCase().includes(needle)))
   );
@@ -211,19 +223,20 @@ export const EvidenceTab = ({
     sort,
   });
 
+  const showConnector = items.some((item) => Boolean(item.connector));
   const columns: Array<EuiBasicTableColumn<EvidenceItem>> = [
     {
       field: 'at',
       name: i18n.translate('xpack.nightshift.evidenceTab.when', { defaultMessage: 'When' }),
       sortable: true,
-      width: '18%',
+      width: showConnector ? '14%' : '18%',
       render: (_at: string | undefined, item) => <When item={item} />,
     },
     {
       field: 'source',
       name: i18n.translate('xpack.nightshift.evidenceTab.source', { defaultMessage: 'Source' }),
       sortable: true,
-      width: '26%',
+      width: showConnector ? '16%' : '24%',
       render: (_source: EvidenceItemSource, item) => (
         <div data-test-subj="nightshiftEvidenceSource">
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
@@ -231,38 +244,63 @@ export const EvidenceTab = ({
               <EuiIcon type={item.source.icon ?? 'plugs'} size="m" aria-hidden />
             </EuiFlexItem>
             <EuiFlexItem css={shrink}>
-              <EuiText size="s">{item.source.label}</EuiText>
+              <EuiText size="s" style={{ whiteSpace: 'nowrap' }}>
+                {item.source.label}
+              </EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         </div>
       ),
     },
-    ...(items.some((item) => item.method)
+    ...(showConnector
       ? [
           {
-            name: i18n.translate('xpack.nightshift.evidenceTab.method', {
-              defaultMessage: 'Learned in',
+            name: i18n.translate('xpack.nightshift.evidenceTab.connector', {
+              defaultMessage: 'Connector',
             }),
-            width: '24%',
+            width: '16%',
+            truncateText: true,
             render: (item: EvidenceItem) => (
-              <div css={shrink} data-test-subj="nightshiftEvidenceMethod">
-                {item.method ?? '—'}
+              <div css={shrink} data-test-subj="nightshiftEvidenceConnector">
+                {item.connector ?? '—'}
               </div>
             ),
-          } as EuiBasicTableColumn<EvidenceItem>,
+          } satisfies EuiBasicTableColumn<EvidenceItem>,
         ]
       : []),
     {
+      name: i18n.translate('xpack.nightshift.evidenceTab.method', {
+        defaultMessage: 'Learned in',
+      }),
+      width: showConnector ? '14%' : '18%',
+      truncateText: true,
+      render: (item: EvidenceItem) => (
+        <div css={shrink} data-test-subj="nightshiftEvidenceMethod">
+          {item.method ?? '—'}
+        </div>
+      ),
+    },
+    {
       field: 'title',
       name: i18n.translate('xpack.nightshift.evidenceTab.what', { defaultMessage: 'What' }),
-      render: (title: string) => (
-        <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-          {title}
-        </EuiText>
+      width: showConnector ? '20%' : '26%',
+      truncateText: true,
+      render: (title: string, item: EvidenceItem) => (
+        <div css={shrink}>
+          <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+            {title}
+          </EuiText>
+          {item.note ? (
+            <EuiText size="xs" color="subdued" data-test-subj="nightshiftEvidenceNote">
+              {item.note}
+            </EuiText>
+          ) : null}
+        </div>
       ),
     },
     {
       name: i18n.translate('xpack.nightshift.evidenceTab.details', { defaultMessage: 'Details' }),
+      width: '22%',
       align: 'right',
       render: (item: EvidenceItem) => (
         <EuiFlexGroup
@@ -270,10 +308,20 @@ export const EvidenceTab = ({
           alignItems="center"
           justifyContent="flexEnd"
           responsive={false}
+          wrap={false}
+          css={{ minInlineSize: 0 }}
         >
           {(item.links ?? []).map((link) => (
-            <EuiFlexItem grow={false} key={link.label}>
-              <EuiText size="xs" css={{ whiteSpace: 'nowrap' }}>
+            <EuiFlexItem grow={false} key={link.label} css={{ minInlineSize: 0 }}>
+              <EuiText
+                size="xs"
+                css={{
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxInlineSize: 140,
+                }}
+              >
                 <EuiLink
                   href={link.href}
                   onClick={link.onClick}

@@ -125,7 +125,6 @@ export const NightshiftTimeRangePicker = ({
       prependBasePath={http.basePath.prepend}
       canAccessAdvancedSettings={canAccessAdvancedSettings}
       resolveEpoch={resolveEpoch}
-      compressed
       width="auto"
       data-test-subj={dataTestSubj}
     />
@@ -142,7 +141,7 @@ export const NightshiftTimeRangePicker = ({
         <EuiSuperUpdateButton
           iconOnly
           fill={false}
-          size="s"
+          size="m"
           aria-label={REFRESH_LABEL}
           onClick={handleRefresh}
           isLoading={isRefreshing}

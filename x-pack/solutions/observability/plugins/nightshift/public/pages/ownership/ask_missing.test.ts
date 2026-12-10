@@ -53,8 +53,9 @@ describe('ask_missing', () => {
     expect(message).toContain('and 5 more');
   });
 
-  it('Give context is exactly one plain sentence per page', () => {
-    expect(askGiveContext('teams')).toBe('Help me give context about my teams');
-    expect(askGiveContext('services')).toBe('Help me give context about my services');
+  it('Manage prompts are exactly one plain sentence per page', () => {
+    expect(askGiveContext('context')).toBe('Help me manage my context');
+    expect(askGiveContext('teams')).toBe('Help me manage my teams');
+    expect(askGiveContext('services')).toBe('Help me manage my services');
   });
 });

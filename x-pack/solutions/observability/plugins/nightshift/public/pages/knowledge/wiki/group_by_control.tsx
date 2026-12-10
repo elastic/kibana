@@ -26,6 +26,9 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
     defaultMessage: 'Confidence',
   }),
   source: i18n.translate('xpack.nightshift.knowledge.group.source', { defaultMessage: 'Source' }),
+  connector: i18n.translate('xpack.nightshift.knowledge.group.connector', {
+    defaultMessage: 'Connector',
+  }),
   tag: i18n.translate('xpack.nightshift.knowledge.group.tag', { defaultMessage: 'Tag' }),
   learn_method: i18n.translate('xpack.nightshift.knowledge.group.learnMethod', {
     defaultMessage: 'Learn method',

@@ -74,7 +74,7 @@ describe("Who's involved", () => {
       'Platform Billing is responsible because the alert fired on frontend, which they own.'
     );
     expect(screen.getByTestId('whoAffectedLine')).toHaveTextContent(
-      "Payments is affected because checkout-api was impacted (from the investigation's findings)."
+      "Payments is impacted because checkout-api was impacted (from the investigation's findings)."
     );
     fireEvent.click(screen.getByTestId('whoService-frontend'));
     expect(teams.openObject).toHaveBeenCalledWith({ kind: 'service', id: 'frontend' });

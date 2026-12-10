@@ -27,6 +27,8 @@ export const DEFAULT_MAX_NEW_TEAMS = 40;
 export interface PagerDutyImportOptions {
   /** Id of the PagerDuty HTTP connector; it is also what each written page records as its source. */
   connectorId: string;
+  /** Display name of that connector, stamped on ownership observations. */
+  connectorName?: string;
   maxServices?: number;
   maxNewTeams?: number;
   /** Read and plan everything, write nothing. */
@@ -83,6 +85,7 @@ const recordEscalation = async ({
   store,
   request,
   connectorId,
+  connectorName,
   summary,
   logger,
 }: {
@@ -91,9 +94,14 @@ const recordEscalation = async ({
   store: WikiPageStore;
   request: KibanaRequest;
   connectorId: string;
+  connectorName?: string;
   summary: PagerDutyImportSummary;
   logger: Logger;
 }) => {
+  const connector = {
+    connector_id: connectorId,
+    ...(connectorName ? { connector_name: connectorName } : {}),
+  };
   const policies = await client.list('/escalation_policies', { 'include[]': 'teams' });
   let onCalls: PagerDutyOnCall[] = [];
   try {
@@ -155,6 +163,7 @@ const recordEscalation = async ({
         .join('; ')
         .slice(0, 500),
       evidence_source: 'pagerduty',
+      ...connector,
       summary:
         schedules.length > 0
           ? `On call through ${schedules.slice(0, 3).join(', ')}`
@@ -220,6 +229,7 @@ export const importFromPagerDuty = async ({
 }): Promise<PagerDutyImportSummary> => {
   const {
     connectorId,
+    connectorName,
     maxServices = DEFAULT_MAX_SERVICES,
     maxNewTeams = DEFAULT_MAX_NEW_TEAMS,
     dryRun = false,
@@ -227,6 +237,10 @@ export const importFromPagerDuty = async ({
     onProgress,
     signal,
   } = options;
+  const connector = {
+    connector_id: connectorId,
+    ...(connectorName ? { connector_name: connectorName } : {}),
+  };
   const store = getWikiStore();
 
   const [teams, services] = await Promise.all([
@@ -281,6 +295,7 @@ export const importFromPagerDuty = async ({
       source: 'PagerDuty',
       evidence: `PagerDuty team: ${plan.name}${plan.url ? ` ${plan.url}` : ''}`.slice(0, 500),
       status: 'suggested' as const,
+      ...connector,
     }))
   );
   summary.teams_created = result.teams;
@@ -324,7 +339,16 @@ export const importFromPagerDuty = async ({
   }
 
   if (escalationPolicies && !signal?.aborted) {
-    await recordEscalation({ client, ownership, store, request, connectorId, summary, logger });
+    await recordEscalation({
+      client,
+      ownership,
+      store,
+      request,
+      connectorId,
+      connectorName,
+      summary,
+      logger,
+    });
     onProgress?.({
       teams: teams.length,
       services: services.length,

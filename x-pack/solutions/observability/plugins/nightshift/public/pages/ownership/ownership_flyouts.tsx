@@ -142,10 +142,16 @@ export const ObjectFlyoutProvider = ({
   children,
   onClosed,
   overlay,
+  inheritSession,
 }: {
   children?: ReactNode;
   /** Float over the page with a mask, for a host page that has no flyout space of its own. */
   overlay?: boolean;
+  /**
+   * Open as a child of the active flyout session (investigation): used by the ownership host so a
+   * team/service badge sits beside the investigation instead of replacing it.
+   */
+  inheritSession?: boolean;
   /** Called when the last flyout of an opened stack closes, so a host can unmount itself. */
   onClosed?: () => void;
 }) => {
@@ -177,6 +183,7 @@ export const ObjectFlyoutProvider = ({
         titleOf={titleOf}
         renderEntry={renderEntry}
         overlay={overlay}
+        inheritSession={inheritSession}
       />
     </ObjectFlyoutContext.Provider>
   );

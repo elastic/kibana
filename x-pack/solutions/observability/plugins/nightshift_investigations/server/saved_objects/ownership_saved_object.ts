@@ -11,7 +11,8 @@ import type { OwnedService, Team } from '../../common/ownership';
 
 export const NIGHTSHIFT_OWNERSHIP_SO_TYPE = 'nightshift-ownership';
 
-// One ownership object per space, so concurrent first writes collide on the id.
+// One ownership object per space (legacy). Path A stores records in Elasticsearch
+// (`.kibana-nightshift-ownership`); this SO type stays registered but unused.
 export const NIGHTSHIFT_OWNERSHIP_SO_ID = 'ownership';
 
 export interface NightshiftOwnershipAttributes {

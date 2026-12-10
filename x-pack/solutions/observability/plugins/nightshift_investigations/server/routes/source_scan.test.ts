@@ -492,7 +492,7 @@ describe('Elasticsearch connector scans (source elasticsearch with connector_id)
       expect(params.subActionParams).toMatchObject({
         size: 0,
         timeout: '20s',
-        query: { range: { '@timestamp': { gte: 'now-1m' } } },
+        query: { range: { '@timestamp': { gte: 'now-24h' } } },
       });
     }
     expect(
@@ -508,9 +508,15 @@ describe('Elasticsearch connector scans (source elasticsearch with connector_id)
       connector_name: 'EU cluster',
       counts: { services: 1, environments: 1 },
     });
-    expect((await ownership.client.listServices(deps.request)).map(({ name }) => name)).toEqual([
-      'checkout',
-    ]);
+    const services = await ownership.client.listServices(deps.request);
+    expect(services.map(({ name }) => name)).toEqual(['checkout']);
+    // Per-connector Source: finds are tagged with this connector's name, not a shared
+    // "Elasticsearch data" label that would collide with sibling External ES connectors.
+    expect(services[0].source).toBe('EU cluster');
+    expect(services[0].meta?.seen_in?.observation).toMatchObject({
+      source: 'EU cluster',
+      evidence_source: 'elasticsearch',
+    });
   });
 
   it('keeps the local scan and each connector scan apart', async () => {

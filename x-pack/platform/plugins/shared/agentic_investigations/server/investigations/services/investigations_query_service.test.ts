@@ -1024,6 +1024,32 @@ describe('InvestigationsQueryService', () => {
         ],
       });
     });
+
+    it('counts suggested owners and team suggestions as involvement, not none', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('a', {
+            metadata: {
+              routing: 'owner_not_confirmed',
+              suggested_owners: ['fulfillment'],
+              services: ['shipping'],
+            },
+          }),
+          conversation('b', {
+            metadata: { team_suggestions: ['logistics'], services: ['cart'] },
+          }),
+          conversation('c'),
+        ],
+      });
+
+      await expect(service.teamCounts(request, {})).resolves.toEqual({
+        teams: [
+          { team: 'fulfillment', count: 1 },
+          { team: 'logistics', count: 1 },
+        ],
+        none: 1,
+      });
+    });
   });
 
   describe('tagCounts', () => {

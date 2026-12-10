@@ -7,7 +7,7 @@
 
 /**
  * Records store where they were seen as free text ("PagerDuty", "pagerduty-import",
- * "investigation: PagerDuty services kibana-sdh and service-sdh-kibana"). The lists only offer the
+ * "my-otel-demo-cluster", "investigation: PagerDuty services …"). The lists only offer the
  * connectors configured for Nightshift, so a stored string is mapped to one of them or to none.
  */
 
@@ -26,28 +26,61 @@ const normalise = (value: string) =>
     .toLowerCase()
     .replace(/[\s_-]+/g, '');
 
-const connectorKeys = (connector: ConnectorLike): Set<string> => {
-  const type = normalise(connector.connector_type_id.replace(/^\./, '')).replace(/(mcp|api)$/, '');
-  const keys = new Set([normalise(connector.id), normalise(connector.name), type]);
-  const named = `${normalise(connector.name)} ${type} ${normalise(connector.id)}`;
-  BRANDS.filter((brand) => named.includes(brand)).forEach((brand) => keys.add(brand));
-  return keys;
+const connectorTypeKey = (connector: ConnectorLike): string =>
+  normalise(connector.connector_type_id.replace(/^\./, '')).replace(/(mcp|api)$/, '');
+
+const connectorKeys = (connector: ConnectorLike): {
+  id: string;
+  name: string;
+  type: string;
+  brands: string[];
+} => {
+  const type = connectorTypeKey(connector);
+  const name = normalise(connector.name);
+  const id = normalise(connector.id);
+  const named = `${name} ${type} ${id}`;
+  return {
+    id,
+    name,
+    type,
+    brands: BRANDS.filter((brand) => named.includes(brand)),
+  };
 };
 
 /**
- * The connector a stored source string names, or undefined. The whole string has to name it (or be
- * its import, e.g. "pagerduty-import"): a sentence that merely mentions PagerDuty maps to none.
+ * The connector a stored source string names, or undefined. Prefers an exact id or name match so
+ * two Elasticsearch connectors do not steal each other's finds via the shared "elasticsearch"
+ * brand. Type / brand only match when a single configured connector owns that key.
  */
 export const mapSourceToConnector = (
   source: string,
   connectors: readonly ConnectorLike[]
 ): ConnectorLike | undefined => {
   const wanted = normalise(source);
+  if (!wanted) {
+    return undefined;
+  }
   const candidates = [wanted, wanted.replace(/import$/, '')].filter(Boolean);
-  return connectors.find((connector) => {
+
+  const byIdOrName = connectors.find((connector) => {
     const keys = connectorKeys(connector);
-    return candidates.some((candidate) => keys.has(candidate));
+    return candidates.some((candidate) => candidate === keys.id || candidate === keys.name);
   });
+  if (byIdOrName) {
+    return byIdOrName;
+  }
+
+  // Type or brand: only when exactly one connector claims it (otherwise Source would be ambiguous).
+  for (const candidate of candidates) {
+    const typeOrBrandHits = connectors.filter((connector) => {
+      const keys = connectorKeys(connector);
+      return keys.type === candidate || keys.brands.includes(candidate);
+    });
+    if (typeOrBrandHits.length === 1) {
+      return typeOrBrandHits[0];
+    }
+  }
+  return undefined;
 };
 
 export interface SourceOption {

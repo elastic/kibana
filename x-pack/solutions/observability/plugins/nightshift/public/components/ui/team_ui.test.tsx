@@ -48,8 +48,8 @@ beforeEach(() => {
   const teams = {
     data: {
       teams: [
-        { slug: 'opex-team', name: 'Opex Team' },
-        { slug: 'platform', name: 'Platform' },
+        { slug: 'opex-team', name: 'Opex Team', status: 'accepted' },
+        { slug: 'platform', name: 'Platform', status: 'accepted' },
       ],
     },
   };
@@ -66,7 +66,7 @@ beforeEach(() => {
 });
 
 describe('TeamFilter', () => {
-  it('lists No team first, then team names with their counts, busiest first', () => {
+  it('lists No team first, then every ownership team with counts, busiest first', () => {
     wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
     fireEvent.click(screen.getByTestId('teams'));
 
@@ -76,13 +76,14 @@ describe('TeamFilter', () => {
     expect(labels[2]).toMatch(/Opex Team.*2$/);
   });
 
-  it('splits teams under Active and Discovered headings, each option with its state mark', () => {
-    (useTeams as jest.Mock).mockReturnValue({
+  it('lists every ownership team, including those with no investigations yet', () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
       data: {
         teams: [
-          { slug: 'opex-team', name: 'Opex Team', status: 'confirmed' },
-          { slug: 'platform', name: 'Platform', status: 'confirmed' },
+          { slug: 'opex-team', name: 'Opex Team', status: 'accepted' },
+          { slug: 'platform', name: 'Platform', status: 'accepted' },
           { slug: 'maybe', name: 'Maybe Team', status: 'suggested' },
+          { slug: 'idle', name: 'Idle Team', status: 'accepted' },
         ],
       },
     });
@@ -92,13 +93,13 @@ describe('TeamFilter', () => {
         { team: 'maybe', count: 1 },
       ],
       none: 0,
+      isLoading: false,
     });
     wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
     fireEvent.click(screen.getByTestId('teams'));
 
-    expect(screen.getByTestId('teamsGroup-active')).toHaveTextContent('Active');
-    expect(screen.getByTestId('teamsGroup-suggested')).toHaveTextContent('Discovered');
-    expect(screen.getByTestId('teamsGroup-active').querySelector('[role="img"]')).toBeNull();
+    expect(screen.queryByTestId('teamsGroup-active')).not.toBeInTheDocument();
+    expect(screen.getByTestId('teamsOption-idle')).toHaveTextContent('0');
     expect(
       within(screen.getByTestId('teamsOption-platform')).getByTestId('teamsMark-platform')
     ).toBeInTheDocument();
@@ -127,13 +128,20 @@ describe('TeamCell', () => {
     expect(screen.getByText('Opex Team')).toBeInTheDocument();
   });
 
-  it('shows the first team, with the others behind +N', async () => {
-    wrap(<TeamCell metadata={{ team: 'opex-team', teams: ['opex-team', 'platform'] }} />);
+  it('shows responsible teams as badges, and +N when there are more than two', async () => {
+    wrap(
+      <TeamCell
+        metadata={{
+          team: 'opex-team',
+          teams: ['opex-team', 'platform', 'streams'],
+        }}
+      />
+    );
 
     expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftTeamCellMore')).toHaveTextContent('+1');
     fireEvent.mouseOver(screen.getByTestId('nightshiftTeamCellMore'));
-    expect(await screen.findByTestId('nightshiftTeamCellAll')).toHaveTextContent('Platform');
+    expect(await screen.findByTestId('nightshiftTeamCellAll')).toHaveTextContent('streams');
   });
 
   it('shows nothing without a team', () => {

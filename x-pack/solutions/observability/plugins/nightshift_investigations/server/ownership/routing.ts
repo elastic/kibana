@@ -17,26 +17,54 @@ import { normalizeService } from './resolve_team';
 /** A team suggested (not confirmed) as owner of a service, who said so, and the proof. */
 export type SuggestedOwner = InvestigationSuggestedTeam;
 
-/** What the source that linked the team to the service saw, when it kept it. */
-const evidenceOf = (owned: OwnedService): InvestigationOwnerEvidence | undefined => {
+/**
+ * What the source that linked the team to the service saw. Prefer the owner observation; fall
+ * back to an owner-field suggestion, then to the link's own source so the UI never says
+ * "From the ownership records" when we know who reported it.
+ */
+const evidenceOf = (
+  owned: OwnedService,
+  teamName: string
+): InvestigationOwnerEvidence | undefined => {
   const seen = owned.meta?.owner?.observation;
-  return seen
-    ? {
-        source: seen.source,
-        ...(seen.evidence_source ? { evidence_source: seen.evidence_source } : {}),
-        ...(seen.summary ? { summary: seen.summary } : {}),
-        ...(seen.evidence ? { evidence: seen.evidence } : {}),
-        seen_at: seen.seen_at,
-      }
-    : undefined;
+  if (seen) {
+    return {
+      source: seen.source,
+      ...(seen.evidence_source ? { evidence_source: seen.evidence_source } : {}),
+      ...(seen.summary ? { summary: seen.summary } : {}),
+      ...(seen.evidence ? { evidence: seen.evidence } : {}),
+      seen_at: seen.seen_at,
+      ...(seen.learned_in ? { learned_in: seen.learned_in } : {}),
+    };
+  }
+  const suggestion = (owned.suggestions ?? []).find(
+    (item) =>
+      item.field === 'owner' &&
+      item.value.trim().toLowerCase() === teamName.trim().toLowerCase()
+  );
+  if (suggestion) {
+    return {
+      source: suggestion.source,
+      ...(suggestion.evidence_source ? { evidence_source: suggestion.evidence_source } : {}),
+      ...(suggestion.summary ? { summary: suggestion.summary } : {}),
+      ...(suggestion.evidence ? { evidence: suggestion.evidence } : {}),
+      seen_at: suggestion.seen_at,
+      ...(suggestion.learned_in ? { learned_in: suggestion.learned_in } : {}),
+    };
+  }
+  if (owned.source) {
+    return { source: owned.source };
+  }
+  return undefined;
 };
 
 const suggestedTeam = (team: Team, owned: OwnedService, service: string): SuggestedOwner => {
-  const evidence = evidenceOf(owned);
+  const evidence = evidenceOf(owned, team.name);
+  const source = evidence?.source ?? owned.source;
   return {
     team: team.slug,
     name: team.name,
-    ...(owned.source ? { source: owned.source } : {}),
+    ...(source ? { source } : {}),
     service,
     ...(evidence ? { evidence } : {}),
   };
@@ -70,6 +98,29 @@ const linksOf = (teams: readonly Team[], service: string, removed: readonly stri
 };
 
 /**
+ * The unconfirmed owner link of `teamSlug` on `service`, with the proof, or undefined. Used when
+ * an investigation already lists the team as affected and the live impact list missed that service.
+ */
+export const unconfirmedOwnerSuggestion = ({
+  teams,
+  service,
+  teamSlug: slug,
+  removed = [],
+}: {
+  teams: readonly Team[];
+  service: string;
+  teamSlug: string;
+  removed?: readonly string[];
+}): SuggestedOwner | undefined => {
+  const named = normalizeService(service);
+  const link = linksOf(teams, named, removed).find(({ team }) => team.slug === slug);
+  if (!link || isAccepted(link.owned.status)) {
+    return undefined;
+  }
+  return suggestedTeam(link.team, link.owned, named);
+};
+
+/**
  * Who an investigation goes to. Only the owner link of an alerted-on (subject) service routes it,
  * and only once that link is accepted: a suggested owner is shown, not used. Without an accepted
  * owner, the space's fallback team takes it when one is set; otherwise nobody does. Owners of the
@@ -84,6 +135,7 @@ export const resolveRouting = ({
   fallbackTeam,
   removed = [],
   suggestFor,
+  causalServices = [],
   now = new Date(),
 }: {
   /** The alerted-on services, in order. */
@@ -102,6 +154,12 @@ export const resolveRouting = ({
    * name). Only ever suggests: nothing is routed by it.
    */
   suggestFor?: string;
+  /**
+   * Where the problem originates (it may not be the alerted service). While nobody is routed, its
+   * owner, accepted or not, is the suggested responsible team, ahead of the alerted service's.
+   * Suggests only: nothing is routed by it, and its owner is not listed as affected.
+   */
+  causalServices?: readonly string[];
   now?: Date;
 }): RoutingDecision => {
   const at = now.toISOString();
@@ -125,19 +183,28 @@ export const resolveRouting = ({
   }
 
   const [suggestService] = subjects.length === 0 ? splitServices(suggestFor ?? []) : [];
+  const causal = splitServices(causalServices);
+  // The causal service whose owner is suggested as responsible: the first one that has an owner.
+  const causalSuggestion =
+    responsible.length === 0
+      ? causal.find((service) => linksOf(teams, service, removed).length > 0)
+      : undefined;
   const affected: InvestigationTeamRole[] = [];
   const suggestedAffected: SuggestedOwner[] = [];
   for (const service of splitServices(impactServices)) {
     // The service an owner is suggested for has its owners offered as responsible, not affected.
     if (
       subjects.includes(service) ||
+      causal.includes(service) ||
       (service === suggestService &&
         linksOf(teams, service, removed).some(({ owned }) => owned.status === 'suggested'))
     ) {
       continue;
     }
     for (const { team, owned } of linksOf(teams, service, removed)) {
+      // Only an unconfirmed link is a "may own" suggestion. A confirmed link is just impacted.
       if (
+        !isAccepted(owned.status) &&
         !responsible.some(({ team_id: id }) => id === team.slug) &&
         !suggestedAffected.some(({ team: id }) => id === team.slug)
       ) {
@@ -175,15 +242,16 @@ export const resolveRouting = ({
 
   // Nobody confirmed owns an alerted-on service: say why, about the first one.
   const [subject] = subjects;
-  const candidate = subject ?? suggestService;
+  const candidate = causalSuggestion ?? subject ?? suggestService;
   const suggested: SuggestedOwner[] = candidate
     ? linksOf(teams, candidate, removed)
-        .filter(({ owned }) => owned.status === 'suggested')
+        // Whoever owns the cause is suggested whatever their link says: nothing is routed by it.
+        .filter(({ owned }) => causalSuggestion !== undefined || owned.status === 'suggested')
         .map(({ team, owned }) => suggestedTeam(team, owned, candidate))
     : [];
   // Without an alerted-on service, a service only the findings name is talked about only when
   // someone is suggested for it.
-  const service = subject ?? (suggested.length > 0 ? candidate : undefined);
+  const service = causalSuggestion ?? subject ?? (suggested.length > 0 ? candidate : undefined);
   const recorded =
     service !== undefined &&
     (knownServices.some((name) => normalizeService(name) === service) ||

@@ -132,10 +132,10 @@ describe('header blocks: instant, one layout', () => {
     // Synchronously there, before anything resolves.
     expect(screen.getByTestId('block-responsible')).toHaveTextContent('Responsible');
     expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana');
-    expect(screen.getByTestId('block-affected')).toHaveTextContent('Affected teamsNone');
+    expect(screen.getByTestId('block-affected')).toHaveTextContent('Impacted teamsNone');
     expect(screen.getByTestId('investigationService-kibana')).toBeInTheDocument();
     expect(teams.getRouting).not.toHaveBeenCalled();
-    expect(teams.listTeams).not.toHaveBeenCalled();
+    // The cached team list is read in the background, only to mark discovered records.
     // No reason icon beside the values; the reason is in the menu.
     expect(screen.queryByTestId('investigationResponsibleWhy')).not.toBeInTheDocument();
   });
@@ -153,11 +153,11 @@ describe('header blocks: instant, one layout', () => {
     expect(blocks.map(({ title, titleTooltip }) => [title, titleTooltip])).toEqual([
       ['Responsible team', 'The team that takes action to remediate this investigation.'],
       [
-        'Affected teams',
-        'Teams whose services are impacted. They are informed but do not need to act.',
+        'Impacted teams',
+        'Teams that own the impacted services. They are informed but do not need to act.',
       ],
       ['Causal service', 'The service causing the problem, which needs the fix.'],
-      ['Impacted services', 'Services affected by the problem.'],
+      ['Impacted services', 'Services impacted by the problem.'],
     ]);
   });
 
@@ -229,7 +229,7 @@ describe('Responsible', () => {
     );
   });
 
-  it('owner not confirmed: a hollow "Name?" whose menu confirms the owner first', async () => {
+  it('owner not confirmed: a hollow "Name?" whose suggestion tick confirms the owner', async () => {
     const teams = provider();
     registerTeamProvider(teams);
     wrap(
@@ -246,13 +246,9 @@ describe('Responsible', () => {
       )
     );
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
-    const confirm = await screen.findByTestId('investigationResponsibleConfirm-billing');
-    expect(confirm).toHaveTextContent('Confirm Platform Billing owns frontend');
-    fireEvent.click(confirm);
+    expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceAccept'));
 
-    expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent(
-      'Platform Billing'
-    );
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
         team: 'billing',
@@ -295,15 +291,19 @@ describe('Responsible', () => {
       expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana?')
     );
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
-    const evidence = await screen.findByTestId('investigationResponsibleEvidence-kibana');
-    expect(evidence).toHaveTextContent('Kibana may own kibana');
-    expect(evidence).toHaveTextContent('From GitHub');
-    expect(evidence).toHaveTextContent('CODEOWNERS lists @elastic/kibana');
-    expect(screen.getByTestId('investigationResponsibleEvidence-kibana-link')).toHaveTextContent(
+    const flyout = await screen.findByTestId('investigationOwnerEvidenceFlyout');
+    expect(flyout).toHaveTextContent('Kibana');
+    expect(screen.getByTestId('investigationOwnerEvidenceSource')).toHaveTextContent(
+      'From GitHub'
+    );
+    expect(screen.getByTestId('investigationOwnerEvidenceWhy')).toHaveTextContent(
+      'CODEOWNERS lists @elastic/kibana'
+    );
+    expect(screen.getByTestId('investigationOwnerEvidenceLink')).toHaveTextContent(
       'Open in GitHub'
     );
 
-    fireEvent.click(screen.getByTestId('investigationResponsibleEvidence-kibana-reject'));
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceReject'));
     await waitFor(() => expect(teams.rejectOwner).toHaveBeenCalledWith('kibana', 'kibana'));
     expect(teams.setResponsible).not.toHaveBeenCalled();
   });
@@ -326,10 +326,10 @@ describe('Responsible', () => {
     );
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
     // No detail from the source: it says so rather than showing nothing.
-    expect(
-      await screen.findByTestId('investigationResponsibleEvidence-kibana-why')
-    ).toHaveTextContent('It sent no further detail');
-    fireEvent.click(screen.getByTestId('investigationResponsibleEvidence-kibana-accept'));
+    expect(await screen.findByTestId('investigationOwnerEvidenceWhy')).toHaveTextContent(
+      'It sent no further detail'
+    );
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceAccept'));
 
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
@@ -360,12 +360,8 @@ describe('Responsible', () => {
     );
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
 
-    expect(
-      await screen.findByTestId('investigationResponsibleEvidence-kibana')
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('investigationResponsibleEvidence-kibana-accept')
-    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOwnerEvidenceAccept')).not.toBeInTheDocument();
   });
 
   it('affected: a team owning another impacted service is offered with its evidence, and added on accept', async () => {
@@ -392,15 +388,90 @@ describe('Responsible', () => {
     const badge = await screen.findByTestId('investigationAffectedSuggested-billing');
     expect(badge).toHaveTextContent('Platform Billing?');
     fireEvent.click(badge);
-    expect(await screen.findByTestId('investigationAffectedEvidence-billing')).toHaveTextContent(
+    expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOwnerEvidenceSource')).toHaveTextContent(
       'From PagerDuty'
     );
-    fireEvent.click(screen.getByTestId('investigationAffectedEvidence-billing-accept'));
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceAccept'));
 
-    await waitFor(() => expect(teams.setAffected).toHaveBeenCalledWith('c1', { add: ['billing'] }));
+    await waitFor(() => {
+      expect(teams.setServiceOwner).toHaveBeenCalledWith('elasticsearch', 'billing');
+      expect(teams.setAffected).toHaveBeenCalledWith('c1', { add: ['billing'] });
+    });
   });
 
-  it('several suggested: "2 possible owners" with a Confirm for each', async () => {
+  it('an impacted team whose owner link is still open shows ?, with its source, and confirming does not route it', async () => {
+    const teams = provider({
+      listTeams: jest.fn(async () => [
+        {
+          slug: 'commerce',
+          name: 'Commerce',
+          status: 'suggested' as const,
+          unconfirmedServices: ['frontend'],
+        },
+      ]),
+      getRouting: jest.fn().mockResolvedValue({
+        state: 'owner_not_confirmed',
+        service: 'shipping',
+        responsible: [],
+        affected: [],
+        suggested: [],
+        suggested_affected: [
+          {
+            team: 'commerce',
+            name: 'Commerce',
+            service: 'Frontend',
+            source: 'PagerDuty',
+            evidence: {
+              source: 'PagerDuty',
+              evidence_source: 'pagerduty',
+              summary: 'PagerDuty team: Commerce',
+              evidence: 'PagerDuty team: Commerce https://acme.pagerduty.com/teams/T1',
+            },
+          },
+        ],
+      }),
+    });
+    registerTeamProvider(teams);
+    wrap(
+      field(AffectedField, {
+        services: ['shipping', 'frontend'],
+        routing: 'no_owner',
+        team_roles: serializeTeamRoles([
+          role({
+            team_id: 'commerce',
+            name: 'Commerce',
+            role: 'affected',
+            reason: 'impact',
+            service: 'frontend',
+          }),
+        ]),
+      })
+    );
+
+    const badge = await screen.findByTestId('investigationAffectedSuggested-commerce');
+    expect(badge).toHaveTextContent('Commerce?');
+    fireEvent.click(badge);
+    expect(await screen.findByTestId('investigationOwnerEvidenceSource')).toHaveTextContent(
+      'From PagerDuty'
+    );
+    expect(screen.getByTestId('investigationOwnerEvidenceWhy')).toHaveTextContent(
+      'PagerDuty team: Commerce'
+    );
+    expect(screen.getByTestId('investigationOwnerEvidenceLink')).toHaveAttribute(
+      'href',
+      'https://acme.pagerduty.com/teams/T1'
+    );
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceAccept'));
+
+    await waitFor(() => {
+      expect(teams.setServiceOwner).toHaveBeenCalledWith('frontend', 'commerce');
+    });
+    expect(teams.setResponsible).not.toHaveBeenCalled();
+    expect(teams.setAffected).not.toHaveBeenCalled();
+  });
+
+  it('several suggested: badge opens the evidence flyout with other owners listed', async () => {
     registerTeamProvider(provider());
     wrap(field(ResponsibleField, { services: ['frontend'], suggested_owners: ['billing', 'web'] }));
 
@@ -408,10 +479,56 @@ describe('Responsible', () => {
       '2 possible owners'
     );
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
-    expect(
-      await screen.findByTestId('investigationResponsibleConfirm-billing')
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('investigationResponsibleConfirm-web')).toBeInTheDocument();
+    expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOwnerEvidenceOther-web')).toBeInTheDocument();
+  });
+
+  it('suggested owner badge opens the evidence flyout; Accept makes the team responsible', async () => {
+    const teams = provider({
+      getRouting: jest.fn().mockResolvedValue({
+        state: 'owner_not_confirmed',
+        service: 'kibana',
+        responsible: [],
+        affected: [],
+        suggested: [
+          {
+            team: 'kibana',
+            name: 'Kibana',
+            service: 'kibana',
+            evidence: {
+              source: 'github',
+              evidence_source: 'github',
+              summary: 'CODEOWNERS lists @elastic/kibana',
+              evidence: 'https://github.com/elastic/kibana/blob/main/.github/CODEOWNERS',
+            },
+          },
+        ],
+      }),
+    });
+    registerTeamProvider(teams);
+    wrap(field(ResponsibleField, { services: ['kibana'], routing: 'no_owner' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana?')
+    );
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+
+    expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationOwnerEvidenceWhy')).toHaveTextContent(
+      'CODEOWNERS lists @elastic/kibana'
+    );
+    fireEvent.click(screen.getByTestId('investigationOwnerEvidenceAccept'));
+
+    await waitFor(() =>
+      expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
+        team: 'kibana',
+        service: 'kibana',
+        confirmLink: true,
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('investigationOwnerEvidenceFlyout')).not.toBeInTheDocument()
+    );
   });
 
   it('no owner: "None", Set owner of the service picks a team and confirms the link, or ask the agent', async () => {
@@ -558,6 +675,27 @@ describe('Confirm and View in the pickers', () => {
   });
 });
 
+describe('discovered services', () => {
+  it('marks a discovered service, not a known or confirmed one', async () => {
+    registerTeamProvider(provider());
+    wrap(
+      field(ImpactedServicesField, {
+        services_set_by_person: true,
+        impacted_services: ['fleet', 'kibana'],
+      })
+    );
+    const discovered = await screen.findByTestId('investigationService-fleet');
+    await waitFor(() =>
+      expect(within(discovered).getByTestId('investigationDiscoveredMark')).toBeInTheDocument()
+    );
+    expect(
+      within(screen.getByTestId('investigationService-kibana')).queryByTestId(
+        'investigationDiscoveredMark'
+      )
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('Affected', () => {
   const affected = (slugs: string[]) => ({
     ...routed,
@@ -580,6 +718,25 @@ describe('Affected', () => {
 
     wrap(field(AffectedField, routed));
     expect(screen.getByTestId('investigationAffectedNone')).toHaveTextContent('None');
+  });
+
+  it('marks a discovered team and keeps the "?" of a possible owner beside it', async () => {
+    registerTeamProvider(provider());
+    wrap(
+      field(AffectedField, {
+        ...affected(['web', 'billing']),
+        services: ['kibana'],
+      })
+    );
+    const discovered = await screen.findByTestId('investigationAffected-web');
+    await waitFor(() =>
+      expect(within(discovered).getByTestId('investigationDiscoveredMark')).toBeInTheDocument()
+    );
+    expect(
+      within(screen.getByTestId('investigationAffected-billing')).queryByTestId(
+        'investigationDiscoveredMark'
+      )
+    ).not.toBeInTheDocument();
   });
 
   it('adds and removes a team from the ▾ list, at once, never offering the responsible team', async () => {

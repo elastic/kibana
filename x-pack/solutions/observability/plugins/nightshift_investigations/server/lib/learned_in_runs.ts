@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type {
-  LearnedInChange,
-  LearnedInRun,
-  ListLearnedInRunsResponse,
+import {
+  displayLearnedInLabel,
+  type LearnedInChange,
+  type LearnedInRun,
+  type ListLearnedInRunsResponse,
 } from '../../common/learned_in';
 
 export const DEFAULT_LEARNED_IN_RUNS_LIMIT = 20;
@@ -40,14 +41,16 @@ export const collectLearnedInRuns = ({
         const { change: what, ...learnedIn } = change;
         const run = runs.get(learnedIn.id) ?? {
           ...learnedIn,
+          label: displayLearnedInLabel(learnedIn),
           count: 0,
           counts: { wiki: 0, teams: 0, services: 0 },
           created: 0,
         };
-        // A conversation writes over time: the run shows its latest write and the label it had.
+        // A conversation writes over time: the run shows its latest write and a fresh label.
         if (learnedIn.at > run.at) {
           run.at = learnedIn.at;
-          run.label = learnedIn.label;
+          run.label = displayLearnedInLabel(learnedIn);
+          run.source = learnedIn.source ?? run.source;
         }
         run.count += 1;
         run.counts[kind] += 1;

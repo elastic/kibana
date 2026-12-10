@@ -34,6 +34,7 @@ export interface GithubRepo {
 
 export interface GithubScanOptions {
   connectorId: string;
+  connectorName?: string;
   orgs?: string[];
   maxRepos?: number;
   includeArchived?: boolean;
@@ -191,6 +192,8 @@ export const scanGithub = async ({
   logger: Logger;
 }): Promise<void> => {
   const {
+    connectorId,
+    connectorName,
     orgs = DEFAULT_ORGS,
     maxRepos = SCAN_MAX_REPOS,
     includeArchived = false,
@@ -269,6 +272,8 @@ export const scanGithub = async ({
         .join(' ')
         .slice(0, 500),
       evidence_source: 'github',
+      connector_id: connectorId,
+      ...(connectorName ? { connector_name: connectorName } : {}),
       ...(owner
         ? { field: 'owner', value: owner, summary: 'Owner from the CODEOWNERS file' }
         : { summary: 'Repository with no owner yet' }),

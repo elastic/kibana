@@ -44,6 +44,9 @@ export interface ObservationInput {
   evidence?: string;
   /** The system the evidence was read in (github, elasticsearch, rootly...); unknown ids are dropped. */
   evidence_source?: string;
+  /** The sandbox connector that produced this observation. */
+  connector_id?: string;
+  connector_name?: string;
   /** A short line saying what was seen, under 120 characters. */
   summary?: string;
   /**
@@ -61,12 +64,18 @@ export interface ServiceFacts {
   observations?: Array<{ field: string; value: string; summary?: string; evidence?: string }>;
 }
 
-/** What the record keeps beside the evidence text: the system it came from and a short line. */
-const sourceDetails = (input: Pick<ObservationInput, 'evidence_source' | 'summary'>) => {
+/** What the record keeps beside the evidence text: the system, connector, and a short line. */
+const sourceDetails = (
+  input: Pick<ObservationInput, 'evidence_source' | 'summary' | 'connector_id' | 'connector_name'>
+) => {
   const evidenceSource = normalizeEvidenceSource(input.evidence_source);
   const summary = input.summary?.trim().slice(0, MAX_SUMMARY_LENGTH);
+  const connectorId = input.connector_id?.trim();
+  const connectorName = input.connector_name?.trim();
   return {
     ...(evidenceSource ? { evidence_source: evidenceSource } : {}),
+    ...(connectorId ? { connector_id: connectorId } : {}),
+    ...(connectorName ? { connector_name: connectorName } : {}),
     ...(summary ? { summary } : {}),
   };
 };
@@ -192,7 +201,10 @@ export const observeOwner = (
   teamName: string,
   source: string,
   evidence?: string,
-  extra: Pick<ObservationInput, 'evidence_source' | 'summary'> = {}
+  extra: Pick<
+    ObservationInput,
+    'evidence_source' | 'summary' | 'connector_id' | 'connector_name'
+  > = {}
 ): ObservationResult & { linked?: boolean } => {
   const details = sourceDetails(extra);
   const service = resolveServiceName(state, seenAs);

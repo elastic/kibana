@@ -107,20 +107,23 @@ export const applyOwnership = async ({
   );
 
   const patch: Record<string, MetadataFieldValue> = {};
-  if (!sameList(services, asList(metadata.services))) {
+  // A person chose causal/impacted services: keep that list; only refresh team roles below.
+  if (metadata.services_set_by_person !== true && !sameList(services, asList(metadata.services))) {
     patch.services = services;
   }
 
   const removed = asList(metadata.removed_teams);
   const decision = resolveRouting({
     subjectServices,
-    impactServices,
+    impactServices: [...impactServices, ...asList(metadata.impacted_services)],
     teams: asOfInvestigation(teams, createdAt),
     knownServices,
     fallbackTeam,
     removed,
     // An alert that names no service still gets its first service's owner suggested.
     suggestFor: services[0],
+    // Where the problem originates: its owner is the suggested responsible team, never routed.
+    causalServices: asList(metadata.causal_services),
     now,
   });
 

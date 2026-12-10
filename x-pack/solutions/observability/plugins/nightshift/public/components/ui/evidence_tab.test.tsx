@@ -121,7 +121,7 @@ describe('EvidenceTab', () => {
     const tab = screen.getByTestId('nightshiftEvidence');
     expect(tab).not.toHaveTextContent('Investigations');
     expect(tab).not.toHaveTextContent('Wiki');
-    expect(screen.queryByTestId('nightshiftEvidenceControls')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftEvidenceControls')).toBeInTheDocument();
   });
 
   it('folds the long text under Details, clamped to about 400 characters until Show more', () => {
@@ -157,9 +157,9 @@ describe('EvidenceTab', () => {
     expect(order()).toEqual(['gh-3']);
   });
 
-  it('has no controls with eight rows or fewer', () => {
-    wrap(<EvidenceTab items={Array.from({ length: 8 }, (_, i) => row(`gh-${i}`, GITHUB))} />);
-    expect(screen.queryByTestId('nightshiftEvidenceControls')).not.toBeInTheDocument();
+  it('shows controls even with a short list so source can still be filtered', () => {
+    wrap(<EvidenceTab items={Array.from({ length: 3 }, (_, i) => row(`gh-${i}`, GITHUB))} />);
+    expect(screen.getByTestId('nightshiftEvidenceControls')).toBeInTheDocument();
   });
 
   it('says when there is nothing, with the reason when known', () => {

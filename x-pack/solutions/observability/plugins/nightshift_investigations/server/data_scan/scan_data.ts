@@ -37,7 +37,7 @@ import {
 
 /** Who the observations say saw it. */
 export const DATA_SCAN_OBSERVER = 'Elasticsearch data';
-export const NO_TELEMETRY_NOTE = 'No telemetry found in the last minute.';
+export const NO_TELEMETRY_NOTE = 'No telemetry found in the last 24 hours.';
 /** Observations written per call, so a stop lands between two batches. */
 const WRITE_BATCH = 100;
 
@@ -135,6 +135,15 @@ export const scanData = async ({
   now = () => new Date(),
   totalTimeoutMs = DATA_SCAN_TOTAL_TIMEOUT_MS,
   queryTimeoutMs = DATA_SCAN_QUERY_TIMEOUT_MS,
+  /**
+   * Who the observations say saw it. Local scan keeps "Elasticsearch data"; a remote connector
+   * scan uses that connector's name as the reporter. Evidence source stays the elasticsearch brand.
+   */
+  observer = DATA_SCAN_OBSERVER,
+  /** Brand on evidence (`elasticsearch`); connector identity is stamped separately. */
+  evidenceSource = SEEN_IN_ELASTICSEARCH,
+  connectorId,
+  connectorName,
 }: {
   /** The local cluster's client; pass `search` instead to read through a connector. */
   esClient?: DataScanEsClient;
@@ -147,6 +156,10 @@ export const scanData = async ({
   now?: () => Date;
   totalTimeoutMs?: number;
   queryTimeoutMs?: number;
+  observer?: string;
+  evidenceSource?: string;
+  connectorId?: string;
+  connectorName?: string;
 }): Promise<void> => {
   // One budget for the searches: the person's stop, or the overall limit, cancels them all.
   const budget = new AbortController();
@@ -223,13 +236,28 @@ export const scanData = async ({
   const calls = dependenciesRead.value?.dependencies ?? new Map<string, DataDependency[]>();
   const at = now();
 
+  const connector = {
+    ...(connectorId ? { connector_id: connectorId } : {}),
+    ...(connectorName ? { connector_name: connectorName } : {}),
+  };
   const inputs: ObservationInput[] = [];
   const ownerHints: ObservationInput[] = [];
   for (const service of services) {
     inputs.push(
-      serviceInput(service, places.get(service.name), calls.get(service.name), names, at)
+      serviceInput(
+        service,
+        places.get(service.name),
+        calls.get(service.name),
+        names,
+        at,
+        observer,
+        evidenceSource,
+        connector
+      )
     );
-    ownerHints.push(...ownerHintsOf(service, places.get(service.name)));
+    ownerHints.push(
+      ...ownerHintsOf(service, places.get(service.name), observer, evidenceSource, connector)
+    );
   }
 
   let written = 0;
@@ -274,7 +302,10 @@ const serviceInput = (
   placement: DataPlacement | undefined,
   dependencies: readonly DataDependency[] | undefined,
   serviceNames: ReadonlySet<string>,
-  now: Date
+  now: Date,
+  observer: string = DATA_SCAN_OBSERVER,
+  evidenceSource: string = SEEN_IN_ELASTICSEARCH,
+  connector: Pick<ObservationInput, 'connector_id' | 'connector_name'> = {}
 ): ObservationInput => {
   const streams = [...new Set(service.datasets.map(({ type, dataset }) => `${type}-${dataset}*`))];
   const seen = `Seen in ${streams.slice(0, 3).join(', ') || 'the data'}${
@@ -324,9 +355,10 @@ const serviceInput = (
   return {
     entity: 'service',
     name: service.name,
-    source: DATA_SCAN_OBSERVER,
-    evidence_source: SEEN_IN_ELASTICSEARCH,
-    evidence: `${seen}. Read from service.name over the last minute.`,
+    source: observer,
+    evidence_source: evidenceSource,
+    ...connector,
+    evidence: `${seen}. Read from service.name over the last 24 hours.`,
     summary: seen,
     facts: { locations, observations },
   };
@@ -335,7 +367,10 @@ const serviceInput = (
 /** Team labels on a service, or a namespace named after a team: owner suggestions, never more. */
 const ownerHintsOf = (
   service: DataService,
-  placement: DataPlacement | undefined
+  placement: DataPlacement | undefined,
+  observer: string = DATA_SCAN_OBSERVER,
+  evidenceSource: string = SEEN_IN_ELASTICSEARCH,
+  connector: Pick<ObservationInput, 'connector_id' | 'connector_name'> = {}
 ): ObservationInput[] => {
   if (!placement) {
     return [];
@@ -359,8 +394,9 @@ const ownerHintsOf = (
     name: service.name,
     field: 'owner',
     value: team,
-    source: DATA_SCAN_OBSERVER,
-    evidence_source: SEEN_IN_ELASTICSEARCH,
+    source: observer,
+    evidence_source: evidenceSource,
+    ...connector,
     evidence: `Owner hint from the data: ${why}.`,
     summary: `Owner hint: ${team} (${why})`.slice(0, 120),
   }));

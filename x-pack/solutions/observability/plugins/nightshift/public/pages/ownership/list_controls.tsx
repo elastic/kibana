@@ -186,7 +186,7 @@ export interface DropdownFilter {
   label: string;
   value: string | undefined;
   options: FilterDropdownOption[];
-  /** List the options under Confirmed and Suggested headings (Team). */
+  /** Flat list with a state mark on each ownership option (Team / Service). */
   grouped?: boolean;
   emptyState?: FilterEmptyState;
   /** The options are still being fetched: a spinner, never the empty state. */

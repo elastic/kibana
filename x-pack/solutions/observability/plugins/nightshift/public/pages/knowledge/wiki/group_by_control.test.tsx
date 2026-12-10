@@ -51,6 +51,7 @@ describe('GroupByControl', () => {
       'Service',
       'Confidence',
       'Source',
+      'Connector',
       'Tag',
       'Learn method',
     ]);
@@ -96,7 +97,15 @@ describe('GroupByControl', () => {
           <MemoryRouter initialEntries={['/knowledge/wiki']}>
             <GroupByControl
               group="team"
-              valueCounts={{ type: 9, team: 14, service: 1, confidence: 3, source: 5, tag: 7 }}
+              valueCounts={{
+                type: 9,
+                team: 14,
+                service: 1,
+                confidence: 3,
+                source: 5,
+                connector: 4,
+                tag: 7,
+              }}
             />
           </MemoryRouter>
         </I18nProvider>

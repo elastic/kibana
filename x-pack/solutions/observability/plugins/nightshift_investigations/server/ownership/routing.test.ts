@@ -69,7 +69,14 @@ describe('resolveRouting', () => {
     expect(decision.state).toBe('owner_not_confirmed');
     expect(decision.responsible).toEqual([]);
     expect(decision.suggested).toEqual([
-      { team: 'billing', name: 'BILLING', source: 'PagerDuty', service: 'frontend' },
+      {
+        team: 'billing',
+        name: 'BILLING',
+        source: 'PagerDuty',
+        service: 'frontend',
+        // Even without an observation, the link's source is the proof the UI can show.
+        evidence: { source: 'PagerDuty' },
+      },
     ]);
   });
 
@@ -99,6 +106,34 @@ describe('resolveRouting', () => {
     });
   });
 
+  it('uses an owner-field suggestion as proof when the observation is missing', () => {
+    const linked = team('billing', [['frontend', 'suggested', 'Rootly']]);
+    linked.services[0].suggestions = [
+      {
+        id: 's1',
+        field: 'owner',
+        value: 'BILLING',
+        source: 'Rootly',
+        evidence_source: 'rootly',
+        summary: 'Rootly team: Billing',
+        evidence: 'Rootly team: Billing https://rootly.com/account/teams',
+        seen_at: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+
+    const decision = resolveRouting({ subjectServices: ['frontend'], teams: [linked] });
+
+    expect(decision.suggested[0]).toMatchObject({
+      source: 'Rootly',
+      evidence: {
+        source: 'Rootly',
+        evidence_source: 'rootly',
+        summary: 'Rootly team: Billing',
+        evidence: 'Rootly team: Billing https://rootly.com/account/teams',
+      },
+    });
+  });
+
   it('suggests the owner of the first impacted service when the alert names no service', () => {
     const decision = resolveRouting({
       subjectServices: [],
@@ -116,7 +151,8 @@ describe('resolveRouting', () => {
     expect(decision.responsible).toEqual([]);
     expect(decision.suggested.map(({ team: slug }) => slug)).toEqual(['kibana']);
     expect(decision.affected.map(({ team_id: id }) => id)).toEqual(['search']);
-    expect(decision.suggestedAffected.map(({ team: slug }) => slug)).toEqual(['search']);
+    // The link is already confirmed, so it is not offered as "may own".
+    expect(decision.suggestedAffected).toEqual([]);
   });
 
   it('keeps no_subject when the alert names no service and nobody is suggested', () => {
@@ -221,5 +257,18 @@ describe('resolveRouting', () => {
         removed: ['billing'],
       }).responsible
     ).toEqual([]);
+  });
+
+  it('suggests the owner of the causal service as responsible, accepted or not, and routes nobody', () => {
+    const decision = resolveRouting({
+      subjectServices: [],
+      causalServices: ['postgres'],
+      impactServices: ['postgres', 'frontend'],
+      teams: [team('db', [['postgres', 'accepted']]), team('web', [['frontend', 'suggested']])],
+    });
+
+    expect(decision.responsible).toEqual([]);
+    expect(decision.suggested.map(({ team: id }) => id)).toEqual(['db']);
+    expect(decision.affected.map(({ team_id: id }) => id)).toEqual(['web']);
   });
 });

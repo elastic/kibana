@@ -59,7 +59,7 @@ import {
   type GroupBy,
 } from './grouping';
 import { STATE_LABELS } from './state_badge';
-import { SeenInLogos } from './seen_in_sources';
+import { SeenInLogos, sourceOptionsFor } from './seen_in_sources';
 import { teamSameAsRows } from './same_as';
 import { SameAsGroup } from './same_as_group';
 import {
@@ -76,16 +76,20 @@ import {
 import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
+import { DISCOVER_TEAMS_PROMPT } from './ask_missing';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
 export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const { canManage } = getNightshiftCapabilities(
     useKibana().services.application.capabilities.nightshift
   );
+  const ask = useAskNightshiftMessage();
+  const discover = ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined;
   const { data, isLoading } = useOwnershipTeams();
   const { acceptTeam, dismissTeam } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
-  const { toConnector, optionsFor, resolve } = useConnectedSources();
+  const { toConnector, resolve } = useConnectedSources();
   const [selected, setSelected] = useState<TeamRow[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const { params, set } = useUrlParams();
@@ -182,7 +186,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     width: '140px',
     render: (row: TeamRow) => (
       <SeenInLogos
-        seenIn={row.connectors.map((source) => ({ source }))}
+        seenIn={row.sources.map((source) => ({ source }))}
         resolve={resolve}
         testSubject={`nightshiftSeenIn-${row.slug}`}
       />
@@ -333,7 +337,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
         }
       />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
-        <EmptySuggestions noun="team" />
+        <EmptySuggestions noun="team" onDiscover={discover} />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="team"
@@ -341,6 +345,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
           onAdd={canManage ? onAdd : undefined}
+          onDiscover={discover}
         />
       ) : (
         <>
@@ -368,7 +373,10 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
                   defaultMessage: 'Source',
                 }),
                 value: filters.source,
-                options: optionsFor(inThisView),
+                options: sourceOptionsFor(
+                  inThisView.map((row) => ({ sourceIds: row.sources })),
+                  resolve
+                ),
               },
             ]}
             extra={

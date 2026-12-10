@@ -6,13 +6,13 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { Route, Router } from '@kbn/shared-ux-router';
 import { useKibana } from '../../hooks/use_kibana';
 import { useKnowledgeTabsAvailability } from './hooks/use_knowledge_tabs_availability';
 import { getDefaultKnowledgeTab, type KnowledgeTabsAvailability } from './knowledge_tabs';
-import { KnowledgePage, type KnowledgePageHeaderProps } from './page';
+import { KnowledgePage } from './page';
 
 jest.mock('../../hooks/use_kibana');
 jest.mock('./hooks/use_knowledge_tabs_availability');
@@ -22,6 +22,15 @@ jest.mock('../../components/app_header', () => ({
     mockAppHeader(props);
     return <div data-test-subj="knowledgeHeader" />;
   },
+}));
+const mockAgentConnectors = jest.fn();
+jest.mock('../../data/sandbox_connectors/use_agent_connectors', () => ({
+  useAgentConnectors: () => mockAgentConnectors(),
+}));
+jest.mock('../../components/entities/sandbox_connector/add_connector_flyout', () => ({
+  AddConnectorFlyout: ({ onClose }: { onClose: () => void }) => (
+    <button data-test-subj="addConnectorFlyoutStub" onClick={onClose} />
+  ),
 }));
 jest.mock('./wiki/tab', () => ({
   WikiTab: () => <div data-test-subj="wikiTab" />,
@@ -43,7 +52,6 @@ const mockUseKnowledgeTabsAvailability = useKnowledgeTabsAvailability as jest.Mo
 
 const settledOff = { isEnabled: false, isLoading: false };
 const knowledgeIndicatorsEnabled = { isEnabled: true, isLoading: false };
-const headerProps: KnowledgePageHeaderProps = {};
 
 const renderPage = (path: string, initialAvailability: KnowledgeTabsAvailability) => {
   let availability = initialAvailability;
@@ -52,7 +60,7 @@ const renderPage = (path: string, initialAvailability: KnowledgeTabsAvailability
   const result = render(
     <Router history={history}>
       <Route path="/knowledge/:tab?">
-        <KnowledgePage headerProps={headerProps} />
+        <KnowledgePage />
       </Route>
     </Router>
   );
@@ -65,7 +73,7 @@ const renderPage = (path: string, initialAvailability: KnowledgeTabsAvailability
       result.rerender(
         <Router history={history}>
           <Route path="/knowledge/:tab?">
-            <KnowledgePage headerProps={headerProps} />
+            <KnowledgePage />
           </Route>
         </Router>
       );
@@ -75,6 +83,7 @@ const renderPage = (path: string, initialAvailability: KnowledgeTabsAvailability
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAgentConnectors.mockReturnValue({ hasConnectorsAllPrivileges: true, canEditAgent: true });
   mockUseKibana.mockReturnValue({
     services: {
       application: {
@@ -116,12 +125,67 @@ it('marks only the Decision Trees tab with the developer mode badge', async () =
   });
 
   expect(await screen.findByTestId('decisionTreesTab')).toBeInTheDocument();
-  const { tabs } = mockAppHeader.mock.lastCall[0];
-  expect(tabs.map(({ id, badge }: { id: string; badge?: unknown }) => ({ id, badge }))).toEqual([
-    { id: 'knowledge_indicators', badge: undefined },
-    { id: 'memory', badge: undefined },
-    { id: 'decision_trees', badge: { iconType: 'code' } },
-  ]);
+  // The tabs are in the page section, not the header.
+  expect(mockAppHeader.mock.lastCall[0].tabs).toBeUndefined();
+  const tabIds = ['knowledge_indicators', 'memory', 'decision_trees'];
+  tabIds.forEach((id) =>
+    expect(screen.getByTestId(`nightshiftKnowledgeTab-${id}`)).toBeInTheDocument()
+  );
+  expect(
+    screen
+      .getByTestId('nightshiftKnowledgeTab-decision_trees')
+      .querySelector('[data-euiicon-type="code"]')
+  ).not.toBeNull();
+  expect(
+    screen.getByTestId('nightshiftKnowledgeTab-memory').querySelector('[data-euiicon-type="code"]')
+  ).toBeNull();
+  expect(screen.getByTestId('nightshiftKnowledgeTab-decision_trees')).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+});
+
+describe('header', () => {
+  const wikiOn = {
+    knowledge_indicators: knowledgeIndicatorsEnabled,
+    wiki: { isEnabled: true, isLoading: false },
+    memory: settledOff,
+    decision_trees: settledOff,
+  };
+
+  it('has "Connect a source" as the primary action and no Sources button', async () => {
+    renderPage('/knowledge/wiki', wikiOn);
+    await screen.findByTestId('wikiTab');
+
+    const props = mockAppHeader.mock.lastCall[0];
+    expect(props.primaryAction).toEqual(
+      expect.objectContaining({ id: 'nightshiftKnowledgeConnectSource', iconType: 'plus' })
+    );
+    expect(props.primaryAction.label).toBe('Connect a source');
+    expect(props.onSourcesClick).toBeUndefined();
+    expect(props.sourcesHref).toBeUndefined();
+  });
+
+  it('opens the add connector flyout in place and closes it again', async () => {
+    const { history } = renderPage('/knowledge/wiki', wikiOn);
+    await screen.findByTestId('wikiTab');
+    expect(screen.queryByTestId('addConnectorFlyoutStub')).not.toBeInTheDocument();
+
+    act(() => mockAppHeader.mock.lastCall[0].primaryAction.onClick());
+
+    const flyout = await screen.findByTestId('addConnectorFlyoutStub');
+    expect(history.location.pathname).toBe('/knowledge/wiki');
+    fireEvent.click(flyout);
+    expect(screen.queryByTestId('addConnectorFlyoutStub')).not.toBeInTheDocument();
+  });
+
+  it('offers no "Connect a source" without permission to add connectors', async () => {
+    mockAgentConnectors.mockReturnValue({ hasConnectorsAllPrivileges: false, canEditAgent: true });
+    renderPage('/knowledge/wiki', wikiOn);
+    await screen.findByTestId('wikiTab');
+
+    expect(mockAppHeader.mock.lastCall[0].primaryAction).toBeUndefined();
+  });
 });
 
 it('redirects a Decision Trees deep link when the tab is hidden', async () => {

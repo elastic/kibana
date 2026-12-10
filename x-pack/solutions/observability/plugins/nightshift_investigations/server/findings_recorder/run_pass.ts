@@ -47,6 +47,7 @@ import { applyOwnership, readRoutingInputs } from '../ownership/apply_ownership'
 import {
   offerHandover,
   readAlertServices,
+  recordInvestigationServices,
   suggestOwnership,
 } from '../ownership/recorder_ownership';
 import {
@@ -986,12 +987,26 @@ const runTrackedFindingsPass = async (
           suggestions: record?.ownership ?? [],
           services: record?.services ?? [],
         });
+        // What the agent stated is recorded first, so the ownership below derives from it: the
+        // owner of the cause is the suggested responsible team, owners of the rest are impacted.
+        await recordInvestigationServices({
+          conversations,
+          conversationId,
+          causeService: record?.cause_service,
+          impactedServices: record?.impacted_services,
+          services: record?.services,
+        });
         await applyOwnership({
           conversations,
           conversationId,
-          // Only the alerted service routes; the owners of what the agent found are affected.
+          // Only the alerted service routes; the owners of what the agent found are impacted.
           subjectServices: alertServices,
-          impactServices: [...(record?.services ?? []), ...entityNames],
+          impactServices: [
+            ...(record?.services ?? []),
+            ...(record?.cause_service ? [record.cause_service] : []),
+            ...(record?.impacted_services ?? []),
+            ...entityNames,
+          ],
           ...(await readRoutingInputs(ownership, request)),
           logger,
         });

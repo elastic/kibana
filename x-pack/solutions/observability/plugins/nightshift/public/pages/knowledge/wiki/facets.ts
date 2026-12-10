@@ -30,6 +30,7 @@ export const FILTER_KEYS = [
   'service',
   'owner',
   'source',
+  'connector',
   'learned_in',
   'learned_in_kind',
   'learn_method',
@@ -54,6 +55,7 @@ export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
   'team',
   'service',
   'source',
+  'connector',
   'learned_in',
   'learn_method',
 ];
@@ -71,6 +73,7 @@ export type Dimension =
   | 'service'
   | 'confidence'
   | 'source'
+  | 'connector'
   | 'tag'
   | 'learned_in'
   | 'learn_method';
@@ -80,6 +83,7 @@ export const DIMENSIONS: readonly Dimension[] = [
   'service',
   'confidence',
   'source',
+  'connector',
   'tag',
   'learned_in',
   'learn_method',
@@ -183,6 +187,8 @@ export const valuesOf = (
       return [index.levelOf.get(node.id) ?? 'low'];
     case 'source':
       return node.sources ?? [];
+    case 'connector':
+      return node.connectors ?? [];
     case 'tag':
       return node.tags ?? [];
     case 'learned_in':
@@ -206,6 +212,7 @@ export const matchesValue = (
     case 'service':
     case 'confidence':
     case 'source':
+    case 'connector':
     case 'tag':
     case 'learned_in':
     case 'learn_method':

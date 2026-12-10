@@ -18,6 +18,11 @@ export interface TeamSummary {
   name: string;
   /** The services the team owns, in lowercase. */
   services?: string[];
+  /**
+   * Services this team is linked to where nobody has confirmed the link. Lowercase. The record's
+   * own state stays on `status`; this is only the owner connection.
+   */
+  unconfirmedServices?: string[];
   /** Accepted (active) or only suggested; pickers list them in two sections. */
   status?: 'accepted' | 'suggested';
 }

@@ -177,6 +177,7 @@ export const FieldRow = ({
   onOpenSuggestion,
   onAcceptSuggestion,
   onDismissSuggestion,
+  onAskSuggest,
   edit,
 }: {
   field: string;
@@ -188,6 +189,8 @@ export const FieldRow = ({
   /** Accept or dismiss the top suggestion at once; absent when read only. */
   onAcceptSuggestion?: (suggestion: SuggestionView) => void;
   onDismissSuggestion?: (suggestion: SuggestionView) => void;
+  /** Opens Nightshift to suggest a value for this field. */
+  onAskSuggest?: () => void;
   /** Without it (read only) there is no pencil. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   edit?: InlineEdit<any>;
@@ -299,6 +302,30 @@ export const FieldRow = ({
                   />
                 </EuiToolTip>
               </EuiFlexItem>
+              {onAskSuggest ? (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip
+                    content={i18n.translate('xpack.nightshift.fieldRow.suggest', {
+                      defaultMessage: 'Suggest {label}',
+                      values: { label: label.toLowerCase() },
+                    })}
+                    disableScreenReaderOutput
+                  >
+                    <EuiButtonIcon
+                      iconType="sparkles"
+                      color="text"
+                      display="base"
+                      size="s"
+                      aria-label={i18n.translate('xpack.nightshift.fieldRow.suggest', {
+                        defaultMessage: 'Suggest {label}',
+                        values: { label: label.toLowerCase() },
+                      })}
+                      onClick={onAskSuggest}
+                      data-test-subj={`nightshiftFieldSuggest-${field}`}
+                    />
+                  </EuiToolTip>
+                </EuiFlexItem>
+              ) : null}
             </EuiFlexGroup>
           </div>
         </EuiFlexItem>
@@ -332,6 +359,31 @@ export const FieldRow = ({
               ) : null}
             </EuiFlexGroup>
           </EuiFlexItem>
+          {onAskSuggest ? (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={i18n.translate('xpack.nightshift.fieldRow.suggest', {
+                  defaultMessage: 'Suggest {label}',
+                  values: { label: label.toLowerCase() },
+                })}
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  iconType="sparkles"
+                  size="xs"
+                  display="empty"
+                  color="text"
+                  aria-label={i18n.translate('xpack.nightshift.fieldRow.suggest', {
+                    defaultMessage: 'Suggest {label}',
+                    values: { label: label.toLowerCase() },
+                  })}
+                  onClick={onAskSuggest}
+                  css={children === undefined ? undefined : editButtonCss}
+                  data-test-subj={`nightshiftFieldSuggest-${field}`}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          ) : null}
           {edit ? (
             <EuiFlexItem grow={false}>
               <EuiToolTip content={editLabel} disableScreenReaderOutput>

@@ -22,8 +22,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
-import { groupFilterOptions } from '../../components/ui/grouped_filter';
+import React, { useEffect, useRef, useState } from 'react';
 import { OptionActions } from './option_actions';
 import type { OwnershipRecordKind } from './use_confirm_ownership_record';
 import { StateMark } from './state_badge';
@@ -43,10 +42,6 @@ const WIDE = 420;
 
 export const ANY_LABEL = i18n.translate('xpack.nightshift.filterDropdown.any', {
   defaultMessage: 'Any',
-});
-
-const OTHER_LABEL = i18n.translate('xpack.nightshift.filterDropdown.other', {
-  defaultMessage: 'Other',
 });
 
 /** What the dropdown says when there is nothing to pick from yet. */
@@ -124,19 +119,24 @@ const LoadingBlock = ({ testSubject }: { testSubject: string }) => {
   );
 };
 
+/** Ownership record states that get a StateMark in the list. */
+const MARK_STATES = new Set(['confirmed', 'known', 'suggested']);
+
 export interface FilterDropdownOption {
   value: string;
   label: string;
   count?: number;
   icon?: React.ReactNode;
-  /** With `grouped`: the heading it is listed under. */
+  /** With `grouped`: shown as a state mark beside the name (not as a section heading). */
   group?: 'confirmed' | 'known' | 'suggested' | 'other';
-  /** With `grouped`: listed first, outside both headings (for example "No team"). */
+  /** With `grouped`: listed first (for example "No team"). */
   pinned?: boolean;
   /** A heading row, not a choice ("Recent scans"). Listed where it is, whatever `grouped` says. */
   heading?: boolean;
   /** A muted second line of text after the label, e.g. "9 teams · 140 services". */
   hint?: string;
+  /** Something clickable after the count, such as a Rescan button. It must stop propagation. */
+  action?: React.ReactNode;
 }
 
 export const FilterDropdown = ({
@@ -168,7 +168,7 @@ export const FilterDropdown = ({
   /** Multiple choice: the picked values. */
   values?: readonly string[];
   multiple?: boolean;
-  /** List the options under Active and Discovered headings (a mark on each option tells confirmed from known) (with `group` on each). */
+  /** Flat list with a state mark on each option that has `group` (confirmed / known / discovered). */
   grouped?: boolean;
   /** No filter group of its own: the caller puts several in one EuiFilterGroup bar. */
   bare?: boolean;
@@ -187,11 +187,13 @@ export const FilterDropdown = ({
   isLoading?: boolean;
   /** Shown instead of the list when there are no options at all. */
   emptyState?: FilterEmptyState;
-  /** Options are teams or services: each known one gets View, each suggested one also Confirm. */
+  /** Options are teams or services: each known / suggested record gets View. */
   optionActions?: OwnershipRecordKind;
 }) => {
   const [isOpen, setIsOpenState] = useState(false);
   const [searchText, setSearchText] = useState('');
+  // Reposition after loading → list so the panel does not flash at the top-left.
+  const popoverRef = useRef<{ positionPopoverFluid: () => void } | null>(null);
   const changeSearch = (text: string) => {
     setSearchText(text);
     onSearchChange?.(text);
@@ -221,20 +223,23 @@ export const FilterDropdown = ({
   const hasActions = (option: FilterDropdownOption) =>
     optionActions !== undefined &&
     !option.pinned &&
-    (option.group === 'confirmed' || option.group === 'known' || option.group === 'suggested');
+    option.group !== undefined &&
+    MARK_STATES.has(option.group);
   const toChoice = (option: FilterDropdownOption): EuiSelectableOption => ({
     key: option.value,
     label: option.label,
     title: option.label,
-    // Grouped options carry their state as a small mark; others their own icon.
+    // State mark when the option has an ownership state; otherwise any caller-supplied icon.
     prepend:
       option.icon ??
-      (grouped &&
-      (option.group === 'confirmed' || option.group === 'known' || option.group === 'suggested') ? (
-        <StateMark state={option.group} testSubject={`${testSubject}Mark-${option.value}`} />
+      (grouped && option.group && MARK_STATES.has(option.group) ? (
+        <StateMark
+          state={option.group as 'confirmed' | 'known' | 'suggested'}
+          testSubject={`${testSubject}Mark-${option.value}`}
+        />
       ) : undefined),
     append:
-      option.count !== undefined || option.hint || hasActions(option) ? (
+      option.count !== undefined || option.hint || option.action || hasActions(option) ? (
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
           {option.count !== undefined || option.hint ? (
             <EuiFlexItem grow={false}>
@@ -245,6 +250,7 @@ export const FilterDropdown = ({
               </EuiText>
             </EuiFlexItem>
           ) : null}
+          {option.action ? <EuiFlexItem grow={false}>{option.action}</EuiFlexItem> : null}
           {optionActions && hasActions(option) ? (
             <EuiFlexItem grow={false}>
               <OptionActions
@@ -262,51 +268,16 @@ export const FilterDropdown = ({
     checked: chosen.includes(option.value) ? 'on' : undefined,
     'data-test-subj': `${testSubject}Option-${option.value}`,
   });
+  // Flat list: pinned first, then the rest by count then name. State is an icon, not a heading.
   const listed: EuiSelectableOption[] = grouped
     ? [
         ...options.filter(({ pinned }) => pinned).map(toItem),
-        ...groupedItems(options.filter(({ pinned }) => !pinned)),
+        ...[...options.filter(({ pinned, heading }) => !pinned && !heading)]
+          .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label))
+          .map(toItem),
+        ...options.filter(({ heading }) => heading).map(toItem),
       ]
     : options.map(toItem);
-  function groupedItems(rest: readonly FilterDropdownOption[]): EuiSelectableOption[] {
-    // "Other" is for values nothing records (no mark): listed last under a plain heading.
-    const others = rest.filter(({ group }) => group === 'other');
-    const otherItems: EuiSelectableOption[] =
-      others.length === 0
-        ? []
-        : [
-            {
-              key: 'group-other',
-              label: OTHER_LABEL,
-              isGroupLabel: true,
-            } as EuiSelectableOption,
-            ...[...others]
-              .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label))
-              .map(toItem),
-          ];
-    const withHeadings = groupFilterOptions(
-      rest
-        .filter(({ group }) => group !== 'other')
-        .map((option) => ({
-          ...option,
-          group: option.group as 'confirmed' | 'known' | 'suggested',
-          count: option.count ?? 0,
-        }))
-    ).flatMap(({ group, label: heading, options: inGroup }) =>
-      inGroup.length === 0
-        ? []
-        : [
-            {
-              key: `group-${group}`,
-              label: heading,
-              isGroupLabel: true,
-              'data-test-subj': `${testSubject}Group-${group}`,
-            } as EuiSelectableOption,
-            ...inGroup.map(toItem),
-          ]
-    );
-    return [...withHeadings, ...otherItems];
-  }
   const items: EuiSelectableOption[] = multiple
     ? listed
     : [
@@ -348,6 +319,18 @@ export const FilterDropdown = ({
   const searching = searchText.trim().length > 0;
   // Nothing exists at all (not "the search found nothing"): no list, search row or footer.
   const noOptions = options.length === 0 && !searching;
+  // While the first fetch runs, Team filters still list a pinned "No team" placeholder — that
+  // used to skip LoadingBlock and leave EuiSelectable's tiny loading chip mispositioned.
+  const onlyPlaceholders = options.length > 0 && options.every(({ pinned, heading }) => pinned || heading);
+  const showLoadingPanel = isLoading && (noOptions || onlyPlaceholders);
+  const panelWidth = grouped || wide ? WIDE : WIDTH;
+  useEffect(() => {
+    if (!isOpen || showLoadingPanel) {
+      return;
+    }
+    // Content size just changed (loading → list or empty → options); pin to the button again.
+    popoverRef.current?.positionPopoverFluid();
+  }, [isOpen, showLoadingPanel, options.length, panelWidth]);
   const noMatches = (
     <EuiText
       size="s"
@@ -366,12 +349,22 @@ export const FilterDropdown = ({
       </EuiLink>
     </EuiText>
   );
+  const panelShell = css`
+    width: ${panelWidth}px;
+    min-width: ${panelWidth}px;
+    max-width: 90vw;
+    min-block-size: 48px;
+  `;
   const popover = (
     <EuiPopover
+      // EUI's popover exposes positionPopoverFluid for content-size changes.
+      ref={popoverRef as React.RefObject<EuiPopover>}
       isOpen={isOpen}
       closePopover={() => setIsOpen(false)}
       panelPaddingSize="none"
       anchorPosition="downLeft"
+      repositionOnScroll
+      ownFocus={false}
       button={
         <EuiFilterButton
           iconType="chevronSingleDown"
@@ -382,6 +375,11 @@ export const FilterDropdown = ({
           aria-label={label}
           onClick={() => setIsOpen((open) => !open)}
           data-test-subj={testSubject}
+          // Match a form control's full height (e.g. the Search field beside it), not the
+          // shorter inset pill EUI uses inside a filter group.
+          css={css`
+            block-size: var(--euiFilterButtonSize) !important;
+          `}
         >
           {chosen.length === 0 ? (
             <>
@@ -406,111 +404,98 @@ export const FilterDropdown = ({
         </EuiFilterButton>
       }
     >
-      {noOptions ? (
-        <div
-          style={{ width: WIDTH }}
-          className={css`
-            max-width: 90vw;
-          `}
-          data-test-subj={`${testSubject}Panel`}
-        >
-          {isLoading ? (
+      <div className={panelShell} data-test-subj={`${testSubject}Panel`}>
+        {showLoadingPanel || noOptions ? (
+          showLoadingPanel || isLoading ? (
             <LoadingBlock testSubject={testSubject} />
           ) : (
             <EmptyBlock testSubject={testSubject} emptyState={emptyState} />
-          )}
-        </div>
-      ) : (
-        <EuiSelectable
-          aria-label={label}
-          emptyMessage={noMatches}
-          noMatchesMessage={noMatches}
-          {...(searchable
-            ? {
-                searchable: true as const,
-                searchProps: {
-                  compressed: true,
-                  placeholder: i18n.translate('xpack.nightshift.filterDropdown.search', {
-                    defaultMessage: 'Search {label}',
-                    values: { label: label.toLowerCase() },
-                  }),
-                  'data-test-subj': `${testSubject}Search`,
-                  value: searchText,
-                  onChange: changeSearch,
-                },
+          )
+        ) : (
+          <EuiSelectable
+            aria-label={label}
+            emptyMessage={noMatches}
+            noMatchesMessage={noMatches}
+            {...(searchable
+              ? {
+                  searchable: true as const,
+                  searchProps: {
+                    compressed: true,
+                    placeholder: i18n.translate('xpack.nightshift.filterDropdown.search', {
+                      defaultMessage: 'Search {label}',
+                      values: { label: label.toLowerCase() },
+                    }),
+                    'data-test-subj': `${testSubject}Search`,
+                    value: searchText,
+                    onChange: changeSearch,
+                  },
+                }
+              : {})}
+            options={items}
+            optionMatcher={optionMatcher}
+            singleSelection={multiple ? false : 'always'}
+            listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
+            onChange={(next) => {
+              if (multiple) {
+                onChangeMany?.(
+                  next
+                    .filter(({ checked, isGroupLabel }) => checked === 'on' && !isGroupLabel)
+                    .map(({ key }) => key as string)
+                );
+                return;
               }
-            : {})}
-          options={items}
-          isLoading={isLoading}
-          optionMatcher={optionMatcher}
-          singleSelection={multiple ? false : 'always'}
-          listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
-          onChange={(next) => {
-            if (multiple) {
-              onChangeMany?.(
-                next
-                  .filter(({ checked, isGroupLabel }) => checked === 'on' && !isGroupLabel)
-                  .map(({ key }) => key as string)
-              );
-              return;
-            }
-            const choice = next.find(({ checked }) => checked === 'on');
-            onChange?.(choice && choice.key !== FILTER_ANY ? choice.key : undefined);
-            setIsOpen(false);
-          }}
-        >
-          {(list, search) => (
-            <div
-              data-test-subj={`${testSubject}Panel`}
-              style={{ width: grouped || wide ? WIDE : WIDTH }}
-              className={css`
-                max-width: 90vw;
-              `}
-            >
-              {search ? (
+              const choice = next.find(({ checked }) => checked === 'on');
+              onChange?.(choice && choice.key !== FILTER_ANY ? choice.key : undefined);
+              setIsOpen(false);
+            }}
+          >
+            {(list, search) => (
+              <>
+                {search ? (
+                  <div
+                    className={css`
+                      padding: 8px;
+                    `}
+                  >
+                    {search}
+                  </div>
+                ) : null}
                 <div
                   className={css`
-                    padding: 8px;
+                    max-block-size: 320px;
+                    overflow-y: auto;
                   `}
                 >
-                  {search}
+                  {list}
                 </div>
-              ) : null}
-              <div
-                className={css`
-                  max-block-size: 320px;
-                  overflow-y: auto;
-                `}
-              >
-                {list}
-              </div>
-            </div>
-          )}
-        </EuiSelectable>
-      )}
-      {multiple && onClear && !noOptions && chosen.length > 0 ? (
-        <EuiPopoverFooter paddingSize="s" data-test-subj={`${testSubject}Footer`}>
-          <div
-            className={css`
-              display: flex;
-              align-items: center;
-              justify-content: flex-end;
-              gap: 12px;
-            `}
-          >
-            <EuiButtonEmpty
-              size="xs"
-              flush="right"
-              onClick={onClear}
-              data-test-subj={`${testSubject}Clear`}
+              </>
+            )}
+          </EuiSelectable>
+        )}
+        {multiple && onClear && !showLoadingPanel && !noOptions && chosen.length > 0 ? (
+          <EuiPopoverFooter paddingSize="s" data-test-subj={`${testSubject}Footer`}>
+            <div
+              className={css`
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 12px;
+              `}
             >
-              {i18n.translate('xpack.nightshift.filterDropdown.clear', {
-                defaultMessage: 'Clear',
-              })}
-            </EuiButtonEmpty>
-          </div>
-        </EuiPopoverFooter>
-      ) : null}
+              <EuiButtonEmpty
+                size="xs"
+                flush="right"
+                onClick={onClear}
+                data-test-subj={`${testSubject}Clear`}
+              >
+                {i18n.translate('xpack.nightshift.filterDropdown.clear', {
+                  defaultMessage: 'Clear',
+                })}
+              </EuiButtonEmpty>
+            </div>
+          </EuiPopoverFooter>
+        ) : null}
+      </div>
     </EuiPopover>
   );
   return bare ? (

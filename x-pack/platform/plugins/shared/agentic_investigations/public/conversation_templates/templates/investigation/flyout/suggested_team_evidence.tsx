@@ -7,17 +7,18 @@
 
 import React from 'react';
 import {
-  EuiButton,
-  EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { InvestigationSuggestedTeam } from '../../../../../common';
 
-const URL_PATTERN = /https?:\/\/[^\s)]+/;
+export const URL_PATTERN = /https?:\/\/[^\s)]+/;
 
 /** Known systems as people say them; anything else is shown as the source wrote it. */
 const SYSTEM_NAMES: Record<string, string> = {
@@ -29,6 +30,9 @@ const SYSTEM_NAMES: Record<string, string> = {
   jira: 'Jira',
   opsgenie: 'Opsgenie',
   backstage: 'Backstage',
+  investigation: i18n.translate('xpack.agenticInvestigations.ownership.evidence.investigation', {
+    defaultMessage: 'Investigation',
+  }),
 };
 
 const systemName = (id: string): string => SYSTEM_NAMES[id.trim().toLowerCase()] ?? id;
@@ -58,19 +62,41 @@ export const evidenceSystem = (suggestion: InvestigationSuggestedTeam): string |
   return reporter ? systemName(reporter) : undefined;
 };
 
+/** Split a suggestion's evidence into the URL (if any), the quote, and the summary. */
+export const evidenceParts = (suggestion: InvestigationSuggestedTeam) => {
+  const { evidence } = suggestion;
+  const url = evidence?.evidence?.match(URL_PATTERN)?.[0].replace(/[.,;]+$/, '');
+  const quote = evidence?.evidence?.replace(URL_PATTERN, '').replace(/\s+/g, ' ').trim();
+  const summary = evidence?.summary?.trim();
+  return {
+    system: evidenceSystem(suggestion),
+    url,
+    quote: quote || undefined,
+    summary: summary || undefined,
+    hasDetail: Boolean(summary || quote),
+  };
+};
+
+const clampCss = css`
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+`;
+
 /**
- * Why a team is suggested, in the source's words: the system, a short line, the quote, a link to
- * open it there, and the two decisions. Accept confirms the owner link (and so the service and the
- * team); Reject dismisses it. Pure: the caller decides what each does.
+ * One compact suggestion row: team, where it was found, a clamped why, View evidence, and
+ * tick/cross. Pure: the caller decides what each action does.
  */
 export const SuggestedTeamEvidence: React.FC<{
   suggestion: InvestigationSuggestedTeam;
-  /** What this team is suggested as, e.g. "Owns kibana" or "Owns elasticsearch, so it is affected". */
+  /** What this team is suggested as, e.g. "Owns kibana". */
   heading: string;
   acceptLabel: string;
   rejectLabel: string;
   onAccept?: () => void;
   onReject?: () => void;
+  onViewEvidence?: () => void;
   isBusy?: boolean;
   testSubject: string;
 }> = ({
@@ -80,82 +106,123 @@ export const SuggestedTeamEvidence: React.FC<{
   rejectLabel,
   onAccept,
   onReject,
+  onViewEvidence,
   isBusy,
   testSubject,
 }) => {
-  const { evidence } = suggestion;
-  const system = evidenceSystem(suggestion);
-  const url = evidence?.evidence?.match(URL_PATTERN)?.[0].replace(/[.,;]+$/, '');
-  const quote = evidence?.evidence?.replace(URL_PATTERN, '').replace(/\s+/g, ' ').trim();
-  const summary = evidence?.summary;
-  const hasDetail = Boolean(summary || quote);
+  const { system, url, quote, summary } = evidenceParts(suggestion);
+  const why = summary ?? quote;
   return (
-    <div data-test-subj={testSubject}>
-      <EuiText size="xs">
-        <strong>{heading}</strong>
-      </EuiText>
-      <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}-source`}>
-        {system
-          ? i18n.translate('xpack.agenticInvestigations.ownership.evidence.from', {
-              defaultMessage: 'From {system}',
-              values: { system },
-            })
-          : i18n.translate('xpack.agenticInvestigations.ownership.evidence.fromRecords', {
-              defaultMessage: 'From the ownership records',
-            })}
-      </EuiText>
-      <EuiText size="xs" data-test-subj={`${testSubject}-why`}>
-        {summary ? <p>{summary}</p> : null}
-        {quote && quote !== summary ? <blockquote>{quote}</blockquote> : null}
-        {!hasDetail ? (
-          <p>
-            {i18n.translate('xpack.agenticInvestigations.ownership.evidence.noDetail', {
-              defaultMessage: '{source} reported this. It sent no further detail.',
-              values: { source: system ?? 'A source' },
-            })}
-          </p>
+    <div
+      data-test-subj={testSubject}
+      css={css`
+        padding: 8px 12px;
+      `}
+    >
+      <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false} wrap={false}>
+        <EuiFlexItem grow>
+          <EuiText size="s">
+            <strong>{heading}</strong>
+          </EuiText>
+          <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}-source`}>
+            {system
+              ? i18n.translate('xpack.agenticInvestigations.ownership.evidence.from', {
+                  defaultMessage: 'From {system}',
+                  values: { system },
+                })
+              : i18n.translate('xpack.agenticInvestigations.ownership.evidence.fromRecords', {
+                  defaultMessage: 'From the ownership records',
+                })}
+          </EuiText>
+          <EuiText size="xs" data-test-subj={`${testSubject}-why`} css={clampCss}>
+            {why ? (
+              why
+            ) : (
+              <span>
+                {i18n.translate('xpack.agenticInvestigations.ownership.evidence.noDetail', {
+                  defaultMessage: '{source} reported this. It sent no further detail.',
+                  values: { source: system ?? 'A source' },
+                })}
+              </span>
+            )}
+          </EuiText>
+          <EuiFlexGroup
+            gutterSize="m"
+            responsive={false}
+            wrap
+            alignItems="center"
+            css={css`
+              margin-block-start: 4px;
+            `}
+          >
+            {onViewEvidence ? (
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  onClick={onViewEvidence}
+                  data-test-subj={`${testSubject}-viewEvidence`}
+                >
+                  {i18n.translate('xpack.agenticInvestigations.ownership.evidence.viewEvidence', {
+                    defaultMessage: 'View evidence',
+                  })}
+                </EuiLink>
+              </EuiFlexItem>
+            ) : null}
+            {url ? (
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  href={url}
+                  target="_blank"
+                  external
+                  data-test-subj={`${testSubject}-link`}
+                >
+                  {i18n.translate('xpack.agenticInvestigations.ownership.evidence.open', {
+                    defaultMessage: 'Open in {system}',
+                    values: { system: system ?? 'source' },
+                  })}
+                </EuiLink>
+              </EuiFlexItem>
+            ) : null}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+        {onAccept || onReject ? (
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="xs" responsive={false} wrap={false}>
+              {onAccept ? (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip content={acceptLabel}>
+                    <EuiButtonIcon
+                      iconType="check"
+                      color="success"
+                      size="xs"
+                      display="empty"
+                      aria-label={acceptLabel}
+                      isDisabled={isBusy}
+                      onClick={onAccept}
+                      data-test-subj={`${testSubject}-accept`}
+                    />
+                  </EuiToolTip>
+                </EuiFlexItem>
+              ) : null}
+              {onReject ? (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip content={rejectLabel}>
+                    <EuiButtonIcon
+                      iconType="cross"
+                      color="danger"
+                      size="xs"
+                      display="empty"
+                      aria-label={rejectLabel}
+                      isDisabled={isBusy}
+                      onClick={onReject}
+                      data-test-subj={`${testSubject}-reject`}
+                    />
+                  </EuiToolTip>
+                </EuiFlexItem>
+              ) : null}
+            </EuiFlexGroup>
+          </EuiFlexItem>
         ) : null}
-      </EuiText>
-      {url ? (
-        <EuiText size="xs">
-          <EuiLink href={url} target="_blank" external data-test-subj={`${testSubject}-link`}>
-            {i18n.translate('xpack.agenticInvestigations.ownership.evidence.open', {
-              defaultMessage: 'Open in {system}',
-              values: { system: system ?? 'source' },
-            })}
-          </EuiLink>
-        </EuiText>
-      ) : null}
-      {onAccept || onReject ? (
-        <EuiFlexGroup gutterSize="s" responsive={false} wrap={false} justifyContent="flexEnd">
-          {onReject ? (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="xs"
-                color="text"
-                isDisabled={isBusy}
-                onClick={onReject}
-                data-test-subj={`${testSubject}-reject`}
-              >
-                {rejectLabel}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-          ) : null}
-          {onAccept ? (
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                fill
-                isDisabled={isBusy}
-                onClick={onAccept}
-                data-test-subj={`${testSubject}-accept`}
-              >
-                {acceptLabel}
-              </EuiButton>
-            </EuiFlexItem>
-          ) : null}
-        </EuiFlexGroup>
-      ) : null}
+      </EuiFlexGroup>
     </div>
   );
 };

@@ -815,6 +815,8 @@ export const addObservation = (
     source: string;
     evidence?: string;
     evidence_source?: string;
+    connector_id?: string;
+    connector_name?: string;
     summary?: string;
   }
 ) => {
@@ -824,6 +826,8 @@ export const addObservation = (
     seen_at: iso(ctx),
     ...(observation.evidence ? { evidence: observation.evidence } : {}),
     ...(observation.evidence_source ? { evidence_source: observation.evidence_source } : {}),
+    ...(observation.connector_id ? { connector_id: observation.connector_id } : {}),
+    ...(observation.connector_name ? { connector_name: observation.connector_name } : {}),
     ...(observation.summary ? { summary: observation.summary } : {}),
     ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };
@@ -836,7 +840,12 @@ export const upsertSuggestion = (
   value: string,
   source: string,
   evidence?: string,
-  extra: { evidence_source?: string; summary?: string } = {}
+  extra: {
+    evidence_source?: string;
+    summary?: string;
+    connector_id?: string;
+    connector_name?: string;
+  } = {}
 ): FieldSuggestion => {
   const existing = owner.suggestions?.find((s) => s.field === field && s.source === source);
   if (existing) {
@@ -847,6 +856,12 @@ export const upsertSuggestion = (
     }
     if (extra.evidence_source) {
       existing.evidence_source = extra.evidence_source;
+    }
+    if (extra.connector_id) {
+      existing.connector_id = extra.connector_id;
+    }
+    if (extra.connector_name) {
+      existing.connector_name = extra.connector_name;
     }
     if (extra.summary) {
       existing.summary = extra.summary;
@@ -863,6 +878,8 @@ export const upsertSuggestion = (
     source,
     ...(evidence ? { evidence } : {}),
     ...(extra.evidence_source ? { evidence_source: extra.evidence_source } : {}),
+    ...(extra.connector_id ? { connector_id: extra.connector_id } : {}),
+    ...(extra.connector_name ? { connector_name: extra.connector_name } : {}),
     ...(extra.summary ? { summary: extra.summary } : {}),
     seen_at: iso(ctx),
     ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
@@ -875,8 +892,12 @@ export const upsertSuggestion = (
 // Learned in
 // ---------------------------------------------------------------------------------------------
 
-/** Fields that move on every sighting: a record seen again is not a record changed. */
-const VOLATILE_KEYS = new Set(['last_seen_at', 'seen_at', 'learned_in', 'learned_in_changes']);
+/**
+ * Fields that are only the Learned in stamp itself. `last_seen_at` / `seen_at` are *not* ignored:
+ * a scan that re-sights a service must stamp that run so Learned in counts match what was found
+ * (otherwise "44 services" and a filter count of 2 diverge).
+ */
+const VOLATILE_KEYS = new Set(['learned_in', 'learned_in_changes']);
 const comparable = (value: unknown) =>
   JSON.stringify(value, (key, inner) => (VOLATILE_KEYS.has(key) ? undefined : inner));
 
@@ -897,9 +918,8 @@ export const snapshotRecords = (state: OwnershipState): Map<string, string> => {
 };
 
 /**
- * Marks every team and service the write created or changed with the work that did it: its
- * `learned_in`, and a created or updated entry in `learned_in_changes`. A record only seen again
- * (the same values, a newer time) is left as it was.
+ * Marks every team and service the write created, changed or re-sighted with the work that did
+ * it: its `learned_in`, and a created or updated entry in `learned_in_changes`.
  */
 export const stampLearnedIn = (
   state: OwnershipState,

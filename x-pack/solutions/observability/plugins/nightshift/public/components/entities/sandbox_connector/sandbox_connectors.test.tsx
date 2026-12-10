@@ -318,7 +318,7 @@ describe('SandboxConnectorsTable', () => {
     expect(await screen.findByText('Connector github')).toBeInTheDocument();
     // The assistant lookup of the ask hook also calls get; count the investigator's own loads.
     expect(
-      agents.get.mock.calls.filter(([id]: [string]) => id === 'nightshift.investigation')
+      (agents.get.mock.calls as unknown[][]).filter(([id]) => id === 'nightshift.investigation')
     ).toHaveLength(2);
   });
 });

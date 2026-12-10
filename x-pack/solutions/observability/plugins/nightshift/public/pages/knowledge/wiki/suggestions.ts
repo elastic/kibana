@@ -53,6 +53,10 @@ export const getKeyLabel = (key: FilterKey): string => {
       return i18n.translate('xpack.nightshift.knowledge.search.key.source', {
         defaultMessage: 'source',
       });
+    case 'connector':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.connector', {
+        defaultMessage: 'connector',
+      });
     case 'learned_in':
       return i18n.translate('xpack.nightshift.knowledge.search.key.learnedIn', {
         defaultMessage: 'Learned in',
@@ -126,6 +130,9 @@ export const buildVocabulary = (
     }
     for (const source of node.sources ?? []) {
       add({ key: 'source', value: source, label: resolveSource(source) });
+    }
+    for (const connector of node.connectors ?? []) {
+      add({ key: 'connector', value: connector, label: resolveSource(connector) });
     }
     for (const id of node.foundIn ?? []) {
       add({

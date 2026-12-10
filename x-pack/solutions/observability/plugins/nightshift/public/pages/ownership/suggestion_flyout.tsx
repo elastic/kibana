@@ -30,7 +30,7 @@ import {
 import { useKibana } from '../../hooks/use_kibana';
 import { useConnectedSources } from './connected_sources';
 import { ago } from './freshness';
-import { resolveObservationSource } from './observation_source';
+import { AGENT_ID, resolveObservationSource } from './observation_source';
 import { ObjectFlyoutLayout } from './object_flyout';
 import { RelatedLink, type ObjectRef } from './object_navigation';
 import { asyncAnswersFor, FIELD_LABELS } from './to_confirm';
@@ -75,6 +75,16 @@ export const suggestionSource = (
     evidence_source: view.evidenceSource,
     evidence: view.evidence,
   });
+  // An agent that names no system is the reporter, not a source.
+  if (found.id === AGENT_ID) {
+    return {
+      label: i18n.translate('xpack.nightshift.suggestionFlyout.unknownSource', {
+        defaultMessage: 'Unknown source',
+      }),
+      logo: 'question',
+      viaAgent: found.viaAgent,
+    };
+  }
   const connected = toConnector(found.label) ?? toConnector(found.id);
   const resolved = resolve(connected ?? found.id);
   return {

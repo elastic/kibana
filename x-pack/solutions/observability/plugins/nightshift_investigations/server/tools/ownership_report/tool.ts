@@ -10,7 +10,13 @@ import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult } from '@kbn/agent-builder-server';
-import { EVIDENCE_SOURCES, MAX_NAME_LENGTH, MAX_SUMMARY_LENGTH } from '../../../common/ownership';
+import {
+  EVIDENCE_SOURCES,
+  MAX_NAME_LENGTH,
+  MAX_SUMMARY_LENGTH,
+  inferEvidenceSourceFromUrl,
+  normalizeEvidenceSource,
+} from '../../../common/ownership';
 import type { OwnershipClient } from '../../ownership/ownership_client';
 import { agentFromRunContext, conversationLearnedIn } from '../../lib/conversation_learned_in';
 
@@ -44,9 +50,9 @@ const ownershipReportSchema = lazySchema(() =>
       .max(50)
       .optional()
       .describe(
-        `The system you actually read it in, not you: ${Object.keys(EVIDENCE_SOURCES)
+        `Required. The system where you actually read the fact: ${Object.keys(EVIDENCE_SOURCES)
           .slice(0, 8)
-          .join(', ')}. An id we do not know is ignored.`
+          .join(', ')}. Never your own name or "nightshift-agent". An id we do not know is ignored.`
       ),
     summary: z
       .string()
@@ -57,18 +63,21 @@ const ownershipReportSchema = lazySchema(() =>
       .string()
       .max(500)
       .optional()
-      .describe('Where you read it, quoting the source, for the person who decides.'),
+      .describe('A short quote of what you read in that system, for the person who decides.'),
     url: z
       .string()
       .max(500)
       .optional()
-      .describe('The link to the page you read it on. Shown as "Open in <system>".'),
+      .describe(
+        'Required when the system has a web page: the https link to the exact page, file or message you read (a CODEOWNERS file, a PagerDuty service, a Rootly team, a Slack message). Shown as "Open in <system>".'
+      ),
   })
 );
 
 /** The evidence text with its link at the end, the text cut short rather than the link. */
 export const withLink = (evidence: string | undefined, url: string | undefined) => {
-  if (!url || evidence?.includes(url)) {
+  // Only web links are kept: the page opens them in a new tab.
+  if (!url || !/^https?:\/\//i.test(url) || evidence?.includes(url)) {
     return evidence;
   }
   const room = Math.max(0, 500 - url.length - 1);
@@ -87,7 +96,7 @@ export const createOwnershipReportTool = ({
 }): BuiltinToolDefinition<typeof ownershipReportSchema> => ({
   id: OWNERSHIP_REPORT_TOOL_ID,
   type: ToolType.builtin,
-  description: `Report what you saw about a team or service, for a person to accept. It can only report: it cannot accept, change an accepted value, dismiss or merge. Use it when a source you read (PagerDuty, Rootly, GitHub, Slack, telemetry) names the team that owns a service, a team's Slack channel, email or PagerDuty service, or a service's kind or telemetry names. Always include evidence_source (the system you read, such as github or rootly), a short summary, the evidence text and its url; who reported it is added for you. If the conversation says a person set a value, leave it alone. The result says whether it became a suggestion, agreed with what is accepted (unchanged), or was ignored because a person dismissed it before.`,
+  description: `Report what you saw about a team or service, for a person to accept. It can only report: it cannot accept, change an accepted value, dismiss or merge. Use it when a source you read (PagerDuty, Rootly, GitHub, Slack, telemetry) names the team that owns a service, a team's Slack channel, email or PagerDuty service, or a service's kind or telemetry names. Report only what you read in a source during this run, never from memory. Always include evidence_source (the system where you read it, such as github or rootly, never your own name), the url of the exact page, a short summary and a quote as evidence; make one report per source. Who reported it is added for you. If the conversation says a person set a value, leave it alone. The result says whether it became a suggestion, agreed with what is accepted (unchanged), or was ignored because a person dismissed it before.`,
   tags: ['investigation', 'ownership'],
   schema: ownershipReportSchema,
   annotations: {
@@ -112,6 +121,8 @@ export const createOwnershipReportTool = ({
     }
     // The conversation calling the tool is where this was learned: an investigation when it runs
     // on the investigation agent, else a chat.
+    // A link names its system when the agent did not (or named one we do not know).
+    const system = normalizeEvidenceSource(evidenceSource) ?? inferEvidenceSourceFromUrl(url);
     const agent = agentFromRunContext(context.runContext?.stack);
     const learnedIn = agent?.conversationId
       ? conversationLearnedIn({ agentId: agent.agentId, conversationId: agent.conversationId })
@@ -126,7 +137,7 @@ export const createOwnershipReportTool = ({
           value,
           // The link travels in the evidence text, where the Evidence tab looks for it.
           evidence: withLink(evidence, url),
-          evidence_source: evidenceSource,
+          evidence_source: system ?? evidenceSource,
           summary,
           source: OWNERSHIP_REPORT_SOURCE,
         },

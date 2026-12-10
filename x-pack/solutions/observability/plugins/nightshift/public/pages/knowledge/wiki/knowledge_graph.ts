@@ -11,7 +11,16 @@ import type {
   ServiceRecord,
   Team,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { serviceState, teamState, type KnownState } from '../../ownership/ownership_model';
+import { normalizeEvidenceSource } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  serviceConnectors,
+  serviceSources,
+  serviceState,
+  teamConnectors,
+  teamSources,
+  teamState,
+  type KnownState,
+} from '../../ownership/ownership_model';
 import type { DecisionTreeSummary } from '../decision_trees/types';
 import type { MemorySummary } from '../memory/types';
 import type { WikiEntityType, WikiEvidence, WikiPageSummary } from './types';
@@ -54,10 +63,14 @@ export interface KnowledgeNode {
   /** Everything searchable about the node beyond its label and excerpt. */
   searchText?: string;
   /**
-   * Where the entry was read from: connector ids such as `elastic-pagerduty`, or `person` and
-   * `pagerduty-import`. Undefined until the store records it.
+   * System brands the entry was read from (`github`, `pagerduty`, `elasticsearch`…).
+   * Connector instances live on `connectors`.
    */
   sources?: string[];
+  /**
+   * Sandbox connector ids (or names) that contributed — for the wiki Connector filter / Group by.
+   */
+  connectors?: string[];
   /** What was read to write the entry, each with a link to it in that system when recorded. */
   evidence?: WikiEvidence[];
   /** Ids of the investigations that found this entry, newest evidence first. */
@@ -182,6 +195,25 @@ const sourcesOf = (entry: object): string[] | undefined => {
     : undefined;
 };
 
+/** Wiki page `sources` are connector ids; brand ids among them (rare) become Source brands. */
+const splitPageProvenance = (entry: object) => {
+  const raw = sourcesOf(entry) ?? [];
+  const brands = [
+    ...new Set(raw.map((value) => normalizeEvidenceSource(value)).filter(Boolean) as string[]),
+  ];
+  return {
+    connectors: raw.length > 0 ? raw : undefined,
+    sources: brands.length > 0 ? brands : undefined,
+  };
+};
+
+const mergeList = (node: KnowledgeNode, key: 'sources' | 'connectors', next: string[]) => {
+  if (next.length === 0) {
+    return;
+  }
+  node[key] = [...new Set([...(node[key] ?? []), ...next])];
+};
+
 /** Reads `evidence` where a store sends it; entries without a usable source are ignored. */
 const evidenceOf = (entry: object): WikiEvidence[] | undefined => {
   const evidence = (entry as { evidence?: unknown }).evidence;
@@ -298,11 +330,13 @@ export const buildKnowledgeGraph = ({
 
   for (const page of livePages) {
     const established = page.status === 'established';
+    const provenance = splitPageProvenance(page);
     const pageFacts = {
       pageId: page.id,
       foundIn: uniqueIds([page.conversation_id, ...(page.authored_by ?? [])]),
       corroborations: page.corroborations,
-      sources: sourcesOf(page),
+      sources: provenance.sources,
+      connectors: provenance.connectors,
       evidence: evidenceOf(page),
       confirmedBy: page.confirmed_by?.length ? page.confirmed_by : undefined,
       description: page.description,
@@ -367,6 +401,7 @@ export const buildKnowledgeGraph = ({
       continue;
     }
     const id = memoryNodeId(memory.id);
+    const memoryProvenance = splitPageProvenance(memory);
     byId.set(id, {
       id,
       kind: 'memory',
@@ -375,7 +410,8 @@ export const buildKnowledgeGraph = ({
       cluster: KNOWLEDGE_CLUSTER,
       memoryId: memory.id,
       foundIn: uniqueIds([memory.conversation_id]),
-      sources: sourcesOf(memory),
+      sources: memoryProvenance.sources,
+      connectors: memoryProvenance.connectors,
       tags: (memory.tags ?? []).filter((tag) => tag !== 'memory'),
       memoryConfidence: memory.confidence,
       memoryUsefulness: memory.usefulness,
@@ -407,6 +443,27 @@ export const buildKnowledgeGraph = ({
       updatedAt: tree.updated_at,
     });
     matchTexts.set(id, `${tree.title} ${tree.symptom}`);
+  }
+
+  // Postmortems / alerts name services in their description ("Services: checkout, frontend").
+  // Ensure those services exist as nodes so mention matching can link the incident to them.
+  const namedServices = /(?:^|\n)\s*Services?:\s*([^\n.]+)/gi;
+  for (const node of byId.values()) {
+    if (node.kind === 'service' || node.kind === 'team') {
+      continue;
+    }
+    const haystack = `${node.label}\n${node.description ?? ''}\n${matchTexts.get(node.id) ?? ''}`;
+    for (const match of haystack.matchAll(namedServices)) {
+      for (const name of match[1].split(/[,;]/).map((part) => part.trim()).filter(Boolean)) {
+        if (name.length >= MIN_MENTION_LENGTH) {
+          ensureService(name);
+        }
+      }
+    }
+    // Mentions search description + any longer match text (memories, trees).
+    if (!matchTexts.has(node.id)) {
+      matchTexts.set(node.id, `${node.label} ${node.description ?? ''}`);
+    }
   }
 
   // Alerts, runbooks, memories and trees link to the teams and services they name.
@@ -442,7 +499,7 @@ export const buildKnowledgeGraph = ({
     }
   }
 
-  // State, from the ownership records already loaded: the same rules as the Teams and Services lists.
+  // Brands + connectors from ownership records (same rules as Teams / Services lists).
   const serviceRecords = new Map(services.map((record) => [nameKey(record.name), record]));
   const teamsBySlug = new Map(teams.map((team) => [team.slug, team]));
   for (const node of byId.values()) {
@@ -450,11 +507,19 @@ export const buildKnowledgeGraph = ({
       const team = node.teamSlug ? teamsBySlug.get(node.teamSlug) : undefined;
       const state = team ? teamState(team) : undefined;
       node.state = state && state !== 'dismissed' ? state : undefined;
+      if (team) {
+        mergeList(node, 'sources', teamSources(team));
+        mergeList(node, 'connectors', teamConnectors(team));
+        addLearnedIn(node, team);
+      }
     } else if (node.kind === 'service') {
       const record = serviceRecords.get(nameKey(node.service ?? node.label));
       if (record && !record.no_record) {
         const state = serviceState(record);
         node.state = state === 'dismissed' ? undefined : state;
+        mergeList(node, 'sources', serviceSources(record));
+        mergeList(node, 'connectors', serviceConnectors(record));
+        addLearnedIn(node, record);
       } else if (node.record === 'accepted') {
         node.state = 'confirmed';
       } else if (node.record === 'suggested') {

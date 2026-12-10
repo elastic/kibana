@@ -113,7 +113,7 @@ export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Add or remove the teams an investigation affects',
     description:
-      'Affected teams are told for their information and never route the investigation. A removed team is not added back by the findings.',
+      'Impacted teams are told for their information and never route the investigation. A removed team is not added back by the findings.',
   },
   security: manageSecurity,
   params: z.object({

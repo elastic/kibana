@@ -4,5 +4,5 @@ A team-wide knowledge wiki is available under `/workspace/wiki/`. Read its pages
 - Use `/workspace/wiki/INDEX.md` for recency- and tag-based views.
 - Pages cross-link; follow links with `nightshift_sandbox_view_file` rather than re-querying when the answer may already be there.
 - Prefer established pages; treat tentative pages as hypotheses to confirm.
-- Do not write or edit files under `/workspace/wiki/`.
+- Do not edit files under `/workspace/wiki/` in the sandbox. To create or update a page, call `wiki.write` with sources and evidence (the same path source scans use).
 - If the directory is empty, continue without it.

@@ -32,6 +32,15 @@ const pages = [
     updated_at: '2026-12-01T00:00:00.000Z',
   },
 ];
+jest.mock('./use_source_rescan', () => ({
+  WIKI_SCAN_REFETCH_MS: 2500,
+  useSourceRescan: () => ({
+    sources: [],
+    runningIds: new Set<string>(),
+    isScanning: () => false,
+    rescan: jest.fn(),
+  }),
+}));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => ({ data: { pages }, isLoading: false, isError: false }),
 }));

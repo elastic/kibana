@@ -89,8 +89,10 @@ export const findingsOutputSchema = lazySchema(() => {
     severity: z.enum(FINDINGS_SEVERITIES).optional(),
     // The services the problem concerns, the most likely cause first. Only the final pass records them.
     services: z.array(z.string().min(1)).max(10).optional(),
-    // The service where the root cause sits, when it is not the alerted one.
+    // The service where the root cause sits, even when it is the alerted one.
     cause_service: z.string().min(1).optional(),
+    // The services the problem affects, downstream or upstream of the cause.
+    impacted_services: z.array(z.string().min(1)).max(10).optional(),
     // Ownership the investigation learned from a source (PagerDuty, GitHub): a suggestion for a
     // person to confirm, never applied by itself.
     ownership: z
@@ -451,7 +453,13 @@ export const FINDINGS_JSON_SCHEMA = {
     cause_service: {
       type: 'string',
       description:
-        "The service where the agent's answer places the root cause, only when it is not the alerted service. Omit otherwise.",
+        "The service where the agent's answer places the root cause (its 'Cause:' line), even when it is the alerted service. Omit when it gave none.",
+    },
+    impacted_services: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        "Only when the agent has given its final answer: the services its answer says the problem affects, on its 'Impacted:' line. Omit when it gave none.",
     },
     ownership: {
       type: 'array',

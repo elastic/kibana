@@ -14,7 +14,8 @@ const connectors: ConnectorLike[] = [
   { id: 'c-es', name: 'Elasticsearch', connector_type_id: '.elasticsearch' },
 ];
 
-const idOf = (source: string) => mapSourceToConnector(source, connectors)?.id;
+const idOf = (source: string, list: readonly ConnectorLike[] = connectors) =>
+  mapSourceToConnector(source, list)?.id;
 
 describe('mapSourceToConnector', () => {
   it('matches the connector by name, id, type or brand, ignoring case and separators', () => {
@@ -25,6 +26,17 @@ describe('mapSourceToConnector', () => {
     expect(idOf('C-ROOTLY')).toBe('c-rootly');
     expect(idOf('Rootly')).toBe('c-rootly');
     expect(idOf('elasticsearch')).toBe('c-es');
+  });
+
+  it('prefers an exact connector name so two Elasticsearch connectors stay distinct', () => {
+    const twoEs: ConnectorLike[] = [
+      { id: 'c-es', name: 'customer-0', connector_type_id: '.elasticsearch' },
+      { id: 'c-es2', name: 'my-otel-demo-cluster', connector_type_id: '.elasticsearch' },
+    ];
+    expect(idOf('my-otel-demo-cluster', twoEs)).toBe('c-es2');
+    expect(idOf('customer-0', twoEs)).toBe('c-es');
+    // Shared brand is ambiguous with two External ES connectors: match none.
+    expect(idOf('elasticsearch', twoEs)).toBeUndefined();
   });
 
   it('maps import names to their connector', () => {

@@ -19,7 +19,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import { useHistory } from 'react-router-dom';
 import { useSourceResolver } from '../knowledge/wiki/sources';
 import { RowDecisions } from './flyout_section';
 import type { ListView } from './ownership_model';
@@ -95,22 +94,33 @@ const SourceCounts = ({ counts }: { counts: SourceCount[] }) => {
   );
 };
 
-/** "Connect a source" to the Sources page; no link without a router. */
-const ConnectSourceLink = () => {
-  const history = useHistory() as ReturnType<typeof useHistory> | undefined;
-  return history ? (
-    <EuiLink onClick={() => history.push('/sources')} data-test-subj="nightshiftEmptyConnectSource">
-      {i18n.translate('xpack.nightshift.ownershipPages.connectSource', {
-        defaultMessage: 'Connect a source',
-      })}
-    </EuiLink>
-  ) : null;
-};
-
 const SPARKLES = <EuiIcon type="sparkles" size="xl" color="accent" aria-hidden />;
 
+const MANAGE_TEAMS = i18n.translate('xpack.nightshift.ownershipPages.manageTeams', {
+  defaultMessage: 'Manage teams',
+});
+
+/** Opens the Nightshift assistant to manage teams; omitted when the agent is unavailable. */
+const DiscoverTeamsButton = ({ onDiscover }: { onDiscover?: () => void }) =>
+  onDiscover ? (
+    <EuiButton
+      key="discover"
+      iconType="sparkles"
+      onClick={onDiscover}
+      data-test-subj="nightshiftEmptyDiscoverTeams"
+    >
+      {MANAGE_TEAMS}
+    </EuiButton>
+  ) : null;
+
 /** The Suggestions tab with no suggestions at all (not a filter that narrowed some to none). */
-export const EmptySuggestions = ({ noun }: { noun: 'team' | 'service' }) => (
+export const EmptySuggestions = ({
+  noun,
+  onDiscover,
+}: {
+  noun: 'team' | 'service';
+  onDiscover?: () => void;
+}) => (
   <EuiEmptyPrompt
     paddingSize="m"
     icon={SPARKLES}
@@ -136,7 +146,7 @@ export const EmptySuggestions = ({ noun }: { noun: 'team' | 'service' }) => (
         </p>
       </EuiText>
     }
-    actions={[<ConnectSourceLink key="connect" />]}
+    actions={[<DiscoverTeamsButton key="discover" onDiscover={onDiscover} />].filter(Boolean)}
     data-test-subj="nightshiftSuggestionsEmpty"
   />
 );
@@ -148,12 +158,14 @@ export const EmptyKnown = ({
   counts,
   onReview,
   onAdd,
+  onDiscover,
 }: {
   noun: 'team' | 'service';
   total: number;
   counts: SourceCount[];
   onReview: () => void;
   onAdd?: () => void;
+  onDiscover?: () => void;
 }) => (
   <EuiEmptyPrompt
     iconType={noun === 'team' ? 'users' : 'compute'}
@@ -190,7 +202,7 @@ export const EmptyKnown = ({
         <EuiText size="s">
           <p>
             {i18n.translate('xpack.nightshift.ownershipPages.emptyKnownBody', {
-              defaultMessage: 'Confirm suggestions or connect a source to get started.',
+              defaultMessage: 'Confirm suggestions or manage teams to get started.',
             })}
           </p>
         </EuiText>
@@ -224,7 +236,18 @@ export const EmptyKnown = ({
             </EuiButton>,
           ]
         : []),
-      ...(total === 0 ? [<ConnectSourceLink key="connect" />] : []),
+      ...(total === 0 && onDiscover
+        ? [
+            <EuiButton
+              key="discover"
+              iconType="sparkles"
+              onClick={onDiscover}
+              data-test-subj="nightshiftEmptyDiscoverTeams"
+            >
+              {MANAGE_TEAMS}
+            </EuiButton>,
+          ]
+        : []),
     ]}
     data-test-subj="nightshiftKnownEmpty"
   />

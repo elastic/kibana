@@ -9,7 +9,7 @@ import type { ServiceLocation } from '../../common/ownership';
 
 /**
  * The data scan's fixed aggregations, and what they are read back as. No model and no free-form
- * query: three searches over the last minute, each bounded in size and time.
+ * query: three searches over the last 24 hours, each bounded in size and time.
  *
  * 1. services: `service.name` with its environments, latest version, language, last seen and the
  *    data streams that carry it.
@@ -29,7 +29,7 @@ export const DATA_SCAN_INDEX_PATTERNS: readonly string[] = ['traces-*', 'logs-*'
 /** Where calls between services are: spans. */
 export const DATA_SCAN_TRACE_PATTERNS: readonly string[] = ['traces-*'];
 /** Rounded down to the hour so the same scan within an hour may hit the request cache. */
-export const DATA_SCAN_WINDOW = 'now-1m';
+export const DATA_SCAN_WINDOW = 'now-24h';
 /** The longest one search may take. */
 export const DATA_SCAN_QUERY_TIMEOUT_MS = 20 * 1000;
 /** The longest the searches may take together: past it, the scan writes what it has. */

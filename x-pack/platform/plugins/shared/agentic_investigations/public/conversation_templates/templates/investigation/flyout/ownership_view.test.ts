@@ -246,17 +246,42 @@ describe('withLiveRouting', () => {
     expect(view.responsible).toEqual([]);
   });
 
-  it('drops an owner that was rejected, and a team already affected or removed', () => {
+  it('keeps an unconfirmed owner that is already impacted, and drops a removed team', () => {
     const stored = readOwnership({
-      services: ['kibana'],
+      services: ['kibana', 'elasticsearch'],
       suggested_owners: ['kibana'],
-      team_roles: [role({ team_id: 'search', name: 'Search', role: 'affected', reason: 'person' })],
+      team_roles: [role({ team_id: 'search', name: 'Search', role: 'affected', reason: 'impact' })],
     });
 
     const view = withLiveRouting(stored, { ...live, suggested: [] }, ['gone']);
 
     expect(view.state).toBe('no_owner');
     expect(view.suggested).toEqual([]);
+    // Already on the investigation, but the link is still open, so the header can ask to confirm it.
+    expect(view.suggested_affected).toEqual([
+      { team: 'search', name: 'Search', service: 'elasticsearch' },
+    ]);
+  });
+
+  it('shows a confirmed owner found after the run as impacted, without a suggestion', () => {
+    const stored = readOwnership({ services: ['kibana', 'elasticsearch'], routing: 'no_owner' });
+    const view = withLiveRouting(stored, {
+      ...live,
+      affected: [
+        {
+          team_id: 'search',
+          name: 'Search',
+          role: 'affected',
+          reason: 'impact',
+          set_by: 'rule',
+          set_at: AT,
+          service: 'elasticsearch',
+        },
+      ],
+      suggested_affected: [],
+    });
+
+    expect(view.affected.map(({ team_id: id }) => id)).toEqual(['search']);
     expect(view.suggested_affected).toEqual([]);
   });
 

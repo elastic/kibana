@@ -107,6 +107,9 @@ export const registerNightshiftTeamProvider = (
           slug,
           name,
           services: services.map((service) => service.name.trim().toLowerCase()),
+          unconfirmedServices: services
+            .filter((service) => service.status === 'suggested')
+            .map((service) => service.name.trim().toLowerCase()),
           status: status === 'suggested' ? ('suggested' as const) : ('accepted' as const),
         })
       ),

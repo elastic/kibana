@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiButton, EuiLink, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
+import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiLink, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -13,15 +13,15 @@ import { NIGHTSHIFT_TEAM_QUERY_PARAM } from '../../common/url_params';
 import { useInAppClick } from '../../components/ui/service_link';
 import { useFetchAutomations } from '../../data/automations/use_automations';
 import { useKibana } from '../../hooks/use_kibana';
+import { AddExistingAutomations } from '../automations/list/add_existing_automations';
 import { buildSuggestAutomationsPrompt } from '../automations/utils/suggest_automations_prompt';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { FlyoutSection } from './flyout_section';
 
 /**
- * "Automations" in a confirmed team's flyout: how many are set up for the team and a link to them
- * on the Automations page; with none, a "Suggest automations" button that opens the agent with the
- * same draft the Automations page uses. Hidden for a suggested team (confirm it first) and when the
- * automations can't be loaded.
+ * "Automations" in a team's flyout: how many are set up for the team and a link to them on the
+ * Automations page; with none, a link to the team-filtered Automations page and (when manageable)
+ * Add existing + Suggest automations.
  */
 export const TeamAutomationsSection = ({
   team,
@@ -33,14 +33,15 @@ export const TeamAutomationsSection = ({
   const { application } = useKibana().services;
   const inAppClick = useInAppClick();
   const ask = useAskNightshiftMessage();
-  const isSuggested = team.status === 'suggested';
-  const { data, isLoading, isError } = useFetchAutomations({ enabled: !isSuggested });
-  if (isSuggested || isError) return null;
+  const { data, isLoading, isError } = useFetchAutomations();
+  if (isError) return null;
 
   const slug = team.slug.toLowerCase();
-  const count = (data?.automations ?? []).filter(({ teams }) =>
+  const automations = data?.automations ?? [];
+  const count = automations.filter(({ teams }) =>
     teams?.some((candidate) => candidate.toLowerCase() === slug)
   ).length;
+  const unassigned = automations.filter(({ teams }) => !teams?.length);
   const href = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: `/automations?${NIGHTSHIFT_TEAM_QUERY_PARAM}=${encodeURIComponent(team.slug)}`,
   });
@@ -82,23 +83,52 @@ export const TeamAutomationsSection = ({
               defaultMessage: 'No automations set up for this team yet',
             })}
           </EuiText>
-          {ask && canManage ? (
+          <EuiSpacer size="s" />
+          <EuiText size="s">
+            <EuiLink
+              href={href}
+              onClick={inAppClick(href)}
+              data-test-subj="nightshiftTeamAutomationsOpenFiltered"
+            >
+              {i18n.translate('xpack.nightshift.teamAutomations.openFiltered', {
+                defaultMessage: 'Open Automations for this team',
+              })}
+            </EuiLink>
+          </EuiText>
+          {canManage ? (
             <>
               <EuiSpacer size="s" />
-              <EuiButton
-                size="s"
-                iconType="sparkles"
-                onClick={() =>
-                  ask(
-                    buildSuggestAutomationsPrompt({ teams: [{ name: team.name, slug: team.slug }] })
-                  )
-                }
-                data-test-subj="nightshiftTeamAutomationsSuggest"
-              >
-                {i18n.translate('xpack.nightshift.teamAutomations.suggest', {
-                  defaultMessage: 'Suggest automations',
-                })}
-              </EuiButton>
+              <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+                <EuiFlexItem grow={false}>
+                  <AddExistingAutomations
+                    teamSlug={team.slug}
+                    unassigned={unassigned}
+                    canManage={canManage}
+                    testSubject="nightshiftTeamAutomationsAddExisting"
+                    saveTestSubject="nightshiftTeamAutomationsAddExistingSave"
+                  />
+                </EuiFlexItem>
+                {ask ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      size="s"
+                      iconType="sparkles"
+                      onClick={() =>
+                        ask(
+                          buildSuggestAutomationsPrompt({
+                            teams: [{ name: team.name, slug: team.slug }],
+                          })
+                        )
+                      }
+                      data-test-subj="nightshiftTeamAutomationsSuggest"
+                    >
+                      {i18n.translate('xpack.nightshift.teamAutomations.suggest', {
+                        defaultMessage: 'Suggest automations',
+                      })}
+                    </EuiButton>
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
             </>
           ) : null}
         </>

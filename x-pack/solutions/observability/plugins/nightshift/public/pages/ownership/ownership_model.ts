@@ -9,12 +9,14 @@ import { i18n } from '@kbn/i18n';
 import {
   isAccepted,
   NIGHTSHIFT_EVIDENCE_SOURCE,
+  normalizeEvidenceSource,
   SEEN_IN_ELASTICSEARCH,
   teamSlug,
   type FieldMeta,
   type FieldSuggestion,
   type LastSet,
   type LinkedObservation,
+  type Observation,
   type SeenInSource,
   type SeenSignal,
   type OwnershipStatus,
@@ -22,6 +24,7 @@ import {
   type ServiceRecord,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { recordConfidence, type RecordConfidence, type RecordConfidenceLevel } from './confidence';
+import { AGENT_ID, resolveObservationSource } from './observation_source';
 import { sortSignals } from './seen_in_data';
 import { carrierOf, matchesLearnedIn } from '../knowledge/wiki/learned_in';
 
@@ -237,17 +240,59 @@ export const recordUpdatedAt = (record: {
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 // ---------------------------------------------------------------------------------------------
-// Sources: where a record or its fields were seen
+// Sources: where a record or its fields were seen (system brands, not connector instances)
 // ---------------------------------------------------------------------------------------------
 
-const observedSources = (meta: Record<string, FieldMeta> | undefined) =>
-  Object.values(meta ?? {}).flatMap((field) =>
-    field.observation ? [field.observation.source] : []
+/**
+ * System brand for Provenance / Seen in / Source filter. Prefer evidence_source; fall back to
+ * resolving the reporter. Drop agents and unknown non-brands so multi-connector spaces still show
+ * `github` instead of a blank Seen in.
+ */
+const brandOf = (
+  input: Pick<Observation, 'source' | 'evidence_source' | 'evidence'> & { source?: string }
+): string | undefined => {
+  const source = input.source?.trim() ?? '';
+  const resolved = resolveObservationSource({
+    source,
+    evidence_source: input.evidence_source,
+    evidence: input.evidence,
+  });
+  if (
+    resolved.id === AGENT_ID ||
+    resolved.id === 'nightshift' ||
+    resolved.id === NIGHTSHIFT_EVIDENCE_SOURCE ||
+    resolved.id === 'person'
+  ) {
+    return undefined;
+  }
+  return (
+    normalizeEvidenceSource(resolved.id) ??
+    normalizeEvidenceSource(input.evidence_source) ??
+    normalizeEvidenceSource(source)
   );
+};
+
+/** Systems named on field observations. */
+const observedSources = (meta: Record<string, FieldMeta> | undefined) =>
+  Object.values(meta ?? {}).flatMap((field) => {
+    const observation = field.observation;
+    if (!observation) {
+      return [];
+    }
+    const brand = brandOf(observation);
+    return brand ? [brand] : [];
+  });
+
+/** Systems named on field suggestions (Evidence already shows these). */
+const suggestionSources = (suggestions: readonly FieldSuggestion[] | undefined) =>
+  (suggestions ?? []).flatMap((suggestion) => {
+    const brand = brandOf(suggestion);
+    return brand ? [brand] : [];
+  });
 
 /**
- * Sources a record holds for records linked into it: what they observed (the link itself is
- * Nightshift's, not a source) and the source of each name it has elsewhere ("GitHub: checkout-api").
+ * Sources from records linked into this one: prefer each observation's evidence_source (not only
+ * the reporter), and brand prefixes on aliases ("GitHub: checkout-api").
  */
 const linkedSources = (record: {
   linked_observations?: LinkedObservation[];
@@ -255,10 +300,14 @@ const linkedSources = (record: {
 }) => [
   ...(record.linked_observations ?? [])
     .filter(({ evidence_source: from }) => from !== NIGHTSHIFT_EVIDENCE_SOURCE)
-    .map(({ source }) => source),
+    .flatMap((observation) => {
+      const brand = brandOf(observation);
+      return brand ? [brand] : [];
+    }),
   ...(record.aliases ?? []).flatMap((alias) => {
     const source = alias.match(/^([^:/]{1,40}):/)?.[1]?.trim();
-    return source ? [source] : [];
+    const brand = source ? normalizeEvidenceSource(source) : undefined;
+    return brand ? [brand] : [];
   }),
 ];
 
@@ -266,23 +315,52 @@ const unique = (values: Array<string | undefined>) => [
   ...new Set(values.filter((value): value is string => Boolean(value) && value !== 'person')),
 ];
 
-/** Sources that reported a team, its fields or its services. */
+const brandFromReporter = (source: string | undefined) =>
+  source ? brandOf({ source }) : undefined;
+
+/** System brands that reported a team, its fields, suggestions or its services. */
 export const teamSources = (team: OwnershipTeam): string[] =>
   unique([
-    team.source,
+    brandFromReporter(team.source),
     ...observedSources(team.meta),
+    ...suggestionSources(team.suggestions),
     ...linkedSources(team),
-    ...team.services.flatMap((service) => [service.source, ...observedSources(service.meta)]),
+    ...team.services.flatMap((service) => [
+      brandFromReporter(service.source),
+      ...observedSources(service.meta),
+      ...suggestionSources(service.suggestions),
+    ]),
   ]);
 
-/** Sources that reported a service or its fields. */
+/** System brands that reported a service or its fields / suggestions. */
 export const serviceSources = (service: ServiceRecord): string[] =>
   unique([
-    service.source,
-    ...(service.other_owners ?? []).map(({ source }) => source),
+    brandFromReporter(service.source),
+    ...(service.other_owners ?? []).map(({ source }) => brandFromReporter(source)),
     ...observedSources(service.meta),
+    ...suggestionSources(service.suggestions),
     ...linkedSources(service),
   ]);
+
+const connectorIdsOf = (
+  meta: Record<string, FieldMeta> | undefined,
+  suggestions: readonly FieldSuggestion[] | undefined
+) =>
+  unique([
+    ...Object.values(meta ?? {}).map((field) => field.observation?.connector_id),
+    ...(suggestions ?? []).map((suggestion) => suggestion.connector_id),
+  ]);
+
+/** Connector ids stamped on a team's observations and suggestions (and its services'). */
+export const teamConnectors = (team: OwnershipTeam): string[] =>
+  unique([
+    ...connectorIdsOf(team.meta, team.suggestions),
+    ...team.services.flatMap((service) => connectorIdsOf(service.meta, service.suggestions)),
+  ]);
+
+/** Connector ids stamped on a service's observations and suggestions. */
+export const serviceConnectors = (service: ServiceRecord): string[] =>
+  connectorIdsOf(service.meta, service.suggestions);
 
 // ---------------------------------------------------------------------------------------------
 // Lists and their filters
@@ -365,7 +443,7 @@ export const filterTeamRows = (rows: readonly TeamRow[], filters: TeamFilters): 
   rows.filter(
     (row) =>
       (!filters.needsReview || teamNeedsReview(row)) &&
-      (!filters.source || row.connectors.includes(filters.source)) &&
+      (!filters.source || row.sources.includes(filters.source)) &&
       matchesLearnedIn(carrierOf(row.team), filters.learnedIn, filters.learnedInKinds) &&
       matchesConfidence(row.confidence.level, filters.confidence) &&
       (!filters.status ||
@@ -379,11 +457,11 @@ export interface ServiceRow {
   owner?: ServiceRecord['owner'];
   telemetryNames: string[];
   sources: string[];
-  /** Ids of the connected sources among `sources`. */
+  /** Connector ids when a brand maps uniquely (optional chrome); Source filter uses brands. */
   connectors: string[];
-  /** Where it was seen, Elasticsearch data first, then the connected sources. */
+  /** Where it was seen: Elasticsearch data first, then system brands (github, pagerduty, …). */
   seenIn: SeenInSource[];
-  /** The ids in `seenIn`, for the Source filter and Group by Source. */
+  /** Brand ids in `seenIn`, for the Source filter and Group by Source. */
   sourceIds: string[];
   state: KnownState;
   seenAt?: string;
@@ -416,22 +494,25 @@ export const telemetryOf = (service: ServiceRecord, seenIn: readonly SeenInSourc
     : types;
 };
 
-/** Elasticsearch data first (the response's `seen_in`, or its `seen_in_data`), then connectors. */
-export const seenInOf = (service: ServiceRecord, connectors: readonly string[]): SeenInSource[] => {
+/**
+ * Elasticsearch data first (the response's `seen_in`, or its `seen_in_data`), then system brands.
+ * Does not require a unique connector mapping — multi-GitHub spaces still show `github`.
+ */
+export const seenInOf = (service: ServiceRecord, brands: readonly string[]): SeenInSource[] => {
   const data =
     service.seen_in?.find(({ source }) => source === SEEN_IN_ELASTICSEARCH) ??
     (service.seen_in_data
       ? { source: SEEN_IN_ELASTICSEARCH, last_seen: service.seen_in_data.last_seen }
       : undefined);
-  return [
-    ...(data ? [data] : []),
-    ...connectors.map(
-      (id) =>
-        service.seen_in?.find(({ source }) => source === id) ?? {
-          source: id,
+  const brandEntries = brands
+    .filter((brand) => brand !== SEEN_IN_ELASTICSEARCH)
+    .map(
+      (brand) =>
+        service.seen_in?.find(({ source }) => source === brand) ?? {
+          source: brand,
         }
-    ),
-  ];
+    );
+  return [...(data ? [data] : []), ...brandEntries];
 };
 
 export const buildServiceRows = (
@@ -442,16 +523,17 @@ export const buildServiceRows = (
   services
     .filter((service) => serviceState(service) !== 'dismissed')
     .map((service) => {
-      const connectors = connectorsOf(serviceSources(service), toConnector);
-      const seenIn = seenInOf(service, connectors);
-      return { service, connectors, seenIn };
+      const sources = serviceSources(service);
+      const connectors = connectorsOf(sources, toConnector);
+      const seenIn = seenInOf(service, sources);
+      return { service, connectors, sources, seenIn };
     })
-    .map(({ service, connectors, seenIn }) => ({
+    .map(({ service, connectors, sources, seenIn }) => ({
       name: service.name,
       kind: service.kind,
       owner: service.owner,
       telemetryNames: service.telemetry_names ?? [],
-      sources: serviceSources(service),
+      sources,
       connectors,
       seenIn,
       sourceIds: seenIn.map(({ source }) => source),
@@ -552,14 +634,14 @@ export const inView = <Row extends { state: KnownState }>(
 ): Row[] =>
   rows.filter((row) => (view === 'known' ? isKnownState(row.state) : !isKnownState(row.state)));
 
-/** How many suggestions each connected source reported (a row counts once per source). */
+/** How many suggestions each system brand reported (a row counts once per brand). */
 export const suggestionCountsBySource = (
-  rows: ReadonlyArray<{ state: KnownState; connectors: string[] }>
+  rows: ReadonlyArray<{ state: KnownState; sources: string[] }>
 ): Array<{ source: string; count: number }> => {
   const counts = new Map<string, number>();
   for (const row of rows) {
     if (!isKnownState(row.state)) {
-      row.connectors.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+      row.sources.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
     }
   }
   return [...counts]

@@ -11,11 +11,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { FilterDropdown } from './filter_dropdown';
 
-const mockConfirm = jest.fn();
 const mockOpen = jest.fn();
-jest.mock('./use_confirm_ownership_record', () => ({
-  useConfirmOwnershipRecord: () => ({ confirm: mockConfirm, canManage: true }),
-}));
 jest.mock('./use_open_object_in_place', () => ({ useOpenObjectInPlace: () => mockOpen }));
 
 const renderOpen = (onChangeMany = jest.fn(), actions: 'team' | 'off' = 'team') => {
@@ -47,27 +43,16 @@ const renderOpen = (onChangeMany = jest.fn(), actions: 'team' | 'off' = 'team') 
 describe('option actions in a team dropdown', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('offers Confirm on suggested options only, and View on known records', () => {
+  it('offers View on known records, never Confirm', () => {
     renderOpen();
 
-    expect(screen.getByTestId('fConfirm-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('fConfirm-search')).not.toBeInTheDocument();
     expect(screen.queryByTestId('fConfirm-payments')).not.toBeInTheDocument();
     expect(screen.getByTestId('fView-payments')).toHaveAttribute('aria-label', 'View team');
     expect(screen.getByTestId('fView-search')).toBeInTheDocument();
-    // "No team" and an unrecorded value have nothing to confirm or view.
+    // "No team" and an unrecorded value have nothing to view.
     expect(screen.queryByTestId('fView-none')).not.toBeInTheDocument();
     expect(screen.queryByTestId('fView-ghost')).not.toBeInTheDocument();
-  });
-
-  it('confirms without selecting the option', () => {
-    const onChangeMany = renderOpen();
-
-    fireEvent.click(screen.getByTestId('fConfirm-search'));
-
-    expect(mockConfirm).toHaveBeenCalledWith('team', 'search', 'Search');
-    expect(onChangeMany).not.toHaveBeenCalled();
-    // The list stays open.
-    expect(screen.getByTestId('fPanel')).toBeInTheDocument();
   });
 
   it('opens the flyout from View without selecting the option', async () => {
@@ -92,7 +77,6 @@ describe('option actions in a team dropdown', () => {
   it('shows no actions without optionActions', () => {
     renderOpen(jest.fn(), 'off');
 
-    expect(screen.queryByTestId('fConfirm-search')).not.toBeInTheDocument();
     expect(screen.queryByTestId('fView-payments')).not.toBeInTheDocument();
   });
 });

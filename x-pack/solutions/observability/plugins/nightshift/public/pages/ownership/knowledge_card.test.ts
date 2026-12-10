@@ -75,9 +75,10 @@ describe('knowledgeEntries', () => {
     ],
   });
 
-  it('lists runbooks, then alerts, then the newest of the rest, without teams or services', () => {
+  it('lists newest first, without teams or services', () => {
     const entries = knowledgeEntries(many, buildFacetIndex(many, teams), { team: 'sre' });
-    expect(entries.map(({ kind }) => kind)).toEqual(['runbook', 'alert', 'query', 'postmortem']);
+    // query is newest (2026-12-05); the rest share 2026-12-01 and sort by title.
+    expect(entries.map(({ kind }) => kind)).toEqual(['query', 'runbook', 'alert', 'postmortem']);
     expect(entryTypeCounts(entries).map(({ kind }) => kind)).toHaveLength(4);
   });
 });

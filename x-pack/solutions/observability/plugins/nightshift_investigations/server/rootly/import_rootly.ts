@@ -29,6 +29,8 @@ const LOOKUP_CONCURRENCY = 5;
 export interface RootlyImportOptions {
   /** Id of the Rootly HTTP connector; it is also what each written page records as its source. */
   connectorId: string;
+  /** Display name of that connector, stamped on ownership observations. */
+  connectorName?: string;
   maxIncidents?: number;
   sinceDays?: number;
   maxServices?: number;
@@ -112,6 +114,7 @@ export const importFromRootly = async ({
 }): Promise<RootlyImportSummary> => {
   const {
     connectorId,
+    connectorName,
     maxIncidents = DEFAULT_MAX_INCIDENTS,
     sinceDays = DEFAULT_SINCE_DAYS,
     maxServices = DEFAULT_MAX_SERVICES,
@@ -119,6 +122,10 @@ export const importFromRootly = async ({
     onProgress,
     signal,
   } = options;
+  const connector = {
+    connector_id: connectorId,
+    ...(connectorName ? { connector_name: connectorName } : {}),
+  };
   const summary: RootlyImportSummary = {
     teams_read: 0,
     services_read: 0,
@@ -222,6 +229,7 @@ export const importFromRootly = async ({
       source: 'Rootly',
       evidence: `Rootly team: ${plan.name} ${ROOTLY_TEAMS_URL}`.slice(0, 500),
       status: 'suggested' as const,
+      ...connector,
     }))
   );
   const after = await ownership.listTeams(request);
@@ -327,7 +335,11 @@ export const importFromRootly = async ({
           include: 'services,groups',
         });
         return data
-          ? planPostmortemPage({ incident: data, serviceNames: serviceNamesFor(data, included) })
+          ? planPostmortemPage({
+              incident: data,
+              serviceNames: serviceNamesFor(data, included, services.data),
+              teamNames: teamNamesFor(data, included, teams.data),
+            })
           : undefined;
       } catch (error) {
         summary.errors += 1;
@@ -371,8 +383,8 @@ export const importFromRootly = async ({
       await writePage(
         planPostmortemPage({
           incident,
-          serviceNames: serviceNamesFor(incident, recent.included),
-          teamNames: teamNamesFor(incident, recent.included),
+          serviceNames: serviceNamesFor(incident, recent.included, services.data),
+          teamNames: teamNamesFor(incident, recent.included, teams.data),
           label: 'incident',
         })
       );

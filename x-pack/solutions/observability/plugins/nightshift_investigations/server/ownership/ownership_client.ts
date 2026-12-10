@@ -6,9 +6,7 @@
  */
 
 import { OBSERVABILITY_NIGHTSHIFT_FALLBACK_TEAM } from '@kbn/management-settings-ids';
-import type { CoreStart, KibanaRequest, SavedObject } from '@kbn/core/server';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
@@ -28,12 +26,14 @@ import {
   normalizeEvidenceSource,
 } from '../../common/ownership';
 import type { LearnedIn } from '../../common/learned_in';
-import {
-  NIGHTSHIFT_OWNERSHIP_SO_ID,
-  NIGHTSHIFT_OWNERSHIP_SO_TYPE,
-  type NightshiftOwnershipAttributes,
-} from '../saved_objects/ownership_saved_object';
+import type { NightshiftOwnershipAttributes } from '../saved_objects/ownership_saved_object';
 import { invalidateWikiLinks } from './wiki_links';
+import {
+  applyAgentWeaveProposals,
+  collectAgentWeaveCandidates,
+  type AgentWeaveCandidate,
+  type AgentWeaveProposal,
+} from '../weave/agent_weave';
 import {
   EMPTY_WEAVE_COUNTS,
   acceptSameAsState,
@@ -80,6 +80,11 @@ import {
   type TeamInput,
   type WriteContext,
 } from './ownership_state';
+import {
+  isOwnershipConflictError,
+  type OwnershipStore,
+  type OwnershipStoredDoc,
+} from './ownership_store';
 
 export { OwnershipNotFoundError, OwnershipValidationError };
 
@@ -95,6 +100,7 @@ export interface ObservationOptions {
 export type { ServiceInput, TeamInput };
 
 export interface OwnershipClientDeps {
+  /** Still used for the fallback-team UI setting; ownership records themselves live in ES. */
   savedObjects?: CoreStart['savedObjects'];
   spaces?: SpacesPluginStart;
   security?: CoreStart['security'];
@@ -113,6 +119,11 @@ export interface TeamImport extends TeamInput {
   services?: string[];
   /** What the source read and where, kept with each value it reports (text with its link). */
   evidence?: string;
+  /** A short line saying what was seen (under 120 characters); derived from evidence when omitted. */
+  summary?: string;
+  /** Sandbox connector that produced this import. */
+  connector_id?: string;
+  connector_name?: string;
 }
 
 export interface OwnershipClient {
@@ -198,6 +209,17 @@ export interface OwnershipClient {
     request: KibanaRequest,
     options?: WeaveOptions & { learnedIn?: LearnedIn }
   ): Promise<WeaveCounts>;
+  /**
+   * Leftover cross-source pairs for the agent-assisted weave pass (after deterministic exact
+   * linking). Empty when nothing remains to propose.
+   */
+  listAgentWeaveCandidates(request: KibanaRequest): Promise<AgentWeaveCandidate[]>;
+  /** Applies agent weave proposals as Same as? / allowed merges in one write. */
+  applyAgentWeave(
+    request: KibanaRequest,
+    proposals: AgentWeaveProposal[],
+    options?: { learnedIn?: LearnedIn }
+  ): Promise<WeaveCounts>;
   /** Links `fromId` into `intoId` as a person's decision; an accepted `fromId` is refused. */
   mergeRecords(
     request: KibanaRequest,
@@ -241,43 +263,19 @@ const STATE_CACHE_MS = 10 * 1000;
 
 export const createOwnershipClient = ({
   getDeps,
+  getStore,
   stateCacheMs = STATE_CACHE_MS,
 }: {
   getDeps: () => OwnershipClientDeps;
+  /** Lazy so the plugin can create the client in setup before Elasticsearch is ready. */
+  getStore: () => OwnershipStore;
   stateCacheMs?: number;
 }): OwnershipClient => {
   const getSpaceId = (request: KibanaRequest): string =>
     getDeps().spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
 
-  // Access is authorized by the route privileges, so the security extension is skipped.
-  const getClient = (request: KibanaRequest) => {
-    const { savedObjects } = getDeps();
-    if (!savedObjects) {
-      throw new Error('savedObjects is not available — plugin start() has not been called');
-    }
-    return savedObjects
-      .getScopedClient(request, {
-        excludedExtensions: [SECURITY_EXTENSION_ID],
-        includedHiddenTypes: [NIGHTSHIFT_OWNERSHIP_SO_TYPE],
-      })
-      .asScopedToNamespace(getSpaceId(request));
-  };
-
-  const read = async (
-    request: KibanaRequest
-  ): Promise<SavedObject<NightshiftOwnershipAttributes> | undefined> => {
-    try {
-      return await getClient(request).get<NightshiftOwnershipAttributes>(
-        NIGHTSHIFT_OWNERSHIP_SO_TYPE,
-        NIGHTSHIFT_OWNERSHIP_SO_ID
-      );
-    } catch (error) {
-      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
-        return undefined;
-      }
-      throw error;
-    }
-  };
+  const read = async (request: KibanaRequest): Promise<OwnershipStoredDoc | undefined> =>
+    getStore().read(getSpaceId(request));
 
   /**
    * What is stored, upgraded on read. Nothing is written by reading. Kept a few seconds per space
@@ -351,6 +349,7 @@ export const createOwnershipClient = ({
     mutate: (state: OwnershipState, ctx: WriteContext) => T,
     options: { source?: string; learnedIn?: LearnedIn } = {}
   ): Promise<T> => {
+    const spaceId = getSpaceId(request);
     for (let attempt = 0; attempt < 2; attempt++) {
       const existing = await read(request);
       const state = normalizeState(structuredClone(existing?.attributes ?? {}));
@@ -376,25 +375,16 @@ export const createOwnershipClient = ({
         teams: state.teams,
         ...(state.services.length > 0 ? { services: state.services } : {}),
       };
+      const occ =
+        existing?.seqNo != null && existing.primaryTerm != null
+          ? { seqNo: existing.seqNo, primaryTerm: existing.primaryTerm }
+          : undefined;
       try {
-        if (existing) {
-          await getClient(request).update<NightshiftOwnershipAttributes>(
-            NIGHTSHIFT_OWNERSHIP_SO_TYPE,
-            NIGHTSHIFT_OWNERSHIP_SO_ID,
-            attributes,
-            { version: existing.version, refresh: 'wait_for' }
-          );
-        } else {
-          await getClient(request).create<NightshiftOwnershipAttributes>(
-            NIGHTSHIFT_OWNERSHIP_SO_TYPE,
-            attributes,
-            { id: NIGHTSHIFT_OWNERSHIP_SO_ID, refresh: 'wait_for' }
-          );
-        }
+        await getStore().write(spaceId, attributes, occ);
         forget(request);
         return result;
       } catch (error) {
-        if (attempt === 0 && SavedObjectsErrorHelpers.isConflictError(error)) {
+        if (attempt === 0 && isOwnershipConflictError(error)) {
           continue;
         }
         throw error;
@@ -490,6 +480,10 @@ export const createOwnershipClient = ({
             const source = input.source ?? 'import';
             // An import's source is the system it reads, so it is also where the evidence came from.
             const evidenceSource = normalizeEvidenceSource(source);
+            const connector = {
+              ...(input.connector_id ? { connector_id: input.connector_id } : {}),
+              ...(input.connector_name ? { connector_name: input.connector_name } : {}),
+            };
             const known = matchTeam(state, input.name);
             let team = known;
             if (!team) {
@@ -520,6 +514,7 @@ export const createOwnershipClient = ({
               source,
               evidence: httpsOnly(input.evidence),
               evidence_source: evidenceSource,
+              ...connector,
             });
             // Each contact field the source knows is an observation, through the same code as the
             // observe route: the same value refreshes it, a different one becomes a suggestion.
@@ -534,12 +529,25 @@ export const createOwnershipClient = ({
                   source,
                   evidence: input.evidence,
                   evidence_source: evidenceSource,
+                  ...connector,
                 });
               }
             }
+            // A short why for the suggestion flyout: callers may send one, else the evidence text
+            // without its URL (so "Open in PagerDuty" stays the link, not the reason).
+            const summary =
+              input.summary?.trim().slice(0, 120) ||
+              httpsOnly(input.evidence)
+                ?.replace(/\bhttps?:\/\/[^\s)]+/gi, '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 120) ||
+              undefined;
             for (const name of splitServices(input.services)) {
               const result = observeOwner(state, ctx, name, input.name, source, input.evidence, {
                 evidence_source: evidenceSource,
+                ...connector,
+                ...(summary ? { summary } : {}),
               });
               if (result.linked) {
                 addedServices += 1;
@@ -661,16 +669,8 @@ export const createOwnershipClient = ({
       if (!existing) {
         return counts;
       }
-      try {
-        await getClient(request).delete(NIGHTSHIFT_OWNERSHIP_SO_TYPE, NIGHTSHIFT_OWNERSHIP_SO_ID, {
-          refresh: 'wait_for',
-        });
-      } catch (error) {
-        // Deleted by someone else between the read and the delete: the goal is met.
-        if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
-          throw error;
-        }
-      }
+      // Missing is success: deleted by someone else between the read and the delete.
+      await getStore().delete(getSpaceId(request));
       forget(request);
       return counts;
     },
@@ -695,6 +695,14 @@ export const createOwnershipClient = ({
 
     weave: async (request, { learnedIn, ...options } = {}) =>
       update(request, (state, ctx) => weaveState(state, ctx, options), { learnedIn }),
+
+    listAgentWeaveCandidates: async (request) =>
+      collectAgentWeaveCandidates(await readState(request)),
+
+    applyAgentWeave: async (request, proposals, { learnedIn } = {}) =>
+      update(request, (state, ctx) => applyAgentWeaveProposals(state, ctx, proposals), {
+        learnedIn,
+      }),
 
     mergeRecords: async (request, kind, intoId, fromId) =>
       update(request, (state, ctx) => {

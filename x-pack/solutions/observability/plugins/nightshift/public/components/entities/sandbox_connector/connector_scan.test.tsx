@@ -81,9 +81,38 @@ describe('ConnectorScanLine', () => {
       'Scanned 2 hours ago · 53 teams, 417 services'
     );
     fireEvent.click(screen.getByTestId('nightshiftConnectorScan-gh-seeFound'));
+    expect(history.location.pathname).toBe('/services');
     expect(history.location.search).toBe('?learned_in=scan-1');
     fireEvent.click(screen.getByTestId('nightshiftConnectorScan-gh-rescan'));
     expect(onRescan).toHaveBeenCalled();
+  });
+
+  it('opens Services for an elasticsearch data scan, not the empty wiki', () => {
+    const latest = makeScan({
+      scan_id: 'es-scan-7',
+      source: 'elasticsearch',
+      connector_id: 'gh',
+      counts: { teams: 0, services: 12 },
+    });
+    const history = renderUi(
+      <ConnectorScanLine
+        connector={connector('Overview - Production', '.elasticsearch')}
+        scan={makeConnectorScans(latest)}
+        onRescan={jest.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId('nightshiftConnectorScan-gh-seeFound'));
+    expect(history.location.pathname).toBe('/services');
+    const params = new URLSearchParams(history.location.search);
+    expect(params.get('learned_in')).toBe('es-scan-7');
+    expect(params.has('investigation')).toBe(false);
+  });
+
+  it('keeps the status on one line with the links beside it', () => {
+    line(makeScan());
+    const status = screen.getByTestId('nightshiftConnectorScan-gh');
+    expect(status).toHaveStyleRule('flex-wrap', 'nowrap');
+    expect(status.querySelector('[title^="Scanned"]')).not.toBeNull();
   });
 
   it('shows a failure with a hint and Retry', () => {

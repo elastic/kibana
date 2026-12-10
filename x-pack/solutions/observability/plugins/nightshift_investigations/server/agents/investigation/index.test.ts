@@ -18,6 +18,7 @@ import {
 } from '.';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { OWNERSHIP_REPORT_TOOL_ID } from '../../tools/ownership_report/tool';
+import { WIKI_WRITE_TOOL_ID } from '../../tools/wiki_write/tool';
 import { OWNERSHIP_LOOKUP_TOOL_ID } from '../../tools/ownership_lookup/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
@@ -75,6 +76,7 @@ describe('Nightshift investigation agent type', () => {
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
+      WIKI_WRITE_TOOL_ID,
     ]);
     expect(base.tools?.[0]?.tool_ids).not.toContain(platformCoreTools.executeEsql);
     expect(base.tools?.[0]?.tool_ids).not.toContain(platformCoreTools.executeConnectorSubAction);
@@ -252,6 +254,7 @@ describe('Nightshift investigation agent type', () => {
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
+      WIKI_WRITE_TOOL_ID,
     ]);
   });
 
@@ -278,6 +281,7 @@ describe('Nightshift investigation agent type', () => {
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
+      WIKI_WRITE_TOOL_ID,
     ]);
   });
 

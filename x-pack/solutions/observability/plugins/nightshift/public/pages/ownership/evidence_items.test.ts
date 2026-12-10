@@ -118,6 +118,80 @@ describe('toEvidenceItems', () => {
       ['mark', 'Confirmed by elastic in the UI', '2026-12-05T00:00:00Z'],
     ]);
     expect(rows[0].source).toMatchObject({ id: 'pagerduty', label: 'PagerDuty' });
-    expect(rows[1].source).toMatchObject({ id: 'person', label: 'elastic', icon: 'user' });
+    expect(rows[1].source).toMatchObject({ id: 'person', label: 'A person', icon: 'user' });
+  });
+});
+
+describe('toEvidenceItems: the agent is never a source', () => {
+  it('shows Unknown source with a note for an agent that read nothing nameable', () => {
+    const [item] = items([
+      {
+        key: 'observed:owner',
+        source: 'nightshift-agent',
+        text: 'x',
+        links: [],
+        observed: { field: 'owner', value: 'Risk' },
+      },
+    ]);
+    expect(item.source).toMatchObject({ id: 'unknown', label: 'Unknown source' });
+    expect(item.note).toBe('Reported by Nightshift agent');
+  });
+
+  it('folds a source row into its system with the agent as a note, and drops the bare agent mark', () => {
+    const rows = items([
+      {
+        key: 'mark',
+        source: 'nightshift-agent',
+        text: 'x',
+        title: 'Found by Nightshift agent',
+        links: [],
+      },
+      {
+        key: 'source:github',
+        source: 'github',
+        reportedBy: 'Nightshift agent',
+        method: { kind: 'scan', label: 'GitHub scan' },
+        text: 'Found in GitHub',
+        links: [{ label: 'View in GitHub', url: github }],
+      },
+      {
+        key: 'learned:investigation',
+        source: 'nightshift',
+        method: { kind: 'investigation', label: 'Slow checkout' },
+        text: 'Found during an investigation',
+        title: 'Found during an investigation',
+        links: [],
+      },
+    ]);
+    // Source is the connector (or Nightshift); how it was found is Learned in.
+    expect(rows.map(({ source, method }) => [source.id, method])).toEqual([
+      ['github', 'GitHub scan'],
+      ['nightshift', 'Slow checkout'],
+    ]);
+    expect(rows[0].note).toBe('Reported by Nightshift agent');
+    expect(rows[0].links).toEqual([{ label: 'Open in GitHub', href: github, external: undefined }]);
+    expect(rows[1].title).toBe('Found during an investigation');
+  });
+
+  it('never puts Investigation in Source, even on an old investigation row', () => {
+    const [item] = items([
+      {
+        key: 'source:investigation',
+        source: 'investigation',
+        text: 'Found in an investigation: Investigation',
+        links: [],
+      },
+    ]);
+    expect(item.source.id).toBe('nightshift');
+    expect(item.method).toBe('Investigation');
+    expect(item.title).toMatch(/investigation/i);
+    expect(item.title).not.toMatch(/investigation: investigation/i);
+  });
+
+  it('labels a person row "A person" even when who is not known', () => {
+    const [item] = items([
+      { key: 'mark', source: 'person', text: 'x', title: 'Name set in the UI', links: [] },
+    ]);
+    expect(item.source).toMatchObject({ id: 'person', label: 'A person' });
   });
 });

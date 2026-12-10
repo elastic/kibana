@@ -65,6 +65,15 @@ const mockPages = () => [
     learned_in_changes: [{ ...mockScan, change: 'created' }],
   },
 ];
+jest.mock('./use_source_rescan', () => ({
+  WIKI_SCAN_REFETCH_MS: 2500,
+  useSourceRescan: () => ({
+    sources: [],
+    runningIds: new Set<string>(),
+    isScanning: () => false,
+    rescan: jest.fn(),
+  }),
+}));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => ({ data: { pages: mockPages() }, isLoading: false, isError: false }),
 }));
@@ -435,7 +444,7 @@ describe('WikiTab: what we found in a scan', () => {
   });
 });
 
-describe('WikiTab: Colour by source', () => {
+describe('WikiTab: Colour by', () => {
   let getContextSpy: jest.SpyInstance;
   beforeEach(() => {
     getContextSpy = jest
@@ -444,15 +453,17 @@ describe('WikiTab: Colour by source', () => {
   });
   afterEach(() => getContextSpy.mockRestore());
 
-  it('is a choice, and the chips under the search become the sources', () => {
+  it('offers Type and Confidence only — not Source', () => {
     renderTab('?view=explore');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourBy'));
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourByOption-source'));
-    expect(screen.getByTestId('nightshiftKnowledgeMapColourBy')).toHaveTextContent('Source');
-    const chips = screen
-      .getAllByTestId(/nightshiftKnowledgeTypeChip-/)
-      .map((chip) => chip.textContent);
-    expect(chips.join(' ')).toContain('github');
-    expect(chips.join(' ')).toContain('slack');
+    expect(
+      screen.getByTestId('nightshiftKnowledgeMapColourByOption-type')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('nightshiftKnowledgeMapColourByOption-confidence')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftKnowledgeMapColourByOption-source')
+    ).not.toBeInTheDocument();
   });
 });

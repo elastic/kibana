@@ -207,7 +207,9 @@ export const FlyoutTemplateZonesView = ({
     [tabs, tabBarProps, selectedTabId, selectTab]
   );
 
-  const collapseState = useHeaderCollapse({ enabled: !zones.header?.collapsed });
+  const collapseState = useHeaderCollapse({
+    enabled: !zones.header?.collapsed && zones.header?.collapseOnScroll !== false,
+  });
 
   return (
     // A `FlyoutTemplate` inside zone content, such as a child flyout, is not a declaration of

@@ -7,6 +7,7 @@
 
 import { splitServices, type Team, type WikiLinks } from '../../common/ownership';
 import { createOwnershipClient } from './ownership_client';
+import { createMemoryOwnershipStore } from './ownership_store';
 import { toLegacyTeam } from './legacy';
 import { mergeSeenInData } from './seen_in_data';
 import {
@@ -220,19 +221,13 @@ describe('benchmark at the size of a real space', () => {
         })),
       })),
     };
+    const store = createMemoryOwnershipStore();
+    store.seed(attributes);
     const client = createOwnershipClient({
       // Without the short read cache, to time the work of one uncached call.
       stateCacheMs: 0,
-      getDeps: () =>
-        ({
-          savedObjects: {
-            getScopedClient: () => ({
-              asScopedToNamespace: () => ({
-                get: async () => ({ attributes: structuredClone(attributes), version: '1' }),
-              }),
-            }),
-          },
-        }) as never,
+      getStore: () => store,
+      getDeps: () => ({}) as never,
     });
     const request = {} as never;
     const start = process.hrtime.bigint();
@@ -242,7 +237,7 @@ describe('benchmark at the size of a real space', () => {
     }
     // eslint-disable-next-line no-console
     console.info(
-      `BENCH legacy listTeams (incl. structuredClone standing in for the saved object read): mean ${(Number(process.hrtime.bigint() - start) / 1e6 / runs).toFixed(1)} ms over ${runs} runs`
+      `BENCH legacy listTeams (incl. structuredClone standing in for the store read): mean ${(Number(process.hrtime.bigint() - start) / 1e6 / runs).toFixed(1)} ms over ${runs} runs`
     );
     const startServices = process.hrtime.bigint();
     for (let i = 0; i < runs; i++) {

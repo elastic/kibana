@@ -113,6 +113,16 @@ describe('groupNodes', () => {
     expect(sources[0].nodes).toHaveLength(2);
   });
 
+  it('groups by connector the same way as source', () => {
+    const withConnectors = entries.map((node, i) => ({
+      ...node,
+      connectors: i === 0 ? ['c-slack', 'c-gh'] : i === 1 ? ['c-slack'] : undefined,
+    }));
+    const groups = groupNodes(withConnectors, 'connector', index);
+    expect(groups.map((group) => group.value)).toEqual(['c-slack', 'c-gh', OTHER_GROUP]);
+    expect(groups[0].nodes).toHaveLength(2);
+  });
+
   it('groups by tag: several tags put an entry under each, "No tag" is last, counts add up per group', () => {
     const tagged = (id: string, tags?: string[]) => ({ ...entries[0], id, label: id, tags });
     const nodes = [

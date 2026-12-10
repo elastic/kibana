@@ -33,9 +33,55 @@ const pages = [
     sources: ['slack'],
     updated_at: '2026-12-01T00:00:00.000Z',
   },
+  {
+    id: 'wiki_es_name',
+    title: 'Customer 0 runbook',
+    entity_type: 'runbook',
+    status: 'tentative',
+    corroborations: 0,
+    sources: ['customer-0'],
+    updated_at: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'wiki_es_id',
+    title: 'Customer 0 alert',
+    entity_type: 'alert',
+    status: 'tentative',
+    corroborations: 0,
+    // Tagged with connector id (tool calls); still counts for the customer-0 row.
+    sources: ['c-es'],
+    updated_at: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'wiki_es_other',
+    title: 'Otel demo note',
+    entity_type: 'runbook',
+    status: 'tentative',
+    corroborations: 0,
+    sources: ['my-otel-demo-cluster'],
+    updated_at: '2026-12-01T00:00:00.000Z',
+  },
 ];
 // The option actions have their own tests; they need the ownership API these tests replace.
 jest.mock('../../ownership/option_actions', () => ({ OptionActions: () => null }));
+const mockRescan = jest.fn();
+let mockConnected: Array<{
+  key: string;
+  filterValue: string;
+  name?: string;
+  scanSource?: string;
+  connectorId?: string;
+}> = [];
+let mockRunning: string[] = [];
+jest.mock('./use_source_rescan', () => ({
+  WIKI_SCAN_REFETCH_MS: 2500,
+  useSourceRescan: () => ({
+    sources: mockConnected,
+    runningIds: new Set<string>(mockRunning),
+    isScanning: (row: { key: string }) => mockRunning.includes(row.key),
+    rescan: mockRescan,
+  }),
+}));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => ({ data: { pages }, isLoading: false, isError: false }),
 }));
@@ -106,7 +152,12 @@ const LocationProbe = () => {
   return null;
 };
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  mockRescan.mockClear();
+  mockConnected = [];
+  mockRunning = [];
+});
 
 // The Explore canvas draws on a 2D context jsdom does not have.
 let getContextSpy: jest.SpyInstance;
@@ -128,6 +179,7 @@ describe('WikiTab: Explore in full screen', () => {
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-team')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-service')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-source')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('nightshiftWikiFilter-connector')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-learnedIn')).toBeInTheDocument();
     // Not duplicated: Group by and Colour by are the canvas's own, top-left, as in normal mode.
     expect(within(toolbar).queryByTestId('nightshiftKnowledgeGroupBy')).not.toBeInTheDocument();
@@ -201,32 +253,173 @@ describe('WikiTab: Team and Service dropdowns', () => {
     expect(screen.getByTestId('nightshiftWikiFilter-team')).toHaveTextContent('Team: SRE');
   });
 
-  it('put Source last in the one filter group, after Team and Service', () => {
+  it('put Source then Connector after Team and Service', () => {
     renderTab('');
     const group = screen.getByTestId('nightshiftWikiFilters');
     const ids = within(group)
-      .getAllByTestId(/^nightshiftWikiFilter-(team|service|source)$/)
+      .getAllByTestId(/^nightshiftWikiFilter-(team|service|source|connector)$/)
       .map((el) => el.getAttribute('data-test-subj'));
     expect(ids).toEqual([
       'nightshiftWikiFilter-team',
       'nightshiftWikiFilter-service',
       'nightshiftWikiFilter-source',
+      'nightshiftWikiFilter-connector',
     ]);
     expect(screen.getByTestId('nightshiftWikiFilter-source')).toHaveTextContent('Source: Any');
+    expect(screen.getByTestId('nightshiftWikiFilter-connector')).toHaveTextContent(
+      'Connector: Any'
+    );
   });
 
-  it('filter by source, with counts, and set the source URL param', () => {
+  it('filter by source brand, with counts, and set the source URL param', () => {
     renderTab('');
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-source'));
     expect(screen.getByTestId('nightshiftWikiFilter-sourceOption-slack')).toHaveTextContent('2');
     expect(screen.getByTestId('nightshiftWikiFilter-sourceOption-pagerduty')).toHaveTextContent(
       '1'
     );
+    // Connector names are not Source brands.
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-sourceOption-customer-0')
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-sourceOption-pagerduty'));
     expect(new URLSearchParams(search).get('source')).toBe('pagerduty');
   });
 
-  it('show a source picked from the URL', () => {
+  it('list one Connector row per connected instance with its own count', () => {
+    mockConnected = [
+      {
+        key: 'elasticsearch',
+        filterValue: 'data',
+        name: 'Elasticsearch data',
+        scanSource: 'elasticsearch',
+        connectorId: 'data',
+      },
+      {
+        key: 'c-es',
+        filterValue: 'c-es',
+        name: 'customer-0',
+        scanSource: 'elasticsearch',
+        connectorId: 'c-es',
+      },
+      {
+        key: 'c-es2',
+        filterValue: 'c-es2',
+        name: 'my-otel-demo-cluster',
+        scanSource: 'elasticsearch',
+        connectorId: 'c-es2',
+      },
+      { key: 'c-slack', filterValue: 'slack', name: 'Slack', connectorId: 'c-slack' },
+    ];
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connector'));
+    expect(
+      screen.getByTestId('nightshiftWikiFilter-connectorOption-elasticsearch')
+    ).toHaveTextContent('0');
+    // Name-tagged + id-tagged pages both count for customer-0; the other ES connector is separate.
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es')).toHaveTextContent('2');
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es2')).toHaveTextContent('1');
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-slack')).toHaveTextContent(
+      '2'
+    );
+    // Covered by the connector rows: no entry-only duplicates for those tags.
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-connectorOption-customer-0')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-connectorOption-my-otel-demo-cluster')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-connectorOption-slack')
+    ).not.toBeInTheDocument();
+    // pagerduty is only on entries, not a connected connector here.
+    expect(
+      screen.getByTestId('nightshiftWikiFilter-connectorOption-pagerduty')
+    ).toHaveTextContent('1');
+  });
+
+  it('ticking a connector row filters by that connector only, not its siblings', () => {
+    mockConnected = [
+      {
+        key: 'c-es',
+        filterValue: 'c-es',
+        name: 'customer-0',
+        scanSource: 'elasticsearch',
+        connectorId: 'c-es',
+      },
+      {
+        key: 'c-es2',
+        filterValue: 'c-es2',
+        name: 'my-otel-demo-cluster',
+        scanSource: 'elasticsearch',
+        connectorId: 'c-es2',
+      },
+    ];
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connector'));
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es'));
+    expect(new URLSearchParams(search).get('connector')).toBe('c-es');
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es2')).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es'));
+    expect(new URLSearchParams(search).get('connector')).toBeNull();
+  });
+
+  it('every scannable Connector row has Rescan, which scans that connector and sets the filter', () => {
+    mockConnected = [
+      {
+        key: 'c-gh',
+        filterValue: 'c-gh',
+        name: 'GitHub',
+        scanSource: 'github',
+        connectorId: 'c-gh',
+      },
+      {
+        key: 'c-es',
+        filterValue: 'c-es',
+        name: 'customer-0',
+        scanSource: 'elasticsearch',
+        connectorId: 'c-es',
+      },
+      { key: 'c-slack', filterValue: 'slack', name: 'Slack', connectorId: 'c-slack' },
+    ];
+    renderTab('?connector=slack');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connector'));
+    const buttons = screen.getAllByTestId('nightshiftWikiSourceRescan');
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(
+      within(screen.getByTestId('nightshiftWikiFilter-connectorOption-c-es')).getByTestId(
+        'nightshiftWikiSourceRescan'
+      )
+    );
+    expect(mockRescan).toHaveBeenCalledWith(mockConnected[1], 'customer-0');
+    expect(new URLSearchParams(search).get('connector')).toBe('c-es');
+  });
+
+  it('shows a spinner instead of Rescan on the Connector row that scans', () => {
+    mockConnected = [
+      {
+        key: 'c-gh',
+        filterValue: 'c-gh',
+        name: 'GitHub',
+        scanSource: 'github',
+        connectorId: 'c-gh',
+      },
+    ];
+    mockRunning = ['c-gh'];
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-connector'));
+    expect(screen.getByTestId('nightshiftWikiSourceScanning')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftWikiSourceRescan')).not.toBeInTheDocument();
+  });
+
+  it('show a source brand picked from the URL', () => {
     renderTab('?source=slack');
     expect(screen.getByTestId('nightshiftWikiFilter-source')).toHaveTextContent('Source: slack');
   });
@@ -243,11 +436,16 @@ describe('WikiTab: Team and Service dropdowns', () => {
     expect(screen.getByTestId('nightshiftWikiFilter-service')).toHaveTextContent('Service: Any');
   });
 
-  it('split teams into Active and Suggested, and drive the same teamFilter param', () => {
+  it('list teams flat with state marks, and drive the same teamFilter param', () => {
     renderTab('');
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-team'));
-    expect(screen.getByTestId('nightshiftWikiFilter-teamGroup-active')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftWikiFilter-teamGroup-suggested')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-teamGroup-active')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftWikiFilter-teamGroup-suggested')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftWikiFilter-teamMark-cloud')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-teamOption-cloud'));
     expect(new URLSearchParams(search).get('teamFilter')).toBe('cloud');
   });

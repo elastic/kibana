@@ -466,6 +466,7 @@ describe('runFindingsPass', () => {
         value: 'Inference Team',
         source: 'investigation',
         evidence: 'PagerDuty service EIS',
+        summary: 'PagerDuty service EIS',
       });
       expect(ownership.upsertTeam).not.toHaveBeenCalled();
       expect(ownership.setServiceOwner).not.toHaveBeenCalled();

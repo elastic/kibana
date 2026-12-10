@@ -140,6 +140,28 @@ describe('the ownership report tool', () => {
     expect(service.meta?.kind?.observation).toMatchObject({ evidence_source: 'github' });
   });
 
+  it('names the system from the link host when the agent names none or one we do not know', async () => {
+    const { client } = setupOwnership();
+    const tool = createOwnershipReportTool({ getOwnership: () => client });
+
+    await run(tool, {
+      entity: 'service',
+      name: 'cart',
+      field: 'kind',
+      value: 'service',
+      evidence_source: 'my-wiki',
+      url: 'https://acme.pagerduty.com/service-directory/P123',
+    });
+
+    const [service] = (await client.listServices(request, {})).filter((s) => s.name === 'cart');
+    expect(service.suggestions?.[0]).toMatchObject({ evidence_source: 'pagerduty' });
+  });
+
+  it('keeps only web links in the evidence', async () => {
+    expect(withLink('quote', 'javascript:alert(1)')).toBe('quote');
+    expect(withLink('quote', 'file:///etc/passwd')).toBe('quote');
+  });
+
   it('drops an evidence source it does not know and still accepts the report', async () => {
     const { client } = setupOwnership();
     const tool = createOwnershipReportTool({ getOwnership: () => client });

@@ -23,6 +23,7 @@ import { useHistory } from 'react-router-dom';
 import { FOCUS_FLYOUT_PARAM, SERVICE_FLYOUT_PARAM, teamPath } from '../../common/ownership_urls';
 import type { GroupedFilterOption } from '../../components/ui/grouped_filter';
 import { TeamLink } from '../../components/ui/team_link';
+import { EVIDENCE_HASH } from './object_flyout';
 import {
   useOwnershipApiActions,
   useOwnershipServices,
@@ -51,6 +52,7 @@ import {
 } from './list_controls';
 import {
   buildServiceRows,
+  teamState,
   filterServiceRows,
   inView,
   parseOwnerFilter,
@@ -79,7 +81,7 @@ import { useFilterEmptyStates } from './filter_empty_states';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
 import { serviceSameAsRows } from './same_as';
 import { SameAsGroup } from './same_as_group';
-import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
+import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel, TeamStateBadge } from './state_badge';
 import { oneLine } from './flyout_section';
 import {
   DEFAULT_SORT,
@@ -95,7 +97,7 @@ import {
 import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
-import { askOwnersFromGithub } from './ask_missing';
+import { askOwnersFromGithub, DISCOVER_TEAMS_PROMPT } from './ask_missing';
 import { SuggestionStrip, countGithubServicesNeedingOwner } from './suggestion_strip';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
@@ -330,7 +332,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     sortable: true,
     name: i18n.translate('xpack.nightshift.servicesList.owner', { defaultMessage: 'Owner' }),
     width: '240px',
-    // One line: the team (cut with an ellipsis), its mark, and a dot only when it is not current.
+    // One line: team badge with its state mark, link status, and a freshness warning when stale.
     render: (_owner: unknown, row: ServiceRow) =>
       row.owner ? (
         <EuiFlexGroup
@@ -342,18 +344,46 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           data-test-subj={`nightshiftOwnerCell-${row.name}`}
         >
           <EuiFlexItem grow={false} css={{ minInlineSize: 0 }}>
-            <span title={row.owner.name} css={oneLine}>
-              <TeamLink slug={row.owner.team} name={row.owner.name} />
-            </span>
+            {(() => {
+              const team = (teamsData?.teams ?? []).find(({ slug }) => slug === row.owner?.team);
+              const recordState = team ? teamState(team) : undefined;
+              return (
+                <span title={row.owner!.name} css={oneLine}>
+                  <TeamStateBadge state={recordState}>
+                    <TeamLink slug={row.owner!.team} name={row.owner!.name} />
+                  </TeamStateBadge>
+                </span>
+              );
+            })()}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <StateMark
-              state={row.owner.status === 'suggested' ? 'suggested' : 'confirmed'}
-              label={stateMarkLabel({
-                state: row.owner.status === 'suggested' ? 'suggested' : 'confirmed',
-                lastSet: row.service.meta?.owner?.last_set,
-              })}
-            />
+            <EuiText size="xs">
+              {row.owner.status === 'suggested' ? (
+                <span data-test-subj={`nightshiftOwnerLink-${row.name}`}>
+                  {i18n.translate('xpack.nightshift.servicesList.ownerSuggestion', {
+                    defaultMessage: 'Suggestion',
+                  })}
+                </span>
+              ) : (
+                <EuiLink
+                  onClick={() =>
+                    set(
+                      {
+                        [SERVICE_FLYOUT_PARAM]: row.name,
+                        child: undefined,
+                        [FOCUS_FLYOUT_PARAM]: undefined,
+                      },
+                      { push: true, hash: EVIDENCE_HASH }
+                    )
+                  }
+                  data-test-subj={`nightshiftOwnerLink-${row.name}`}
+                >
+                  {i18n.translate('xpack.nightshift.servicesList.ownerConfirmed', {
+                    defaultMessage: 'owner confirmed',
+                  })}
+                </EuiLink>
+              )}
+            </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <FreshnessDot
@@ -577,7 +607,10 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
         onFindOwners={ask ? () => ask(askOwnersFromGithub()) : undefined}
       />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
-        <EmptySuggestions noun="service" />
+        <EmptySuggestions
+          noun="service"
+          onDiscover={ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined}
+        />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="service"
@@ -585,6 +618,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
           onAdd={canManage ? onAdd : undefined}
+          onDiscover={ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined}
         />
       ) : (
         <>

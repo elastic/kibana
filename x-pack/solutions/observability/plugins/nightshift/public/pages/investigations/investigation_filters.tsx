@@ -33,8 +33,8 @@ interface Props {
 }
 
 /**
- * Team filter for Investigations: teams responsible for or affected by an investigation, many at
- * a time, split under Active and Discovered like the Services page. A team no ownership record knows about is listed under Other.
+ * Team filter for Investigations: teams responsible for or impacted by an investigation, many at
+ * a time, each with its ownership state mark. A team no ownership record knows about has no mark.
  */
 export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Props) => {
   // Options are fetched when the list first opens (or at once, to name a picked team).
@@ -127,9 +127,10 @@ const resolveTeam = (value: string, records: readonly TeamRecord[]): string => {
 };
 
 /**
- * An investigation is for a team when the team is responsible for it or affected by it (the
- * role does not matter). `none` matches investigations with neither. No team picked matches all.
- * Teams match by slug or normalised name, through the ownership records when given.
+ * An investigation is for a team when the team is responsible for it or impacted by it (the
+ * role does not matter), including unconfirmed suggested owners. `none` matches investigations
+ * with neither confirmed nor suggested involvement. No team picked matches all. Teams match by
+ * slug or normalised name, through the ownership records when given.
  */
 export const matchesTeamFilter = (
   metadata: InvestigationMetadata,
@@ -142,7 +143,13 @@ export const matchesTeamFilter = (
   const removed = new Set(metadata.removed_teams ?? []);
   const involved = [
     ...new Set(
-      [metadata.team, ...(metadata.teams ?? []), ...(metadata.affected_teams ?? [])]
+      [
+        metadata.team,
+        ...(metadata.teams ?? []),
+        ...(metadata.affected_teams ?? []),
+        ...(metadata.suggested_owners ?? []),
+        ...(metadata.team_suggestions ?? []),
+      ]
         .filter((slug): slug is string => Boolean(slug) && !removed.has(slug as string))
         .map((slug) => resolveTeam(slug, records))
     ),
@@ -157,8 +164,8 @@ export const matchesTeamFilter = (
 };
 
 /**
- * Service filter for Investigations: Confirmed, Known (seen in the data) and Discovered from
- * the ownership records; a service only investigations mention goes under Other.
+ * Service filter for Investigations: ownership records with a state mark; a service only
+ * investigations mention has no mark.
  */
 export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: Props) => {
   const [opened, setOpened] = useState(false);

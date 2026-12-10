@@ -68,7 +68,7 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Start the first scan of a connected source',
     description:
-      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last minute; without connector_id it reads this cluster as the caller (once per space at a time); with the id of an External Elasticsearch connector (.elasticsearch) it runs the same searches on that remote cluster through the connector, once per connector.',
+      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last 24 hours; without connector_id it reads this cluster as the caller (once per space at a time); with the id of an External Elasticsearch connector (.elasticsearch) it runs the same searches on that remote cluster through the connector, once per connector.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
   params: z.object({
@@ -128,6 +128,11 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
         store,
         run: dataScanRunner({
           ...shared,
+          connectorId: connector.id,
+          connectorName: connector.name,
+          // Reporter shows the connector; evidence_source stays the elasticsearch brand.
+          observer: connector.name,
+          evidenceSource: 'elasticsearch',
           search: connectorDataScanSearch((call) => executeConnector(request, connector.id, call)),
         }),
       });
@@ -142,7 +147,12 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
         connectorId: DATA_SCAN_CONNECTOR_ID,
         connectorName: DATA_SCAN_CONNECTOR_NAME,
         store,
-        run: dataScanRunner({ ...shared, esClient }),
+        run: dataScanRunner({
+          ...shared,
+          connectorId: DATA_SCAN_CONNECTOR_ID,
+          connectorName: DATA_SCAN_CONNECTOR_NAME,
+          esClient,
+        }),
       });
     }
 
@@ -169,6 +179,7 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
         run: githubScanRunner({
           ...shared,
           connectorId: connector.id,
+          connectorName: connector.name,
           options: { orgs: params.body?.orgs },
           callTool: (name, args) =>
             executeConnector(request, connector.id, {
@@ -198,12 +209,14 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
           ? rootlyScanRunner({
               ...shared,
               connectorId: connector.id,
+              connectorName: connector.name,
               getWikiStore,
               client: createRootlyClient({ execute }),
             })
           : pagerDutyScanRunner({
               ...shared,
               connectorId: connector.id,
+              connectorName: connector.name,
               getWikiStore,
               client: createPagerDutyClient({ execute }),
             }),

@@ -143,18 +143,41 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.nameColumn', {
           defaultMessage: 'Name',
         }),
-        width: '46%',
+        width: '22%',
+        truncateText: true,
         render: (name: string, connector) => (
-          <>
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon
-                  type={getConnectorTypeIcon(connector.connector_type_id, registry)}
-                  size="m"
-                  aria-hidden={true}
-                />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            wrap={false}
+            responsive={false}
+            css={{ minWidth: 0, flexWrap: 'nowrap' }}
+          >
+            <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
+              <EuiIcon
+                type={getConnectorTypeIcon(connector.connector_type_id, registry)}
+                size="m"
+                aria-hidden={true}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem
+              grow
+              css={{
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              <span
+                title={name}
+                css={{
+                  display: 'block',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
                 {canEdit ? (
                   <EuiLink
                     onClick={() => openEdit(connector)}
@@ -169,26 +192,34 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                 ) : (
                   name
                 )}
+              </span>
+            </EuiFlexItem>
+            {connector.is_preconfigured && (
+              <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
+                <EuiBadge color="hollow">
+                  {i18n.translate('xpack.nightshift.sandboxConnectors.preconfiguredBadge', {
+                    defaultMessage: 'Preconfigured',
+                  })}
+                </EuiBadge>
               </EuiFlexItem>
-              {connector.is_preconfigured && (
-                <EuiFlexItem grow={false}>
-                  <EuiBadge color="hollow">
-                    {i18n.translate('xpack.nightshift.sandboxConnectors.preconfiguredBadge', {
-                      defaultMessage: 'Preconfigured',
-                    })}
-                  </EuiBadge>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-            <ConnectorScanLine
-              connector={connector}
-              scan={scans.find((entry) => entry.connector_id === connector.id)}
-              onRescan={() => {
-                const source = scanSourceOf(connector);
-                if (source) start(source, connector.id);
-              }}
-            />
-          </>
+            )}
+          </EuiFlexGroup>
+        ),
+      },
+      {
+        name: i18n.translate('xpack.nightshift.sandboxConnectors.statusColumn', {
+          defaultMessage: 'Status',
+        }),
+        truncateText: true,
+        render: (connector: SandboxConnector) => (
+          <ConnectorScanLine
+            connector={connector}
+            scan={scans.find((entry) => entry.connector_id === connector.id)}
+            onRescan={() => {
+              const source = scanSourceOf(connector);
+              if (source) start(source, connector.id);
+            }}
+          />
         ),
       },
       {
@@ -196,7 +227,8 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.typeColumn', {
           defaultMessage: 'Type',
         }),
-        width: '24%',
+        width: '12%',
+        truncateText: true,
         render: (typeId: string, connector: SandboxConnector) =>
           connectorTypeLabel(connector, modelOf(typeId)?.actionTypeTitle),
       },
@@ -204,7 +236,7 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.actionsColumn', {
           defaultMessage: 'Actions',
         }),
-        width: '30%',
+        width: '170px',
         align: 'right',
         render: (connector: SandboxConnector) => {
           const disableLabel = i18n.translate('xpack.nightshift.sandboxConnectors.disableAction', {

@@ -168,12 +168,28 @@ export const resolveObservationSource = ({
     ...(viaAgent ? { viaAgent } : {}),
   });
 
-  const explicit =
-    evidenceSource === NIGHTSHIFT_EVIDENCE_SOURCE
-      ? NIGHTSHIFT_EVIDENCE_SOURCE
-      : normalizeEvidenceSource(evidenceSource);
-  if (explicit) {
-    return found(explicit, 'explicit');
+  if (evidenceSource === NIGHTSHIFT_EVIDENCE_SOURCE) {
+    return found(NIGHTSHIFT_EVIDENCE_SOURCE, 'explicit');
+  }
+  const brand = normalizeEvidenceSource(evidenceSource);
+  // Older remote ES scans stamped evidence_source=elasticsearch while the observer was the
+  // connector name — prefer that name so Source stays per-connector.
+  if (
+    brand === 'elasticsearch' &&
+    reporter &&
+    reporter !== 'Elasticsearch data' &&
+    reporter.toLowerCase() !== 'elasticsearch' &&
+    !normalizeEvidenceSource(reporter)
+  ) {
+    return { id: reporter, label: reporter, origin: 'explicit', ...(viaAgent ? { viaAgent } : {}) };
+  }
+  if (brand) {
+    return found(brand, 'explicit');
+  }
+  // New remote ES stamps: connector name on both source and evidence_source.
+  const named = evidenceSource?.trim();
+  if (named && named === reporter) {
+    return { id: named, label: named, origin: 'explicit' };
   }
   const link = url ?? evidence?.match(URL_IN_TEXT)?.[0];
   const byHost = link ? sourceOfHost(link) : undefined;

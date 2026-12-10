@@ -54,7 +54,7 @@ describe('createScanJobManager', () => {
       expect(progress.learnedIn).toEqual({
         kind: 'scan',
         id: 'scan-1',
-        label: 'GitHub scan · 9 Dec',
+        label: 'GitHub scan · 9 Dec, 10:00:00',
         at: '2026-12-09T10:00:00.000Z',
         // The kind of scan, so the wiki can group by Learn method.
         source: 'github',
@@ -70,7 +70,7 @@ describe('createScanJobManager', () => {
       state: 'running',
       connector_id: 'gh',
       connector_name: 'GitHub',
-      label: 'GitHub scan · 9 Dec',
+      label: 'GitHub scan · 9 Dec, 10:00:00',
       heartbeat_at: '2026-12-09T10:00:00.000Z',
     });
     expect(objects.get('github:gh')?.scans[0]).toMatchObject({ state: 'running' });

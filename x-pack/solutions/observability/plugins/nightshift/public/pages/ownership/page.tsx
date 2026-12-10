@@ -21,7 +21,7 @@ import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { ApiFlyout } from './api_flyout';
-import { askGiveContext } from './ask_missing';
+import { MANAGE_SERVICES_PROMPT, MANAGE_TEAMS_PROMPT } from './ask_missing';
 import { useUrlParams } from './list_controls';
 import { ServiceFormFlyout } from './service_form';
 import { ServicesList } from './services_list';
@@ -57,12 +57,16 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
     const giveContext: AppHeaderAction | undefined = ask
       ? {
           id: 'nightshiftOwnershipGiveContext',
-          label: i18n.translate('xpack.nightshift.ownershipPage.giveContext', {
-            defaultMessage: 'Give context',
-          }),
+          label: isTeams
+            ? i18n.translate('xpack.nightshift.ownershipPage.manageTeams', {
+                defaultMessage: 'Manage teams',
+              })
+            : i18n.translate('xpack.nightshift.ownershipPage.manageServices', {
+                defaultMessage: 'Manage services',
+              }),
           iconType: 'sparkles',
           testId: 'nightshiftGiveContext',
-          onClick: () => ask(askGiveContext(isTeams ? 'teams' : 'services')),
+          onClick: () => ask(isTeams ? MANAGE_TEAMS_PROMPT : MANAGE_SERVICES_PROMPT),
         }
       : undefined;
     const add: AppHeaderAction | undefined = canManage

@@ -18,6 +18,7 @@ let mockQuery: { data?: unknown; isLoading: boolean; isError: boolean };
 
 jest.mock('../../data/automations/use_automations', () => ({
   useFetchAutomations: () => mockQuery,
+  useUpdateAutomation: () => ({ mutateAsync: jest.fn(), isLoading: false }),
 }));
 jest.mock('../knowledge/wiki/use_ask_nightshift', () => ({
   useAskNightshiftMessage: () => (mockAskAvailable ? mockAsk : undefined),
@@ -35,7 +36,11 @@ jest.mock('../../hooks/use_kibana', () => ({
 
 const team = { name: 'SRE', slug: 'sre', status: 'accepted' };
 const withTeams = (...lists: string[][]) => ({
-  data: { automations: lists.map((teams) => ({ teams })).concat([{ teams: undefined as never }]) },
+  data: {
+    automations: lists
+      .map((teams, index) => ({ id: `a-${index}`, name: `Automation ${index}`, teams }))
+      .concat([{ id: 'unassigned', name: 'Unassigned', teams: undefined as never }]),
+  },
   isLoading: false,
   isError: false,
 });
@@ -80,28 +85,33 @@ describe('TeamAutomationsSection', () => {
     expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
   });
 
-  it('with none, shows Suggest automations, which asks the agent with the team prompt', () => {
+  it('with none, shows Add existing and Suggest automations', () => {
     renderSection();
+    expect(screen.getByTestId('nightshiftTeamAutomationsAddExisting')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftTeamAutomationsSuggest'));
     expect(mockAsk).toHaveBeenCalledWith(
       buildSuggestAutomationsPrompt({ teams: [{ name: 'SRE', slug: 'sre' }] })
     );
   });
 
-  it('with none and no agent, or no manage permission, has no button', () => {
+  it('with none and no agent, still shows Add existing when manageable', () => {
     mockAskAvailable = false;
-    const { unmount } = renderSection();
+    renderSection();
     expect(screen.getByTestId('nightshiftTeamAutomationsNone')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
-    unmount();
-    mockAskAvailable = true;
-    renderSection({ canManage: false });
+    expect(screen.getByTestId('nightshiftTeamAutomationsAddExisting')).toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
   });
 
-  it('is hidden for a suggested team and when loading failed', () => {
+  it('with none and no manage permission, has neither Add existing nor Suggest', () => {
+    renderSection({ canManage: false });
+    expect(screen.queryByTestId('nightshiftTeamAutomationsAddExisting')).toBeNull();
+    expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
+  });
+
+  it('shows for a suggested team, and is hidden when loading failed', () => {
     const { unmount } = renderSection({ team: { ...team, status: 'suggested' } });
-    expect(screen.queryByTestId('nightshiftTeamAutomations')).toBeNull();
+    expect(screen.getByTestId('nightshiftTeamAutomations')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftTeamAutomationsOpenFiltered')).toBeInTheDocument();
     unmount();
     mockQuery = { isLoading: false, isError: true };
     renderSection();

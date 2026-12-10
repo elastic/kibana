@@ -17,7 +17,7 @@ import {
   setResponsibleTeam,
   type RoutingDeps,
 } from './investigation_routing';
-import { offerHandover } from './recorder_ownership';
+import { offerHandover, recordInvestigationServices } from './recorder_ownership';
 import { setupOwnership } from './ownership_test_utils';
 
 const request = httpServerMock.createKibanaRequest();
@@ -176,9 +176,9 @@ describe('investigation routing view', () => {
         evidence: expect.objectContaining({ evidence_source: 'github' }),
       }),
     ]);
-    expect(view.suggested_affected).toEqual([
-      expect.objectContaining({ team: 'search', service: 'elasticsearch' }),
-    ]);
+    expect(view.affected.map(({ team_id: id }) => id)).toEqual(['search']);
+    // Search already owns elasticsearch, so it is impacted, not a "may own" suggestion.
+    expect(view.suggested_affected).toEqual([]);
   });
 
   it('suggests the first impacted service owner when the alert names no service', async () => {
@@ -492,13 +492,40 @@ describe('affected teams a person adds or removes', () => {
 describe('causal and impacted services a person chooses', () => {
   const owned = (name: string) => [{ name, status: 'accepted' as const }] as never;
 
-  it('writes the two lists and the combined list, and leaves the teams and routing alone', async () => {
-    const { deps, metadata } = setup([{ slug: 'web' }], {
-      team: 'web',
-      teams: ['web'],
-      services: ['frontend', 'postgres'],
-      routing: 'routed',
-    });
+  it('writes the two lists and the combined list, keeps Responsible, and fills Impacted from owners', async () => {
+    const { deps, metadata } = setup(
+      [
+        { slug: 'web' },
+        {
+          slug: 'commerce',
+          name: 'Commerce',
+          services: [
+            {
+              name: 'cart',
+              status: 'accepted',
+              accepted: { by: 'Ana', via: 'ui', at: '2026-12-01T00:00:00.000Z' },
+            },
+          ],
+        },
+      ],
+      {
+        team: 'web',
+        teams: ['web'],
+        team_set_by_person: true,
+        team_roles: serializeTeamRoles([
+          {
+            team_id: 'web',
+            name: 'WEB',
+            role: 'responsible',
+            reason: 'person',
+            set_by: 'person',
+            set_at: '2026-12-01T00:00:00.000Z',
+          },
+        ]),
+        services: ['frontend', 'postgres'],
+        routing: 'person',
+      }
+    );
 
     await setInvestigationServices(deps, 'c1', {
       causal: [' Checkout '],
@@ -513,8 +540,68 @@ describe('causal and impacted services a person chooses', () => {
       services_set_by_person: true,
       team: 'web',
       teams: ['web'],
-      routing: 'routed',
+      routing: 'person',
     });
+    expect(parseTeamRoles(metadata().team_roles as string[])).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ team_id: 'web', role: 'responsible' }),
+        expect.objectContaining({ team_id: 'commerce', role: 'affected', service: 'cart' }),
+      ])
+    );
+  });
+
+  it('shows owners of impacted services as affected even when already routed', async () => {
+    const { deps } = setup(
+      [
+        {
+          slug: 'web',
+          services: [
+            {
+              name: 'frontend',
+              status: 'accepted',
+              accepted: { by: 'Roshan', via: 'ui', at: '2026-12-01T00:00:00.000Z' },
+            },
+          ],
+        },
+        {
+          slug: 'storefront',
+          name: 'Storefront',
+          services: [
+            {
+              name: 'checkout',
+              status: 'accepted',
+              accepted: { by: 'Ana', via: 'ui', at: '2026-12-01T00:00:00.000Z' },
+            },
+          ],
+        },
+      ],
+      {
+        team: 'web',
+        teams: ['web'],
+        team_roles: serializeTeamRoles([
+          {
+            team_id: 'web',
+            name: 'WEB',
+            role: 'responsible',
+            reason: 'alerted_on',
+            set_by: 'rule',
+            set_at: '2026-12-01T00:00:00.000Z',
+            service: 'frontend',
+          },
+        ]),
+        causal_services: ['frontend'],
+        impacted_services: ['checkout'],
+        services: ['frontend', 'checkout'],
+        routing: 'routed',
+      }
+    );
+
+    const view = await getRoutingView(deps, 'c1');
+
+    expect(view.state).toBe('routed');
+    expect(view.affected).toEqual([
+      expect.objectContaining({ team_id: 'storefront', service: 'checkout' }),
+    ]);
   });
 
   it('offers the owner of the causal service as a hand-off, never makes it responsible', async () => {
@@ -587,5 +674,92 @@ describe('the cause the findings name', () => {
       causeService: 'postgres',
     });
     expect(chosen.metadata()).toMatchObject({ causal_services: ['cart'] });
+  });
+});
+
+describe('what the agent states at the end of a run', () => {
+  const teams = [
+    { slug: 'db', services: [{ name: 'postgres', status: 'accepted' as const }] },
+    { slug: 'web', services: [{ name: 'frontend', status: 'suggested' as const }] },
+    { slug: 'api', services: [{ name: 'cart', status: 'suggested' as const }] },
+  ];
+
+  it('records the cause and the impacted services, never the cause as impacted', async () => {
+    const { conversations, metadata } = setup(teams, {});
+    await recordInvestigationServices({
+      conversations,
+      conversationId: 'c1',
+      causeService: 'Postgres',
+      impactedServices: ['frontend', 'cart', 'postgres'],
+    });
+    expect(metadata()).toMatchObject({
+      causal_services: ['postgres'],
+      impacted_services: ['frontend', 'cart'],
+    });
+  });
+
+  it('takes the Services line as impacted when there is no Impacted line, and keeps a person choice', async () => {
+    const first = setup(teams, {});
+    await recordInvestigationServices({
+      conversations: first.conversations,
+      conversationId: 'c1',
+      causeService: 'postgres',
+      services: ['postgres', 'frontend'],
+    });
+    expect(first.metadata()).toMatchObject({ impacted_services: ['frontend'] });
+
+    const chosen = setup(teams, { services_set_by_person: true, causal_services: ['cart'] });
+    await recordInvestigationServices({
+      conversations: chosen.conversations,
+      conversationId: 'c1',
+      causeService: 'postgres',
+      impactedServices: ['frontend'],
+    });
+    expect(chosen.metadata()).toEqual({ services_set_by_person: true, causal_services: ['cart'] });
+  });
+
+  it('suggests the causal service owner as responsible and the others as impacted, routing nobody', async () => {
+    const { deps, conversations, metadata } = setup(teams, {});
+    await recordInvestigationServices({
+      conversations,
+      conversationId: 'c1',
+      causeService: 'postgres',
+      impactedServices: ['frontend', 'cart'],
+    });
+    const view = await getRoutingView({ ...deps, alertServices: async () => [] }, 'c1');
+
+    expect(view.responsible).toEqual([]);
+    expect(view.suggested.map(({ team }) => team)).toEqual(['db']);
+    expect(view.suggested_affected?.map(({ team }) => team).sort()).toEqual(['api', 'web']);
+    expect(metadata().team).toBeUndefined();
+  });
+
+  it('falls back to the first impacted service owner when no cause was stated', async () => {
+    const { deps, conversations } = setup(teams, {});
+    await recordInvestigationServices({
+      conversations,
+      conversationId: 'c1',
+      impactedServices: ['frontend'],
+    });
+    const view = await getRoutingView({ ...deps, alertServices: async () => [] }, 'c1');
+    expect(view.suggested.map(({ team }) => team)).toEqual(['web']);
+  });
+
+  it('stores the suggestion and the impacted teams when the run is applied', async () => {
+    const { deps, conversations, metadata, client } = setup(teams, {
+      causal_services: ['postgres'],
+      impacted_services: ['frontend', 'cart'],
+    });
+    await applyOwnership({
+      conversations,
+      conversationId: 'c1',
+      subjectServices: [],
+      impactServices: ['postgres', 'frontend', 'cart'],
+      teams: await client.listTeams(deps.request),
+      now: NOW,
+    });
+    expect(metadata()).toMatchObject({ suggested_owners: ['db'] });
+    expect((metadata().affected_teams as string[]).sort()).toEqual(['api', 'web']);
+    expect(metadata().team).toBeFalsy();
   });
 });

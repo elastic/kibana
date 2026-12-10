@@ -34,13 +34,13 @@ import { useConnectedSources } from './connected_sources';
 import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { buildEvidenceRows, type EvidenceRow } from './evidence_rows';
-import { askHelpUpdate } from './ask_missing';
+import { askHelpUpdate, askSuggestField } from './ask_missing';
 import { shrinkable } from './flyout_section';
 import { SeenInLogos } from './seen_in_sources';
 import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
 import { FieldValue } from './freshness';
 import { InvestigationsSection } from './investigations_section';
-import { KnowledgeSection } from './knowledge_card';
+import { KnowledgeSection, useKnowledgeEntryCount } from './knowledge_card';
 import {
   DetailsSection,
   HeaderDecision,
@@ -318,6 +318,7 @@ export const TeamFlyout = ({
         sources,
         aliases: team.aliases,
         linked: team.linked_observations,
+        learnedIn: team.learned_in,
       })
     : [];
   if (team?.previously_dismissed) {
@@ -330,6 +331,7 @@ export const TeamFlyout = ({
     });
   }
   const isSuggested = team?.status === 'suggested';
+  const knowledgeCount = useKnowledgeEntryCount({ team: id });
   const fallbackName = (slug: string) =>
     all?.teams.find((other) => other.slug === slug || other.name === slug)?.name ?? slug;
 
@@ -406,6 +408,10 @@ export const TeamFlyout = ({
     onOpenSuggestion: openSuggestion,
     onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
     onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
+    onAskSuggest:
+      ask && team
+        ? () => ask(askSuggestField('team', team.name, FIELD_LABELS[field]))
+        : undefined,
     edit:
       canManage && editors
         ? field === 'aliases'
@@ -565,17 +571,20 @@ export const TeamFlyout = ({
             : undefined
         }
         related={
-          team && !isSuggested ? (
-            <TeamAutomationsSection team={team} canManage={canManage} />
-          ) : undefined
+          team ? <TeamAutomationsSection team={team} canManage={canManage} /> : undefined
         }
         investigations={
           team ? (
             <InvestigationsSection filter={{ team: team.slug }} total={investigationTotal} />
           ) : undefined
         }
-        knowledge={
-          team ? <KnowledgeSection filter={{ team: team.slug }} name={team.name} /> : undefined
+        knowledgeTab={
+          team
+            ? {
+                count: knowledgeCount,
+                content: <KnowledgeSection filter={{ team: team.slug }} name={team.name} />,
+              }
+            : undefined
         }
       />
     </>

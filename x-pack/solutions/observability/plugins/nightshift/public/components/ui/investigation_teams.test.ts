@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getInvestigationTeams } from './investigation_teams';
+import { getInvestigationTeamBadges, getInvestigationTeams } from './investigation_teams';
 
 describe('getInvestigationTeams', () => {
   it('uses the team when there is no list', () => {
@@ -24,5 +24,39 @@ describe('getInvestigationTeams', () => {
 
   it('has no teams when nothing names one', () => {
     expect(getInvestigationTeams({})).toEqual([]);
+  });
+});
+
+describe('getInvestigationTeamBadges', () => {
+  it('combines responsible and impacted, then suggested-only teams', () => {
+    expect(
+      getInvestigationTeamBadges({
+        team: 'checkout',
+        teams: ['checkout'],
+        affected_teams: ['logistics', 'checkout'],
+        suggested_owners: ['fulfillment'],
+        team_suggestions: ['search'],
+      })
+    ).toEqual([
+      { slug: 'checkout', suggested: false },
+      { slug: 'logistics', suggested: false },
+      { slug: 'fulfillment', suggested: true },
+      { slug: 'search', suggested: true },
+    ]);
+  });
+
+  it('skips removed teams and does not double-list a suggested team that is already confirmed', () => {
+    expect(
+      getInvestigationTeamBadges({
+        team: 'checkout',
+        teams: ['checkout'],
+        affected_teams: ['gone'],
+        removed_teams: ['gone'],
+        suggested_owners: ['checkout', 'fulfillment'],
+      })
+    ).toEqual([
+      { slug: 'checkout', suggested: false },
+      { slug: 'fulfillment', suggested: true },
+    ]);
   });
 });

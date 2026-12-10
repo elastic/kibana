@@ -31,6 +31,7 @@ describe('importers record observations through the observe code', () => {
       evidence_source: 'pagerduty',
       seen_at: '2026-12-01T10:00:00.000Z',
       evidence: 'PagerDuty team: Checkout https://pd.example/teams/1',
+      summary: 'PagerDuty team: Checkout',
     });
   });
 

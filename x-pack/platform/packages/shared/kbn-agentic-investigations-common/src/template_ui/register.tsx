@@ -112,6 +112,11 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
    */
   renderHeaderMeta?: InvestigationDetailsFlyoutOptions['renderHeaderMeta'];
   /**
+   * Pins status / severity / assignees in the header and turns off collapse-on-scroll. Ownership
+   * fields belong in `renderBelowBlocks` instead of header InfoBlocks.
+   */
+  compactHeader?: boolean;
+  /**
    * A full-width row at the top of the overview tab, for content that needs more room than the
    * header offers.
    */
@@ -158,6 +163,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   renderExtraBlocks,
   renderBelowBlocks,
   renderHeaderMeta,
+  compactHeader,
   briefCard,
   onCopyLink,
 }: RegisterAgenticInvestigationTemplateUIOptions): void => {
@@ -215,6 +221,7 @@ export const registerAgenticInvestigationTemplateUI = ({
             renderLiveState,
             renderExtraBlocks,
             renderHeaderMeta,
+            compactHeader,
             // The chat is the investigation's own record, so it opens full screen, with the
             // conversation list collapsed to give it the width.
             onOpenChat: ({ conversationId, agentId }) =>

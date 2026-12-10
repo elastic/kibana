@@ -504,7 +504,7 @@ describe('GET /internal/ownership/services with the data', () => {
 
 describe('POST /internal/ownership/observations for a name seen in the data', () => {
   it('creates the service record once, as a suggestion from Data (service.name) with its evidence', async () => {
-    const { call, so } = setup();
+    const { call } = setup();
     const body = {
       entity: 'service',
       name: 'ghost',
@@ -526,7 +526,6 @@ describe('POST /internal/ownership/observations for a name seen in the data', ()
     expect(services.filter(({ name }) => name === 'ghost')).toHaveLength(1);
     expect(services[0]).toMatchObject({ status: 'suggested', source: 'Data (service.name)' });
     expect(JSON.stringify(services[0].meta)).toContain('Seen in traces (apm)');
-    expect(so).toBeDefined();
   });
 });
 

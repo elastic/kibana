@@ -116,7 +116,7 @@ beforeEach(() => {
 });
 
 describe('investigation template, end to end', () => {
-  it('renders the flyout header with Responsible, Affected, Causal service and Impacted services in the panel, from the conversation', async () => {
+  it('renders the flyout header with Responsible, Impacted teams, Causal service and Impacted services in the panel, from the conversation', async () => {
     const { getRouting } = register();
     const { Provider: FlyoutProvider, useDetailsFlyout } = await definition.detailsFlyout.load();
     const Header = () => {
@@ -180,7 +180,7 @@ describe('investigation template, end to end', () => {
     );
     expect(screen.getByTestId('block-impacted-services')).toHaveAttribute(
       'title',
-      'Services affected by the problem.'
+      'Services impacted by the problem.'
     );
     // An old investigation with only the combined list: the alerted-on service is impacted, and
     // the service the hand-off names is prefilled as the cause.

@@ -153,7 +153,6 @@ export function NightshiftAppHeader({
   const isLandingPage = page === 'landing';
   const isAutomationsPage = page === 'automations';
   const isDetectionPage = page === 'detection';
-  const isKnowledgePage = page === 'knowledge';
   const menu = useMemo<AppMenuConfig>(
     () => ({
       ...(onStartInvestigationClick && {
@@ -206,8 +205,8 @@ export function NightshiftAppHeader({
             ]
           : []),
 
-        // Detections and Knowledge: Sources as a button.
-        ...((isDetectionPage || isKnowledgePage) && onSourcesClick && sourcesHref
+        // Detections: Sources as a button.
+        ...(isDetectionPage && onSourcesClick && sourcesHref
           ? [
               {
                 id: 'nightshiftSources',
@@ -245,7 +244,6 @@ export function NightshiftAppHeader({
     [
       isAutomationsPage,
       isDetectionPage,
-      isKnowledgePage,
       isLandingPage,
       onSourcesClick,
       onSettingsClick,

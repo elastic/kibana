@@ -8,6 +8,7 @@
 import { reapplyOwnership } from './ownership/reapply_ownership';
 import { readAlertServices } from './ownership/recorder_ownership';
 import { createOwnershipClient, type OwnershipClient } from './ownership/ownership_client';
+import { createOwnershipEsStore } from './ownership/ownership_es_store';
 import { createSeenInDataLookup } from './ownership/seen_in_data';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
@@ -115,6 +116,7 @@ import { registerAssistantAgentType } from './agents/assistant';
 import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connectors';
 import { createDecisionTreeTools } from './tools/decision_tree';
 import { createOwnershipReportTool } from './tools/ownership_report/tool';
+import { createWikiWriteTool } from './tools/wiki_write/tool';
 import { createOwnershipLookupTool } from './tools/ownership_lookup/tool';
 // DEMO ONLY
 import { createAutomationsListTool } from './tools/automations_list/tool';
@@ -326,6 +328,8 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     core.savedObjects.registerType(nightshiftAutomationSavedObjectType);
     core.savedObjects.registerType(nightshiftAutomationBudgetSavedObjectType);
     core.savedObjects.registerType(nightshiftCustomContextSavedObjectType);
+    // Registered but unused: ownership records live in `.kibana-nightshift-ownership` (path A).
+    // Keep the type so older nodes / leftover SOs do not explode on bootstrap until purged.
     core.savedObjects.registerType(nightshiftOwnershipSavedObjectType);
     core.savedObjects.registerType(nightshiftSandboxAllowlistSavedObjectType);
     core.savedObjects.registerType(nightshiftInvestigationQuotaSettingsSavedObjectType);
@@ -347,6 +351,15 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const lookupSeenServices = createSeenInDataLookup({
       logger: this.logger.get('ownership', 'seen_in_data'),
     });
+    const ownershipStore = createOwnershipEsStore({
+      getEsClient: () => {
+        if (!this.elasticsearch) {
+          throw new Error('elasticsearch is not available — plugin start() has not been called');
+        }
+        return this.elasticsearch.client.asInternalUser;
+      },
+      logger: this.logger.get('ownership', 'store'),
+    });
     const ownershipClient = createOwnershipClient({
       getDeps: () => ({
         savedObjects: this.savedObjects,
@@ -354,6 +367,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         spaces: this.spaces,
         uiSettings: this.uiSettings,
       }),
+      getStore: () => ownershipStore,
     });
     this.ownershipClient = ownershipClient;
 
@@ -520,6 +534,21 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           getConversations: async (request) =>
             this.agentBuilder?.conversations.getScopedClient({ request }),
           getAgenticInvestigations: () => this.agenticInvestigations,
+        })
+      );
+      plugins.agentBuilder.tools.register(
+        createWikiWriteTool({
+          isWikiEnabled: () => this.wikiEnabled,
+          getWikiPageStore: (request) => {
+            if (!this.wikiEnabled || !this.elasticsearch) {
+              return undefined;
+            }
+            return createWikiStore({
+              esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
+              logger: this.logger.get('wiki'),
+              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+            });
+          },
         })
       );
       // DEMO ONLY: the assistant lists a team's automations and proposes disabled ones.

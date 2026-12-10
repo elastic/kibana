@@ -283,10 +283,15 @@ export class InvestigationsQueryService {
     let none = 0;
     for (const conversation of candidates) {
       const metadata = toMetadata(conversation.metadata);
-      // Responsible or affected, counted once per investigation, for the page's Team filter.
+      // Responsible, affected, or suggested (unconfirmed), counted once per investigation.
       const removed = new Set(metadata.removed_teams ?? []);
       const teams = [
-        ...new Set([...investigationTeams(metadata), ...(metadata.affected_teams ?? [])]),
+        ...new Set([
+          ...investigationTeams(metadata),
+          ...(metadata.affected_teams ?? []),
+          ...(metadata.suggested_owners ?? []),
+          ...(metadata.team_suggestions ?? []),
+        ]),
       ].filter((team) => !removed.has(team));
       for (const team of teams) {
         counts.set(team, (counts.get(team) ?? 0) + 1);

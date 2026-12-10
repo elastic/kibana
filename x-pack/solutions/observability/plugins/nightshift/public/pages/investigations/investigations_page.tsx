@@ -395,7 +395,7 @@ export function InvestigationsPage(): React.ReactElement {
       name: resizable(
         'teams',
         i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
-          defaultMessage: 'Responsible',
+          defaultMessage: 'Teams',
         })
       ),
       width: widthOf('teams', 160),
@@ -465,11 +465,10 @@ export function InvestigationsPage(): React.ReactElement {
             onSearch={(value) => replaceUrl({ ...urlState, query: value })}
             isClearable
             fullWidth
-            compressed
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFilterGroup compressed>
+          <EuiFilterGroup>
             <FilterPopover
               label={SEVERITY_FILTER_LABEL}
               options={INVESTIGATIONS_SEVERITY_OPTIONS}

@@ -7,10 +7,9 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Team } from '../../common/ownership';
 import type { WikiEvidence, WikiPage } from '../../common/wiki';
-import { createOwnershipClient } from '../ownership/ownership_client';
+import { setupOwnership } from '../ownership/ownership_test_utils';
 import { mergeEvidence } from '../wiki/evidence';
 import { toWikiPageId, type WikiPageStore } from '../wiki/page_store';
 import { importFromGithub, type CallGithubTool } from './import_github';
@@ -28,33 +27,11 @@ const team = (slug: string, name: string, services: string[]): Team => ({
 });
 
 const createOwnership = (initial: Team[]) => {
-  let teams: Team[] | undefined = initial;
-  const so = {
-    get: jest.fn(async () => {
-      if (!teams) {
-        throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          'nightshift-ownership',
-          'ownership'
-        );
-      }
-      return { attributes: { teams }, version: '1' };
-    }),
-    create: jest.fn(async (_type: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      return { attributes };
-    }),
-    update: jest.fn(async (_type: string, _id: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      return { attributes };
-    }),
-  };
-  return createOwnershipClient({
-    getDeps: () =>
-      ({
-        savedObjects: { getScopedClient: () => ({ asScopedToNamespace: () => so }) },
-        security: { authc: { getCurrentUser: () => ({ username: 'ana', full_name: 'Ana' }) } },
-      }) as never,
-  });
+  const { client, seed } = setupOwnership();
+  if (initial.length > 0) {
+    seed({ teams: initial });
+  }
+  return client;
 };
 
 interface StoredPage {

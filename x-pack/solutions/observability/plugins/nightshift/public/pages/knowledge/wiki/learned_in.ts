@@ -156,6 +156,26 @@ export const labelsFrom = (carriers: readonly LearnedInCarrier[]): Map<string, s
   return labels;
 };
 
+/**
+ * The scans the connectors have run (latest and earlier), by scan id. A rescan that finds nothing
+ * new stamps no entry, so a link to that scan would otherwise match nothing the wiki has seen and
+ * fall back to being read as an investigation.
+ */
+export const scanRunsOf = (
+  connectors: ReadonlyArray<{
+    latest: { scan_id: string; label?: string };
+    history?: ReadonlyArray<{ scan_id: string; label?: string }>;
+  }>
+): Map<string, { label?: string }> => {
+  const runs = new Map<string, { label?: string }>();
+  for (const { latest, history = [] } of connectors) {
+    for (const scan of [latest, ...history]) {
+      runs.set(scan.scan_id, { label: scan.label });
+    }
+  }
+  return runs;
+};
+
 /** `a,b` in the URL to ids. */
 export const splitRunIds = (values: readonly string[]): string[] => [
   ...new Set(

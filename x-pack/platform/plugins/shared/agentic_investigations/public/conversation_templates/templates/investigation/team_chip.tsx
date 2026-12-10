@@ -16,6 +16,7 @@ import {
   type OwnershipObjectRef,
 } from '../../../investigations/team_provider';
 import { readOwnership, type RawMetadata } from './flyout/ownership_view';
+import { WithDiscoveredMark, tipWithDiscovered } from './discovered_mark';
 
 const MAX_BADGES_PER_KIND = 4;
 
@@ -26,6 +27,8 @@ interface OwnershipBadge {
   label: string;
   role: BadgeRole;
   isSuggested: boolean;
+  /** The team or service record is only discovered: not known or confirmed. */
+  isDiscovered: boolean;
 }
 
 const ROLE_LABEL: Record<BadgeRole, string> = {
@@ -33,7 +36,7 @@ const ROLE_LABEL: Record<BadgeRole, string> = {
     defaultMessage: 'Responsible',
   }),
   affected: i18n.translate('xpack.agenticInvestigations.cardBadges.affected', {
-    defaultMessage: 'Affected',
+    defaultMessage: 'Impacted',
   }),
   impacted: i18n.translate('xpack.agenticInvestigations.cardBadges.impacted', {
     defaultMessage: 'Impacted',
@@ -52,7 +55,7 @@ const stateLabel = (isSuggested: boolean) =>
 const Badge = ({ badge }: { badge: OwnershipBadge }) => {
   const { euiTheme } = useEuiTheme();
   const provider = getTeamProvider();
-  const { ref, label, role, isSuggested } = badge;
+  const { ref, label, role, isSuggested, isDiscovered } = badge;
   const isClickable = Boolean(provider?.openObject);
   const isTeam = ref.kind === 'team';
   const ariaLabel = isTeam
@@ -84,7 +87,7 @@ const Badge = ({ badge }: { badge: OwnershipBadge }) => {
       onClick={() => provider?.openObject?.(ref)}
       onClickAriaLabel={ariaLabel}
     >
-      {label}
+      <WithDiscoveredMark isDiscovered={isDiscovered}>{label}</WithDiscoveredMark>
     </EuiBadge>
   ) : (
     <EuiBadge
@@ -94,12 +97,15 @@ const Badge = ({ badge }: { badge: OwnershipBadge }) => {
       data-suggested={isSuggested}
       css={badgeCss}
     >
-      {label}
+      <WithDiscoveredMark isDiscovered={isDiscovered}>{label}</WithDiscoveredMark>
     </EuiBadge>
   );
   return (
     <EuiToolTip
-      content={`${ROLE_LABEL[role]} · ${stateLabel(isSuggested)}`}
+      content={tipWithDiscovered(
+        isDiscovered ? ROLE_LABEL[role] : `${ROLE_LABEL[role]} · ${stateLabel(isSuggested)}`,
+        isDiscovered
+      )}
       anchorProps={{ css: { display: 'inline-flex', maxInlineSize: '100%' } }}
     >
       {content}
@@ -156,6 +162,7 @@ export const OwnershipBadges = ({ metadata }: { metadata: object }) => {
       label: record?.name ?? fallbackName,
       role,
       isSuggested: suggested || record?.status === 'suggested',
+      isDiscovered: record?.status === 'suggested',
     });
   };
   view.responsible.forEach((role) => addTeam(role.team_id, role.name, 'responsible', false));
@@ -167,6 +174,8 @@ export const OwnershipBadges = ({ metadata }: { metadata: object }) => {
     label: name,
     role: 'impacted',
     isSuggested:
+      services.find((service) => service.name === name.toLowerCase())?.state === 'suggested',
+    isDiscovered:
       services.find((service) => service.name === name.toLowerCase())?.state === 'suggested',
   }));
 

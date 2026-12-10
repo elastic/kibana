@@ -6,7 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { GIVE_CONTEXT_PROMPT, useGiveContextAction } from './use_give_context_action';
+import { MANAGE_CONTEXT_PROMPT } from '../ownership/ask_missing';
+import { useGiveContextAction } from './use_give_context_action';
 
 let mockAsk: jest.Mock | undefined;
 jest.mock('./wiki/use_ask_nightshift', () => ({
@@ -14,15 +15,14 @@ jest.mock('./wiki/use_ask_nightshift', () => ({
 }));
 
 describe('useGiveContextAction', () => {
-  it('drafts "Help me update wiki" in the agent', () => {
+  it('drafts Manage context in the agent', () => {
     mockAsk = jest.fn();
     const { result } = renderHook(() => useGiveContextAction());
-    expect(result.current?.label).toBe('Give context');
+    expect(result.current?.label).toBe('Manage context');
     expect(result.current?.iconType).toBe('sparkles');
     expect(result.current?.testId).toBe('nightshiftKnowledgeGiveContext');
     result.current?.onClick();
-    expect(mockAsk).toHaveBeenCalledWith(GIVE_CONTEXT_PROMPT);
-    expect(GIVE_CONTEXT_PROMPT).toBe('Help me update wiki');
+    expect(mockAsk).toHaveBeenCalledWith(MANAGE_CONTEXT_PROMPT);
   });
 
   it('is absent without an agent', () => {

@@ -15,6 +15,8 @@ import { importFromPagerDuty } from '../pagerduty/import_pagerduty';
 import type { PagerDutyClient } from '../pagerduty/pagerduty_client';
 import { importFromRootly } from '../rootly/import_rootly';
 import type { RootlyClient } from '../rootly/rootly_client';
+import { runAgentWeave } from '../weave/agent_weave_run';
+import type { AgentWeavePropose } from '../weave/agent_weave';
 import { runWeave } from '../weave/weave';
 import type { ScanRunner } from './scan_jobs';
 import { scanOwnership, scanWikiStore } from './scan_writes';
@@ -23,22 +25,37 @@ interface Shared {
   ownership: OwnershipClient;
   request: KibanaRequest;
   connectorId: string;
+  /** Display name of the connector at scan start (stamped on observations). */
+  connectorName?: string;
   logger: Logger;
   /** The `service.name` values in the data, for the weave after the scan. Optional. */
   getObservedNames?: () => Promise<string[]>;
   /** The longest the weave after the scan may take. */
   weaveTimeoutMs?: number;
+  /**
+   * Agent-assisted weave after deterministic exact linking. Optional: without it, only the
+   * string-rule weave runs. Injected by callers that can reach the space's Nightshift model.
+   */
+  agentWeavePropose?: AgentWeavePropose;
 }
 
 /**
  * Runs the scan, then the weave: the records this scan wrote are linked with what other sources
  * found. Only after a scan that finished (not stopped); bounded in time, and a weave that fails is
- * logged and never fails the scan. Its counts and a note land in the scan's status.
+ * logged and never fails the scan. Its counts and a note land in the scan's status. After the
+ * exact weave, an optional agent pass proposes leftover Same as? / safe merges.
  */
 export const withWeave =
   (
     run: ScanRunner,
-    { ownership, request, logger, getObservedNames, weaveTimeoutMs }: Omit<Shared, 'connectorId'>
+    {
+      ownership,
+      request,
+      logger,
+      getObservedNames,
+      weaveTimeoutMs,
+      agentWeavePropose,
+    }: Omit<Shared, 'connectorId'>
   ): ScanRunner =>
   async (progress) => {
     await run(progress);
@@ -56,20 +73,31 @@ export const withWeave =
     if (!counts) {
       return;
     }
+    const agentCounts = await runAgentWeave({
+      ownership,
+      request,
+      propose: agentWeavePropose,
+      learnedIn: progress.learnedIn,
+      logger,
+      timeoutMs: weaveTimeoutMs,
+    });
+    const sameAs =
+      counts.same_as_suggested + (agentCounts?.same_as_suggested ?? 0);
+    const linked = counts.linked + (agentCounts?.linked ?? 0);
     progress.update({
-      linked: counts.linked,
-      same_as_suggested: counts.same_as_suggested,
-      owners_filled: counts.owners_filled,
+      linked,
+      same_as_suggested: sameAs,
+      owners_filled: counts.owners_filled + (agentCounts?.owners_filled ?? 0),
       multi_source: counts.multi_source,
     });
-    if (counts.linked > 0 || counts.same_as_suggested > 0) {
+    if (linked > 0 || sameAs > 0) {
       progress.note(
         [
-          counts.linked > 0
-            ? `Linked ${counts.linked} ${counts.linked === 1 ? 'record' : 'records'} found by more than one source`
+          linked > 0
+            ? `Linked ${linked} ${linked === 1 ? 'record' : 'records'} found by more than one source`
             : undefined,
-          counts.same_as_suggested > 0
-            ? `${counts.same_as_suggested} "Same as?" ${counts.same_as_suggested === 1 ? 'suggestion' : 'suggestions'} to review`
+          sameAs > 0
+            ? `${sameAs} "Same as?" ${sameAs === 1 ? 'suggestion' : 'suggestions'} to review`
             : undefined,
         ]
           .filter(Boolean)
@@ -84,16 +112,26 @@ export const withWeave =
 /**
  * The data scan: services, where they run and what they call, from the cluster's own telemetry,
  * read as the person who started it. Then the weave, as after any scan.
+ *
+ * Pass `observer` for a remote Elasticsearch connector (reporter label). Evidence source stays
+ * the elasticsearch brand; connector id/name are stamped separately for Connector filters.
  */
 export const dataScanRunner = ({
   esClient,
   search,
+  observer,
+  evidenceSource,
+  connectorId,
+  connectorName,
   ...shared
-}: Omit<Shared, 'connectorId'> & {
+}: Shared & {
   /** The local cluster, as the caller. */
   esClient?: DataScanEsClient;
   /** Or any other way to run the searches: an Elasticsearch connector's remote cluster. */
   search?: DataScanSearch;
+  /** Reporter label for remote ES scans; defaults inside scanData for the local scan. */
+  observer?: string;
+  evidenceSource?: string;
 }): ScanRunner =>
   withWeave(
     (progress) =>
@@ -104,8 +142,12 @@ export const dataScanRunner = ({
         request: shared.request,
         progress,
         logger: shared.logger,
+        ...(observer ? { observer } : {}),
+        ...(evidenceSource ? { evidenceSource } : {}),
+        connectorId,
+        ...(connectorName ? { connectorName } : {}),
       }),
-    shared
+    { ...shared, connectorId, connectorName }
   );
 
 /** GitHub: the repositories, as owner-suggested or owner-less services. */
@@ -123,7 +165,11 @@ export const githubScanRunner = ({
         callTool,
         ownership: scanOwnership(shared.ownership, progress),
         request: shared.request,
-        options: { ...options, connectorId: shared.connectorId },
+        options: {
+          ...options,
+          connectorId: shared.connectorId,
+          ...(shared.connectorName ? { connectorName: shared.connectorName } : {}),
+        },
         progress,
         logger: shared.logger,
       }),
@@ -149,6 +195,7 @@ export const rootlyScanRunner = ({
       request: shared.request,
       options: {
         connectorId: shared.connectorId,
+        ...(shared.connectorName ? { connectorName: shared.connectorName } : {}),
         maxIncidents,
         recentIncidents: true,
         signal: progress.signal,
@@ -186,6 +233,7 @@ export const pagerDutyScanRunner = ({
       request: shared.request,
       options: {
         connectorId: shared.connectorId,
+        ...(shared.connectorName ? { connectorName: shared.connectorName } : {}),
         escalationPolicies: true,
         signal: progress.signal,
         onProgress: ({ teams, services, escalation_policies: policies }) =>

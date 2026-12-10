@@ -28,6 +28,7 @@ describe('isAllowedBuiltinTool', () => {
   it('allows the Nightshift ownership tools', () => {
     expect(isAllowedBuiltinTool('platform.nightshift.ownership.report')).toBe(true);
     expect(isAllowedBuiltinTool('platform.nightshift.ownership.lookup')).toBe(true);
+    expect(isAllowedBuiltinTool('platform.nightshift.wiki.write')).toBe(true);
   });
 
   it('allows the Nightshift automations tools (DEMO ONLY)', () => {

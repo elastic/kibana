@@ -69,6 +69,10 @@ export interface Observation {
   evidence?: string;
   /** The system the evidence was read in: `github`, `elasticsearch`, `rootly`... (see EVIDENCE_SOURCES). */
   evidence_source?: string;
+  /** The sandbox connector that produced this observation (Actions id). */
+  connector_id?: string;
+  /** Display name of that connector at stamp time. */
+  connector_name?: string;
   /** A short line (under 120 characters) saying what was seen. */
   summary?: string;
   /** The Nightshift work that saw it (investigation, scan or chat); none for a person or script. */
@@ -99,6 +103,9 @@ export interface FieldSuggestion {
   evidence?: string;
   /** The system the evidence was read in, as on an Observation. */
   evidence_source?: string;
+  /** The sandbox connector that produced this suggestion, as on an Observation. */
+  connector_id?: string;
+  connector_name?: string;
   summary?: string;
   seen_at: string;
   /** The Nightshift work that suggested it, as on an Observation. */
@@ -371,6 +378,63 @@ export const normalizeEvidenceSource = (raw: string | undefined): string | undef
   return Object.entries(EVIDENCE_SOURCES).find(
     ([id, words]) => id === key || words.includes(key)
   )?.[0];
+};
+
+/** Web hosts of the systems an agent reads, to name the system from a link when none was named. */
+const HOST_SYSTEMS: ReadonlyArray<[string, string]> = [
+  ['github.com', 'github'],
+  ['githubusercontent.com', 'github'],
+  ['gitlab.com', 'gitlab'],
+  ['pagerduty.com', 'pagerduty'],
+  ['rootly.com', 'rootly'],
+  ['slack.com', 'slack'],
+  ['opsgenie.com', 'opsgenie'],
+  ['datadoghq.com', 'datadog'],
+  ['notion.so', 'notion'],
+];
+
+/** The system a web link is on (`https://github.com/...` is `github`); none for any other scheme or host. */
+export const inferEvidenceSourceFromUrl = (url: string | undefined): string | undefined => {
+  let host: string;
+  try {
+    const parsed = new URL(url ?? '');
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return undefined;
+    }
+    host = parsed.hostname.toLowerCase();
+  } catch (error) {
+    return undefined;
+  }
+  return HOST_SYSTEMS.find(([domain]) => host === domain || host.endsWith(`.${domain}`))?.[1];
+};
+
+/** Words in evidence text that name a system; the one named first wins. */
+const TEXT_SYSTEM_HINTS: ReadonlyArray<[RegExp, string]> = [
+  [/elasticsearch|service\.name|es\|ql|\bobservability data\b/i, 'elasticsearch'],
+  [/pager\s?duty/i, 'pagerduty'],
+  [/github/i, 'github'],
+  [/rootly/i, 'rootly'],
+  [/slack/i, 'slack'],
+  [/gitlab/i, 'gitlab'],
+  [/datadog/i, 'datadog'],
+  [/opsgenie/i, 'opsgenie'],
+  [/confluence/i, 'confluence'],
+  [/\bjira\b/i, 'jira'],
+];
+
+/**
+ * The system named in free-text evidence when no URL or explicit `evidence_source` was given.
+ * First mention wins.
+ */
+export const inferEvidenceSourceFromText = (text: string | undefined): string | undefined => {
+  if (!text?.trim()) {
+    return undefined;
+  }
+  const hits = TEXT_SYSTEM_HINTS.flatMap(([pattern, id]) => {
+    const at = text.search(pattern);
+    return at >= 0 ? [{ at, id }] : [];
+  });
+  return hits.sort((a, b) => a.at - b.at)[0]?.id;
 };
 
 /** The source id for names seen in `service.name` in Elasticsearch data. */

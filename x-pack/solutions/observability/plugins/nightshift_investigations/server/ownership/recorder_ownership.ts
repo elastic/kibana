@@ -7,7 +7,13 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import { isAccepted, splitServices, teamSlug } from '../../common/ownership';
+import {
+  inferEvidenceSourceFromText,
+  inferEvidenceSourceFromUrl,
+  isAccepted,
+  splitServices,
+  teamSlug,
+} from '../../common/ownership';
 import type { OwnershipClient } from './ownership_client';
 import { asList, type OwnershipConversations } from './apply_ownership';
 
@@ -79,6 +85,14 @@ export const suggestOwnership = async ({
     if (!teamSlug(team)) {
       continue;
     }
+    const text = evidence?.trim().slice(0, 500);
+    const url = text?.match(/https?:\/\/[^\s)]+/i)?.[0];
+    const system = inferEvidenceSourceFromUrl(url) ?? inferEvidenceSourceFromText(text);
+    const summary = text
+      ?.replace(/\bhttps?:\/\/[^\s)]+/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
     for (const name of splitServices(service)) {
       await ownership.observe(request, {
         entity: 'service',
@@ -86,9 +100,56 @@ export const suggestOwnership = async ({
         field: 'owner',
         value: team,
         source: INVESTIGATION_SOURCE,
-        ...(evidence ? { evidence: evidence.slice(0, 500) } : {}),
+        ...(system ? { evidence_source: system } : {}),
+        ...(text ? { evidence: text } : {}),
+        ...(summary ? { summary } : {}),
       });
     }
+  }
+};
+
+/**
+ * Records the services the agent stated at the end of its run: where the problem originates and
+ * the services it affects. `causal_services` and `impacted_services` are what the header shows;
+ * ownership (the suggested responsible team, the impacted teams) is derived from them afterwards.
+ * A person's choice of services is never replaced. The cause never also counts as impacted.
+ */
+export const recordInvestigationServices = async ({
+  conversations,
+  conversationId,
+  causeService,
+  impactedServices,
+  services = [],
+}: {
+  conversations: OwnershipConversations;
+  conversationId: string;
+  /** The agent's `Cause:` line. */
+  causeService?: string;
+  /** The agent's `Impacted:` line. */
+  impactedServices?: readonly string[];
+  /** The agent's `Services:` line, the most likely cause first: the impacted ones when it gave no `Impacted:` line. */
+  services?: readonly string[];
+}): Promise<void> => {
+  const { metadata = {} } = await conversations.get(conversationId);
+  if (metadata.services_set_by_person === true) {
+    return;
+  }
+  const causal = splitServices(causeService ?? []).slice(0, 5);
+  const impacted = splitServices(impactedServices ?? services)
+    .filter((name) => !causal.includes(name))
+    .slice(0, 20);
+  const patch: Record<string, string[]> = {};
+  if (causal.length > 0 && asList(metadata.causal_services).join('\n') !== causal.join('\n')) {
+    patch.causal_services = causal;
+  }
+  if (
+    impacted.length > 0 &&
+    asList(metadata.impacted_services).join('\n') !== impacted.join('\n')
+  ) {
+    patch.impacted_services = impacted;
+  }
+  if (Object.keys(patch).length > 0) {
+    await conversations.patchMetadata(conversationId, patch);
   }
 };
 

@@ -35,6 +35,15 @@ let mockWiki: { data?: { pages: unknown[] }; isLoading: boolean; isError: boolea
   isLoading: false,
   isError: false,
 };
+jest.mock('./use_source_rescan', () => ({
+  WIKI_SCAN_REFETCH_MS: 2500,
+  useSourceRescan: () => ({
+    sources: [],
+    runningIds: new Set<string>(),
+    isScanning: () => false,
+    rescan: jest.fn(),
+  }),
+}));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => mockWiki,
 }));

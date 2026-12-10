@@ -16,6 +16,20 @@ import { ObjectFlyoutContext } from './object_flyout';
 const mockOpenChat = jest.fn();
 let mockPages: WikiPageSummary[] = [];
 
+let mockMemories: unknown[] = [];
+let mockTrees: unknown[] = [];
+jest.mock('../knowledge/wiki/use_all_knowledge', () => ({
+  useAllMemoryPages: () => ({ memories: mockMemories, isLoading: false }),
+}));
+jest.mock('../knowledge/decision_trees/use_decision_trees', () => ({
+  useDecisionTrees: () => ({ data: { trees: mockTrees } }),
+}));
+jest.mock('../../data/ownership/use_ownership_api', () => ({
+  useOwnershipServices: () => ({ data: { services: [] } }),
+}));
+jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
+  useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
+}));
 jest.mock('../knowledge/wiki/use_wiki', () => ({
   useWikiPages: () => ({ data: { pages: mockPages } }),
 }));
@@ -30,6 +44,14 @@ jest.mock('../../data/ownership/use_ownership', () => ({
           aliases: [],
           history: [],
           services: [{ name: 'shipping', status: 'accepted' }],
+        },
+        {
+          slug: 'commerce',
+          name: 'Commerce',
+          status: 'accepted',
+          aliases: [],
+          history: [],
+          services: [],
         },
       ],
     },
@@ -58,6 +80,16 @@ const page = (id: string, title: string, entityType: string, updated = '2026-12-
   }) as WikiPageSummary;
 
 const open = jest.fn();
+const renderTeam = (team: string, name: string) =>
+  render(
+    <EuiProvider>
+      <I18nProvider>
+        <ObjectFlyoutContext.Provider value={{ open }}>
+          <KnowledgeSection filter={{ team }} name={name} />
+        </ObjectFlyoutContext.Provider>
+      </I18nProvider>
+    </EuiProvider>
+  );
 const renderSection = (service: string) =>
   render(
     <EuiProvider>
@@ -77,6 +109,8 @@ const rows = () =>
 beforeEach(() => {
   open.mockClear();
   mockOpenChat.mockClear();
+  mockMemories = [];
+  mockTrees = [];
   mockPages = [
     page('pm_1', 'Shipping outage one', 'postmortem', '2026-11-01'),
     page('pm_2', 'Shipping outage two', 'postmortem', '2026-11-20'),
@@ -89,16 +123,15 @@ beforeEach(() => {
 });
 
 describe('KnowledgeSection', () => {
-  it('is open, and lists five entries: runbooks, then alerts, then the newest of the rest', () => {
+  it('lists up to ten entries newest first, with a wiki link for the rest', () => {
     renderSection('shipping');
     const section = screen.getByTestId('nightshiftKnowledgeSection');
-    expect(section.querySelector('button')).toHaveAttribute('aria-expanded', 'true');
-    expect(section).toHaveTextContent('Knowledge (7)');
+    expect(section).toBeInTheDocument();
     const shown = rows();
-    expect(shown).toHaveLength(5);
-    expect(shown.slice(0, 3).sort()).toEqual(['page:alert_1', 'page:rb_1', 'page:rb_2'].sort());
-    expect(shown.slice(0, 2).every((id) => id.startsWith('page:rb_'))).toBe(true);
-    expect(shown.slice(3)).toEqual(['page:pm_2', 'page:pm_1']);
+    expect(shown).toHaveLength(7);
+    // Newest (2026-12-01) first, then by title; then older postmortems.
+    expect(shown.slice(0, 3)).toEqual(['page:rb_2', 'page:rb_1', 'page:alert_1']);
+    expect(shown.slice(3)).toEqual(['page:pm_2', 'page:pm_1', 'page:pm_3', 'page:pm_4']);
     expect(screen.getByTestId('nightshiftKnowledgeViewInWiki')).toHaveTextContent(
       'View all 7 in the wiki'
     );
@@ -163,5 +196,40 @@ describe('KnowledgeSection', () => {
       })
     );
     expect(screen.getByTestId('nightshiftKnowledgeViewInWiki')).toBeInTheDocument();
+  });
+
+  it('a team counts memories and decision trees too, as the wiki Team filter does', () => {
+    mockPages = [];
+    mockMemories = [
+      {
+        id: 'm1',
+        title: 'Commerce paging etiquette',
+        context: 'How the Commerce team pages',
+        tags: [],
+        updated_at: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+    mockTrees = [
+      {
+        tree_id: 't1',
+        symptom: 'commerce high latency',
+        title: 'Commerce latency triage',
+        status: 'established',
+        version: 1,
+        node_count: 3,
+        edge_count: 2,
+        learning_count: 0,
+        updated_at: '2026-12-02T00:00:00.000Z',
+      },
+    ];
+    renderTeam('commerce', 'Commerce');
+    expect(screen.getByTestId('nightshiftKnowledgeSection')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeChip-all')).toHaveTextContent('All 2');
+    expect(screen.queryByTestId('nightshiftKnowledgeEmpty')).not.toBeInTheDocument();
+    expect(rows()).toHaveLength(2);
+    const params = new URLSearchParams(
+      screen.getByTestId('nightshiftKnowledgeViewInWiki').getAttribute('href')!.split('?')[1]
+    );
+    expect(params.get('teamFilter')).toBe('commerce');
   });
 });

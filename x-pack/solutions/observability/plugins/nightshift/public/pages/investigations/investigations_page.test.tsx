@@ -162,7 +162,7 @@ describe('InvestigationsPage teams and services', () => {
         'Name',
         'State',
         'Severity',
-        'Responsible',
+        'Teams',
         'Services',
         'Last updated',
       ])
@@ -203,6 +203,20 @@ describe('InvestigationsPage teams and services', () => {
     for (const [args] of (useFetchAllInvestigations as jest.Mock).mock.calls) {
       expect(args.teams).toBeUndefined();
     }
+  });
+
+  it('shows investigations whose owner is only suggested, not confirmed', () => {
+    mockList([
+      make('suggested', {
+        routing: 'owner_not_confirmed',
+        suggested_owners: ['fulfillment'],
+      }),
+      make('other', { team: 'checkout' }),
+    ]);
+    renderPage('/investigations?team=fulfillment');
+
+    expect(screen.getByText('Investigation suggested')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation other')).not.toBeInTheDocument();
   });
 
   it('finds an investigation whose team is spelled by name, from the ownership slug', () => {

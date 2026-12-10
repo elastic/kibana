@@ -7,7 +7,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { FormattedMessage, FormattedRelative, FormattedTime } from '@kbn/i18n-react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import type { EuiBadgeProps } from '@elastic/eui';
 import type {
   ConversationTemplateDetailsFlyoutDescriptor,
@@ -86,6 +86,68 @@ const InvestigationDescription = ({
           <DetailsSince createdAt={createdAt} />
         </EuiFlexItem>
         {liveStateNode && <EuiFlexItem grow={false}>{liveStateNode}</EuiFlexItem>}
+      </EuiFlexGroup>
+    </EuiFlexItem>
+    {metaNode && (
+      <EuiFlexItem grow={false} data-test-subj="investigationFlyoutHeaderMeta">
+        {metaNode}
+      </EuiFlexItem>
+    )}
+  </EuiFlexGroup>
+);
+
+/**
+ * Pinned header row when collapse-on-scroll is off: status and severity stay visible, assignees
+ * sit on the right, and ownership lives in the Overview body instead of a collapsing InfoBlocks card.
+ */
+const CompactInvestigationDescription = ({
+  createdAt,
+  statusNode,
+  severityNode,
+  liveStateNode,
+  assigneesNode,
+  metaNode,
+}: {
+  createdAt: string;
+  statusNode?: React.ReactNode;
+  severityNode?: React.ReactNode;
+  liveStateNode?: React.ReactNode;
+  assigneesNode?: React.ReactNode;
+  metaNode?: React.ReactNode;
+}) => (
+  <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+    <EuiFlexItem grow={false}>
+      <EuiFlexGroup
+        gutterSize="s"
+        alignItems="center"
+        justifyContent="spaceBetween"
+        responsive={false}
+        wrap
+        data-test-subj="investigationFlyoutCompactMeta"
+      >
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+            {statusNode != null && (
+              <EuiFlexItem grow={false} aria-label={TEMPLATE_UI_LABELS.status}>
+                {statusNode}
+              </EuiFlexItem>
+            )}
+            {severityNode != null && (
+              <EuiFlexItem grow={false} aria-label={TEMPLATE_UI_LABELS.severity}>
+                {severityNode}
+              </EuiFlexItem>
+            )}
+            <EuiFlexItem grow={false}>
+              <DetailsSince createdAt={createdAt} />
+            </EuiFlexItem>
+            {liveStateNode ? <EuiFlexItem grow={false}>{liveStateNode}</EuiFlexItem> : null}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+        {assigneesNode != null && (
+          <EuiFlexItem grow={false} aria-label={TEMPLATE_UI_LABELS.assignees}>
+            {assigneesNode}
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
     </EuiFlexItem>
     {metaNode && (
@@ -188,6 +250,12 @@ export interface InvestigationDetailsFlyoutOptions {
    * owning teams and impacted services as plain chips.
    */
   renderHeaderMeta?: (props: { conversationId: string }) => React.ReactNode;
+  /**
+   * Pins title, status, severity, since and assignees in a single header row and leaves the
+   * InfoBlocks card empty (ownership belongs in the Overview body). Turns off header collapse on
+   * scroll so the body moves smoothly.
+   */
+  compactHeader?: boolean;
   /** Opens the investigation's chat; offered only when the flyout was opened outside it. */
   onOpenChat: (props: { conversationId: string; agentId: string }) => void;
   /** When provided, the footer offers "Open an escalation", if the user may open one. */
@@ -209,6 +277,7 @@ export const useInvestigationDetailsFlyout = (
     renderLiveState,
     renderExtraBlocks,
     renderHeaderMeta,
+    compactHeader = false,
     onOpenChat,
     context,
   }: InvestigationDetailsFlyoutOptions
@@ -218,7 +287,9 @@ export const useInvestigationDetailsFlyout = (
   const useTitle = context?.useTitle ?? useConversationTitle;
   const title = useTitle({ conversationId: conversation.id, title: conversation.title });
   const useHeaderBlocks = context?.useHeaderBlocks ?? useNoHeaderBlocks;
-  const headerBlocks = useHeaderBlocks({ conversation, refetchConversation });
+  const loadedHeaderBlocks = useHeaderBlocks({ conversation, refetchConversation });
+  // Compact mode puts ownership in the Overview body; the header stays free of those blocks.
+  const headerBlocks = compactHeader ? NO_HEADER_BLOCKS : loadedHeaderBlocks;
   const escalationModal = useContext(EscalationModalContext);
 
   const investigation = useMemo(() => conversationToInvestigation(conversation), [conversation]);
@@ -246,39 +317,69 @@ export const useInvestigationDetailsFlyout = (
     refetchConversation,
   });
   const liveStateNode = renderLiveState?.({ conversationId, severity: investigation.severity });
+  const metaNode = renderHeaderMeta?.({ conversationId });
+
+  const description = compactHeader ? (
+    <CompactInvestigationDescription
+      createdAt={investigation.createdAt}
+      statusNode={
+        statusNode ?? (
+          <EuiBadge color={investigation.status === 'open' ? 'primary' : 'hollow'}>
+            {investigation.status}
+          </EuiBadge>
+        )
+      }
+      severityNode={
+        severityNode ??
+        (investigation.severity ? (
+          <EuiBadge color={BADGE_COLORS[investigation.severity] ?? 'hollow'}>
+            {BADGE_LABELS[investigation.severity] ?? investigation.severity}
+          </EuiBadge>
+        ) : undefined)
+      }
+      liveStateNode={liveStateNode}
+      assigneesNode={assigneesNode}
+      metaNode={metaNode}
+    />
+  ) : (
+    <InvestigationDescription
+      createdAt={investigation.createdAt}
+      liveStateNode={liveStateNode}
+      metaNode={metaNode}
+    />
+  );
 
   return {
     header: {
       title,
-      description: (
-        <InvestigationDescription
-          createdAt={investigation.createdAt}
-          liveStateNode={liveStateNode}
-          metaNode={renderHeaderMeta?.({ conversationId })}
-        />
-      ),
-      // A live state or a severity picker shows the severity itself, from fresher data.
-      badges:
-        liveStateNode === undefined && severityNode === undefined
+      description,
+      // Compact mode already shows severity in the pinned row; otherwise a live state or severity
+      // picker shows it, and a read-only badge is the fallback when neither is supplied.
+      badges: compactHeader
+        ? []
+        : liveStateNode === undefined && severityNode === undefined
           ? getSeverityBadges(investigation.severity)
           : [],
-      infoBlocks: [
-        ...withBlocksBeforeAssignees(
-          toInfoBlocks({
-            status: investigation.status,
-            statusNode,
-            severityNode,
-            assigneesNode,
-            assigneeUids: investigation.assignees,
-          }),
-          headerBlocks
-        ),
-        ...(renderExtraBlocks?.({ conversationId }) ?? []).map(({ id, title, value }) => ({
-          id,
-          title,
-          children: value,
-        })),
-      ],
+      infoBlocks: compactHeader
+        ? []
+        : [
+            ...withBlocksBeforeAssignees(
+              toInfoBlocks({
+                status: investigation.status,
+                statusNode,
+                severityNode,
+                assigneesNode,
+                assigneeUids: investigation.assignees,
+              }),
+              headerBlocks
+            ),
+            ...(renderExtraBlocks?.({ conversationId }) ?? []).map(({ id, title: blockTitle, value }) => ({
+              id,
+              title: blockTitle,
+              children: value,
+            })),
+          ],
+      ...(compactHeader ? { collapseOnScroll: false as const } : {}),
     },
     footer: {
       ...(!isOpenedFromChat && {

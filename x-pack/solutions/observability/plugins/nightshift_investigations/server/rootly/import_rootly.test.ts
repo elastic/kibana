@@ -7,11 +7,10 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Team } from '../../common/ownership';
 import type { WikiEvidence, WikiPage, WikiPageStatus } from '../../common/wiki';
 import { mergeEvidence } from '../wiki/evidence';
-import { createOwnershipClient } from '../ownership/ownership_client';
+import { setupOwnership } from '../ownership/ownership_test_utils';
 import { toWikiPageId, type WikiPageStore } from '../wiki/page_store';
 import { importFromRootly } from './import_rootly';
 import { createRootlyClient, type ExecuteRootlyRequest } from './rootly_client';
@@ -20,33 +19,11 @@ const request = httpServerMock.createKibanaRequest();
 const CONNECTOR = 'rootly';
 
 const createOwnership = (initial: Team[] = []) => {
-  let teams: Team[] | undefined = initial.length > 0 ? initial : undefined;
-  const so = {
-    get: jest.fn(async () => {
-      if (!teams) {
-        throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          'nightshift-ownership',
-          'ownership'
-        );
-      }
-      return { attributes: { teams }, version: '1' };
-    }),
-    create: jest.fn(async (_type: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      return { attributes };
-    }),
-    update: jest.fn(async (_type: string, _id: string, attributes: { teams: Team[] }) => {
-      teams = attributes.teams;
-      return { attributes };
-    }),
-  };
-  return createOwnershipClient({
-    getDeps: () =>
-      ({
-        savedObjects: { getScopedClient: () => ({ asScopedToNamespace: () => so }) },
-        security: { authc: { getCurrentUser: () => ({ username: 'ana', full_name: 'Ana' }) } },
-      }) as never,
-  });
+  const { client, seed } = setupOwnership();
+  if (initial.length > 0) {
+    seed({ teams: initial });
+  }
+  return client;
 };
 
 type StoredPage = Pick<

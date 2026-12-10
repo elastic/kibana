@@ -24,11 +24,14 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { useHistory, useLocation } from 'react-router-dom';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { SERVICES_PATH, TEAMS_PATH } from '../../../common/ownership_urls';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useOwnershipServices } from '../../../data/ownership/use_ownership_api';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useDecisionTrees } from '../decision_trees/use_decision_trees';
 import { useWikiPages } from './use_wiki';
 import { useAllMemoryPages } from './use_all_knowledge';
@@ -118,6 +121,14 @@ import { WikiOnlyTeamFlyout } from './wiki_only_team';
 import { buildVocabulary, getKeyLabel } from './suggestions';
 import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
 import { useSourceResolver } from './sources';
+import { useScans } from '../../../data/source_scan/use_scans';
+import { useSourceRescan, WIKI_SCAN_REFETCH_MS } from './use_source_rescan';
+import {
+  connectorMatchValues,
+  expandConnectorFilters,
+  expandSourceFilters,
+} from './connected_sources';
+import { RescanButton } from './rescan_button';
 import { useInvestigationInfos } from './use_investigation_infos';
 import {
   ADDED_IN_NIGHTSHIFT,
@@ -130,6 +141,7 @@ import {
   learnMethodLabel,
   learnMethodsOf,
   labelsFrom,
+  scanRunsOf,
   splitRunIds,
 } from './learned_in';
 import { LearnedInFilter } from '../../ownership/learned_in_filter';
@@ -175,6 +187,7 @@ export const FILTER_URL_KEYS: Record<FilterKey, string> = {
   service: 'svc',
   owner: 'owner',
   source: 'source',
+  connector: 'connector',
   learned_in: LEARNED_IN_PARAM,
   learned_in_kind: LEARNED_IN_KIND_PARAM,
   learn_method: LEARN_METHOD_PARAM,
@@ -300,8 +313,40 @@ export function WikiTab() {
   const colors = useKindColors();
   const { euiTheme } = useEuiTheme();
   const resolveSource = useSourceResolver();
+  const { application } = useKibana().services;
 
-  const { data, isLoading, isError } = useWikiPages();
+  const sourceRescan = useSourceRescan();
+  /** Team / service type chips open the ownership lists (optionally filtered by source). */
+  const openOwnershipList = useCallback(
+    (kind: 'team' | 'service', source?: string) => {
+      const path = kind === 'team' ? TEAMS_PATH : SERVICES_PATH;
+      const params = new URLSearchParams();
+      if (source) {
+        params.set('source', source);
+      }
+      const query = params.toString();
+      application.navigateToApp(NIGHTSHIFT_APP_ID, {
+        path: query ? `${path}?${query}` : path,
+      });
+    },
+    [application]
+  );
+  // While a scan of a connector the wiki is filtered to runs, the list is read again every few
+  // seconds so its entries appear as they are found. Match by connector filter, not Source brand.
+  const isFilteredScanRunning = sourceRescan.sources.some(
+    (row) =>
+      (filters.connector ?? []).some((value) => connectorMatchValues(row).includes(value)) &&
+      sourceRescan.isScanning(row)
+  );
+  const { data, isLoading, isError, refetch } = useWikiPages({
+    refetchInterval: isFilteredScanRunning ? WIKI_SCAN_REFETCH_MS : false,
+  });
+  // One more read when the scan ends, for what it wrote last.
+  const wasScanRunning = useRef(false);
+  useEffect(() => {
+    if (wasScanRunning.current && !isFilteredScanRunning) void refetch();
+    wasScanRunning.current = isFilteredScanRunning;
+  }, [isFilteredScanRunning, refetch]);
   const { data: ownership, isLoading: teamsLoading } = useTeams();
   // The same read the Services list makes (shared cache): "seen in data" lives on these records.
   const { data: serviceRecords, isLoading: servicesLoading } = useOwnershipServices();
@@ -348,9 +393,20 @@ export function WikiTab() {
   const isPaused = relationshipIds !== undefined;
   // The filters that apply: none while the relationships view is on.
   const liveFilters = useMemo<FilterValues>(() => (isPaused ? {} : filters), [isPaused, filters]);
+  // Source → brands; Connector → id ↔ name so legacy page stamps still match.
+  const filtersForFacets = useMemo(() => {
+    const next = { ...filters };
+    if (filters.source?.length) {
+      next.source = expandSourceFilters(filters.source, sourceRescan.sources);
+    }
+    if (filters.connector?.length) {
+      next.connector = expandConnectorFilters(filters.connector, sourceRescan.sources);
+    }
+    return next;
+  }, [filters, sourceRescan.sources]);
   const facets = useMemo(
-    () => createViewFacets(graph, index, filters, { showEmpty }, modes, relationshipIds),
-    [graph, index, filters, showEmpty, modes, relationshipIds]
+    () => createViewFacets(graph, index, filtersForFacets, { showEmpty }, modes, relationshipIds),
+    [graph, index, filtersForFacets, showEmpty, modes, relationshipIds]
   );
   const results = facets.matching;
   const mapResults = results;
@@ -440,6 +496,10 @@ export function WikiTab() {
   };
   /** A type chip on a group row: that group and that type, with no change of grouping. */
   const filterGroupAndType = (dimension: Dimension, value: string, kind: string) => {
+    if (kind === 'team' || kind === 'service') {
+      openOwnershipList(kind, dimension === 'source' ? value : undefined);
+      return;
+    }
     const add = (values: string[] | undefined, item: string) =>
       (values ?? []).includes(item) ? (values ?? []) : [...(values ?? []), item];
     setLastFiltered((last) => ({ ...last, [dimension]: value }));
@@ -537,7 +597,7 @@ export function WikiTab() {
   // Hooks all run before the loading and error returns below, in the same order every render.
   const RunWrap: React.ComponentType<RunViewProviderProps> =
     foundRuns.length > 0 ? RunViewProvider : PassThrough;
-  const [colorBy, setColorBy] = useState<'type' | 'confidence' | 'source'>('type');
+  const [colorBy, setColorBy] = useState<'type' | 'confidence'>('type');
   const confidenceColors = useConfidenceColors();
   const sourceIds = useMemo(
     () => [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))],
@@ -565,10 +625,8 @@ export function WikiTab() {
     (node: KnowledgeNode) =>
       colorBy === 'confidence'
         ? confidenceColors[confidenceOf(node).level]
-        : colorBy === 'source'
-          ? (sourceColors.get(node.sources?.[0] ?? '') ?? euiTheme.colors.mediumShade)
-          : colors[node.kind],
-    [colorBy, confidenceColors, sourceColors, colors, euiTheme]
+        : colors[node.kind],
+    [colorBy, confidenceColors, colors]
   );
   const exploreSourceInfo = useCallback(
     (source: string): SourceInfo => {
@@ -596,9 +654,18 @@ export function WikiTab() {
     [euiTheme]
   );
   // Which run each id is, so a chip and a group can say "GitHub scan · 9 Dec" and not an id.
-  const learnedInLabels = useMemo(() => labelsFrom(graph.nodes), [graph]);
+  const { connectors: scanConnectors } = useScans();
+  const scanRuns = useMemo(() => scanRunsOf(scanConnectors), [scanConnectors]);
+  const learnedInLabels = useMemo(() => {
+    const labels = labelsFrom(graph.nodes);
+    for (const [id, { label }] of scanRuns) {
+      if (label && !labels.has(id)) labels.set(id, label);
+    }
+    return labels;
+  }, [graph, scanRuns]);
   const learnedInKinds = useMemo(() => {
     const kinds = new Map<string, string>();
+    for (const id of scanRuns.keys()) kinds.set(id, 'scan');
     for (const node of graph.nodes) {
       for (const run of [
         ...(node.learnedInChanges ?? []),
@@ -608,7 +675,7 @@ export function WikiTab() {
       }
     }
     return kinds;
-  }, [graph]);
+  }, [graph, scanRuns]);
 
   if (isLoading) {
     return (
@@ -716,6 +783,7 @@ export function WikiTab() {
     ),
   ];
   const sourceOptions = [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))];
+  const connectorOptions = [...new Set(graph.nodes.flatMap((node) => node.connectors ?? []))];
   const tagOptions = [...new Set(graph.nodes.flatMap((node) => node.tags ?? []))].sort();
   // Newest first, so the investigations people are working on are on top.
   const investigationOptions = [...investigationIds].sort((a, b) =>
@@ -780,6 +848,16 @@ export function WikiTab() {
           : value;
       case 'source':
         return resolveSource(value).name;
+      case 'connector': {
+        const row = sourceRescan.sources.find(
+          (candidate) =>
+            candidate.key === value ||
+            candidate.filterValue === value ||
+            candidate.connectorId === value ||
+            candidate.name === value
+        );
+        return row?.name ?? resolveSource(value).name;
+      }
       case 'learned_in':
         return learnedInLabels.get(value) ?? investigationTitle(value);
       case 'learned_in_kind':
@@ -821,6 +899,7 @@ export function WikiTab() {
       case 'service':
         return { icon: KIND_ICONS.service, color: colors.service };
       case 'source':
+      case 'connector':
         return { icon: resolveSource(value).icon };
       case 'learned_in':
         return learnedInKinds.get(value) === 'scan'
@@ -940,6 +1019,7 @@ export function WikiTab() {
     service: serviceOptions,
     confidence: [...CONFIDENCE_LEVELS],
     source: sourceOptions,
+    connector: connectorOptions,
     tag: tagOptions,
     learned_in: learnedInOptions,
     learn_method: [...new Set(graph.nodes.flatMap((node) => learnMethodsOf(node, node.foundIn)))],
@@ -1008,6 +1088,9 @@ export function WikiTab() {
       source: i18n.translate('xpack.nightshift.knowledge.overview.dim.source', {
         defaultMessage: 'Source',
       }),
+      connector: i18n.translate('xpack.nightshift.knowledge.overview.dim.connector', {
+        defaultMessage: 'Connector',
+      }),
       tag: i18n.translate('xpack.nightshift.knowledge.overview.dim.tag', {
         defaultMessage: 'Tag',
       }),
@@ -1047,7 +1130,7 @@ export function WikiTab() {
         <GroupByControl group={group} valueCounts={valueCounts} />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <PopoverSelect<'type' | 'confidence' | 'source'>
+        <PopoverSelect<'type' | 'confidence'>
           label={i18n.translate('xpack.nightshift.knowledge.map.colourBy', {
             defaultMessage: 'Colour by',
           })}
@@ -1062,12 +1145,6 @@ export function WikiTab() {
               value: 'confidence',
               label: i18n.translate('xpack.nightshift.knowledge.map.colourByConfidence', {
                 defaultMessage: 'Confidence',
-              }),
-            },
-            {
-              value: 'source',
-              label: i18n.translate('xpack.nightshift.knowledge.map.colourBySource', {
-                defaultMessage: 'Source',
               }),
             },
           ]}
@@ -1085,29 +1162,100 @@ export function WikiTab() {
       count,
       group: optionGroup,
     }));
-  // Elasticsearch data first, then the other sources by how many entries they taught us.
-  const sourceDropdownOptions = optionsFor('source', sourceOptions)
-    .map(({ value, label, count, icon }) => ({
+  // Source = system brands on nodes. Connector = sandbox instances (with Rescan).
+  const countForConnectors = (matchValues: readonly string[]) => {
+    const wanted = new Set(matchValues);
+    return facets.matching.filter((node) =>
+      (node.connectors ?? []).some((connector) => wanted.has(connector))
+    ).length;
+  };
+  const coveredConnectors = new Set(
+    sourceRescan.sources.flatMap((row) => connectorMatchValues(row))
+  );
+  const connectedRows = sourceRescan.sources.map((row) => {
+    const matchValues = connectorMatchValues(row);
+    const count = countForConnectors(matchValues);
+    const label = row.name ?? row.filterValue;
+    return {
+      value: row.key,
+      filterValue: row.filterValue,
+      matchValues,
+      label,
+      count,
+      sortCount: count,
+      icon: resolveSource(row.scanSource ?? row.key).icon,
+      action:
+        row.scanSource && row.connectorId ? (
+          <RescanButton
+            name={label}
+            isScanning={sourceRescan.isScanning(row)}
+            onRescan={() => {
+              sourceRescan.rescan(row, label);
+              // Show what this connector's scan finds.
+              setFilters({ ...filters, connector: [row.filterValue] });
+            }}
+          />
+        ) : undefined,
+    };
+  });
+  const entryOnlyConnectorOptions = optionsFor(
+    'connector',
+    connectorOptions.filter((value) => !coveredConnectors.has(value))
+  );
+  const entryOnlyConnectorRows = entryOnlyConnectorOptions.map(
+    ({ value, label, count, icon }) => ({
+      value,
+      filterValue: value,
+      matchValues: [value],
+      label,
+      count,
+      sortCount: count,
+      icon,
+      action: undefined,
+    })
+  );
+  const connectorRows = [...connectedRows, ...entryOnlyConnectorRows].sort(
+    (a, b) =>
+      Number(b.value === SEEN_IN_ELASTICSEARCH) - Number(a.value === SEEN_IN_ELASTICSEARCH) ||
+      b.sortCount - a.sortCount ||
+      a.label.localeCompare(b.label)
+  );
+  const connectorDropdownOptions = connectorRows.map(
+    ({ value, label, count, icon, action }) => ({
       value,
       label,
       count,
       icon: icon ? <EuiIcon type={icon} size="s" aria-hidden /> : undefined,
-    }))
+      action,
+    })
+  );
+  const pickedConnectorKeys = connectorRows
+    .filter(({ matchValues }) =>
+      matchValues.some((value) => (liveFilters.connector ?? []).includes(value))
+    )
+    .map(({ value }) => value);
+  const changeConnectorRows = (next: string[]) => {
+    setFilter(
+      'connector',
+      next.map((key) => connectorRows.find(({ value }) => value === key)?.filterValue ?? key)
+    );
+  };
+  const sourceDropdownOptions = optionsFor('source', sourceOptions)
+    .slice()
     .sort(
       (a, b) =>
         Number(b.value === SEEN_IN_ELASTICSEARCH) - Number(a.value === SEEN_IN_ELASTICSEARCH) ||
         b.count - a.count ||
         a.label.localeCompare(b.label)
-    );
-  const sourceChips = sourceDropdownOptions.map(({ value, label, count }) => ({
-    value,
-    label,
-    count,
-    icon: 'dot',
-    color: sourceColors.get(value),
-  }));
-  // Team, Service and Source share one filter group, then Learned in. Entries per kind of run come
-  // from the list itself, so the counts follow the other filters.
+    )
+    .map(({ value, label, count, icon }) => ({
+      value,
+      label,
+      count,
+      icon: icon ? <EuiIcon type={icon} size="s" aria-hidden /> : undefined,
+    }));
+  // Team, Service, Source and Connector share one filter group, then Learned in. Entries per kind
+  // of run come from the list itself, so the counts follow the other filters.
   const learnedInKindCounts = {
     investigation: facets.countWith('learned_in_kind', 'investigation'),
     scan: facets.countWith('learned_in_kind', 'scan'),
@@ -1159,11 +1307,26 @@ export function WikiTab() {
             defaultMessage: 'Source',
           })}
           emptyState={filterEmpty.source}
+          isLoading={sourceRescan.isLoading}
           options={sourceDropdownOptions}
           values={liveFilters.source ?? []}
           onChangeMany={(values) => setFilter('source', values)}
           onClear={() => setFilter('source', [])}
           testSubject="nightshiftWikiFilter-source"
+        />
+        <FilterDropdown
+          bare
+          multiple
+          label={i18n.translate('xpack.nightshift.knowledge.filters.connector', {
+            defaultMessage: 'Connector',
+          })}
+          emptyState={filterEmpty.connector}
+          isLoading={sourceRescan.isLoading}
+          options={connectorDropdownOptions}
+          values={pickedConnectorKeys}
+          onChangeMany={changeConnectorRows}
+          onClear={() => setFilter('connector', [])}
+          testSubject="nightshiftWikiFilter-connector"
         />
         <LearnedInFilter
           runIds={liveFilters.learned_in ?? []}
@@ -1181,20 +1344,17 @@ export function WikiTab() {
   const statsRow = (
     <StatsRow
       stats={stats}
-      types={colorBy === 'type' ? typeChips : colorBy === 'source' ? sourceChips : confidenceChips}
+      types={colorBy === 'type' ? typeChips : confidenceChips}
       selectedTypes={
-        colorBy === 'type'
-          ? (liveFilters.type ?? [])
-          : colorBy === 'source'
-            ? (liveFilters.source ?? [])
-            : (liveFilters.confidence ?? [])
+        colorBy === 'type' ? (liveFilters.type ?? []) : (liveFilters.confidence ?? [])
       }
-      onToggleType={(value) =>
-        toggleFilter(
-          colorBy === 'type' ? 'type' : colorBy === 'source' ? 'source' : 'confidence',
-          value
-        )
-      }
+      onToggleType={(value) => {
+        if (colorBy === 'type' && (value === 'team' || value === 'service')) {
+          openOwnershipList(value);
+          return;
+        }
+        toggleFilter(colorBy === 'type' ? 'type' : 'confidence', value);
+      }}
       selectedLevels={levels}
       onToggleLevel={(level) => toggleFilter('confidence', level)}
     />

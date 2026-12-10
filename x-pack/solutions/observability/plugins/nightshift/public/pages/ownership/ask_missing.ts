@@ -163,18 +163,49 @@ export const askFindKnowledge = (kind: 'team' | 'service', name: string): string
     values: { kind, name },
   });
 
+/** Short Manage prompts for Knowledge / Teams / Services header sparkles. */
+export const MANAGE_CONTEXT_PROMPT = i18n.translate('xpack.nightshift.askMissing.manageContext', {
+  defaultMessage: 'Help me manage my context',
+});
+export const MANAGE_TEAMS_PROMPT = i18n.translate('xpack.nightshift.askMissing.manageTeams', {
+  defaultMessage: 'Help me manage my teams',
+});
+export const MANAGE_SERVICES_PROMPT = i18n.translate('xpack.nightshift.askMissing.manageServices', {
+  defaultMessage: 'Help me manage my services',
+});
+export const MANAGE_AUTOMATIONS_PROMPT = i18n.translate(
+  'xpack.nightshift.askMissing.manageAutomations',
+  { defaultMessage: 'Help me manage my automations' }
+);
+
+/** @deprecated Prefer MANAGE_TEAMS_PROMPT; kept for older call sites. */
+export const DISCOVER_TEAMS_PROMPT = MANAGE_TEAMS_PROMPT;
+
 /** "Give context": the draft the agent opens with, exactly this and nothing else. */
-export const askGiveContext = (kind: 'teams' | 'services'): string =>
-  i18n.translate('xpack.nightshift.askMissing.giveContext', {
-    defaultMessage: 'Help me give context about my {kind, select, teams {teams} other {services}}',
-    values: { kind },
-  });
+export const askGiveContext = (kind: 'teams' | 'services' | 'context'): string =>
+  kind === 'context'
+    ? MANAGE_CONTEXT_PROMPT
+    : kind === 'teams'
+      ? MANAGE_TEAMS_PROMPT
+      : MANAGE_SERVICES_PROMPT;
 
 /** "Help me update": the prefilled text for an entry's footer action, exactly this. */
 export const askHelpUpdate = (name: string): string =>
   i18n.translate('xpack.nightshift.askMissing.helpUpdate', {
     defaultMessage: 'Help me update {name}',
     values: { name },
+  });
+
+/** Field-edit sparkles: ask Nightshift to suggest one field on a team or service. */
+export const askSuggestField = (
+  kind: 'team' | 'service',
+  name: string,
+  fieldLabel: string
+): string =>
+  i18n.translate('xpack.nightshift.askMissing.suggestField', {
+    defaultMessage:
+      'Suggest the {field} for the {kind, select, team {team} other {service}} {name}. Only suggest, with the source; do not change anything.',
+    values: { kind, name, field: fieldLabel.toLowerCase() },
   });
 
 /** The nudge after a GitHub scan: the draft the agent opens with, exactly this. */

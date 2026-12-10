@@ -114,8 +114,20 @@ const SOURCE_LABELS: Readonly<Record<ScanSource, string>> = {
   elasticsearch: 'Elasticsearch data',
 };
 
-/** "GitHub", "Rootly", "PagerDuty". */
-export const sourceLabel = (source: ScanSource): string => SOURCE_LABELS[source];
+/**
+ * Toast / banner name for a scan: the connector's own name when it has one
+ * (`my-otel-demo-cluster`), else the scan type ("GitHub", "Elasticsearch data" for the local
+ * cluster scan). Never a generic "Data scan" for a remote Elasticsearch connector.
+ */
+export const sourceLabel = (
+  source: ScanSource | Pick<SourceScanStatus, 'source' | 'connector_name'>
+): string => {
+  if (typeof source === 'string') {
+    return SOURCE_LABELS[source];
+  }
+  const named = source.connector_name?.trim();
+  return named || SOURCE_LABELS[source.source];
+};
 
 /** "53 teams, 417 services": what a scan found, without a lead-in. Empty when nothing. */
 export const countsSummary = (status: SourceScanStatus): string =>
@@ -140,6 +152,14 @@ export const describeFinishedBrief = (status: SourceScanStatus): string => {
 /** The wiki list narrowed to the entries one scan wrote (Learned in). */
 export const learnedInPath = (scanId: string): string =>
   `/knowledge/wiki?${new URLSearchParams({ learned_in: scanId }).toString()}`;
+
+/**
+ * Where "See what we found" goes: the Knowledge wiki narrowed to that scan run. Ownership
+ * services and teams appear as Knowledge nodes (with connector sources), so one surface shows
+ * what the scan found.
+ */
+export const foundPath = (status: SourceScanStatus): string =>
+  `/knowledge/wiki?${new URLSearchParams({ learned_in: status.scan_id }).toString()}`;
 
 /** A failure the scan reports when the source rejected the key: fixing the connector is the way on. */
 export const isCredentialsRejection = (status: Pick<SourceScanStatus, 'error'>): boolean =>

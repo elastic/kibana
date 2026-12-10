@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import {
@@ -94,6 +94,25 @@ describe('OwnershipBadges', () => {
     const [known, suggested] = screen.getAllByTestId('investigationCardTeam');
     expect(known).toHaveAttribute('data-suggested', 'false');
     expect(suggested).toHaveAttribute('data-suggested', 'true');
+  });
+
+  it('marks a discovered team or service, and leaves known and confirmed ones plain', async () => {
+    renderBadges({
+      team: 'opex-team',
+      team_roles: [role('infra', 'infra', 'affected')],
+      services: ['checkout', 'cart'],
+    });
+
+    await screen.findByText('Infra');
+    const [known, discovered] = screen.getAllByTestId('investigationCardTeam');
+    expect(within(known).queryByTestId('investigationDiscoveredMark')).not.toBeInTheDocument();
+    expect(within(discovered).getByTestId('investigationDiscoveredMark')).toBeInTheDocument();
+    const [checkout, cart] = await screen.findAllByTestId('investigationCardService');
+    expect(within(checkout).queryByTestId('investigationDiscoveredMark')).not.toBeInTheDocument();
+    expect(within(cart).getByTestId('investigationDiscoveredMark')).toBeInTheDocument();
+
+    fireEvent.mouseOver(discovered);
+    expect(await screen.findByText('Discovered · not confirmed yet')).toBeInTheDocument();
   });
 
   it('draws suggested owners as dotted responsible badges', async () => {

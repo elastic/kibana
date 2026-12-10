@@ -35,6 +35,29 @@ describe('resolveObservationSource', () => {
     ).toMatchObject({ id: 'pagerduty', label: 'PagerDuty', origin: 'url' });
   });
 
+  it('keeps a remote Elasticsearch connector name instead of the shared elasticsearch brand', () => {
+    expect(
+      resolveObservationSource({
+        source: 'my-otel-demo-cluster',
+        evidence_source: 'elasticsearch',
+      })
+    ).toMatchObject({
+      id: 'my-otel-demo-cluster',
+      label: 'my-otel-demo-cluster',
+      origin: 'explicit',
+    });
+    expect(
+      resolveObservationSource({
+        source: 'my-otel-demo-cluster',
+        evidence_source: 'my-otel-demo-cluster',
+      })
+    ).toMatchObject({
+      id: 'my-otel-demo-cluster',
+      label: 'my-otel-demo-cluster',
+      origin: 'explicit',
+    });
+  });
+
   it.each([
     ['https://github.com/elastic/repo/blob/main/services.yaml', 'github'],
     ['https://elastic.pagerduty.com/service-directory/PNWS05J', 'pagerduty'],

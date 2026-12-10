@@ -365,7 +365,7 @@ describe('weave: stricter rules', () => {
 
 describe('weave: idempotence and later scans', () => {
   it('changes nothing the second time', async () => {
-    const { client, so } = setupOwnership();
+    const { client, store } = setupOwnership();
     await client.observe(request, github('checkout-api', 'Payments'));
     await client.observe(request, pagerDuty('Checkout API (prod)'));
     await client.importTeams(request, [
@@ -375,14 +375,14 @@ describe('weave: idempotence and later scans', () => {
     await client.observe(request, github('inventory'));
     await client.observe(request, pagerDuty('Inventory Gateway'));
     await client.weave(request, { learnedIn: scan, observedNames: ['prod-checkout-api'] });
-    const writes = so.update.mock.calls.length;
+    const writes = store.calls.write;
 
     const again = await client.weave(request, {
       learnedIn: scan,
       observedNames: ['prod-checkout-api'],
     });
 
-    expect(so.update.mock.calls.length).toBe(writes);
+    expect(store.calls.write).toBe(writes);
     expect(again).toMatchObject({ linked: 0, same_as_suggested: 0, owners_filled: 0 });
   });
 

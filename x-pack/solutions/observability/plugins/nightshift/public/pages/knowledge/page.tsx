@@ -5,11 +5,22 @@
  * 2.0.
  */
 
-import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
+import React, { useMemo, useState } from 'react';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiLoadingSpinner,
+  EuiPageTemplate,
+  EuiSpacer,
+  EuiTab,
+  EuiTabs,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { Redirect, useHistory, useParams } from 'react-router-dom';
-import { NightshiftAppHeader, type NightshiftAppHeaderProps } from '../../components/app_header';
+import { NightshiftAppHeader, type AppHeaderAction } from '../../components/app_header';
+import { useAgentConnectors } from '../../data/sandbox_connectors/use_agent_connectors';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { useGiveContextAction } from './use_give_context_action';
@@ -36,11 +47,12 @@ const MemoryTab = React.lazy(() =>
 const DecisionTreesTab = React.lazy(() =>
   import('./decision_trees/tab').then((module) => ({ default: module.DecisionTreesTab }))
 );
-
-export type KnowledgePageHeaderProps = Pick<
-  NightshiftAppHeaderProps,
-  'onSourcesClick' | 'sourcesHref'
->;
+// The flyout Settings opens to add a connector, opened here in place.
+const AddConnectorFlyout = React.lazy(() =>
+  import('../../components/entities/sandbox_connector/add_connector_flyout').then((module) => ({
+    default: module.AddConnectorFlyout,
+  }))
+);
 
 // Centred in the space the tab content will take, so the page doesn't jump when it loads.
 const KnowledgeLoadingSpinner = () => (
@@ -62,17 +74,33 @@ const KnowledgePageLoading = () => (
   </EuiPageTemplate.Section>
 );
 
-export function KnowledgePage({
-  headerProps,
-}: {
-  headerProps: KnowledgePageHeaderProps;
-}): React.ReactElement {
+export function KnowledgePage(): React.ReactElement {
   const { application } = useKibana().services;
   const { tab } = useParams<{ tab?: string }>();
   const history = useHistory();
   const availability = useKnowledgeTabsAvailability();
   const sectionPaddingSize = usePageSectionPaddingSize();
   const giveContext = useGiveContextAction();
+  const { hasConnectorsAllPrivileges, canEditAgent } = useAgentConnectors();
+  const canAddConnector = hasConnectorsAllPrivileges && canEditAgent;
+  const [isConnecting, setIsConnecting] = useState(false);
+  // The same actions as Teams: "Give context" beside the title's other actions, and the page's
+  // main action (here "Connect a source") as the primary one.
+  const connectSource = useMemo<AppHeaderAction | undefined>(
+    () =>
+      canAddConnector
+        ? {
+            id: 'nightshiftKnowledgeConnectSource',
+            label: i18n.translate('xpack.nightshift.knowledgePage.connectSource', {
+              defaultMessage: 'Connect a source',
+            }),
+            iconType: 'plus',
+            testId: 'nightshiftKnowledgeConnectSource',
+            onClick: () => setIsConnecting(true),
+          }
+        : undefined,
+    [canAddConnector]
+  );
 
   if (tab === OLD_OWNERSHIP_TAB) {
     return <Redirect to={TEAMS_PATH} />;
@@ -95,25 +123,12 @@ export function KnowledgePage({
   }
 
   const visibleTabs = getVisibleKnowledgeTabs(availability);
-  const tabs = visibleTabs.map((id) => ({
-    id,
-    label: KNOWLEDGE_TAB_LABELS[id],
-    isSelected: tab === id,
-    ...(id === 'decision_trees' && { badge: { iconType: 'code' } }),
-    href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: `/knowledge/${id}` }),
-    onClick: (event?: React.MouseEvent) => {
-      event?.preventDefault();
-      history.push(`/knowledge/${id}`);
-    },
-    'data-test-subj': `nightshiftKnowledgeTab-${id}`,
-  }));
 
   return (
     <>
       <NightshiftAppHeader
-        {...headerProps}
         page="knowledge"
-        tabs={tabs}
+        primaryAction={connectSource}
         actions={giveContext ? [giveContext] : undefined}
       />
       <EuiPageTemplate.Section
@@ -122,6 +137,27 @@ export function KnowledgePage({
         restrictWidth={false}
         paddingSize={sectionPaddingSize}
       >
+        {/* In the page section, under the title row, as on Detections. */}
+        <EuiTabs size="m">
+          {visibleTabs.map((id) => (
+            <EuiTab
+              key={id}
+              isSelected={tab === id}
+              href={application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: `/knowledge/${id}` })}
+              onClick={(event: React.MouseEvent) => {
+                event.preventDefault();
+                history.push(`/knowledge/${id}`);
+              }}
+              {...(id === 'decision_trees' && {
+                append: <EuiIcon type="code" size="s" aria-hidden />,
+              })}
+              data-test-subj={`nightshiftKnowledgeTab-${id}`}
+            >
+              {KNOWLEDGE_TAB_LABELS[id]}
+            </EuiTab>
+          ))}
+        </EuiTabs>
+        <EuiSpacer size="m" />
         <React.Suspense fallback={<KnowledgeLoadingSpinner />}>
           {tab === 'knowledge_indicators' && <KnowledgeIndicatorsTab />}
           {tab === 'wiki' && <WikiTab />}
@@ -129,6 +165,11 @@ export function KnowledgePage({
           {tab === 'decision_trees' && <DecisionTreesTab />}
         </React.Suspense>
       </EuiPageTemplate.Section>
+      {isConnecting && canAddConnector ? (
+        <React.Suspense fallback={null}>
+          <AddConnectorFlyout onClose={() => setIsConnecting(false)} />
+        </React.Suspense>
+      ) : null}
     </>
   );
 }

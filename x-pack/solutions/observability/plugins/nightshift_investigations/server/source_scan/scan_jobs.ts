@@ -232,7 +232,7 @@ export const createScanJobManager = ({
       source,
       connector_id: connectorId,
       ...(name ? { connector_name: name } : {}),
-      // The data scan reads no connector: "Data scan · 9 Dec".
+      // The data scan reads no connector: "Data scan · 9 Dec, 10:00:00".
       label: scanLearnedInLabel(source === DATA_SCAN_SOURCE ? 'Data' : (name ?? source), startedAt),
       state: 'running',
       counts: { ...EMPTY_SCAN_COUNTS },

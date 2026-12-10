@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiIcon, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { LastSet, SeenSignal } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -185,3 +185,70 @@ export const StateColumnHeader = () => (
     {i18n.translate('xpack.nightshift.stateMark.columnName', { defaultMessage: 'State' })}
   </span>
 );
+
+/**
+ * A team name in a hollow pill with its record-state mark. Sized for a field row: small icon,
+ * optically centred with the name, and no dotted underline on the link inside the badge.
+ */
+export const TeamStateBadge = ({
+  state,
+  children,
+  testSubject,
+}: {
+  state?: MarkState;
+  children: React.ReactNode;
+  testSubject?: string;
+}) => {
+  const showMark = state !== undefined && state !== 'dismissed';
+  const icon =
+    state === 'confirmed'
+      ? STATE_ICON.confirmed
+      : state === 'known'
+        ? STATE_ICON.known
+        : state === 'suggested'
+          ? STATE_ICON.suggested
+          : undefined;
+  const mark = showMark && icon ? (
+    <EuiToolTip content={stateMarkLabel({ state })} disableScreenReaderOutput>
+      <span
+        role="img"
+        aria-label={stateMarkLabel({ state })}
+        tabIndex={0}
+        data-test-subj={`nightshiftState-${state}`}
+        css={{ display: 'inline-flex', lineHeight: 0, flexShrink: 0 }}
+      >
+        <EuiIcon type={icon.type} color={icon.color} size="s" aria-hidden />
+      </span>
+    </EuiToolTip>
+  ) : null;
+
+  return (
+    <EuiBadge
+      color="hollow"
+      data-test-subj={testSubject}
+      css={{
+        // Keep the mark and the name on one centre line; kill the link's dotted underline so the
+        // pill reads as a badge, not as underlined body text.
+        verticalAlign: 'middle',
+        a: {
+          textDecoration: 'none !important',
+          verticalAlign: 'middle',
+        },
+      }}
+    >
+      <span
+        css={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          minInlineSize: 0,
+          maxInlineSize: '100%',
+          lineHeight: 1.2,
+        }}
+      >
+        {mark}
+        <span css={{ minInlineSize: 0, lineHeight: 1.2 }}>{children}</span>
+      </span>
+    </EuiBadge>
+  );
+};

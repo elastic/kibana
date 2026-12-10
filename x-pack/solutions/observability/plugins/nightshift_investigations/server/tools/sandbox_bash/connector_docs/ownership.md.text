@@ -21,6 +21,10 @@ connector: there is no `connector_id` and no curl.
   the conversation.
 - If the conversation says a person set a value, leave it alone.
 
+## How to cite
+
+System + url + a quote of what you read, one report per source. Never your own name as the system.
+
 ## What to include
 
 - `entity`: `team` or `service`. `name`: exactly as the source names it. Never invent one.

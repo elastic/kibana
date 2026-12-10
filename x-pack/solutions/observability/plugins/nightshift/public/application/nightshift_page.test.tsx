@@ -41,9 +41,9 @@ jest.mock('../pages/landing/onboarding/use_onboarding_visibility');
 jest.mock('../pages/knowledge/page', () => {
   const { NightshiftAppHeader } = jest.requireActual('../components/app_header');
   return {
-    KnowledgePage: ({ headerProps }: { headerProps: NightshiftAppHeaderProps }) => (
+    KnowledgePage: () => (
       <>
-        <NightshiftAppHeader {...headerProps} page="knowledge" />
+        <NightshiftAppHeader page="knowledge" />
         <div data-test-subj="knowledgePageStub" />
       </>
     ),

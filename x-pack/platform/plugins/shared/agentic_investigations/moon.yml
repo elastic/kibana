@@ -74,6 +74,7 @@ dependsOn:
   - '@kbn/alerting-types'
   - '@kbn/charts-plugin'
   - '@kbn/flyout-template'
+  - '@kbn/flyout-info-blocks'
 tags:
   - plugin
   - prod

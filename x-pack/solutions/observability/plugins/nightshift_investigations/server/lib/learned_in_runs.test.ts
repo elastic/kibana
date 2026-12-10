@@ -63,10 +63,15 @@ describe('collectLearnedInRuns', () => {
     expect(runs.map(({ id }) => id)).toEqual(['scan-2', 'conv-1', 'scan-1']);
     expect(runs[2]).toMatchObject({
       kind: 'scan',
-      label: 'GitHub scan · 1 Dec',
+      // Day-only stored labels are refreshed from `at` so same-day scans stay distinct.
+      label: 'GitHub scan · 1 Dec, 00:00:00',
       count: 3,
       counts: { wiki: 2, teams: 0, services: 1 },
       created: 2,
+    });
+    expect(runs[0]).toMatchObject({
+      id: 'scan-2',
+      label: 'Rootly scan · 8 Dec, 00:00:00',
     });
     // A conversation shows its latest write and the label it had then.
     expect(runs[1]).toMatchObject({
