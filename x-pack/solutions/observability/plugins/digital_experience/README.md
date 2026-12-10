@@ -722,7 +722,7 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   `withFailedRequests`, `withFrustration`, one at a time) and the selected tile again goes back to
   all of them. The tiles count the sessions the search and the other filters keep, but not the
   issue filters, so each keeps showing what selecting it would list. The list route returns the
-  previous period's counts as `kpis.previous` on the first page only (paging doesn't change them).
+  previous period's counts as `kpis.previous` on every page (paging doesn't change them).
 - **Chart:** **Sessions over time**, a stacked bar chart of the sessions by start time, in about 60
   buckets, between the tiles and the filters: the sessions with issues on the bottom, the others
   above. "Issues" are the selected tile's (any of the three signals when it is **Sessions**), and

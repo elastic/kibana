@@ -385,8 +385,12 @@ describe('buildSessionsHistogramRequest', () => {
         fixed_interval: `${30 * 60_000}ms`,
         min_doc_count: 0,
         extended_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
-        // A session that started before the range has no bucket before it.
-        hard_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
+        // A session that started before the range has no bucket before it, and the bucket that
+        // holds the end of the range stays.
+        hard_bounds: {
+          min: Date.parse(baseParams.start),
+          max: Date.parse(baseParams.end) + 30 * 60_000,
+        },
       },
       aggs: {
         with_issues: {

@@ -421,6 +421,9 @@ apiTest.describe(
             frustration_count: 4,
             frustration_targets: [FRUSTRATED_TARGET, DEAD_TARGET],
             frustration_pages: ['/home'],
+            // Each issue is on the page viewed last before it.
+            js_error_pages: ['/cart'],
+            failed_request_pages: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
             // All three requests report 10 ms, one with no response.

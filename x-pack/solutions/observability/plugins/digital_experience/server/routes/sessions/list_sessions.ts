@@ -460,8 +460,12 @@ export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): 
           fixed_interval: `${histogramIntervalOf(params)}ms`,
           min_doc_count: 0,
           extended_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
-          // A session that started before the range is in it, but its bucket is not.
-          hard_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
+          // A session that started before the range is in it, but its bucket is not. The upper
+          // bound is a bucket's start, so the one that holds the end of the range stays.
+          hard_bounds: {
+            min: Date.parse(params.start),
+            max: Date.parse(params.end) + histogramIntervalOf(params),
+          },
         },
         aggs: {
           with_issues: {
