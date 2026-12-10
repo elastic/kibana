@@ -297,9 +297,12 @@ describe('proposal action audit events', () => {
       ['is executed again', 'executing', { status: 'executing' }],
       ['is written failed a second time', 'failed', { status: 'failed' }],
       ['is written succeeded a second time', 'succeeded', { status: 'succeeded' }],
-    ])('returns nothing when an action that %s does not change status', (_, previous, overrides) => {
-      expect(transition(overrides, previous)).toBeUndefined();
-    });
+    ])(
+      'returns nothing when an action that %s does not change status',
+      (_, previous, overrides) => {
+        expect(transition(overrides, previous)).toBeUndefined();
+      }
+    );
 
     it.each<Proposal['status']>(['executing', 'succeeded', 'failed'])(
       'returns nothing for a proposal with no action, even when %s',
@@ -328,13 +331,16 @@ describe('proposal action audit events', () => {
       ['a start', { status: 'executing' }],
       ['a successful end', { status: 'succeeded' }],
       ['a failed end', { status: 'failed', executionError: 'host prod-web-1 not found' }],
-    ] as Array<[string, Partial<Proposal>]>)('never carries the action input on %s', (_, overrides) => {
-      const event = transition(overrides);
+    ] as Array<[string, Partial<Proposal>]>)(
+      'never carries the action input on %s',
+      (_, overrides) => {
+        const event = transition(overrides);
 
-      expect(event).toBeDefined();
-      expect(JSON.stringify(event)).not.toContain('prod-web-1');
-      expect(JSON.stringify(event)).not.toContain('hunter2');
-    });
+        expect(event).toBeDefined();
+        expect(JSON.stringify(event)).not.toContain('prod-web-1');
+        expect(JSON.stringify(event)).not.toContain('hunter2');
+      }
+    );
 
     it('never carries the stored failure text, which can quote the action input', () => {
       const event = transition({

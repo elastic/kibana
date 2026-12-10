@@ -2066,10 +2066,23 @@ describe('ProposalsService', () => {
         parentExecutionId: EXECUTION_ID,
       };
       /** The gate run itself, whose own writes are recovery writes. */
-      const gateRun = { ...CALLER, workflowId: 'system-create-proposal', executionId: EXECUTION_ID };
+      const gateRun = {
+        ...CALLER,
+        workflowId: 'system-create-proposal',
+        executionId: EXECUTION_ID,
+      };
 
       it.each([
-        ['a start', { id: 'proposal-1', status: 'executing', decision: 'approved', decidedBy: analyst('analyst'), decisionMode: 'manual' } as const],
+        [
+          'a start',
+          {
+            id: 'proposal-1',
+            status: 'executing',
+            decision: 'approved',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          } as const,
+        ],
         ['an end', { id: 'proposal-1', status: 'succeeded' } as const],
       ])(
         'attributes %s by the resolve run of the gate to the approver, whose request the run carries',
@@ -2096,7 +2109,7 @@ describe('ProposalsService', () => {
       );
 
       it.each([
-        ['another gate\'s child', { ...resolveChild, parentExecutionId: 'other-gate-exec' }],
+        ["another gate's child", { ...resolveChild, parentExecutionId: 'other-gate-exec' }],
         ['a run with no parent', { ...resolveChild, parentExecutionId: undefined }],
         ['a child of another workflow', { ...resolveChild, workflowId: 'some-other-workflow' }],
       ])('attributes an end by %s to no user', async (_, caller) => {
@@ -2175,12 +2188,9 @@ describe('ProposalsService', () => {
           { workflowId: ACTION_WORKFLOW_ID, executionId: 'action-exec' },
         ]);
 
-        await service.update(
-          { id: 'proposal-1', status: 'succeeded' },
-          SPACE_ID,
-          CALLER,
-          { linkActionExecution: true }
-        );
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER, {
+          linkActionExecution: true,
+        });
 
         expect(audit.asScoped).toHaveBeenCalledWith(request);
         expect(audit.withoutRequest.log).not.toHaveBeenCalled();
@@ -2212,7 +2222,11 @@ describe('ProposalsService', () => {
         const { service } = createService(storage, undefined, audit);
 
         await service.update(
-          { id: 'proposal-1', status: 'failed', executionError: 'rule "Suspicious PowerShell" not found' },
+          {
+            id: 'proposal-1',
+            status: 'failed',
+            executionError: 'rule "Suspicious PowerShell" not found',
+          },
           SPACE_ID,
           CALLER
         );
@@ -2283,7 +2297,9 @@ describe('ProposalsService', () => {
       });
 
       it('audits nothing for a proposal that carries no action', async () => {
-        const storage = createStorage(baseDocument({ actionWorkflowId: undefined, actionInput: undefined }));
+        const storage = createStorage(
+          baseDocument({ actionWorkflowId: undefined, actionInput: undefined })
+        );
         const audit = createAudit();
         const { service } = createService(storage, undefined, audit);
 
@@ -2307,8 +2323,16 @@ describe('ProposalsService', () => {
         const audit = createAudit();
         const { service } = createService(storage, undefined, audit);
 
-        await service.update({ id: 'proposal-1', status: 'failed', executionError: 'first' }, SPACE_ID, CALLER);
-        await service.update({ id: 'proposal-1', status: 'failed', executionError: 'second' }, SPACE_ID, CALLER);
+        await service.update(
+          { id: 'proposal-1', status: 'failed', executionError: 'first' },
+          SPACE_ID,
+          CALLER
+        );
+        await service.update(
+          { id: 'proposal-1', status: 'failed', executionError: 'second' },
+          SPACE_ID,
+          CALLER
+        );
 
         expect(storage.index).toHaveBeenCalledTimes(2);
         expect(audit.events()).toHaveLength(1);
@@ -2379,7 +2403,11 @@ describe('ProposalsService', () => {
         const audit = createAudit();
         const { service } = createService(storage, undefined, audit);
 
-        await service.update({ id: 'proposal-1', executionError: 'still running' }, SPACE_ID, CALLER);
+        await service.update(
+          { id: 'proposal-1', executionError: 'still running' },
+          SPACE_ID,
+          CALLER
+        );
 
         expect(storage.index).toHaveBeenCalledTimes(1);
         expect(audit.events()).toEqual([]);
@@ -2393,13 +2421,15 @@ describe('ProposalsService', () => {
           throw new Error('sink closed');
         });
 
-        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+        const proposal = await service.update(
+          { id: 'proposal-1', status: 'succeeded' },
+          SPACE_ID,
+          CALLER
+        );
 
         expect(proposal.status).toBe('succeeded');
         expect(logger.warn).toHaveBeenCalledTimes(1);
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('sink closed')
-        );
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('sink closed'));
       });
 
       it('does not fail an update that landed when the audit service itself throws', async () => {
@@ -2410,20 +2440,26 @@ describe('ProposalsService', () => {
           throw new Error('audit service down');
         });
 
-        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+        const proposal = await service.update(
+          { id: 'proposal-1', status: 'succeeded' },
+          SPACE_ID,
+          CALLER
+        );
 
         expect(proposal.status).toBe('succeeded');
         expect(logger.warn).toHaveBeenCalledTimes(1);
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('audit service down')
-        );
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('audit service down'));
       });
 
       it('audits nothing, and warns nothing, when there is no audit service', async () => {
         const storage = createStorage(approved());
         const { service, logger } = createService(storage);
 
-        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+        const proposal = await service.update(
+          { id: 'proposal-1', status: 'succeeded' },
+          SPACE_ID,
+          CALLER
+        );
 
         expect(proposal.status).toBe('succeeded');
         expect(logger.warn).not.toHaveBeenCalled();

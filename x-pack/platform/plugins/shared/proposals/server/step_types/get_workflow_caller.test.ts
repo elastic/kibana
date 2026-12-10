@@ -17,7 +17,7 @@ const runContext = (overrides: Partial<WorkflowContext> = {}) =>
     execution: { id: 'resolve-exec', triggeredBy: 'manual' },
     inputs: {},
     ...overrides,
-  } as unknown as WorkflowContext);
+  }) as unknown as WorkflowContext;
 
 describe('getWorkflowCaller', () => {
   it('names the execution that started the run as its child, from the run context', () => {
@@ -39,7 +39,9 @@ describe('getWorkflowCaller', () => {
 
   it('does not take a parent from the inputs, which a caller of the run can set', () => {
     const caller = getWorkflowCaller(
-      runContext({ inputs: { parentExecutionId: 'gate-exec', parent: { executionId: 'gate-exec' } } }),
+      runContext({
+        inputs: { parentExecutionId: 'gate-exec', parent: { executionId: 'gate-exec' } },
+      }),
       request
     );
 

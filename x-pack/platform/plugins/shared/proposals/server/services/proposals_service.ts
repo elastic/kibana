@@ -287,7 +287,9 @@ const isOwningResolveRun = (
  * `executing` and the outcome, so it is the run that acts for the decider. The gate's own writes
  * after that are recovery writes and are not. The parent comes from the run's own context (see
  * `getWorkflowCaller`), which a step test can override, so this refuses ordinary runs, not a
- * deliberate impersonation.
+ * deliberate impersonation. The gate starts the resolve run only with a sync `workflow.execute`;
+ * an async parent would match too, so changing that in the managed gate definition must revisit
+ * this check.
  */
 const isResolveRunOfGate = (
   proposal: Pick<Proposal, 'workflowExecutionId'>,
@@ -1171,6 +1173,9 @@ export class ProposalsService {
     }
     // Whose act the write is, for its audit event: the run the approver's answer started. On a
     // gated proposal that is the gate's resolve child once an answer is recorded, not the gate.
+    // The decided check is defence in depth: VALID_STATUSES only allows executing, succeeded and
+    // failed (besides no_action, which logs no event) under an approved decision, so it cannot be
+    // false on a write that logs an event.
     const actsForDecider = isGateless
       ? ownsRecord
       : isResolveRunOfGate(stored.proposal, caller) &&
@@ -1393,7 +1398,9 @@ export class ProposalsService {
         // A workflow runs as whoever triggered it, so a step's write is theirs. A
         // settle that a read triggered is nobody's act: the reader did not end
         // this action, so it is recorded against no user.
-        const auditLogger = auditAs.request ? audit.asScoped(auditAs.request) : audit.withoutRequest;
+        const auditLogger = auditAs.request
+          ? audit.asScoped(auditAs.request)
+          : audit.withoutRequest;
         auditLogger.log(event);
       }
     } catch (error) {
