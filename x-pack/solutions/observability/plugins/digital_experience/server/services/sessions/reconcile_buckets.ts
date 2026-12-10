@@ -170,7 +170,11 @@ export const diffStaleSessionIds = ({
       }
       continue;
     }
-    if (raw.eventCount > existing.eventCount || (raw.replayStartCount > 0 && !existing.hasReplay)) {
+    // A late replay start alone rebuilds the session only when its events are all there, or the
+    // rebuild would shrink the summary just to set `has_replay`.
+    const lateReplay =
+      raw.replayStartCount > 0 && !existing.hasReplay && raw.eventCount >= existing.eventCount;
+    if (raw.eventCount > existing.eventCount || lateReplay) {
       stale.add(raw.session);
     }
   }
@@ -441,6 +445,11 @@ export const reconcileDirtyBuckets = async ({
     };
   }
 
+  // The run's budgets already count this probe's query, so the clock starts before it: a slow probe
+  // must not carry the pass past the run's time limit, where Task Manager drops the run's state.
+  const started = Date.now();
+  const deadline = started + budgetMs;
+  const stopAt = started + timeLimitMs;
   const actual = await queryBucketEventCounts(
     esClient,
     { changedFrom: iso(trackedFromMs), changedTo: iso(sealedToMs) },
@@ -479,9 +488,6 @@ export const reconcileDirtyBuckets = async ({
     }
   }
 
-  const started = Date.now();
-  const deadline = started + budgetMs;
-  const stopAt = started + timeLimitMs;
   let rebuiltSessions = 0;
   let completedBuckets = 0;
   // Sessions already rebuilt in an earlier dirty bucket of this pass have already incorporated

@@ -487,7 +487,9 @@ export const runSessionsTask = async ({
               } sessions${reconciled.finished ? '' : ', the rest are left for the next run'}.`
             );
           }
-          if (syncDelay) {
+          // A probe the budget cut short runs again next time over the same late events, so only
+          // a finished one counts towards the wait.
+          if (syncDelay && reconciled.finished) {
             const { state: delayed, change } = nextSyncDelay(syncDelay, reconciled, {
               now,
               checkpoint: result.checkpoint,

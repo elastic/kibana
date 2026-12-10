@@ -143,6 +143,9 @@ describe('reconcile_buckets helpers', () => {
         { service: 'shop', session: 'late-replay', eventCount: 15, replayStartCount: 1 },
         // Existing summary has higher eventCount (old session straddled rebuildFrom) -> NOT stale
         { service: 'shop', session: 'straddled-24h', eventCount: 10, replayStartCount: 0 },
+        // Late replay start on a session straddling rebuildFrom -> NOT stale, as rebuilding it
+        // would shrink the summary just to set has_replay
+        { service: 'shop', session: 'straddled-replay', eventCount: 10, replayStartCount: 1 },
         // Shared session ID across two services: one unchanged, one grew -> stale
         { service: 'app-a', session: 'shared-sid', eventCount: 10, replayStartCount: 0 },
         { service: 'app-b', session: 'shared-sid', eventCount: 12, replayStartCount: 0 },
@@ -152,6 +155,7 @@ describe('reconcile_buckets helpers', () => {
         { service: 'shop', session: 'late-events', eventCount: 20, hasReplay: false },
         { service: 'shop', session: 'late-replay', eventCount: 15, hasReplay: false },
         { service: 'shop', session: 'straddled-24h', eventCount: 40, hasReplay: false },
+        { service: 'shop', session: 'straddled-replay', eventCount: 40, hasReplay: false },
         { service: 'app-a', session: 'shared-sid', eventCount: 10, hasReplay: false },
         { service: 'app-b', session: 'shared-sid', eventCount: 8, hasReplay: false },
       ],
@@ -201,6 +205,8 @@ interface EsqlAnswers {
   raw?: RowsOf;
   /** `[service, session, start_time, end_time, event_count, page_view_count]` of the summary query. */
   summaries?: Rows;
+  /** Called with the kind of each query as it is answered. */
+  onAsk?: (kind: string) => void;
 }
 
 const rowsOf = (rows: RowsOf | undefined, query: string): Rows =>
@@ -208,7 +214,13 @@ const rowsOf = (rows: RowsOf | undefined, query: string): Rows =>
 
 /** A fake ES|QL that answers each kind of query, recording the kinds asked and the summary queries. */
 const fakeEs = (answers: EsqlAnswers) => {
-  const asked: string[] = [];
+  const asked = {
+    kinds: [] as string[],
+    push(kind: string) {
+      this.kinds.push(kind);
+      answers.onAsk?.(kind);
+    },
+  };
   const summaryQueries: string[] = [];
   const client = createEsClient((query) => {
     if (query.includes('BUCKET(@timestamp')) {
@@ -254,7 +266,7 @@ const fakeEs = (answers: EsqlAnswers) => {
       answers.summaries ?? []
     );
   });
-  return { ...client, asked, summaryQueries };
+  return { ...client, asked: asked.kinds, summaryQueries };
 };
 
 describe('reconcileDirtyBuckets', () => {
@@ -416,6 +428,36 @@ describe('reconcileDirtyBuckets', () => {
     expect(diff).toEqual({ staleIds: ['s2'], finished: true });
     // The batch of 2 (sessionsPerQuery(10)) filled maxRows, then went again as 2 batches of 1.
     expect(asked.filter((kind) => kind === 'raw')).toHaveLength(3);
+  });
+
+  it('counts the probe against the run budget, so a slow probe leaves the buckets for the next run', async () => {
+    // The bucket count query takes the whole 45s budget.
+    let clock = NOW;
+    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const { esClient } = fakeEs({
+      buckets: [
+        [50, b1],
+        [60, b2],
+      ],
+      onAsk: (kind) => {
+        if (kind === 'buckets') {
+          clock += 45_000;
+        }
+      },
+    });
+
+    try {
+      const res = await reconcile(esClient, {
+        bucketCounts: { [String(b1)]: 10, [String(b2)]: 10 },
+        bucketTrackedFrom: new Date(b1).toISOString(),
+        lastReconcileProbeAt: probedBefore,
+      });
+
+      expect(res).toEqual(expect.objectContaining({ finished: false, dirtyBuckets: 2 }));
+      expect(res.state.lastReconcileProbeAt).toBe(probedBefore);
+    } finally {
+      dateNow.mockRestore();
+    }
   });
 
   it('leaves unfinished buckets dirty and probe timestamp unset when budget runs out', async () => {

@@ -736,6 +736,26 @@ describe('runSessionsTask', () => {
         );
       });
 
+      it('counts only a finished probe, as a cut-short one runs again over the same events', async () => {
+        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+          state,
+          probedEvents: 10_000,
+          lateEvents: 400,
+          dirtyBuckets: 1,
+          rebuiltSessions: 0,
+          finished: false,
+        }));
+
+        const { state } = await run({ ...lateState, lateProbeStreak: 1 });
+
+        expect(state).toEqual(
+          expect.objectContaining({
+            syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
+            lateProbeStreak: 1,
+          })
+        );
+      });
+
       it('changes nothing in a run that does not probe', async () => {
         const { state } = await run({ ...lateState, syncDelaySeconds: 900, lateProbeStreak: 1 });
 
