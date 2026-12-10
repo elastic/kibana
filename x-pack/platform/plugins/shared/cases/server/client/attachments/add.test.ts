@@ -269,10 +269,7 @@ describe('addComment', () => {
       expect(extractAndAddObservablesMock).toHaveBeenCalledWith(
         caseId,
         expect.anything(),
-        expect.objectContaining({
-          id: theCase.id,
-          attributes: expect.objectContaining({ owner: theCase.attributes.owner }),
-        }),
+        expect.objectContaining({ owner: theCase.attributes.owner }),
         clientArgs
       );
     });

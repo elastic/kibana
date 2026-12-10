@@ -90,7 +90,7 @@ const createAttachments = async (
     });
 
     const {
-      attributes: { owner },
+      attributes: { owner, settings },
     } = model.savedObject;
     const caseInfo = { id: caseId, owner };
 
@@ -109,7 +109,7 @@ const createAttachments = async (
     const caseWithObservables = await extractAndAddObservables(
       caseId,
       decodedAttachments,
-      updatedModel.savedObject,
+      { settings, owner },
       clientArgs
     );
 
