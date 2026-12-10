@@ -16,13 +16,15 @@ import { kuerySchema, rangeSchema, probabilitySchema } from '../../default_api_t
  * range and a duration range in microseconds. Every part is optional and none changes the
  * request without it.
  */
-const selectionSchema = lazySchema(() => z.object({
-  selectionStart: z.string().max(64).transform(isoToEpoch).optional(),
-  selectionEnd: z.string().max(64).transform(isoToEpoch).optional(),
-  selectionMinDuration: z.coerce.number().nonnegative().optional(),
-  selectionMaxDuration: z.coerce.number().nonnegative().optional(),
-  selectionFailedOnly: BooleanFromString.optional(),
-}));
+const selectionSchema = lazySchema(() =>
+  z.object({
+    selectionStart: z.string().max(64).transform(isoToEpoch).optional(),
+    selectionEnd: z.string().max(64).transform(isoToEpoch).optional(),
+    selectionMinDuration: z.coerce.number().nonnegative().optional(),
+    selectionMaxDuration: z.coerce.number().nonnegative().optional(),
+    selectionFailedOnly: BooleanFromString.optional(),
+  })
+);
 
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
