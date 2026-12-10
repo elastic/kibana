@@ -61,8 +61,9 @@ jest.mock('../../../data/automations/use_automations', () => ({
   }),
 }));
 jest.mock('../header', () => ({ NightshiftHeader: () => null }));
-jest.mock('./intro_banner_video', () => ({ IntroBannerVideo: () => null }));
-jest.mock('./nightshift_setup_prompt', () => ({ NightshiftSetupPrompt: () => null }));
+jest.mock('./nightshift_setup_prompt', () => ({
+  NightshiftSetupPrompt: () => <div data-test-subj="setupPromptStub" />,
+}));
 jest.mock('./add_data_step', () => ({
   ...jest.requireActual('./add_data_step'),
   OnboardingAddDataStep: () => <div data-test-subj="addDataStepStub" />,
@@ -156,16 +157,34 @@ describe('NightshiftOnboarding', () => {
     mockAutomations = [];
   });
 
-  it('keeps the intro banner dismissed on reload', () => {
-    mockConnectors({ '.new_relic': 1 });
-    const { unmount } = renderOnboarding();
+  describe('Enable step', () => {
+    beforeEach(() => {
+      mockConnectors({});
+      (useOnboarding as jest.Mock).mockReturnValue({
+        data: { agent_installed: false },
+        isInitialLoading: false,
+      });
+    });
 
-    fireEvent.click(screen.getByTestId('nightshiftOnboardingIntroBannerDismiss'));
-    expect(screen.queryByTestId('nightshiftOnboardingIntroBanner')).not.toBeInTheDocument();
+    it('shows the setup content and the stepper in one card', () => {
+      renderOnboarding();
 
-    unmount();
-    renderOnboarding();
-    expect(screen.queryByTestId('nightshiftOnboardingIntroBanner')).not.toBeInTheDocument();
+      const card = screen.getByTestId('nightshiftOnboardingEnableCard');
+      expect(card).toContainElement(screen.getByTestId('setupPromptStub'));
+      expect(card).toContainElement(stepsCard());
+      expect(currentStep()).toBe('enable');
+      expect(screen.queryByTestId('nightshiftOnboardingStepTitle')).not.toBeInTheDocument();
+    });
+
+    it('moves on to Add data without the setup card once enabled', () => {
+      mockOnboarding();
+
+      renderOnboarding();
+
+      expect(screen.queryByTestId('nightshiftOnboardingEnableCard')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('setupPromptStub')).not.toBeInTheDocument();
+      expect(currentStep()).toBe('addData');
+    });
   });
 
   describe('Add data step', () => {
@@ -389,14 +408,14 @@ describe('NightshiftOnboarding', () => {
       mockConnectors({ '.new_relic': 1, '.github': 0 });
     });
 
-    it('keeps Try first investigation current and unchecked, and Create first automation off', () => {
+    it('keeps Run your first investigation current and unchecked, and Create first automation off', () => {
       renderOnboarding(running);
 
       expect(currentStep()).toBe('investigate');
       expect(isChecked('investigate')).toBe(false);
       expect(isChecked('automate')).toBe(false);
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
-        'Try first investigation'
+        'Run your first investigation'
       );
       expect(stepsCard()).toHaveTextContent('Agent is investigating…');
     });
@@ -426,7 +445,7 @@ describe('NightshiftOnboarding', () => {
       expect(screen.getByTestId('automationStepStub')).toBeInTheDocument();
     });
 
-    it('shows the suggestions again on a detour back to Try first investigation', () => {
+    it('shows the suggestions again on a detour back to Run your first investigation', () => {
       renderOnboarding(running);
 
       fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-addData'));

@@ -51,6 +51,22 @@ describe('TableFieldValueCell (attack)', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('preserves whitespace so a trailing space in a value is rendered and selectable', () => {
+    render(
+      <TestProviders>
+        <TableFieldValueCell
+          data={{ ...hostIpData, field: 'process.command_line', type: 'string' }}
+          attackId={attackId}
+          values={['"C:\\PROGRAMM\\test" ']}
+        />
+      </TestProviders>
+    );
+
+    expect(screen.getByTestId('attack-field-process.command_line')).toHaveStyle(
+      'white-space: pre-wrap'
+    );
+  });
+
   describe('when BrowserField metadata is NOT available', () => {
     it('renders only limited values initially and all values after clicking "Show more"', async () => {
       const user = userEvent.setup();
