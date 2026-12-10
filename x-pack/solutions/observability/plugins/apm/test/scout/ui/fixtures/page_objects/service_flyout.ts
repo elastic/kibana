@@ -14,7 +14,7 @@ export class ServiceFlyoutPage {
   public readonly title: Locator;
   public readonly actions: Locator;
   public readonly transactionsSection: Locator;
-  public readonly transactionRows: Locator;
+  public readonly transactionSparklines: Locator;
   public readonly apmCharts: Locator;
 
   constructor(private readonly page: ScoutPage) {
@@ -23,7 +23,9 @@ export class ServiceFlyoutPage {
     this.title = page.testSubj.locator('serviceFlyoutTitleLink');
     this.actions = page.testSubj.locator('serviceFlyoutActionsButton');
     this.transactionsSection = page.testSubj.locator('serviceFlyoutSection-transactions-loaded');
-    this.transactionRows = this.transactionsSection.locator('tbody tr');
+    this.transactionSparklines = this.transactionsSection.locator(
+      '[data-test-subj="transactionSparklineChart"]'
+    );
     this.apmCharts = page.testSubj.locator('serviceFlyoutApmCharts');
   }
 

@@ -86,7 +86,7 @@ test.describe(
         timeout: EXTENDED_TIMEOUT,
       });
 
-      await expect(serviceFlyoutPage.transactionRows).toHaveCount(3, {
+      await expect(serviceFlyoutPage.transactionSparklines).toHaveCount(3, {
         timeout: EXTENDED_TIMEOUT,
       });
     });
