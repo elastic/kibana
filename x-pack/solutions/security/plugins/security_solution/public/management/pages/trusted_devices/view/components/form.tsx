@@ -384,12 +384,17 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
     useDebounce(() => setDebouncedSearch(search), 500, [search]);
     const query = debouncedSearch.field === field ? debouncedSearch.value : '';
 
-    const { data: defaultSuggestions, isInitialLoading: isLoadingDefaultSuggestions } =
-      useGetTrustedDeviceSuggestions({ field, enabled: suggestionsEnabled });
+    const {
+      data: defaultSuggestions,
+      isInitialLoading: isLoadingDefaultSuggestions,
+      isError: isDefaultSuggestionsError,
+    } = useGetTrustedDeviceSuggestions({ field, enabled: suggestionsEnabled });
+    // If the field's default list failed (already reported with a toast), typed searches would
+    // fail too and stack one more toast per search, so they're skipped for that field.
     const { data: querySuggestions } = useGetTrustedDeviceSuggestions({
       field,
       query,
-      enabled: suggestionsEnabled && query !== '',
+      enabled: suggestionsEnabled && query !== '' && !isDefaultSuggestionsError,
     });
 
     // While a refined search (same field, typed text extended) loads, the previous results stay

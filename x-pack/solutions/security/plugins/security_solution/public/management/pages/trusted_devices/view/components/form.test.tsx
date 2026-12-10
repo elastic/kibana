@@ -1050,6 +1050,29 @@ describe('Trusted devices form', () => {
       );
     });
 
+    it('should not search typed text when the default suggestions failed to load', async () => {
+      (useGetTrustedDeviceSuggestions as jest.Mock)
+        .mockImplementation(({ query = '' }) => ({
+          data: undefined,
+          isInitialLoading: false,
+          isError: query === '',
+          error: query === '' ? new Error('boom') : null,
+        }))
+        .mockClear();
+
+      await render();
+      await userEvent.type(getEntryValueField(), 'abc');
+
+      await waitFor(() =>
+        expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+          expect.objectContaining({ query: 'abc', enabled: false })
+        )
+      );
+      expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'abc', enabled: true })
+      );
+    });
+
     describe('when typing a value', () => {
       beforeEach(() => {
         // Queries without an entry here are still loading
