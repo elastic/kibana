@@ -100,7 +100,8 @@ apiTest.describe(
     let createdSeedIndex = false;
 
     apiTest.beforeAll(async ({ esClient }) => {
-      createdSeedIndex = await seedAlerts(esClient, [...alertIds, ...queryAlertIds]);
+      createdSeedIndex = await seedAlerts(esClient, alertIds);
+      await seedAlerts(esClient, queryAlertIds);
       await seedAlerts(esClient, overLimitAlertIds);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
     });
