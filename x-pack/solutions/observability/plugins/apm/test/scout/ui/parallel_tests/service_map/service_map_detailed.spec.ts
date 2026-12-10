@@ -13,6 +13,7 @@ import {
   DEPENDENCY_POSTGRESQL,
   EDGE_OPBEANS_JAVA_TO_POSTGRESQL,
   EXTENDED_TIMEOUT,
+  PRODUCT_TRANSACTION_NAME,
   SERVICE_MAP_KUERY_OPBEANS,
   SERVICE_OPBEANS_JAVA,
   SERVICE_OPBEANS_NODE,
@@ -86,8 +87,32 @@ test.describe(
         timeout: EXTENDED_TIMEOUT,
       });
 
-      await expect(serviceFlyoutPage.transactionSparklines).toHaveCount(3, {
+      // The flyout is too narrow for sparklines at this viewport: the name keeps the space instead.
+      await expect(serviceFlyoutPage.getTransactionName(PRODUCT_TRANSACTION_NAME)).toBeVisible({
         timeout: EXTENDED_TIMEOUT,
+      });
+      await expect(serviceFlyoutPage.transactionSparklines).toHaveCount(0);
+    });
+
+    test.describe('wide viewport', () => {
+      test.use({ viewport: { width: 1920, height: 1200 } });
+
+      test('shows sparklines in the flyout transactions table', async ({
+        pageObjects: { serviceMapPage, serviceFlyoutPage },
+      }) => {
+        await serviceMapPage.clickFitView();
+        await serviceMapPage.waitForServiceNodeToLoad(SERVICE_OPBEANS_JAVA);
+        await serviceMapPage.openServiceNodeFlyout(SERVICE_OPBEANS_JAVA);
+
+        await expect(serviceFlyoutPage.transactionsSection).toBeVisible({
+          timeout: EXTENDED_TIMEOUT,
+        });
+        await expect(serviceFlyoutPage.getTransactionName(PRODUCT_TRANSACTION_NAME)).toBeVisible({
+          timeout: EXTENDED_TIMEOUT,
+        });
+        await expect(serviceFlyoutPage.transactionSparklines).toHaveCount(3, {
+          timeout: EXTENDED_TIMEOUT,
+        });
       });
     });
 
