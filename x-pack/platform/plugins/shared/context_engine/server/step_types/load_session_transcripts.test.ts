@@ -69,9 +69,7 @@ describe('loadSessionTranscripts step', () => {
     await expect(run()).resolves.toEqual({
       output: {
         memories: [memory],
-        memory_refs: [
-          { id: 'session:s/t', updated_at: '2026-11-12T08:00:00.000Z', permissions },
-        ],
+        memory_refs: [{ id: 'session:s/t', updated_at: '2026-11-12T08:00:00.000Z', permissions }],
       },
     });
   });
