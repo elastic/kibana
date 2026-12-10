@@ -158,7 +158,7 @@ export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 11,
+  version: 12,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {

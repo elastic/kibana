@@ -18,6 +18,11 @@ export const DEFAULT_DRAIN_BUDGET_SECONDS = 1440;
 export const DRAIN_MAX_PAGES = 100;
 /** The timeout of one batch workflow, in minutes (`dreaming_transcripts_batch.yaml`). */
 export const DEFAULT_BATCH_TIMEOUT_MINUTES = 25;
+/**
+ * Tasks a Kibana node runs at once (`xpack.task_manager.capacity`). Each running batch is a task, so
+ * a `parallel` step never has more batches in flight than this on one node.
+ */
+export const DEFAULT_TASK_MANAGER_CAPACITY = 10;
 
 export interface TraceDreamingThroughputInput {
   /** Branches of the `parallel` step running at once. */
@@ -30,6 +35,15 @@ export interface TraceDreamingThroughputInput {
   batchTokens: number;
   /** Estimated tokens one page reads (`max_tokens`). */
   pageTokens: number;
+  /**
+   * Batches of a page when known, for example counted from a read. Defaults to the fully packed
+   * `pageTokens / batchTokens`; sessions that do not fill a batch make more.
+   */
+  batches?: number;
+  /** Seconds the engine takes to start a batch once a slot is free, per wave. Defaults to 0. */
+  waveOverheadSeconds?: number;
+  /** Tasks the node runs at once. Defaults to {@link DEFAULT_TASK_MANAGER_CAPACITY}. */
+  taskManagerCapacity?: number;
   /** Seconds a page spends outside its batches: the read, the tally and the checkpoint. Defaults to 0. */
   pageOverheadSeconds?: number;
   /** Input tokens per minute the connector accepts. Omit when unknown. */
@@ -57,7 +71,7 @@ export interface TraceDreamingThroughput {
   fitsBatchTimeout: boolean;
   /** Estimated tokens one run processes: every page when the run and its batches end in time, none otherwise. */
   tokensPerRun: number;
-  /** Batches in flight at once: the concurrency, or fewer when a page has fewer batches. */
+  /** Batches in flight at once: the concurrency, or fewer when the task capacity or the page's batches are fewer. */
   batchesInFlight: number;
   /**
    * Input tokens the batches submit within one minute at the start of a wave: each batch sends its
@@ -87,20 +101,28 @@ export const modelTraceDreamingThroughput = ({
   batchLatencySeconds,
   batchTokens,
   pageTokens,
+  batches,
+  waveOverheadSeconds = 0,
+  taskManagerCapacity = DEFAULT_TASK_MANAGER_CAPACITY,
   pageOverheadSeconds = 0,
   connectorTokensPerMinute,
   drainBudgetSeconds = DEFAULT_DRAIN_BUDGET_SECONDS,
   batchTimeoutMinutes = DEFAULT_BATCH_TIMEOUT_MINUTES,
 }: TraceDreamingThroughputInput): TraceDreamingThroughput => {
-  const effectiveConcurrency = Math.min(Math.max(1, concurrency), DEFAULT_PARALLEL_MAX_CONCURRENCY);
+  const effectiveConcurrency = Math.min(
+    Math.max(1, concurrency),
+    DEFAULT_PARALLEL_MAX_CONCURRENCY,
+    Math.max(1, taskManagerCapacity)
+  );
   const timeoutSeconds = runTimeoutMinutes * 60;
 
   const batchesPerPage = Math.min(
-    Math.ceil(pageTokens / batchTokens),
+    batches ?? Math.ceil(pageTokens / batchTokens),
     MAX_SESSION_TRANSCRIPTS_BATCHES
   );
+  const waveSeconds = batchLatencySeconds + waveOverheadSeconds;
   const wavesPerPage = Math.ceil(batchesPerPage / effectiveConcurrency);
-  const pageSeconds = wavesPerPage * batchLatencySeconds + pageOverheadSeconds;
+  const pageSeconds = wavesPerPage * waveSeconds + pageOverheadSeconds;
   // The first page always runs. After page k the loop continues while (k + 1) pages fit the budget.
   const pagesPerRun = Math.min(
     DRAIN_MAX_PAGES,
@@ -112,7 +134,7 @@ export const modelTraceDreamingThroughput = ({
   const tokensPerPage = Math.min(pageTokens, batchesPerPage * batchTokens);
 
   const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
-  const startsPerMinute = Math.ceil(60 / batchLatencySeconds);
+  const startsPerMinute = Math.ceil(60 / waveSeconds);
   const peakTokensPerMinute = batchesInFlight * batchTokens * startsPerMinute;
   const tokensPerRun = fitsTimeout && fitsBatchTimeout ? pagesPerRun * tokensPerPage : 0;
 

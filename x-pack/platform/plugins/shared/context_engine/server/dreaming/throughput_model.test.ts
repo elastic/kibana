@@ -11,7 +11,11 @@ import {
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
 } from '../../common/step_types/dreaming_memory';
 import { MAX_SESSION_TRANSCRIPTS_BATCHES } from '../../common/step_types/read_session_transcripts';
-import { DRAIN_MAX_PAGES, modelTraceDreamingThroughput } from './throughput_model';
+import {
+  DEFAULT_TASK_MANAGER_CAPACITY,
+  DRAIN_MAX_PAGES,
+  modelTraceDreamingThroughput,
+} from './throughput_model';
 
 const defaults = {
   concurrency: 4,
@@ -56,6 +60,7 @@ describe('modelTraceDreamingThroughput', () => {
     const result = modelTraceDreamingThroughput({
       ...defaults,
       concurrency: 12,
+      taskManagerCapacity: 12,
       batchLatencySeconds: 1600,
     });
     expect(result.fitsTimeout).toBe(true);
@@ -96,6 +101,7 @@ describe('modelTraceDreamingThroughput', () => {
       ...defaults,
       concurrency: 50,
       pageTokens: 10_000_000,
+      taskManagerCapacity: 50,
     });
     expect(result.batchesPerPage).toBe(MAX_SESSION_TRANSCRIPTS_BATCHES);
     expect(result.wavesPerPage).toBe(
@@ -126,6 +132,42 @@ describe('modelTraceDreamingThroughput', () => {
     expect(result.peakTokensPerMinute).toBe(200_000);
     expect(result.withinConnectorRate).toBe(false);
     expect(result.maxConcurrencyWithinRate).toBe(1);
+  });
+
+  it('limits the batches in flight to the task manager capacity', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      concurrency: 12,
+      batches: 15,
+    });
+    expect(result.batchesInFlight).toBe(DEFAULT_TASK_MANAGER_CAPACITY);
+    expect(result.wavesPerPage).toBe(2);
+  });
+
+  it('uses a known batch count instead of the fully packed estimate', () => {
+    const result = modelTraceDreamingThroughput({ ...defaults, batches: 15 });
+    expect(result.batchesPerPage).toBe(15);
+    expect(result.wavesPerPage).toBe(4);
+  });
+
+  it('adds the engine time to start a batch to every wave', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      batches: 15,
+      batchLatencySeconds: 24,
+      waveOverheadSeconds: 6,
+    });
+    expect(result.pageSeconds).toBe(120);
+  });
+
+  it('matches a page measured against the Elastic Inference Service', () => {
+    // 15 batches of one session each, 24s p50 per batch, about 6s of engine time per wave.
+    const measured = { batches: 15, batchLatencySeconds: 24, waveOverheadSeconds: 6 };
+    const at = (concurrency: number) =>
+      modelTraceDreamingThroughput({ ...defaults, ...measured, concurrency }).pageSeconds;
+    expect(at(4)).toBe(120);
+    expect(at(8)).toBe(60);
+    expect(at(12)).toBe(60);
   });
 
   it('does not count more batches in flight than a page holds', () => {

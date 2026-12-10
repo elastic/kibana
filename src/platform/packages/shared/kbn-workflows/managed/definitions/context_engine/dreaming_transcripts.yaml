@@ -171,7 +171,7 @@ steps:
             type: parallel
             mode: fail-fast
             foreach: '{{ steps.read_transcripts.output.batches | json }}'
-            concurrency: 4
+            concurrency: 8
             steps:
               # A batch's steps run in a workflow of their own: a parallel branch can hold only
               # straight-line steps, and a batch retries its model call.
