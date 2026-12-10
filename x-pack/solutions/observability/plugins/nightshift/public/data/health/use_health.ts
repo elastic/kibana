@@ -12,6 +12,7 @@ import type {
   HealthStatus,
 } from '@kbn/nightshift-investigations-plugin/common/health';
 import { getWorstHealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
+import { getHttpErrorStatus } from '../../common/http_error';
 import { useKibana } from '../../hooks/use_kibana';
 import { NIGHTSHIFT_DETECTION_HEALTH_QUERY_KEY, NIGHTSHIFT_HEALTH_QUERY_KEY } from '../query_keys';
 
@@ -65,7 +66,7 @@ export const useHealth = ({ enabled }: { enabled: boolean }) => {
           fix: 'none',
         },
       ]
-    : detection.isError
+    : detection.isError && getHttpErrorStatus(detection.error) !== 404
       ? [{ area: 'detection', status: 'unverified', item: 'detection', reason: '', fix: 'none' }]
       : [];
 
