@@ -7,15 +7,26 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, FocusEvent, KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { SerializedStyles } from '@emotion/react';
 import { keys, tabularCopyMarkers } from '@elastic/eui';
 import { tabbable } from 'tabbable';
 
 import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api';
-import type { DataGridColumn } from './data_grid_column';
-import { getDataGridCellTextValue, renderDataGridCell } from './data_grid_column';
+import { DataGridCellActions } from './data_grid_cell_actions';
+import type { DataGridDetailsBoundary } from './data_grid_cell_details';
+import { DataGridCellDetails } from './data_grid_cell_details';
+import type { DataGridCellAction, DataGridColumn } from './data_grid_column';
+import {
+  getDataGridCellActions,
+  getDataGridCellTextValue,
+  hasDataGridCellDetails,
+  mayShowDataGridCellActions,
+  renderDataGridCell,
+  renderDataGridCellDetails,
+} from './data_grid_column';
 import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
 
 interface DataGridCellProps<TRow extends object> {
@@ -28,15 +39,28 @@ interface DataGridCellProps<TRow extends object> {
   readonly rowIds: readonly string[];
   readonly columnIds: readonly string[];
   readonly activeCell: DataGridCellAddress | null;
+  readonly isDetailsOpen: boolean;
   readonly cellStyles: SerializedStyles;
   readonly focusCell: (address: DataGridCellAddress) => Promise<DataGridCommandResult>;
-  readonly registerCell: (address: DataGridCellAddress, element: HTMLDivElement | null) => void;
+  readonly registerCell: (
+    address: DataGridCellAddress,
+    element: HTMLDivElement | null,
+    ownedOverlay?: HTMLElement | null
+  ) => void;
   readonly activateFocusedCell: (address: DataGridCellAddress) => void;
+  readonly setDetailsCell: (address: DataGridCellAddress | null) => void;
+  readonly getDetailsBoundary: () => DataGridDetailsBoundary | undefined;
   readonly announceCopySuccess: () => void;
   readonly announceCopyFailure: () => void;
   readonly announceCellContentEntered: () => void;
   readonly contentEntryHintId: string;
+  readonly detailsEntryHintId: string;
 }
+
+/** Where focus is, relative to the cell: elsewhere, on the gridcell, or inside its content. */
+type CellFocus = 'outside' | 'cell' | 'content';
+
+const NO_ACTIONS: readonly DataGridCellAction[] = [];
 
 const hasExplicitTextSelection = (): boolean => {
   const selection = window.getSelection();
@@ -67,39 +91,105 @@ export const DataGridCell = <TRow extends object>({
   rowIds,
   columnIds,
   activeCell,
+  isDetailsOpen,
   cellStyles,
   focusCell,
   registerCell,
   activateFocusedCell,
+  setDetailsCell,
+  getDetailsBoundary,
   announceCopySuccess,
   announceCopyFailure,
   announceCellContentEntered,
   contentEntryHintId,
+  detailsEntryHintId,
 }: DataGridCellProps<TRow>): React.ReactElement => {
   const { rowId, columnId } = address;
   const stableAddress = useMemo(() => ({ rowId, columnId }), [columnId, rowId]);
   const isActive = areDataGridCellAddressesEqual(activeCell, stableAddress);
+  const cellRef = useRef<HTMLDivElement | null>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const detailsPanelRef = useRef<HTMLDivElement | null>(null);
+  // Removing the cell with focus in its details loses that focus, so the details count as the cell's.
   const ref = useCallback(
-    (element: HTMLDivElement | null) => registerCell(stableAddress, element),
+    (element: HTMLDivElement | null) => {
+      cellRef.current = element;
+      registerCell(stableAddress, element, detailsPanelRef.current);
+    },
     [registerCell, stableAddress]
   );
   const [hasContentTabStops, setHasContentTabStops] = useState(false);
+  const [cellFocus, setCellFocus] = useState<CellFocus>('outside');
+  const [isHovered, setIsHovered] = useState(false);
   // Focus on the cell or inside its content, such as a clicked link, makes it the active cell. Focus
   // on the cell itself checks for tab stops, so the cell can describe how to enter its content.
   const onFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
       activateFocusedCell(stableAddress);
-      if (event.target === event.currentTarget) {
+      const isCellFocused = event.target === event.currentTarget;
+      if (isCellFocused) {
         setHasContentTabStops(tabbable(event.currentTarget).length > 0);
       }
+      setCellFocus(isCellFocused ? 'cell' : 'content');
     },
     [activateFocusedCell, stableAddress]
   );
+  // The details are portalled, so focus moving into them does not leave the cell.
+  const onBlur = useCallback(({ relatedTarget }: FocusEvent<HTMLDivElement>) => {
+    if (
+      relatedTarget instanceof Node &&
+      (cellRef.current?.contains(relatedTarget) || detailsPanelRef.current?.contains(relatedTarget))
+    ) {
+      return;
+    }
+    setCellFocus('outside');
+  }, []);
 
   const cellContext = useMemo(
     () => ({ row, ...stableAddress, displayIndex }),
     [displayIndex, row, stableAddress]
   );
+
+  // Actions are looked up only for the cells that show them: the hovered and focused cells, and
+  // the cell whose details are open.
+  const mayShowActions = mayShowDataGridCellActions(column);
+  const hasDetails = hasDataGridCellDetails(column);
+  const showsActions = mayShowActions && (isHovered || cellFocus !== 'outside' || isDetailsOpen);
+  const actions = useMemo(
+    () => (showsActions ? getDataGridCellActions(column, cellContext, value) : NO_ACTIONS),
+    [cellContext, column, showsActions, value]
+  );
+  const hasActionControls = showsActions && (actions.length > 0 || hasDetails);
+  const onMouseEnter = useCallback(() => setIsHovered(true), []);
+  const onMouseLeave = useCallback(() => setIsHovered(false), []);
+
+  const returnFocusToCell = useCallback(() => {
+    void focusCell(stableAddress);
+  }, [focusCell, stableAddress]);
+  const restoreFocusToCellRef = useRef(false);
+  const openDetails = useCallback(
+    () => setDetailsCell(stableAddress),
+    [setDetailsCell, stableAddress]
+  );
+  // Removing the details with focus in them fires no blur event, so closing them sets where focus
+  // goes: back to the cell, or, after a pointer down outside the cell, wherever that put it.
+  const closeDetails = useCallback(
+    (restoreFocus: boolean) => {
+      restoreFocusToCellRef.current = restoreFocus;
+      setCellFocus(restoreFocus ? 'cell' : 'outside');
+      setDetailsCell(null);
+    },
+    [setDetailsCell]
+  );
+  const closeDetailsAndRestoreFocus = useCallback(() => closeDetails(true), [closeDetails]);
+  // Focus returns to the cell once the details' focus lock is gone. The cell's row stays rendered
+  // while it is active, so focusing it scrolls it into view.
+  useLayoutEffect(() => {
+    if (!isDetailsOpen && restoreFocusToCellRef.current) {
+      restoreFocusToCellRef.current = false;
+      returnFocusToCell();
+    }
+  }, [isDetailsOpen, returnFocusToCell]);
 
   const onCopy = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
@@ -120,7 +210,7 @@ export const DataGridCell = <TRow extends object>({
     },
     [announceCopyFailure, announceCopySuccess, cellContext, column, value]
   );
-  // Inside the content, Escape returns to the cell and Tab wraps among the cell's tab stops.
+  // Inside the content, Escape and F2 return to the cell and Tab wraps among the cell's tab stops.
   // Unhandled keys, and Tab in content without tab stops, are left to the grid and browser.
   const onContentKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -129,7 +219,7 @@ export const DataGridCell = <TRow extends object>({
         return;
       }
 
-      if (key === keys.ESCAPE) {
+      if (key === keys.ESCAPE || key === keys.F2) {
         event.preventDefault();
         event.stopPropagation();
         void focusCell(stableAddress);
@@ -155,8 +245,15 @@ export const DataGridCell = <TRow extends object>({
         return;
       }
 
-      // Enter moves focus into the content, so that a second Enter activates a link natively.
-      if (event.key === keys.ENTER) {
+      if (event.key === keys.ENTER && hasDetails) {
+        event.preventDefault();
+        openDetails();
+        return;
+      }
+      if (event.key === keys.ENTER || event.key === keys.F2) {
+        if (hasActionControls) {
+          flushSync(() => setCellFocus('content'));
+        }
         const [firstTabStop] = tabbable(event.currentTarget);
         if (firstTabStop) {
           event.preventDefault();
@@ -181,8 +278,24 @@ export const DataGridCell = <TRow extends object>({
         void focusCell(navigationIntent.target);
       }
     },
-    [announceCellContentEntered, columnIds, focusCell, onContentKeyDown, rowIds, stableAddress]
+    [
+      announceCellContentEntered,
+      columnIds,
+      focusCell,
+      hasActionControls,
+      hasDetails,
+      onContentKeyDown,
+      openDetails,
+      rowIds,
+      stableAddress,
+    ]
   );
+
+  const content = renderDataGridCell(column, cellContext, value);
+  const contentId = useId();
+  // Describes what Enter does: open the details, or move into the content and actions.
+  const canEnterContent = hasContentTabStops || hasActionControls;
+  const entryHintId = hasDetails ? detailsEntryHintId : contentEntryHintId;
 
   return (
     <div
@@ -190,16 +303,48 @@ export const DataGridCell = <TRow extends object>({
       role="gridcell"
       tabIndex={isActive ? 0 : -1}
       aria-colindex={columnIndex + 1}
-      aria-describedby={hasContentTabStops ? contentEntryHintId : undefined}
+      // An expanded toolbar is part of the cell, so a cell that may show one is named from its
+      // content alone.
+      aria-labelledby={mayShowActions ? contentId : undefined}
+      aria-describedby={hasDetails || canEnterContent ? entryHintId : undefined}
       css={cellStyles}
       onFocus={onFocus}
+      onBlur={onBlur}
       onCopy={onCopy}
       onKeyDown={onKeyDown}
+      onMouseEnter={mayShowActions ? onMouseEnter : undefined}
+      onMouseLeave={mayShowActions ? onMouseLeave : undefined}
     >
-      {renderDataGridCell(column, cellContext, value)}
+      {mayShowActions ? <div id={contentId}>{content}</div> : content}
+      {hasActionControls && (
+        <DataGridCellActions
+          actions={actions}
+          hasDetails={hasDetails}
+          isInteracting={cellFocus === 'content'}
+          isDetailsOpen={isDetailsOpen}
+          cellRef={cellRef}
+          containerRef={actionsRef}
+          onOpenDetails={openDetails}
+          onCloseDetails={closeDetailsAndRestoreFocus}
+          onReturnFocusToCell={returnFocusToCell}
+          getBoundary={getDetailsBoundary}
+        />
+      )}
       {columnIndex === columnIds.length - 1
         ? tabularCopyMarkers.hiddenNewline
         : tabularCopyMarkers.hiddenTab}
+      {isDetailsOpen && (
+        <DataGridCellDetails
+          cellRef={cellRef}
+          anchorRef={actionsRef}
+          panelRef={detailsPanelRef}
+          actions={actions}
+          getBoundary={getDetailsBoundary}
+          onClose={closeDetails}
+        >
+          {renderDataGridCellDetails(column, cellContext, value)}
+        </DataGridCellDetails>
+      )}
     </div>
   );
 };

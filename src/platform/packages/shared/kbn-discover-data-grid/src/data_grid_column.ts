@@ -8,6 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { IconType } from '@elastic/eui';
 
 import type { ResolvedDataGridColumnSizing } from './data_grid_column_sizing';
 import { resolveDataGridColumnSizing } from './data_grid_column_sizing';
@@ -34,6 +35,17 @@ export interface DataGridColumnSizing {
   readonly resizable?: boolean;
 }
 
+/** An operation on one cell. */
+export interface DataGridCellAction {
+  /** Unique among the cell's actions. Keeps focus on the action when its label or icon changes. */
+  readonly id: string;
+  /** Plain text: the button's accessible name and tooltip, and its text in the cell details. */
+  readonly label: string;
+  /** Drawn by the grid, at its own size and colour, in its action buttons. */
+  readonly icon: IconType;
+  readonly onExecute: () => void;
+}
+
 export interface DataGridColumnOptions<TRow extends object, TValue> {
   id: string;
   header: ReactNode;
@@ -42,6 +54,10 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   getValue: (row: TRow) => TValue;
   getTextValue: (context: DataGridCellContext<TRow, TValue>) => string;
   renderCell: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
+  /** The actions available for a cell, in display order. Called only for cells that show their actions. */
+  getActions?: (context: DataGridCellContext<TRow, TValue>) => readonly DataGridCellAction[];
+  /** The content of a cell's details. A column without it has no Expand action. */
+  renderDetails?: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
 }
 
 interface InternalDataGridCellContext<TRow extends object> {
@@ -56,6 +72,11 @@ interface InternalDataGridColumn<TRow extends object> {
   getValue: (row: TRow) => unknown;
   getTextValue: (context: InternalDataGridCellContext<TRow>, value: unknown) => string;
   renderCell: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
+  getActions?: (
+    context: InternalDataGridCellContext<TRow>,
+    value: unknown
+  ) => readonly DataGridCellAction[];
+  renderDetails?: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
 }
 
 const internalColumnDefinition: unique symbol = Symbol('internalColumnDefinition');
@@ -79,28 +100,33 @@ const createDataGridColumn = <TRow extends object, TValue>({
   getValue,
   getTextValue,
   renderCell,
-}: DataGridColumnOptions<TRow, TValue>): DataGridColumn<TRow> => ({
-  id,
-  header,
-  ariaLabel,
-  [internalColumnDefinition]: {
-    sizing: resolveDataGridColumnSizing(id, sizing),
-    getValue,
-    getTextValue: ({ row, ...context }, value) =>
-      getTextValue({
-        ...context,
-        row,
-        value: value as TValue,
-      }),
-    renderCell: ({ row, ...context }, value) =>
-      renderCell({
-        ...context,
-        row,
-        // This renderer and accessor are paired by this factory before TValue is erased.
-        value: value as TValue,
-      }),
-  },
-});
+  getActions,
+  renderDetails,
+}: DataGridColumnOptions<TRow, TValue>): DataGridColumn<TRow> => {
+  const withValue = (
+    context: InternalDataGridCellContext<TRow>,
+    value: unknown
+  ): DataGridCellContext<TRow, TValue> => ({
+    ...context,
+    // These callbacks and the accessor are paired by this factory before TValue is erased.
+    value: value as TValue,
+  });
+
+  return {
+    id,
+    header,
+    ariaLabel,
+    [internalColumnDefinition]: {
+      sizing: resolveDataGridColumnSizing(id, sizing),
+      getValue,
+      getTextValue: (context, value) => getTextValue(withValue(context, value)),
+      renderCell: (context, value) => renderCell(withValue(context, value)),
+      getActions: getActions && ((context, value) => getActions(withValue(context, value))),
+      renderDetails:
+        renderDetails && ((context, value) => renderDetails(withValue(context, value))),
+    },
+  };
+};
 
 export const createDataGridColumnHelper = <TRow extends object>(): DataGridColumnHelper<TRow> => ({
   accessor: createDataGridColumn,
@@ -126,3 +152,28 @@ export const renderDataGridCell = <TRow extends object>(
   context: InternalDataGridCellContext<TRow>,
   value: unknown
 ): ReactNode => column[internalColumnDefinition].renderCell(context, value);
+
+const NO_CELL_ACTIONS: readonly DataGridCellAction[] = [];
+
+export const getDataGridCellActions = <TRow extends object>(
+  column: DataGridColumn<TRow>,
+  context: InternalDataGridCellContext<TRow>,
+  value: unknown
+): readonly DataGridCellAction[] =>
+  column[internalColumnDefinition].getActions?.(context, value) ?? NO_CELL_ACTIONS;
+
+export const hasDataGridCellDetails = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean => column[internalColumnDefinition].renderDetails !== undefined;
+
+/** Whether the column's cells may show actions, an Expand action, or both. */
+export const mayShowDataGridCellActions = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean =>
+  column[internalColumnDefinition].getActions !== undefined || hasDataGridCellDetails(column);
+
+export const renderDataGridCellDetails = <TRow extends object>(
+  column: DataGridColumn<TRow>,
+  context: InternalDataGridCellContext<TRow>,
+  value: unknown
+): ReactNode => column[internalColumnDefinition].renderDetails?.(context, value);

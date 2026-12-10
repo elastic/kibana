@@ -12,15 +12,15 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no cell actions or details, pin
- * control, or scroll restoration yet), so this spec only covers what the
- * foundation owns: grid semantics, bounded virtualization, keyboard navigation
- * to off-screen rows and accessibility.
+ * The new renderer is intentionally incomplete (no pin control or scroll
+ * restoration yet), so this spec only covers what the foundation owns: grid
+ * semantics, bounded virtualization, keyboard navigation to off-screen rows,
+ * cell actions and details, and accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
 
-import type { ScoutPage } from '@kbn/scout';
+import type { Locator, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
@@ -38,6 +38,12 @@ const waitForFieldsGrid = async (page: ScoutPage) => {
   await expect(grid.getByRole('gridcell', { name: /@timestamp/ })).toBeVisible();
   return grid;
 };
+
+// The value cell of a field, which the doc viewer marks with a test subject per field.
+const getValueCell = (page: ScoutPage, grid: Locator, field: string) =>
+  grid
+    .getByRole('gridcell')
+    .filter({ has: page.testSubj.locator(`tableDocViewRow-${field}-value`) });
 
 test.describe(
   'Discover doc viewer - fields table rendered by the Kibana data grid foundation',
@@ -107,6 +113,50 @@ test.describe(
 
       await expect(lastCell).toBeFocused();
       await expect(lastCell).toBeInViewport();
+    });
+
+    test("filters for a value from its cell's details with the keyboard", async ({
+      page,
+      pageObjects,
+    }) => {
+      const grid = await waitForFieldsGrid(page);
+      const valueCell = getValueCell(page, grid, 'bytes');
+      const details = page.getByRole('dialog', { name: 'Cell details' });
+      await valueCell.click();
+
+      await page.keyboard.press('Enter');
+      await expect(details).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(details.getByRole('button', { name: 'Filter for value' })).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      await expect.poll(() => pageObjects.filterBar.hasFilter({ field: 'bytes' })).toBe(true);
+    });
+
+    test("opens a cell's details over the flyout with Enter and closes them with Escape, back to the cell", async ({
+      page,
+      pageObjects,
+    }) => {
+      const grid = await waitForFieldsGrid(page);
+      const valueCell = getValueCell(page, grid, 'bytes');
+      const details = page.getByRole('dialog', { name: 'Cell details' });
+      await valueCell.click();
+
+      await page.keyboard.press('Enter');
+
+      await expect(details).toBeFocused();
+      // A trial click fails if anything, such as the flyout, covers the details.
+      await details.getByRole('button', { name: 'Filter for value' }).click({ trial: true });
+      const { violations } = await page.checkA11y({
+        include: [`[data-test-subj="${DOC_VIEWER_TEST_SUBJ}"]`, '[role="dialog"]'],
+      });
+      expect(violations).toStrictEqual([]);
+
+      await page.keyboard.press('Escape');
+      await expect(details).toBeHidden();
+      await expect(valueCell).toBeFocused();
+      // Discover's flyout pushes the page, and ignores Escape pressed in the grid.
+      await expect(pageObjects.docViewer.getFlyout()).toBeVisible();
     });
 
     test('has no accessibility violations in the doc viewer', async ({ page }) => {

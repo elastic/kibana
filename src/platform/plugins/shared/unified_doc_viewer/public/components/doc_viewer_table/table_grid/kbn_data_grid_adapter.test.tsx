@@ -11,6 +11,7 @@ import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from '@elastic/eui/lib/test/rtl';
+import { copyToClipboard } from '@elastic/eui';
 import axe, { type AxeResults } from 'axe-core';
 import { KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
@@ -21,6 +22,11 @@ import { setUnifiedDocViewerServices } from '../../../plugin';
 import { FieldRow } from '../field_row';
 import { GRID_COLUMN_FIELD_VALUE, TableGrid, type TableGridProps } from '../table_grid';
 import type { TableGridCellContext } from './model';
+
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  copyToClipboard: jest.fn(),
+}));
 
 setUnifiedDocViewerServices(mockUnifiedDocViewerServices);
 
@@ -34,6 +40,18 @@ const buildFieldRow = (name: string, value: string): FieldRow =>
     flattenedValue: value,
     hit: mockHit,
     dataView: buildDataViewMock({ name: 'apm-span-data-view', fields: undefined }),
+    fieldFormats: fieldFormatsServiceMock.createStartContract(),
+    isPinned: false,
+    dataSource: undefined,
+  });
+
+// A field of the data view, which can be filtered on.
+const buildIndexedFieldRow = (name: string, value: string): FieldRow =>
+  new FieldRow({
+    name,
+    flattenedValue: value,
+    hit: mockHit,
+    dataView: mockDataView,
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
     dataSource: undefined,
@@ -53,6 +71,13 @@ const renderGrid = (props: Partial<TableGridProps> = {}) =>
   render(<TableGrid {...defaultProps} {...props} />);
 
 const getMountedFieldRows = () => screen.getAllByRole('row').slice(1);
+
+const getDetails = () => screen.getByRole('dialog', { name: 'Cell details' });
+
+const getCellActionNames = (cell: HTMLElement) =>
+  within(within(cell).getByRole('group', { name: 'Cell actions' }))
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label'));
 
 const expectNoAxeViolations = async (container: HTMLElement) => {
   // The grid's live region updates on a timer after mounting, while axe is still running.
@@ -158,7 +183,7 @@ describe('KbnDataGridAdapter', () => {
         row.name
       );
 
-    it('moves focus into the links of a cell on Enter, keeps Tab inside the cell, and returns to the cell on Escape', async () => {
+    it('moves focus into the links of a cell with F2, keeps Tab inside the cell, and returns to the cell on Escape', async () => {
       const user = userEvent.setup();
       renderGrid({ renderCell: renderCellWithLinks });
       const valueCell = screen.getByRole('gridcell', { name: 'Docs for field0 Source of field0' });
@@ -166,15 +191,45 @@ describe('KbnDataGridAdapter', () => {
       const sourceLink = screen.getByRole('link', { name: 'Source of field0' });
 
       await user.click(valueCell);
-      await user.keyboard('{Enter}');
+      await user.keyboard('{F2}');
       expect(docsLink).toHaveFocus();
 
       await user.tab();
       expect(sourceLink).toHaveFocus();
+      // The cell's actions follow its content.
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Expand cell' })).toHaveFocus();
       await user.tab();
       expect(docsLink).toHaveFocus();
 
       await user.keyboard('{Escape}');
+      expect(valueCell).toHaveFocus();
+    });
+
+    it('reaches the links of a cell in its details, opened on Enter, and returns to the cell on Escape', async () => {
+      const user = userEvent.setup();
+      renderGrid({ renderCell: renderCellWithLinks, renderCellDetails: renderCellWithLinks });
+      const valueCell = screen.getByRole('gridcell', { name: 'Docs for field0 Source of field0' });
+
+      await user.click(valueCell);
+      await user.keyboard('{Enter}');
+      // EUI's Jest build renders the details' focus trap as a plain element, which takes no focus.
+      await user.click(getDetails());
+
+      // The details' content comes first, then the cell's actions.
+      for (const [role, name] of [
+        ['link', 'Docs for field0'],
+        ['link', 'Source of field0'],
+        ['button', 'Copy value'],
+      ] as const) {
+        await user.tab();
+        expect(within(getDetails()).getByRole(role, { name })).toHaveFocus();
+      }
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(valueCell).toHaveFocus();
     });
   });
@@ -207,6 +262,90 @@ describe('KbnDataGridAdapter', () => {
 
       expect(setData).toHaveBeenCalledWith('text/plain', copiedText);
       await screen.findByText('Cell value copied.');
+    });
+  });
+
+  describe('cell actions', () => {
+    it('offers filtering and copying for an indexed value, and filters with the field and its value', async () => {
+      const user = userEvent.setup();
+      const filter = jest.fn();
+      const row = buildIndexedFieldRow('extension', 'jpg');
+      renderGrid({ rows: [row], filter });
+      const valueCell = screen.getByRole('gridcell', { name: 'jpg' });
+
+      await user.click(valueCell);
+      await user.keyboard('{Enter}');
+
+      expect(getCellActionNames(valueCell)).toEqual([
+        'Filter for value',
+        'Filter out value',
+        'Copy value',
+        'Expand cell',
+      ]);
+      await user.click(within(getDetails()).getByRole('button', { name: 'Filter for value' }));
+
+      expect(filter).toHaveBeenCalledTimes(1);
+      expect(filter).toHaveBeenCalledWith(row.dataViewField, 'jpg', '+');
+    });
+
+    it('offers filtering for presence and toggling the column for a field name', async () => {
+      const user = userEvent.setup();
+      const onAddColumn = jest.fn();
+      renderGrid({
+        rows: [buildIndexedFieldRow('extension', 'jpg')],
+        filter: jest.fn(),
+        columns: [],
+        onAddColumn,
+        onRemoveColumn: jest.fn(),
+      });
+      const fieldCell = screen.getByRole('gridcell', { name: /extension/ });
+
+      await user.click(fieldCell);
+      await user.keyboard('{Enter}');
+
+      expect(getCellActionNames(fieldCell)).toEqual([
+        'Filter for field present',
+        'Toggle column in table',
+        'Expand cell',
+      ]);
+
+      await user.click(
+        within(getDetails()).getByRole('button', { name: 'Toggle column in table' })
+      );
+
+      expect(onAddColumn).toHaveBeenCalledWith('extension');
+    });
+
+    it('copies the same text with Copy value as with the copy shortcut', async () => {
+      const user = userEvent.setup();
+      renderGrid({ rows: [buildIndexedFieldRow('extension', 'jpg')] });
+      const valueCell = screen.getByRole('gridcell', { name: 'jpg' });
+      await user.click(valueCell);
+      const setData = jest.fn();
+
+      // user-event's copy() dispatches nothing without a text selection.
+      fireEvent.copy(valueCell, { clipboardData: { setData } });
+      await user.keyboard('{Enter}');
+      await user.click(within(getDetails()).getByRole('button', { name: 'Copy value' }));
+
+      expect(setData).toHaveBeenCalledWith('text/plain', 'jpg');
+      expect(jest.mocked(copyToClipboard)).toHaveBeenCalledWith('jpg');
+    });
+
+    it('offers only copying for an unindexed value and explains why in its details', async () => {
+      const user = userEvent.setup();
+      renderGrid({ filter: jest.fn() });
+      const valueCell = screen.getByRole('gridcell', { name: 'value0' });
+
+      await user.click(valueCell);
+      await user.keyboard('{Enter}');
+
+      expect(getCellActionNames(valueCell)).toEqual(['Copy value', 'Expand cell']);
+
+      const details = getDetails();
+      expect(within(details).getByText('value0')).toBeVisible();
+      expect(within(details).getByText('Unindexed fields cannot be searched')).toBeVisible();
+      expect(within(details).getByRole('button', { name: 'Copy value' })).toBeVisible();
     });
   });
 

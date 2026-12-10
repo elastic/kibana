@@ -17,6 +17,8 @@ interface DataGridAnnouncements {
   readonly liveRegion: React.ReactElement;
   readonly contentEntryHint: React.ReactElement;
   readonly contentEntryHintId: string;
+  readonly detailsEntryHint: React.ReactElement;
+  readonly detailsEntryHintId: string;
   readonly announceCopySuccess: () => void;
   readonly announceCopyFailure: () => void;
   readonly announceCommandFailure: (reason: DataGridCommandFailureReason) => void;
@@ -33,6 +35,7 @@ const ANNOUNCEMENT_TIMEOUT_MS = 2000;
 
 export const useDataGridAnnouncements = (): DataGridAnnouncements => {
   const contentEntryHintId = useId();
+  const detailsEntryHintId = useId();
   const [announcement, setAnnouncement] = useState<AnnouncementEvent>();
   const announce = useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -123,6 +126,14 @@ export const useDataGridAnnouncements = (): DataGridAnnouncements => {
       </span>
     ),
     contentEntryHintId,
+    detailsEntryHint: (
+      <span id={detailsEntryHintId} hidden>
+        {i18n.translate('discoverDataGrid.accessibility.cellDetailsEntryDescription', {
+          defaultMessage: 'Press the Enter key to expand this cell.',
+        })}
+      </span>
+    ),
+    detailsEntryHintId,
     announceCopySuccess,
     announceCopyFailure,
     announceCommandFailure,

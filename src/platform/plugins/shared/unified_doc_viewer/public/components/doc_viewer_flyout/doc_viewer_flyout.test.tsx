@@ -8,14 +8,17 @@
  */
 
 import React, { type ForwardedRef } from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import { buildDataTableRecord } from '@kbn/discover-utils';
+import { render as renderWithEuiProvider } from '@elastic/eui/lib/test/rtl';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
+import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { DocViewsRegistry } from '@kbn/unified-doc-viewer';
 import { mockUnifiedDocViewerServices } from '../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../plugin';
+import { DocViewerTable } from '../doc_viewer_table/table';
 import { UnifiedDocViewerFlyout, type UnifiedDocViewerFlyoutProps } from './doc_viewer_flyout';
 import { useDocViewerFlyoutId } from './doc_viewer_flyout_id_context';
 
@@ -255,6 +258,59 @@ describe('UnifiedDocViewerFlyout', () => {
       render(<UnifiedDocViewerFlyout {...buildProps({ hit: pinnedHit, hits: [pinnedHit] })} />);
 
       expect(screen.queryByTestId('docViewerFlyoutNavigation')).not.toBeInTheDocument();
+    });
+  });
+  describe('with the fields table rendered by @kbn/discover-data-grid', () => {
+    const { featureFlags } = mockUnifiedDocViewerServices.core;
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      restoreLayout = mockDataGridLayout();
+      jest
+        .mocked(featureFlags.useBooleanValue)
+        .mockImplementation((flagName, fallback) =>
+          flagName === KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY ? true : fallback
+        );
+      const registry = new DocViewsRegistry();
+      registry.add({
+        id: 'doc_view_table',
+        title: 'Table',
+        order: 10,
+        render: (props) => <DocViewerTable {...props} />,
+      });
+      setUnifiedDocViewerServices({ ...unifiedDocViewerServices, unifiedDocViewer: { registry } });
+    });
+
+    afterEach(() => {
+      restoreLayout();
+      jest.mocked(featureFlags.useBooleanValue).mockImplementation((_, fallback) => fallback);
+    });
+
+    it("keeps the keys pressed in a cell's details from paging or closing the flyout", async () => {
+      const user = userEvent.setup();
+      const hit = buildHit({ id: 'first-hit', message: 'first message' });
+      const props = buildProps({
+        hit,
+        hits: [hit, buildHit({ id: 'second-hit', message: 'second message' })],
+      });
+      // The fields table needs the EUI theme.
+      renderWithEuiProvider(<UnifiedDocViewerFlyout {...props} />);
+
+      await user.click(await screen.findByRole('gridcell', { name: 'first message' }));
+      await user.keyboard('{Enter}');
+      // The details are portalled out of the grid. EUI's test build has no focus trap to move focus
+      // into them.
+      const details = screen.getByRole('dialog', { name: 'Cell details' });
+      act(() => details.focus());
+
+      await user.keyboard('{ArrowRight}');
+
+      expect(props.setExpandedDoc).not.toHaveBeenCalled();
+
+      await user.keyboard('{Escape}');
+
+      expect(details).not.toBeInTheDocument();
+      expect(props.onClose).not.toHaveBeenCalled();
     });
   });
 });
