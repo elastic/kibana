@@ -639,8 +639,7 @@ export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<RiskScoreRun
       type: 'long',
       _meta: {
         optional: true,
-        description:
-          'Elapsed milliseconds from maintainer run start before Phase 0 until this summary',
+        description: 'Elapsed milliseconds from maintainer run start until this summary',
       },
     },
     resolutionTargetsCount: {

@@ -42,6 +42,7 @@ describe('createRiskScoreMaintainer run', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
   const callOrder: string[] = [];
+  const reportEvent = jest.fn();
   let crudClient: { latestIndexName: jest.Mock };
   let abortController: AbortController;
   const reportFrameworkSummary = jest.fn();
@@ -87,7 +88,7 @@ describe('createRiskScoreMaintainer run', () => {
       logger,
       auditLogger: undefined,
       productFeaturesService: { isEnabled: jest.fn().mockReturnValue(true) },
-      telemetry: { reportEvent: jest.fn() } as unknown as AnalyticsServiceSetup,
+      telemetry: { reportEvent } as unknown as AnalyticsServiceSetup,
     } as unknown as RiskScoreMaintainerDeps;
 
     const maintainer = createRiskScoreMaintainer(deps);
@@ -144,6 +145,47 @@ describe('createRiskScoreMaintainer run', () => {
       callOrder.push(`refresh:${index}`);
       return {};
     }) as unknown as typeof esClient.indices.refresh);
+  });
+
+  it('includes pre-Phase-0 initialization and config loading in totalWallTimeMs', async () => {
+    let now = 1_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    jest.mocked(ensureLookupIndex).mockImplementationOnce(async () => {
+      now += 250;
+      return 'lookup-index';
+    });
+    jest.mocked(getConfiguration).mockImplementationOnce(async () => {
+      now += 150;
+      return {
+        identifierType: 'host',
+        dataViewId: 'security-solution-default',
+      } as Awaited<ReturnType<typeof getConfiguration>>;
+    });
+    jest.mocked(buildLookupIndex).mockImplementationOnce(async () => {
+      now += 100;
+      return phase0Summary;
+    });
+    jest.mocked(scoreBaseEntities).mockImplementationOnce(async () => {
+      now += 50;
+      return summary;
+    });
+
+    try {
+      await runMaintainer();
+    } finally {
+      nowSpy.mockRestore();
+    }
+
+    expect(reportEvent).toHaveBeenCalledWith(
+      'risk_score_maintainer_run_summary',
+      expect.objectContaining({
+        entityType: 'host',
+        status: 'success',
+        phase0DurationMs: 100,
+        durationMs: 50,
+        totalWallTimeMs: 550,
+      })
+    );
   });
 
   it('correlates Phase 0, entity runs and performance reports', async () => {

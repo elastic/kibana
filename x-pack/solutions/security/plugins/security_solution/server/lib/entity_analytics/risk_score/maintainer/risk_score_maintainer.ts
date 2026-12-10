@@ -172,6 +172,7 @@ export const createRiskScoreMaintainer = ({
       telemetry: frameworkTelemetry,
       setCustomTaskRunEventFields,
     }) => {
+      const maintainerRunStartedAtMs = Date.now();
       return wrapTaskRun({
         spanName: ENTITY_ANALYTICS_SPAN_NAMES.maintainerRun,
         namespace: status.metadata.namespace,
@@ -209,7 +210,6 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
-          const maintainerRunStartedAtMs = Date.now();
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
           let outcome: 'success' | 'error' = 'success';
