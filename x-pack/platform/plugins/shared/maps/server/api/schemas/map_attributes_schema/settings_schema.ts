@@ -7,6 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { INITIAL_LOCATION } from '../../../../common';
+import { zoomSchema } from '../zoom_schema';
 
 export const customIconSchema = lazySchema(() =>
   z
@@ -76,7 +77,7 @@ export const settingsSchema = lazySchema(() =>
         .object({
           lat: z.number().meta({ description: 'Latitude of the map center.' }),
           lon: z.number().meta({ description: 'Longitude of the map center.' }),
-          zoom: z.number().meta({ description: 'Zoom level of the map.' }),
+          zoom: zoomSchema.meta({ description: 'Zoom level of the map.' }),
         })
         .strict()
         .optional()
@@ -85,7 +86,7 @@ export const settingsSchema = lazySchema(() =>
         }),
       browser_location: z
         .object({
-          zoom: z.number().meta({ description: 'Zoom level of the map.' }),
+          zoom: zoomSchema.meta({ description: 'Zoom level of the map.' }),
         })
         .strict()
         .optional()
@@ -97,8 +98,8 @@ export const settingsSchema = lazySchema(() =>
         description:
           'Set to true to require holding the Ctrl or Cmd key while scrolling to zoom the map.',
       }),
-      max_zoom: z.number().optional().meta({ description: 'Maximum zoom level of the map.' }),
-      min_zoom: z.number().optional().meta({ description: 'Minimum zoom level of the map.' }),
+      max_zoom: zoomSchema.optional().meta({ description: 'Maximum zoom level of the map.' }),
+      min_zoom: zoomSchema.optional().meta({ description: 'Minimum zoom level of the map.' }),
       projection: z
         .union([z.literal('globeInterpolate'), z.literal('mercator')])
         .optional()
