@@ -33,6 +33,17 @@ The review reads both from the reviewed rule (`fetch_rule`) and passes the rule'
 
 The review sends `applied` only when the change landed, and `approved_not_applied` when an approved change did not. It re-reads the rule after an action reported success (`refetch_rule`). A query, risk score, threshold or schedule change bumps the rule's revision; an added exception item does not, so that arm counts on the action's success. An approved change identical to the rule (no new revision) counts as not applied. A `manual` change has no action, so neither flag is set.
 
+## Apply failure
+
+The edit and add-exception actions fail for good when the rule was changed or deleted after the proposal was made. The gate then returns `approved` with status `failed`, and `record_proposal_action_decision` sets `action_failed`. The review reads the rule again (`recheck_rule`) to tell the two apart, the same way the note it writes in the chat does (`note_action_failed`).
+
+- `rule_changed` when the rule is still there.
+- `rule_deleted` when the re-read returns 404.
+- `unknown` when the re-read failed for another reason.
+- Absent when the action did not fail, including a review that started on a workflow version without this field.
+
+`approved_not_applied` is also true in these cases. An action that fails for a reason a retry could fix is offered again, and an approval whose action failed through every retry is reported as `undecided`, without `apply_failure`.
+
 ## Closes
 
 | Close | `close_reason` |
@@ -47,7 +58,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`) |
+| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `apply_failure` (optional), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`) |
 
 ### `alertzero_rule_tuning_review_completed`
 
@@ -61,6 +72,7 @@ Emitted by a Rule Tuning review for one rule, when it ends: after the manual ent
 | `confidence` | keyword | yes | The diagnosis's stated confidence: `low`, `medium`, `high` or `none` |
 | `decision` | keyword | yes | `approved`, `dismissed`, `undecided` (a proposal nobody decided) or `none` (no proposal) |
 | `applied` | boolean | yes | Whether an approved change landed on the rule, confirmed by re-reading it: a new revision, or the exception item the change added |
+| `apply_failure` | keyword | no | Why an approved change failed: `rule_changed` or `rule_deleted` after the proposal was made, told apart by re-reading the rule. `unknown` when that re-read failed for another reason. Absent when the action did not fail |
 | `approved_not_applied` | boolean | yes | Whether an approved change with an action succeeded but could not be confirmed on the rule (the re-read failed or showed no new revision). The review still tags the alerts and closes the Investigation, so no later sweep retries it |
 | `backtest_ran` | boolean | yes | Whether both backtest previews (current and proposed rule) succeeded |
 | `backtest_reduced_alerts` | boolean | yes | Whether the proposed rule produced fewer preview alerts. False when the backtest did not run |

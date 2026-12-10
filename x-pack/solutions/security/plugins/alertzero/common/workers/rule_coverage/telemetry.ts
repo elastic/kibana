@@ -47,10 +47,29 @@ export const RULE_COVERAGE_PROPOSAL_KINDS = [
 
 export type RuleCoverageProposalKind = (typeof RULE_COVERAGE_PROPOSAL_KINDS)[number];
 
+/**
+ * Why an approved enable or install failed: an enabled rule was changed or deleted after the
+ * proposal was made, a rule to install was installed meanwhile or can no longer be installed, or
+ * `unknown` when the re-read of the rule could not tell which.
+ */
+export const RULE_COVERAGE_APPLY_FAILURES = [
+  'rule_changed',
+  'rule_deleted',
+  'rule_already_installed',
+  'rule_not_installable',
+  'unknown',
+] as const;
+
+export type RuleCoverageApplyFailure = (typeof RULE_COVERAGE_APPLY_FAILURES)[number];
+
 const ruleCoverageReviewCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('rule_coverage_review_completed'),
     applied: flagInput('Whether an approved enable or install landed on the rule'),
+    apply_failure: optionalOneOfInput(
+      RULE_COVERAGE_APPLY_FAILURES,
+      'Why an approved enable or install failed; absent when its action did not fail'
+    ),
     approved_not_applied: flagInput('Whether an approved enable or install did not land'),
     check_failed: flagInput('Whether the indicator was missing or the check gave no verdict'),
     creation_failed: flagInput('Whether the rule-creation run failed'),

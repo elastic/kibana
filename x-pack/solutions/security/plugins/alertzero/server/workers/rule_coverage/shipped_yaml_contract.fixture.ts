@@ -80,6 +80,24 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
       },
       {
         steps: {
+          close_investigation_resolved: { output: CHANGED_STATUS },
+          coverage_check: { output: { structured_output: { verdict: 'prebuilt_available' } } },
+          find_or_create_investigation: FOUND_INVESTIGATION,
+          mark_processed: { output: { result: 'updated' } },
+          propose_install: { output: { decision: 'approved', status: 'failed' } },
+          recheck_rule: { output: { enabled: true, id: 'rule-so-id', type: 'query' } },
+          record_decision: { output: { applied: false, approved: true, dismissed: false } },
+          resolve_outcome: {
+            output: {
+              action_failed: true,
+              enable_approved_not_applied: false,
+              install_approved_not_applied: true,
+            },
+          },
+        },
+      },
+      {
+        steps: {
           close_investigation_dismissed: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
           find_or_create_investigation: FOUND_INVESTIGATION,

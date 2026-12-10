@@ -1966,6 +1966,17 @@ steps:
         none
         {%- endif -%}
       applied: "${{ steps.resolve_applied.output.landed == true }}"
+      # Sent only when the action failed. Told apart the same way as in `note_action_failed`.
+      apply_failure: |-
+        {%- if steps.record_proposal_action_decision.output.action_failed == true -%}
+        {%- if steps.resolve_stale_action.output.processed == true -%}
+        rule_changed
+        {%- elsif steps.recheck_rule.error.message contains 'HTTP 404' -%}
+        rule_deleted
+        {%- else -%}
+        unknown
+        {%- endif -%}
+        {%- endif -%}
       # An approved action whose change did not land. A `manual` change has no action.
       approved_not_applied: >-
         ${{ steps.record_proposal_action_decision.output.approved == true

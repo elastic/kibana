@@ -106,6 +106,21 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
       },
       {
         steps: {
+          close_investigation_applied: { output: CHANGED_STATUS },
+          find_or_create_investigation: FOUND_INVESTIGATION,
+          diagnose_rule: {
+            output: { structured_output: { change_type: 'exception', confidence: 'high' } },
+          },
+          fetch_rule: { output: { enabled: true, type: 'query' } },
+          propose_exception: { output: { decision: 'approved', status: 'failed' } },
+          recheck_rule: { error: { message: 'HTTP 404: not found' } },
+          record_proposal_action_decision: {
+            output: { action_failed: true, applied: false, approved: true, dismissed: false },
+          },
+        },
+      },
+      {
+        steps: {
           close_investigation_dismissed: { output: CHANGED_STATUS },
           find_or_create_investigation: FOUND_INVESTIGATION,
           diagnose_rule: { output: { structured_output: { change_type: 'other' } } },

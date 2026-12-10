@@ -35,6 +35,22 @@ The review reads them from the rule the review is about: the one it proposes to 
 
 The review sends `applied` only when the change landed, and `approved_not_applied` when an approved change did not. It re-reads the rule after an approved enable or install, and requires it enabled.
 
+## Apply failure
+
+The enable and install actions fail for good when the proposal is stale. The gate then returns `approved` with status `failed`, and `resolve_outcome` sets `action_failed`. The review reads the rule again (`recheck_rule`): by id after an enable, by signature id after an install. Which proposal failed and what the re-read found give the value.
+
+| Proposal | The action failed because | The re-read | `apply_failure` |
+|---|---|---|---|
+| Enable | The rule changed since the proposal | Finds the rule | `rule_changed` |
+| Enable | The rule was deleted | 404 | `rule_deleted` |
+| Install | The rule was installed meanwhile | Finds the rule | `rule_already_installed` |
+| Install | The rule is no longer in the package, or the package has a newer version. The review cannot tell these apart | 404 | `rule_not_installable` |
+| Either | | Failed for another reason | `unknown` |
+
+- Absent when the action did not fail, including a review that started on a workflow version without this field.
+- A create-rule proposal never sets it. The create action has no failure that is not retried.
+- `approved_not_applied` is also true in these cases. An action that fails for a reason a retry could fix is offered again, and an approval whose action failed through every retry is reported as `undecided`, without `apply_failure`.
+
 ## Closes
 
 | Close | `close_reason` |
@@ -49,7 +65,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
+| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `apply_failure` (optional), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
 
 ### `alertzero_rule_coverage_review_completed`
 
@@ -63,6 +79,7 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `proposal_kind` | keyword | yes | What the review proposed: `enable_rule`, `install_prebuilt_rule`, `create_rule`, `confirm_coverage`, `manual_follow_up` (an action-less report when the check's result could not be acted on) or `none` |
 | `decision` | keyword | yes | `approved`, `dismissed`, `undecided` (a proposal nobody decided) or `none` (no proposal) |
 | `applied` | boolean | yes | Whether an approved enable or install landed, confirmed by re-reading the rule |
+| `apply_failure` | keyword | no | Why an approved enable or install failed, told apart by re-reading the rule: `rule_changed` or `rule_deleted` after an enable, `rule_already_installed` or `rule_not_installable` after an install. `unknown` when that re-read failed for another reason. Absent when the action did not fail |
 | `approved_not_applied` | boolean | yes | Whether an approved enable or install did not land. The indicator then stays pending |
 | `rule_created` | boolean | yes | Whether a new rule was created for the gap |
 | `rule_type` | keyword | no | The type of the rule the review is about (the one it proposed to enable, install, confirm or create): `query`, `eql`, `esql`, `threshold`, `new_terms`, `ml`, `threat_match` or `other` (`ml` is machine learning; `query` includes saved query), mapped by the step from the rule's own `type`. Absent when there is none |
