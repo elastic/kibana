@@ -44,6 +44,20 @@ export const createMockConfig = (): ConfigType => {
         esqlProfiling: true,
         esqlProfilingInterval: 20,
       },
+      blastRadius: {
+        requestsInFlight: 1,
+        maxRelationshipsRead: 100_000_000,
+        runRecord: false,
+      },
+      graphDailyJob: {
+        mode: 'passes',
+        requestsInFlight: 1,
+        maxEntities: 10_000_000,
+        maxRelationshipsRead: 100_000_000,
+        fixes: 10,
+        passes: 20,
+        riskTolerance: 0.001,
+      },
       assetCriticality: {
         csvUpload: {
           errorRetries: 3,
