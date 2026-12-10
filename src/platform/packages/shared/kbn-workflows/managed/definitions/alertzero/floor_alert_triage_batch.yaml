@@ -233,8 +233,8 @@ steps:
             type: workflow.fail
             with:
               message: >-
-                Alert Triage classification did not run: the floor alert analysis workflow was
-                not found. Alerts were released and not tagged, so the next sweep plans them again.
+                Alert Triage classification did not run: the Alert Triage classification
+                workflow was not found. Alerts were released and not tagged, so the next sweep plans them again.
         else:
           - name: create_classify_failed_investigation
             type: ai.conversation.create
@@ -277,7 +277,7 @@ steps:
               conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
               message: >-
                 ⚠️ Classification step failed for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
-                The floor alert analysis workflow failed, or `workflow.execute` threw.
+                The Alert Triage classification workflow failed, or `workflow.execute` threw.
                 Alerts have NOT been tagged or closed.
 
           # The alerts were never classified: mark them failed so no later sweep retries them
@@ -300,7 +300,7 @@ steps:
             type: workflow.fail
             with:
               message: >-
-                Alert Triage classification failed. The floor alert analysis workflow
+                Alert Triage classification failed. The Alert Triage classification workflow
                 threw. Alerts were not tagged or closed.
 
   # ---------------------------------------------------------------------------

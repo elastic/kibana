@@ -39,7 +39,7 @@
 # Author: Elastic
 # =============================================================================
 
-name: "Floor alert analysis"
+name: "Alert Triage classification"
 enabled: true
 description: "AlertZero Alert Triage alert classification. Author: Elastic"
 version: "1"
