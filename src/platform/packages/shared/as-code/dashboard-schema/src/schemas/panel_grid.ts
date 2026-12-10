@@ -27,5 +27,6 @@ export const panelGridSchema = z
   .meta({
     id: 'kbn-dashboard-panel-grid',
     title: 'Panel grid',
-    description: 'The position and size of the panel on the dashboard grid.',
+    description:
+      'The position and size of the panel on the dashboard grid. For recommended sizes for each chart type, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).',
   });

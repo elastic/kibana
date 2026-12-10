@@ -103,8 +103,8 @@ actions:
           - **Panel**: any content type, including visualizations, Discover sessions, images, markdown, and filter controls. The `type` field determines the panel's content and the structure of its `config`.
           - **Section**: a collapsible group of panels. Use sections to organize a large dashboard into logical groups. A section has a `grid.y` position and its own nested `panels` array.
 
-          The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum.
-        - **`pinned_panels`**: filter controls pinned at the top of the dashboard that apply to all panels. Filter controls placed in `panels` apply only to panels in the same section.
+          The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum. For recommended sizes for each chart type and sample layouts, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
+        - **`pinned_panels`**: filter controls pinned at the top of the dashboard. They filter the whole dashboard. A control in `panels` also filters the whole dashboard, unless it's inside a [collapsible section](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#collapsible-sections). There, it filters only the panels in that section. For how pinned and unpinned controls differ, refer to [Pinned and unpinned controls](https://www.elastic.co/docs/explore-analyze/visualize/dashboard-controls#pinned-unpinned-controls).
         - **`filters`**, **`query`**, **`time_range`**: filter the data displayed across all panels.
 
         ### Panel types
