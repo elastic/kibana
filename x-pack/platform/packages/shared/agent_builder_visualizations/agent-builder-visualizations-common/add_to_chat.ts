@@ -8,12 +8,8 @@
 import { filter, firstValueFrom } from 'rxjs';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
-import {
-  isLensESQLConfig,
-  LensConfigBuilder,
-  type LensApiConfig,
-  type LensAttributes,
-} from '@kbn/lens-embeddable-utils';
+import { getTextBasedLayerQueries } from '@kbn/lens-common';
+import { LensConfigBuilder, type LensAttributes } from '@kbn/lens-embeddable-utils';
 import { VISUALIZATION_ATTACHMENT_TYPE } from './constants';
 import type { VisualizationAttachmentData } from './visualization_types';
 
@@ -35,18 +31,6 @@ export interface LensChartCopyOptions {
   timeRange?: { from: string; to: string };
 }
 
-/** The ES|QL query of a chart, or of the first ES|QL layer of an XY chart. */
-const getLensESQLQuery = (config: LensApiConfig): string | undefined => {
-  if (!isLensESQLConfig(config)) return;
-  if (config.type !== 'xy') return config.data_source.query;
-  const layer = config.layers.find(
-    (item) => 'data_source' in item && item.data_source?.type === 'esql'
-  );
-  return layer && 'data_source' in layer && layer.data_source?.type === 'esql'
-    ? layer.data_source.query
-    : undefined;
-};
-
 /**
  * Builds a visualization attachment holding a copy of a Lens chart. An ES|QL chart keeps its
  * query, so the agent can edit it; a data view chart is a read-only copy.
@@ -58,7 +42,7 @@ export const buildLensChartAttachment = ({
   timeRange,
 }: LensChartCopyOptions): VisualizationAttachmentInput => {
   const { title: configTitle, ...visualization } = new LensConfigBuilder().toAPIFormat(attributes);
-  const esql = getLensESQLQuery(visualization)?.slice(0, ESQL_MAX_LENGTH);
+  const esql = getTextBasedLayerQueries(attributes)[0]?.esql.slice(0, ESQL_MAX_LENGTH);
   return {
     type: VISUALIZATION_ATTACHMENT_TYPE,
     data: {
