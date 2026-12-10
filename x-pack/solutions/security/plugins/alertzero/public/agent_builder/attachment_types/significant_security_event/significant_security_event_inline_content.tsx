@@ -984,10 +984,15 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
   if (execution.hit) {
     return (
       <EuiBadge color="danger">
-        {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
-          defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
-          values: { count: execution.row_count },
-        })}
+        {execution.row_limit_reached
+          ? i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHitAtLeast', {
+              defaultMessage: 'Hit: at least {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
+              defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })}
       </EuiBadge>
     );
   }
