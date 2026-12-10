@@ -167,6 +167,12 @@ export const withCloudLoginLock = async <T>(
     return run();
   }
 
+  const waitedMs = Date.now() - startedAt;
+  // Logged so that a run tells how much the workers queued behind each other.
+  if (waitedMs > POLL_INTERVAL_MS) {
+    log.debug(`Waited ${waitedMs} ms for the Cloud login lock for '${key}'`);
+  }
+
   const heartbeat = startHeartbeat(lockPath, token);
   try {
     return await run();

@@ -60,6 +60,22 @@ describe('withCloudLoginLock', () => {
     expect(await lockFiles()).toHaveLength(0);
   });
 
+  test('reports how long it waited for the lock', async () => {
+    const debug: string[] = [];
+    jest.spyOn(log, 'debug').mockImplementation((msg) => debug.push(String(msg)) > 0);
+
+    // one of the two waits for the other and takes the lock once it is released
+    await Promise.all([
+      lock(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }),
+      lock(async () => {}),
+    ]);
+
+    expect(debug.some((line) => /Waited \d+ ms for the Cloud login lock/.test(line))).toBe(true);
+    jest.restoreAllMocks();
+  });
+
   test('makes concurrent callers take turns', async () => {
     const events: string[] = [];
     const hold = (name: string) =>
