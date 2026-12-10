@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/workflows'
   - '@kbn/workflows-extensions'
   - '@kbn/zod'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package
