@@ -8,7 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import { merge } from 'lodash';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import type { NotificationsStart } from '@kbn/core/public';
 import type { AssistantScope } from '@kbn/ai-assistant-common';
 import type { ConversationCreateEvent, ConversationUpdateEvent } from '../../common';

@@ -12,7 +12,7 @@ import {
   createStateContainer,
   syncState,
   createKbnUrlStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 
 interface IEditIndexPatternState {
   tab: string;

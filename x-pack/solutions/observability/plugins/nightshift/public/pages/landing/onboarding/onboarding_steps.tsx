@@ -36,7 +36,7 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
     defaultMessage: 'Connect other sources',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.steps.investigate', {
-    defaultMessage: 'Try your first investigation',
+    defaultMessage: 'Run your first investigation',
   }),
   automate: i18n.translate('xpack.nightshift.onboarding.steps.automate', {
     defaultMessage: 'Create first automation',
@@ -55,15 +55,23 @@ export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
 export function OnboardingStepsCard({
   steps,
   action,
+  embedded = false,
 }: {
   steps: Record<OnboardingStepId, OnboardingStepState>;
   action?: React.ReactNode;
+  /** Drops the card's own border, for a stepper that sits inside another card. */
+  embedded?: boolean;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const indicatorSize = euiTheme.size.xl;
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingSteps">
+    <EuiPanel
+      hasBorder={!embedded}
+      color={embedded ? 'transparent' : 'plain'}
+      paddingSize="l"
+      data-test-subj="nightshiftOnboardingSteps"
+    >
       <EuiTitle size="xs">
         <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {

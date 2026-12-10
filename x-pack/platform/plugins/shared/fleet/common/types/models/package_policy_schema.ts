@@ -12,6 +12,7 @@ import {
   ACKNOWLEDGE_AGENT_VERSION_INCOMPATIBILITY_DESCRIPTION,
   MAX_REUSABLE_AGENT_POLICIES_PER_PACKAGE_POLICY,
   PACKAGE_POLICY_CONDITION_MAX_LENGTH,
+  PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from '../../constants/package_policy';
 import {
@@ -574,7 +575,7 @@ export const SimplifiedVarsSchema = schema.recordOf(
       schema.boolean(),
       schema.arrayOf(
         schema.unboundedString({ reason: PACKAGE_POLICY_VARIABLE_VALUE_UNBOUNDED_REASON }),
-        { maxSize: 100 }
+        { maxSize: PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE }
       ),
       schema.arrayOf(schema.number(), { maxSize: 100 }),
       // Secrets

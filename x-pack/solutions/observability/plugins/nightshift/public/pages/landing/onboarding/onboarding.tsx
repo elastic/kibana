@@ -12,6 +12,7 @@ import {
   EuiButton,
   EuiFlexGroup,
   EuiLoadingSpinner,
+  EuiPanel,
   EuiSpacer,
   EuiTitle,
   useEuiTheme,
@@ -28,8 +29,6 @@ import {
 } from '../../../common/url_params';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
 import { useKibana } from '../../../hooks/use_kibana';
-import { OnboardingIntroBanner } from './intro_banner';
-import type { IntroBannerDismissal } from '../../../components/use_intro_banner_dismissal';
 import {
   ONBOARDING_STEP_IDS,
   OnboardingStepsCard,
@@ -70,7 +69,7 @@ const HERO_TITLES: Record<OnboardingStepId, string> = {
     defaultMessage: 'Meet Elastic nightshift',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.heroTitleInvestigate', {
-    defaultMessage: 'Try your first investigation',
+    defaultMessage: 'Run your first investigation',
   }),
   automate: i18n.translate('xpack.nightshift.onboarding.heroTitleAutomate', {
     defaultMessage: 'Create first automation',
@@ -91,21 +90,17 @@ const OPTIONAL_HINT = i18n.translate('xpack.nightshift.onboarding.steps.optional
 
 const INVESTIGATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.sectionTitle',
-  { defaultMessage: 'Try your first investigation' }
+  { defaultMessage: 'Run your first investigation' }
 );
 const FINDING_SIGNALS_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.findingSignalsSectionTitle',
   { defaultMessage: "We're finding signals worth investigating" }
 );
 
-const ENABLE_SECTION_TITLE = i18n.translate('xpack.nightshift.onboarding.enable.sectionTitle', {
-  defaultMessage: 'Enable Elastic nightshift',
-});
-
 const AUTOMATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.automate.tryFirstInvestigationTitle',
   {
-    defaultMessage: 'Try your first investigation',
+    defaultMessage: 'Run your first investigation',
   }
 );
 
@@ -113,17 +108,16 @@ const AUTOMATE_SECTION_TITLE = i18n.translate(
  * First-run Nightshift: enable the space, add telemetry data, connect other sources, try a first
  * investigation, create a first automation. The steps follow from the latest onboarding workflow
  * execution, the space's latest investigation and (in the page) whether an automation exists.
- * Completed steps other than Enable link back to themselves.
+ * Completed steps other than Enable link back to themselves. The Enable step shows the intro video
+ * and the stepper in one card, so the video goes away with the first step.
  */
 export function NightshiftOnboarding({
   latestInvestigation,
   automationsHref,
   onFinish,
-  introBannerDismissal,
 }: {
   latestInvestigation?: InvestigationSummary;
   automationsHref?: string;
-  introBannerDismissal?: IntroBannerDismissal;
   /** "Skip this step" / Done on the last step. */
   onFinish: () => void;
 }): React.ReactElement {
@@ -182,8 +176,7 @@ export function NightshiftOnboarding({
           ? 'automate'
           : 'investigate';
 
-  const isIntroStep = step === 'enable' || step === 'addData' || step === 'connectSources';
-  const introBannerVisible = isIntroStep && !introBannerDismissal?.isDismissed;
+  const isEnableCard = step === 'enable' && !isInitialLoading;
 
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
@@ -391,21 +384,22 @@ export function NightshiftOnboarding({
     ) : undefined;
 
   // While the first investigations are looked for, the section says so (the list shows a skeleton).
+  // The Enable card's own title introduces the step.
   const isFindingSignals = step === 'investigate' && execution?.status === 'running';
   const sectionTitle =
-    step === 'enable'
-      ? ENABLE_SECTION_TITLE
-      : step === 'addData'
-        ? ADD_DATA_TITLE
-        : step === 'connectSources'
-          ? CONNECT_SOURCES_TITLE
-          : step === 'investigate'
-            ? isFindingSignals
-              ? FINDING_SIGNALS_SECTION_TITLE
-              : INVESTIGATE_SECTION_TITLE
-            : step === 'automate'
-              ? AUTOMATE_SECTION_TITLE
-              : undefined;
+    step === 'addData'
+      ? ADD_DATA_TITLE
+      : step === 'connectSources'
+        ? CONNECT_SOURCES_TITLE
+        : step === 'investigate'
+          ? isFindingSignals
+            ? FINDING_SIGNALS_SECTION_TITLE
+            : INVESTIGATE_SECTION_TITLE
+          : step === 'automate'
+            ? AUTOMATE_SECTION_TITLE
+            : undefined;
+
+  const stepsColumns = isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 280px';
 
   return (
     <EuiFlexGroup
@@ -420,12 +414,6 @@ export function NightshiftOnboarding({
     >
       <NightshiftHeader title={HERO_TITLES[step]} />
       <EuiSpacer size="l" />
-      {introBannerVisible && (
-        <>
-          <OnboardingIntroBanner dismissal={introBannerDismissal} />
-          <EuiSpacer size="xl" />
-        </>
-      )}
       {sectionTitle && (
         <>
           <EuiTitle size="xs">
@@ -445,44 +433,64 @@ export function NightshiftOnboarding({
           <EuiSpacer size="m" />
         </>
       )}
-      <div
-        css={css`
-          display: grid;
-          grid-template-columns: ${isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 280px'};
-          gap: ${euiTheme.size.base};
-          align-items: start;
-        `}
-      >
+      {isEnableCard ? (
+        <EuiPanel
+          hasBorder
+          paddingSize="none"
+          css={css`
+            display: grid;
+            grid-template-columns: ${stepsColumns};
+            overflow: hidden;
+          `}
+          data-test-subj="nightshiftOnboardingEnableCard"
+        >
+          <NightshiftSetupPrompt status={serviceAccount.data} />
+          <div
+            css={css`
+              border-${isMobile ? 'top' : 'left'}: ${euiTheme.border.thin};
+            `}
+          >
+            <OnboardingStepsCard steps={steps} embedded />
+          </div>
+        </EuiPanel>
+      ) : (
         <div
           css={css`
-            min-width: 0;
+            display: grid;
+            grid-template-columns: ${stepsColumns};
+            gap: ${euiTheme.size.base};
+            align-items: start;
           `}
         >
-          {isInitialLoading ? (
-            <EuiLoadingSpinner size="l" />
-          ) : step === 'enable' ? (
-            <NightshiftSetupPrompt status={serviceAccount.data} />
-          ) : step === 'connectSources' ? (
-            <OnboardingConnectSourcesStep />
-          ) : step === 'addData' || !execution ? (
-            <OnboardingAddDataStep />
-          ) : !investigation ? (
-            <OnboardingFirstInvestigationStep
-              execution={execution}
-              onInvestigationStarted={() => setStepOverride(undefined)}
-            />
-          ) : (
-            <OnboardingAutomationStep
-              investigation={investigation}
-              isInvestigationSelected={selectedInvestigationId === investigation.id}
-              automations={automations.data?.automations ?? []}
-              automationsAvailable={automationsHref != null}
-              onInvestigationClick={openInvestigation}
-            />
-          )}
+          <div
+            css={css`
+              min-width: 0;
+            `}
+          >
+            {isInitialLoading ? (
+              <EuiLoadingSpinner size="l" />
+            ) : step === 'connectSources' ? (
+              <OnboardingConnectSourcesStep />
+            ) : step === 'addData' || !execution ? (
+              <OnboardingAddDataStep />
+            ) : !investigation ? (
+              <OnboardingFirstInvestigationStep
+                execution={execution}
+                onInvestigationStarted={() => setStepOverride(undefined)}
+              />
+            ) : (
+              <OnboardingAutomationStep
+                investigation={investigation}
+                isInvestigationSelected={selectedInvestigationId === investigation.id}
+                automations={automations.data?.automations ?? []}
+                automationsAvailable={automationsHref != null}
+                onInvestigationClick={openInvestigation}
+              />
+            )}
+          </div>
+          <OnboardingStepsCard steps={steps} action={stepAction} />
         </div>
-        <OnboardingStepsCard steps={steps} action={stepAction} />
-      </div>
+      )}
     </EuiFlexGroup>
   );
 }

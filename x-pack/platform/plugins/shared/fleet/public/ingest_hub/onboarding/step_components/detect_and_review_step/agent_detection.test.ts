@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import type { Agent, AgentPolicy, PackagePolicy } from '../../../../../common';
+import type { Agent } from '../../../../../common/types/models/agent';
+import type { AgentPolicy } from '../../../../../common/types/models/agent_policy';
+import type { PackagePolicy } from '../../../../../common/types/models/package_policy';
 import {
   aggregateInstanceChipStates,
   applyNotRunningGrace,
