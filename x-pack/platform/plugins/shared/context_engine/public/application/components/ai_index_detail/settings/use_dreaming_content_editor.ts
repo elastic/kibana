@@ -1,0 +1,138 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useCallback, useMemo, useState } from 'react';
+import type { AiIndexDreamingConfig, DreamingEntities } from '../../../../../common/dreaming';
+import {
+  buildDreamingTemplateConfig,
+  matchingTemplateId,
+  type LoadedDreamingTemplate,
+} from '../../../../../common/dreaming_templates';
+import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
+import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
+import {
+  draftBuildsAnything,
+  draftOf,
+  typesOfDraft,
+  type DreamingConfigDraft,
+} from '../../dreaming_config/dreaming_config_editor';
+import { CUSTOM_TEMPLATE_ID } from '../../dreaming_setup/use_dreaming_setup_draft';
+
+const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
+  JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));
+
+export interface DreamingContentEditor {
+  draft: DreamingConfigDraft;
+  setDraft: (next: DreamingConfigDraft) => void;
+  instructions: string;
+  setInstructions: (next: string) => void;
+  suggestedEntities: DreamingEntities | undefined;
+  templates: readonly LoadedDreamingTemplate[];
+  templatesError: Error | undefined;
+  isLoadingTemplates: boolean;
+  /** The picked starting point; only on a dreaming that is not set up. */
+  startingPoint: string | undefined;
+  pickStartingPoint: (id: string) => void;
+  dirtyCount: number;
+  canSave: boolean;
+  isSaving: boolean;
+  save: () => Promise<boolean>;
+  discard: () => void;
+}
+
+/**
+ * The content of an AI index's dreaming: its instructions and what it learns. It never edits how
+ * often dreaming runs; the budget does. The first save of a dreaming that is not set up turns it
+ * on, and the server lands it on the stored budget.
+ */
+export const useDreamingContentEditor = (
+  aiIndexId: string,
+  dreaming: AiIndexDreamingConfig,
+  { isSetUp }: { isSetUp: boolean }
+): DreamingContentEditor => {
+  const { templates, isLoading: isLoadingTemplates, error } = useDreamingTemplates();
+  const { saveConfig, isSaving } = useSaveDreamingConfig();
+  const savedDraft = useMemo(() => draftOf(dreaming), [dreaming]);
+  const savedInstructions = dreaming.instructions ?? '';
+  const [editedDraft, setDraft] = useState<DreamingConfigDraft>();
+  const [editedInstructions, setInstructions] = useState<string>();
+  const [startingPoint, setStartingPoint] = useState<string>();
+
+  const draft = editedDraft ?? savedDraft;
+  const instructions = editedInstructions ?? savedInstructions;
+  const suggestedId = matchingTemplateId(dreaming, templates);
+  const suggestedEntities =
+    templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
+
+  const pickStartingPoint = useCallback(
+    (id: string) => {
+      setStartingPoint(id);
+      if (id === CUSTOM_TEMPLATE_ID) {
+        setDraft(draftOf({}));
+        setInstructions('');
+        return;
+      }
+      const template = templates.find((candidate) => candidate.id === id);
+      if (!template) {
+        return;
+      }
+      setDraft(draftOf(template.dreaming, { entitiesEnabled: false }));
+      setInstructions(buildDreamingTemplateConfig(template, template.summary).instructions ?? '');
+    },
+    [templates]
+  );
+
+  const typesChanged = editedDraft !== undefined && !sameTypes(editedDraft, savedDraft);
+  const instructionsChanged = instructions !== savedInstructions;
+  const dirtyCount = isSetUp
+    ? Number(typesChanged) + Number(instructionsChanged)
+    : startingPoint !== undefined || typesChanged || instructionsChanged
+      ? 1
+      : 0;
+  const canSave = draftBuildsAnything(draft);
+
+  const discard = useCallback(() => {
+    setDraft(undefined);
+    setInstructions(undefined);
+    setStartingPoint(undefined);
+  }, []);
+
+  const save = useCallback(async (): Promise<boolean> => {
+    const { instructions: _savedInstructions, ...rest } = dreaming;
+    const trimmed = instructions.trim();
+    const config: AiIndexDreamingConfig = {
+      ...rest,
+      // The first save turns dreaming on; afterwards the budget and the Dreaming setting own it.
+      enabled: isSetUp ? dreaming.enabled : true,
+      ...(trimmed && { instructions: trimmed }),
+      ...typesOfDraft(draft),
+    };
+    const isSaved = await saveConfig({ aiIndexId, config });
+    if (isSaved) {
+      discard();
+    }
+    return isSaved;
+  }, [aiIndexId, discard, draft, dreaming, instructions, isSetUp, saveConfig]);
+
+  return {
+    draft,
+    setDraft,
+    instructions,
+    setInstructions,
+    suggestedEntities,
+    templates,
+    templatesError: error,
+    isLoadingTemplates,
+    startingPoint,
+    pickStartingPoint,
+    dirtyCount,
+    canSave,
+    isSaving,
+    save,
+    discard,
+  };
+};

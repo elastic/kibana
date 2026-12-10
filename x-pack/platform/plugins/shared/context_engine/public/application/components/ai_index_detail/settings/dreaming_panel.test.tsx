@@ -7,452 +7,362 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
+import { ExecutionStatus } from '@kbn/workflows';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
-import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
+import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
 import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
 import type { LatestWorkflowExecution } from '../../../hooks/use_latest_workflow_execution';
-import { useApplyDreamingTemplate } from '../../../hooks/use_apply_dreaming_template';
+import { useRunSettings } from '../../../hooks/use_run_settings';
 import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import { DreamingPanel } from './dreaming_panel';
+import { normalRunSettings } from './run_settings_fixture';
+import { SettingsSaveBarProvider } from './settings_save_bar';
 
 jest.mock('../../../hooks/use_ai_index_dreaming', () => ({ useAiIndexDreaming: jest.fn() }));
-const mockUseLatestWorkflowExecution = jest.fn(
-  (
-    _workflowIds: readonly string[],
-    _options?: {
-      enabled?: boolean;
-      awaitedExecutionIds?: readonly string[];
-      onAwaitedObserved?: () => void;
-    }
-  ): LatestWorkflowExecution => ({
-    executions: [],
-    unavailableWorkflowIds: [],
-    isRunning: false,
-    activeExecutionId: undefined,
-    isError: false,
-    isLoading: false,
-  })
-);
-jest.mock('../../../hooks/use_latest_workflow_execution', () => ({
-  useLatestWorkflowExecution: (
-    workflowIds: string[],
-    options?: {
-      enabled?: boolean;
-      awaitedExecutionIds?: readonly string[];
-      onAwaitedObserved?: () => void;
-    }
-  ) => mockUseLatestWorkflowExecution(workflowIds, options),
-}));
-jest.mock('../../../hooks/use_workflow_summaries', () => ({
-  useWorkflowSummaries: () => ({
-    summaries: new Map(),
-    isLoading: false,
-    missingReadPrivilege: false,
-  }),
-}));
+jest.mock('../../../hooks/use_run_settings', () => ({ useRunSettings: jest.fn() }));
 jest.mock('../../../hooks/use_save_dreaming_config', () => ({ useSaveDreamingConfig: jest.fn() }));
 jest.mock('../../../hooks/use_dreaming_templates', () => ({ useDreamingTemplates: jest.fn() }));
-jest.mock('../../../hooks/use_apply_dreaming_template', () => ({
-  useApplyDreamingTemplate: jest.fn(),
+jest.mock('../../../hooks/use_ki_type_counts', () => ({
+  useKiTypeCounts: () => ({
+    data: {
+      types: [
+        { type: 'fact.preference', count: 100 },
+        { type: 'fact.decision', count: 28 },
+        { type: 'entity.customer', count: 31 },
+        { type: 'memory.relationship', count: 44 },
+      ],
+      truncated: false,
+    },
+  }),
 }));
-jest.mock('../../../hooks/use_run_dreaming', () => ({
-  useRunDreaming: () => ({ runDreaming: jest.fn(), isLoading: false }),
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: {
+      application: { getUrlForApp: (_app: string, { path }: { path: string }) => `/wf${path}` },
+    },
+  }),
 }));
-const mockUseWorkflowsCapabilities = jest.fn(() => createMockWorkflowsCapabilities());
-
+const mockLatest = jest.fn();
+jest.mock('../../../hooks/use_latest_workflow_execution', () => ({
+  useLatestWorkflowExecution: () => mockLatest(),
+}));
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
-  useWorkflowsCapabilities: () => mockUseWorkflowsCapabilities(),
+  useWorkflowsCapabilities: () => createMockWorkflowsCapabilities(),
 }));
-const saveConfig = jest.fn();
-const applyTemplate = jest.fn();
 
-const SUPPORT_ENTITIES = {
-  nodes: [{ type: 'issue' }, { type: 'product_area' }],
-};
+const saveConfig = jest.fn();
 
 const factsOnly: AiIndexDreamingConfig = {
   enabled: true,
   instructions: 'Record fixes.',
-  connector_id: 'my-connector',
+  schedule: { interval: '6h' },
+  maintenance: { enabled: true, mode: 'apply', schedule: { interval: '12h' } },
   facts: [{ type: 'solution' }, { type: 'policy' }],
 };
 
-const aiIndexWith = (
+const aiIndex: AiIndexHttpItem = {
+  id: 'tickets',
+  managed: false,
+  dest: { type: 'index', value: 'ai-index-idx-tickets' },
+  automations: [],
+  sources: [],
+  traces: [],
+  date_created: '2026-11-01T00:00:00.000Z',
+  date_modified: '2026-11-01T00:00:00.000Z',
+};
+
+const eightTemplates = Array.from({ length: 8 }, (_, index) => ({
+  id: `template_${index}`,
+  name: `Template ${index}`,
+  description: `Description ${index}`,
+  summary: `Summary ${index}.`,
+  rationale: 'Because.',
+  dreaming: { facts: [{ type: `fact_${index}` }] },
+}));
+
+const idle: LatestWorkflowExecution = {
+  executions: [],
+  unavailableWorkflowIds: [],
+  isRunning: false,
+  activeExecutionId: undefined,
+  isError: false,
+  isLoading: false,
+};
+
+const renderPanel = (
   dreaming: AiIndexDreamingConfig | undefined,
-  overrides: Partial<AiIndexHttpItem> = {}
-): { aiIndex: AiIndexHttpItem; dreaming: AiIndexDreamingConfig | undefined } => ({
-  aiIndex: {
-    id: 'tickets',
-    managed: false,
-    dest: { type: 'index', value: 'ai-index-idx-tickets' },
-    automations: [],
-    sources: [],
-    traces: [],
-    date_created: '2026-11-01T00:00:00.000Z',
-    date_modified: '2026-11-01T00:00:00.000Z',
-    ...overrides,
-  },
-  dreaming,
-});
-
-const panel = ({ aiIndex, dreaming }: ReturnType<typeof aiIndexWith>) => (
-  <I18nProvider>
-    <EuiProvider>
-      <DreamingPanel aiIndex={aiIndex} />
-    </EuiProvider>
-  </I18nProvider>
-);
-
-const renderPanel = (props: ReturnType<typeof aiIndexWith>, isLoading: boolean = false) => {
+  runSettings: RunSettingsResponse = normalRunSettings()
+) => {
   jest.mocked(useAiIndexDreaming).mockReturnValue({
-    dreaming: props.dreaming,
-    workflowIds: props.dreaming?.enabled ? ['wf-dreaming'] : [],
-    isLoading,
+    dreaming,
+    workflowIds: dreaming?.enabled ? ['wf-dreaming', 'wf-transcripts'] : [],
+    isLoading: false,
     isError: false,
   });
-  return render(panel(props));
+  jest.mocked(useRunSettings).mockReturnValue({ runSettings, isLoading: false, isError: false });
+  return render(
+    <I18nProvider>
+      <EuiProvider>
+        <SettingsSaveBarProvider>
+          <DreamingPanel aiIndex={aiIndex} />
+        </SettingsSaveBarProvider>
+      </EuiProvider>
+    </I18nProvider>
+  );
 };
 
 describe('DreamingPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseWorkflowsCapabilities.mockReturnValue(createMockWorkflowsCapabilities());
+    mockLatest.mockReturnValue(idle);
     saveConfig.mockResolvedValue(true);
     jest.mocked(useSaveDreamingConfig).mockReturnValue({ saveConfig, isSaving: false });
     jest.mocked(useDreamingTemplates).mockReturnValue({
-      templates: [
-        {
-          id: 'customer_support',
-          name: 'Customer support',
-          description: 'Tickets.',
-          summary: 'Support.',
-          rationale: 'Issues.',
-          dreaming: { facts: [{ type: 'solution' }], entities: SUPPORT_ENTITIES },
-        },
-      ],
+      templates: eightTemplates,
       isLoading: false,
       error: undefined,
     });
-    applyTemplate.mockResolvedValue(true);
-    jest.mocked(useApplyDreamingTemplate).mockReturnValue({ applyTemplate, isSaving: false });
   });
 
   it('shows a skeleton while the config loads', () => {
-    renderPanel(aiIndexWith(undefined), true);
+    jest.mocked(useAiIndexDreaming).mockReturnValue({
+      dreaming: undefined,
+      workflowIds: [],
+      isLoading: true,
+      isError: false,
+    });
+    jest.mocked(useRunSettings).mockReturnValue({
+      runSettings: undefined,
+      isLoading: true,
+      isError: false,
+    });
+    render(
+      <I18nProvider>
+        <EuiProvider>
+          <DreamingPanel aiIndex={aiIndex} />
+        </EuiProvider>
+      </I18nProvider>
+    );
 
-    expect(screen.getByText('Dreaming')).toBeInTheDocument();
     expect(screen.getByTestId('contextAiIndexDreamingLoading')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextAiIndexDreamingSetUpToggle')).not.toBeInTheDocument();
   });
 
-  it('shows the setup form when Turn on dreaming is on and hides it when off', async () => {
-    renderPanel(aiIndexWith(undefined));
+  describe('when dreaming is set up', () => {
+    it('shows an Active status, the stats, the instructions and what dreaming learns', () => {
+      renderPanel(factsOnly);
 
-    expect(screen.queryByTestId('contextAiIndexDreamingSetupSave')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-
-    await waitFor(() =>
-      expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeInTheDocument()
-    );
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-
-    expect(screen.queryByTestId('contextAiIndexDreamingSetupSave')).not.toBeInTheDocument();
-  });
-
-  it('discards setup edits when Discard changes is clicked and toggling on again starts pristine', async () => {
-    renderPanel(aiIndexWith(undefined));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
-    await waitFor(() =>
-      expect(screen.getByTestId('contextAiIndexDreamingSetupSummary')).toBeInTheDocument()
-    );
-
-    fireEvent.change(screen.getByTestId('contextAiIndexDreamingSetupSummary'), {
-      target: { value: 'Edited.' },
-    });
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetupDiscard'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-
-    expect(
-      await screen.findByTestId('contextDreamingTemplateOption-customer_support')
-    ).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByTestId('contextAiIndexDreamingSetupSummary')).toBeNull();
-  });
-
-  it('calls applyTemplate with the setup config when save is clicked', async () => {
-    renderPanel(aiIndexWith(undefined));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
-    await waitFor(() =>
-      expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeInTheDocument()
-    );
-
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetupSave'));
-
-    await waitFor(() =>
-      expect(applyTemplate).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          facts: [{ type: 'solution' }],
-          instructions: 'Support.',
-        }),
-      })
-    );
-  });
-
-  it('disables the setup toggle and discard while apply is saving', async () => {
-    jest.mocked(useApplyDreamingTemplate).mockReturnValue({ applyTemplate, isSaving: true });
-    renderPanel(aiIndexWith(undefined));
-
-    expect(screen.getByTestId('contextAiIndexDreamingSetUpToggle')).toBeDisabled();
-  });
-
-  it('disables apply when custom is picked with no fact types', async () => {
-    renderPanel(aiIndexWith(undefined));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('contextDreamingTemplateOption-customer_support')
-      ).toBeInTheDocument()
-    );
-
-    fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-custom'));
-
-    expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeDisabled();
-  });
-
-  it('shows the config as JSON in a modal', () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    expect(screen.queryByTestId('contextAiIndexDreamingJson')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingViewJson'));
-
-    expect(screen.getByTestId('contextAiIndexDreamingJson')).toHaveTextContent(
-      '"instructions": "Record fixes."'
-    );
-  });
-
-  it('saves edited types, keeping the rest of the config and the default schedule', async () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextDreamingConfigFact-policy-delete'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: {
-          enabled: true,
-          schedule: { interval: '24h' },
-          instructions: 'Record fixes.',
-          connector_id: 'my-connector',
-          facts: [{ type: 'solution' }],
-          entities: null,
-          relationships: [],
-        },
-      })
-    );
-  });
-
-  it('suggests the entities of the example the facts match when entities are turned on', async () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
-    expect(screen.getByTestId('contextDreamingConfigEntity-product_area')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ entities: SUPPORT_ENTITIES }),
-      })
-    );
-  });
-
-  it('saves edits to the instructions', async () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    const instructions = screen.getByTestId('contextAiIndexDreamingInstructions');
-    expect(instructions).toHaveValue('Record fixes.');
-    fireEvent.change(instructions, { target: { value: 'Record confirmed fixes only.' } });
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ instructions: 'Record confirmed fixes only.' }),
-      })
-    );
-  });
-
-  it('turns dreaming off and changes how often it runs', async () => {
-    renderPanel(aiIndexWith({ ...factsOnly, schedule: { interval: '1h' } }));
-
-    expect(screen.getByTestId('contextAiIndexDreamingInterval')).toHaveValue('1h');
-    // Change interval before toggling the switch; the field is hidden while the schedule is off.
-    fireEvent.change(screen.getByTestId('contextAiIndexDreamingInterval'), {
-      target: { value: '6h' },
-    });
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingEnabled'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({ enabled: false, schedule: { interval: '6h' } }),
-      })
-    );
-  });
-
-  it('hides the interval while the schedule is off', () => {
-    renderPanel(aiIndexWith({ ...factsOnly, enabled: false }));
-
-    expect(screen.queryByTestId('contextAiIndexDreamingInterval')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingEnabled'));
-
-    expect(screen.getByTestId('contextAiIndexDreamingInterval')).toBeInTheDocument();
-  });
-
-  it('does not save an interval shorter than the floor', () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    fireEvent.change(screen.getByTestId('contextAiIndexDreamingInterval'), {
-      target: { value: '5m' },
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Active');
+      expect(screen.getByTestId('contextAiIndexDreamingLastRun')).toHaveTextContent('Never run');
+      expect(screen.getByTestId('contextAiIndexDreamingLearned')).toHaveTextContent(
+        '128 facts, 31 entities, 44 links'
+      );
+      expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toHaveValue('Record fixes.');
+      expect(screen.getByText('What dreaming learns')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Must be at least 15 minutes.')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
-  });
+    it('has no on/off switch, Run now, schedule, maintenance or JSON row', () => {
+      renderPanel(factsOnly);
+      const panel = screen.getByTestId('contextAiIndexDreamingPanel');
 
-  it('turns maintenance on with its defaults, reporting only', async () => {
-    renderPanel(aiIndexWith(factsOnly));
+      expect(within(panel).queryByRole('switch', { name: /dream on a schedule/i })).toBeNull();
+      expect(within(panel).queryByTestId('contextAiIndexDreamingEnabled')).toBeNull();
+      expect(within(panel).queryByText(/run now/i)).toBeNull();
+      expect(within(panel).queryByText('Schedule')).toBeNull();
+      expect(within(panel).queryByText('Maintenance')).toBeNull();
+      expect(within(panel).queryByText('View JSON')).toBeNull();
+      expect(within(panel).queryByTestId('contextAiIndexDreamingInterval')).toBeNull();
+    });
 
-    expect(screen.queryByTestId('contextAiIndexMaintenanceMode')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexMaintenanceEnabled'));
-    expect(screen.getByTestId('contextAiIndexMaintenanceMode')).toHaveValue('report');
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+    it('shows Running with a link to the run', () => {
+      mockLatest.mockReturnValue({ ...idle, isRunning: true, activeExecutionId: 'exec-1' });
+      renderPanel(factsOnly);
 
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          maintenance: {
-            enabled: true,
-            mode: 'report',
-            schedule: { interval: '24h' },
-            neighbors: 5,
-            sweep_size: 200,
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Running');
+      expect(screen.getByTestId('contextAiIndexDreamingViewRun')).toHaveAttribute(
+        'href',
+        expect.stringContaining('exec-1')
+      );
+    });
+
+    it('shows Paused with a callout while Run automations is off', () => {
+      renderPanel(
+        factsOnly,
+        normalRunSettings({
+          status: 'paused',
+          dreaming_status: 'paused',
+          pause: { paused: true },
+        })
+      );
+
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Paused');
+      expect(screen.getByTestId('contextAiIndexDreamingPausedCallout')).toHaveTextContent(
+        'Paused because Run automations is off in Effort and cost. Changes apply when you resume.'
+      );
+      expect(screen.getByTestId('contextAiIndexDreamingNextRun')).toHaveTextContent('Paused');
+    });
+
+    it('shows Partly paused as a badge only, leaving the callout to Effort and cost', () => {
+      renderPanel(factsOnly, normalRunSettings({ dreaming_status: 'partly_paused' }));
+
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent(
+        'Partly paused'
+      );
+      expect(screen.queryByTestId('contextAiIndexDreamingPausedCallout')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /resume/i })).not.toBeInTheDocument();
+    });
+
+    it('shows Failing with a callout that names the run and its error', () => {
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [
+          {
+            workflowId: 'system-dreaming-tickets',
+            execution: {
+              id: 'exec-9',
+              status: ExecutionStatus.FAILED,
+              startedAt: '2026-12-01T00:00:00.000Z',
+              error: { type: 'Error', message: 'Step apply_dream_changes failed' },
+            },
           },
-        }),
-      })
-    );
-  });
+        ],
+      });
+      renderPanel(
+        factsOnly,
+        normalRunSettings({
+          workflows: [
+            {
+              ...normalRunSettings().workflows[0],
+              workflow_id: 'system-dreaming-tickets',
+            },
+          ],
+        })
+      );
 
-  it('saves the maintenance mode and interval', async () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
-
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceMode'), {
-      target: { value: 'apply' },
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Failing');
+      const callout = screen.getByTestId('contextAiIndexDreamingFailedCallout');
+      expect(callout).toHaveTextContent('The last dreaming (session memories) run failed');
+      expect(callout).toHaveTextContent('Step apply_dream_changes failed');
+      expect(screen.getByTestId('contextAiIndexDreamingFailedViewRun')).toHaveAttribute(
+        'href',
+        expect.stringContaining('exec-9')
+      );
     });
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceInterval'), {
-      target: { value: '12h' },
-    });
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          maintenance: expect.objectContaining({
-            mode: 'apply',
-            schedule: { interval: '12h' },
+    it('saves edited instructions with the tab save bar, keeping everything else of the config', async () => {
+      renderPanel(factsOnly);
+
+      await userEvent.clear(screen.getByTestId('contextAiIndexDreamingInstructions'));
+      await userEvent.type(
+        screen.getByTestId('contextAiIndexDreamingInstructions'),
+        'Record the fix.'
+      );
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarCount')).toHaveTextContent(
+        '1 unsaved change'
+      );
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({
+            enabled: true,
+            instructions: 'Record the fix.',
+            schedule: { interval: '6h' },
+            maintenance: { enabled: true, mode: 'apply', schedule: { interval: '12h' } },
+            facts: [{ type: 'solution' }, { type: 'policy' }],
           }),
-        }),
-      })
-    );
-  });
-
-  it('does not save maintenance settings out of bounds', () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
-
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceNeighbors'), {
-      target: { value: '50' },
+        })
+      );
     });
 
-    expect(screen.getByText('Must be a whole number from 1 to 20.')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
-  });
+    it('keeps dreaming off when it was off', async () => {
+      renderPanel(
+        { ...factsOnly, enabled: false },
+        normalRunSettings({ dreaming_status: 'paused' })
+      );
 
-  it('keeps the saved maintenance settings when it turns maintenance off', async () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
+      await userEvent.type(screen.getByTestId('contextAiIndexDreamingInstructions'), '!');
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
 
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceNeighbors'), {
-      target: { value: '50' },
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({ enabled: false }),
+        })
+      );
+      expect(screen.getByTestId('contextAiIndexDreamingPausedCallout')).toHaveTextContent(
+        'Dreaming is off'
+      );
     });
-    fireEvent.click(screen.getByTestId('contextAiIndexMaintenanceEnabled'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          maintenance: expect.objectContaining({ enabled: false, neighbors: 5 }),
-        }),
-      })
-    );
   });
 
-  it('discards edits', () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    fireEvent.click(screen.getByTestId('contextDreamingConfigFact-policy-delete'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingDiscard'));
-
-    expect(screen.getByTestId('contextDreamingConfigFact-policy')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
-  });
-
-  it('disables discard while saving', () => {
-    jest.mocked(useSaveDreamingConfig).mockReturnValue({ saveConfig, isSaving: true });
-    renderPanel(aiIndexWith(factsOnly));
-
-    fireEvent.click(screen.getByTestId('contextDreamingConfigFact-policy-delete'));
-
-    expect(screen.getByTestId('contextAiIndexDreamingDiscard')).toBeDisabled();
-  });
-
-  it('shows the runs section when dreaming is set up', () => {
-    renderPanel(aiIndexWith(factsOnly));
-
-    expect(screen.getByTestId('contextAiIndexDreamingRunsSection')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexDreamingRunNow')).toBeInTheDocument();
-  });
-
-  it('lets a managed AI index’s dreaming be edited', () => {
-    renderPanel(aiIndexWith({ ...factsOnly, entities: SUPPORT_ENTITIES }, { managed: true }));
-
-    expect(screen.getByTestId('contextAiIndexDreamingInstructions')).not.toHaveAttribute(
-      'readonly'
-    );
-    expect(screen.getByTestId('contextDreamingConfigFact-policy-delete')).toBeInTheDocument();
-  });
-
-  it('does not look up workflow runs without execution read privileges', () => {
-    mockUseWorkflowsCapabilities.mockReturnValue({
-      ...createMockWorkflowsCapabilities(),
-      canReadWorkflowExecution: false,
+  describe('when dreaming is not set up', () => {
+    const notSetUp = normalRunSettings({
+      dreaming_status: 'not_set_up',
+      status: 'no_automations',
+      workflows: [],
     });
-    renderPanel(aiIndexWith(factsOnly));
 
-    expect(mockUseLatestWorkflowExecution).toHaveBeenCalledWith(
-      ['wf-dreaming'],
-      expect.objectContaining({ enabled: false })
-    );
+    it('starts with the starting point picker and no stats', () => {
+      renderPanel(undefined, notSetUp);
+
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent(
+        'Not set up'
+      );
+      expect(screen.getByTestId('contextDreamingStartingPoint')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexDreamingLastRun')).not.toBeInTheDocument();
+    });
+
+    it('offers the eight server templates and Start from scratch', async () => {
+      renderPanel(undefined, notSetUp);
+
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+
+      for (const { id } of eightTemplates) {
+        expect(await screen.findByTestId(`contextDreamingStartingPoint-${id}`)).toBeInTheDocument();
+      }
+      expect(screen.getByTestId('contextDreamingStartingPoint-custom')).toHaveTextContent(
+        'Start from scratch'
+      );
+    });
+
+    it('fills the instructions and types from the starting point, and turns dreaming on at the first save', async () => {
+      renderPanel(undefined, notSetUp);
+
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+      await userEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_2'));
+
+      expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toHaveValue('Summary 2.');
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({
+            enabled: true,
+            instructions: 'Summary 2.',
+            facts: [{ type: 'fact_2' }],
+          }),
+        })
+      );
+      const { config } = saveConfig.mock.calls[0][0];
+      expect(config).not.toHaveProperty('schedule');
+    });
+
+    it('cannot save before something is learned', async () => {
+      renderPanel(undefined, notSetUp);
+
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+      await userEvent.click(await screen.findByTestId('contextDreamingStartingPoint-custom'));
+
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarSave')).toBeDisabled();
+    });
   });
 });

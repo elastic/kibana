@@ -664,7 +664,8 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
       {isPaused && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut announceOnMount
+          <EuiCallOut
+            announceOnMount
             size="s"
             iconType="pause"
             title={i18n.translate('xpack.contextEngine.runSettings.pausedCallout', {
@@ -677,7 +678,8 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
       {status === 'partly_paused' && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut announceOnMount
+          <EuiCallOut
+            announceOnMount
             size="s"
             color="warning"
             iconType="pause"
