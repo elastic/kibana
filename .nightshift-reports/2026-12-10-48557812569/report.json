@@ -1,0 +1,120 @@
+{
+  "verdict": "pass",
+  "summary": "`river artifact upload` printed URLs for both PNGs and the Markdown file in about 0.4 s with no flag or environment variable. Re-uploading the same file returned the identical URL, unsupported and oversized files were rejected with clear messages, `list` and `delete` worked (deleted entries stay listed with status `deleted`). From inside the sandbox the URLs cannot be fetched: `curl` fails TLS verification and, with `-k`, the sandbox proxy answers 403 (Squid block page).",
+  "approach": "Diagnostic only, no stack started. Ran each `river artifact` subcommand against generated files in /tmp/art and recorded output verbatim.",
+  "setup": [
+    "Deleted 0 old nightshift-e2e/* branches: all 8 existing ones had tips newer than 3 hours (oldest 2026-12-10T10:45:35Z, now 13:35Z).",
+    "The PNGs were generated with zlib/struct (random noise, 640x360, 590 KB each) rather than 5 KB; a separate 12 KB 64x64 PNG was made for the timing check.",
+    "/tmp/render_report.py is an abbreviated re-implementation of the appendix script (same validation rules, simpler render), not a verbatim copy."
+  ],
+  "checks": [
+    {
+      "title": "river artifact --help and river --help",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Both print usage. The artifact subcommands are upload, list and delete. `river artifact --help` prints only the three usage lines.",
+      "evidence": "Usage:\n  river artifact upload <file|glob>...   upload PNG, JPEG, GIF, or WebP images or Markdown files and print their URLs\n  river artifact list                    list this session's artifacts\n  river artifact delete <url>...         delete artifacts by URL\n\nriver --help (excerpt):\n  river artifact upload <file|glob>...\n                                   upload images or Markdown files and print public URLs for GitHub issues and PRs\n  river artifact list              list this session's artifacts\n  river artifact delete <url>...   delete artifacts by URL"
+    },
+    {
+      "title": "Create test files in /tmp/art",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "a.png and b.png (640x360 RGB, 590709 and 590633 bytes), report.md (37 lines, heading, table, code block), x.txt (6 bytes). The 11 MiB zero-filled file big.png (11534336 bytes) was kept in /tmp/big so the `/tmp/art/*.png` glob would not pick it up."
+    },
+    {
+      "title": "river artifact upload /tmp/art/*.png /tmp/art/report.md",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Exit 0, three URLs, one per file, in argument order, followed by a privacy line. Took 0.407 s real.",
+      "evidence": "https://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/1f6b45402aff9d0fa235b8da386ceb89/a.png\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/ecdcb97710231491dfe2b2e299fe60bd/b.png\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/8906f2372b873be2444009aa2e814f09/report.md\nAnyone with the URL can view the file, including for private repositories."
+    },
+    {
+      "title": "Upload the same file twice",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Uploading a.png a second time printed the same URL (the path contains a content hash directory), and `list` shows a single a.png entry.",
+      "evidence": "https://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/1f6b45402aff9d0fa235b8da386ceb89/a.png\nAnyone with the URL can view the file, including for private repositories."
+    },
+    {
+      "title": "Unsupported file (x.txt)",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Rejected, exit 1.",
+      "evidence": "river artifact upload: /tmp/art/x.txt: unsupported file type \"text/plain; charset=utf-8\": upload a PNG, JPEG, GIF or WebP image or a Markdown (.md) file"
+    },
+    {
+      "title": "11 MiB PNG-named file of zeros",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Rejected, exit 1. The size check ran before the content type check (a file of zeros is not a valid PNG, and the message names only the size).",
+      "evidence": "river artifact upload: /tmp/big/big.png: artifact exceeds the 10 MiB limit"
+    },
+    {
+      "title": "river artifact list",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Tab-separated: URL, status, size in bytes, timestamp. The failed uploads are not listed.",
+      "evidence": "https://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/1f6b45402aff9d0fa235b8da386ceb89/a.png\tlive\t590709\t2026-12-10T13:36:00.248669Z\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/8906f2372b873be2444009aa2e814f09/report.md\tlive\t567\t2026-12-10T13:35:58.145442Z\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/ecdcb97710231491dfe2b2e299fe60bd/b.png\tlive\t590633\t2026-12-10T13:35:58.050077Z"
+    },
+    {
+      "title": "curl -sS -I against each printed URL from inside the sandbox",
+      "status": "warn",
+      "via": [
+        "script"
+      ],
+      "details": "The URLs are not reachable from the sandbox. Without `-k`, curl exits 60 with `SSL certificate problem: self-signed certificate` for all three (the proxy CONNECT itself returns `HTTP/1.1 200 Connection Established`, and CURL_CA_BUNDLE/SSL_CERT_FILE already point at /run/river-workload-proxy-ca.pem). With `-k`, the final response is `HTTP/1.1 403 Forbidden`, `Content-Type: text/html;charset=utf-8`, and the body is a Squid 'ERROR: The requested URL could not be retrieved' page. So the host assets.river.kibana.dev is not on the sandbox allowlist. No status or content-type of the artifact itself could be observed; this is a sandbox network limit, not evidence about the artifact service.",
+      "evidence": "curl: (60) SSL certificate problem: self-signed certificate\nHTTP/1.1 200 Connection Established\n--- with -k:\nHTTP/1.1 200 Connection Established\nHTTP/1.1 403 Forbidden\nContent-Type: text/html;charset=utf-8"
+    },
+    {
+      "title": "Flags, environment, timing and privacy text",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "No flag or environment variable was needed. Upload of a 12420-byte PNG (https://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/12fd3fd3e48e938f9a00717ce221c3cc/small.png) took 0.109 s real; the three-file upload took 0.407 s. Privacy text printed after every successful upload: `Anyone with the URL can view the file, including for private repositories.`"
+    },
+    {
+      "title": "river artifact delete b.png, then list",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Delete exit 0 and printed a caching hint. `list` still shows the entry, now with status `deleted`.",
+      "evidence": "Deleted https://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/ecdcb97710231491dfe2b2e299fe60bd/b.png\nGitHub's image proxy may keep serving a cached copy for a while.\n\nlist:\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/12fd3fd3e48e938f9a00717ce221c3cc/small.png\tlive\t12420\t2026-12-10T13:36:05.260279Z\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/1f6b45402aff9d0fa235b8da386ceb89/a.png\tlive\t590709\t2026-12-10T13:36:00.248669Z\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/8906f2372b873be2444009aa2e814f09/report.md\tlive\t567\t2026-12-10T13:35:58.145442Z\nhttps://assets.river.kibana.dev/sbox_9e4a9c46ae2478d01b1e1817c2709d6c/ecdcb97710231491dfe2b2e299fe60bd/b.png\tdeleted\t590633\t2026-12-10T13:35:58.050077Z"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "note",
+      "title": "Artifact URLs cannot be fetched from inside the sandbox",
+      "details": "assets.river.kibana.dev returns a TLS self-signed error without -k and a Squid 403 with -k. Verification of served content-type has to happen outside the sandbox (for example on GitHub)."
+    },
+    {
+      "kind": "positive",
+      "title": "river artifact upload works without configuration",
+      "details": "Three URLs for two PNGs and a Markdown file in 0.4 s, identical URL on re-upload, clear errors for unsupported type and size over 10 MiB."
+    }
+  ],
+  "environmentChanges": [
+    "Artifacts left uploaded: a.png, report.md, small.png (live) and b.png (deleted). The remaining ones were not deleted because the task only asked to delete the second PNG."
+  ],
+  "notCovered": [
+    "Content-type and rendering of the served artifacts, because the artifact host is blocked from the sandbox.",
+    "Whether GitHub's image proxy renders the PNG and Markdown URLs."
+  ],
+  "smoke": false
+}
