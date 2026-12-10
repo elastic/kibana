@@ -16,7 +16,7 @@ import type { Logger } from '@kbn/logging';
 import type { VegaByValuePanelState } from '@kbn/vega-schemas';
 import { specFromText } from './spec';
 
-/** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the migration reads. */
+/** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the replacement reads. */
 export interface LegacyVegaSavedVis {
   title?: string;
   description?: string;
@@ -25,30 +25,30 @@ export interface LegacyVegaSavedVis {
 }
 
 /**
- * The `vega` panel config a by-value legacy Vega panel migrates to. Drilldowns pass through
+ * The `vega` panel config that replaces a by-value legacy Vega panel. Drilldowns pass through
  * unchanged; their type comes from the caller, because the drilldowns schema is registered at runtime.
  */
-export type MigratedVegaPanelConfig<Drilldowns = unknown> = VegaByValuePanelState & {
+export type VegaReplacementPanelConfig<Drilldowns = unknown> = VegaByValuePanelState & {
   drilldowns?: Drilldowns;
 };
 
 /** The `vega` panel settings a legacy Vega panel keeps, such as titles, time range and drilldowns. */
 export type VegaPanelSettings<Drilldowns = unknown> = Omit<
-  MigratedVegaPanelConfig<Drilldowns>,
+  VegaReplacementPanelConfig<Drilldowns>,
   'query' | 'filters' | 'spec'
 >;
 
 /** The `vega` panel config, or why a valid legacy Vega panel stays a legacy visualization. */
-export type LegacyVegaPanelMigrationResult<Drilldowns = unknown> =
-  | { config: MigratedVegaPanelConfig<Drilldowns> }
+export type LegacyVegaReplacementPanelResult<Drilldowns = unknown> =
+  | { config: VegaReplacementPanelConfig<Drilldowns> }
   | { unsupportedReason: string };
 
 /**
- * Converts a by-value legacy Vega visualization panel to a `vega` panel config. Returns an
+ * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, or an
  * `unsupportedReason` for a working panel that a `vega` panel cannot represent, and throws when the
  * visualization has no spec.
  */
-export const migrateLegacyVegaPanel = <Drilldowns = unknown>({
+export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
   savedVis,
   panelConfig,
   logger,
@@ -56,7 +56,7 @@ export const migrateLegacyVegaPanel = <Drilldowns = unknown>({
   savedVis: LegacyVegaSavedVis;
   panelConfig: VegaPanelSettings<Drilldowns>;
   logger?: Logger;
-}): LegacyVegaPanelMigrationResult<Drilldowns> => {
+}): LegacyVegaReplacementPanelResult<Drilldowns> => {
   const { spec } = savedVis.params;
   if (typeof spec !== 'string') {
     throw new Error('By-value Vega visualization is missing spec');
