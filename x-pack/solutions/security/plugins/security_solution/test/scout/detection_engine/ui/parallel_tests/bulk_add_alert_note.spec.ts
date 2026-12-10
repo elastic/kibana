@@ -13,8 +13,6 @@ import {
   tags,
   type KbnClient,
   type KibanaRole,
-  type ScoutPage,
-  type SecurityPageObjects,
 } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
@@ -97,20 +95,6 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
     return data;
   };
 
-  const openAddNotePanel = async (
-    alertsTablePage: SecurityPageObjects['alertsTablePage'],
-    page: ScoutPage
-  ): Promise<void> => {
-    await alertsTablePage.bulkActionsHeaderCheckbox.check();
-    await alertsTablePage.selectedShowBulkActionsButton.click();
-    await page.testSubj.click('bulk-add-alert-note-action');
-  };
-
-  const submitNote = async (page: ScoutPage, text: string): Promise<void> => {
-    await page.testSubj.locator('bulk-add-note-markdown').getByRole('textbox').fill(text);
-    await page.testSubj.click('bulk-add-note-submit');
-  };
-
   spaceTest.afterEach(async ({ apiServices, esClient, kbnClient, scoutSpace }) => {
     const { notes } = await findNotes(kbnClient, scoutSpace.id);
     if (notes.length > 0) {
@@ -137,13 +121,13 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
       ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
 
       await spaceTest.step('open Add note from Take action', async () => {
-        await openAddNotePanel(alertsTablePage, page);
-        await expect(page.testSubj.locator('bulk-add-note-panel-content')).toBeVisible();
-        await expect(page.testSubj.locator('bulk-add-note-submit')).toBeDisabled();
+        await alertsTablePage.openBulkAddNotePanel();
+        await expect(alertsTablePage.bulkAddNotePanel).toBeVisible();
+        await expect(alertsTablePage.bulkAddNoteSubmitButton).toBeDisabled();
       });
 
       await spaceTest.step('submit the note', async () => {
-        await submitNote(page, 'Seen on host');
+        await alertsTablePage.submitBulkNote('Seen on host');
         await expect(page.getByText('Added the note to 2 alerts.')).toBeVisible();
       });
 
@@ -176,8 +160,8 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
       await expect(
         alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
       ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
-      await openAddNotePanel(alertsTablePage, page);
-      await submitNote(page, 'Seen on host');
+      await alertsTablePage.openBulkAddNotePanel();
+      await alertsTablePage.submitBulkNote('Seen on host');
 
       await expect(page.getByText('Added the note to 1 alert. 1 alert failed.')).toBeVisible();
       await expect(page.getByText(`Failed alerts (1 of 1 shown): ${fullAlertId}`)).toBeVisible();
@@ -186,7 +170,7 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
 
   spaceTest(
     'is not offered to users who cannot write notes',
-    async ({ browserAuth, pageObjects, page }) => {
+    async ({ browserAuth, pageObjects }) => {
       const { alertsTablePage } = pageObjects;
       await browserAuth.loginWithCustomRole(NOTES_READ_ONLY_ROLE);
       await alertsTablePage.navigate();
@@ -196,7 +180,7 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
       await alertsTablePage.bulkActionsHeaderCheckbox.check();
       await alertsTablePage.selectedShowBulkActionsButton.click();
 
-      await expect(page.testSubj.locator('bulk-add-alert-note-action')).toBeHidden();
+      await expect(alertsTablePage.bulkAddNoteMenuItem).toBeHidden();
     }
   );
 });
