@@ -14,6 +14,7 @@ import {
   toWorkflowExecutionEngineModel,
 } from '@kbn/workflows';
 import type { PageTrigger } from '@kbn/workflows';
+import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { PageInputIssue } from '@kbn/workflows/spec/lib/page_inputs';
 import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
@@ -165,6 +166,18 @@ const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definition
 const SCHEMA_KEYS = ['items', 'additionalProperties', 'not'] as const;
 const SCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
 
+type RootSchema = Parameters<typeof resolveRef>[1];
+
+/** Follows `$ref` to the field schema. Stops on a ref that points back to itself. */
+const resolveField = (schema: unknown, root: RootSchema, seen = new Set<string>()): unknown => {
+  if (!isRecord(schema) || typeof schema.$ref !== 'string' || seen.has(schema.$ref)) {
+    return schema;
+  }
+  const { $ref: ref, ...siblings } = schema;
+  const target = resolveRef(ref, root);
+  return target ? resolveField({ ...target, ...siblings }, root, new Set([...seen, ref])) : schema;
+};
+
 const isPasswordWithDefault = (schema: unknown): boolean =>
   isRecord(schema) &&
   schema.type === 'string' &&
@@ -176,7 +189,7 @@ const isPasswordWithDefault = (schema: unknown): boolean =>
  * with a default leaves `required`: the visitor may leave it empty. Only keywords that hold
  * schemas are walked, so data in `default`, `enum`, or `const` stays as it is.
  */
-const omitPasswordDefaults = (schema: unknown): unknown => {
+const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   if (!isRecord(schema)) {
     return schema;
   }
@@ -188,7 +201,7 @@ const omitPasswordDefaults = (schema: unknown): unknown => {
     const map = schema[key];
     if (isRecord(map)) {
       result[key] = Object.fromEntries(
-        Object.entries(map).map(([name, child]) => [name, omitPasswordDefaults(child)])
+        Object.entries(map).map(([name, child]) => [name, omitPasswordDefaults(child, root)])
       );
     }
   }
@@ -196,19 +209,21 @@ const omitPasswordDefaults = (schema: unknown): unknown => {
     const child = schema[key];
     if (child !== undefined) {
       result[key] = Array.isArray(child)
-        ? child.map(omitPasswordDefaults)
-        : omitPasswordDefaults(child);
+        ? child.map((item) => omitPasswordDefaults(item, root))
+        : omitPasswordDefaults(child, root);
     }
   }
   for (const key of SCHEMA_LIST_KEYS) {
     const list = schema[key];
     if (Array.isArray(list)) {
-      result[key] = list.map(omitPasswordDefaults);
+      result[key] = list.map((item) => omitPasswordDefaults(item, root));
     }
   }
   const { properties, required } = schema;
   if (isRecord(properties) && Array.isArray(required)) {
-    result.required = required.filter((name) => !isPasswordWithDefault(properties[name]));
+    result.required = required.filter(
+      (name) => !isPasswordWithDefault(resolveField(properties[name], root))
+    );
   }
   return result;
 };
@@ -225,7 +240,9 @@ export const toPageDefinition = ({
 }: PageTrigger): WorkflowPageDefinition => ({
   title,
   ...(description === undefined ? {} : { description }),
-  ...(inputs === undefined ? {} : { inputs: omitPasswordDefaults(inputs) as typeof inputs }),
+  ...(inputs === undefined
+    ? {}
+    : { inputs: omitPasswordDefaults(inputs, inputs as RootSchema) as typeof inputs }),
   ...(ui === undefined ? {} : { ui }),
 });
 

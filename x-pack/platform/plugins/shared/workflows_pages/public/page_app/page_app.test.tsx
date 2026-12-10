@@ -327,6 +327,31 @@ describe('PageApp', () => {
     );
   });
 
+  it('picks the same widgets for a field written as a ref', async () => {
+    setup({
+      title: 'Refs',
+      inputs: {
+        type: 'object',
+        $defs: {
+          map: { type: 'object', additionalProperties: { type: 'string' } },
+          picks: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } },
+          secret: { type: 'string', format: 'password' },
+          tree: { type: 'object', properties: { child: { $ref: '#/$defs/tree' } } },
+        },
+        properties: {
+          labels: { title: 'Labels', $ref: '#/$defs/map' },
+          tags: { title: 'Tags', $ref: '#/$defs/picks' },
+          token: { title: 'Token', $ref: '#/$defs/secret' },
+          tree: { title: 'Tree', $ref: '#/$defs/tree' },
+        },
+      },
+    } as WorkflowPageDefinition);
+
+    expect(await screen.findByLabelText('Labels')).toBeInstanceOf(HTMLTextAreaElement);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByLabelText('Token')).toHaveAttribute('autocomplete', 'new-password');
+  });
+
   it('offers no JSON editor for an object that keeps no keys', async () => {
     setup({
       title: 'Bare',

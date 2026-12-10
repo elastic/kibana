@@ -9,6 +9,7 @@ import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import { i18n } from '@kbn/i18n';
 import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '@kbn/workflows/spec/builtin_workflow_input_definitions';
+import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type {
   PageInputs,
   PageUi,
@@ -118,6 +119,51 @@ export const toSentenceCase = (name: string): string => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+type RootSchema = Parameters<typeof resolveRef>[1];
+
+/**
+ * Puts the schema of each `$ref` in place of the ref, in fields, list items, and map values, so
+ * the widget checks below see the `type` and `format`. Keys next to the ref, such as `title`,
+ * win. A ref that points back to itself stays a ref: RJSF resolves it when it renders.
+ */
+const inlineRefs = (
+  field: JSONSchema7,
+  root: RootSchema,
+  seen: ReadonlySet<string>
+): JSONSchema7 => {
+  const { $ref: ref, ...siblings } = field;
+  if (ref !== undefined && !seen.has(ref)) {
+    const target = resolveRef(ref, root);
+    if (target) {
+      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]));
+    }
+  }
+  const { properties, items, additionalProperties } = field;
+  const inline = (child: JSONSchema7Definition): JSONSchema7Definition =>
+    isSchemaObject(child) ? inlineRefs(child, root, seen) : child;
+  return {
+    ...field,
+    ...(properties
+      ? {
+          properties: Object.fromEntries(
+            Object.entries(properties).map(([name, child]) => [name, inline(child)])
+          ),
+        }
+      : {}),
+    ...(Array.isArray(items)
+      ? { items: items.map(inline) }
+      : items
+        ? { items: inline(items) }
+        : {}),
+    ...(isSchemaObject(additionalProperties)
+      ? { additionalProperties: inline(additionalProperties) }
+      : {}),
+  };
+};
+
+const withInlineRefs = (inputs: PageInputs | undefined): PageInputs | undefined =>
+  inputs && (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set()) as PageInputs);
+
 /** Titles the fields inside a field: an object's properties and a list's item fields. */
 const toFormField = (field: JSONSchema7): JSONSchema7 => {
   const { items, properties, default: defaultValue, ...rest } = field;
@@ -150,7 +196,7 @@ const toFormFields = (properties: unknown): FieldSchemas =>
  * error, so the title goes in the schema once.
  */
 export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
-  const { properties, ...rest } = inputs ?? {};
+  const { properties, ...rest } = withInlineRefs(inputs) ?? {};
   // RJSF resolves a `$ref` from the schema root, so the root carries the built-in definitions.
   return mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema({
     type: 'object',
@@ -209,7 +255,7 @@ export const toFormUiSchema = (
   inputs: PageInputs | undefined,
   ui: PageUi | undefined
 ): UiSchema => {
-  const fields = toFieldSchemas(inputs?.properties);
+  const fields = toFieldSchemas(withInlineRefs(inputs)?.properties);
   const order = ui?.['ui:order']?.filter((name) => name === '*' || Object.hasOwn(fields, name));
   const resolved: UiSchema = {
     ...ui,
