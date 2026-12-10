@@ -101,11 +101,15 @@ apiTest.describe(
                 scenario,
               });
 
-              if (UPDATE_EXPECTED) {
+              // Only the original records the expected results. A copy keys its results the same
+              // way but emits fewer output fields, so recording it would overwrite the original's.
+              if (UPDATE_EXPECTED && target === ORIGINAL_TARGET) {
                 recorded[key] = result;
                 return;
               }
-              const expected = readExpected()[key];
+              // While updating, a copy is checked against the result that the original has just
+              // recorded, not the old file. Run on its own, it has nothing recorded and uses the file.
+              const expected = (UPDATE_EXPECTED ? recorded[key] : undefined) ?? readExpected()[key];
               expect(
                 expected,
                 `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
