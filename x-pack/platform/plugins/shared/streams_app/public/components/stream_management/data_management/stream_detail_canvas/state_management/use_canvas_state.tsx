@@ -17,6 +17,7 @@ import {
   type UnitChange,
 } from '../../../../../services/unit_changes';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { NewComponentKind } from '../activity/new_components';
 import type { RoutingFlyoutTarget } from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
 import type { ProcessingStepPosition } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
 import type {
@@ -156,6 +157,13 @@ export const useCanvasDestinationsRef = () => {
 export const useCanvasNodePositions = () => {
   return useCanvasStateSelector((state) => state.context.nodePositions);
 };
+
+/** When a save in this session added the component, in ms, or undefined when none did. */
+export const useCanvasNewComponentSavedAt = (
+  kind: NewComponentKind,
+  key: string
+): number | undefined =>
+  useCanvasStateSelector((state) => state.context.newComponents?.[kind][key]);
 
 export const useCanvasRoutingFlyout = () => {
   return useCanvasStateSelector((state) => state.context.routingFlyout);

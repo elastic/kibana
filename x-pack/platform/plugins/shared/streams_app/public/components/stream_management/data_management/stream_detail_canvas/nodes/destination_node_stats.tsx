@@ -27,7 +27,8 @@ import {
   NODE_ACTIVITY_STATE,
   readEntryActivity,
 } from '../activity/node_activity_state';
-import { NEW_COMPONENT_KIND, useIsNewComponent } from '../activity/use_is_new_component';
+import { NEW_COMPONENT_KIND } from '../activity/new_components';
+import { useIsNewComponent } from '../activity/use_is_new_component';
 import { DestinationFailureIcon } from './destination_failure_icon';
 import { getStatNumberStyles } from './node_card_styles';
 import { StatsProblemIcon } from './stats_problem_icon';

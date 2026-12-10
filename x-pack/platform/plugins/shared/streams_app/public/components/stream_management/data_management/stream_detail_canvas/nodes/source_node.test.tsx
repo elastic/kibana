@@ -17,6 +17,10 @@ jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSourceStats: (id: string | undefined) => mockUseSourceStats(id),
 }));
 
+jest.mock('../activity/use_is_new_component', () => ({
+  useIsNewComponent: () => false,
+}));
+
 const OTLP_NODE_DATA: SourceNodeData = {
   title: 'otlp-input',
   subtitle: 'OTLP',

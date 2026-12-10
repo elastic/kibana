@@ -16,7 +16,7 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
-import { NEW_COMPONENT_KIND } from '../activity/use_is_new_component';
+import { NEW_COMPONENT_KIND } from '../activity/new_components';
 import { ProcessingNodeStats } from './processing_node_stats';
 
 const mockUseSlotStats = jest.fn();
@@ -34,7 +34,6 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
 }));
 
 jest.mock('../activity/use_is_new_component', () => ({
-  ...jest.requireActual('../activity/use_is_new_component'),
   useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
 }));
 

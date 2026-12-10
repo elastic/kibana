@@ -28,7 +28,8 @@ import {
 } from '../activity/activity_status';
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
 import { NODE_ACTIVITY_STATE, readSlotActivity } from '../activity/node_activity_state';
-import { NEW_COMPONENT_KIND, useIsNewComponent } from '../activity/use_is_new_component';
+import { NEW_COMPONENT_KIND } from '../activity/new_components';
+import { useIsNewComponent } from '../activity/use_is_new_component';
 import { useCanvasPersistedUnit, useCanvasUnitDefinition } from '../state_management';
 import { StatsProblemIcon } from './stats_problem_icon';
 

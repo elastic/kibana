@@ -5,20 +5,29 @@
  * 2.0.
  */
 
-export const NEW_COMPONENT_KIND = {
-  source: 'source',
-  destination: 'destination',
-  slot: 'slot',
-} as const;
+import { useEffect, useReducer } from 'react';
+import { useCanvasNewComponentSavedAt } from '../state_management';
+import { getNewComponentRemainingMs, type NewComponentKind } from './new_components';
 
-export type NewComponentKind = (typeof NEW_COMPONENT_KIND)[keyof typeof NEW_COMPONENT_KIND];
+export { NEW_COMPONENT_KIND, type NewComponentKind } from './new_components';
 
 /**
  * Whether a save in this session just added the component, so that it may still be coming up. It
  * is the single place the nodes ask. `key` is the id of a source or destination, or the node id
- * of a processing slot.
- *
- * Temporary: no component is new until the canvas machine records what each save added. That
- * waits for the unsaved changes work, which rewrites the save actions the record hooks into.
+ * of a processing slot. It turns false on its own when the period ends.
  */
-export const useIsNewComponent = (_kind: NewComponentKind, _key: string): boolean => false;
+export const useIsNewComponent = (kind: NewComponentKind, key: string): boolean => {
+  const savedAt = useCanvasNewComponentSavedAt(kind, key);
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+
+  useEffect(() => {
+    const remainingMs = getNewComponentRemainingMs(savedAt, Date.now());
+    if (remainingMs <= 0) {
+      return;
+    }
+    const timeout = setTimeout(rerender, remainingMs);
+    return () => clearTimeout(timeout);
+  }, [savedAt]);
+
+  return getNewComponentRemainingMs(savedAt, Date.now()) > 0;
+};
