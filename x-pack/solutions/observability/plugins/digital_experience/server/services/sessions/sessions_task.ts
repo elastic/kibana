@@ -81,6 +81,12 @@ const stateSchemaV1 = schema.object({
    * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
    */
   summariesFrom: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * The first event the first run, the last rebuild, or the last run that skipped ahead of a stale
+   * checkpoint summarized. Readers use it to tell where the summaries really start, because those
+   * runs begin mid-week, at the lookback.
+   */
+  summarizedFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -370,6 +376,10 @@ export const runSessionsTask = async ({
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
+    // A checkpoint older than the earliest event to summarize is skipped ahead of, which leaves a
+    // gap after the summaries before it, so they only hold every session from where this run began.
+    const skippedAhead =
+      state.checkpoint != null && Date.parse(result.from) > Date.parse(state.checkpoint);
     outcome = {
       state: {
         version: platform.version,
@@ -381,6 +391,10 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
+        summarizedFrom:
+          rebuild || !state.checkpoint || skippedAhead
+            ? result.from
+            : (state.summarizedFrom ?? null),
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.
@@ -395,7 +409,9 @@ export const runSessionsTask = async ({
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
-        ...(rebuild ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS } : {}),
+        ...(rebuild
+          ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS, summarizedFrom: null }
+          : {}),
         lastRunAt: at,
         lastError: { message, at },
         apiKeyInvalid: unauthorized,
