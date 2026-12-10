@@ -17,6 +17,7 @@ import {
   getConversationRoundAuthorDisplayName,
   isAskUserQuestionStep,
   isAttachmentEvent,
+  parseAgentHandoffMessage,
 } from '@kbn/agent-builder-common';
 import { createAIMessage, createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
@@ -31,6 +32,7 @@ import {
   formatInterruptionNotice,
   formatSubagentRosterNotice,
   formatBackgroundReportNotice,
+  formatAgentHandoffNotice,
   formatUnreadSteerNotice,
 } from '../prompts/utils/notices';
 import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
@@ -335,6 +337,10 @@ export const formatUserInput = ({
 
   // An agent's message is a notice to the model, in the shape a running parent gets, never a user turn.
   if (actor?.type === EventActorType.agent) {
+    const handoff = parseAgentHandoffMessage(message);
+    if (handoff) {
+      return createUserMessage(formatAgentHandoffNotice(handoff));
+    }
     return createUserMessage(formatBackgroundReportNotice({ agentId: actor.id, report: message }));
   }
 

@@ -25,6 +25,7 @@ import {
 import { serializeExecutionError } from '../utils/serialize_execution_error';
 import { releaseActiveExecution } from '../utils/conversations';
 import { reportToParent, wakeParent } from '../utils/wake_parent';
+import { continueAgentHandoff } from '../utils/agent_handoff';
 import { AbortMonitor } from './abort_monitor';
 import { HeartbeatReporter } from './heartbeat_reporter';
 import type { SurfacesService } from '../../surfaces';
@@ -238,6 +239,16 @@ class TaskHandlerImpl implements TaskHandler {
     }
 
     await this.reportSettledToParent({ execution, executionClient, fakeRequest });
+    if (fakeRequest) {
+      await continueAgentHandoff({
+        execution,
+        request: fakeRequest,
+        executionClient,
+        conversationService: this.deps.conversationService,
+        executionService: this.deps.getExecutionService(),
+        logger: this.logger,
+      });
+    }
   }
 
   /**

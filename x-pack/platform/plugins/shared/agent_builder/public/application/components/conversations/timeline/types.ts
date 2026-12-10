@@ -35,6 +35,8 @@ export interface AgentTurnItem {
   kind: 'agentTurn';
   key: string;
   executionId?: string;
+  /** The agent that ran this turn, when it is known from the turn's events. */
+  agentId?: string;
   triggerEventId?: string;
   status: AgentTurnStatus;
   startedAt: string;
@@ -131,6 +133,7 @@ export type UserEntry = UserMessageItem | AgentMessageItem;
 /** One run, collected from its events before it becomes an {@link AgentTurnItem}. */
 export interface ExecutionAccumulator {
   executionId: string;
+  agentId?: string;
   startedAt: string;
   triggerEventId?: string;
   steps: ConversationRoundStep[];

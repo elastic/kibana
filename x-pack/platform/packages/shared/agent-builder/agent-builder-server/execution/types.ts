@@ -125,6 +125,11 @@ export interface ConversationExecutionParams extends BaseExecutionParams {
   actor?: EventActor;
   /** The background sub-agent the message reports; consumed in the same write, refused once reported. */
   reportsBackgroundExecution?: string;
+  /**
+   * The execution that handed the conversation over to this run's agent. The run acts as that
+   * execution's owner, since a task's request does not resolve to that user.
+   */
+  handoffFromExecution?: string;
   /** Callback delivery configuration for this execution. */
   callback?: {
     /** URL to deliver the execution result to. */

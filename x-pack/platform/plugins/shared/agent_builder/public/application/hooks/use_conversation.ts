@@ -6,7 +6,12 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import { isSharedConversation, type Conversation } from '@kbn/agent-builder-common';
+import {
+  internalTools,
+  isSharedConversation,
+  isToolCallStep,
+  type Conversation,
+} from '@kbn/agent-builder-common';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ConversationPermissions } from '../../../common/http_api/conversations';
 import type { ErrorPromptType } from '../components/common/prompt/error_prompt';
@@ -23,12 +28,27 @@ const POLL_INTERVAL_MS = 5_000;
 // margin for claim delays and wake retries. Past that, a leftover entry or lock never clears by itself.
 const BACKGROUND_WORK_POLL_WINDOW_MS = 30 * 60 * 1000;
 
+/**
+ * The last turn handed the conversation over to another agent, whose run starts on the server once
+ * that turn has ended: keep polling until it shows up.
+ */
+const hasPendingAgentSwitch = (conversation: Conversation): boolean =>
+  (conversation.rounds.at(-1)?.steps ?? []).some(
+    (step) =>
+      isToolCallStep(step) &&
+      step.tool_id === internalTools.switchAgent &&
+      step.results.some(
+        (result) => (result.data as { switched?: boolean } | undefined)?.switched === true
+      )
+  );
+
 const hasBackgroundWork = (conversation?: Conversation): boolean => {
   if (!conversation) {
     return false;
   }
   const pending =
     Boolean(conversation.active_execution) ||
+    hasPendingAgentSwitch(conversation) ||
     Object.keys(conversation.state?.background_executions ?? {}).length > 0;
   if (!pending) {
     return false;

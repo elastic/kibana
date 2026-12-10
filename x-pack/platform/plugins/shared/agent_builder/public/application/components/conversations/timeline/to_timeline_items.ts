@@ -8,6 +8,7 @@
 import type { AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
 import type { ConversationEvent, UserMessageEvent } from '@kbn/agent-builder-common';
 import {
+  EventActorType,
   TimelineEventType,
   analyzeSteers,
   isActivityEvent,
@@ -201,6 +202,7 @@ export const groupTimelineEvents = (
         if (!event.execution_id) break;
         const acc = getOrCreateAcc(event.execution_id, event.created_at, event.trigger_event_id);
         acc.terminal = undefined;
+        if (event.actor.type === EventActorType.agent) acc.agentId = event.actor.id;
         break;
       }
 

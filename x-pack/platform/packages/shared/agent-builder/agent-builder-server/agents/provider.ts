@@ -201,6 +201,8 @@ export interface ExperimentalFeatures {
   relevantSkills: boolean;
   /** Whether a finished background sub-agent wakes its parent; follows the Agent Builder experimental setting */
   backgroundWake: boolean;
+  /** Whether a conversation's agent can hand it over to another agent; follows the Agent Builder experimental setting */
+  agentSwitching: boolean;
   /** Whether the bash tool (and the just-bash runtime) is enabled */
   bash: boolean;
   /** Whether the `discover_apis` tool is enabled. */

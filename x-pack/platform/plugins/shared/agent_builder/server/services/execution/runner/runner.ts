@@ -393,6 +393,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,
       backgroundWake: experimentalEnabled,
+      agentSwitching: experimentalEnabled,
       // forcefully disabled until the UI is implemented
       bash: bashEnabled,
       apiDiscovery: apiDiscoveryEnabled,

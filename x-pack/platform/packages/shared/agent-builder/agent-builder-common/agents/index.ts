@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export { type AgentHandoff, formatAgentHandoffMessage, parseAgentHandoffMessage } from './handoff';
 export {
   AgentType,
   chatAgentTypeId,

@@ -21,6 +21,8 @@ import type { TimelineItem } from './types';
 interface TimelineProps {
   items: TimelineItem[];
   agent?: AgentDefinition | null;
+  /** Agents, by id, that ran turns before the conversation switched to its current agent. */
+  turnAgents?: Map<string, AgentDefinition>;
   conversationAttachments?: VersionedAttachment[];
   /** True while an answered prompt's resume is in flight; spins the last turn's avatar. */
   isResuming?: boolean;
@@ -34,6 +36,7 @@ const itemDate = (item: TimelineItem): string =>
 export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
+  turnAgents,
   conversationAttachments,
   isResuming = false,
   isStreaming = false,
@@ -82,7 +85,7 @@ export const Timeline: React.FC<TimelineProps> = ({
               content = (
                 <AgentTurn
                   item={item}
-                  agent={agent}
+                  agent={(item.agentId && turnAgents?.get(item.agentId)) || agent}
                   conversationAttachments={conversationAttachments}
                   isResuming={isResuming && index === lastTurnIndex}
                 />

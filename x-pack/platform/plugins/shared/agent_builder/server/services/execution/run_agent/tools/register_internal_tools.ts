@@ -22,6 +22,7 @@ import { resolveAllowedSubagents } from '../../../agents/utils/resolve_allowed_s
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
 import { createSleepTool } from './sleep';
+import { createListAgentsTool, createSwitchAgentTool } from './switch_agent';
 import { createLoadSkillTool } from './load_skill';
 import { createSearchRelevantSkillsTool } from './search_relevant_skills';
 import { createAskUserQuestionTool } from './ask_user_question';
@@ -218,6 +219,20 @@ export const registerInternalTools = async ({
         tools.push(createSleepTool());
       }
     }
+  }
+
+  // list_agents + switch_agent — hand a stored, top-level conversation over to another agent.
+  if (
+    experimentalFeatures.agentSwitching &&
+    executionMode !== AgentExecutionMode.standalone &&
+    !parentExecutionId &&
+    !isThread &&
+    conversationAccess === 'readWrite' &&
+    parentConversationId
+  ) {
+    const currentAgentId = agentId ?? agentBuilderDefaultAgentId;
+    tools.push(createListAgentsTool({ agentRegistry, currentAgentId }));
+    tools.push(createSwitchAgentTool({ agentRegistry, currentAgentId }));
   }
 
   // ask_user_question — not available in standalone mode.
