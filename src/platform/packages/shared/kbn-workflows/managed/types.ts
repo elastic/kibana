@@ -13,7 +13,7 @@ export interface ManagedWorkflowManagement {
   enablement: 'enforced' | 'restorable';
 }
 
-export const MANAGED_WORKFLOW_SELECTORS = ['rule_action', 'watch'] as const;
+export const MANAGED_WORKFLOW_SELECTORS = ['rule_action', 'watch', 'workflow_execute'] as const;
 export const MANAGED_WORKFLOW_SOLUTIONS = ['security'] as const;
 
 export type ManagedWorkflowSelector = (typeof MANAGED_WORKFLOW_SELECTORS)[number];
@@ -72,7 +72,8 @@ export type ManagedWorkflowDefinition<
   visibility?: ManagedWorkflowVisibility;
   /**
    * Lets unmanaged workflows run this one with `workflow.execute` or `workflow.executeAsync`.
-   * Read from this registry at execution time and never persisted on the installed document.
+   * Read from this registry at execution time, never from the installed document, which only
+   * carries the `workflow_execute` selector context the editor lists it by.
    */
   callableFromUnmanaged?: true;
   management: ManagedWorkflowManagement;
