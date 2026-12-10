@@ -665,6 +665,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             getAutomationsSoClient: this.getAutomationsSoClient,
             getTriggerEmitter,
             getWorkflowsManagement: () => this.workflowsManagement,
+            alertOutcomes: alertOutcomeServices,
           })
         );
         plugins.workflowsExtensions.registerStepDefinition(
@@ -1058,6 +1059,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       getInference: () => this.inference,
       getSavedObjects: () => this.savedObjects,
       getUiSettings: () => this.uiSettings,
+      getInvestigationsClient: (request, spaceId) => this.getInvestigationsClient(request, spaceId),
       telemetry: this.telemetry,
       logger: this.logger.get('alert_outcomes'),
     });

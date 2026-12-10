@@ -217,6 +217,23 @@ describe('getGeoJsonWithMeta', () => {
     });
     expect(mockSearch.mock.calls[0][0].params.params).toEqual([{ geotile: 9 }]);
   });
+
+  test('should pass cache metadata to the inspector', async () => {
+    const rawResponse = makeEsqlResponse(1);
+    mockSearch.mockReturnValue(of({ rawResponse, requestParams: {}, isCached: true }));
+    const inspectorAdapters = makeInspectorAdapters();
+
+    await createSource().getGeoJsonWithMeta(
+      'test',
+      requestMeta as any,
+      jest.fn(),
+      jest.fn(),
+      inspectorAdapters as any
+    );
+
+    const { ok } = inspectorAdapters.requests.start.mock.results[0].value;
+    expect(ok).toHaveBeenCalledWith({ json: rawResponse, requestParams: {}, isCached: true });
+  });
 });
 
 describe('getSyncMeta', () => {
