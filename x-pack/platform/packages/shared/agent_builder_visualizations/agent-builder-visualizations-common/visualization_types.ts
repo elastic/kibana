@@ -17,6 +17,8 @@ interface VisualizationAttachmentDataBase {
   query: string;
   /** Optional time range for the visualization (e.g., { from: 'now-24h', to: 'now' }) */
   time_range?: { from: string; to: string };
+  /** Differs per conversation round, so adding the same chart in a later round stores a new version. */
+  request_id?: string;
 }
 
 /**

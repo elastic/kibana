@@ -40,6 +40,7 @@ const chartVisualizationSchema = lazySchema(() =>
       chart_type: z.string().max(256).optional(),
       esql: z.string().max(4096).optional(),
       time_range: timeRangeSchema.optional(),
+      request_id: z.string().max(256).optional(),
     })
     .check((ctx) => {
       if (ctx.value.renderer !== 'vega') {

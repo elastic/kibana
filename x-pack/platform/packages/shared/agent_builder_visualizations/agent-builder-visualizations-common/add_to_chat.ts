@@ -7,7 +7,7 @@
 
 import { filter, firstValueFrom } from 'rxjs';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
+import { getContentKey, type AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { getTextBasedLayerQueries } from '@kbn/lens-common';
 import { LensConfigBuilder, type LensAttributes } from '@kbn/lens-embeddable-utils';
 import { VISUALIZATION_ATTACHMENT_TYPE } from './constants';
@@ -61,16 +61,24 @@ export const buildLensChartAttachment = ({
 
 /**
  * Adds an attachment to the chat. A closed chat is opened first with the page's own chat config,
- * e.g. the Discover session and tools.
+ * e.g. the Discover session and tools. Adding the same content again within a round replaces its
+ * pending pill, while adding it in a later round sends it as a new version.
  */
 export const addAttachmentToChat = async (
   agentBuilder: Pick<AgentBuilderPluginStart, 'openChat' | 'addAttachment' | 'events'>,
   attachment: AttachmentInput
 ): Promise<void> => {
   const { activeConversation$ } = agentBuilder.events.ui;
-  if (!(await firstValueFrom(activeConversation$))) {
+  let activeConversation = await firstValueFrom(activeConversation$);
+  if (!activeConversation) {
     agentBuilder.openChat();
-    await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
+    activeConversation = await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
   }
-  agentBuilder.addAttachment(attachment);
+  const { data } = attachment;
+  const round = activeConversation.conversation?.rounds.length ?? 0;
+  agentBuilder.addAttachment({
+    ...attachment,
+    id: attachment.id ?? getContentKey(attachment, attachment.type),
+    data: data && typeof data === 'object' ? { ...data, request_id: `round-${round}` } : data,
+  });
 };
