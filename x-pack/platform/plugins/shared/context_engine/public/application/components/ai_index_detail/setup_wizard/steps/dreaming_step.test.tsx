@@ -303,7 +303,7 @@ describe('dreamingStep', () => {
       expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toHaveTextContent(
         'Settings'
       );
-      expect(screen.queryByText(/Pick the template closest/)).toBeNull();
+      expect(screen.queryByText(/Start from your agent’s use case/)).toBeNull();
       expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Continue');
 
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
