@@ -1,5 +1,5 @@
 {
-  "sha1": "946880e46ab8939ecb551078520e443bf3d737d7",
+  "sha1": "8a8f5464452bdc2ea6655b88b6894021d361a7f1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -939,8 +939,8 @@
       }
     },
     {
-      "id": "69411a87481f950-2bc1448cfa29b28",
-      "title": "Agent Builder - converse callback API retries round_complete after the Retry-After delay when the receiver answers 429",
+      "id": "69411a87481f950-facbadcda35f2c0",
+      "title": "Agent Builder - converse callback API retries execution_terminated after the Retry-After delay when the receiver answers 429",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -950,8 +950,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 247,
-        "column": 14
+        "line": 183,
+        "column": 27
       }
     },
     {
@@ -966,8 +966,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 292,
-        "column": 15
+        "line": 283,
+        "column": 21
       }
     },
     {
@@ -982,8 +982,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 345,
-        "column": 21
+        "line": 336,
+        "column": 50
       }
     },
     {
@@ -998,8 +998,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 438,
-        "column": 23
+        "line": 420,
+        "column": 30
       }
     },
     {
@@ -1014,8 +1014,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 477,
-        "column": 16
+        "line": 465,
+        "column": 13
       }
     },
     {
@@ -1030,8 +1030,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 516,
-        "column": 24
+        "line": 503,
+        "column": 16
       }
     },
     {
@@ -1046,8 +1046,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 580,
-        "column": 23
+        "line": 568,
+        "column": 28
       }
     },
     {
@@ -1062,8 +1062,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 645,
-        "column": 29
+        "line": 632,
+        "column": 21
       }
     },
     {
@@ -1078,8 +1078,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 703,
-        "column": 40
+        "line": 691,
+        "column": 32
       }
     },
     {
@@ -1094,8 +1094,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 600,
-        "column": 27
+        "line": 731,
+        "column": 18
       }
     },
     {
@@ -1188,7 +1188,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_interrupted_executions_api.spec.ts",
-        "line": 222,
+        "line": 220,
         "column": 32
       }
     },
@@ -1204,8 +1204,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_interrupted_executions_api.spec.ts",
-        "line": 339,
-        "column": 35
+        "line": 334,
+        "column": 32
       }
     },
     {
@@ -1220,7 +1220,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_interrupted_executions_api.spec.ts",
-        "line": 222,
+        "line": 220,
         "column": 32
       }
     },
@@ -1236,8 +1236,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_interrupted_executions_api.spec.ts",
-        "line": 339,
-        "column": 35
+        "line": 334,
+        "column": 32
       }
     },
     {
@@ -1252,8 +1252,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_interrupted_executions_api.spec.ts",
-        "line": 482,
-        "column": 18
+        "line": 476,
+        "column": 26
       }
     },
     {
@@ -1518,7 +1518,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_tracing_snapshot_api.spec.ts",
-        "line": 207,
+        "line": 209,
         "column": 9
       }
     },

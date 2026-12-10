@@ -10,11 +10,14 @@
 import React from 'react';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 
+import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
+import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import { createSearchSourceMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { SHOW_FIELD_STATISTICS } from '@kbn/discover-utils';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import {
   apiPublishesUnsavedChanges,
   type PresentationContainer,
@@ -30,6 +33,7 @@ import { createProfileStateRegistry, METRICS_STATE_DEF } from '../../common/cont
 import { createDataViewDataSource } from '../../common/data_sources';
 import type { SearchEmbeddableState } from '../../common/embeddable/types';
 import { discoverServiceMock } from '../__mocks__/services';
+import { discoverSessionInternalDataSchema } from '../../server/api/internal_schema';
 import { getSearchEmbeddableFactory } from './get_search_embeddable_factory';
 import { deserializeState } from './utils/serialization_utils';
 import type {
@@ -475,6 +479,58 @@ describe('saved search embeddable', () => {
 
       expect(search).not.toHaveBeenCalled();
       expect(api.dataLoading$.getValue()).toBe(false);
+    });
+
+    it('should render a tab when another tab of the session has a deleted data view', async () => {
+      const deletedDataViewId = 'deleted-data-view';
+      const sessionTab = (id: string, dataViewId: string) => ({
+        id,
+        label: id,
+        data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: dataViewId },
+      });
+      jest.mocked(discoverServiceMock.discoverSessionClient.get).mockResolvedValue({
+        id: 'id',
+        data: discoverSessionInternalDataSchema.parse({
+          title: 'Session',
+          tabs: [sessionTab('tab-1', 'data-view'), sessionTab('tab-2', deletedDataViewId)],
+        }),
+        meta: { managed: false },
+        resolve: { outcome: 'exactMatch' },
+      });
+      const { deserializeState: deserializeLinkedSession } = jest.requireActual<
+        typeof import('./utils/serialization_utils')
+      >('./utils/serialization_utils');
+      jest.mocked(deserializeState).mockImplementation(deserializeLinkedSession);
+
+      const { search, resolveSearch } = createSearchFnMock(0);
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockImplementation(async (fields?: SerializedSearchSourceFields) => {
+          if (fields?.index === deletedDataViewId) {
+            throw new SavedObjectNotFound({ type: 'index-pattern', id: deletedDataViewId });
+          }
+          return createSearchSourceMock(
+            fields?.index === 'data-view' ? { index: dataViewMock } : {},
+            undefined,
+            search
+          );
+        });
+
+      const { Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { ref_id: 'id', selected_tab_id: 'tab-1', overrides: {} },
+        finalizeApi: finalizeApiMock,
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+
+      const { queryByTestId } = renderWithI18n(<Component />);
+      resolveSearch();
+
+      await waitFor(() => {
+        expect(queryByTestId('embeddedSavedSearchDocTable')).toBeInTheDocument();
+      });
     });
   });
 
