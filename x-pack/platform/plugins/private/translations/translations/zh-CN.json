@@ -65422,6 +65422,8 @@
     "xpack.spaces.contextSwitcher.footerLinks.getStartedLabel": "开始使用",
     "xpack.spaces.contextSwitcher.footerLinks.inviteUsersLabel": "邀请用户",
     "xpack.spaces.contextSwitcher.manage": "管理",
+    "xpack.spaces.contextSwitcher.manageDeployment": "管理此部署",
+    "xpack.spaces.contextSwitcher.manageProject": "管理此项目",
     "xpack.spaces.contextSwitcher.viewAllDeployments": "查看所有部署",
     "xpack.spaces.contextSwitcher.viewAllProjects": "查看所有项目",
     "xpack.spaces.defaultSpaceDescription": "这是您的默认工作区！",

@@ -40,7 +40,7 @@ describe('useEnvironmentContext', () => {
     expect(result.current?.submenuItems).toHaveLength(1);
     expect(result.current?.submenuItems[0]).toMatchObject({
       id: 'manage',
-      label: 'Manage My Deployment',
+      label: 'Manage this deployment',
       href: 'https://cloud.elastic.co/deployment/123',
     });
     expect(result.current?.submenuFooterAction).toEqual([
@@ -69,7 +69,7 @@ describe('useEnvironmentContext', () => {
     expect(result.current?.name).toBe('My Project');
     expect(result.current?.submenuItems[0]).toMatchObject({
       id: 'manage',
-      label: 'Manage My Project',
+      label: 'Manage this project',
     });
     expect(result.current?.submenuItems).toHaveLength(1);
     expect(result.current?.submenuFooterAction).toEqual([

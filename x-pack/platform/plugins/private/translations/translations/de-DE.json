@@ -65259,6 +65259,8 @@
     "xpack.spaces.contextSwitcher.footerLinks.getStartedLabel": "Erste Schritte",
     "xpack.spaces.contextSwitcher.footerLinks.inviteUsersLabel": "Nutzer einladen",
     "xpack.spaces.contextSwitcher.manage": "Verwalten",
+    "xpack.spaces.contextSwitcher.manageDeployment": "Verwalten Sie dieses Deployment",
+    "xpack.spaces.contextSwitcher.manageProject": "Dieses Projekt verwalten",
     "xpack.spaces.contextSwitcher.viewAllDeployments": "Alle Deployments anzeigen",
     "xpack.spaces.contextSwitcher.viewAllProjects": "Alle Projekte anzeigen",
     "xpack.spaces.defaultSpaceDescription": "Dies ist Ihr Standard-Space!",
