@@ -6,16 +6,13 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import {
-  CORE_WEB_VITAL,
-  CORE_WEB_VITALS,
-  type CoreWebVital,
-} from '../../../../common/core_web_vitals';
+import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
+import { summedVitalAggs } from '../../../lib/helpers/web_vitals';
 import { sessionOverlapFilters } from '../../sessions/list_sessions';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 
@@ -73,19 +70,6 @@ const overlappingSessions = ({
 });
 
 /**
- * One vital's samples and how many are good or need improvement (the rest are poor), which add up
- * across sessions. Its p75 is in `sessionsVitalsSearch`.
- */
-const vitalAggs = (vital: CoreWebVital) => ({
-  filter: { match_all: {} },
-  aggs: {
-    samples: sumOf(`web_vital_samples.${vital}.count`),
-    good: sumOf(`web_vital_samples.${vital}.good`),
-    needsImprovement: sumOf(`web_vital_samples.${vital}.needs_improvement`),
-  },
-});
-
-/**
  * The applications' metrics, the page loads and sessions over time and the environments, from the
  * sessions index: the session summaries add up the raw events per session, so the list never
  * aggregates the raw events itself. A session that overlaps the time range counts in full in the
@@ -122,11 +106,11 @@ export const sessionsSearch = ({
               jsErrors: sumOf('js_error_count'),
               httpRequests: sumOf('http_request_count'),
               failedHttpRequests: sumOf('http_failed_request_count'),
-              lcp: vitalAggs(CORE_WEB_VITAL.lcp),
-              inp: vitalAggs(CORE_WEB_VITAL.inp),
-              cls: vitalAggs(CORE_WEB_VITAL.cls),
-              fcp: vitalAggs(CORE_WEB_VITAL.fcp),
-              ttfb: vitalAggs(CORE_WEB_VITAL.ttfb),
+              lcp: summedVitalAggs(CORE_WEB_VITAL.lcp),
+              inp: summedVitalAggs(CORE_WEB_VITAL.inp),
+              cls: summedVitalAggs(CORE_WEB_VITAL.cls),
+              fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
+              ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
               lastSeen: { max: { field: 'end_time' } },
             },
           },

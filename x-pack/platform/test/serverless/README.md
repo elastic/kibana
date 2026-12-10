@@ -350,6 +350,19 @@ Steps to follow to run on QA environment:
 TEST_CLOUD=1 TEST_CLOUD_HOST_NAME="CLOUD_HOST_NAME" TEST_ES_URL="https://testing-internal:testing-internal_pwd@ES_HOSTNAME:443" TEST_KIBANA_URL="https://testing-internal:testing-internal_pwd@KIBANA_HOSTNAME:443" node scripts/functional_test_runner.js --config x-pack/platform/test/serverless/api_integration/configs/search/config.group1.ts --exclude-tag=skipMKI
 ```
 
+### Cloud session cache
+
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. The cache is only used when running against Cloud, and a token rejected by
+Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
+
+Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
+`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
+logs in for every session. Cloud login retries 429, 5xx and network failures with jittered backoff,
+for one minute by default and two minutes in Scout, and honors `Retry-After` when present.
+
 ## Skipping tests for MKI run
 
 The tests that are listed in the regular `config.ts` generally should work in both Kibana CI and MKI. However some tests might not work properly against MKI projects by design.

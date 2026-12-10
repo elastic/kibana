@@ -42,12 +42,6 @@ export const closeAllToasts = (): Cypress.Chainable<JQuery<HTMLBodyElement>> => 
   });
 };
 
-export const expectAndCloseSuccessToast = () => {
-  cy.contains('Success');
-  cy.getByTestSubj('toastCloseButton').click();
-  cy.contains('Success').should('not.exist');
-};
-
 /**
  * Checks to see if the Toast normally shown by the kibana stack, indicating
  * _"Your browser does not meet the security requirements for Kibana."_ and if so, it closes it

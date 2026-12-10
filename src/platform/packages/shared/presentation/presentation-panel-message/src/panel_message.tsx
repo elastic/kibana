@@ -14,7 +14,7 @@ import type { IconColor, IconType } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { getRouterLinkProps } from '@kbn/router-utils';
+import { getLinkClickProps } from '@kbn/shared-ux-utility';
 
 export type PanelMessageSeverity = 'error' | 'warning' | 'info';
 
@@ -91,7 +91,7 @@ const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsL
 });
 
 const getActionLinkProps = ({ href, onClick }: PanelMessageAction) =>
-  href && onClick ? getRouterLinkProps({ href, onClick }) : { href, onClick };
+  href && onClick ? getLinkClickProps({ href, onClick }) : { href, onClick };
 
 const styles = {
   wrapper: css({

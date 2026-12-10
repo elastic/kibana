@@ -12,7 +12,7 @@ import type {
 } from '@kbn/core/server';
 import type { SavedObject } from '@kbn/core/server';
 
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 
 import {
   DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,

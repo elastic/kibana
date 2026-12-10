@@ -127,6 +127,10 @@ const placeholdersFor = (key: string): readonly string[] => [
   'https://contract-mock.invalid/api/token',
   // For schemas that fix the host and path of a URL, such as PingOne's token URL.
   'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
+  // OneLogin's token URL, on the account's own subdomain.
+  'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
+  // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
+  'https://contract-mock.zslogin.net/oauth2/v1/token',
   'contract-mock@example.com',
   samplePrivateKey(),
 ];

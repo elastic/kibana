@@ -443,10 +443,10 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -1404,10 +1404,10 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -2425,10 +2425,10 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -3448,10 +3448,10 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -4409,10 +4409,10 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
@@ -5325,10 +5325,10 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "top": 0,
               },
               "colors": Object {
-                "defaultVizColor": "#16C5C0",
+                "defaultVizColor": "#00BDA0",
                 "vizColors": Array [
-                  "#16C5C0",
-                  "#A6EDEA",
+                  "#00BDA0",
+                  "#93F0D9",
                   "#61A2FF",
                   "#BFDBFF",
                   "#EE72A6",
