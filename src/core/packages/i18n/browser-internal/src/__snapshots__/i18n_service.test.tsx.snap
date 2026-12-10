@@ -318,7 +318,8 @@ exports[`#start() returns \`Context\` component 1`] = `
     \\"euiFlyoutMenu.maximize\\": \\"Maximize\\",
     \\"euiFlyoutMenu.restore\\": \\"Restore\\",
     \\"euiExpression.invalid\\": \\"Invalid expression\\",
-    \\"euiComboBoxInput.collapsedSelectionsDialog\\": \\"Hidden selections\\"
+    \\"euiComboBoxInput.collapsedSelectionsDialog\\": \\"Hidden selections\\",
+    \\"euiLoadingText.loading\\": \\"Loading\\"
   }
 }"
 `;

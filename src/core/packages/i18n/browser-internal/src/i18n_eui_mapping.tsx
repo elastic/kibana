@@ -1936,5 +1936,18 @@ export const getEuiContextMapping = (): EuiTokensObject => {
         description: 'Screen reader label for the dialog that shows hidden selections',
       }
     ),
+    'euiLoadingDots.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingDots.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+      }),
+    'euiLoadingText.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingText.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+      }),
+    'euiLoadingText.loading': i18n.translate('core.euiLoadingText.loading', {
+      defaultMessage: 'Loading',
+    }),
   };
 };
