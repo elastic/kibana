@@ -16,6 +16,7 @@ AI Indices attach a logical name to a single user index or data stream. AI Index
 | `GET`    | `/api/context_engine/ai_index/{id}/_describe`                     | Describe an AI Index for querying    |
 | `DELETE` | `/api/context_engine/ai_index/{id}`                               | Delete an AI Index                   |
 | `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis`        | Update the feedback analysis config  |
+| `GET`    | `/internal/context_engine/ai_index/{id}/_export`                  | Export an AI Index as one gzip file  |
 
 Notes:
 
@@ -187,6 +188,7 @@ privileges. Callers also need, on every backing index (`ai-index-*`):
 - `read` to be listed. Without it the AI Index is left out of the list; there
   is no error;
 - `read` to query, or Elasticsearch returns 403;
+- `read` to export, or the route returns 403;
 - `view_index_metadata` to describe (`_mapping` and `_field_caps`), or
   Elasticsearch returns 403. The counts aggregation also needs `read`; without
   it the two counts sections are omitted and the rest of the block is returned;
@@ -199,6 +201,55 @@ That matters for the built-in SML index (`ai-index-idx-sml-data`): anyone with
 Elasticsearch `read` on it may see knowledge indicators for dashboards, rules or
 connectors they cannot open in Kibana. This is by design; the Elastic AI Index
 is queried like any other index.
+
+## Exporting an AI Index
+
+`GET /internal/context_engine/ai_index/{id}/_export` returns every live
+knowledge indicator of one AI Index as a single gzip file. It is for a client
+that keeps a local copy and would otherwise page through `_query` to fill it.
+aifs, the CLI that mounts an AI Index as a folder of files, uses it for a
+mount's first read. The route is internal: the file is not a public contract,
+and a change to its lines is a new version of the route.
+
+Unpacked, the file is NDJSON:
+
+```
+{"snapshot":{"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
+{"id":"fact-1","type":"fact.route","title":"...","content":"...","updated_at":"..."}
+{"end":{"items":1}}
+```
+
+- The first line names the AI Index and `as_of`, a minute before the read
+  started.
+- Each line after it is one knowledge indicator with its `id`, `type`, `title`,
+  `description`, `tags`, `content` and `updated_at`, in `id` order. A field it
+  lacks is left out. `tags` is always a list.
+- There is one line per `id`. When two documents in a plain index share an
+  `id`, the most recently updated one is exported.
+- The last line counts the knowledge indicators written. Kibana cannot change
+  the status code once it has started sending, so a file without that line, or
+  with a count that does not match, was cut short and must be discarded.
+
+The export holds what `_query` returns: it runs as the current user through the
+same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
+pages through the AI Index in `id` order to build it, so it is not one moment in
+time. For a data stream, each page first finds the `id` it ends at and then runs
+the lifecycle pipeline over the documents up to that `id` only, so a page does
+not read every revision in the data stream. Every change made before `as_of` is in it; one made after may or may not
+be. To catch up, query for knowledge indicators whose `updated_at` is at or
+after `as_of`. `as_of` is set a minute back so that a write that was not
+searchable yet, or one stamped by a Kibana node with a slower clock, is read
+again and not missed.
+
+A knowledge indicator is exported by its `id` field. A document without one is
+left out, and an AI Index where no document has one exports as an empty file.
+Here the export differs from `_query`, which returns such a document from a data
+stream under its `_id`.
+
+404 when the AI Index is not registered, 403 when the caller cannot read its
+backing index. Each export writes one `ai_index_export` audit event when its
+first page is read. A read that fails later cuts the stream, logs an error and
+writes a second audit event with a failure outcome.
 
 ## Agent Builder tools
 
@@ -601,140 +652,6 @@ a batch.
 
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
-
-## Dreaming execution history size
-
-A workflow run stores the input and the output of every step it runs, and these are what
-grow with dreaming. This section is about transcript dreaming
-(`dreaming_transcripts.yaml` and `dreaming_transcripts_batch.yaml`); memory dreaming has the
-same shape (a read that returns ids, a batch workflow that loads, prompts and applies) with
-smaller reads, and was not measured.
-
-### How the engine stores it
-
-- Each step execution is one document, and its `input` and `output` are fields of it. They are
-  not mapped, so they are kept in `_source` and never indexed. A value that two steps hold,
-  such as an output one step passes to the next, is stored in each, with no deduplication.
-- The documents go to `.workflows-step-executions`, or, when `workflowsExecutionEngine.storage.source`
-  is `data_stream` (or its feature flag says so), to `.workflows-step-executions-data-stream`.
-  Only the data streams have a retention, `workflowsExecutionEngine.storage.dataRetention`
-  (default `90d`), shared by every workflow and not configurable per workflow. No age based
-  cleanup of the plain index was found in the engine.
-- `.workflows-executions-io-data-stream` is defined in the engine but nothing writes to it yet,
-  so it holds no dreaming history.
-- Evicting an output from the engine's memory only happens after it was flushed, and a later step
-  that needs it reads it back from Elasticsearch. Eviction never deletes or shrinks a stored value.
-
-### Do `variables` count against a size limit?
-
-No limit applies to `variables` as a whole. They are not stored as a document of their own: the
-engine rebuilds them from the outputs of the `data.set` steps run so far. Each `data.set` stores
-its values as its input and as its output, and the only limit on the output is `max-step-size`
-(`10mb` in the dreaming workflows), checked on each step's output on its own. A step's input is
-not checked against it. The dreaming workflows keep only counters and cursors in `variables`
-(`would_write` is empty unless a run is a dry run), so they stay far from the limit.
-
-### What is persisted per page
-
-A page is one `readSessionTranscripts` read (at most `max_tokens: 600000` estimated tokens and
-`size: 1000` events) and the batches of at most `batch_tokens: 50000` it returns.
-
-| Step                                               | Persisted                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------- |
-| `read_transcripts` output                          | references to the turns of each batch, no text             |
-| `batches` (`parallel`) input, `dream_batch` inputs | the same references, once per step                         |
-| `load` output (per batch)                          | the transcripts of the batch, 1 copy                       |
-| `extract` input (per batch)                        | the prompt: the same transcripts as JSON, 1 copy           |
-| `extract` output (per batch)                       | the model's facts and entities                             |
-| `extract` retries (per batch)                      | the prompt again for each retry, up to 2 more              |
-| `apply_changes` input (per batch)                  | the same transcripts again, 1 copy, and the model's output |
-| `apply_changes` output (per batch)                 | the knowledge indicators it wrote, in full                 |
-
-So a batch's transcripts are stored three times, plus one more prompt copy for each retry of
-`extract` (`max-attempts: 2`, so up to two more, five at the worst), in the child workflow only.
-The parent run carries references only.
-
-The reference change (a read returns references and each batch loads its own transcripts) is what
-reduced the copies: before it, the whole read was stored by the read step and again by every step
-that passed it on. The copies that remain are the ones a batch needs: `load` is the step that
-produces the transcripts and `extract` renders them into the prompt. `apply_changes` is passed the
-transcripts too, but it only reads each memory's id, permissions, `updated_at` and governance, to
-check that every item cites memories the batch holds and to derive its audience, never the
-transcript text. Passing it just those fields would drop the third copy; it is a possible
-follow-up, not part of this change.
-
-### Measured and estimated
-
-A real run measured one full page on a local stack. It seeded 18 sessions, 54 turns and 378
-session events (2.3M characters of text) into a test AI index, enabled transcript dreaming with
-an EIS haiku connector and ran the managed workflows (`plain_index` storage). The read stopped at
-the 600k estimated token cap after 50 turns and returned 17 batches, and each batch ran the
-managed batch workflow (load, extract, apply_changes) with no `extract` retry. The size is the
-`_source` of the step documents of the page, and the growth of `_cat/indices` before and after.
-The parent run could not start the batches itself, because other Kibana dev servers shared the
-Elasticsearch, so the batch workflows were started with the references the parent's read
-returned, and the parent's steps after the batches (`tally`, `checkpoint`, the output) were not
-stored, a few KiB at most.
-
-| What                                                               | Basis                                        | Value                                                     |
-| ------------------------------------------------------------------ | -------------------------------------------- | --------------------------------------------------------- |
-| `read_transcripts` output                                          | Measured, real run                           | 3.5 KiB for 50 turns                                      |
-| `load` output of one batch                                         | Measured, real run                           | 93 to 138 KiB, 2.24 MiB for the page                      |
-| `extract` input of one batch                                       | Measured, real run                           | about 160 KiB, 2.66 MiB for the page                      |
-| `apply_changes` input of one batch                                 | Measured, real run                           | about 150 KiB, 2.42 MiB for the page                      |
-| Transcripts stored per page                                        | Measured, real run, 3 copies                 | 7.3 MiB                                                   |
-| `extract` retry record, per batch                                  | Measured, real run                           | 747 B (a retry stores the prompt again)                   |
-| All step documents of the page (85 batch documents and the parent) | Measured, real run                           | 7.9 MiB of `_source`                                      |
-| Growth of `.workflows-step-executions`                             | Measured, real run                           | 3.3 MiB on disk for 128 documents, about 42% of `_source` |
-| Same page with every `extract` retried twice                       | Estimate, 5 copies                           | about 13 MiB of `_source`                                 |
-| Largest step value, against `max-step-size` of 10mb                | Measured, real run                           | 164 KiB                                                   |
-| `read_transcripts` output of a synthetic read at the cap           | Measured, `session_read_output_size.test.ts` | 30 KiB for 300 uniform turns, 14 batches                  |
-| Same output for the most turns a read looks at (1000)              | Measured, `session_read_output_size.test.ts` | 101 KiB                                                   |
-| `load` output of one synthetic batch                               | Measured, `session_read_output_size.test.ts` | at most 197 KiB                                           |
-
-The synthetic figures are the UTF-8 JSON bytes of ASCII turns of 2000 estimated tokens in 40
-sessions. They differ from the real run because the read output grows with the number of turns, not
-the tokens, and the real page had fewer and larger turns in whole sessions that do not share a
-batch (17 batches, not 14). The real run bounds the sizes of that scenario only. It was one page,
-one connector, one scenario, and memory dreaming was not measured. The `variables` finding was
-read from the step documents: the `data.set` documents hold the same values as input and output,
-the execution document has no `variables` field, and that the limit checks only the output is from
-reading the code, as no step came near 10mb.
-
-The estimate of 4 characters per token undercounts JSON-heavy transcripts: the model was sent 961k
-tokens for a page the estimator counts as at most 600k. Part of the gap is not the estimator: the
-fixed text and the instructions of each batch's prompt (up to about 17 KiB per batch, 9 KiB of fixed
-text and at most 8 KiB of instructions) are sent too, so the estimator does not explain all of it. A
-batch is therefore bigger in real tokens than `batch_tokens` suggests, and the 50k batches and the
-read cap bound the estimate, not the model's context.
-
-Every figure above is per page. A run reads page after page, up to the drain budget, so a backlog
-costs as many pages as it holds, and a run that finds nothing stores almost nothing. To measure
-another setup, compare `GET _cat/indices/.workflows-step-executions*?v&h=index,store.size,docs.count`
-(or the same for `.workflows-step-executions-data-stream`) before and after a run over a seeded
-backlog.
-
-### Recommendation
-
-1. Keep the reads as they are. The read step returns references and each batch loads its own
-   transcripts, so no step output approaches the 10mb limit: the largest was 164 KiB, and the read
-   is bounded by 100 batches and 1000 turns, about 100 KiB.
-   Do not put transcripts in the parent workflow's `data.set`, `foreach` or outputs.
-2. Keep the 90 day default retention. At about 8 MiB of `_source` per full page (13 MiB at the
-   worst, with every model call retried), one full page a day is about 0.7 GiB (1.2 GiB) over 90
-   days and a full page every 15 minutes about 66 GiB (111 GiB). On disk it was about 40% of that.
-   Most runs read less than a full page.
-3. Retention is shared by every workflow, so shorten it (for example `14d`) only when storage
-   matters, knowing it shortens the history of every other workflow too. With the default
-   `plain_index` storage there is no retention to shorten, so size the cluster for the history
-   it keeps.
-4. Do not raise `batch_tokens` to cut the number of batches: each batch's transcripts are stored
-   three times, and once more for each retry of `extract` (five at the worst), and the model reads
-   the whole batch in one call. The most it takes, 1M estimated tokens, is about 4 MiB of
-   transcripts in a step output (under `max-step-size`) and about 20 MiB stored for the batch at
-   the worst, and more in real tokens than the estimate says.
-5. Passing `apply_changes` only the ids, permissions, `updated_at` and governance of the memories
-   would drop one of the three copies (about a third of the transcripts stored).
 
 ## Memory smoke tests
 

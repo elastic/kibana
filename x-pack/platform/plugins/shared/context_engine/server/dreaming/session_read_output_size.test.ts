@@ -9,8 +9,10 @@ import { randomUUID } from 'crypto';
 import {
   DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
+  toDreamingMemoryReference,
   type DreamingMemory,
 } from '../../common/step_types/dreaming_memory';
+import { dreamingMemoriesSchema } from '../../common/step_types/apply_dream_changes';
 import { toMemory } from './session_transcripts';
 import { batchByConversation, batchRefsByConversation, estimateTokens } from './transcript_batches';
 
@@ -82,5 +84,13 @@ describe('session transcripts read output size', () => {
 
     expect(Math.max(...sizes)).toBeLessThan(200 * 1024);
     expect(Math.max(...sizes)).toBeLessThan(MAX_STEP_SIZE_BYTES / 20);
+  });
+
+  it('hands applyDreamChanges the references of a batch, under 3% of its transcripts', () => {
+    const batch = batches[0];
+    const memoryRefs = batch.map(toDreamingMemoryReference);
+
+    expect(dreamingMemoriesSchema.safeParse(memoryRefs).success).toBe(true);
+    expect(bytes(memoryRefs) / bytes(batch)).toBeLessThan(0.03);
   });
 });
