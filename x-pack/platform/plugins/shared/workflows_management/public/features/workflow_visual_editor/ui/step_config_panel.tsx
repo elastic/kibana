@@ -276,6 +276,8 @@ export function StepConfigPanel({
   /** Field currently open in the expanded editor (depth ≤ 2). */
   const [expandedField, setExpandedField] = useState<StepFormField | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  // What Discard does: leave the expanded editor (Back), or close the step (Close).
+  const [discardIsBack, setDiscardIsBack] = useState(false);
 
   useEffect(() => {
     onExpandedChange?.(expandedField != null);
@@ -374,33 +376,72 @@ export function StepConfigPanel({
     return String(raw);
   }, [expandedField, parsed]);
 
+  // The expanded editor's draft, when the step cannot take it: the step keeps its last valid value,
+  // so this is what lets Back and Close ask before the draft is lost.
+  const expandedErrorId = expandedField ? `expanded:${fieldId(expandedField)}` : undefined;
+  const expandedDraftError = expandedErrorId ? draftErrors.get(expandedErrorId) : undefined;
+
   const handleExpandedFieldChange = useCallback(
     (next: string) => {
-      if (!expandedField) return;
+      if (!expandedField || !expandedErrorId) return;
+      const reject = (message: string) => handleDraftErrorChange(expandedErrorId, message);
+      const accept = () => handleDraftErrorChange(expandedErrorId, undefined);
       if (expandedField.kind === 'boolean' || expandedField.kind === 'number') {
         // Only the Data side expands these: the editor holds one whole reference. A typed or
         // half-written draft is not a value for them, so the last valid one is kept.
-        if (next.trim() === '') handleFieldChange(expandedField, undefined);
-        else if (isReferenceValue(next)) handleFieldChange(expandedField, next);
+        if (next.trim() === '') {
+          accept();
+          handleFieldChange(expandedField, undefined);
+        } else if (isReferenceValue(next)) {
+          accept();
+          handleFieldChange(expandedField, next);
+        } else {
+          reject(
+            i18n.translate('workflows.stepConfigPanel.expandedEditor.mustBeReference', {
+              defaultMessage: 'Must be a reference to data.',
+            })
+          );
+        }
         return;
       }
       if (expandedField.kind === 'code' && expandedField.language === 'json') {
         typedExpandedJsonRef.current = next;
         if (next.trim() === '') {
+          accept();
           handleFieldChange(expandedField, undefined);
           return;
         }
         try {
-          handleFieldChange(expandedField, JSON.parse(next));
+          const value = JSON.parse(next);
+          accept();
+          handleFieldChange(expandedField, value);
         } catch {
-          // Keep the last valid fragment value while the draft is invalid.
+          // The step keeps its last valid value while the draft is invalid.
+          reject(
+            i18n.translate('workflows.stepConfigPanel.expandedEditor.mustBeJson', {
+              defaultMessage: 'Must be valid JSON',
+            })
+          );
         }
         return;
       }
       handleFieldChange(expandedField, next);
     },
-    [expandedField, handleFieldChange]
+    [expandedField, expandedErrorId, handleDraftErrorChange, handleFieldChange]
   );
+
+  // A draft belongs to the field it was typed in: another field, or none, starts clean.
+  useEffect(() => {
+    setDraftErrors((prev) => {
+      const stale = [...prev.keys()].filter(
+        (id) => id.startsWith('expanded:') && id !== expandedErrorId
+      );
+      if (stale.length === 0) return prev;
+      const next = new Map(prev);
+      stale.forEach((id) => next.delete(id));
+      return next;
+    });
+  }, [expandedErrorId]);
 
   const handleExpandField = useCallback(
     (field: StepFormField) => {
@@ -412,9 +453,16 @@ export function StepConfigPanel({
     [parsed]
   );
 
+  // Back drops the draft, so a draft the step could not take is asked about first, as on Close.
   const handleFieldEditorBack = useCallback(() => {
+    if (expandedDraftError) {
+      setDiscardIsBack(true);
+      setShowValidation(true);
+      setShowDiscardConfirm(true);
+      return;
+    }
     setExpandedField(null);
-  }, []);
+  }, [expandedDraftError]);
 
   const catalogLabel = useMemo(
     () => resolveCatalogLabel(stepType, connectors, actionLabel),
@@ -455,6 +503,7 @@ export function StepConfigPanel({
       revertNameEditor();
     }
     if (!canApplyDraft) {
+      setDiscardIsBack(false);
       setShowValidation(true);
       setShowDiscardConfirm(true);
       return;
@@ -468,15 +517,18 @@ export function StepConfigPanel({
 
   const handleDiscardInvalidDraft = useCallback(() => {
     setShowDiscardConfirm(false);
-    onClose();
-  }, [onClose]);
+    if (discardIsBack) setExpandedField(null);
+    else onClose();
+  }, [discardIsBack, onClose]);
 
-  const showSettings = !isFallbackStep && stepSupportsErrorHandlingSettings(stepType);
-  // The engine rejects a step-level `if` / `timeout` on a step directly inside a parallel branch.
+  // The engine rejects a step-level `if`, `timeout` and `on-failure` on a step directly inside a
+  // parallel branch.
   const inParallelBody = useMemo(
     () => isInParallelBody(workflowDefinition?.steps, currentStepName),
     [workflowDefinition, currentStepName]
   );
+  const showSettings =
+    !isFallbackStep && !inParallelBody && stepSupportsErrorHandlingSettings(stepType);
   const stepCondition = inParallelBody ? undefined : schema?.condition;
   const stepTimeout = inParallelBody ? undefined : schema?.timeout;
 
@@ -845,6 +897,7 @@ export function StepConfigPanel({
                   expandedField.kind === 'boolean' ||
                   expandedField.kind === 'number'
                 }
+                error={expandedDraftError}
                 onBack={handleFieldEditorBack}
                 onCloseStack={attemptClose}
               />
@@ -871,10 +924,15 @@ export function StepConfigPanel({
               data-test-subj="workflowStepConfigPanelDiscardModal"
             >
               <EuiText size="s">
-                {i18n.translate('workflows.stepConfigPanel.discardInvalidBody', {
-                  defaultMessage:
-                    "This draft has errors and wasn't applied to the step. Closing now will discard it.",
-                })}
+                {discardIsBack
+                  ? i18n.translate('workflows.stepConfigPanel.discardInvalidBackBody', {
+                      defaultMessage:
+                        "This draft has errors and wasn't applied to the step. Going back will discard it.",
+                    })
+                  : i18n.translate('workflows.stepConfigPanel.discardInvalidBody', {
+                      defaultMessage:
+                        "This draft has errors and wasn't applied to the step. Closing now will discard it.",
+                    })}
               </EuiText>
             </EuiConfirmModal>
           ) : null}

@@ -10,6 +10,7 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFormErrorText,
   EuiFormLabel,
   EuiText,
   EuiTitle,
@@ -50,6 +51,8 @@ export interface FieldEditorSubFlyoutProps {
   readonly language?: StepFieldLanguage;
   /** A pick that fills the whole editor is inserted as a value (`${{ }}`); see `ReferenceCapableField`. */
   readonly valueFormWhenWhole?: boolean;
+  /** Why the draft is not written to the step, when it is not. */
+  readonly error?: string;
   /** Close this panel only (Back / Escape / history pop). */
   readonly onBack: () => void;
   /** Close the whole step-config stack (header ✕). */
@@ -100,6 +103,7 @@ export function FieldEditorSubFlyout({
   runControls,
   language,
   valueFormWhenWhole = false,
+  error,
   onBack,
   onCloseStack,
 }: FieldEditorSubFlyoutProps) {
@@ -525,6 +529,11 @@ export function FieldEditorSubFlyout({
                   )}
                 </ReferenceCapableField>
               </div>
+              {error ? (
+                <EuiFormErrorText data-test-subj="workflowFieldEditorSubFlyoutError">
+                  {error}
+                </EuiFormErrorText>
+              ) : null}
               {warning ? (
                 <div css={{ flex: '0 0 auto' }}>
                   <ContainerInSentenceCallout
