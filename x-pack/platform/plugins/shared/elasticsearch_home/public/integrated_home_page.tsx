@@ -23,7 +23,6 @@ import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { i18n } from '@kbn/i18n';
 import { IntegratedHomeHeader } from './components/integrated_home_header';
 import { OnboardingWizardCards } from './components/onboarding_wizard_cards';
-import { ProjectBadge } from './components/project_badge';
 import { useHomeConfig, useHomeServices, useTelemetryId } from './context';
 import backgroundImage from './components/assets/header_background.svg';
 
