@@ -16,14 +16,19 @@ export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
   readonly fleetAgentListTable: Locator;
   readonly fleetMissingPrivilegesPrompt: Locator;
-  /** Kibana's own denial page, served instead of an app the role has no feature privilege for. */
+  /**
+   * Kibana's own denial page, served instead of an app the role has no feature privilege for. Scoped by
+   * its title because the unauthenticated page renders the same `promptPage` test subject.
+   */
   readonly appAccessDeniedPage: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.noPrivilegesPage = this.page.testSubj.locator('noPrivilegesPage');
     this.fleetAgentListTable = this.page.testSubj.locator('fleetAgentListTable');
     this.fleetMissingPrivilegesPrompt = this.page.testSubj.locator('missingPrivilegesPrompt');
-    this.appAccessDeniedPage = this.page.testSubj.locator('promptPage');
+    this.appAccessDeniedPage = this.page.testSubj
+      .locator('promptPage')
+      .filter({ hasText: 'You do not have permission to access the requested page' });
   }
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
