@@ -81,7 +81,9 @@ const runHandler = (
       context: { core: Promise.resolve(coreContext) },
       request: {
         events: { aborted$: NEVER },
-        ...(hasSecurity ? { authzResult: { manage_digital_experience: canManage } } : {}),
+        ...(hasSecurity
+          ? { authzResult: { manage_digital_experience_remote_clusters: canManage } }
+          : {}),
       },
       logger: loggingSystemMock.createLogger(),
       isCrossProjectSearch: () => isCrossProjectSearch,

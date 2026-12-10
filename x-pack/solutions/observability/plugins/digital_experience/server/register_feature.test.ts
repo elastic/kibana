@@ -38,7 +38,8 @@ describe('registerDigitalExperienceFeature', () => {
       api: ['read_digital_experience', 'manage_digital_experience'],
       ui: ['show', 'save'],
       savedObject: {
-        all: ['digital-experience-view', 'digital-experience-settings'],
+        // Its settings are changed through the remote clusters sub-feature privilege.
+        all: ['digital-experience-view'],
         read: ['digital-experience-view', 'digital-experience-settings'],
       },
     });
@@ -78,6 +79,27 @@ describe('registerDigitalExperienceFeature', () => {
             includeIn: 'all',
             ui: ['createShortUrl'],
             savedObject: { all: ['url'], read: [] },
+          }),
+        ],
+      },
+    ]);
+  });
+
+  it('grants choosing the remote clusters of a space through a sub-feature privilege that all includes', () => {
+    const [, , remoteClusters] = registerKibanaFeature.mock.calls[0][0].subFeatures;
+    // The choice is the space's, so no all-spaces requirement.
+    expect(remoteClusters.requireAllSpaces).toBeUndefined();
+    expect(remoteClusters.privilegeGroups).toEqual([
+      {
+        groupType: 'independent',
+        privileges: [
+          expect.objectContaining({
+            id: 'manage_remote_clusters',
+            name: 'Choose the remote clusters to search',
+            includeIn: 'all',
+            api: ['manage_digital_experience_remote_clusters'],
+            ui: ['manageRemoteClusters'],
+            savedObject: { all: ['digital-experience-settings'], read: [] },
           }),
         ],
       },

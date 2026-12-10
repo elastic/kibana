@@ -13,6 +13,7 @@ import {
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_FEATURE_ID,
   DIGITAL_EXPERIENCE_UI_PRIVILEGES,
+  MANAGE_REMOTE_CLUSTERS_SUB_FEATURE_PRIVILEGE_ID,
   MANAGE_SESSIONS_SUB_FEATURE_PRIVILEGE_ID,
 } from '../common/feature';
 import { SAVED_VIEW_TYPE } from '../common/saved_views';
@@ -40,9 +41,10 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
         app: [DIGITAL_EXPERIENCE_FEATURE_ID, 'kibana'],
         api: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read, DIGITAL_EXPERIENCE_API_PRIVILEGES.manage],
         ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show, DIGITAL_EXPERIENCE_UI_PRIVILEGES.save],
-        // Saving, updating and deleting the views of the space, and changing its settings.
+        // Saving, updating and deleting the views of the space. Its settings are changed through
+        // the sub-feature privilege that `all` includes.
         savedObject: {
-          all: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE],
+          all: [SAVED_VIEW_TYPE],
           read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE],
         },
       },
@@ -111,6 +113,32 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
                 includeIn: 'all',
                 ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.createShortUrl],
                 savedObject: { all: [SHORT_URL_TYPE], read: [] },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: i18n.translate(
+          'xpack.digitalExperience.featureRegistry.remoteClustersSubFeatureName',
+          { defaultMessage: 'Remote clusters' }
+        ),
+        privilegeGroups: [
+          {
+            groupType: 'independent',
+            privileges: [
+              {
+                id: MANAGE_REMOTE_CLUSTERS_SUB_FEATURE_PRIVILEGE_ID,
+                name: i18n.translate(
+                  'xpack.digitalExperience.featureRegistry.manageRemoteClustersPrivilegeName',
+                  { defaultMessage: 'Choose the remote clusters to search' }
+                ),
+                // Part of `all`, and taken off in a custom role: the choice is the space's, and
+                // decides which clusters every user of the space queries.
+                includeIn: 'all',
+                api: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters],
+                ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.manageRemoteClusters],
+                savedObject: { all: [SETTINGS_SO_TYPE], read: [] },
               },
             ],
           },

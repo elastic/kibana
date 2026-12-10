@@ -9,7 +9,7 @@ import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from '
 import type { ReactNode } from 'react';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
-import { canSaveViews } from '../capabilities';
+import { canManageRemoteClusters } from '../capabilities';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import { RemoteClustersSettingsFlyout } from '../components/remote_clusters/remote_clusters_settings_flyout';
 import { useIndices, useInvalidateIndices } from './use_indices';
@@ -34,14 +34,14 @@ export interface RemoteClustersSettingsMenu {
 
 /**
  * The remote clusters setting of the space: a header menu item and the flyout it opens, for users
- * who can save in Digital Experience. Saving reads the indices every view uses again.
+ * with the Remote clusters sub-feature privilege. Saving reads the indices every view uses again.
  */
 export const useRemoteClustersSettingsMenu = (): RemoteClustersSettingsMenu => {
   const { application, notifications } = useKibanaServices();
   const invalidateIndices = useInvalidateIndices();
   // Under cross-project search the space routes the searches and the settings choose nothing.
   const { isCrossProjectSearch } = useIndices();
-  const canManage = canSaveViews(application.capabilities) && !isCrossProjectSearch;
+  const canManage = canManageRemoteClusters(application.capabilities) && !isCrossProjectSearch;
   const [isOpen, setIsOpen] = useState(false);
   const returnFocusRef = useRef<(() => void) | undefined>();
 

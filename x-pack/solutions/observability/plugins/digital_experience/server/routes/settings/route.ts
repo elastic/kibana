@@ -35,18 +35,18 @@ export const SETTINGS_SAVE_ENDPOINT = 'PUT /internal/digital_experience/settings
 const OPTIONS = { access: 'internal' } as const;
 
 /**
- * Reading the settings needs the app's read privilege; changing them, its manage one. The manage
- * privilege is checked besides when reading, to show the remote clusters only to who can change
- * the settings, and is not required.
+ * Reading the settings needs the app's read privilege; changing them, the remote clusters one. That
+ * one is checked besides when reading, to show the remote clusters only to who can change the
+ * settings, and is not required.
  */
 const READ_SECURITY = {
   authz: {
     requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
-    extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage],
+    extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters],
   },
 };
 const WRITE_SECURITY = {
-  authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
+  authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters] },
 };
 
 const getRoute = createDigitalExperienceServerRoute({
@@ -68,7 +68,8 @@ const getRoute = createDigitalExperienceServerRoute({
     // privilege: users who only read are told the ones the views search, not the rest to pick from.
     // Without security there is no privilege check, `authzResult` is not set, and everyone can
     // change the settings, so only an explicit denial limits the list.
-    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] !== false;
+    const canManage =
+      request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters] !== false;
     const selected = new Set(settings.selectedRemoteClusters);
     return {
       settings,
@@ -151,7 +152,8 @@ const clustersStatusRoute = createDigitalExperienceServerRoute({
     // With every remote cluster searched, the names come from `_remote/info`, which the internal
     // user reads without the `monitor` privilege: users who only read are told the clusters their
     // own search reached, not those they can't search or that are down.
-    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] !== false;
+    const canManage =
+      request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manageRemoteClusters] !== false;
     return {
       clusters:
         canManage || !settings.useAllRemoteClusters

@@ -320,8 +320,9 @@ Large deployments keep their data in one cluster per region and look at it from 
 Digital Experience can search the remote clusters of the cluster Kibana is connected to, with
 cross-cluster search (CCS), besides its own.
 
-**Setting it up.** Someone with the Digital Experience `all` privilege opens the header menu of the
-Applications list or an application ("Remote clusters"), and either searches every remote cluster
+**Setting it up.** Someone with the **Remote clusters** sub-feature privilege ("Choose the remote
+clusters to search", part of **All** and taken off in a custom role, in any space, as the choice is
+the space's) opens the header menu of the Applications list or an application ("Remote clusters"), and either searches every remote cluster
 (a wildcard, so clusters added later are included) or selects some. The choice is saved per space
 (`digital-experience-settings`, one object per space, read with the Digital Experience privileges;
 `GET` and `PUT /internal/digital_experience/settings`). The remote clusters to pick from are
@@ -384,8 +385,8 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   which are read from the indices APM is configured with, so a request found on a remote cluster
   counts none.
 - **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
-  them without the `monitor` privilege. Only users who can change the settings (the manage
-  privilege) are given the full list to pick from; users who only read are given the clusters
+  them without the `monitor` privilege. Only users who can change the settings (the Remote
+  clusters sub-feature privilege) are given the full list to pick from; users who only read are given the clusters
   selected, which the views search anyway, and none when every cluster is searched. The status of
   the clusters follows the same rule: with every cluster searched, users who only read see only
   the clusters their own search reached. Whether a cluster has session summaries is read from
