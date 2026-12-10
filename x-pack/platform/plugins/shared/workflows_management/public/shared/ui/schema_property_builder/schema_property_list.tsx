@@ -51,6 +51,7 @@ import {
   type SchemaPropertyField,
   type SchemaPropertyType,
 } from './types';
+import { useAllowedValuesDraft } from './use_allowed_values_draft';
 import { useNameDraft } from './use_name_draft';
 
 export interface SchemaPropertyListProps {
@@ -100,6 +101,9 @@ const PropertyEditor = ({
     field.name,
     (name) => onUpdate({ ...field, name }),
     () => renameNeedsConfirm?.(field.name) ?? false
+  );
+  const allowedValuesDraft = useAllowedValuesDraft(field.allowedValues, (allowedValues) =>
+    onUpdate({ ...field, allowedValues })
   );
   const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
   const isScalar = SCALAR_SCHEMA_PROPERTY_TYPES.has(field.type);
@@ -270,16 +274,9 @@ const PropertyEditor = ({
                 <EuiFieldText
                   compressed
                   fullWidth
-                  value={field.allowedValues.join(', ')}
-                  onChange={(e) =>
-                    onUpdate({
-                      ...field,
-                      allowedValues: e.target.value
-                        .split(',')
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    })
-                  }
+                  value={allowedValuesDraft.value}
+                  onChange={allowedValuesDraft.onChange}
+                  onBlur={allowedValuesDraft.onBlur}
                   data-test-subj={`${dataTestSubjPrefix}-allowed-${field.id}`}
                 />
               </EuiFormRow>

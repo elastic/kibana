@@ -32,6 +32,7 @@ import { useDispatch, useSelector } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { WORKFLOW_RUN_NAME_MAX_LENGTH } from '@kbn/workflows';
 import { WorkflowConstantsEditor } from './workflow_constants_editor';
 import { WorkflowExecutionSettings } from './workflow_execution_settings';
@@ -108,6 +109,8 @@ export const WorkflowSettingsFlyout = ({
   const [tagOptions, setTagOptions] = useState<Array<EuiComboBoxOptionOption<string>>>([]);
   const [constantFields, setConstantFields] = useState<ConstantField[]>([]);
   const [outputFields, setOutputFields] = useState<OutputField[]>([]);
+  // Outputs with keywords the builder would drop are edited in the YAML, not listed here.
+  const [outputsUnsupported, setOutputsUnsupported] = useState(false);
 
   const { data: tagFilterData } = useWorkflowFiltersOptions(['tags']);
   const tagSuggestions = useMemo(
@@ -161,7 +164,9 @@ export const WorkflowSettingsFlyout = ({
         : []
     );
     setConstantFields(parseConstsToFields(js?.consts ?? openedDefinition?.consts));
-    setOutputFields(parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs));
+    const outputsAtOpen = parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs);
+    setOutputsUnsupported(outputsAtOpen === 'unsupported');
+    setOutputFields(Array.isArray(outputsAtOpen) ? outputsAtOpen : []);
   }, [isOpen]);
 
   // Read from the YAML, which the parsed definition can lag, or lack when the workflow does not
@@ -483,7 +488,22 @@ export const WorkflowSettingsFlyout = ({
           />
         ) : null}
 
-        {selectedTabId === 'outputs' ? (
+        {selectedTabId === 'outputs' && outputsUnsupported ? (
+          <KbnInfoCallout
+            size="s"
+            announceOnMount={false}
+            title={i18n.translate('workflows.workflowSettingsFlyout.outputsUnsupportedTitle', {
+              defaultMessage: 'These outputs are edited in the YAML',
+            })}
+            text={i18n.translate('workflows.workflowSettingsFlyout.outputsUnsupportedBody', {
+              defaultMessage:
+                'They use JSON Schema keywords this form cannot write back, such as $ref, pattern or minLength. Edit the outputs section of the workflow YAML.',
+            })}
+            data-test-subj="workflowSettingsOutputsUnsupported"
+          />
+        ) : null}
+
+        {selectedTabId === 'outputs' && !outputsUnsupported ? (
           <WorkflowOutputsEditor
             fields={outputFields}
             onChange={handleOutputsChange}

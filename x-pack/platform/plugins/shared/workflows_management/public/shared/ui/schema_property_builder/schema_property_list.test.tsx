@@ -210,4 +210,74 @@ describe('SchemaPropertyList', () => {
       expect(screen.getAllByText('Rename input?')).toHaveLength(1);
     });
   });
+
+  describe('allowed values', () => {
+    const StatefulList = ({ onChange }: { onChange: jest.Mock }) => {
+      const [properties, setProperties] = React.useState([
+        createEmptySchemaProperty({ id: 'env', name: 'env' }),
+      ]);
+      return (
+        <TestProvider>
+          <SchemaPropertyList
+            properties={properties}
+            onChange={(next) => {
+              onChange(next);
+              setProperties([...next]);
+            }}
+          />
+        </TestProvider>
+      );
+    };
+
+    it('keeps the comma and the space while the next value is being typed', async () => {
+      const onChange = jest.fn();
+      render(<StatefulList onChange={onChange} />);
+      const input = screen.getByTestId('schemaProperty-allowed-env');
+
+      await userEvent.type(input, 'dev, ');
+      expect(input).toHaveValue('dev, ');
+
+      await userEvent.type(input, 'prod');
+      expect(input).toHaveValue('dev, prod');
+      expect(onChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ allowedValues: ['dev', 'prod'] }),
+      ]);
+    });
+
+    it('shows the values as a clean list once the field is left', async () => {
+      render(<StatefulList onChange={jest.fn()} />);
+      const input = screen.getByTestId('schemaProperty-allowed-env');
+
+      await userEvent.type(input, 'dev,   prod,');
+      await userEvent.tab();
+
+      expect(input).toHaveValue('dev, prod');
+    });
+
+    it('shows the values the property gets from outside, such as after a type change', async () => {
+      const { rerender } = render(
+        <TestProvider>
+          <SchemaPropertyList
+            properties={[
+              createEmptySchemaProperty({ id: 'env', name: 'env', allowedValues: ['a'] }),
+            ]}
+            onChange={jest.fn()}
+          />
+        </TestProvider>
+      );
+      expect(screen.getByTestId('schemaProperty-allowed-env')).toHaveValue('a');
+
+      rerender(
+        <TestProvider>
+          <SchemaPropertyList
+            properties={[
+              createEmptySchemaProperty({ id: 'env', name: 'env', allowedValues: ['x', 'y'] }),
+            ]}
+            onChange={jest.fn()}
+          />
+        </TestProvider>
+      );
+      expect(screen.getByTestId('schemaProperty-allowed-env')).toHaveValue('x, y');
+    });
+  });
 });

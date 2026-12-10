@@ -85,8 +85,8 @@ export const mockCodeEditorState = {
 export const resetMockCodeEditor = (): void => {
   mockCodeEditorState.dropColumn = 1;
   mockCodeEditorState.decorations = [];
-  mockCodeEditorState.markers = [];
   mockCodeEditorState.mountedOptions = [];
+  mockCodeEditorState.markers = [];
 };
 
 const MockCodeEditor = ({

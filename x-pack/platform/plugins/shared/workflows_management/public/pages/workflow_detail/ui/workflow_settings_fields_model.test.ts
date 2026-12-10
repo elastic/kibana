@@ -10,11 +10,18 @@ import {
   constantsToYamlRecord,
   createEmptyConstant,
   createEmptyOutput,
+  type OutputField,
   outputsToJsonSchema,
   parseConstsToFields,
   parseOutputsToFields,
   writeRootYamlMapping,
 } from './workflow_settings_fields_model';
+
+const editableOutputs = (outputs: unknown): OutputField[] => {
+  const fields = parseOutputsToFields(outputs);
+  if (fields === 'unsupported') throw new Error('expected editable outputs');
+  return fields;
+};
 
 describe('workflow_settings_fields_model', () => {
   it('round-trips consts map preserving order and types', () => {
@@ -58,6 +65,53 @@ describe('workflow_settings_fields_model', () => {
 
     expect(Object.keys(schema?.properties ?? {})).toEqual(names);
     expect(Object.getPrototypeOf(schema?.properties)).toBe(Object.prototype);
+  });
+
+  describe('outputs keep what the builder cannot show as a plain field', () => {
+    it('keeps required and the allowed values through an edit of another output', () => {
+      const fields = parseOutputsToFields({
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['ok', 'failed'], description: 's' },
+          count: { type: 'number', examples: [1, 2] },
+          note: { type: 'string' },
+        },
+        required: ['status'],
+      });
+      if (fields === 'unsupported') throw new Error('expected editable outputs');
+
+      const edited = fields.map((f) => (f.name === 'note' ? { ...f, description: 'edited' } : f));
+
+      expect(outputsToJsonSchema(edited)).toEqual({
+        type: 'object',
+        properties: {
+          status: { type: 'string', description: 's', enum: ['ok', 'failed'] },
+          count: { type: 'number', examples: [1, 2] },
+          note: { type: 'string', description: 'edited' },
+        },
+        required: ['status'],
+      });
+    });
+
+    it('reads required from a legacy list of outputs', () => {
+      const fields = parseOutputsToFields([{ name: 'a', type: 'string', required: true }]);
+      if (fields === 'unsupported') throw new Error('expected editable outputs');
+
+      expect(fields[0].required).toBe(true);
+      expect(outputsToJsonSchema(fields)?.required).toEqual(['a']);
+    });
+
+    it.each([
+      ['$ref', { properties: { v: { $ref: '#/x' } } }],
+      ['a pattern', { properties: { v: { type: 'string', pattern: 'a' } } }],
+      ['format date-time', { properties: { v: { type: 'string', format: 'date-time' } } }],
+    ])('is unsupported, not empty, for outputs with %s', (_label, outputs) => {
+      expect(parseOutputsToFields(outputs)).toBe('unsupported');
+    });
+
+    it('is empty for no outputs', () => {
+      expect(parseOutputsToFields(undefined)).toEqual([]);
+    });
   });
 
   it('rejects template expressions in constant values', () => {
@@ -112,7 +166,7 @@ describe('workflow_settings_fields_model', () => {
   });
 
   it('serializes an output fallback as the JSON Schema default and nothing the engine does not know', () => {
-    const fields = parseOutputsToFields([{ name: 'summary', type: 'string', default: 'n/a' }]);
+    const fields = editableOutputs([{ name: 'summary', type: 'string', default: 'n/a' }]);
     expect(fields[0].fallback).toBe('n/a');
 
     const schema = outputsToJsonSchema(fields);
@@ -121,7 +175,7 @@ describe('workflow_settings_fields_model', () => {
   });
 
   it('ignores an unsupported `value` on a legacy output instead of carrying it along', () => {
-    const fields = parseOutputsToFields([
+    const fields = editableOutputs([
       { name: 'summary', type: 'string', value: '{{ steps.log.output }}' },
     ]);
 
@@ -132,7 +186,7 @@ describe('workflow_settings_fields_model', () => {
   it('round-trips JSON Schema outputs without adding custom keys', () => {
     const outputs = { properties: { total: { type: 'number', description: 'Sum' } } };
 
-    const schema = outputsToJsonSchema(parseOutputsToFields(outputs));
+    const schema = outputsToJsonSchema(editableOutputs(outputs));
 
     expect(schema?.properties?.total).toMatchObject({ type: 'number', description: 'Sum' });
     expect(Object.keys(schema?.properties?.total ?? {}).some((key) => key.startsWith('x-'))).toBe(
