@@ -36,6 +36,7 @@ const MAPPINGS = {
     tags: { type: 'keyword' },
     release: { type: 'version' },
     message: { type: 'text' },
+    labels: { type: 'flattened' },
   },
 } as const;
 
@@ -58,6 +59,7 @@ const DOCUMENTS = [
     tags: ['web', 'edge'],
     release: '1.2.3',
     message: 'connection refused',
+    labels: { team: 'edge', region: { name: 'eu', zones: ['b', 'a'] } },
   },
   {
     host: 'host-b',
@@ -76,6 +78,7 @@ const DOCUMENTS = [
     tags: ['db'],
     release: '2.0.0-beta.1',
     message: 'disk full',
+    labels: { team: 'db', replicas: 3 },
   },
   {
     host: 'host-c',
@@ -84,7 +87,9 @@ const DOCUMENTS = [
   },
 ];
 
-const QUERY = `FROM ${INDEX} | SORT host | KEEP ${Object.keys(MAPPINGS.properties).join(', ')}`;
+const COLUMNS = [...Object.keys(MAPPINGS.properties), '_source'];
+
+const QUERY = `FROM ${INDEX} METADATA _source | SORT host | KEEP ${COLUMNS.join(', ')}`;
 
 describe('ES|QL response format parity (integration)', () => {
   let esServer: EsTestCluster;
@@ -147,6 +152,8 @@ describe('ES|QL response format parity (integration)', () => {
         tags: ['edge', 'web'],
         release: '1.2.3',
         message: 'connection refused',
+        labels: { team: 'edge', 'region.name': 'eu', 'region.zones': ['a', 'b'] },
+        _source: DOCUMENTS[0],
       },
       {
         host: 'host-b',
@@ -166,6 +173,8 @@ describe('ES|QL response format parity (integration)', () => {
         tags: 'db',
         release: '2.0.0-beta.1',
         message: 'disk full',
+        labels: { team: 'db', replicas: '3' },
+        _source: DOCUMENTS[1],
       },
       {
         host: 'host-c',
@@ -185,6 +194,8 @@ describe('ES|QL response format parity (integration)', () => {
         tags: null,
         release: null,
         message: null,
+        labels: null,
+        _source: DOCUMENTS[2],
       },
     ]);
   });
@@ -193,7 +204,7 @@ describe('ES|QL response format parity (integration)', () => {
     expect(arrowRows).toStrictEqual(jsonRows);
   });
 
-  it.each(Object.keys(MAPPINGS.properties))(
+  it.each(COLUMNS)(
     'computes the same group hash from both formats when grouping by %s',
     (column) => {
       const hashes = (rows: EsqlRow[]) =>
@@ -202,4 +213,10 @@ describe('ES|QL response format parity (integration)', () => {
       expect(hashes(arrowRows)).toEqual(hashes(jsonRows));
     }
   );
+
+  it.each(['labels', '_source'])('computes one group hash per distinct %s value', (column) => {
+    const hashes = arrowRows.map((rowDoc) => buildGroupHash({ rowDoc, groupKeyFields: [column] }));
+
+    expect(new Set(hashes).size).toBe(DOCUMENTS.length);
+  });
 });

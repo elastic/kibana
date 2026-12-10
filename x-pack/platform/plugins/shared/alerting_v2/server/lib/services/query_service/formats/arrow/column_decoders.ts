@@ -8,6 +8,7 @@
 import { Type } from 'apache-arrow/Arrow.node';
 import { toEpochMillis } from '../../row_coercion';
 import { decodeIp } from './decode_ip';
+import { decodeJson } from './decode_json';
 
 /** Field metadata key under which Elasticsearch names the ES|QL type of an Arrow column. */
 export const ESQL_TYPE_METADATA_KEY = 'elastic:type';
@@ -25,6 +26,8 @@ const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueD
   ['date', toEpochMillis],
   ['date_nanos', toEpochMillis],
   ['ip', decodeIp],
+  ['_source', decodeJson],
+  ['flattened', decodeJson],
 ]);
 
 const isIterable = (value: unknown): value is Iterable<unknown> =>

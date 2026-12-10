@@ -78,6 +78,17 @@ describe('decodeArrowBatch', () => {
     ]);
   });
 
+  it('parses _source and flattened columns into objects', () => {
+    const batch = batchOf(
+      [field('_source', '_source'), field('labels', 'flattened')],
+      [{ _source: '{"host":"host-a","bytes":1}', labels: '{"team":"edge"}' }]
+    );
+
+    expect(decodeArrowBatch(batch)).toEqual([
+      { _source: { host: 'host-a', bytes: 1 }, labels: { team: 'edge' } },
+    ]);
+  });
+
   it('decodes multi-value columns element-wise into arrays', () => {
     const batch = batchOf(
       [listField('ips', 'ip'), listField('counts', 'long'), listField('buckets', 'date_nanos')],
