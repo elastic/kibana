@@ -66,17 +66,6 @@ type StepIoHit = GetExecutionsByIdsResponse<EsWorkflowStepExecution>['items'][nu
 type StepSourceIncludes = ExecutionSourceProjectionField<EsWorkflowStepExecution>[];
 
 /**
- * False while a rolling upgrade still reads input and output from the step document.
- * `bulkCreate` follows this flag: the step document, or the executions IO data stream.
- */
-export let WRITE_IO_TO_STREAM = false;
-
-/** Flips {@link WRITE_IO_TO_STREAM} from tests. The binding is local to this module. */
-export const setWriteIoToStream = (enabled: boolean): void => {
-  WRITE_IO_TO_STREAM = enabled;
-};
-
-/**
  * Reads step input and output from the executions IO data stream, then from step
  * documents through the step client. `bulkCreate` writes where {@link WRITE_IO_TO_STREAM} says.
  */
@@ -127,31 +116,27 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     }));
     const writtenById = new Map<string, BulkItemResponse>();
 
-    if (WRITE_IO_TO_STREAM) {
-      const response = await this.deps.esClient.bulk<EsExecutionIo>({
-        refresh: request.refresh,
-        operations: documents.flatMap((document) => [
-          {
-            create: {
-              _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
-              _id: document.id,
-            },
+    const response = await this.deps.esClient.bulk<EsExecutionIo>({
+      refresh: request.refresh,
+      operations: documents.flatMap((document) => [
+        {
+          create: {
+            _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
+            _id: document.id,
           },
-          document,
-        ]),
-      });
+        },
+        document,
+      ]),
+    });
 
-      documents.forEach((document, index) => {
-        writtenById.set(document.id, toBulkItemResponse(document.id, response.items[index]));
-      });
+    documents.forEach((document, index) => {
+      writtenById.set(document.id, toBulkItemResponse(document.id, response.items[index]));
+    });
 
-      // Step inputs are still rewritten after the first write. Overwrite the
-      // existing IO document until those writes move to step state.
-      // https://github.com/elastic/security-team/issues/20687
-      await this.updateConflictingDocs(documents, writtenById, request.refresh);
-    } else {
-      await this.writePayloadsOnStepExecutions(documents, writtenById, request.refresh);
-    }
+    // Step inputs are still rewritten after the first write. Overwrite the
+    // existing IO document until those writes move to step state.
+    // https://github.com/elastic/security-team/issues/20687
+    await this.updateConflictingDocs(documents, writtenById, request.refresh);
 
     const items = documents.map(
       (document): BulkItemResponse =>
@@ -162,90 +147,6 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
         }
     );
     return { items, errors: items.some((item) => item.error !== undefined) };
-  }
-
-  /**
-   * One write per step so a conflict retry cannot drop the other side, and a
-   * script replaces the payload instead of merging a partial object.
-   */
-  private async writePayloadsOnStepExecutions(
-    documents: IdentifiedExecutionIoDocument[],
-    writtenById: Map<string, BulkItemResponse>,
-    refresh: ExecutionsIoBulkCreateRequest['refresh']
-  ): Promise<void> {
-    const groups = coalesceStepPayloads(documents);
-    const located = await this.deps.stepExecutionsDataClient.getByIds([...groups.keys()], {
-      sourceIncludes: ['id'],
-    });
-    const indexByExecutionId = new Map(
-      located.items.flatMap((item) => (item.index ? [[item.document.id, item.index] as const] : []))
-    );
-    const present = [...groups.values()].filter((group) =>
-      indexByExecutionId.has(group.executionId)
-    );
-    const missing = [...groups.values()].filter(
-      (group) => !indexByExecutionId.has(group.executionId)
-    );
-
-    if (present.length > 0) {
-      const response = await this.deps.esClient.bulk({
-        refresh,
-        operations: present.flatMap((group) => {
-          const index = indexByExecutionId.get(group.executionId);
-          if (index === undefined) {
-            return [];
-          }
-          const params: { input?: EsExecutionIo['value']; output?: EsExecutionIo['value'] } = {};
-          if (group.hasInput) params.input = group.input;
-          if (group.hasOutput) params.output = group.output;
-          return [
-            {
-              update: {
-                _index: index,
-                _id: group.executionId,
-                retry_on_conflict: 3,
-              },
-            },
-            {
-              script: {
-                source:
-                  "if (params.containsKey('input')) { ctx._source.input = params.input; } if (params.containsKey('output')) { ctx._source.output = params.output; }",
-                params,
-              },
-            },
-          ];
-        }),
-      });
-      present.forEach((group, index) => {
-        const item = toBulkItemResponse(group.executionId, response.items[index]);
-        for (const ioId of group.ioIds) {
-          writtenById.set(ioId, { ...item, id: ioId });
-        }
-      });
-    }
-
-    if (missing.length > 0) {
-      const stepResponse = await this.deps.stepExecutionsDataClient.bulk({
-        refresh,
-        items: missing.map((group) => ({
-          operation: 'upsert' as const,
-          document: {
-            id: group.executionId,
-            ...(group.hasInput ? { input: group.input } : {}),
-            ...(group.hasOutput ? { output: group.output } : {}),
-          },
-        })),
-      });
-      missing.forEach((group, index) => {
-        const item = stepResponse.items[index];
-        if (!item) {
-          return;
-        }
-        for (const ioId of group.ioIds) {
-          writtenById.set(ioId, { ...item, id: ioId });
-        }
-      });
-    }
   }
 
   private async updateConflictingDocs(
@@ -537,40 +438,6 @@ type FoundMgetDoc<TSource> = estypes.GetGetResult<TSource> & {
   found: true;
   _source: TSource;
 };
-
-interface CoalescedStepPayload {
-  executionId: string;
-  hasInput: boolean;
-  hasOutput: boolean;
-  input?: EsExecutionIo['value'];
-  output?: EsExecutionIo['value'];
-  ioIds: string[];
-}
-
-/** One payload per step. A later write of the same side in this batch wins. */
-function coalesceStepPayloads(
-  documents: IdentifiedExecutionIoDocument[]
-): Map<string, CoalescedStepPayload> {
-  const groups = new Map<string, CoalescedStepPayload>();
-  for (const document of documents) {
-    const group = groups.get(document.executionId) ?? {
-      executionId: document.executionId,
-      hasInput: false,
-      hasOutput: false,
-      ioIds: [],
-    };
-    group.ioIds.push(document.id);
-    if (document.type === 'input') {
-      group.hasInput = true;
-      group.input = document.value ?? null;
-    } else {
-      group.hasOutput = true;
-      group.output = document.value ?? null;
-    }
-    groups.set(document.executionId, group);
-  }
-  return groups;
-}
 
 function isFoundMgetDoc<TSource>(
   doc: estypes.MgetResponseItem<TSource>
