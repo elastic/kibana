@@ -227,7 +227,9 @@ const qafLeftoversCheck: DoctorCheck = {
     if (!files.length) {
       return undefined;
     }
-    return warn(
+    // fails rather than warns, so the readiness table doesn't call QAF ready and offer a command
+    // that QAF refuses to run
+    return fail(
       `QAF won't run while ${files.join(', ')} ${files.length > 1 ? 'exist' : 'exists'}`,
       {
         hint: 'left by a direct Scout run or an interrupted QAF run',

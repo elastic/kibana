@@ -66,7 +66,8 @@ export const playwrightChecks: DoctorCheck[] = [
     title: 'Old Chromium revisions',
     run: async () => {
       const { cacheDir, revision } = await getBrowsersInfo();
-      const oldDirs = (await Fs.promises.readdir(cacheDir)).flatMap((dir) => {
+      // the cache dir doesn't exist until a browser is installed
+      const oldDirs = (await Fs.promises.readdir(cacheDir).catch(() => [])).flatMap((dir) => {
         const oldRevision = dir.match(CHROMIUM_DIR_REGEX)?.[2];
         return oldRevision && oldRevision !== revision ? [{ dir, revision: oldRevision }] : [];
       });
