@@ -58,7 +58,9 @@ export interface IacKeyCheckProps {
   /**
    * Store the rendered key and blueprint on the connector as soon as the Update click renders
    * (default). Hosts that must not record the template before their own flow succeeds pass
-   * false and take the template details from `onTemplateRecorded` instead.
+   * false and take the template details from `onTemplateRecorded` instead. The deferral is
+   * about the launch, which proves nothing: once the updated stack reports back, the server
+   * records the template on the connector whatever the host does, since the stack now runs it.
    */
   writeOnRender?: boolean;
   /**
@@ -218,8 +220,9 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const launchHoldsRecordRef = useRef(false);
 
   // The record carries the rendered template details, which the report writes to the identity.
-  // Hosts that defer the click-time write (`writeOnRender` false) are not bypassed: the record is
-  // only written once the stack has really been updated, which is what they wait for.
+  // Hosts that defer the click-time write (`writeOnRender` false) defer it because a launch is
+  // no proof the template was applied. The report is that proof, so it is written on arrival
+  // even when the host's own flow (a Save, a Deploy) has not happened yet, or never does.
   const getLaunchStackParams = useCallback(
     async (iac: CloudConnectorIacState | undefined) => {
       handledReportIdRef.current = undefined;

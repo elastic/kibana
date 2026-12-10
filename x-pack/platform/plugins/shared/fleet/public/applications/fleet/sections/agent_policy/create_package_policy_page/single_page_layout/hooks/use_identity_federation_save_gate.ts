@@ -76,7 +76,10 @@ export const useIdentityFederationSaveGate = ({
   const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
   // Stack-update template details wait here until the policy saves (see recorded_iac_template).
   // Only a render for the current identity and inputs is kept, and leaving that selection drops
-  // it: a late render for another launch, or an update the user abandoned, is never written.
+  // it: a late render for another launch, or an update the user abandoned, is never written by
+  // this page. A launch proves nothing. The stack's own report does, so once the updated stack
+  // reports back the server records the template on the identity whether or not the edit is
+  // saved: the identity then grants what the stack grants, even if no saved policy uses it yet.
   const integrationsKey =
     identityFederationProvider && packageInfo
       ? JSON.stringify(getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs))
