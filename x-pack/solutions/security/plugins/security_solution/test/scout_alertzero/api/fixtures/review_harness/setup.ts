@@ -14,13 +14,12 @@ import {
   buildWorkerUrl,
   getWorkerRoleName,
   SECURITY_SERVICE_ACCOUNT_URL,
-  SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
   WORKER_SERVICE_ACCOUNT_NAMES,
   type ListWorkersResponse,
   type UpdateWorkerRequestBody,
 } from '@kbn/alertzero-common';
 import { spaceUrl } from '../helpers';
-import { expectStatus, INTERNAL_V1_HEADERS, type RuleTuningSpaceArgs } from './common';
+import { expectStatus, INTERNAL_V1_HEADERS, type SpaceArgs, type WorkerId } from './api';
 
 const SEARCH_INFERENCE_SETTINGS_PATH = 'internal/search_inference_endpoints/settings';
 
@@ -34,7 +33,7 @@ export const pinModelToEndpoint = async ({
   headers,
   spaceId,
   endpointId,
-}: RuleTuningSpaceArgs & { endpointId: string }): Promise<void> => {
+}: SpaceArgs & { endpointId: string }): Promise<void> => {
   // The diagnosis runs on the balanced feature. The parent feature is pinned too, so enabling the
   // worker is not blocked for lack of a model.
   const settingsUrl = spaceUrl(SEARCH_INFERENCE_SETTINGS_PATH, spaceId);
@@ -72,7 +71,7 @@ export const pinModelToProxy = async ({
   headers,
   spaceId,
   proxyPort,
-}: RuleTuningSpaceArgs & { proxyPort: number }): Promise<string> => {
+}: SpaceArgs & { proxyPort: number }): Promise<string> => {
   const connector = await apiClient.post<{ id: string }>(
     spaceUrl('api/actions/connector', spaceId),
     {
@@ -96,20 +95,21 @@ export const pinModelToProxy = async ({
   return connectorId;
 };
 
-/** Creates a service account with the rule tuning worker's built-in role and returns its id. */
+/** Creates a service account with the worker's built-in role and returns its id. */
 export const createWorkerServiceAccount = async ({
   apiClient,
   headers,
   spaceId,
-}: RuleTuningSpaceArgs): Promise<string> => {
-  const accountName = WORKER_SERVICE_ACCOUNT_NAMES[SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID];
+  workerId,
+}: SpaceArgs & { workerId: WorkerId }): Promise<string> => {
+  const accountName = WORKER_SERVICE_ACCOUNT_NAMES[workerId];
   const created = await apiClient.post<{ id: string }>(SECURITY_SERVICE_ACCOUNT_URL, {
     headers: { ...headers, 'kbn-xsrf': 'true', 'x-elastic-internal-origin': 'kibana' },
     responseType: 'json',
     body: {
       // Unique, so a run never collides with an account that a failed run left behind.
       name: `${accountName}_scout_${randomUUID().slice(0, 8)}`.slice(0, 50),
-      description: `Scout rule tuning review (${spaceId})`,
+      description: `Scout ${workerId} (${spaceId})`,
       roles: [getWorkerRoleName(accountName, { isServerless: false })],
     },
   });
@@ -122,7 +122,7 @@ export const deleteServiceAccount = async ({
   apiClient,
   headers,
   serviceAccountId,
-}: Omit<RuleTuningSpaceArgs, 'spaceId'> & { serviceAccountId: string }): Promise<void> => {
+}: Omit<SpaceArgs, 'spaceId'> & { serviceAccountId: string }): Promise<void> => {
   const deleted = await apiClient.delete(`${buildServiceAccountUrl(serviceAccountId)}?force=true`, {
     headers: { ...headers, 'kbn-xsrf': 'true', 'x-elastic-internal-origin': 'kibana' },
     responseType: 'json',
@@ -130,13 +130,16 @@ export const deleteServiceAccount = async ({
   expectStatus('Delete the worker service account', deleted, [200, 204, 404]);
 };
 
-export const setRuleTuningWorker = async ({
+/** Enables or disables a worker in the space, with its settings when given. */
+export const setWorker = async ({
   apiClient,
   headers,
   spaceId,
+  workerId,
   enabled,
   settings,
-}: RuleTuningSpaceArgs & {
+}: SpaceArgs & {
+  workerId: WorkerId;
   enabled: boolean;
   settings?: { serviceAccountId: string; autonomy: 'manual' | 'assisted' };
 }): Promise<void> => {
@@ -148,21 +151,16 @@ export const setRuleTuningWorker = async ({
     }
   );
   expectStatus('List the workers', listed);
-  const worker = listed.body.workers.find(
-    ({ id }) => id === SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID
-  );
+  const worker = listed.body.workers.find(({ id }) => id === workerId);
   const body: UpdateWorkerRequestBody = {
     enabled,
     ...(settings ? { settings, settingsRevision: worker?.settingsRevision ?? null } : {}),
   };
   // Enabling schedules the worker, and its first run starts at once.
-  const patched = await apiClient.patch(
-    spaceUrl(buildWorkerUrl(SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID), spaceId),
-    {
-      headers: { ...headers, ...INTERNAL_V1_HEADERS },
-      responseType: 'json',
-      body,
-    }
-  );
-  expectStatus(`${enabled ? 'Enable' : 'Disable'} the rule tuning worker`, patched);
+  const patched = await apiClient.patch(spaceUrl(buildWorkerUrl(workerId), spaceId), {
+    headers: { ...headers, ...INTERNAL_V1_HEADERS },
+    responseType: 'json',
+    body,
+  });
+  expectStatus(`${enabled ? 'Enable' : 'Disable'} worker ${workerId}`, patched);
 };
