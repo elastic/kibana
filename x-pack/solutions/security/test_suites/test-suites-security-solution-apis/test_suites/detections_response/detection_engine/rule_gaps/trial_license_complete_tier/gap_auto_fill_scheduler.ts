@@ -291,7 +291,6 @@ export default ({ getService }: FtrProviderContext) => {
           }
         }
       });
-
     });
 
     it('returns 409 with recovery guidance when a scheduler created through the internal API covers Security rule types', async () => {
