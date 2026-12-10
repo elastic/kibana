@@ -27,6 +27,7 @@ export const AI_INDEX_COLLECTION_PATH = 'api/context_engine/ai_index';
 export const AI_INDEX_QUERY_PATH = `${AI_INDEX_COLLECTION_PATH}/_query`;
 export const SESSION_EVENTS_SAVE_PATH = 'api/context_engine/memory/_save_event';
 export const SESSION_MEMORY_FORGET_PATH = 'api/context_engine/memory/_forget';
+export const SESSION_MEMORY_LIST_PATH = 'api/context_engine/memory';
 export const SESSION_MEMORY_REMEMBER_PATH = 'api/context_engine/memory/_remember';
 
 export const kiListPath = (aiIndexId: string) =>
@@ -41,6 +42,10 @@ export const AI_INDEX_INTERNAL_PATH = 'internal/context_engine/ai_index';
 
 export const aiIndexDreamingPath = (aiIndexId: string) =>
   `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/dreaming`;
+
+/** The internal API that returns one AI Index, whole, as a gzip file. */
+export const aiIndexExportPath = (aiIndexId: string) =>
+  `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/_export`;
 
 /** Kibana grant for the Context Engine `read` privilege in every space. */
 export const CONTEXT_ENGINE_READ: KibanaRole['kibana'][number] = {
