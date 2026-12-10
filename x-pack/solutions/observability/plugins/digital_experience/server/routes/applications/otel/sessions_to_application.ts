@@ -15,25 +15,8 @@ import {
   type PercentilesAggregation,
 } from '../../../lib/helpers/aggregations';
 import { toHttpRequests } from '../../../lib/helpers/http_requests';
-import { toWebVitals, type VitalAggregation } from '../../../lib/helpers/web_vitals';
-import type {
-  SessionsAggregations,
-  SessionsBucket,
-  SessionsVitalBucket,
-} from './sessions_search_responses';
-
-const NO_P75: PercentilesAggregation = { values: [] };
-
-/** The vital as `toWebVitals` reads it: the samples, and those up to each rating threshold. */
-const toVitalAggregation = (
-  { samples, good, needsImprovement }: SessionsVitalBucket,
-  p75: PercentilesAggregation = NO_P75
-): VitalAggregation => ({
-  doc_count: samples.value,
-  p75,
-  upToGood: { doc_count: good.value },
-  upToNeedsImprovement: { doc_count: good.value + needsImprovement.value },
-});
+import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
+import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
 
 /**
  * One application from its sessions bucket, with the p75 of its vitals from `sessionsVitalsSearch`,
@@ -64,11 +47,11 @@ export const toSessionsApplication = (
   pageLoads: { count: pageLoads.value },
   sessions: { count: startedSessions.doc_count },
   webVitals: toWebVitals({
-    lcp: toVitalAggregation(lcp, p75s?.lcp),
-    inp: toVitalAggregation(inp, p75s?.inp),
-    cls: toVitalAggregation(cls, p75s?.cls),
-    fcp: toVitalAggregation(fcp, p75s?.fcp),
-    ttfb: toVitalAggregation(ttfb, p75s?.ttfb),
+    lcp: toSummedVitalAggregation(lcp, p75s?.lcp),
+    inp: toSummedVitalAggregation(inp, p75s?.inp),
+    cls: toSummedVitalAggregation(cls, p75s?.cls),
+    fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
+    ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
   }),
   jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
   httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),

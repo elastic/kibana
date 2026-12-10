@@ -31,6 +31,7 @@ import { ALERTING_V2_RULES_TAB_ID } from '@kbn/alerting-v2-constants';
 import {
   AlertingNavPromo,
   createObservabilityEpisodeActions,
+  OBSERVABILITY_DISCOVER_LINK_RESOLVERS,
 } from '@kbn/observability-plugin/public';
 import {
   OBSERVABILITY_ALERTING_ACTION_POLICIES_PATH,
@@ -227,6 +228,7 @@ export const ObservabilityAlertingApp = ({
               hostApp={hostApp}
               privilegeCheck={privilegeCheck}
               createActions={createActions}
+              discoverLinkResolvers={OBSERVABILITY_DISCOVER_LINK_RESOLVERS}
               useAdditionalEpisodeDetailsHeaderMenuItems={useInvestigateEpisodeHeaderMenuItems}
               manageRulesHref={manageRulesHref}
             />

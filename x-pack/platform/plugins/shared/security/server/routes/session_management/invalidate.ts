@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { ReservedPrivilegesSet } from '@kbn/core-http-server';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
+import type { InvalidateSessionsFilter } from '../../session_management/session';
 
 /**
  * Defines routes required for session invalidation.
@@ -22,21 +23,25 @@ export function defineInvalidateSessionsRoutes({
     {
       path: '/api/security/session/_invalidate',
       validate: {
-        body: schema.object({
-          match: schema.oneOf([schema.literal('all'), schema.literal('query')]),
-          query: schema.conditional(
-            schema.siblingRef('match'),
-            schema.literal('query'),
-            schema.object({
-              provider: schema.object({
-                type: schema.string(),
-                name: schema.maybe(schema.string()),
-              }),
-              username: schema.maybe(schema.string()),
-            }),
-            schema.never()
-          ),
-        }),
+        body: z.discriminatedUnion('match', [
+          z.object({ match: z.literal('all') }).strict(),
+          z
+            .object({
+              match: z.literal('query'),
+              query: z
+                .object({
+                  provider: z
+                    .object({
+                      type: z.string(),
+                      name: z.string().optional(),
+                    })
+                    .strict(),
+                  username: z.string().optional(),
+                })
+                .strict(),
+            })
+            .strict(),
+        ]),
       },
       security: {
         authz: {
@@ -57,10 +62,7 @@ export function defineInvalidateSessionsRoutes({
     async (_context, request, response) => {
       return response.ok({
         body: {
-          total: await getSession().invalidate(request, {
-            match: request.body.match,
-            query: request.body.query,
-          }),
+          total: await getSession().invalidate(request, request.body as InvalidateSessionsFilter),
         },
       });
     }
