@@ -172,6 +172,26 @@ describe('toPageDefinition', () => {
     expect(definition.inputs?.required).toEqual(['name']);
   });
 
+  it('drops a password default that sits next to a ref', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        $defs: { secret: { type: 'string', format: 'password' }, text: { type: 'string' } },
+        properties: {
+          a: { $ref: '#/$defs/secret', default: 'hunter2' },
+          b: { $ref: '#/$defs/text', format: 'password', default: 'hunter3' },
+        },
+      },
+    } as unknown as PageTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('hunter2');
+    expect(json).not.toContain('hunter3');
+  });
+
   it('keeps data in defaults as it is, and makes a defaulted password optional', () => {
     const schemaDoc = { type: 'string', format: 'password', default: 'data' };
     const definition = toPageDefinition({
