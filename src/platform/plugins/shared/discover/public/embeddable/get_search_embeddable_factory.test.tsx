@@ -1096,13 +1096,22 @@ describe('saved search embeddable', () => {
         expect(embeddableSchema.parse(serializedState)).toEqual(serializedState);
       });
 
-      it('serializes an edited by-reference panel without losing any field', async () => {
-        const api = await buildPanel({ savedObjectId: 'id' });
+      it('serializes the edited column order as a by-reference panel override', async () => {
+        const sessionTab = { id: 'tab-1', label: 'Tab 1', tab: classicTab };
+        const api = await buildPanel({
+          savedObjectId: 'id',
+          selectedTabId: sessionTab.id,
+          tabs: [sessionTab],
+        });
 
         api.setColumns(['extension']);
 
         const serializedState = api.serializeState();
-        expect(serializedState).toHaveProperty('ref_id', 'id');
+        expect(serializedState).toMatchObject({
+          ref_id: 'id',
+          selected_tab_id: sessionTab.id,
+          overrides: { column_order: ['extension'] },
+        });
         expect(embeddableSchema.parse(serializedState)).toEqual(serializedState);
       });
     });
