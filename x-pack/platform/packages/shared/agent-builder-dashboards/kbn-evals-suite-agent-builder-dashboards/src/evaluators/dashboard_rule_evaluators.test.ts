@@ -6,12 +6,9 @@
  */
 
 import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-common';
-import { dashboard, panel, xy } from '../test_helpers';
+import { dashboard, panel } from '../test_helpers';
 import type { DashboardAgentEvaluator, PanelEditGold } from '../types';
-import {
-  dashboardChartStylingEvaluator,
-  dashboardColorFormatEvaluator,
-} from './dashboard_rule_evaluators';
+import { dashboardChartStylingEvaluator } from './dashboard_rule_evaluators';
 
 const grid = { x: 0, y: 0, w: 24, h: 10 };
 
