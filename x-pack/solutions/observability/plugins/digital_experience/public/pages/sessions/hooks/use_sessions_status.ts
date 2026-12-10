@@ -10,8 +10,11 @@ import { useAbortableAsync } from '@kbn/react-hooks';
 import type { SessionsStatus } from '../../../../common/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
 
-/** How often the status is checked again while sessions rebuild in the background. */
-export const STATUS_REFRESH_MS = 30_000;
+/**
+ * How often the status is checked again while sessions rebuild in the background. A build that
+ * catches up takes a few seconds, so a longer wait is what a user sits through after setting up.
+ */
+export const STATUS_REFRESH_MS = 2_000;
 
 export interface SessionsStatusState {
   status: SessionsStatus | undefined;

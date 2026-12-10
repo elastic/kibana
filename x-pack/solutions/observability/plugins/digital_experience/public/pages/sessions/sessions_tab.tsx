@@ -49,6 +49,8 @@ import {
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
+import { useCheckForSessions } from './hooks/use_check_for_sessions';
+import { useEmptyListCheck } from './hooks/use_empty_list_check';
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
@@ -179,7 +181,7 @@ function SessionsList({
   status: SessionsStatus;
   onRefreshStatus: () => void;
 }) {
-  const { rebuilding } = status;
+  const { rebuilding, lastWriteAt } = status;
   const formatters = useFormatters();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
@@ -212,24 +214,40 @@ function SessionsList({
   }, [timeRange, environment, state.page, update, history]);
 
   const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
-  // Refresh checks the status too, so a finished rebuild shows without reloading.
-  const refreshAll = useCallback(() => {
-    refresh();
-    onRefreshStatus();
-  }, [refresh, onRefreshStatus]);
-  // A finished rebuild has sessions the list was fetched without.
-  const wasRebuilding = useRef(rebuilding);
+  // Every run that wrote sessions, and the end of a rebuild, has sessions the list was fetched
+  // without: show them as they are built rather than once it is done. A run that wrote none, which
+  // is most of them while an application has no data, does not fetch the list.
+  const listed = useRef({ rebuilding, lastWriteAt });
   useEffect(() => {
-    if (wasRebuilding.current && !rebuilding) {
+    const previous = listed.current;
+    listed.current = { rebuilding, lastWriteAt };
+    if (previous.lastWriteAt !== lastWriteAt || (previous.rebuilding && !rebuilding)) {
       refresh();
     }
-    wasRebuilding.current = rebuilding;
-  }, [rebuilding, refresh]);
+  }, [rebuilding, lastWriteAt, refresh]);
   const rangeStart = Date.parse(
     getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate
   );
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
+
+  // An application that has just started sending data has no session until the summaries reach
+  // its first events, which is the wait the user is looking at. While the list is empty, check for
+  // them now and then: the list is fetched again by the effect above once a run wrote sessions, so
+  // a check costs one cheap request, and the list is never fetched twice for one run. A list with
+  // sessions is left as it is, so rows never move under the reader.
+  const { restart: restartEmptyCheck } = useEmptyListCheck({
+    isEmpty: !isLoading && !error && response?.total === 0 && !hasActiveFilters && !rebuilding,
+    hasRows: (response?.total ?? 0) > 0,
+    onCheck: useCheckForSessions(onRefreshStatus),
+  });
+  // A refresh the user asks for checks the status too, so a finished rebuild shows without
+  // reloading, and starts the checks of an empty list over.
+  const refreshAll = useCallback(() => {
+    refresh();
+    onRefreshStatus();
+    restartEmptyCheck();
+  }, [refresh, onRefreshStatus, restartEmptyCheck]);
 
   const getNoItemsMessage = () => {
     if (isLoading) {

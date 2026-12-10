@@ -163,6 +163,27 @@ describe('enableSessions', () => {
     expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
   });
 
+  it('sets every platform up at once, as the user waits for each round trip', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    esClient.asInternalUser.indices.putIndexTemplate.mockImplementation((async () => {
+      await held;
+      return { acknowledged: true };
+    }) as never);
+
+    const enabling = enable();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
+    // Both templates are on their way, and the index step has not started.
+    expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
+
+    release();
+    await enabling;
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(2);
+  });
+
   it('sets up only the given platforms', async () => {
     await enableSessions({
       esClient,

@@ -40,6 +40,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
   summarizedUntil: null,
   lastRunAt: null,
   lastSuccessAt: null,
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: null,
@@ -127,6 +128,7 @@ export const getSessionsStatus = async ({
     summarizedUntil,
     lastRunAt: state.lastRunAt ?? null,
     lastSuccessAt: state.lastSuccessAt ?? null,
+    lastWriteAt: state.lastWriteAt ?? null,
     enabledBy: canManage ? (task.userScope?.userName ?? null) : null,
   };
   // Turned off on purpose: neither rebuilding nor failing, as the task doesn't run.

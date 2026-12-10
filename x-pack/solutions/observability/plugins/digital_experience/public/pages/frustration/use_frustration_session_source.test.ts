@@ -24,6 +24,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   summarizedUntil: null,
   lastRunAt: null,
   lastSuccessAt: null,
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: null,

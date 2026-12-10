@@ -866,6 +866,37 @@ describe('summarizeSessions', () => {
     expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
+  describe('waiting for the summaries to be searchable', () => {
+    /** The `refresh` of each bulk request, `undefined` for one that doesn't wait. */
+    const refreshesOf = (esClient: ReturnType<typeof setUp>) =>
+      esClient.transport.request.mock.calls.map(
+        ([{ querystring }]) => (querystring as { refresh?: string } | undefined)?.refresh
+      );
+
+    it('waits for the refresh when the window reaches the sync delay, so a caught up task state is true', async () => {
+      const esClient = setUp();
+
+      const progress = await run(esClient);
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual(['wait_for']);
+    });
+
+    it('waits only for the last windows of a backfill, not for each of its batches', async () => {
+      // Hour-long windows that double: the first ends four hours short of the end, the next two
+      // within a window of it.
+      const esClient = setUp();
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * HOUR).toISOString(),
+        windowMs: HOUR,
+      });
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual([undefined, 'wait_for', 'wait_for']);
+    });
+  });
+
   it('keeps windows between a minute and a day', async () => {
     const esClient = setUp({ changed: () => 0 });
 
@@ -873,6 +904,33 @@ describe('summarizeSessions', () => {
 
     expect(progress.windowMs).toBeGreaterThanOrEqual(MIN_WINDOW_MS);
     expect(progress.windowMs).toBeLessThanOrEqual(MAX_WINDOW_MS);
+  });
+
+  describe('reaching now', () => {
+    it('goes up to now instead of the sync delay, with the checkpoint at the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL).toISOString(),
+        reachNow: true,
+      });
+
+      // Caught up with now, but the events inside the delay are for the next run to summarize again.
+      expect(progress).toMatchObject({ checkpoint: new Date(UNTIL).toISOString(), caughtUp: true });
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('keeps an earlier checkpoint when it stopped before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * HOUR).toISOString();
+
+      const progress = await run(esClient, { checkpoint, reachNow: true, budgetMs: 0 });
+
+      expect(progress).toMatchObject({ checkpoint, caughtUp: false });
+    });
   });
 
   it('stops at `until` when it is before the sync delay, and is caught up there', async () => {

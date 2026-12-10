@@ -81,6 +81,12 @@ const stateSchemaV1 = schema.object({
    * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
    */
   summariesFrom: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * When a run last wrote a session summary, or `null` before any did: until then every run also
+   * summarizes the events inside the sync delay, so the first sessions show up without waiting for
+   * it. The app lists the sessions again when it changes.
+   */
+  lastWriteAt: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -277,6 +283,7 @@ export const runSessionsTask = async ({
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
+    const lastWriteBefore = rebuild ? null : (state.lastWriteAt ?? null);
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -290,6 +297,8 @@ export const runSessionsTask = async ({
       concurrency,
       logger,
       maxRows,
+      // Until a first session is written, so it shows up within seconds of its events.
+      reachNow: lastWriteBefore === null,
     });
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
@@ -360,6 +369,7 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
+        lastWriteAt: result.sessions > 0 ? at : lastWriteBefore,
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.

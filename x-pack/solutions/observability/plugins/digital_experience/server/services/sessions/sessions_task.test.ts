@@ -69,6 +69,7 @@ const caughtUpState: SessionsTaskState = {
   lastSuccessAt: minutesAgo(1),
   lastError: null,
   apiKeyInvalid: false,
+  lastWriteAt: minutesAgo(5),
 };
 
 const summarized = {
@@ -199,6 +200,8 @@ describe('runSessionsTask', () => {
           concurrency: 2,
           logger,
           maxRows: ESQL_DEFAULT_MAX_ROWS,
+          // Nothing is listed until a first session is written, so it reaches the newest events.
+          reachNow: true,
         });
         expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
       }
@@ -235,6 +238,7 @@ describe('runSessionsTask', () => {
           lastError: null,
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          lastWriteAt: AT,
           summariesFrom: WEEK_START,
         },
       });
@@ -356,6 +360,51 @@ describe('runSessionsTask', () => {
       const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
       expect(state.summariesFrom).toBe(WEEK_START);
+    });
+  });
+
+  describe('the first sessions', () => {
+    const noSessionsYet: SessionsTaskState = { ...caughtUpState, lastWriteAt: null };
+    const wrote = (sessions: number) => ({ ...summarized, sessions });
+
+    it('summarizes up to now in the same pass while no session was ever written', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(0));
+
+      const { state } = await run(noSessionsYet);
+
+      expect(summarizeSessions).toHaveBeenCalledTimes(1);
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: true }));
+      expect(state.lastWriteAt).toBeNull();
+      // A state from before the field is the same: nothing was written.
+      await run({ ...noSessionsYet, lastWriteAt: undefined });
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ reachNow: true })
+      );
+    });
+
+    it('stops once a run wrote a session, and records when for the app to list them then', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(3));
+      const { state } = await run(noSessionsYet);
+      expect(state.lastWriteAt).toBe(AT);
+
+      // The next run goes by the sync delay, and keeps the time of the last write when it has none.
+      jest.mocked(summarizeSessions).mockClear().mockResolvedValue(wrote(0));
+      const next = await run(state);
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: false }));
+      expect(next.state.lastWriteAt).toBe(AT);
+    });
+
+    it('starts over with a rebuild, which drops the sessions', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(0));
+
+      const { state } = await run({
+        ...caughtUpState,
+        version: SESSIONS_VERSION - 1,
+        lastWriteAt: minutesAgo(5),
+      });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: true }));
+      expect(state.lastWriteAt).toBeNull();
     });
   });
 
