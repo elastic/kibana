@@ -5,17 +5,21 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { toKqlExpression } from '@kbn/es-query';
 import type { KueryNode } from '@kbn/es-query';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
-import { type Case, type Observable } from '../../../common/types/domain';
+import type { Observable } from '../../../common/types/domain';
 import {
   CASE_CONFIGURE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
   MAX_OBSERVABLE_VALUE_LENGTH,
+  OBSERVABILITY_OWNER,
   OBSERVABLE_TYPE_IPV4,
   SECURITY_SOLUTION_OWNER,
 } from '../../../common/constants';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
+import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import {
   COMMENT_ATTACHMENT_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -34,14 +38,19 @@ type AlertMgetDoc = NonNullable<Awaited<ReturnType<AlertService['getAlerts']>>>[
 const makeEcsDoc = (source: Record<string, unknown>): AlertMgetDoc =>
   ({ _source: source, _id: 'doc-1', _index: 'index-1' }) as unknown as AlertMgetDoc;
 
-const makeCase = (extractObservables: boolean): Case =>
-  ({
-    id: 'case-1',
+const makeCase = (
+  extractObservables: boolean,
+  observables: Observable[] = []
+): CaseSavedObjectTransformed => ({
+  ...caseSO,
+  attributes: {
+    ...caseSO.attributes,
     owner: SECURITY_SOLUTION_OWNER,
-    settings: { syncAlerts: true, extractObservables },
-    observables: [],
-    total_observables: 0,
-  }) as unknown as Case;
+    settings: { ...caseSO.attributes.settings, syncAlerts: true, extractObservables },
+    observables,
+    total_observables: observables.length,
+  },
+});
 
 const alertAttachment: UnifiedAttachmentPayload = {
   type: SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -151,7 +160,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
       const theCase = makeCase(true);
 
@@ -216,7 +224,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
       const theCase = makeCase(true);
 
@@ -262,7 +269,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
       const theCase = makeCase(true);
 
@@ -297,7 +303,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockImplementation(async ({ updatedAttributes }) => ({
         id: caseSO.id,
         type: caseSO.type,
@@ -326,7 +331,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4', 'host.name': overLengthValue })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
 
       await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
@@ -349,7 +353,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'host.name': maxLengthValue })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
 
       await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
@@ -393,7 +396,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
       const theCase = makeCase(true);
 
@@ -417,14 +419,7 @@ describe('extractAndAddObservables', () => {
         createdAt: '2026-09-08T00:00:00.000Z',
         updatedAt: '2026-09-08T00:00:00.000Z',
       };
-      caseService.getCase.mockResolvedValue({
-        ...caseSO,
-        attributes: {
-          ...caseSO.attributes,
-          observables: [existingObservable],
-        },
-      });
-      const theCase = makeCase(true);
+      const theCase = makeCase(true, [existingObservable]);
 
       await expect(
         extractAndAddObservables('case-1', [alertAttachment], theCase, clientArgs)
@@ -442,7 +437,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ 'source.ip': '1.2.3.4', 'host.name': 'host-1' })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
       const { getter } = clientArgs.services.observableService;
       getter.countForCase.mockResolvedValue(1);
@@ -479,7 +473,6 @@ describe('extractAndAddObservables', () => {
       alertsService.getAlerts.mockResolvedValue({
         docs: [makeEcsDoc({ agent: { id: 'agent-1' }, user: { employee_id: 'E123456' } })],
       });
-      caseService.getCase.mockResolvedValue(caseSO);
       caseService.patchCase.mockResolvedValue(caseSO);
     });
 
@@ -537,5 +530,51 @@ describe('extractAndAddObservables', () => {
         expect.objectContaining({ typeKey: 'observable-type-agent-id', value: 'agent-1' }),
       ]);
     });
+  });
+
+  describe('the authorized case', () => {
+    beforeEach(() => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
+      });
+      clientArgs.services.observableService.bulkCreate.mockImplementation(async ({ observables }) =>
+        observables.map((observable) => ({ ...observable, updatedAt: null }))
+      );
+    });
+
+    it.each([
+      ['the case field', false],
+      ['dedicated storage', true],
+    ])(
+      'does not return the case when an import gives it another owner, writing to %s',
+      async (_, typeWrites) => {
+        clientArgs.config.observablesTypeWrites = { enabled: typeWrites };
+        const authorizedCase = makeCase(true);
+        // Every read after the attachments' write sees the imported case, whose new version makes
+        // the update of the authorized case conflict.
+        caseService.getCase.mockResolvedValue({
+          ...authorizedCase,
+          attributes: { ...authorizedCase.attributes, owner: OBSERVABILITY_OWNER },
+        });
+        caseService.patchCase
+          .mockRejectedValueOnce(
+            SavedObjectsErrorHelpers.createConflictError(CASE_SAVED_OBJECT, authorizedCase.id)
+          )
+          .mockResolvedValue(authorizedCase);
+
+        await expect(
+          extractAndAddObservables('case-1', [alertAttachment], authorizedCase, clientArgs)
+        ).resolves.toBeUndefined();
+
+        expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+        expect(caseService.patchCase).toHaveBeenCalledWith(
+          expect.objectContaining({ originalCase: authorizedCase })
+        );
+        expect(clientArgs.logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('Failed to extract observables for case case-1')
+        );
+      }
+    );
   });
 });
