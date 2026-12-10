@@ -333,7 +333,7 @@ describe('groupServiceNodes', () => {
     });
   });
 
-  it('keeps what the filters read from each member, and whether it has calls', () => {
+  it('keeps whether each member has calls, for the connection filter', () => {
     const nodes = [
       serviceNode('frontend', { alertsCount: 2, sloStatus: 'degrading' }),
       serviceNode('cart'),
@@ -355,11 +355,7 @@ describe('groupServiceNodes', () => {
     expect(nextEdges).toEqual([]);
     const shop = nextNodes.find((n) => n.id === 'service.namespace:shop');
     expect(shop?.data).toMatchObject({
-      memberFilterData: [
-        { isConnected: true },
-        { isConnected: false },
-        { alertsCount: 2, sloStatus: 'degrading', isConnected: true },
-      ],
+      memberFilterData: [{ isConnected: true }, { isConnected: false }, { isConnected: true }],
     });
   });
 

@@ -198,17 +198,12 @@ function createServiceGroupNode(
   };
 }
 
-/** What the map filters read from a member, kept on its closed group. */
+/** What the connection filter reads from a member, kept on its closed group. */
 function getMemberFilterData(
   member: ServiceNodeData,
   connectedEndpoints: ReadonlySet<string>
 ): ServiceGroupMemberFilterData {
-  const { alertsCount, alertsByStatus, sloStatus, serviceAnomalyStats } = member;
   return {
-    ...(alertsCount !== undefined ? { alertsCount } : {}),
-    ...(alertsByStatus ? { alertsByStatus } : {}),
-    ...(sloStatus !== undefined ? { sloStatus } : {}),
-    ...(serviceAnomalyStats ? { serviceAnomalyStats } : {}),
     isConnected: connectedEndpoints.has(member.id) || connectedEndpoints.has(member.label),
   };
 }

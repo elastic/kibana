@@ -299,11 +299,12 @@ describe('applyServiceMapVisibility', () => {
   describe('closed groups', () => {
     const mkClosedGroup = (
       id: string,
-      members: Array<{ isConnected: boolean; alertsCount?: number }>,
+      members: Array<{ isConnected: boolean }>,
       {
         withMemberFilterData = true,
         matchedMemberCount,
-      }: { withMemberFilterData?: boolean; matchedMemberCount?: number } = {}
+        alertsCount,
+      }: { withMemberFilterData?: boolean; matchedMemberCount?: number; alertsCount?: number } = {}
     ): ServiceMapNode => ({
       id,
       type: 'serviceGroup',
@@ -318,6 +319,7 @@ describe('applyServiceMapVisibility', () => {
         memberCount: members.length,
         ...(withMemberFilterData ? { memberFilterData: members } : {}),
         ...(matchedMemberCount !== undefined ? { matchedMemberCount } : {}),
+        ...(alertsCount !== undefined ? { alertsCount } : {}),
       },
     });
     const filterBy = (filters: Partial<ServiceMapViewFilters>) => ({
@@ -383,15 +385,13 @@ describe('applyServiceMapVisibility', () => {
       expect(find(outNodes, 'mixed')?.data.matchedMemberCount).toBeUndefined();
     });
 
-    it('needs one member to match all the filters, not each filter to match some member', () => {
-      // One member has alerts but calls, the other has no calls but no alerts.
-      const group = mkClosedGroup('split', [
-        { isConnected: true, alertsCount: 2 },
-        { isConnected: false, alertsCount: 0 },
-      ]);
+    it('reads the alert filter from the roll-up of the group, as for a service', () => {
+      const members = [{ isConnected: true }, { isConnected: false }];
+      const withAlerts = mkClosedGroup('withAlerts', members, { alertsCount: 2 });
+      const withoutAlerts = mkClosedGroup('withoutAlerts', members, { alertsCount: 0 });
 
       const { nodes: outNodes } = applyServiceMapVisibility(
-        [group],
+        [withAlerts, withoutAlerts],
         [],
         filterBy({
           connectionFilter: ['orphaned'],
@@ -399,7 +399,8 @@ describe('applyServiceMapVisibility', () => {
         })
       );
 
-      expect(find(outNodes, 'split')?.hidden).toBe(true);
+      expect(find(outNodes, 'withAlerts')?.hidden).toBe(false);
+      expect(find(outNodes, 'withoutAlerts')?.hidden).toBe(true);
     });
 
     it('reads a group without its members as one service, from its edges', () => {

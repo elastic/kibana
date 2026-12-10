@@ -12,7 +12,6 @@ import type { Node } from '@xyflow/react';
 import { getSeverity } from '../../../../common/anomaly_detection';
 import type { SloStatus } from '../../../../common/service_inventory';
 import type {
-  ServiceGroupMemberFilterData,
   ServiceGroupNodeData,
   ServiceMapEdge as ServiceMapEdgeType,
   ServiceMapNode,
@@ -118,18 +117,17 @@ export function getMlSeverityForServiceMapNode(
   return getSeverity(data.serviceAnomalyStats?.anomalyScore);
 }
 
-function serviceMatchesFilters(
+function matchesConnectionFilters(isConnected: boolean, filters: ServiceMapViewFilters): boolean {
+  return (
+    filters.connectionFilter.length === 0 ||
+    filters.connectionFilter.some((f) => matchesConnectionFilter(isConnected, f))
+  );
+}
+
+function matchesBadgeFilters(
   data: ServiceMapFilterNodeData,
-  isConnected: boolean,
   filters: ServiceMapViewFilters
 ): boolean {
-  if (filters.connectionFilter.length > 0) {
-    const matchesAnyConnection = filters.connectionFilter.some((f) =>
-      matchesConnectionFilter(isConnected, f)
-    );
-    if (!matchesAnyConnection) return false;
-  }
-
   if (filters.alertStatusFilter.length > 0) {
     const matchesAny = filters.alertStatusFilter.some(
       (status) => getServiceNodeAlertCountForStatus(data, status) > 0
@@ -156,31 +154,35 @@ function serviceMatchesFilters(
   return true;
 }
 
-/**
- * The members of a closed group as the filters see them. A group made before its members were
- * kept is read as one service, from its roll-up and its own edges.
- */
-function getGroupMembersFilterData(
-  node: Node<ServiceGroupNodeData>,
-  connectedIds: Set<string>
-): ServiceGroupMemberFilterData[] {
-  return node.data.memberFilterData ?? [{ ...node.data, isConnected: connectedIds.has(node.id) }];
+function serviceMatchesFilters(
+  data: ServiceMapFilterNodeData,
+  isConnected: boolean,
+  filters: ServiceMapViewFilters
+): boolean {
+  return matchesConnectionFilters(isConnected, filters) && matchesBadgeFilters(data, filters);
 }
 
 /**
- * How many members of a closed group match all active filters. The group is shown when any does.
- * A group read as one service counts as all its members, or none.
+ * How many members of a closed group match the connection filter, or 0 when the group does not
+ * match the alert, SLO and anomaly filters. Those are read from the roll-up of the group, as for a
+ * service. The group is shown when the count is above 0. A group made before its members were kept
+ * is read as one service, from its own edges: it counts as all its members, or none.
  */
 function countMatchingGroupMembers(
   node: Node<ServiceGroupNodeData>,
   connectedIds: Set<string>,
   filters: ServiceMapViewFilters
 ): number {
-  const members = getGroupMembersFilterData(node, connectedIds);
-  const matching = members.filter((member) =>
-    serviceMatchesFilters(member, member.isConnected, filters)
+  if (!matchesBadgeFilters(node.data, filters)) {
+    return 0;
+  }
+  const { memberFilterData, memberCount } = node.data;
+  if (!memberFilterData) {
+    return matchesConnectionFilters(connectedIds.has(node.id), filters) ? memberCount : 0;
+  }
+  return memberFilterData.filter(({ isConnected }) =>
+    matchesConnectionFilters(isConnected, filters)
   ).length;
-  return node.data.memberFilterData ? matching : matching * node.data.memberCount;
 }
 
 /**
@@ -213,8 +215,8 @@ function withMatchedMemberCount(
 
 /**
  * Applies client-side visibility for service map nodes and edges. Services must match all active
- * filters. A closed service group is shown when any of its members matches them all, and says how
- * many do. Dependency and resource-group nodes are shown when connected to any visible node;
+ * filters. A closed service group is shown when its roll-up matches the alert, SLO and anomaly
+ * filters and any of its members matches the connection filter, and says how many do. Dependency and resource-group nodes are shown when connected to any visible node;
  * non-matching services/groups are never pulled in through dependencies. The box of an open group
  * is shown when any of its members is, and says how many are.
  */

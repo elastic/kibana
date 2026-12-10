@@ -350,14 +350,10 @@ export interface GroupedNodeData extends BaseNodeData {
 }
 
 /**
- * What the map filters read from one member of a closed group, so the group matches a filter when
+ * What the connection filter reads from one member of a closed group, so the group matches it when
  * any of its members does, and the map can tell how many do.
  */
 export interface ServiceGroupMemberFilterData {
-  alertsCount?: number;
-  alertsByStatus?: Partial<Record<AlertStatus, number>>;
-  sloStatus?: SloStatus | 'noSLOs';
-  serviceAnomalyStats?: ServiceAnomalyStats;
   /** The member has a call to or from any node, including the other members of its group. */
   isConnected: boolean;
 }
@@ -372,7 +368,7 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   groupKind: ServiceMapGroup['kind'];
   memberServiceIds: string[];
   memberCount: number;
-  /** One entry for each member. A group without it is filtered as one service, from its roll-up. */
+  /** One entry for each member. A group without it is filtered as one service, from its own edges. */
   memberFilterData?: ServiceGroupMemberFilterData[];
   /** Set while the map filters hide some members of the group: how many match them. */
   matchedMemberCount?: number;
