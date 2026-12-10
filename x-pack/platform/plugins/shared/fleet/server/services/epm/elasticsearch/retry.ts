@@ -43,6 +43,7 @@ const isRetryableError = (
 
 /**
  * Retries any transient network or configuration issues encountered from Elasticsearch with an exponential backoff.
+ * Delays are jittered: each wait falls between the backoff and twice that.
  * Should only be used to wrap operations that are idempotent and can be safely executed more than once.
  */
 export const retryTransientEsErrors = <T>(
