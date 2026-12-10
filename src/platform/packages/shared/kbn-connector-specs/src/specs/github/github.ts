@@ -21,6 +21,8 @@ import { UISchemas, type ConnectorSpec } from '../../connector_spec';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import { githubEvents } from './events';
 import { githubSkillFile } from './skills/github_skill';
+import { GITHUB_API_BASE, GITHUB_API_VERSION_HEADER } from './constants';
+import { projectActions } from './projects';
 import { toTimelinePage } from './timeline';
 import type {
   AddAssigneeInput,
@@ -92,8 +94,6 @@ import {
 } from './types';
 
 const GITHUB_MCP_SERVER_URL = 'https://api.githubcopilot.com/mcp/';
-const GITHUB_API_BASE = 'https://api.github.com';
-const GITHUB_API_VERSION_HEADER = { 'X-GitHub-Api-Version': '2022-11-28' } as const;
 
 export const GithubConnector: ConnectorSpec = {
   metadata: {
@@ -101,7 +101,7 @@ export const GithubConnector: ConnectorSpec = {
     displayName: 'GitHub',
     description: i18n.translate('connectorSpecs.github.metadata.description', {
       defaultMessage:
-        'Search, browse, and manage GitHub repositories: create and update issues and pull requests, add comments, labels, and assignees, create branches, trigger workflows, and merge pull requests.',
+        'Search, browse, and manage GitHub repositories: create and update issues and pull requests, add comments, labels, and assignees, create branches, trigger workflows, merge pull requests, and read GitHub Projects.',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -116,7 +116,7 @@ export const GithubConnector: ConnectorSpec = {
         defaults: {
           authorizationUrl: 'https://github.com/login/oauth/authorize',
           tokenUrl: 'https://github.com/login/oauth/access_token',
-          scope: 'repo',
+          scope: 'repo read:project',
         },
         overrides: {
           meta: {
@@ -461,6 +461,8 @@ export const GithubConnector: ConnectorSpec = {
       },
     },
 
+    ...projectActions,
+
     createIssue: {
       isTool: true,
       scope: 'write',
@@ -774,6 +776,7 @@ export const GithubConnector: ConnectorSpec = {
     '- For browsing a specific repo: use list* actions (listIssues, listPullRequests, listCommits, listBranches, listReleases, listTags). All use cursor-based pagination via "first" + "after".',
     '- For specific details: use get* actions (getIssue, getIssueComments, pullRequestRead, getCommit, getLatestRelease, getFileContents).',
     '- For history (who or when a label was added, links from other repos, review requests): getIssueTimeline. Pass excludeEventTypes ["subscribed","mentioned"] by default: they are most of a timeline and rarely answer a history question. Events are oldest first: for the latest change, call once and then read the page given in lastPage. Keep paging while hasMore is true, even after an empty page.',
+    '- For GitHub Projects (boards): listProjects to find the project number, listProjectFields for the field IDs (Status, Priority, Iteration...), then listProjectItems with those fieldIds to read each item\'s values. ownerType is "org" by default; use "user" for a personal project. These page with nextCursor passed back as after; keep query, fieldIds and perPage the same on every page.',
     '- Write actions (require write permission on the repo):',
     '  - Issues: createIssue, updateIssue, addIssueComment, addLabels, addAssignee.',
     '  - Pull requests: createPullRequest, updatePullRequest, mergePullRequest, requestReviewers.',

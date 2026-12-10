@@ -111,7 +111,7 @@ describe('GithubConnector', () => {
         defaults: {
           authorizationUrl: 'https://github.com/login/oauth/authorize',
           tokenUrl: 'https://github.com/login/oauth/access_token',
-          scope: 'repo',
+          scope: 'repo read:project',
         },
       });
     });
@@ -738,6 +738,306 @@ describe('GithubConnector', () => {
           excludeEventTypes: Array.from({ length: 51 }, () => 'subscribed'),
         })
       ).toThrow(/excludeEventTypes/);
+    });
+  });
+
+  describe('Projects (v2) actions', () => {
+    const API_VERSION = { 'X-GitHub-Api-Version': '2022-11-28' };
+    const nextLink =
+      '<https://api.github.com/orgs/elastic/projectsV2?per_page=2&after=Y3Vyc29yOjI%3D>; rel="next"';
+
+    it.each(['listProjects', 'getProject', 'listProjectItems', 'listProjectFields'] as const)(
+      '%s is a read tool',
+      (action) => {
+        expect(GithubConnector.actions[action]).toEqual(
+          expect.objectContaining({ isTool: true, scope: 'read' })
+        );
+      }
+    );
+
+    describe('listProjects action', () => {
+      it('GETs the projects of an organization by default with the default page size', async () => {
+        await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'elastic' })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith('https://api.github.com/orgs/elastic/projectsV2', {
+          params: { per_page: 30 },
+          headers: API_VERSION,
+        });
+      });
+
+      it('GETs the projects of a user', async () => {
+        await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'octocat', ownerType: 'user' })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/users/octocat/projectsV2',
+          expect.any(Object)
+        );
+      });
+
+      it('passes the query, the page size and the cursor', async () => {
+        await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'elastic', query: 'roadmap', perPage: 5, after: 'abc' })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(expect.any(String), {
+          params: { per_page: 5, q: 'roadmap', after: 'abc' },
+          headers: API_VERSION,
+        });
+      });
+
+      it('URL-encodes the owner', async () => {
+        await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'el/astic' })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/orgs/el%2Fastic/projectsV2',
+          expect.any(Object)
+        );
+      });
+
+      it('returns the projects with the cursor of the next page', async () => {
+        const projects = [{ id: 1, number: 7, title: 'Roadmap' }];
+        mockGet.mockResolvedValue({ data: projects, headers: { link: nextLink } });
+
+        const result = await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'elastic' })
+        );
+
+        expect(result).toEqual({ projects, nextCursor: 'Y3Vyc29yOjI=', hasMore: true });
+      });
+
+      it('reports the last page when GitHub sends no next link', async () => {
+        mockGet.mockResolvedValue({ data: [], headers: {} });
+
+        const result = await GithubConnector.actions.listProjects.handler(
+          mockContext,
+          parse('listProjects', { owner: 'elastic' })
+        );
+
+        expect(result).toEqual({ projects: [], nextCursor: null, hasMore: false });
+      });
+
+      it('does not swallow request failures', async () => {
+        mockGet.mockRejectedValue(new Error('Request failed with status code 403'));
+
+        await expect(
+          GithubConnector.actions.listProjects.handler(
+            mockContext,
+            parse('listProjects', { owner: 'elastic' })
+          )
+        ).rejects.toThrow('Request failed with status code 403');
+      });
+    });
+
+    describe('getProject action', () => {
+      it('GETs the project of an organization and returns it as-is', async () => {
+        const project = { id: 1, number: 7, title: 'Roadmap', state: 'open' };
+        mockGet.mockResolvedValue({ data: project, headers: {} });
+
+        const result = await GithubConnector.actions.getProject.handler(
+          mockContext,
+          parse('getProject', { owner: 'elastic', projectNumber: 7 })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith('https://api.github.com/orgs/elastic/projectsV2/7', {
+          headers: API_VERSION,
+        });
+        expect(result).toEqual(project);
+      });
+
+      it('GETs the project of a user', async () => {
+        await GithubConnector.actions.getProject.handler(
+          mockContext,
+          parse('getProject', { owner: 'octocat', ownerType: 'user', projectNumber: 1 })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/users/octocat/projectsV2/1',
+          expect.any(Object)
+        );
+      });
+    });
+
+    describe('listProjectItems action', () => {
+      it('GETs the items with the default page size and no field values', async () => {
+        await GithubConnector.actions.listProjectItems.handler(
+          mockContext,
+          parse('listProjectItems', { owner: 'elastic', projectNumber: 7 })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/orgs/elastic/projectsV2/7/items',
+          { params: { per_page: 30 }, headers: API_VERSION }
+        );
+      });
+
+      it('sends the field IDs comma-separated with the query and the cursor', async () => {
+        await GithubConnector.actions.listProjectItems.handler(
+          mockContext,
+          parse('listProjectItems', {
+            owner: 'octocat',
+            ownerType: 'user',
+            projectNumber: 3,
+            query: 'status:Done',
+            fieldIds: [101, 102],
+            perPage: 10,
+            after: 'abc',
+          })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/users/octocat/projectsV2/3/items',
+          {
+            params: { per_page: 10, q: 'status:Done', fields: '101,102', after: 'abc' },
+            headers: API_VERSION,
+          }
+        );
+      });
+
+      it('does not send fields for an empty list of field IDs', async () => {
+        await GithubConnector.actions.listProjectItems.handler(
+          mockContext,
+          parse('listProjectItems', { owner: 'elastic', projectNumber: 7, fieldIds: [] })
+        );
+
+        const [, { params }] = mockGet.mock.calls[0];
+        expect(params).not.toHaveProperty('fields');
+      });
+
+      it('returns the items with the cursor of the next page', async () => {
+        const items = [{ id: 11, content_type: 'Issue' }];
+        mockGet.mockResolvedValue({ data: items, headers: { link: nextLink } });
+
+        const result = await GithubConnector.actions.listProjectItems.handler(
+          mockContext,
+          parse('listProjectItems', { owner: 'elastic', projectNumber: 7 })
+        );
+
+        expect(result).toEqual({ items, nextCursor: 'Y3Vyc29yOjI=', hasMore: true });
+      });
+
+      it('summarizes each item instead of returning the raw issue or pull request', async () => {
+        mockGet.mockResolvedValue({
+          data: [
+            {
+              id: 11,
+              node_id: 'PVTI_11',
+              item_url: 'https://api.github.com/orgs/elastic/projectsV2/7/items/11',
+              content_type: 'Issue',
+              creator: {
+                login: 'octocat',
+                avatar_url: 'https://avatars.githubusercontent.com/u/1',
+              },
+              content: {
+                number: 42,
+                title: 'Flaky test',
+                body: 'A long body',
+                repository_url: 'https://api.github.com/repos/elastic/kibana',
+                user: { login: 'octocat', url: 'https://api.github.com/users/octocat' },
+              },
+              fields: [{ id: 101, name: 'Status', value: { name: { raw: 'Done' } } }],
+            },
+          ],
+          headers: {},
+        });
+
+        const result = await GithubConnector.actions.listProjectItems.handler(
+          mockContext,
+          parse('listProjectItems', { owner: 'elastic', projectNumber: 7 })
+        );
+
+        expect(result).toEqual({
+          items: [
+            {
+              id: 11,
+              content_type: 'Issue',
+              creator: 'octocat',
+              content: {
+                number: 42,
+                title: 'Flaky test',
+                repository: 'elastic/kibana',
+                user: 'octocat',
+              },
+              fields: [{ id: 101, name: 'Status', value: { name: { raw: 'Done' } } }],
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        });
+      });
+    });
+
+    it.each([
+      ['listProjects', { owner: 'elastic', query: '' }],
+      ['listProjectItems', { owner: 'elastic', projectNumber: 7, query: '' }],
+    ] as const)('%s does not send an empty query', async (action, input) => {
+      await GithubConnector.actions[action].handler(mockContext, parse(action, input));
+
+      const [, { params }] = mockGet.mock.calls[0];
+      expect(params).not.toHaveProperty('q');
+    });
+
+    it('getProject does not swallow request failures', async () => {
+      mockGet.mockRejectedValue(new Error('Request failed with status code 404'));
+
+      await expect(
+        GithubConnector.actions.getProject.handler(
+          mockContext,
+          parse('getProject', { owner: 'elastic', projectNumber: 99999999 })
+        )
+      ).rejects.toThrow('Request failed with status code 404');
+    });
+
+    describe('listProjectFields action', () => {
+      it('GETs the fields and returns them with the paging', async () => {
+        const fields = [{ id: 101, name: 'Status', data_type: 'single_select' }];
+        mockGet.mockResolvedValue({ data: fields, headers: {} });
+
+        const result = await GithubConnector.actions.listProjectFields.handler(
+          mockContext,
+          parse('listProjectFields', { owner: 'elastic', projectNumber: 7, after: 'abc' })
+        );
+
+        expect(mockGet).toHaveBeenCalledWith(
+          'https://api.github.com/orgs/elastic/projectsV2/7/fields',
+          { params: { per_page: 30, after: 'abc' }, headers: API_VERSION }
+        );
+        expect(result).toEqual({ fields, nextCursor: null, hasMore: false });
+      });
+    });
+
+    it.each([
+      ['listProjects', 'a perPage above 100', { perPage: 101 }, /perPage/],
+      ['listProjects', 'a perPage below 1', { perPage: 0 }, /perPage/],
+      ['listProjects', 'an unknown owner type', { ownerType: 'team' }, /ownerType/],
+      ['listProjects', 'an empty owner', { owner: '' }, /owner/],
+      ['listProjects', 'an empty cursor', { after: '' }, /after/],
+      ['listProjects', 'an unbounded query', { query: 'x'.repeat(257) }, /query/],
+      ['getProject', 'a project number below 1', { projectNumber: 0 }, /projectNumber/],
+      ['getProject', 'a fractional project number', { projectNumber: 1.5 }, /projectNumber/],
+      [
+        'listProjectItems',
+        'more than 50 field IDs',
+        { fieldIds: Array.from({ length: 51 }, (_, i) => i + 1) },
+        /fieldIds/,
+      ],
+      ['listProjectItems', 'a non-integer field ID', { fieldIds: [1.5] }, /fieldIds/],
+      ['listProjectItems', 'an unbounded query', { query: 'x'.repeat(1025) }, /query/],
+      ['listProjectFields', 'a fractional perPage', { perPage: 10.5 }, /perPage/],
+    ] as const)('%s rejects %s', (action, _name, override, message) => {
+      expect(() => parse(action, { owner: 'elastic', projectNumber: 7, ...override })).toThrow(
+        message
+      );
     });
   });
 

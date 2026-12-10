@@ -116,6 +116,18 @@
         "source": "mcp"
       }
     ],
+    "getProject": [
+      {
+        "method": "get",
+        "path": "/orgs/{org}/projectsV2/{project_number}",
+        "source": "rest_2022_11_28"
+      },
+      {
+        "method": "get",
+        "path": "/users/{username}/projectsV2/{project_number}",
+        "source": "rest_2022_11_28"
+      }
+    ],
     "listBranches": [
       {
         "name": "tools/call list_branches",
@@ -132,6 +144,108 @@
       {
         "name": "tools/call list_issues",
         "source": "mcp"
+      }
+    ],
+    "listProjectFields": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/orgs/{org}/projectsV2/{project_number}/fields",
+        "source": "rest_2022_11_28"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/users/{username}/projectsV2/{project_number}/fields",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "listProjectItems": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/orgs/{org}/projectsV2/{project_number}/items",
+        "source": "rest_2022_11_28"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/users/{username}/projectsV2/{project_number}/items",
+        "source": "rest_2022_11_28"
+      }
+    ],
+    "listProjects": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/orgs/{org}/projectsV2",
+        "source": "rest_2022_11_28"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 30,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/users/{username}/projectsV2",
+        "source": "rest_2022_11_28"
       }
     ],
     "listPullRequests": [
@@ -260,7 +374,7 @@
     },
     "rest_2022_11_28": {
       "apiVersion": "1.1.4",
-      "fetchedAt": "2026-12-07T11:14:00.513Z",
+      "fetchedAt": "2026-12-10T07:45:18.722Z",
       "format": "openapi",
       "latest": {
         "pattern": "api\\.github\\.com\\.(\\d{4}-\\d{2}-\\d{2})\\.json",

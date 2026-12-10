@@ -9,6 +9,7 @@
 
 import type { AxiosResponseHeaders, RawAxiosResponseHeaders } from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { paramOfLink } from './link_header';
 
 const tolerant = <T extends z.ZodType>(schema: T) => schema.nullish().catch(undefined);
 
@@ -109,27 +110,14 @@ export interface TimelinePage {
   hasMore: boolean;
 }
 
-const LINK_PATTERN = /<([^>]+)>;\s*rel="([^"]+)"/g;
-
-/**
- * Reads the page number of one relation of a `Link` header, e.g. `rel="last"`. Only the number
- * is used: the URL itself is never requested.
- */
+/** Reads the page number of one relation of a `Link` header, e.g. `rel="last"`. */
 const pageOfLink = (link: unknown, rel: string): number | undefined => {
-  if (typeof link !== 'string') {
+  const value = paramOfLink(link, rel, 'page');
+  if (value === undefined) {
     return undefined;
   }
-  for (const [, url, name] of link.matchAll(LINK_PATTERN)) {
-    if (name === rel) {
-      try {
-        const page = Number(new URL(url, 'https://api.github.com').searchParams.get('page'));
-        return Number.isInteger(page) && page >= 1 ? page : undefined;
-      } catch {
-        return undefined;
-      }
-    }
-  }
-  return undefined;
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 ? page : undefined;
 };
 
 const withoutUndefined = <T extends object>(value: T): T =>
