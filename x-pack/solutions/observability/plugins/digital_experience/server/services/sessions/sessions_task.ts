@@ -81,6 +81,11 @@ const stateSchemaV1 = schema.object({
    * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
    */
   summariesFrom: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * The first event the first run, or the last rebuild, summarized. Readers use it to tell where
+   * the summaries really start, because those runs begin mid-week, at the lookback.
+   */
+  summarizedFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -381,6 +386,7 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
+        summarizedFrom: rebuild || !state.checkpoint ? result.from : (state.summarizedFrom ?? null),
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.
@@ -395,7 +401,9 @@ export const runSessionsTask = async ({
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
-        ...(rebuild ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS } : {}),
+        ...(rebuild
+          ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS, summarizedFrom: null }
+          : {}),
         lastRunAt: at,
         lastError: { message, at },
         apiKeyInvalid: unauthorized,
