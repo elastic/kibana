@@ -18,6 +18,7 @@ import {
 } from '../common/hunt_prompt_templates';
 import { ESQL_GENERATION_INSTRUCTIONS } from './extraction_contract';
 import { buildMitreCatalog } from './mitre_catalog';
+import { getPendingTechniqueIds } from './pending_technique_ids';
 import { getSearchedTechniqueIds } from './searched_technique_ids';
 import { UNGROUNDED_QUERY_FIXTURES } from './ungrounded_query_fixtures';
 
@@ -676,7 +677,7 @@ describe('huntBehavior', () => {
       );
     });
 
-    it('settles a technique whose rows were not tied to the report', async () => {
+    it('leaves a technique whose rows were not tied to the report for a retry to look at again', async () => {
       executeEsqlMock.mockResolvedValue(matchedRows);
       const result = await huntBehavior(
         buildMockModel([t1078Candidate]),
@@ -684,7 +685,22 @@ describe('huntBehavior', () => {
         executeParams,
         esClient
       );
-      expect(getSearchedTechniqueIds(result)).toEqual(['T1078.004']);
+      expect(getSearchedTechniqueIds(result)).toEqual([]);
+      expect(getPendingTechniqueIds(result)).toEqual(['T1078.004']);
+    });
+
+    it('does not end a retry with no gap for a match an earlier run could not tie to the report', async () => {
+      // The earlier run left T1078.004 not tied and another technique retryable. This run's
+      // extraction names only the other one.
+      const result = await huntBehavior(
+        buildMockModel([t1566Candidate]),
+        logger,
+        { ...executeParams, pending_technique_ids: ['T1078.004', 'T1566'] },
+        esClient
+      );
+      expect(result.incomplete).toEqual([
+        expect.objectContaining({ technique_id: 'T1078.004' }),
+      ]);
     });
 
     it('counts the hit when the query filters on an extracted IOC', async () => {

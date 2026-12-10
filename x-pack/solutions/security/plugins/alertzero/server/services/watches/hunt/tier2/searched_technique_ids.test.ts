@@ -50,6 +50,21 @@ describe('getSearchedTechniqueIds', () => {
     ).toEqual(['T1001', 'T1002']);
   });
 
+  it('leaves out a behavior whose match was not tied to the report, so a retry looks again', () => {
+    expect(
+      getSearchedTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+        ],
+      })
+    ).toEqual([]);
+  });
+
   it('leaves out an executed behavior whose inconclusive result a retry could change', () => {
     expect(
       getSearchedTechniqueIds({

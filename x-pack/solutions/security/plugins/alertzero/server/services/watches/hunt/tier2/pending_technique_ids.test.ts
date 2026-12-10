@@ -25,6 +25,25 @@ describe('getPendingTechniqueIds', () => {
     ).toEqual(['T1001', 'T1002']);
   });
 
+  it('lists a technique whose match was not tied to the report', () => {
+    // A retry that skipped it would report no gap for it and read as clean.
+    expect(
+      getPendingTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+        ],
+        incomplete: [
+          { reason: 'unlinked_to_report', detail: 'matched 3 rows', technique_id: 'T1001' },
+        ],
+      })
+    ).toEqual(['T1001']);
+  });
+
   it('leaves out a technique whose gap a retry would reproduce', () => {
     expect(
       getPendingTechniqueIds({
