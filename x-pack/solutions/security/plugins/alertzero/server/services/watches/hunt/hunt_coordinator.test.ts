@@ -2050,7 +2050,7 @@ describe('huntCoordinator', () => {
     );
   });
 
-  it('hands Behavior Hunt only the hosts and users IOC Hunt matched on an indicator as its link to the report', async () => {
+  it('hands Behavior Hunt only the hosts, users and roles IOC Hunt matched on an indicator as its link to the report', async () => {
     const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
     mockT2.mockClear();
@@ -2074,7 +2074,10 @@ describe('huntCoordinator', () => {
           { name: 'alice', hit_count: 3, indicator_hit_count: 3 },
           { name: 'bob', hit_count: 1 },
         ],
-        services: [],
+        services: [
+          { name: 'escalated-role', hit_count: 6, indicator_hit_count: 3 },
+          { name: 'ci-role', hit_count: 1 },
+        ],
       },
       per_index: [],
     });
@@ -2094,7 +2097,7 @@ describe('huntCoordinator', () => {
         affected_hosts: ['web-host', 'build-host'],
         affected_users: ['alice', 'bob'],
         indicator_hosts: ['web-host'],
-        indicator_users: ['alice'],
+        indicator_users: ['alice', 'escalated-role'],
       })
     );
   });

@@ -632,6 +632,94 @@ describe('huntForThreat', () => {
     ]);
   });
 
+  it('keeps a host, user and role that matched an indicator when busier ones fill the lists', async () => {
+    const esClient = buildEsClient({
+      hits: { total: { value: 90 }, hits: [] },
+      aggregations: {
+        per_index: { buckets: [] },
+        // Ranked by every hit, alerts that only carry a technique id included.
+        affected_hosts: {
+          buckets: [{ key: 'busy-host', doc_count: 40, indicator_matches: { doc_count: 0 } }],
+        },
+        affected_users: {
+          buckets: [{ key: 'bob', doc_count: 30, indicator_matches: { doc_count: 0 } }],
+        },
+        indicator_assets: {
+          doc_count: 5,
+          hosts: { buckets: [{ key: 'db-host', doc_count: 2 }] },
+          users: {
+            buckets: [
+              { key: 'alice', doc_count: 2, non_human_identity: { doc_count: 0 } },
+              { key: 'escalated-role', doc_count: 3, non_human_identity: { doc_count: 3 } },
+            ],
+          },
+        },
+      },
+    });
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'ip', value: '10.0.0.1' }],
+      techniques: ['T1543.002'],
+    });
+
+    expect(result.affected_assets).toEqual({
+      hosts: [
+        { name: 'busy-host', hit_count: 40 },
+        { name: 'db-host', hit_count: 2, indicator_hit_count: 2 },
+      ],
+      users: [
+        { name: 'bob', hit_count: 30 },
+        { name: 'alice', hit_count: 2, indicator_hit_count: 2 },
+      ],
+      services: [{ name: 'escalated-role', hit_count: 3, indicator_hit_count: 3 }],
+    });
+  });
+
+  it('does not list an indicator host twice when it is already among the busiest', async () => {
+    const esClient = buildEsClient({
+      hits: { total: { value: 5 }, hits: [] },
+      aggregations: {
+        per_index: { buckets: [] },
+        affected_hosts: {
+          buckets: [{ key: 'web-host', doc_count: 5, indicator_matches: { doc_count: 2 } }],
+        },
+        affected_users: { buckets: [] },
+        indicator_assets: {
+          doc_count: 2,
+          hosts: { buckets: [{ key: 'web-host', doc_count: 2 }] },
+          users: { buckets: [] },
+        },
+      },
+    });
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'ip', value: '10.0.0.1' }],
+    });
+
+    expect(result.affected_assets.hosts).toEqual([
+      { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
+    ]);
+  });
+
+  it('asks for the hosts and users of indicator matches apart from the busiest ones', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'domain', value: 'updates.example.test' }],
+      techniques: ['T1543.002'],
+    });
+
+    const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+    const filter = JSON.stringify(aggs.indicator_assets.filter);
+    expect(filter).toContain('updates.example.test');
+    expect(filter).not.toContain('T1543.002');
+    expect(aggs.indicator_assets.aggs.hosts.terms.field).toBe('host.name');
+    expect(aggs.indicator_assets.aggs.users.terms.field).toBe('user.name');
+  });
+
   it('counts indicator matches per affected host and user with the indicator clauses alone', async () => {
     const esClient = buildEsClient(emptySearchResponse);
 
