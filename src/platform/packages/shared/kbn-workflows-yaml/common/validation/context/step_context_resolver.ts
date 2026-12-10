@@ -16,6 +16,7 @@ import {
   type TemplateLocalSchemaCache,
 } from './extend_context_with_template_locals';
 import { getContextSchemaForStep } from './get_context_for_path';
+import { getWorkflowEndStepsSchema } from './get_steps_collection_schema';
 import type { StepEntrySchemaCache } from './get_steps_collection_schema';
 import { getWorkflowContextSchema } from './get_workflow_context_schema';
 import type { WorkflowContextRegistry } from './registry';
@@ -26,6 +27,8 @@ export interface StepContextResolver {
   /** Template-local schemas built during this run, shared by the validators in it. */
   readonly templateLocalSchemaCache: TemplateLocalSchemaCache;
   forStep(stepName?: string): typeof DynamicStepContextSchema;
+  /** The context after every step has run, for what is evaluated once the run is over. */
+  forWorkflowEnd(): typeof DynamicStepContextSchema;
 }
 
 export function createStepContextResolver(
@@ -41,6 +44,7 @@ export function createStepContextResolver(
   const byStepName = new Map<string, typeof DynamicStepContextSchema>();
   // Share entries within this run; foreach entries still depend on each resolving context.
   const stepEntrySchemaCache: StepEntrySchemaCache = new WeakMap();
+  let workflowEndSchema: typeof DynamicStepContextSchema | undefined;
 
   return {
     baseSchema,
@@ -62,6 +66,21 @@ export function createStepContextResolver(
       );
       byStepName.set(stepName, schema);
       return schema;
+    },
+    forWorkflowEnd() {
+      if (!workflowEndSchema) {
+        const steps = getWorkflowEndStepsSchema(
+          registry,
+          baseSchema,
+          workflowGraph,
+          stepEntrySchemaCache
+        );
+        workflowEndSchema =
+          steps.size > 0
+            ? (baseSchema.extend({ steps: steps.schema }) as typeof DynamicStepContextSchema)
+            : baseSchema;
+      }
+      return workflowEndSchema;
     },
   };
 }

@@ -151,3 +151,29 @@ export function getStepsCollectionSchema(
 
   return { schema: stepsSchema, size: seenStepIds.size };
 }
+
+/**
+ * The `steps` schema once every step has run: each step's entry, earliest first, so a loop step
+ * is typed as the loop state and the steps after it can read it. It is the context of what is
+ * evaluated after the run (a workflow's outputs).
+ */
+export function getWorkflowEndStepsSchema(
+  registry: WorkflowContextRegistry,
+  stepContextSchema: typeof DynamicStepContextSchema,
+  workflowExecutionGraph: WorkflowGraph,
+  stepEntrySchemaCache: StepEntrySchemaCache = new WeakMap()
+): StepsCollectionSchema {
+  const seenStepIds = new Set<string>();
+  const nodes = workflowExecutionGraph.topologicalOrder.map((id) =>
+    workflowExecutionGraph.getNode(id)
+  );
+  const schema = addNodesToStepsSchema(
+    registry,
+    nodes,
+    z.object({}),
+    seenStepIds,
+    stepContextSchema,
+    stepEntrySchemaCache
+  );
+  return { schema, size: seenStepIds.size };
+}

@@ -26,7 +26,7 @@ import {
   getAllDocumentOrderSteps,
   getDocumentOrderPredecessors,
 } from './get_document_order_predecessors';
-import { getStepScope } from './get_step_scope';
+import { getStepScope, getWorkflowEndScope } from './get_step_scope';
 
 const emptyRegistry: WorkflowContextRegistry = {
   getStepOutput: () => undefined,
@@ -599,11 +599,177 @@ describe('buildDataReferenceCatalog step context', () => {
       definition,
       currentStepName: 'inner',
       connectors: [],
-      stepScope: { item: z.string() },
+      stepScope: { schemas: { item: z.string() } },
     });
     const item = catalog.groups[0].items[0];
     expect(item).toMatchObject({ path: 'item', typeLabel: 'string', drillable: false });
     expect(item.children).toBeUndefined();
+  });
+});
+
+describe('buildDataReferenceCatalog from the resolver the YAML editor uses', () => {
+  const registry: WorkflowContextRegistry = {
+    getStepOutput: (type) =>
+      type === 'mock.ext'
+        ? ({ outputSchema: z.object({ answer: z.string() }) } as unknown as ReturnType<
+            WorkflowContextRegistry['getStepOutput']
+          >)
+        : undefined,
+    getConnector: () => undefined,
+    getTriggerDefinition: () => undefined,
+  };
+  const definition = {
+    version: '1',
+    name: 'Resolver workflow',
+    enabled: true,
+    triggers: [{ type: 'manual' }],
+    inputs: [{ name: 'request', type: 'string' }],
+    steps: [
+      { name: 'ext', type: 'mock.ext', with: {} },
+      {
+        name: 'loop',
+        type: 'foreach',
+        foreach: '{{ steps.ext.output.answer }}',
+        steps: [{ name: 'inner', type: 'console', with: { message: 'x' } }],
+      },
+      { name: 'after', type: 'console', with: { message: 'y' } },
+    ],
+  } as unknown as WorkflowYaml;
+  const graph = WorkflowGraph.fromWorkflowDefinition(definition);
+
+  const flattenAll = (items: readonly DataReferenceItem[]): DataReferenceItem[] =>
+    items.flatMap((item) => [item, ...flattenAll(item.children ?? [])]);
+  const stepsOf = (catalog: ReturnType<typeof buildDataReferenceCatalog>) =>
+    catalog.groups.find((group) => group.id === 'steps')?.items ?? [];
+
+  const catalogForStep = (stepName: string) =>
+    buildDataReferenceCatalog({
+      registry,
+      definition,
+      currentStepName: stepName,
+      connectors: [],
+      stepScope: getStepScope({ registry, definition, graph, stepName }),
+    });
+
+  it('offers the state of a foreach step, never an output validation would reject', () => {
+    const loop = stepsOf(catalogForStep('after')).find((item) => item.label === 'loop');
+    const paths = flattenAll(loop ? [loop] : []).map((item) => item.path);
+
+    expect(paths).toEqual(expect.arrayContaining(['steps.loop.items', 'steps.loop.total']));
+    expect(paths).not.toContain('steps.loop.output');
+  });
+
+  it('offers the fields of an output a step type declares through the registry', () => {
+    const ext = stepsOf(catalogForStep('loop')).find((item) => item.label === 'ext');
+
+    expect(flattenAll(ext ? [ext] : []).map((item) => item.path)).toContain(
+      'steps.ext.output.answer'
+    );
+  });
+
+  it('still lists the steps that come before, in document order, with their step type', () => {
+    const items = stepsOf(catalogForStep('after'));
+
+    expect(items.map((item) => item.label)).toEqual(['ext', 'loop', 'inner']);
+    expect(items[0]).toMatchObject({ iconStepType: 'mock.ext', stepName: 'ext' });
+  });
+
+  it('offers no step the resolver does not know, such as an arm that cannot run before', () => {
+    const branching = {
+      ...definition,
+      steps: [
+        {
+          name: 'gate',
+          type: 'if',
+          condition: 'true',
+          steps: [{ name: 'then_step', type: 'console', with: { message: 'a' } }],
+          else: [{ name: 'else_step', type: 'console', with: { message: 'b' } }],
+        },
+      ],
+    } as unknown as WorkflowYaml;
+    const branchingGraph = WorkflowGraph.fromWorkflowDefinition(branching);
+    const catalog = buildDataReferenceCatalog({
+      registry,
+      definition: branching,
+      currentStepName: 'else_step',
+      connectors: [],
+      stepScope: getStepScope({
+        registry,
+        definition: branching,
+        graph: branchingGraph,
+        stepName: 'else_step',
+      }),
+    });
+
+    expect(stepsOf(catalog).map((item) => item.label)).toEqual(['gate']);
+  });
+
+  it('lists every step for the outputs, once the run is over', () => {
+    const catalog = buildDataReferenceCatalog({
+      registry,
+      definition,
+      currentStepName: '',
+      connectors: [],
+      stepsScope: 'allSteps',
+      stepScope: getWorkflowEndScope({ registry, definition, graph }),
+    });
+    const loop = stepsOf(catalog).find((item) => item.label === 'loop');
+
+    expect(stepsOf(catalog).map((item) => item.label)).toEqual(['ext', 'loop', 'inner', 'after']);
+    expect(flattenAll(loop ? [loop] : []).map((item) => item.path)).not.toContain(
+      'steps.loop.output'
+    );
+  });
+
+  it('offers the workflow inputs under inputs', () => {
+    const context = catalogForStep('after').groups.find((group) => group.id === 'context');
+    const inputs = context?.items.find((item) => item.path === 'inputs');
+
+    expect(inputs).toBeDefined();
+    expect(flattenAll(inputs ? [inputs] : []).map((item) => item.path)).toContain('inputs.request');
+  });
+
+  it('offers no inputs row for a workflow without inputs', () => {
+    const noInputs = { ...definition, inputs: undefined } as unknown as WorkflowYaml;
+    const catalog = buildDataReferenceCatalog({
+      registry,
+      definition: noInputs,
+      currentStepName: 'after',
+      connectors: [],
+      stepScope: getStepScope({
+        registry,
+        definition: noInputs,
+        graph: WorkflowGraph.fromWorkflowDefinition(noInputs),
+        stepName: 'after',
+      }),
+    });
+
+    expect(
+      catalog.groups.find((group) => group.id === 'context')?.items.map((item) => item.path)
+    ).not.toContain('inputs');
+  });
+
+  it('writes a key that is not a plain identifier as a bracket path Liquid can resolve', () => {
+    const alertDefinition = {
+      ...definition,
+      triggers: [{ type: 'alert' }],
+    } as unknown as WorkflowYaml;
+    const catalog = buildDataReferenceCatalog({
+      registry,
+      definition: alertDefinition,
+      currentStepName: 'after',
+      connectors: [],
+    });
+    const triggers = catalog.groups.find((group) => group.id === 'triggers');
+    const paths = flattenAll(triggers?.items ?? []).map((item) => item.path);
+
+    expect(paths).toContain('event.alerts[0]["@timestamp"]');
+    expect(paths).not.toContain('event.alerts[0].@timestamp');
+    expect(
+      new Liquid().parseAndRenderSync('{{ event.alerts[0]["@timestamp"] }}', {
+        event: { alerts: [{ '@timestamp': 'now' }] },
+      })
+    ).toBe('now');
   });
 });
 
