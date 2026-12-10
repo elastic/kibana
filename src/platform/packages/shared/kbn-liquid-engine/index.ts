@@ -8,6 +8,4 @@
  */
 
 export { createSafeLiquidEngine, PARTIAL_TAGS } from './src/create_safe_liquid_engine';
-export type { SafeLiquidEngineOptions } from './src/create_safe_liquid_engine';
-// The base class for custom tags, so consumers that register one do not import liquidjs values.
-export { Tag } from 'liquidjs';
+export type { SafeLiquidEngine, SafeLiquidEngineOptions } from './src/create_safe_liquid_engine';

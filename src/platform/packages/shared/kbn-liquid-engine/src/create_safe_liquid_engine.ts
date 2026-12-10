@@ -35,6 +35,12 @@ export interface SafeLiquidEngineOptions extends Omit<
   allowedTags: ReadonlySet<string> | readonly string[];
 }
 
+/**
+ * The engine that {@link createSafeLiquidEngine} returns. It has no `registerTag` or `plugin`, so a
+ * caller cannot add back a tag that the allowlist removed.
+ */
+export type SafeLiquidEngine = Omit<Liquid, 'registerTag' | 'plugin'>;
+
 const throwFileReadingNotSupported = (filepath: string): never => {
   throw new Error(`File reading is not supported in templates. Attempted to read: ${filepath}`);
 };
@@ -57,12 +63,12 @@ export const noopLiquidFs: FS = {
 
 /**
  * Creates a liquidjs engine that cannot load files: it uses {@link noopLiquidFs}, has no template
- * roots, and keeps only the tags in `allowedTags`, so any other tag is a parse error. Variables
- * resolve to own properties only.
+ * roots, and keeps only the tags in `allowedTags`, so any other tag is a parse error. No tag can be
+ * added later, but a caller can still remove one. Variables resolve to own properties only.
  *
  * Throws when `allowedTags` names one of the {@link PARTIAL_TAGS}.
  */
-export const createSafeLiquidEngine = (options: SafeLiquidEngineOptions): Liquid => {
+export const createSafeLiquidEngine = (options: SafeLiquidEngineOptions): SafeLiquidEngine => {
   const { allowedTags, ...liquidOptions } = options;
   const allowed: ReadonlySet<string> = new Set(allowedTags);
 
@@ -91,6 +97,9 @@ export const createSafeLiquidEngine = (options: SafeLiquidEngineOptions): Liquid
       delete engine.tags[tagName];
     }
   }
+  // Also blocks `registerTag` for callers that get around the type. Removing a tag still works, so
+  // a caller can narrow the allowlist further.
+  Object.preventExtensions(engine.tags);
 
   return engine;
 };

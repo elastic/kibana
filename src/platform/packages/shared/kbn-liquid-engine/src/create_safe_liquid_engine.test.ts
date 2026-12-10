@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { LiquidOptions } from 'liquidjs';
+import { Liquid } from 'liquidjs';
 import type { SafeLiquidEngineOptions } from './create_safe_liquid_engine';
 import { createSafeLiquidEngine, noopLiquidFs, PARTIAL_TAGS } from './create_safe_liquid_engine';
 
@@ -80,6 +82,24 @@ describe('createSafeLiquidEngine', () => {
         '12 hi there!one'
       );
     });
+
+    it('cannot add a tag after the engine is created', () => {
+      const engine = createSafeLiquidEngine({ allowedTags: ALLOWED_TAGS });
+      const { tags } = engine;
+      const { assign } = tags;
+      expect(() => Liquid.prototype.registerTag.call(engine, 'include', assign)).toThrow(TypeError);
+      expect(() => {
+        tags.render = assign;
+      }).toThrow(TypeError);
+      expect(() => engine.parse('{% include x %}')).toThrow(/tag "include" not found/);
+      expect(() => engine.parse('{% render x %}')).toThrow(/tag "render" not found/);
+    });
+
+    it('lets a caller remove an allowlisted tag', () => {
+      const engine = createSafeLiquidEngine({ allowedTags: ALLOWED_TAGS });
+      delete engine.tags.assign;
+      expect(() => engine.parse('{% assign x = 1 %}')).toThrow(/tag "assign" not found/);
+    });
   });
 
   describe('filesystem', () => {
@@ -111,7 +131,8 @@ describe('createSafeLiquidEngine', () => {
         readFileSync: jest.fn(() => 'loaded'),
         readFile: jest.fn(async () => 'loaded'),
       };
-      const engine = createSafeLiquidEngine({
+      // Typed as the full liquidjs options, the way a caller that gets around the types passes them.
+      const runtimeOptions: LiquidOptions & Pick<SafeLiquidEngineOptions, 'allowedTags'> = {
         allowedTags: ALLOWED_TAGS,
         fs: callerFs,
         root: ['.'],
@@ -121,7 +142,8 @@ describe('createSafeLiquidEngine', () => {
         relativeReference: true,
         dynamicPartials: true,
         ownPropertyOnly: false,
-      } as unknown as SafeLiquidEngineOptions);
+      };
+      const engine = createSafeLiquidEngine(runtimeOptions);
 
       const { options } = engine;
       expect(options.fs).toBe(noopLiquidFs);

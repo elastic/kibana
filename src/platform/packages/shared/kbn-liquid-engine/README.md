@@ -21,13 +21,12 @@ loading, which it always sets itself:
   network.
 - An explicit tag allowlist. Every consumer passes `allowedTags`; any other tag is removed from
   the engine and fails to parse. The file-loading tags (`PARTIAL_TAGS`: `include`, `render`,
-  `layout`) cannot be allowed: passing one throws.
+  `layout`) cannot be allowed: passing one throws. The returned engine has no `registerTag` or
+  `plugin`, and adding a tag at runtime throws. Removing one still works.
 - Variables resolve to own properties only (`ownPropertyOnly`).
 
 The options are applied after the caller's, so they also hold for a caller that gets around the
 types.
-
-The package also exports liquidjs's `Tag` class, for consumers that register a custom tag.
 
 Outside this package, lint reports:
 

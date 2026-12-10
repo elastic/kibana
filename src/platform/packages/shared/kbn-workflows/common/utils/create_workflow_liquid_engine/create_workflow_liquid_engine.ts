@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Liquid } from 'liquidjs';
-import type { SafeLiquidEngineOptions } from '@kbn/liquid-engine';
+import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
@@ -46,7 +45,7 @@ export const LIQUID_ALLOWED_TAGS = new Set([
  */
 export const createWorkflowLiquidEngine = (
   options?: Omit<SafeLiquidEngineOptions, 'allowedTags'>
-): Liquid => {
+): SafeLiquidEngine => {
   const { parseLimit = 150_000, renderLimit = 1_000, memoryLimit = 15_000_000 } = options ?? {};
 
   const engine = createSafeLiquidEngine({
@@ -73,7 +72,7 @@ export const createWorkflowLiquidEngine = (
  * YAML validation, editor evaluation) uses identical filter implementations and
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
-export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
+export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
   // Decodes Base64 without interpreting binary data as UTF-8 text.
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');
