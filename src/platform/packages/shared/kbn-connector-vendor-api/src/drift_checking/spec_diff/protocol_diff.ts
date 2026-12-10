@@ -1,0 +1,271 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { GraphQLSchema } from 'graphql';
+import {
+  BreakingChangeType,
+  buildSchema,
+  DangerousChangeType,
+  findSchemaChanges,
+  getNamedType,
+  isEnumType,
+  isInputObjectType,
+  isInterfaceType,
+  isObjectType,
+} from 'graphql';
+import { differenceWith, isEqual } from 'lodash';
+import type { SpecChange } from '../drift_types';
+import type { ProtocolFormat } from '../../shared/common/manifest';
+import { readTools } from '../../shared/spec/protocol_sources';
+import { isRecord } from '../../emulator/schema/schema_walk';
+
+// As with `oasdiff`'s levels, a response that widens is breaking, as a connector reading it may not
+// handle the new value. New optional input is the one dangerous change that can't affect it.
+const NON_BREAKING_DANGEROUS = new Set<string>([
+  DangerousChangeType.OPTIONAL_ARG_ADDED,
+  DangerousChangeType.OPTIONAL_INPUT_FIELD_ADDED,
+]);
+const BREAKING_TYPES = new Set<string>([
+  ...Object.values(BreakingChangeType),
+  ...Object.values(DangerousChangeType).filter((type) => !NON_BREAKING_DANGEROUS.has(type)),
+]);
+
+const deprecationsOf = (schema: GraphQLSchema): Map<string, string> => {
+  const deprecated = new Map<string, string>();
+  for (const type of Object.values(schema.getTypeMap())) {
+    if (isObjectType(type) || isInterfaceType(type) || isInputObjectType(type)) {
+      for (const field of Object.values(type.getFields())) {
+        if (field.deprecationReason) {
+          deprecated.set(`${type.name}.${field.name}`, field.deprecationReason);
+        }
+        for (const arg of 'args' in field ? field.args : []) {
+          if (arg.deprecationReason) {
+            deprecated.set(`${type.name}.${field.name}(${arg.name})`, arg.deprecationReason);
+          }
+        }
+      }
+    }
+    if (isEnumType(type)) {
+      for (const value of type.getValues()) {
+        if (value.deprecationReason) {
+          deprecated.set(`${type.name}.${value.name}`, value.deprecationReason);
+        }
+      }
+    }
+  }
+  return deprecated;
+};
+
+// Enums a response can hold, as opposed to those only a request sends.
+const outputEnumsOf = (schema: GraphQLSchema): Set<string> => {
+  const enums = new Set<string>();
+  for (const type of Object.values(schema.getTypeMap())) {
+    if (isObjectType(type) || isInterfaceType(type)) {
+      for (const field of Object.values(type.getFields())) {
+        const returned = getNamedType(field.type);
+        if (isEnumType(returned)) {
+          enums.add(returned.name);
+        }
+      }
+    }
+  }
+  return enums;
+};
+
+const ENUM_VALUE_ADDED = /^Enum value (\w+)\.\w+ was added\.$/;
+
+const diffGraphQL = (base: string, current: string): SpecChange[] => {
+  const before = buildSchema(base, { assumeValidSDL: true });
+  const after = buildSchema(current, { assumeValidSDL: true });
+  const outputEnums = outputEnumsOf(before);
+  const isBreaking = ({ type, description }: { type: string; description: string }): boolean => {
+    if (type !== DangerousChangeType.VALUE_ADDED_TO_ENUM) {
+      return BREAKING_TYPES.has(type);
+    }
+    // A value an input-only enum gains widens what the connector may send, not what it handles.
+    const [, enumName] = ENUM_VALUE_ADDED.exec(description) ?? [];
+    return enumName === undefined || outputEnums.has(enumName);
+  };
+  const changes = findSchemaChanges(before, after).map((change): SpecChange => ({
+    kind: isBreaking(change) ? 'breaking' : 'non-breaking',
+    id: change.type,
+    text: change.description,
+  }));
+  const wasDeprecated = deprecationsOf(before);
+  const deprecations = [...deprecationsOf(after)]
+    .filter(([name]) => !wasDeprecated.has(name))
+    .map(([name, reason]): SpecChange => ({
+      kind: 'deprecation',
+      id: 'DEPRECATION_ADDED',
+      text: `${name} is deprecated: ${reason}`,
+    }));
+  return [...changes, ...deprecations];
+};
+
+type SchemaDirection = 'input' | 'output';
+
+// Undefined when the schema doesn't constrain it.
+const typesOf = (schema: Record<string, unknown>): string[] | undefined => {
+  const types = [schema.type].flat().filter((type): type is string => typeof type === 'string');
+  return types.length > 0 ? types : undefined;
+};
+
+const enumOf = ({ enum: values }: Record<string, unknown>): unknown[] | undefined =>
+  Array.isArray(values) ? values : undefined;
+
+const stringsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+const COMPARED_KEYWORDS = new Set(['type', 'enum', 'required', 'properties', 'items']);
+
+const diffSchema = (
+  base: unknown,
+  current: unknown,
+  direction: SchemaDirection,
+  at: string,
+  report: (kind: SpecChange['kind'], id: string, text: string) => void
+): void => {
+  if (!isRecord(base) || !isRecord(current)) {
+    if (!isEqual(base, current)) {
+      report('breaking', `mcp-${direction}-schema-changed`, `${at} changed`);
+    }
+    return;
+  }
+  // Input narrows and output widens in what a connector has to handle.
+  const compareValues = (
+    keyword: string,
+    before: unknown[] | undefined,
+    after: unknown[] | undefined
+  ) => {
+    if (before === undefined && after === undefined) {
+      return;
+    }
+    if (before === undefined || after === undefined) {
+      const narrowed = before === undefined;
+      const id = `mcp-${direction}-${keyword}-changed`;
+      if (narrowed === (direction === 'input')) {
+        report(
+          'breaking',
+          id,
+          direction === 'input'
+            ? `${at} now only takes ${keyword} ${JSON.stringify(after)}`
+            : `${at} is no longer limited to ${keyword} ${JSON.stringify(before)}`
+        );
+      } else {
+        report('non-breaking', id, `${at} ${keyword} changed`);
+      }
+      return;
+    }
+    const removed = differenceWith(before, after, isEqual);
+    const added = differenceWith(after, before, isEqual);
+    const risky = direction === 'input' ? removed : added;
+    if (risky.length > 0) {
+      report(
+        'breaking',
+        `mcp-${direction}-${keyword}-changed`,
+        `${at} ${direction === 'input' ? 'no longer takes' : 'can now return'} ${keyword} ${risky
+          .map((value) => JSON.stringify(value))
+          .join(', ')}`
+      );
+    } else if (removed.length + added.length > 0) {
+      report('non-breaking', `mcp-${direction}-${keyword}-changed`, `${at} ${keyword} changed`);
+    }
+  };
+  compareValues('type', typesOf(base), typesOf(current));
+  compareValues('enum', enumOf(base), enumOf(current));
+
+  const [requiredBefore, requiredAfter] = [stringsOf(base.required), stringsOf(current.required)];
+  // A required input the connector doesn't send, or an output property that may now be missing.
+  const [riskyRequired, safeRequired] =
+    direction === 'input'
+      ? [
+          requiredAfter.filter((name) => !requiredBefore.includes(name)),
+          requiredBefore.filter((name) => !requiredAfter.includes(name)),
+        ]
+      : [
+          requiredBefore.filter((name) => !requiredAfter.includes(name)),
+          requiredAfter.filter((name) => !requiredBefore.includes(name)),
+        ];
+  riskyRequired.forEach((name) =>
+    report(
+      'breaking',
+      `mcp-${direction}-required-changed`,
+      `${at}.${String(name)} ${direction === 'input' ? 'is now required' : 'may now be missing'}`
+    )
+  );
+  safeRequired.forEach((name) =>
+    report(
+      'non-breaking',
+      `mcp-${direction}-required-changed`,
+      `${at}.${String(name)} changed from or to required`
+    )
+  );
+
+  const [propertiesBefore, propertiesAfter] = [base.properties, current.properties].map((value) =>
+    isRecord(value) ? value : {}
+  );
+  for (const [name, property] of Object.entries(propertiesBefore)) {
+    if (name in propertiesAfter) {
+      diffSchema(property, propertiesAfter[name], direction, `${at}.${name}`, report);
+    } else {
+      report('breaking', `mcp-${direction}-property-removed`, `${at}.${name} was removed`);
+    }
+  }
+  for (const name of Object.keys(propertiesAfter).filter((key) => !(key in propertiesBefore))) {
+    report('non-breaking', `mcp-${direction}-property-added`, `${at}.${name} was added`);
+  }
+  if (base.items !== undefined || current.items !== undefined) {
+    diffSchema(base.items, current.items, direction, `${at}[]`, report);
+  }
+  // Bounds, patterns, combinators and so on: not worth a rule each, so any change gets a look.
+  const others = new Set(
+    [...Object.keys(base), ...Object.keys(current)].filter((key) => !COMPARED_KEYWORDS.has(key))
+  );
+  for (const keyword of others) {
+    if (!isEqual(base[keyword], current[keyword])) {
+      report('breaking', `mcp-${direction}-schema-changed`, `${at} ${keyword} changed`);
+    }
+  }
+};
+
+const diffMcp = (base: string, current: string): SpecChange[] => {
+  const changes: SpecChange[] = [];
+  const [before, after] = [readTools(base), readTools(current)];
+  for (const tool of before) {
+    const report = (kind: SpecChange['kind'], id: string, text: string) =>
+      changes.push({ kind, id, text: `${tool.name}: ${text}`, operation: tool.name });
+    const latest = after.find(({ name }) => name === tool.name);
+    if (!latest) {
+      report('breaking', 'mcp-tool-removed', 'the tool was removed');
+    } else {
+      diffSchema(tool.inputSchema, latest.inputSchema, 'input', 'input', report);
+      if (tool.outputSchema !== undefined || latest.outputSchema !== undefined) {
+        diffSchema(tool.outputSchema, latest.outputSchema, 'output', 'output', report);
+      }
+      const [wasReadOnly, isReadOnly] = [tool, latest].map(
+        ({ annotations }) => annotations?.readOnlyHint === true
+      );
+      if (wasReadOnly !== isReadOnly) {
+        // Read actions may call only read-only tools, so losing the hint breaks them.
+        report(
+          wasReadOnly ? 'breaking' : 'non-breaking',
+          'mcp-read-only-changed',
+          'its readOnlyHint changed'
+        );
+      }
+    }
+  }
+  return changes;
+};
+
+/** Classifies how a source's snapshot changed, as `oasdiff changelog` does for OpenAPI. */
+export const diffProtocolSnapshots = (
+  format: ProtocolFormat,
+  base: string,
+  current: string
+): SpecChange[] => (format === 'mcp' ? diffMcp(base, current) : diffGraphQL(base, current));

@@ -695,14 +695,14 @@ import type {
 
 ## Vendor API artifacts and contract tests
 
-Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on. Contract tests run its actions offline against that API, and a weekly drift check compares it with the vendor's latest specs. [`src/test/vendor_api/README.md`](./src/test/vendor_api/README.md) describes the artifacts, the `node scripts/connector_vendor_api` commands, drift detection and running a connector against its contract mock.
+Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on. Contract tests run its actions offline against that API, and a weekly drift check compares it with the vendor's latest specs. The [`@kbn/connector-vendor-api` README](../kbn-connector-vendor-api/README.md) describes the artifacts, the `node scripts/connector_vendor_api` commands, drift detection and running a connector against its contract emulator.
 
 ## Related Documentation
 
 - [Connector Spec](./src/connector_spec.ts) - Full API reference
 - [Inbound events](./src/connector_spec_events.ts) - `events`, `handleEvents`, and ingress context
 - [UI Metadata System](./src/connector_spec_ui.ts) - UI derivation documentation
-- [Vendor API tooling](./src/test/vendor_api/README.md) - Vendor API artifacts, contract tests and drift detection
+- [Vendor API tooling](../kbn-connector-vendor-api/README.md) - Vendor API artifacts, contract tests and drift detection
 - [Client types](./src/lib/clients/README.md) - Authoring and review checklist for pooled `ctx.getClient` client types
 
 ## Contributing
