@@ -106,6 +106,47 @@ describe('createStepContextResolver', () => {
       expect(getSchemaAtPath(context, 'steps.loop.output').schema).toBeNull();
     });
 
+    describe('a step wrapped by a timeout or an on-failure policy', () => {
+      const withWrapper = (wrapperOf: (stepName: string) => object): WorkflowYaml =>
+        ({
+          ...loopDefinition,
+          steps: [
+            { name: 'source', type: 'console', with: { message: 'hello' }, ...wrapperOf('source') },
+            {
+              name: 'loop',
+              type: 'foreach',
+              foreach: '{{ steps.source.output }}',
+              ...wrapperOf('loop'),
+              steps: [{ name: 'inner', type: 'console' }],
+            },
+            { name: 'last', type: 'console', with: { message: 'bye' } },
+          ],
+        }) as unknown as WorkflowYaml;
+
+      it.each([
+        ['a timeout', () => ({ timeout: '10s' })],
+        ['a retry', () => ({ 'on-failure': { retry: { 'max-attempts': 2 } } })],
+        ['continue', () => ({ 'on-failure': { continue: true } })],
+        [
+          'a fallback',
+          (stepName: string) => ({
+            'on-failure': { fallback: [{ name: `recover_${stepName}`, type: 'console' }] },
+          }),
+        ],
+      ])('is typed as its own step, with %s', (_name, wrapperOf) => {
+        const wrapped = withWrapper(wrapperOf);
+        const registry = createMockWorkflowContextRegistry({
+          getStepOutput: () => ({ outputSchema: z.string() }),
+        });
+        const graph = WorkflowGraph.fromWorkflowDefinition(wrapped);
+        const context = createStepContextResolver(registry, wrapped, graph).forWorkflowEnd();
+
+        expect(getSchemaAtPath(context, 'steps.source.output').schema).toBeInstanceOf(z.ZodString);
+        expect(getSchemaAtPath(context, 'steps.loop.items').schema).not.toBeNull();
+        expect(getSchemaAtPath(context, 'steps.loop.output').schema).toBeNull();
+      });
+    });
+
     it('returns the same context each time and the base context when there are no steps', () => {
       const registry = createMockWorkflowContextRegistry();
       const graph = WorkflowGraph.fromWorkflowDefinition(loopDefinition);
