@@ -172,6 +172,7 @@ export const useIdentityFederationSaveGate = ({
         onReadyChange: onIdentityFederationReadyChange,
         onIacTemplateRecorded,
         onCallbackWaitingChange,
+        isCallbackWaiting: isInputToggleLocked,
         hasNoEnabledInputs,
         // Save is not held on the check for this selection, so a failed check is a notice.
         isIacUpdateOptional: isLoadedSelection,
@@ -183,6 +184,7 @@ export const useIdentityFederationSaveGate = ({
     [
       identityFederationProvider,
       onIacTemplateRecorded,
+      isInputToggleLocked,
       hasNoEnabledInputs,
       isLoadedSelection,
       newIdentityLaunch,

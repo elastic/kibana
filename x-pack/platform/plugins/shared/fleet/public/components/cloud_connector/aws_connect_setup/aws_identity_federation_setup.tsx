@@ -126,8 +126,9 @@ export interface AwsIdentityFederationSetupProps {
   /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
   telemetrySurface?: IacKeyCheckActionSurface;
   /**
-   * Fired with true while the form waits on a launched stack (its template grants the inputs
-   * enabled at Launch), and with false when the wait ends or the setup unmounts.
+   * Fired with true while the form waits on a launched stack, new or updated (its template
+   * grants the inputs enabled at Launch), and with false when the wait ends or the setup
+   * unmounts.
    */
   onCallbackWaitingChange?: (isWaiting: boolean) => void;
   /**
@@ -280,11 +281,15 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // The ARN fields only show values while the form waits, and afterwards, when they hold what
   // the stack reported and the identity already exists.
   const isManualEntryLocked = isWaiting || callbackStatus === 'received';
+  // The Existing Identity check waits the same way on a launched stack update. Both waits are
+  // reported as one: the host locks the inputs for either.
+  const [isCheckWaiting, setIsCheckWaiting] = useState(false);
+  const isWaitingOnStack = isWaiting || isCheckWaiting;
   const onCallbackWaitingChangeRef = useRef(onCallbackWaitingChange);
   onCallbackWaitingChangeRef.current = onCallbackWaitingChange;
   useEffect(() => {
-    onCallbackWaitingChangeRef.current?.(isWaiting);
-  }, [isWaiting]);
+    onCallbackWaitingChangeRef.current?.(isWaitingOnStack);
+  }, [isWaitingOnStack]);
   useEffect(() => () => onCallbackWaitingChangeRef.current?.(false), []);
 
   // The initial tab is decided once, from the list as first loaded. Deciding again whenever the
@@ -863,6 +868,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 onValidityChange={handleCheckValidityChange}
                 telemetrySurface={telemetrySurface}
                 isUpdateOptional={isIacUpdateOptional}
+                onWaitingChange={setIsCheckWaiting}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }
                   : {})}

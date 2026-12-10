@@ -140,6 +140,7 @@ describe('useIdentityFederationSaveGate', () => {
         onReadyChange: result.current.onIdentityFederationReadyChange,
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
+        isCallbackWaiting: false,
         hasNoEnabledInputs: false,
         isIacUpdateOptional: false,
         newIdentityLaunch: undefined,
@@ -324,6 +325,14 @@ describe('useIdentityFederationSaveGate', () => {
   });
 
   describe('input toggle lock', () => {
+    it('tells the setup it is waiting, so the credential choice locks with the inputs', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+      expect(result.current.identityFederation?.isCallbackWaiting).toBe(false);
+
+      act(() => result.current.identityFederation?.onCallbackWaitingChange?.(true));
+      expect(result.current.identityFederation?.isCallbackWaiting).toBe(true);
+    });
+
     it('locks the inputs while the setup waits on the stack, and unlocks after', () => {
       const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
       expect(result.current.isInputToggleLocked).toBe(false);

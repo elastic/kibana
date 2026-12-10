@@ -221,6 +221,7 @@ export const EditPackagePolicyForm = memo<{
     isIdentityFederationSaveBlocked,
     persistRecordedIacTemplateAfterSave,
     hasRecordedIacTemplate,
+    isInputToggleLocked,
   } = useIdentityFederationSaveGate({
     packageInfo,
     packagePolicy,
@@ -667,6 +668,7 @@ export const EditPackagePolicyForm = memo<{
               isUpgrade={isUpgrade}
               isAgentlessSelected={hasAgentlessAgentPolicy}
               varGroupSelections={varGroupSelections}
+              isInputToggleLocked={isInputToggleLocked}
             />
           )}
 
@@ -710,6 +712,7 @@ export const EditPackagePolicyForm = memo<{
       packagePolicyId,
       setIsEdited,
       identityFederation,
+      isInputToggleLocked,
     ]
   );
 
