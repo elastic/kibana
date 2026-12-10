@@ -25,6 +25,7 @@ import { FilterConversionError } from './errors';
 import type { StoredFilter } from './types';
 import {
   isConditionFilter,
+  isEsqlConditionFilter,
   isGroupFilter,
   isDSLFilter,
   isSpatialFilter,
@@ -93,12 +94,12 @@ export function toStoredFilter(filter: AsCodeFilter, logger?: Logger): StoredFil
         ...('is_multi_index' in filter && filter.is_multi_index !== undefined
           ? { isMultiIndex: filter.is_multi_index }
           : {}),
-        ...('kind' in filter && filter.kind === 'esql' ? { kind: 'esql' } : {}),
+        ...(isEsqlConditionFilter(filter) ? { kind: 'esql' as const } : {}),
       },
     };
 
     // Convert based on filter type using type guards
-    if (isConditionFilter(filter)) {
+    if (isConditionFilter(filter) || isEsqlConditionFilter(filter)) {
       return convertFromSimpleCondition(filter.condition, storedFilter);
     }
 

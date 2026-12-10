@@ -27,10 +27,11 @@ const getStoredFilter = (meta: Partial<StoredFilter['meta']> = {}): StoredFilter
 });
 
 describe('ES|QL filters', () => {
-  it('keeps the ES|QL kind when converting to the as code format', () => {
+  it('converts to the esql_condition type of the as code format', () => {
     const asCode = fromStoredFilter(getStoredFilter());
 
-    expect(asCode).toEqual(expect.objectContaining({ kind: 'esql' }));
+    expect(asCode).toEqual(expect.objectContaining({ type: 'esql_condition' }));
+    expect(asCode).not.toHaveProperty('kind');
     expect(asCodeFilterSchema.safeParse(asCode).success).toBe(true);
   });
 
@@ -40,7 +41,7 @@ describe('ES|QL filters', () => {
     expect(stored?.meta.kind).toBe('esql');
   });
 
-  it('keeps the marker for exists and several values filters', () => {
+  it('converts the exists and several values filters too', () => {
     const exists = getStoredFilter({ type: 'exists', params: undefined });
     exists.query = { exists: { field: 'size_class' } };
     const phrases = getStoredFilter({ type: 'phrases', params: ['large', 'small'] });
@@ -55,19 +56,47 @@ describe('ES|QL filters', () => {
     };
 
     [exists, phrases].forEach((filter) => {
-      expect(toStoredFilter(fromStoredFilter(filter)!)?.meta.kind).toBe('esql');
+      const asCode = fromStoredFilter(filter);
+
+      expect(asCode).toEqual(expect.objectContaining({ type: 'esql_condition' }));
+      expect(toStoredFilter(asCode!)?.meta.kind).toBe('esql');
     });
   });
 
-  it('does not add the marker to other filters', () => {
+  it('keeps the dataset, the label and the negation when converting back and forth', () => {
+    const asCode = {
+      type: 'esql_condition' as const,
+      data_view_id: 'esql-dataset-id',
+      label: 'Big ones',
+      negate: true,
+      condition: { field: 'size_class', operator: 'is' as const, value: 'large' },
+    };
+
+    const stored = toStoredFilter(asCode)!;
+
+    expect(stored.meta).toEqual(
+      expect.objectContaining({ kind: 'esql', index: 'esql-dataset-id', alias: 'Big ones' })
+    );
+    expect(stored.meta.negate).toBe(true);
+    // like for the other conditions, the negation is also read into the condition
+    expect(fromStoredFilter(stored)).toEqual({
+      type: 'esql_condition',
+      data_view_id: 'esql-dataset-id',
+      label: 'Big ones',
+      negate: true,
+      condition: { field: 'size_class', operator: 'is', value: 'large', negate: true },
+    });
+  });
+
+  it('does not convert other filters to the ES|QL type', () => {
     const { kind, ...meta } = getStoredFilter().meta;
     const asCode = fromStoredFilter({ ...getStoredFilter(), meta });
 
-    expect(asCode).not.toHaveProperty('kind');
+    expect(asCode).toEqual(expect.objectContaining({ type: 'condition' }));
     expect(toStoredFilter(asCode!)?.meta).not.toHaveProperty('kind');
   });
 
-  it('only keeps the marker on condition filters, the other types are DSL ones', () => {
+  it('only converts condition filters to the ES|QL type, the other types are DSL ones', () => {
     const custom: StoredFilter = {
       meta: { type: 'custom', kind: 'esql' },
       query: { bool: { filter: [{ term: { host: 'a' } }] } },
@@ -76,43 +105,49 @@ describe('ES|QL filters', () => {
     const asCode = fromStoredFilter(custom);
 
     expect(asCode).toEqual(expect.objectContaining({ type: 'dsl' }));
-    expect(asCode).not.toHaveProperty('kind');
     expect(asCodeFilterSchema.safeParse(asCode).success).toBe(true);
   });
 
   describe('schema', () => {
-    const getCondition = (condition: Record<string, unknown>, kind?: 'esql') => ({
-      type: 'condition',
+    const getEsqlCondition = (condition: Record<string, unknown>) => ({
+      type: 'esql_condition',
       condition,
-      ...(kind ? { kind } : {}),
     });
 
     it.each([
       ['is', { field: 'size', operator: 'is', value: 'big' }],
       ['is_one_of', { field: 'size', operator: 'is_one_of', value: ['a', 'b'] }],
       ['exists', { field: 'size', operator: 'exists' }],
-    ])('accepts the ES|QL kind with the %s operator', (_, condition) => {
-      expect(asCodeFilterSchema.safeParse(getCondition(condition, 'esql')).success).toBe(true);
+    ])('accepts the %s operator', (_, condition) => {
+      expect(asCodeFilterSchema.safeParse(getEsqlCondition(condition)).success).toBe(true);
     });
 
-    it('rejects the ES|QL kind with the range operator, as it is never applied', () => {
+    it('rejects the range operator, as it is never applied', () => {
       const range = { field: 'size', operator: 'range', value: { gte: 1 } };
 
-      expect(asCodeFilterSchema.safeParse(getCondition(range, 'esql')).success).toBe(false);
+      expect(asCodeFilterSchema.safeParse(getEsqlCondition(range)).success).toBe(false);
       // a range filter on a field is still accepted
-      expect(asCodeFilterSchema.safeParse(getCondition(range)).success).toBe(true);
+      expect(asCodeFilterSchema.safeParse({ type: 'condition', condition: range }).success).toBe(
+        true
+      );
     });
 
-    it('rejects the ES|QL kind with no values to match, as it would filter nothing', () => {
+    it('rejects no values to match, as it would filter nothing', () => {
       const empty = { field: 'size', operator: 'is_one_of', value: [] };
 
-      expect(asCodeFilterSchema.safeParse(getCondition(empty, 'esql')).success).toBe(false);
-      expect(asCodeFilterSchema.safeParse(getCondition(empty)).success).toBe(true);
+      expect(asCodeFilterSchema.safeParse(getEsqlCondition(empty)).success).toBe(false);
+      expect(asCodeFilterSchema.safeParse({ type: 'condition', condition: empty }).success).toBe(
+        true
+      );
     });
 
-    it('does not accept the ES|QL kind in the filters that are not conditions', () => {
+    it('does not accept the old kind property', () => {
       expect(
-        asCodeFilterSchema.safeParse({ type: 'dsl', dsl: { match_all: {} }, kind: 'esql' }).success
+        asCodeFilterSchema.safeParse({
+          type: 'condition',
+          kind: 'esql',
+          condition: { field: 'size', operator: 'is', value: 'big' },
+        }).success
       ).toBe(false);
     });
   });

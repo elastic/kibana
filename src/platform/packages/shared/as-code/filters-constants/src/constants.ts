@@ -25,6 +25,7 @@ export const ASCODE_GROUPED_CONDITION_TYPE = {
 
 export const ASCODE_FILTER_TYPE = {
   CONDITION: 'condition',
+  ESQL_CONDITION: 'esql_condition',
   GROUP: 'group',
   DSL: 'dsl',
   SPATIAL: 'spatial',

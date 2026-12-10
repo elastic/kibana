@@ -21,6 +21,7 @@
 import type {
   AsCodeFilter,
   AsCodeConditionFilter,
+  AsCodeEsqlConditionFilter,
   AsCodeGroupFilter,
   AsCodeDSLFilter,
   AsCodeSpatialFilter,
@@ -299,7 +300,7 @@ function convertCustomFilter(
 function convertPhraseFilter(
   filter: StoredFilter,
   baseProperties: Partial<AsCodeFilter>
-): AsCodeConditionFilter | AsCodeDSLFilter {
+): AsCodeConditionFilter | AsCodeEsqlConditionFilter | AsCodeDSLFilter {
   // Check if query is compatible with condition conversion
   // Script queries should be preserved as DSL even if meta.type='phrase'
   if (filter.query && typeof filter.query === 'object' && 'script' in filter.query) {
@@ -310,10 +311,9 @@ function convertPhraseFilter(
     const condition = convertToSimpleCondition(filter);
     return {
       ...baseProperties,
-      type: 'condition',
+      type: getConditionFilterType(filter),
       condition,
-      ...getKindProperty(filter),
-    } as AsCodeConditionFilter;
+    } as AsCodeConditionFilter | AsCodeEsqlConditionFilter;
   } catch (error) {
     // If conversion fails, fall back to DSL
     return convertCustomFilter(filter, baseProperties);
@@ -323,15 +323,14 @@ function convertPhraseFilter(
 function convertPhrasesFilter(
   filter: StoredFilter,
   baseProperties: Partial<AsCodeFilter>
-): AsCodeConditionFilter | AsCodeDSLFilter {
+): AsCodeConditionFilter | AsCodeEsqlConditionFilter | AsCodeDSLFilter {
   try {
     const condition = convertToSimpleCondition(filter);
     return {
       ...baseProperties,
-      type: ASCODE_FILTER_TYPE.CONDITION,
+      type: getConditionFilterType(filter),
       condition,
-      ...getKindProperty(filter),
-    } as AsCodeConditionFilter;
+    } as AsCodeConditionFilter | AsCodeEsqlConditionFilter;
   } catch (error) {
     // If conversion fails, fall back to DSL
     return convertCustomFilter(filter, baseProperties);
@@ -341,7 +340,7 @@ function convertPhrasesFilter(
 function convertRangeFilter(
   filter: StoredFilter,
   baseProperties: Partial<AsCodeFilter>
-): AsCodeConditionFilter | AsCodeDSLFilter {
+): AsCodeConditionFilter | AsCodeEsqlConditionFilter | AsCodeDSLFilter {
   // Check if query is compatible with condition conversion
   // Script queries should be preserved as DSL even if meta.type='range'
   if (filter.query && typeof filter.query === 'object' && 'script' in filter.query) {
@@ -364,15 +363,14 @@ function convertRangeFilter(
 function convertExistsFilter(
   filter: StoredFilter,
   baseProperties: Partial<AsCodeFilter>
-): AsCodeConditionFilter | AsCodeDSLFilter {
+): AsCodeConditionFilter | AsCodeEsqlConditionFilter | AsCodeDSLFilter {
   try {
     const condition = convertToSimpleCondition(filter);
     return {
       ...baseProperties,
-      type: ASCODE_FILTER_TYPE.CONDITION,
+      type: getConditionFilterType(filter),
       condition,
-      ...getKindProperty(filter),
-    } as AsCodeConditionFilter;
+    } as AsCodeConditionFilter | AsCodeEsqlConditionFilter;
   } catch (error) {
     // If conversion fails, fall back to DSL
     return convertCustomFilter(filter, baseProperties);
@@ -431,9 +429,13 @@ function convertToDSLFilter(
   };
 }
 
-/** Only condition filters can be ES|QL filters, the other types are DSL ones */
-function getKindProperty(storedFilter: StoredFilter): Pick<AsCodeConditionFilter, 'kind'> {
-  return storedFilter.meta?.kind === 'esql' ? { kind: 'esql' } : {};
+/** A filter on a column created by an ES|QL query is its own type, a range one is not supported for it */
+function getConditionFilterType(
+  storedFilter: StoredFilter
+): typeof ASCODE_FILTER_TYPE.CONDITION | typeof ASCODE_FILTER_TYPE.ESQL_CONDITION {
+  return storedFilter.meta?.kind === 'esql'
+    ? ASCODE_FILTER_TYPE.ESQL_CONDITION
+    : ASCODE_FILTER_TYPE.CONDITION;
 }
 
 /**

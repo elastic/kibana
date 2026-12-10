@@ -209,40 +209,73 @@ export interface AsCodeGroupFilterRecursive {
 /**
  * Discriminated union schema combining all condition filter types
  */
-export const asCodeConditionFilterSchema = lazySchema(() =>
-  commonBasePropertiesSchema
+export const asCodeConditionFilterSchema = commonBasePropertiesSchema
+  .extend({
+    type: z.literal(ASCODE_FILTER_TYPE.CONDITION),
+    condition: conditionSchema,
+  })
+  .meta({
+    description:
+      'A filter that evaluates a single field condition such as equality, range, or existence.',
+    title: ASCODE_FILTER_TYPE.CONDITION,
+    id: 'kbn-as-code-filters-schema_asCodeConditionFilterSchema',
+  });
+
+/**
+ * Schema for 'is_one_of' of an ES|QL condition, which needs at least one value to filter anything
+ */
+const esqlOneOfConditionSchema = lazySchema(() =>
+  baseConditionSchema
     .extend({
-      type: z.literal(ASCODE_FILTER_TYPE.CONDITION),
-      condition: conditionSchema,
-      kind: z.literal('esql').optional().meta({
-        description:
-          'What the filter is evaluated against. Not set for the filters on the fields of a data view, which are applied as a DSL query. `esql` is for a filter on a column created by an ES|QL query, which cannot be expressed as a DSL query: it is applied as a `WHERE` clause to the ES|QL queries that have the column, and it is ignored by the other queries. It supports the `is`, `is_one_of` and `exists` operators of the `condition`. A `range` condition, or an `is_one_of` condition with no values, is rejected with `esql`, as it would never be applied.',
-      }),
+      operator: z.literal(ASCODE_FILTER_OPERATOR.IS_ONE_OF),
+      value: z
+        .union([
+          z.array(z.string()).min(1).max(10000),
+          z.array(z.number()).min(1).max(10000),
+          z.array(z.boolean()).min(1).max(10000),
+        ])
+        .meta({
+          description: 'Homogeneous array, with at least one value, to match against the column.',
+        }),
     })
-    .refine(
-      ({ kind, condition }) =>
-        kind !== 'esql' || condition.operator !== ASCODE_FILTER_OPERATOR.RANGE,
-      {
-        path: ['kind'],
-        message:
-          'A filter on a column created by an ES|QL query supports the `is`, `is_one_of` and `exists` operators, not `range`.',
-      }
-    )
-    .refine(
-      ({ kind, condition }) =>
-        kind !== 'esql' ||
-        condition.operator !== ASCODE_FILTER_OPERATOR.IS_ONE_OF ||
-        condition.value.length > 0,
-      {
-        path: ['condition', 'value'],
-        message: 'A filter on a column created by an ES|QL query needs at least one value.',
-      }
-    )
+    .meta({
+      description: 'Matches rows where `field` equals any value in a provided list.',
+      title: ASCODE_FILTER_OPERATOR.IS_ONE_OF,
+      id: 'kbn-as-code-filters-schema_esql_condition_is_one_of',
+    })
+);
+
+/**
+ * Conditions of an ES|QL filter, which can't be a range as it is not applied
+ */
+const esqlConditionSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('operator', [
+      singleConditionSchema,
+      esqlOneOfConditionSchema,
+      existsConditionSchema,
+    ])
     .meta({
       description:
-        'A filter that evaluates a single field condition such as equality, range, or existence.',
-      title: ASCODE_FILTER_TYPE.CONDITION,
-      id: 'kbn-as-code-filters-schema_asCodeConditionFilterSchema',
+        'A condition on a column created by an ES|QL query: `is`, `is_one_of` or `exists`.',
+      id: 'kbn-as-code-filters-schema_esqlConditionSchema',
+    })
+);
+
+/**
+ * Schema for the filters on the columns that an ES|QL query creates
+ */
+export const asCodeEsqlConditionFilterSchema = lazySchema(() =>
+  commonBasePropertiesSchema
+    .extend({
+      type: z.literal(ASCODE_FILTER_TYPE.ESQL_CONDITION),
+      condition: esqlConditionSchema,
+    })
+    .meta({
+      description:
+        'A filter on a column created by an ES|QL query, which cannot be expressed as a DSL query. It is applied as a `WHERE` clause to the ES|QL queries that have the column, and it is ignored by the other queries.',
+      title: ASCODE_FILTER_TYPE.ESQL_CONDITION,
+      id: 'kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema',
     })
 );
 
@@ -325,17 +358,20 @@ export const asCodeSpatialFilterSchema = commonBasePropertiesSchema
 
 /**
  * Main discriminated union schema for Filter
- * Uses 'type' as discriminator to validate condition, group, dsl, or spatial filters
+ * Uses 'type' as discriminator to validate condition, esql_condition, group, dsl, or spatial filters
  */
-export const asCodeFilterSchema = z
-  .discriminatedUnion('type', [
-    asCodeConditionFilterSchema,
-    asCodeGroupFilterSchema,
-    asCodeDSLFilterSchema,
-    asCodeSpatialFilterSchema,
-  ])
-  .meta({
-    description:
-      'A filter applied to query results. Can be a field condition (`condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).',
-    id: 'kbn-as-code-filters-schema_asCodeFilterSchema',
-  });
+export const asCodeFilterSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('type', [
+      asCodeConditionFilterSchema,
+      asCodeEsqlConditionFilterSchema,
+      asCodeGroupFilterSchema,
+      asCodeDSLFilterSchema,
+      asCodeSpatialFilterSchema,
+    ])
+    .meta({
+      description:
+        'A filter applied to query results. Can be a field condition (`condition`), a condition on an ES|QL column (`esql_condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).',
+      id: 'kbn-as-code-filters-schema_asCodeFilterSchema',
+    })
+);
