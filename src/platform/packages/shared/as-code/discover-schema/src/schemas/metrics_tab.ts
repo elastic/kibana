@@ -63,14 +63,6 @@ export const discoverSessionApiMetricsTabTypeStateSchema = lazySchema(() =>
       grid_sort_direction: z.enum(METRICS_GRID_SORT_DIRECTIONS).optional().meta({
         description: 'Direction of the metrics grid order. If omitted, defaults to ascending.',
       }),
-      show_exemplars: z
-        .boolean()
-        .optional()
-        .meta({
-          openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } },
-          description:
-            'Whether metric exemplars are drawn on the charts. If omitted, they are hidden.',
-        }),
     })
     .strict()
 );

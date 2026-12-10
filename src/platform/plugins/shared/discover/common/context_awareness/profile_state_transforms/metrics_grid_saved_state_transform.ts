@@ -22,21 +22,13 @@ export const METRICS_GRID_SAVED_STATE_TRANSFORM = createProfileSavedStateTransfo
     gaugeAggregation: settings.gaugeAggregation,
     histogramPercentile: settings.histogramPercentile,
     histogramVisualization: settings.histogramVisualization,
-    showExemplars: settings.showExemplars,
     gridSortField: settings.sortField,
     gridSortDirection: settings.sortDirection,
   }),
-  // Settings added after a session was saved come back undefined, which is why they are optional in
-  // the saved object. Fall back to their defaults rather than leaving them unset, so that restoring
-  // a session replaces what is on screen instead of silently keeping it. Tab initialization applies
-  // URL state after this result, so a shared link still wins over the defaults filled in here.
-  fromSavedState: ({
-    gridSortField,
-    gridSortDirection,
-    histogramVisualization,
-    showExemplars,
-    ...settings
-  }) => {
+  // Sessions saved before sort or a visualization was persisted omit those fields. Fill in the
+  // defaults so Reset replaces the current values instead of keeping them. Tab initialization
+  // applies URL state after this result, so a shared link can still override the default chart.
+  fromSavedState: ({ gridSortField, gridSortDirection, histogramVisualization, ...settings }) => {
     return [
       {
         ...settings,
@@ -44,7 +36,6 @@ export const METRICS_GRID_SAVED_STATE_TRANSFORM = createProfileSavedStateTransfo
         sortDirection: gridSortDirection ?? METRICS_GRID_SORT_DEFAULTS.sortDirection,
         histogramVisualization:
           histogramVisualization ?? METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
-        showExemplars: showExemplars ?? METRICS_GRID_SETTINGS_DEFAULTS.showExemplars,
       },
     ];
   },

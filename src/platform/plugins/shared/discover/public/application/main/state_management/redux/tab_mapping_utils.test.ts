@@ -944,7 +944,8 @@ describe('tab mapping utils', () => {
       dimensions: string[]
     ): NonNullable<DiscoverSessionTab['tabTypeState']> => ({
       type: DiscoverTabType.Metrics,
-      ...METRICS_GRID_SETTINGS_DEFAULTS,
+      // `showExemplars` lives in the URL and tab state only, so it is neither saved nor restored.
+      ...omit(METRICS_GRID_SETTINGS_DEFAULTS, 'showExemplars'),
       gridSortField: METRICS_GRID_SORT_DEFAULTS.sortField,
       gridSortDirection: METRICS_GRID_SORT_DEFAULTS.sortDirection,
       dimensions,
@@ -967,7 +968,7 @@ describe('tab mapping utils', () => {
       expect(tabState.initialInternalState?.tabType).toBe(DiscoverTabType.Metrics);
       expect(tabState.profileState).toEqual({
         metricsState: {
-          ...METRICS_GRID_SETTINGS_DEFAULTS,
+          ...omit(METRICS_GRID_SETTINGS_DEFAULTS, 'showExemplars'),
           ...METRICS_GRID_SORT_DEFAULTS,
           dimensions: ['host.name'],
         },
