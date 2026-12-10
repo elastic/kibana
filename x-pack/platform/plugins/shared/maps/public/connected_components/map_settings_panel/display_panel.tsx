@@ -31,7 +31,10 @@ const PROJECTION_OPTIONS = [
 
 interface Props {
   settings: MapSettings;
-  updateMapSetting: (settingKey: string, settingValue: string | number | boolean) => void;
+  updateMapSetting: (
+    settingKey: keyof MapSettings,
+    settingValue: string | number | boolean
+  ) => void;
 }
 
 export function DisplayPanel({ settings, updateMapSetting }: Props) {

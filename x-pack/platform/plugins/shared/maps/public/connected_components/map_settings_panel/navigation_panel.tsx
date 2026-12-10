@@ -32,7 +32,10 @@ import { ValidatedRange } from '../../components/validated_range';
 interface Props {
   center: MapCenter;
   settings: MapSettings;
-  updateMapSetting: (settingKey: string, settingValue: string | number | boolean | object) => void;
+  updateMapSetting: (
+    settingKey: keyof MapSettings,
+    settingValue: string | number | boolean | object
+  ) => void;
   zoom: number;
 }
 

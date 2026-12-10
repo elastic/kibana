@@ -16,7 +16,10 @@ import { MbValidatedColorPicker } from '../../classes/styles/vector/components/c
 
 interface Props {
   settings: MapSettings;
-  updateMapSetting: (settingKey: string, settingValue: string | number | boolean) => void;
+  updateMapSetting: (
+    settingKey: keyof MapSettings,
+    settingValue: string | number | boolean
+  ) => void;
 }
 
 export function SpatialFiltersPanel({ settings, updateMapSetting }: Props) {

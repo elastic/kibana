@@ -121,7 +121,7 @@ export function trackMapSettings() {
 }
 
 export function updateMapSetting(
-  settingKey: string,
+  settingKey: keyof MapSettings,
   settingValue: string | boolean | number | object
 ) {
   return (dispatch: ThunkDispatch<MapStoreState, void, AnyAction>) => {
