@@ -6,8 +6,9 @@
 #   The AlertZero-owned classification step of the Alert Triage worker. The Alert Triage
 #   batch calls it with one rule's alerts; every alert is classified (true_positive /
 #   false_positive / inconclusive) and the verdicts are returned as workflow output. The
-#   caller records them (tags, notes, close proposals). This workflow writes nothing back
-#   to the alerts.
+#   caller records them (tags, notes, close proposals). This workflow only writes an error
+#   note on an alert it returned no verdict for, and closes alerts inline only when a caller
+#   turns auto-close on (the Alert Triage batch never does).
 #
 #   It started as a copy of the standalone Alert Analysis workflow, reduced to the
 #   Worker path. It reads no Security Solution setting: the model tier and thresholds are
