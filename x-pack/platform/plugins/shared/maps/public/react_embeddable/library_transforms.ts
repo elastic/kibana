@@ -8,7 +8,8 @@
 import type { HasLibraryTransforms } from '@kbn/presentation-publishing';
 import { getCore } from '../kibana_services';
 import type { MapAttributes } from '../../server';
-import { hasLibraryItemWithTitle, getMapClient } from '../content_management';
+import { hasLibraryItemWithTitle } from '../library/has_library_item_with_title';
+import { mapsLibraryClient } from '../library/maps_library_client';
 import type { MapByValueState, MapByReferenceState, MapEmbeddableState } from '../../common';
 
 export function getByReferenceState(state: MapEmbeddableState | undefined, savedObjectId: string) {
@@ -42,15 +43,11 @@ export function initializeLibraryTransforms(
     },
     saveToLibrary: async (title: string) => {
       const state = serializeByValue();
-      const {
-        item: { id: savedObjectId },
-      } = await getMapClient().create({
-        data: {
-          ...state.attributes,
-          title,
-        },
+      const { id } = await mapsLibraryClient.create({
+        ...state.attributes,
+        title,
       });
-      return savedObjectId;
+      return id;
     },
     getSerializedStateByReference: serializeByReference,
     getSerializedStateByValue: serializeByValue,

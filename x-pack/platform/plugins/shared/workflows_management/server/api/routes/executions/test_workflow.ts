@@ -47,13 +47,41 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
               inputs: schema.recordOf(schema.string(), schema.any(), {
                 meta: { description: 'Key-value inputs for the test execution.' },
               }),
+              debug: schema.maybe(
+                schema.object(
+                  {
+                    enabled: schema.boolean({
+                      meta: {
+                        description:
+                          'When `true`, steps with a `mock` return the mocked output or error instead of running, and execution pauses at breakpoints. When `false`, mocks and breakpoints are ignored and steps run normally, including calls to connectors and external services.',
+                      },
+                    }),
+                    breakpoints: schema.maybe(
+                      schema.arrayOf(schema.boundedString({ minLength: 1, maxLength: 512 }), {
+                        maxSize: 200,
+                        meta: {
+                          description:
+                            "Names of the steps to pause at, before each step runs. To continue, use the resume execution API. Names that don't match a step are ignored. Flow-control steps such as `if` and `foreach`, and steps in parallel branches, don't pause.",
+                        },
+                      })
+                    ),
+                  },
+                  {
+                    meta: {
+                      description:
+                        'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it. Debugging a workflow that runs as a service account (`settings.run_as`) also requires the `manage_security` cluster privilege.',
+                      availability: { since: '9.7.0', stability: 'tech_preview' },
+                    },
+                  }
+                )
+              ),
             }),
           },
         },
       },
       withAvailabilityCheck(async (context, request, response) => {
         try {
-          const { workflowId, workflowYaml, inputs: rawInputs } = request.body;
+          const { workflowId, workflowYaml, inputs: rawInputs, debug } = request.body;
 
           if (!workflowId && !workflowYaml) {
             return response.badRequest({
@@ -73,6 +101,7 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
             workflowId,
             workflowYaml,
             inputs,
+            debug,
             spaceId,
             request,
           });

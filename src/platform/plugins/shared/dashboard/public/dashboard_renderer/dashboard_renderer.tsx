@@ -20,7 +20,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { apm } from '@elastic/apm-rum';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
 import type { LocatorPublic } from '@kbn/share-plugin/common';
 import { ExitFullScreenButtonKibanaProvider } from '@kbn/shared-ux-button-exit-full-screen';

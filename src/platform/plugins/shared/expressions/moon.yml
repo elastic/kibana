@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/plugins/shared/expressions
 dependsOn:
   - '@kbn/core'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/logging'
@@ -30,6 +29,8 @@ dependsOn:
   - '@kbn/tinymath'
   - '@kbn/panel-loader'
   - '@kbn/es-query'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

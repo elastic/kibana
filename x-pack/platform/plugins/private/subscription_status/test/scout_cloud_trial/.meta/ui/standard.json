@@ -1,5 +1,5 @@
 {
-  "sha1": "eaeff194c4b57293bbb58e971cb1837b0464edd9",
+  "sha1": "223782f1c5448f03d53ac5f59ea83a05b0f04e1d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/subscription_status/test/scout_cloud_trial/ui/tests/billing_admin.spec.ts",
-        "line": 16,
-        "column": 54
+        "line": 17,
+        "column": 18
       }
     },
     {
