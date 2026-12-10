@@ -56,12 +56,13 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(4),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
 
     expect(outcome).toEqual({ created: 2, updated: 1, noop: 1 });
   });
 
-  it('does not refresh the index', async () => {
+  it('refreshes the target index after the bulk only when refresh is true', async () => {
     const impl = mockHelpersBulk([], ['created']);
 
     await ingestEntities({
@@ -69,10 +70,18 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(1),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
+    });
+    await ingestEntities({
+      esClient,
+      esqlResponse: makeEsqlResponse(1),
+      targetIndex: TARGET_INDEX,
+      logger,
+      refresh: true,
     });
 
-    expect(impl.mock.calls[0][0]).not.toHaveProperty('refreshOnCompletion');
-    expect(esClient.indices.refresh).not.toHaveBeenCalled();
+    expect(impl.mock.calls[0][0].refreshOnCompletion).toBe(false);
+    expect(impl.mock.calls[1][0].refreshOnCompletion).toBe(TARGET_INDEX);
   });
 
   it('accounts for every row sent: created + updated + noop + dropped', async () => {
@@ -88,6 +97,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(rowCount),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
       onDropped,
     });
 
@@ -104,6 +114,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(0),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
 
     expect(outcome).toEqual({ created: 0, updated: 0, noop: 0 });
@@ -117,6 +128,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(2),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
     expect(logger.error).not.toHaveBeenCalled();
   });
@@ -132,6 +144,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(3),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
@@ -151,6 +164,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(2),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
       onDropped,
     });
     expect(onDropped).toHaveBeenCalledTimes(2);
@@ -164,6 +178,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(2),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
       onDropped,
     });
     expect(onDropped).not.toHaveBeenCalled();
@@ -180,6 +195,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(3),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
     const [message] = logger.error.mock.calls[0];
@@ -194,6 +210,7 @@ describe('ingestEntities', () => {
       esqlResponse: makeEsqlResponse(0),
       targetIndex: TARGET_INDEX,
       logger,
+      refresh: false,
     });
     expect(esClient.helpers.bulk).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();

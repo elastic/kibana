@@ -328,6 +328,7 @@ describe('LogsExtractionClient', () => {
         targetIndex: expect.stringContaining('.entities.v2.latest.default'),
         logger: expect.any(Object),
         abortController: undefined,
+        refresh: false,
         onDropped: expect.any(Function),
       });
 
@@ -995,6 +996,24 @@ describe('LogsExtractionClient', () => {
         return context;
       };
 
+      // A failed refresh is tried again twice, after 0.5 s and then 1 s. Fake timers skip the waits.
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      const extractWithRetries = async (
+        sliceClient: LogsExtractionClient,
+        opts?: Parameters<LogsExtractionClient['extractLogs']>[1]
+      ) => {
+        const run = sliceClient.extractLogs('user', opts);
+        await jest.advanceTimersByTimeAsync(2000);
+        return run;
+      };
+
       it('refreshes the latest index once at the end of a slice, not after every entity page', async () => {
         const { client: sliceClient, mockRefresh } = setup();
         mockExecuteEsqlQuery
@@ -1060,7 +1079,7 @@ describe('LogsExtractionClient', () => {
         expect(mockRefresh).not.toHaveBeenCalled();
       });
 
-      it('stops the run when the refresh fails and does not move the checkpoint past the slice', async () => {
+      it('stops the run when the refresh still fails after its retries and does not move the checkpoint past the slice', async () => {
         const {
           client: sliceClient,
           mockRefresh,
@@ -1073,10 +1092,12 @@ describe('LogsExtractionClient', () => {
           .mockResolvedValueOnce(fullPage)
           .mockResolvedValueOnce(shortPage);
 
-        const result = await sliceClient.extractLogs('user');
+        const result = await extractWithRetries(sliceClient);
 
         expect(result.success).toBe(false);
         expect(!result.success && result.error).toBe(refreshError);
+        // The first attempt and two retries.
+        expect(mockRefresh).toHaveBeenCalledTimes(3);
         expect(descriptor.update).toHaveBeenCalledWith('user', {
           error: { message: refreshError.message, action: 'extractLogs' },
         });
@@ -1102,12 +1123,13 @@ describe('LogsExtractionClient', () => {
           .mockResolvedValueOnce(fullPage)
           .mockResolvedValueOnce(shortPage);
 
-        const result = await sliceClient.extractLogs('user');
+        const result = await extractWithRetries(sliceClient);
 
         expect(result.success).toBe(false);
         expect(!result.success && result.error).toEqual(
           expect.objectContaining({ message: expect.stringContaining('failed on 1 of 2 shards') })
         );
+        expect(mockRefresh).toHaveBeenCalledTimes(3);
         // Like any failed refresh: the saved entity cursor is not cleared, so the next run reads
         // this slice again.
         expect(descriptor.update).not.toHaveBeenCalledWith(
@@ -1116,6 +1138,57 @@ describe('LogsExtractionClient', () => {
             logExtractionState: expect.objectContaining({ paginationId: null }),
           })
         );
+      });
+
+      it('tries a failed refresh again and carries on when a later attempt works', async () => {
+        const {
+          client: sliceClient,
+          mockRefresh,
+          mockEngineDescriptorClient: descriptor,
+        } = setup();
+        mockRefresh.mockRejectedValueOnce(new Error('refresh failed'));
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+        expect(descriptor.update).not.toHaveBeenCalledWith(
+          'user',
+          expect.objectContaining({ error: expect.anything() })
+        );
+      });
+
+      it('also tries again when a refresh answers with failed shards, and carries on when it works', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        mockRefresh.mockResolvedValueOnce({ _shards: { total: 2, successful: 1, failed: 1 } });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient);
+
+        expect(result.success).toBe(true);
+        expect(mockRefresh).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not try the refresh again when the run is aborted', async () => {
+        const { client: sliceClient, mockRefresh } = setup();
+        const controller = new AbortController();
+        mockRefresh.mockImplementation(async () => {
+          controller.abort();
+          throw new Error('aborted');
+        });
+        mockExecuteEsqlQuery
+          .mockResolvedValueOnce(lastSliceProbe())
+          .mockResolvedValueOnce(shortPage);
+
+        const result = await extractWithRetries(sliceClient, { signal: controller.signal });
+
+        expect(result.success).toBe(false);
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -2292,10 +2365,10 @@ describe('LogsExtractionClient mid-slice resume', () => {
         ? { created: 0, updated: 0, noop: rows }
         : { created: rows, updated: 0, noop: 0 };
     });
-    ctx.mockRefresh.mockRejectedValueOnce(new Error('refresh failed'));
+    ctx.mockRefresh.mockRejectedValue(new Error('refresh failed'));
 
     // Run 1: page 1 is full and persists the cursor. Page 2 is short and is written, so the slice
-    // is done, and then the refresh at the end of the slice fails.
+    // is done, and then the refresh at the end of the slice fails, also after its retries.
     mockExecuteEsqlQuery
       .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEndTimestamp))
       .mockResolvedValueOnce({
@@ -2310,7 +2383,10 @@ describe('LogsExtractionClient mid-slice resume', () => {
         values: [['2025-01-15T10:03:00.000Z', 'hash3', 'entity3']],
       });
 
-    const run1 = await ctx.client.extractLogs('user');
+    const run1Promise = ctx.client.extractLogs('user');
+    // The refresh is tried 3 times, with 0.5 s and then 1 s between the attempts.
+    await jest.advanceTimersByTimeAsync(2000);
+    const run1 = await run1Promise;
     expect(run1.success).toBe(false);
 
     // The last state saved is still the cursor of page 1: the slice was not marked as done.
@@ -2326,6 +2402,7 @@ describe('LogsExtractionClient mid-slice resume', () => {
 
     // Run 2 resumes from that state. It reads the last page again and this time the refresh works.
     isRewrite = true;
+    ctx.mockRefresh.mockResolvedValue({ _shards: { total: 1, successful: 1, failed: 0 } });
     ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
       createMockEngineDescriptor('user', {
         checkpointTimestamp: persistedState.checkpointTimestamp ?? undefined,
@@ -2349,9 +2426,9 @@ describe('LogsExtractionClient mid-slice resume', () => {
     expect(resumedQuery).toContain(`@timestamp <= TO_DATETIME("${sliceEndTimestamp}")`);
     // The last page of run 1 is written again. That is safe because the upserts are idempotent.
     expect(ingestedIds).toEqual(['entity1', 'entity2', 'entity3', 'entity3']);
-    // One failed refresh in run 1 and one successful refresh in run 2, although every write of run 2
-    // was a no-op.
-    expect(ctx.mockRefresh).toHaveBeenCalledTimes(2);
+    // Three failed attempts in run 1 and one successful refresh in run 2, although every write of
+    // run 2 was a no-op.
+    expect(ctx.mockRefresh).toHaveBeenCalledTimes(4);
   });
 
   it('refreshes a resumed slice even when no row is left to write', async () => {
