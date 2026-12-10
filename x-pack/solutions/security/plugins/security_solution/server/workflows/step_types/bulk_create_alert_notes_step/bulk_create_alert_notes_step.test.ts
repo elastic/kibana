@@ -36,8 +36,8 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
       headers: {},
       body: {
         created: [
-          { noteId: 'n-a', eventId: 'a' },
-          { noteId: 'n-b', eventId: 'b' },
+          { note_id: 'n-a', alert_id: 'a' },
+          { note_id: 'n-b', alert_id: 'b' },
         ],
         errors: [],
       },
@@ -67,7 +67,7 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
       status: 200,
       headers: {},
       body: {
-        created: [{ noteId: 'n-a', eventId: 'a' }],
+        created: [{ note_id: 'n-a', alert_id: 'a' }],
         errors: [{ alert_id: 'b', message: 'Too many notes', status_code: 403 }],
       },
     });
@@ -82,31 +82,9 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
     });
   });
 
-  it('splits large selections into batches of 100 alerts', async () => {
-    const alertIds = Array.from({ length: 250 }, (_, i) => `alert-${i}`);
-    context.input.alert_ids = alertIds;
-    callKibanaApi.mockImplementation(({ body }: { body: { alert_ids: string[] } }) =>
-      Promise.resolve({
-        status: 200,
-        headers: {},
-        body: {
-          created: body.alert_ids.map((id) => ({ noteId: `n-${id}`, eventId: id })),
-          errors: [],
-        },
-      })
-    );
-
-    const result = await bulkCreateAlertNotesStepDefinition.handler(context);
-
-    expect(callKibanaApi.mock.calls.map(([{ body }]) => body.alert_ids.length)).toEqual([
-      100, 100, 50,
-    ]);
-    expect(result.output?.created).toHaveLength(250);
-  });
-
-  it('sends each alert once across batches', async () => {
-    const alertIds = Array.from({ length: 150 }, (_, i) => `alert-${i}`);
-    context.input.alert_ids = [...alertIds, ...alertIds];
+  it('sends the whole selection in one request, each alert once', async () => {
+    const alertIds = Array.from({ length: 2000 }, (_, i) => `alert-${i}`);
+    context.input.alert_ids = [...alertIds, ...alertIds.slice(0, 10)];
     callKibanaApi.mockResolvedValue({
       status: 200,
       headers: {},
@@ -115,28 +93,8 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
 
     await bulkCreateAlertNotesStepDefinition.handler(context);
 
-    expect(callKibanaApi.mock.calls.flatMap(([{ body }]) => body.alert_ids)).toEqual(alertIds);
-  });
-
-  it('keeps earlier results and reports the alerts of a rejected batch as failed', async () => {
-    context.input.alert_ids = Array.from({ length: 150 }, (_, i) => `alert-${i}`);
-    callKibanaApi
-      .mockResolvedValueOnce({
-        status: 200,
-        headers: {},
-        body: { created: [{ noteId: 'n-0', eventId: 'alert-0' }], errors: [] },
-      })
-      .mockRejectedValueOnce(new Error('Network error'));
-
-    const result = await bulkCreateAlertNotesStepDefinition.handler(context);
-
-    expect(result.output?.success).toBe(false);
-    expect(result.output?.created).toEqual([{ note_id: 'n-0', alert_id: 'alert-0' }]);
-    expect(result.output?.failed).toHaveLength(50);
-    expect(result.output?.failed[0]).toEqual({
-      alert_id: 'alert-100',
-      message: 'Network error',
-    });
+    expect(callKibanaApi).toHaveBeenCalledTimes(1);
+    expect(callKibanaApi.mock.calls[0][0].body.alert_ids).toEqual(alertIds);
   });
 
   it('fails the step when the route rejects the request', async () => {
