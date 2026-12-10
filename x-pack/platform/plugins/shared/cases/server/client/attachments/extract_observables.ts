@@ -12,6 +12,7 @@ import {
   CASE_CONFIGURE_SAVED_OBJECT,
 } from '../../../common/constants';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { Case } from '../../../common/types/domain';
 import type { AlertInfo } from '../../common/types';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
@@ -101,9 +102,9 @@ const getObservableTypesForOwner = async (
  * - Never throws — a failure here must not abort the attachment creation.
  * - Returns the patched case when new observables were saved, otherwise `undefined`.
  *
- * `theCase` is the case the attachments were authorized against, as of their write. The add starts
- * from it, so a case that an import gave another owner since then fails the add, rather than be
- * returned to a caller authorized only for this owner.
+ * `owner` is the owner the attachments were authorized against. The add reads the case again and
+ * skips a case that an import gave another owner since, rather than return it to a caller
+ * authorized only for this owner.
  *
  * Authorization note: the resulting write to `observables` / `total_observables`
  * is a side effect of an already-authorized bulkCreateAttachments operation and
@@ -114,20 +115,16 @@ const getObservableTypesForOwner = async (
 export const extractAndAddObservables = async (
   caseId: string,
   attachments: UnifiedAttachmentPayload[],
-  theCase: CaseSavedObjectTransformed,
+  { settings, owner }: Pick<Case, 'settings' | 'owner'>,
   clientArgs: CasesClientArgs
 ): Promise<CaseSavedObjectTransformed | undefined> => {
-  const {
-    attributes: { settings, owner },
-  } = theCase;
-
   if (!settings?.extractObservables) {
     return;
   }
 
   const {
     logger,
-    services: { alertsService, licensingService },
+    services: { alertsService, caseService, licensingService },
   } = clientArgs;
 
   try {
@@ -196,11 +193,22 @@ export const extractAndAddObservables = async (
       return;
     }
 
+    // Read again rather than passed in by the attachment routes: after the attachments' write, their
+    // copy of the case has its first read's observables but a later version, which would let the
+    // add overwrite observables saved since.
+    const currentCase = await caseService.getCase({ id: caseId });
+    if (currentCase.attributes.owner !== owner) {
+      logger.warn(
+        `[extractAndAddObservables] Skipping observable extraction for case ${caseId}: its owner changed while the attachments were added`
+      );
+      return;
+    }
+
     const result = await applyObservablesToCase(
       caseId,
       observablesWithinBounds,
       clientArgs,
-      theCase
+      currentCase
     );
     if (result.status === 'skipped') {
       logger.debug(

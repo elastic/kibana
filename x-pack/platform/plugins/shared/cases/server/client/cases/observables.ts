@@ -241,10 +241,11 @@ type ApplyObservablesResult =
  * re-extraction of the same alert), and reports whether that was because
  * every observable was already stored or because the case is full.
  *
- * @param prefetchedCase - The case the caller was authorized against, which saves a getCase
- *   round-trip. The add starts from it, so a case that an import gave another owner since then
- *   fails the add; without it, the add starts from a new read. When provided, `caseId` is ignored
- *   for the initial fetch.
+ * @param prefetchedCase - The case as a read returned it, with the owner the caller was authorized
+ *   against, which saves a getCase round-trip. The add starts from it: a case that an import gave
+ *   another owner since then fails the add, and attributes older than the version would overwrite
+ *   observables saved since. Without it, the add starts from a new read. When provided, `caseId`
+ *   is ignored for the initial fetch.
  */
 export const applyObservablesToCase = async (
   caseId: string,
