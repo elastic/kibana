@@ -592,12 +592,12 @@ describe('customContentEmbeddableFactory', () => {
         await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
       });
 
-      it('hands out the time slice it fetches with, so Explore in Discover opens the same hour', async () => {
+      it('opens Discover on the time slice it fetches with', async () => {
         const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
         await act(async () => render(<embeddable.Component />));
 
-        await waitFor(() =>
-          expect(embeddable.api.getFetchContext().timeRange).toEqual(
+        await waitFor(async () =>
+          expect((await embeddable.api.getDiscoverParams())?.timeRange).toEqual(
             expect.objectContaining({
               from: '2026-03-01T10:00:00.000Z',
               to: '2026-03-01T11:00:00.000Z',
@@ -764,11 +764,47 @@ describe('customContentEmbeddableFactory', () => {
     });
   });
 
-  describe('fetch context', () => {
-    it("hands out only the filters it fetches with, leaving out another section's", async () => {
-      const ownFilter = { meta: { key: 'status' }, query: { match_phrase: { status: 'active' } } };
+  describe('Explore in Discover', () => {
+    it('opens its one query in Discover', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+      expect(await embeddable.api.getDiscoverParams()).toEqual({
+        query: { esql: 'FROM logs | STATS count = COUNT(*)' },
+        timeRange: undefined,
+        esqlApproximation: false,
+      });
+    });
+
+    it.each([
+      ['no query', []],
+      ['several queries', ['FROM a', 'FROM b']],
+    ])('cannot be opened in Discover with %s', async (_, esqlQuery) => {
+      const { embeddable } = await buildEmbeddable({ ...baseState, esql_query: esqlQuery });
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+      expect(await embeddable.api.getDiscoverParams()).toBeUndefined();
+    });
+
+    it('follows the queries as they change', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      act(() =>
+        embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a', 'FROM b'] })
+      );
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+
+      act(() => embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a'] }));
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+    });
+
+    it("opens with the filters it fetches with, leaving out another section's", async () => {
+      const ownFilter = {
+        meta: { type: 'phrase', key: 'status', params: { query: 'active' } },
+        query: { match_phrase: { status: 'active' } },
+      };
       const otherSectionFilter = {
-        meta: { key: 'host', group: 'section-b' },
+        meta: { type: 'phrase', key: 'host', params: { query: 'x' }, group: 'section-b' },
         query: { match_phrase: { host: 'x' } },
       };
       const { embeddable } = await buildEmbeddable(baseState, {
@@ -778,9 +814,15 @@ describe('customContentEmbeddableFactory', () => {
       });
       await act(async () => render(<embeddable.Component />));
 
-      await waitFor(() => expect(embeddable.api.getFetchContext().filters).toEqual([ownFilter]));
+      await waitFor(async () =>
+        expect((await embeddable.api.getDiscoverParams())?.query).toEqual({
+          esql: 'FROM logs\n| WHERE `status` : "active" | STATS count = COUNT(*)',
+        })
+      );
     });
+  });
 
+  describe('fetch context', () => {
     it('holds the panel back until the dashboard publishes its control values', async () => {
       const isFetchPaused$ = new BehaviorSubject(true);
       const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };

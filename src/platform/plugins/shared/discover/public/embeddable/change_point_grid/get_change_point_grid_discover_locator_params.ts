@@ -7,10 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
-import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import type { PanelDiscoverParams } from '@kbn/discover-utils';
 import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
-import type { DiscoverAppLocatorParams } from '../../../common';
 import type { ChangePointGridSearchRequest } from './resolve_change_point_grid_search_request';
 
 /** Builds a Discover location for the query and context the panel is currently showing. */
@@ -22,7 +20,7 @@ export const getChangePointGridDiscoverLocatorParams = ({
   esql: string;
   searchContext: ChangePointGridSearchRequest;
   parentApi?: unknown;
-}): DiscoverAppLocatorParams => {
+}): PanelDiscoverParams => {
   const { query, esqlControls } = getEsqlDiscoverParams({
     esql,
     query: searchContext.inputQuery,
@@ -34,10 +32,6 @@ export const getChangePointGridDiscoverLocatorParams = ({
     query,
     timeRange: searchContext.timeRange,
     esqlApproximation: searchContext.isApproximate,
-    ...(esqlControls
-      ? {
-          esqlControls: esqlControls as ControlPanelsState<OptionsListESQLControlState>,
-        }
-      : {}),
+    ...(esqlControls ? { esqlControls } : {}),
   };
 };
