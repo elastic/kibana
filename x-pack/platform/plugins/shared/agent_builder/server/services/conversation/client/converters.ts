@@ -356,7 +356,7 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   };
 };
 
-const withoutFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
+const filterFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
   conversation: T
 ): Omit<T, 'feedback'> => {
   if (conversation.permissions.feedback) {
@@ -435,7 +435,7 @@ export const toResponseConversation = ({
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 
-  return withoutFeedback(withPermissions({ conversation, user, authorizingConversation }));
+  return filterFeedback(withPermissions({ conversation, user, authorizingConversation }));
 };
 
 export const toResponseConversationWithoutRounds = ({
@@ -456,7 +456,7 @@ export const toResponseConversationWithoutRounds = ({
     resolveTemplate
   );
 
-  return withoutFeedback(withPermissions({ conversation, user }));
+  return filterFeedback(withPermissions({ conversation, user }));
 };
 
 interface ConversationListEsResponse {
