@@ -677,7 +677,11 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             min={0}
             onChange={(e) => {
               updateAgentPolicy({
-                inactivity_timeout: e.target.value ? Number(e.target.value) : 0,
+                inactivity_timeout: e.target.validity?.badInput
+                  ? NaN
+                  : e.target.value
+                  ? Number(e.target.value)
+                  : 0,
               });
             }}
             isInvalid={Boolean(touchedFields.inactivity_timeout && validation.inactivity_timeout)}
@@ -956,7 +960,11 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             min={0}
             onChange={(e) => {
               updateAgentPolicy({
-                unenroll_timeout: e.target.value ? Number(e.target.value) : 0,
+                unenroll_timeout: e.target.validity?.badInput
+                  ? NaN
+                  : e.target.value
+                  ? Number(e.target.value)
+                  : 0,
               });
             }}
             isInvalid={Boolean(touchedFields.unenroll_timeout && validation.unenroll_timeout)}
