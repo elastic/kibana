@@ -40,7 +40,11 @@ import {
 } from '@kbn/presentation-publishing';
 import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import { CSV_REPORTING_ACTION } from '@kbn/reporting-export-types-csv-common';
+import {
+  CSV_JOB_TYPE,
+  CSV_JOB_TYPE_V2,
+  CSV_REPORTING_ACTION,
+} from '@kbn/reporting-export-types-csv-common';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
 import { IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
@@ -238,6 +242,7 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       return this.executeGenerate({
         title,
         searchModeParams: {
+          reportType: CSV_JOB_TYPE_V2,
           locatorParams: [
             {
               id: DISCOVER_APP_LOCATOR,
@@ -250,7 +255,7 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
 
     return this.executeGenerate({
       title,
-      searchModeParams: { searchSource, columns },
+      searchModeParams: { reportType: CSV_JOB_TYPE, searchSource, columns },
     });
   };
 }

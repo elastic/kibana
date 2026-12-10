@@ -17,6 +17,7 @@ import type { LocatorParams } from '@kbn/reporting-common/types';
 import { EuiCallOut, EuiText } from '@elastic/eui';
 import type { TimeRange } from '@kbn/es-query';
 import type { ExportGenerationOpts } from '@kbn/share-plugin/public/types';
+import { CSV_JOB_TYPE, CSV_JOB_TYPE_V2 } from '@kbn/reporting-export-types-csv-common';
 import type {
   ReportingCSVSharingData,
   ReportParamsGetter,
@@ -57,11 +58,12 @@ export const getCsvReportParams: ReportParamsGetter<
   // ES|QL is only supported by csv v2
   if (sharingData.isTextBased || useCsvV2) {
     // csv v2 uses locator params. Immediate exports use an absolute time range, so the report covers the
-    // window that was on screen. Scheduled reports keep the relative time range, which each run
-    // resolves anchored to its scheduled run time (forceNow).
+    // window that was on screen. Scheduled reports keep the relative time range, which is resolved
+    // by the server when each run executes.
     const { locatorParams } = sharingData;
 
     return {
+      reportType: CSV_JOB_TYPE_V2,
       locatorParams: useAbsoluteTime
         ? toAbsoluteTimeRange(locatorParams, sharingData.absoluteTimeRange)
         : locatorParams,
@@ -70,6 +72,7 @@ export const getCsvReportParams: ReportParamsGetter<
 
   // csv v1 uses search source and columns
   return {
+    reportType: CSV_JOB_TYPE,
     columns: sharingData.columns,
     searchSource: sharingData.getSearchSource({
       addGlobalTimeFilter: true,
@@ -90,8 +93,8 @@ export const getShareMenuItems =
     startServices$,
     csvConfig,
     isServerless = false,
-    useCsvV2 = true,
-  }: ExportModalShareOpts & { useCsvV2?: boolean }) =>
+    getUseCsvV2,
+  }: ExportModalShareOpts) =>
   ({
     objectType,
     objectTypeAlias,
@@ -100,6 +103,9 @@ export const getShareMenuItems =
   }: ShareContext<ReportingCSVSharingData>): Awaited<
     ReturnType<ExportShare<ReportingCSVSharingData>['config']>
   > => {
+    // Read when the export is built, so it follows the latest value of the flag
+    const useCsvV2 = getUseCsvV2?.() ?? true;
+
     const getSearchModeParams = ({
       forShareUrl,
       useAbsoluteTime,

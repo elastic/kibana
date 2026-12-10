@@ -126,9 +126,9 @@ export class CsvV2ExportType extends ExportType<
     const query = await locatorClient.queryFromLocator(params);
 
     if (query && 'esql' in query) {
-      // ES|QL has no data view or saved search to resolve columns from, and the columns to export
-      // are the visible ones in params.columns as they are, so columnsFromLocator doesn't apply here:
-      // it resolves a data view and adds the time field column, which ES|QL results don't need.
+      // ES|QL has no data view or saved search to resolve columns from: the columns to export are the
+      // visible ones in params.columns (Discover already adds the time field to them), so they are used
+      // as they are instead of going through columnsFromLocator.
       const columns = params.columns as string[] | undefined;
       const esqlVariables = params.esqlVariables as ESQLControlVariable[] | undefined;
       const timeFieldName = await locatorClient.timeFieldNameFromLocator(params);

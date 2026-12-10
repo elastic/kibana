@@ -24,8 +24,7 @@ export const reportingCsvExportShareIntegration = ({
     groupId: 'export',
     getShareIntegrationConfig: async (...args) => {
       const { getShareMenuItems } = await import('./csv_export_config');
-      const useCsvV2 = getUseCsvV2 ? getUseCsvV2() : true;
-      return getShareMenuItems({ apiClient, startServices$, csvConfig, isServerless, useCsvV2 })(
+      return getShareMenuItems({ apiClient, startServices$, csvConfig, isServerless, getUseCsvV2 })(
         ...args
       );
     },

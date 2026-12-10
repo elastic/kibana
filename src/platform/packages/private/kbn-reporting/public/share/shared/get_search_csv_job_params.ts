@@ -7,18 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JobAppParamsCSV, JobAppParamsCsvV2 } from '@kbn/reporting-export-types-csv-common';
-import { CSV_JOB_TYPE_V2, CSV_JOB_TYPE } from '@kbn/reporting-export-types-csv-common';
+import type { JobAppParamsCSV, JobAppParamsCsvV2 , CSV_JOB_TYPE } from '@kbn/reporting-export-types-csv-common';
+import { CSV_JOB_TYPE_V2 } from '@kbn/reporting-export-types-csv-common';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { LocatorParams, BaseParams } from '@kbn/reporting-common/types';
 import type { ReportingAPIClient } from '../../reporting_api_client';
 
 export type CsvSearchModeParams =
   | {
+      reportType: typeof CSV_JOB_TYPE;
       searchSource: SerializedSearchSourceFields;
       columns: string[] | undefined;
     }
   | {
+      reportType: typeof CSV_JOB_TYPE_V2;
       locatorParams: LocatorParams[];
     };
 
@@ -36,15 +38,14 @@ export const getSearchCsvJobParams = ({
   reportType: typeof CSV_JOB_TYPE_V2 | typeof CSV_JOB_TYPE;
   decoratedJobParams: BaseParams;
 } => {
-  // csv v2 is used when the search is described by locator params, csv v1 when it is described by a search source
-  const reportType = 'locatorParams' in searchModeParams ? CSV_JOB_TYPE_V2 : CSV_JOB_TYPE;
+  const { reportType } = searchModeParams;
 
   const commonJobParams = {
     title,
     objectType: 'search',
   };
 
-  if ('locatorParams' in searchModeParams) {
+  if (searchModeParams.reportType === CSV_JOB_TYPE_V2) {
     // csv v2 uses locator params
 
     return {
