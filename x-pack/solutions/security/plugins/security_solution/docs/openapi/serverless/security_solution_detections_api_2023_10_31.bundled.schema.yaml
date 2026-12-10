@@ -624,16 +624,19 @@ paths:
         feature; the `Trigger manual rule runs` privilege is not required.
 
 
-        The scheduler's id, name, scope, rule types, maximum number of
-        outstanding backfills and
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can
+        be sent. The
 
-        number of retries are managed by the Security Solution: they cannot be
-        set and are written
+        scheduler's id, name, scope, rule types, maximum number of outstanding
+        backfills and number
 
-        back to their Security Solution values on every request. A request that
-        sends only those
+        of retries are managed by the Security Solution and are written back to
+        their Security
 
-        fields sets no parameter and is rejected with `400`.
+        Solution values on every request; sending them, or any other property,
+        including the
+
+        read-only fields of a `GET` response, is rejected with `400`.
 
 
         A request whose write is overtaken by a concurrent request returns `409`
@@ -804,14 +807,19 @@ paths:
         feature; the `Trigger manual rule runs` privilege is not required.
 
 
-        The scheduler's id, name, scope, rule types, maximum number of
-        outstanding backfills and
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can
+        be sent. The
 
-        number of retries are managed by the Security Solution: they cannot be
-        set, are ignored when
+        scheduler's id, name, scope, rule types, maximum number of outstanding
+        backfills and number
 
-        sent, and are written back to their Security Solution values on every
-        request.
+        of retries are managed by the Security Solution and are written to their
+        Security Solution
+
+        values on every request; sending them, or any other property, including
+        the read-only
+
+        fields of a `GET` response, is rejected with `400`.
 
 
         A request whose write is overtaken by a concurrent request returns `409`

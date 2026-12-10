@@ -370,10 +370,11 @@ execution gaps in the gap fill range. Writing the scheduler requires the `Manage
 settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
 feature; the `Trigger manual rule runs` privilege is not required.
 
-The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
-number of retries are managed by the Security Solution: they cannot be set and are written
-back to their Security Solution values on every request. A request that sends only those
-fields sets no parameter and is rejected with `400`.
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
 
 A request whose write is overtaken by a concurrent request returns `409` instead of the other
 request's state; retrieve the scheduler and retry.
@@ -836,9 +837,11 @@ execution gaps in the gap fill range. Writing the scheduler requires the `Manage
 settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
 feature; the `Trigger manual rule runs` privilege is not required.
 
-The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
-number of retries are managed by the Security Solution: they cannot be set, are ignored when
-sent, and are written back to their Security Solution values on every request.
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
 
 A request whose write is overtaken by a concurrent request returns `409` instead of the other
 request's state; retrieve the scheduler and retry.
