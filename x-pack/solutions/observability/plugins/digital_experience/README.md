@@ -799,9 +799,24 @@ fixes itself, and nearly every application has a few, so they count as none; a s
 count of late buckets, doesn't grow with traffic. Events late by more than any wait, from clients
 that were offline or whose clocks are wrong, keep coming however long the task waits, so a raise
 is checked once the buckets counted since it span the 3-hour horizon, as the share that raised it
-did: unless the late share has at least halved, the wait goes back, and won't try that step again
-for a day. A wait that doesn't help is undone after about 3 hours. The wait is kept in the task's state (`syncDelaySeconds`), and status and
-readers allow the summaries that much more lag.
+did: unless the late share has at least halved or dropped under 1%, the wait goes back, and won't
+try that step again for a day. A wait that doesn't help is undone after about 3 hours. A probe the
+run's budget cuts short resumes in the next run, which counts the late events the first part found
+with its own, and only a finished probe moves the wait. The wait is kept in the task's state
+(`syncDelaySeconds`), and status and readers allow the summaries that much more lag.
+
+Real browser traffic sends some events minutes late (a tab put to sleep, a page flushing its
+events as it unloads), so on many applications the wait settles at 5 or 15 minutes. Until the
+summaries catch up, a session can look short or missing:
+
+- A session with no summary yet returns 404 on its detail, visits and visit matches, so the player
+  can't open it. This lasts the wait plus the task's interval, and for a session that arrived
+  late, up to the next probe.
+- A session whose late events aren't summarized yet shows its old event count, start and replay
+  flag, while its pages and timeline already read the raw events. Late events from before its start
+  fall outside its timeline until the rebuild moves the start back.
+- Ranges up to now shorter than about 100 times the lag threshold read raw events instead of the
+  summaries: at the 30-minute step, ranges under about 55 hours.
 
 ### Where summaries are stored, and how they are deleted
 

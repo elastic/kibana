@@ -38,6 +38,7 @@ import {
   pruneBucketCounts,
   reconcileDirtyBuckets,
   type BucketReconcileState,
+  carriedLateEventsOf,
   type SyncDelayChange,
   type SyncDelayState,
 } from './reconcile_buckets';
@@ -110,6 +111,8 @@ const bucketReconcileFields = {
   /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
   bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** Late events a probe the budget cut short found in the buckets it finished, for the next probe. */
+  lateEventsCarried: schema.maybe(schema.number()),
   /** How recent an event may be and still wait for the next run; longer while events arrive late. */
   syncDelaySeconds: schema.maybe(schema.number()),
   /** Late probes in a row (positive), or probes in a row with under 1% late (negative). */
@@ -457,6 +460,7 @@ export const runSessionsTask = async ({
               ),
               bucketTrackedFrom: state.bucketTrackedFrom,
               lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+              ...carriedLateEventsOf(state),
             };
       const elapsed = Date.now() - started;
       if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
@@ -487,8 +491,8 @@ export const runSessionsTask = async ({
               } sessions${reconciled.finished ? '' : ', the rest are left for the next run'}.`
             );
           }
-          // A probe the budget cut short runs again next time over the same late events, so only
-          // a finished one counts towards the wait.
+          // A probe the budget cut short resumes next run, which counts its late events with its
+          // own, so only a finished one counts towards the wait.
           if (syncDelay && reconciled.finished) {
             const { state: delayed, change } = nextSyncDelay(syncDelay, reconciled, {
               now,

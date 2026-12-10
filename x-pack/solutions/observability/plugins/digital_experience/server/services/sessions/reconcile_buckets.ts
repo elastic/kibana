@@ -46,7 +46,20 @@ export interface BucketReconcileState {
   bucketCounts?: BucketCounts;
   bucketTrackedFrom?: string | null;
   lastReconcileProbeAt?: string | null;
+  /**
+   * Late events a probe the budget cut short found in the buckets it finished. Their baselines
+   * moved, so the resumed probe no longer sees them; it counts them with its own.
+   */
+  lateEventsCarried?: number;
 }
+
+/** The carried late events of a state, left out when there are none. */
+export const carriedLateEventsOf = ({
+  lateEventsCarried,
+}: Pick<BucketReconcileState, 'lateEventsCarried'>): Pick<
+  BucketReconcileState,
+  'lateEventsCarried'
+> => (lateEventsCarried ? { lateEventsCarried } : {});
 
 export interface DirtyBucket {
   startMs: number;
@@ -436,6 +449,7 @@ export const reconcileDirtyBuckets = async ({
         bucketCounts: counts,
         bucketTrackedFrom: iso(trackedFromMs),
         lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+        ...carriedLateEventsOf(state),
       },
       probedEvents: 0,
       lateEvents: 0,
@@ -468,10 +482,11 @@ export const reconcileDirtyBuckets = async ({
 
   // How much of what the buckets hold came late, over the ones counted since `measureFromMs`:
   // those show how well the wait they were counted with works.
+  const measures = (startMs: number): boolean => startMs >= (measureFromMs ?? trackedFromMs);
   let probedEvents = 0;
   let lateEvents = 0;
   for (let startMs = trackedFromMs; startMs < sealedToMs; startMs += config.bucketMs) {
-    if (startMs >= (measureFromMs ?? trackedFromMs)) {
+    if (measures(startMs)) {
       const key = String(startMs);
       const actualCount = actual[key] ?? 0;
       probedEvents += actualCount;
@@ -490,6 +505,16 @@ export const reconcileDirtyBuckets = async ({
 
   let rebuiltSessions = 0;
   let completedBuckets = 0;
+  // The late events in the buckets this probe finishes, which a resumed probe would no longer see.
+  let settledLateEvents = 0;
+  const settle = ({ startMs, actualCount }: DirtyBucket): void => {
+    const key = String(startMs);
+    if (measures(startMs)) {
+      settledLateEvents += Math.max(0, actualCount - (counts[key] ?? 0));
+    }
+    counts[key] = actualCount;
+    completedBuckets += 1;
+  };
   // Sessions already rebuilt in an earlier dirty bucket of this pass have already incorporated
   // every event visible to the upfront probe (and used an equal-or-earlier rebuildFrom).
   const rebuiltIds = new Set<string>();
@@ -504,8 +529,7 @@ export const reconcileDirtyBuckets = async ({
     };
     const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
     if (changed === 0) {
-      counts[String(bucket.startMs)] = bucket.actualCount;
-      completedBuckets += 1;
+      settle(bucket);
       continue;
     }
     const rebuildWindow: RebuildWindow = {
@@ -566,20 +590,23 @@ export const reconcileDirtyBuckets = async ({
     if (!bucketFinished) {
       break;
     }
-    counts[String(bucket.startMs)] = bucket.actualCount;
-    completedBuckets += 1;
+    settle(bucket);
   }
 
   const allFinished = completedBuckets === dirty.length;
+  const carried = state.lateEventsCarried ?? 0;
   return {
     state: {
       bucketCounts: pruneBucketCounts(counts, horizonFromMs),
       bucketTrackedFrom: iso(trackedFromMs),
       // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
       lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
+      ...(allFinished
+        ? {}
+        : carriedLateEventsOf({ lateEventsCarried: carried + settledLateEvents })),
     },
     probedEvents,
-    lateEvents,
+    lateEvents: allFinished ? lateEvents + carried : lateEvents,
     dirtyBuckets: dirty.length,
     rebuiltSessions,
     finished: allFinished,
@@ -625,7 +652,8 @@ export type SyncDelayChange = 'longer' | 'shorter' | 'reverted' | null;
  *
  * Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
  * arriving late however long the summaries wait. So a raise is checked: unless the late share has at
- * least halved, the wait goes back, and stays below that step for a day. The check waits until the
+ * least halved or dropped under `LATE_SHARE`, the wait goes back, and stays below that step for a
+ * day. The check waits until the
  * buckets counted since the raise span the horizon, as the share that raised it did: an event an
  * hour late only reaches a bucket counted after the raise an hour after it. Until then the wait
  * stays as it is.
@@ -664,7 +692,7 @@ export const nextSyncDelay = (
     if (raisedAt !== null && Date.parse(checkpoint) - raisedAt < horizonMs) {
       return { state: current, change: null };
     }
-    if (share > current.lateShareBeforeStep / 2 && step > 0) {
+    if (share >= LATE_SHARE && share > current.lateShareBeforeStep / 2 && step > 0) {
       return {
         state: moveTo(step - 1, {
           syncDelayCeilingSeconds: steps[step],

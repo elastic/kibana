@@ -736,7 +736,25 @@ describe('runSessionsTask', () => {
         );
       });
 
-      it('counts only a finished probe, as a cut-short one runs again over the same events', async () => {
+      it("hands a cut-short probe's late events to the next run, which counts them with its own", async () => {
+        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+          state: { ...state, lateEventsCarried: (state.lateEventsCarried ?? 0) + 30 },
+          probedEvents: 10_000,
+          lateEvents: 400,
+          dirtyBuckets: 2,
+          rebuiltSessions: 0,
+          finished: false,
+        }));
+
+        const { state } = await run({ ...lateState, lateEventsCarried: 40 });
+
+        expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
+          expect.objectContaining({ state: expect.objectContaining({ lateEventsCarried: 40 }) })
+        );
+        expect(state).toEqual(expect.objectContaining({ lateEventsCarried: 70 }));
+      });
+
+      it('counts only a finished probe, as a cut-short one resumes next run', async () => {
         jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
           state,
           probedEvents: 10_000,

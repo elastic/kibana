@@ -460,6 +460,54 @@ describe('reconcileDirtyBuckets', () => {
     }
   });
 
+  it('carries the late events of the buckets a cut-short probe finished into the resumed one', async () => {
+    // The first bucket's check takes the whole budget, so the probe stops before the second.
+    let clock = NOW;
+    let slow = true;
+    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const { esClient } = fakeEs({
+      buckets: [
+        [50, b1],
+        [60, b2],
+      ],
+      onAsk: (kind) => {
+        if (kind === 'changed' && slow) {
+          clock += 45_000;
+        }
+      },
+    });
+
+    try {
+      const cut = await reconcile(esClient, {
+        bucketCounts: { [String(b1)]: 10, [String(b2)]: 10 },
+        bucketTrackedFrom: new Date(b1).toISOString(),
+        lastReconcileProbeAt: probedBefore,
+      });
+      expect(cut).toEqual(expect.objectContaining({ finished: false, dirtyBuckets: 2 }));
+      expect(cut.state).toEqual(
+        expect.objectContaining({
+          bucketCounts: { [String(b1)]: 50, [String(b2)]: 10 },
+          lateEventsCarried: 40,
+        })
+      );
+
+      // The resumed probe no longer sees the first bucket's 40 late events, so it adds them.
+      slow = false;
+      const resumed = await reconcile(esClient, cut.state);
+      expect(resumed).toEqual(
+        expect.objectContaining({
+          finished: true,
+          dirtyBuckets: 1,
+          probedEvents: 110,
+          lateEvents: 90,
+        })
+      );
+      expect(resumed.state).not.toHaveProperty('lateEventsCarried');
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+
   it('leaves unfinished buckets dirty and probe timestamp unset when budget runs out', async () => {
     const { esClient } = fakeEs({
       buckets: [
@@ -627,6 +675,20 @@ describe('nextSyncDelay', () => {
   it('keeps a raised wait once the late share has at least halved', () => {
     expect(nextSyncDelay(raised, halved, at)).toEqual({
       state: { ...raised, lateShareBeforeStep: null, lateProbeStreak: 1 },
+      change: null,
+    });
+  });
+
+  it('keeps a raised wait once under 1% of events are late, even if the share did not halve', () => {
+    // 1.5% raised it, and 0.9% is late now: on time, as everywhere else.
+    expect(
+      nextSyncDelay(
+        { ...raised, lateShareBeforeStep: 0.015 },
+        { probedEvents: 10_000, lateEvents: 90 },
+        at
+      )
+    ).toEqual({
+      state: { ...raised, lateShareBeforeStep: null, lateProbeStreak: -1 },
       change: null,
     });
   });
