@@ -205,9 +205,10 @@ export class ObservableService {
   }
 
   private async deleteForCases(caseIds: string[]): Promise<number> {
-    // One more page than the cases can fill, for the find that comes back empty after full pages.
+    // Concurrent adds can take a case a little past its limit, so allow twice the limit, plus one
+    // page for the find that comes back empty after full pages.
     const maxPages =
-      Math.ceil((caseIds.length * MAX_STORED_OBSERVABLES_PER_CASE) / DELETE_PAGE_SIZE) + 1;
+      Math.ceil((caseIds.length * 2 * MAX_STORED_OBSERVABLES_PER_CASE) / DELETE_PAGE_SIZE) + 1;
     let deleted = 0;
 
     for (let page = 1; page <= maxPages; page++) {
@@ -222,7 +223,7 @@ export class ObservableService {
     }
 
     throw new Error(
-      `Deleted ${deleted} observables in ${maxPages} pages, the most the cases can hold, and more are left`
+      `Deleted ${deleted} observables in ${maxPages} pages, more than the cases should ever hold, and more are left`
     );
   }
 

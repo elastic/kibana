@@ -672,7 +672,7 @@ export const OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_IDS_DESCRIPTION =
   'xpack.cases.workflowTriggers.observablesAdded.eventSchema.observableIds',
   {
     defaultMessage:
-      'IDs of the newly-persisted observables, in insertion order. Use with a cases.getCase step to read values.',
+      'IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50. Use with a cases.getCase step to read values.',
   }
 );
 
