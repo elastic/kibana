@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
 
 import { removeArchiveEntries } from '../archive/storage';
 
@@ -16,6 +17,7 @@ import {
 } from '../../../../common';
 import type { PackageAssetReference } from '../../../../common/types';
 import { packagePolicyService } from '../../package_policy';
+import { auditLoggingService } from '../../audit_logging';
 import { appContextService } from '../..';
 
 export async function removeOldAssets(options: {
@@ -23,7 +25,14 @@ export async function removeOldAssets(options: {
   pkgName: string;
   currentVersion: string;
 }) {
-  const { soClient, pkgName, currentVersion } = options;
+  const { pkgName, currentVersion } = options;
+  // This only deletes assets that nothing references, so it does not depend on the caller's
+  // privileges. Callers such as the agent policy copy route reach it through the request-scoped
+  // client, which does not grant write on the package assets type, so it runs on an internal client
+  // for the same space instead.
+  const soClient = appContextService.getInternalUserSOClientForSpaceId(
+    options.soClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID
+  );
 
   // find all assets of older versions
   const aggs = {
@@ -63,10 +72,10 @@ async function removeAssetsFromVersion(
   packageAssetRefs: string[]
 ) {
   // check if any policies are using this package version
-  const { total } = await packagePolicyService.list(soClient, {
+  const { total } = await packagePolicyService.listIds(soClient, {
     kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:${pkgName} AND ${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.version:${oldVersion}`,
-    page: 0,
-    perPage: 0,
+    page: 1,
+    perPage: 1,
   });
   // don't delete if still being used
   if (total > 0) {
@@ -91,6 +100,14 @@ async function removeAssetsFromVersion(
     // only delete epm-packages-assets that are not referenced by epm-packages
     const unusedRefs = refs.filter((ref) => !packageAssetRefs.includes(ref.id));
 
+    // The internal client skips the saved objects audit events, so record the deletions explicitly.
+    for (const ref of unusedRefs) {
+      auditLoggingService.writeCustomSoAuditLog({
+        action: 'delete',
+        id: ref.id,
+        savedObjectType: ASSETS_SAVED_OBJECT_TYPE,
+      });
+    }
     await removeArchiveEntries({ savedObjectsClient: soClient, refs: unusedRefs });
   }
   await finder.close();
