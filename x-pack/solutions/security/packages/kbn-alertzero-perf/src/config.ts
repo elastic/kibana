@@ -29,6 +29,7 @@ export const DEFAULTS = {
   region: 'gcp-us-central1',
   gcpProject: 'sec-eng-prod',
   obcRemote: 'obc',
+  obcLabels: 'division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf',
   resultsIndex: 'alertzero-perf-results',
   stateDir: 'target/alertzero_perf',
   triggersPerSecond: 1,
