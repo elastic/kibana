@@ -73,6 +73,20 @@ describe('fixed intervals', () => {
     });
   });
 
+  it('aligns hours to local time for a fixed UTC offset', () => {
+    expectBucket('1h', ianaTimeZone('+05:30'), '2026-06-29T10:37:00.000Z', {
+      key: '2026-06-29T10:30:00.000Z',
+      next: '2026-06-29T11:30:00.000Z',
+    });
+  });
+
+  it('rounds days to local midnight for a fixed UTC offset', () => {
+    expectBucket('1d', ianaTimeZone('-08:00'), '2026-06-29T05:00:00.000Z', {
+      key: '2026-06-28T08:00:00.000Z',
+      next: '2026-06-29T08:00:00.000Z',
+    });
+  });
+
   describe('when clocks go back (Europe/Rome, 2026-10-25 at 01:00Z)', () => {
     it('keeps the first occurrence of the repeated hour as its own bucket', () => {
       expectBucket('1h', rome, '2026-10-25T00:30:00.000Z', {

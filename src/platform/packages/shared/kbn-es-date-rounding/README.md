@@ -51,6 +51,8 @@ Daylight saving changes follow Elasticsearch:
 
 The rounding functions take a branded `IanaTimeZone`. Use `ianaTimeZoneOrUtc` for untrusted input such as `dateFormat:tz`: it maps Kibana's `Browser` value to the browser's zone, and empty or unknown ids to UTC. `ianaTimeZone` throws instead.
 
+Both also accept the fixed UTC offsets that Elasticsearch takes as a `time_zone`, such as `+05:30`, `-0800` or `Z`, for example from a rollup job. A fixed offset never changes, so it has no daylight saving transitions.
+
 `bucketEnd` returns the exclusive upper bound of the bucket containing a timestamp. Use it, rather than adding the interval to the bucket key, when a filter or range has to stop where Elasticsearch ends the bucket.
 
 ## Picking an interval
