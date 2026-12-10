@@ -328,7 +328,6 @@ beforeEach(() => {
   securityMockStart.authc.getCurrentUser.mockImplementation(() => mockUser);
 
   getActionsAuthorizationWithRequest.mockReturnValue(authorizationMock);
-  connectorTypeRegistry.getRegisteredActionType.mockReturnValue(connectorType);
 });
 
 describe('Action Executor', () => {
@@ -2847,7 +2846,7 @@ describe('execute() - optional params validator', () => {
       executor: jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID }),
     };
 
-    connectorTypeRegistry.getRegisteredActionType.mockReturnValueOnce(connectorTypeWithoutParams);
+    connectorTypeRegistry.get.mockReturnValueOnce(connectorTypeWithoutParams);
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
       id: CONNECTOR_ID,
       type: 'action',
@@ -2881,7 +2880,7 @@ describe('execute() - optional params validator', () => {
       // executor is missing
     };
 
-    connectorTypeRegistry.getRegisteredActionType.mockReturnValueOnce(connectorTypeWithoutExecutor);
+    connectorTypeRegistry.get.mockReturnValueOnce(connectorTypeWithoutExecutor);
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
       id: CONNECTOR_ID,
       type: 'action',

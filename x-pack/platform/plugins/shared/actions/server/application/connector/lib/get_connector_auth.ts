@@ -83,7 +83,7 @@ export async function getConnectorAuth(
 
   let actionType: ActionType;
   try {
-    actionType = actionTypeRegistry.get(actionTypeId!, specVersion);
+    actionType = actionTypeRegistry.get(actionTypeId!, specVersion, { requireMajorOne: true });
   } catch (err) {
     if (err instanceof SpecVersionUnavailableError) {
       throw err.reason === 'not_loaded'

@@ -373,12 +373,6 @@ describe('actionTypeRegistry', () => {
       expect(actionTypeRegistry.get('catalog-type').globalAuthHeaders).toEqual({
         'x-version': '1.2',
       });
-      expect(actionTypeRegistry.getLatestVersions('catalog-type')).toEqual({
-        '1': '1.2',
-        '2': '2.0',
-      });
-      expect(actionTypeRegistry.hasVersion('catalog-type', '1.0')).toBe(true);
-      expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
       expect(mockTaskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
     });
 
@@ -433,13 +427,9 @@ describe('actionTypeRegistry', () => {
         });
       }
 
-      // Summary-level checks (enabled, list, getSpec, getRegisteredActionType) still work for 2.0-only types
+      // Summary-level checks (enabled, list, getSpec) still work for 2.0-only types
       expect(actionTypeRegistry.isActionTypeEnabled('catalog-type')).toBe(true);
       expect(actionTypeRegistry.getSpec('catalog-type', '2.0')?.metadata.displayName).toBe('v2.0');
-      expect(actionTypeRegistry.getRegisteredActionType('catalog-type').id).toBe('catalog-type');
-      expect(() => actionTypeRegistry.getRegisteredActionType('unknown-type')).toThrow(
-        'Action type "unknown-type" is not registered.'
-      );
     });
 
     test.each(['1', 'abc', '', '1.01'])(
@@ -534,7 +524,7 @@ describe('actionTypeRegistry', () => {
       expect(() => actionTypeRegistry.registerNewVersion(eventsOnly, '1.1')).toThrow(
         /must match the other versions/
       );
-      expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.1')).toBeUndefined();
     });
 
     test('prevents mixing plain register() and registerNewVersion() on the same id', () => {
@@ -563,25 +553,6 @@ describe('actionTypeRegistry', () => {
         actionTypeRegistry.registerNewVersion(buildSpecType('plain-id', '2.0'), '2.0')
       ).toThrowErrorMatchingInlineSnapshot(`"Action type \\"plain-id\\" is already registered."`);
       expect(actionTypeRegistry.getSpec('plain-id', '1.0')).toEqual({ spec: 'v1' });
-    });
-
-    test('intersects sandbox capability across loaded versions on the summary entry', () => {
-      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(
-        buildSpecType('catalog-type', '1.0', {
-          sandboxSupportedAuthTypes: ['apiKey', 'oauth'],
-        }),
-        '1.0'
-      );
-      expect(actionTypeRegistry.list({ sandboxCapableOnly: true })).toHaveLength(1);
-
-      actionTypeRegistry.registerNewVersion(
-        buildSpecType('catalog-type', '1.1', {
-          sandboxSupportedAuthTypes: [],
-        }),
-        '1.1'
-      );
-      expect(actionTypeRegistry.list({ sandboxCapableOnly: true })).toHaveLength(0);
     });
   });
 

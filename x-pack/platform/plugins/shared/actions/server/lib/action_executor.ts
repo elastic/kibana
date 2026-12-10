@@ -499,15 +499,30 @@ export class ActionExecutor {
           }
         }
         const configurationUtilities = actionTypeRegistry.getUtils();
-        const registeredActionType = actionTypeRegistry.getRegisteredActionType(actionTypeId);
+        let actionType: ActionType | undefined;
+        let specVersionError: ActionExecutionError | undefined;
+        try {
+          actionType = actionTypeRegistry.get(actionTypeId, rawAction.specVersion, {
+            requireMajorOne: true,
+          });
+        } catch (err) {
+          if (!(err instanceof SpecVersionUnavailableError)) {
+            throw err;
+          }
+          specVersionError = createSpecVersionExecutionError({
+            actionId,
+            err,
+            kibanaVersion: this.actionExecutorContext!.kibanaVersion,
+          });
+        }
 
-        if (!registeredActionType.executor) {
+        if (actionType && !actionType.executor) {
           throw new Error(
             `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
           );
         }
 
-        if (!registeredActionType.validate.params) {
+        if (actionType && !actionType.validate.params) {
           throw new Error(
             `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
           );
@@ -576,24 +591,19 @@ export class ActionExecutor {
 
         eventLogger.logEvent(startEvent);
 
-        let actionType: ActionType;
         let validatedParams: Record<string, unknown>;
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
         try {
-          actionType = resolveActionTypeForExecution({
-            actionId,
-            actionTypeId,
-            pin: rawAction.specVersion,
-            actionTypeRegistry,
-            kibanaVersion: this.actionExecutorContext!.kibanaVersion,
-          });
+          if (specVersionError) {
+            throw specVersionError;
+          }
 
           ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
               actionId,
-              actionType,
+              actionType: actionType!,
               params,
               config,
               secrets,
@@ -647,19 +657,18 @@ export class ActionExecutor {
             await checkCanExecuteFn(actionTypeId);
           }
 
-          // Guaranteed by the early registeredActionType.executor check and per-version agreement in registerNewVersion.
-          rawResult = await actionType.executor!({
+          rawResult = await actionType!.executor!({
             actionId,
             services,
             params: validatedParams,
             config: validatedConfig,
             secrets: validatedSecrets,
             taskInfo,
-            globalAuthHeaders: actionType.globalAuthHeaders,
+            globalAuthHeaders: actionType!.globalAuthHeaders,
             configurationUtilities,
             logger,
             source,
-            ...(actionType.isSystemActionType ? { request } : {}),
+            ...(actionType!.isSystemActionType ? { request } : {}),
             connectorUsageCollector,
             connectorTokenClient,
             signal,
@@ -947,47 +956,36 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
 }
 
 /**
- * Fetches the action type for the connector's pinned spec version (or newest 1.y without a pin).
- * An unavailable version becomes an error result: a retry helps only when the version is not
- * loaded yet. The text is in `message` because the task runner keeps only the message.
+ * Converts a `SpecVersionUnavailableError` into an `ActionExecutionError` with the right retry flag.
+ * A retry helps only when the version is not loaded yet. The text is in `message` because the task
+ * runner keeps only the message.
  */
-function resolveActionTypeForExecution({
+function createSpecVersionExecutionError({
   actionId,
-  actionTypeId,
-  pin,
-  actionTypeRegistry,
+  err,
   kibanaVersion,
 }: {
   actionId: string;
-  actionTypeId: string;
-  pin: string | undefined;
-  actionTypeRegistry: ActionTypeRegistryContract;
+  err: SpecVersionUnavailableError;
   kibanaVersion: string;
-}): ActionType {
-  try {
-    return actionTypeRegistry.get(actionTypeId, pin, { requireMajorOne: true });
-  } catch (err) {
-    if (!(err instanceof SpecVersionUnavailableError)) {
-      throw err;
-    }
-    const { reason, specVersion, actionTypeId: failedTypeId } = err;
-    const isNotLoaded = reason === 'not_loaded';
-    let message: string;
-    if (isNotLoaded) {
-      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" is not loaded on this node. Retry the execution.`;
-    } else if (reason === 'invalid_version') {
-      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" is not a valid "major.minor" version. The execution will not be retried.`;
-    } else {
-      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
-    }
-    throw new ActionExecutionError(message, ActionExecutionErrorReason.SpecVersion, {
-      actionId,
-      status: 'error',
-      message,
-      retry: isNotLoaded,
-      errorSource: TaskErrorSource.FRAMEWORK,
-    });
+}): ActionExecutionError {
+  const { reason, specVersion, actionTypeId } = err;
+  const isNotLoaded = reason === 'not_loaded';
+  let message: string;
+  if (isNotLoaded) {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node. Retry the execution.`;
+  } else if (reason === 'invalid_version') {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor" version. The execution will not be retried.`;
+  } else {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
   }
+  return new ActionExecutionError(message, ActionExecutionErrorReason.SpecVersion, {
+    actionId,
+    status: 'error',
+    message,
+    retry: isNotLoaded,
+    errorSource: TaskErrorSource.FRAMEWORK,
+  });
 }
 
 /** A dual connector with outbound off cannot run or test actions. This runs before any schema validation. */
