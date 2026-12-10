@@ -99,7 +99,7 @@ describe('global SLO settings routes', () => {
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
     const { globalSettingsRepository, resources } = createResources();
     const sliRetention = { enabled: false, periodDays: 400 };
-    globalSettingsRepository.get.mockResolvedValue({
+    globalSettingsRepository.save.mockResolvedValue({
       sliRetention: { ...sliRetention, updatedAt: new Date() },
     });
 

@@ -69,11 +69,10 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     });
 
     it('returns no settings when the stored rounding is unknown', async () => {
-      soClient.get.mockResolvedValueOnce(
-        aSavedObject({
-          sliIndexRounding: { rounding: 'hourly', updatedAt: UPDATED_AT },
-        } as unknown as StoredSLOGlobalSettings)
-      );
+      soClient.get.mockResolvedValueOnce({
+        ...aSavedObject({}),
+        attributes: { sliIndexRounding: { rounding: 'hourly', updatedAt: UPDATED_AT } },
+      });
 
       await expect(repository.get()).resolves.toEqual({});
     });
