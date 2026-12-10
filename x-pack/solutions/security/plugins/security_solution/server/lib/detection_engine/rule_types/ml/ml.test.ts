@@ -255,9 +255,9 @@ describe('machine learning rule type gap notice', () => {
       _shards: { failed: 0, skipped: 0, successful: 1, total: 1 },
     });
     (dependencies.ml.jobServiceProvider as jest.Mock).mockReturnValue({
-      jobsSummary: jest.fn().mockResolvedValue([
-        { id: 'my-job', jobState: 'opened', datafeedState: 'started' },
-      ]),
+      jobsSummary: jest
+        .fn()
+        .mockResolvedValue([{ id: 'my-job', jobState: 'opened', datafeedState: 'started' }]),
     });
   });
 
