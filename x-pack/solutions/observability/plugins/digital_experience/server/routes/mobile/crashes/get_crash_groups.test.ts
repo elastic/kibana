@@ -56,7 +56,7 @@ const filtersOf = (request: { filter?: unknown }): unknown[] =>
   (request.filter as { bool: { filter: unknown[] } }).bool.filter;
 
 const fromOf = ({ query }: { query: string }): string | undefined =>
-  query.match(/^FROM (\S+)/)?.[1];
+  query.match(/(?:^|;\s*)FROM (\S+)/)?.[1];
 
 /** The groups, their history and their labels, without the newest release's sessions. */
 const WITHOUT_LATEST_RELEASE = [
@@ -173,7 +173,7 @@ describe('getCrashGroups', () => {
     );
     // A summary wholly in the range keeps its count; only those the range cuts through are expanded
     expect(query).toContain(
-      'EVAL whole = first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to)'
+      'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
     );
     expect(query).toContain('EVAL times = CASE(whole, MV_MIN(times), times)');
     expect(query).toContain('count = CASE(is_whole, TO_LONG(stored_count), expanded)');
@@ -189,7 +189,7 @@ describe('getCrashGroups', () => {
     expect(query).toContain('events = SUM(count)');
     expect(query).toContain('exception_type = LAST(type, last_time)');
     // The summaries keep no message or frames: the labels query reads them from the logs
-    expect(query).toContain('session_id = LAST(session.id, last_time)');
+    expect(query).toContain('session_id = LAST(`session.id`, last_time)');
     expect(query).not.toContain('message');
     expect(query).toContain('first_seen = MIN(first_time), last_seen = MAX(last_time)');
     expect(query).toContain('first_release = FIRST(release, first_time)');
