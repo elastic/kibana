@@ -12,7 +12,7 @@ import { ScheduleType } from '@kbn/reporting-server';
 import { getCounters } from '..';
 import type { SavedReport } from '../../../lib/store';
 import { Report } from '../../../lib/store';
-import { resolveReportOwnership } from '../../../lib';
+import { logUnresolvedReportOwner, resolveReportOwnership } from '../../../lib';
 import type { ReportingJobResponse } from '../../../types';
 import type { RequestParams } from './request_handler';
 import { RequestHandler } from './request_handler';
@@ -63,7 +63,6 @@ export class GenerateRequestHandler extends RequestHandler<
       user,
       request: req,
       esClient: await reporting.getEsClient(),
-      logger,
     });
 
     // Add the report to ReportingStore to show as pending
@@ -84,6 +83,7 @@ export class GenerateRequestHandler extends RequestHandler<
       })
     );
     logger.debug(`Successfully stored pending job: ${report._index}/${report._id}`);
+    logUnresolvedReportOwner(report, logger);
 
     // Schedule the report with Task Manager
     const task = await reporting.scheduleTask(req, report.toReportTaskJSON());

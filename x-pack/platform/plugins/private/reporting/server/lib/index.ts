@@ -15,6 +15,7 @@ export { getReportingUserIdentity } from './user_identity';
 export {
   buildReportOwnedByQuery,
   getReportOwnership,
+  logUnresolvedReportOwner,
   resolveReportOwnership,
 } from './report_ownership';
 export type { ReportingUserIdentity } from './user_identity';

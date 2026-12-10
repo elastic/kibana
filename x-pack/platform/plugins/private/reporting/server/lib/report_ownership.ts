@@ -49,25 +49,39 @@ export const resolveReportOwnership = async ({
   user,
   request,
   esClient,
-  logger,
 }: {
   user: ReportingUser;
   request: KibanaRequest;
   esClient: IClusterClient;
-  logger: Logger;
-}): Promise<ReportOwnership> => {
-  const identity = await getReportingUserIdentity({ user, request, esClient });
+}): Promise<ReportOwnership> =>
+  getReportOwnership(await getReportingUserIdentity({ user, request, esClient }));
 
-  if (user && identity.ids.length === 0) {
-    // API keys whose creator can't be looked up (such as cloud-managed keys) own their reports alone.
-    logger.warn(
-      identity.apiKeyId !== undefined
-        ? 'Could not resolve the creator of the API key generating this report, so only that API key can access the report.'
-        : 'Could not determine a realm-aware owner for this report, so it is matched by username only.'
-    );
+type StoredReportOwnership = ReportOwnership &
+  Pick<ReportSource, 'created_by' | 'jobtype' | 'space_id'> & { _id: string };
+
+/** Warns when a report created by a user was stored without realm-aware owner IDs. */
+export const logUnresolvedReportOwner = (report: StoredReportOwnership, logger: Logger): void => {
+  const {
+    _id: id,
+    created_by: createdBy,
+    created_by_id: createdById,
+    created_by_api_key_id: apiKeyId,
+    jobtype,
+    space_id: spaceId,
+  } = report;
+
+  if (!createdBy || createdById?.length) {
+    return;
   }
 
-  return getReportOwnership(identity);
+  const reportDescription = `report ${id} (job type: ${jobtype}, space: ${spaceId})`;
+  // API keys whose creator can't be looked up (such as cloud-managed keys) own their reports alone.
+  logger.warn(
+    apiKeyId
+      ? `Could not resolve the creator of the API key that generated ${reportDescription}, so only that API key can access the report.`
+      : `Could not determine a realm-aware owner for ${reportDescription}, so it is matched by username only.`,
+    { tags: [id] }
+  );
 };
 
 // Matches both the keyword mapping from the Elasticsearch template and the dynamic text mapping.

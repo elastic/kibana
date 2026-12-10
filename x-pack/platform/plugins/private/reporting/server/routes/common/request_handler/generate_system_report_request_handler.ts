@@ -23,7 +23,7 @@ import type { ReportingCore } from '../../..';
 import type { ReportingRequestHandlerContext, ReportingUser } from '../../../types';
 import type { SavedReport } from '../../../lib/store';
 import { Report } from '../../../lib/store';
-import { resolveReportOwnership } from '../../../lib';
+import { logUnresolvedReportOwner, resolveReportOwnership } from '../../../lib';
 import type { RequestParams } from './request_handler';
 import {
   RequestHandler,
@@ -116,7 +116,6 @@ export class GenerateSystemReportRequestHandler<
       user,
       request: req,
       esClient: await reporting.getEsClient(),
-      logger,
     });
 
     const report = await store.addReport(
@@ -135,6 +134,7 @@ export class GenerateSystemReportRequestHandler<
       })
     );
     logger.debug(`Successfully stored pending job: ${report._index}/${report._id}`);
+    logUnresolvedReportOwner(report, logger);
 
     const task = await reporting.scheduleTaskWithInternalES(req, report.toReportTaskJSON());
     logger.info(

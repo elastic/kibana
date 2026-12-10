@@ -14,6 +14,7 @@ import type { ReportingUser } from '../types';
 import {
   buildReportOwnedByQuery,
   getReportOwnership,
+  logUnresolvedReportOwner,
   resolveReportOwnership,
   toReportOwnerId,
 } from './report_ownership';
@@ -122,14 +123,6 @@ describe('buildReportOwnedByQuery', () => {
 describe('resolveReportOwnership', () => {
   const request = httpServerMock.createKibanaRequest();
   const esClient = elasticsearchServiceMock.createClusterClient();
-  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
-
-  beforeEach(() => {
-    logger = loggingSystemMock.createLogger();
-  });
-
-  const resolve = (reportingUser: ReportingUser) =>
-    resolveReportOwnership({ user: reportingUser, request, esClient, logger });
 
   it('returns the ownership fields for the resolved identity', async () => {
     mockGetReportingUserIdentity.mockResolvedValue({
@@ -138,35 +131,65 @@ describe('resolveReportOwnership', () => {
       username: 'rshared',
     });
 
-    await expect(resolve(user)).resolves.toEqual({
+    await expect(resolveReportOwnership({ user, request, esClient })).resolves.toEqual({
       created_by_id: ['u_profile_0'],
       created_by_api_key_id: 'key1',
     });
+  });
+
+  it('returns no ownership fields when security is disabled', async () => {
+    mockGetReportingUserIdentity.mockResolvedValue({ ids: [] });
+
+    await expect(resolveReportOwnership({ user: undefined, request, esClient })).resolves.toEqual(
+      {}
+    );
+  });
+});
+
+describe('logUnresolvedReportOwner', () => {
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
+
+  beforeEach(() => {
+    logger = loggingSystemMock.createLogger();
+  });
+
+  const report = {
+    _id: 'report1',
+    created_by: 'rshared',
+    jobtype: 'csv_searchsource',
+    space_id: 'default',
+  } as const;
+
+  it('does not warn when the report has owner IDs', () => {
+    logUnresolvedReportOwner(
+      { ...report, created_by_id: ['u_profile_0'], created_by_api_key_id: 'key1' },
+      logger
+    );
+
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it("warns that only the API key can access the report when the key's creator is unresolved", async () => {
-    mockGetReportingUserIdentity.mockResolvedValue({
-      ids: [],
-      apiKeyId: 'key1',
-      username: 'rshared',
-    });
+  it("warns that only the API key can access the report when the key's creator is unresolved", () => {
+    logUnresolvedReportOwner({ ...report, created_by_api_key_id: 'key1' }, logger);
 
-    await expect(resolve(user)).resolves.toEqual({ created_by_api_key_id: 'key1' });
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('only that API key'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not resolve the creator of the API key that generated report report1 (job type: csv_searchsource, space: default), so only that API key can access the report.',
+      { tags: ['report1'] }
+    );
   });
 
-  it('warns that the report is matched by username when no owner IDs are available', async () => {
-    mockGetReportingUserIdentity.mockResolvedValue({ ids: [], username: 'rshared' });
+  it('warns that the report is matched by username when no owner IDs are available', () => {
+    logUnresolvedReportOwner(report, logger);
 
-    await expect(resolve(user)).resolves.toEqual({});
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('matched by username only'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not determine a realm-aware owner for report report1 (job type: csv_searchsource, space: default), so it is matched by username only.',
+      { tags: ['report1'] }
+    );
   });
 
-  it('does not warn when security is disabled', async () => {
-    mockGetReportingUserIdentity.mockResolvedValue({ ids: [] });
+  it('does not warn when security is disabled', () => {
+    logUnresolvedReportOwner({ ...report, created_by: false }, logger);
 
-    await expect(resolve(undefined)).resolves.toEqual({});
     expect(logger.warn).not.toHaveBeenCalled();
   });
 });
