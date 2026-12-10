@@ -34,13 +34,12 @@ const healthLabel = i18n.translate('xpack.nightshift.header.healthButtonText', {
   defaultMessage: 'Health',
 });
 
-const HEALTH_ICON: Record<HealthStatus, 'checkCircle' | 'warning' | 'crossCircle' | 'question'> =
-  {
-    healthy: 'checkCircle',
-    warning: 'warning',
-    error: 'crossCircle',
-    unverified: 'question',
-  };
+const HEALTH_ICON: Record<HealthStatus, 'checkCircle' | 'warning' | 'crossCircle' | 'question'> = {
+  healthy: 'checkCircle',
+  warning: 'warning',
+  error: 'crossCircle',
+  unverified: 'question',
+};
 
 export const SETTINGS_PAGE_TITLE = i18n.translate('xpack.nightshift.settingsPage.title', {
   defaultMessage: 'Settings',

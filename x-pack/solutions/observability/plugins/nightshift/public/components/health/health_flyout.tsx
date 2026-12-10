@@ -131,7 +131,11 @@ export function HealthFlyout({
                 <EuiFlexItem grow={false}>
                   <EuiIcon
                     type={STATUS_ICON[areaStatus]}
-                    color={HEALTH_STATUS_COLOR[areaStatus] === 'hollow' ? 'subdued' : HEALTH_STATUS_COLOR[areaStatus]}
+                    color={
+                      HEALTH_STATUS_COLOR[areaStatus] === 'hollow'
+                        ? 'subdued'
+                        : HEALTH_STATUS_COLOR[areaStatus]
+                    }
                     title={STATUS_LABELS[areaStatus]}
                     data-test-subj={`nightshiftHealthAreaStatus-${area}-${areaStatus}`}
                   />
@@ -147,7 +151,9 @@ export function HealthFlyout({
                   <EuiSpacer size="s" />
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                     <EuiFlexItem grow={false}>
-                      <EuiBadge color={HEALTH_STATUS_COLOR[status]}>{STATUS_LABELS[status]}</EuiBadge>
+                      <EuiBadge color={HEALTH_STATUS_COLOR[status]}>
+                        {STATUS_LABELS[status]}
+                      </EuiBadge>
                     </EuiFlexItem>
                     <EuiFlexItem>
                       <EuiText size="s">
