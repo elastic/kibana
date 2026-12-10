@@ -41,6 +41,12 @@ export const ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR = (maxAssignees: number) =>
     defaultMessage: 'A request can add or remove at most { maxAssignees } assignees.',
   });
 
+export const ALERT_RUNTIME_MAPPINGS_COUNT_VALIDATION_ERROR = (maxFields: number) =>
+  i18n.translate('xpack.securitySolution.api.alertAssignees.runtimeMappingsCountValidationError', {
+    values: { maxFields },
+    defaultMessage: 'A request can hold at most { maxFields } runtime field names.',
+  });
+
 export const ALERT_CLOSING_REASON_VALIDATION_ERROR = (reason: string) =>
   i18n.translate('xpack.securitySolution.api.alertStatus.reason.validationError', {
     values: { reason },

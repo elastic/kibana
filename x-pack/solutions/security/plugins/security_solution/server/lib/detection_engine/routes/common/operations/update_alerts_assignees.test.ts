@@ -147,6 +147,32 @@ describe('updateAlertsAssignees', () => {
       expect(request).not.toHaveProperty('conflicts');
     });
 
+    it('sends the runtime mappings to Elasticsearch', async () => {
+      // The query can reference a field that the alerts index does not map. Without the
+      // mappings Elasticsearch matches no alert and the caller sees a silent no-op.
+      const runtimeMappings = { 'threat.score': { type: 'long' as const } };
+
+      await updateAlertsAssignees({
+        ...queryArgs,
+        runtimeMappings,
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ runtime_mappings: runtimeMappings })
+      );
+    });
+
+    it('omits runtime_mappings when the request holds none', async () => {
+      await updateAlertsAssignees({
+        ...queryArgs,
+        context: requestContextMock.convertContext(context),
+      });
+
+      const [request] = context.core.elasticsearch.client.asCurrentUser.updateByQuery.mock.calls[0];
+      expect(request).not.toHaveProperty('runtime_mappings');
+    });
+
     it('logs one alert_update intent event for the query', async () => {
       const auditLogger = context.securitySolution.getAuditLogger();
 
