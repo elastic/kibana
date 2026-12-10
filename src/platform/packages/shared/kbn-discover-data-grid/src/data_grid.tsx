@@ -260,7 +260,7 @@ export const DataGrid = <TRow extends object>({
   if (detailsCell && !areDataGridCellAddressesEqual(detailsCell, focus.activeCell)) {
     setDetailsCell(null);
   }
-  
+
   // Details stay inside the grid's body, below its sticky header and clear of its scrollbars, and
   // an expanded actions toolbar stays inside its inline range.
   const getDetailsBoundary = useCallback((): DataGridDetailsBoundary | undefined => {

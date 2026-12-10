@@ -506,7 +506,12 @@ describe('DataGrid cell actions and details', () => {
       await openDetailsWithKeyboard(user, getValueCell(0));
       const getButton = (name: string) => within(getDetails()).getByRole('button', { name });
 
-      for (const name of ['Filter for value', 'Filter out value', 'Copy value', 'Filter for value']) {
+      for (const name of [
+        'Filter for value',
+        'Filter out value',
+        'Copy value',
+        'Filter for value',
+      ]) {
         await user.tab();
         await waitFor(() => expect(getButton(name)).toHaveFocus());
       }
