@@ -3358,6 +3358,7 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/plugins/alertzero/server/workers/rule_tuning @elastic/security-detection-engineering
 
 # AlertZero Triage Watch
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/floor_alert_analysis.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/alert_triage @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/step_types/alert_triage @elastic/security-investigations
 
