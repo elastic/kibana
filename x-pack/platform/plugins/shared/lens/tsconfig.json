@@ -128,6 +128,7 @@
     "@kbn/palettes",
     "@kbn/core-application-browser",
     "@kbn/core-chrome-browser",
+    "@kbn/core-chrome-browser-hooks",
     "@kbn/core-capabilities-common",
     "@kbn/managed-content-badge",
     "@kbn/esql-types",
