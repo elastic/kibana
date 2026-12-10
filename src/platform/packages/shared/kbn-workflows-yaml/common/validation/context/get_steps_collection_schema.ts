@@ -163,10 +163,17 @@ export function getWorkflowEndStepsSchema(
   workflowExecutionGraph: WorkflowGraph,
   stepEntrySchemaCache: StepEntrySchemaCache = new WeakMap()
 ): StepsCollectionSchema {
+  // A timeout or an on-failure policy wraps a step in nodes that share its `stepId` and come first,
+  // so each step is taken once, at its place in the order, as the node that is the step itself.
+  const orderedStepIds = new Set<string>();
+  const nodes: GraphNodeUnion[] = [];
+  for (const id of workflowExecutionGraph.topologicalOrder) {
+    const node = workflowExecutionGraph.getNode(id);
+    if (orderedStepIds.has(node.stepId)) continue;
+    orderedStepIds.add(node.stepId);
+    nodes.push(workflowExecutionGraph.getStepNode(node.stepId) ?? node);
+  }
   const seenStepIds = new Set<string>();
-  const nodes = workflowExecutionGraph.topologicalOrder.map((id) =>
-    workflowExecutionGraph.getNode(id)
-  );
   const schema = addNodesToStepsSchema(
     registry,
     nodes,
