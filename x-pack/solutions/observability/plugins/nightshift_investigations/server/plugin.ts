@@ -809,6 +809,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         dependencies: {
           intentRouter,
           getInvestigationsClient: this.getInvestigationsClient,
+          getNotificationRoutingClient: this.getNotificationRoutingClient,
           getTriggerEmitter,
           getAlertsClient: this.getAlertsClient,
           getEpisodeLookup: this.getEpisodeLookup,
