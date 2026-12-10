@@ -93,11 +93,13 @@ function makeSecurity(
       mode: { useRbacForRequest: jest.fn().mockReturnValue(useRbac) },
       checkPrivilegesWithRequest: jest.fn().mockReturnValue({
         // The Elasticsearch privileges are checked in a call of their own, in the request space.
-        atSpaces: jest.fn().mockImplementation(async (_spaceIds: string[], payload: any) =>
-          payload.elasticsearch
-            ? esResult
-            : { hasAllRequested, privileges: { kibana: kibanaPrivileges } }
-        ),
+        atSpaces: jest
+          .fn()
+          .mockImplementation(async (_spaceIds: string[], payload: any) =>
+            payload.elasticsearch
+              ? esResult
+              : { hasAllRequested, privileges: { kibana: kibanaPrivileges } }
+          ),
         // Never expected: asked globally, the Kibana login action fails for space-restricted roles.
         globally: jest.fn(),
       }),

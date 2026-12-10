@@ -11,10 +11,7 @@ import { parse } from 'yaml';
  * Parses an ES|QL view asset the way the installer does, so that anything that needs to know
  * which view a package will write (such as the upload preflight) reads the same name.
  */
-export function parseEsqlViewAsset(
-  path: string,
-  content: string
-): { name: string; query: string } {
+export function parseEsqlViewAsset(path: string, content: string): { name: string; query: string } {
   const data = path.endsWith('.yml') ? parse(content) : JSON.parse(content);
 
   return { name: data.name, query: data.query };

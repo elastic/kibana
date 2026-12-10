@@ -259,7 +259,7 @@ function collectEsRequirements(
   const requirements: EsRequirements = {
     ilm: Boolean(signals.hasIlmPolicies),
     mlModel: Boolean(signals.hasMlModels),
-    esqlViewNames: new Set(esqlViewsEnabled ? signals.esqlViewNames ?? [] : []),
+    esqlViewNames: new Set(esqlViewsEnabled ? (signals.esqlViewNames ?? []) : []),
   };
 
   for (const ref of installation?.attributes?.installed_es ?? []) {
@@ -329,7 +329,10 @@ function filterToInstalledSavedObjectTypes(
   const features = appContextService.getExperimentalFeatures();
   const installed = new Set<string>();
   for (const type of types ?? []) {
-    if (type === KibanaSavedObjectType.alertingRuleTemplate && !features.enableAgentStatusAlerting) {
+    if (
+      type === KibanaSavedObjectType.alertingRuleTemplate &&
+      !features.enableAgentStatusAlerting
+    ) {
       continue;
     }
     if (type === KibanaSavedObjectType.sloTemplate && !features.enableSloTemplates) {
@@ -594,7 +597,9 @@ export async function checkUploadPackageAssetPrivileges({
       )) {
         for (const { privilege, authorized } of privileges) {
           if (!authorized) {
-            recordMissing(`Elasticsearch index privilege "${privilege}" on ES|QL view "${viewName}"`);
+            recordMissing(
+              `Elasticsearch index privilege "${privilege}" on ES|QL view "${viewName}"`
+            );
           }
         }
       }

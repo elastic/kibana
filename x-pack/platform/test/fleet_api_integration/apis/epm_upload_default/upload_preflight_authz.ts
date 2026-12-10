@@ -251,9 +251,7 @@ export default function (providerContext: FtrProviderContext) {
       it('only lists what is still missing', async () => {
         const buf = await buildPackageZipWithFiles({ ...dashboardFiles, ...ilmPolicyFiles });
 
-        const { body } = await uploadAs(testUsers.fleet_all_int_all_dashboard_all, buf).expect(
-          403
-        );
+        const { body } = await uploadAs(testUsers.fleet_all_int_all_dashboard_all, buf).expect(403);
 
         expect(body.message).to.not.contain('"dashboard" saved objects');
         expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ilm"');
