@@ -24,9 +24,17 @@ export interface HealthCheck {
   automationId?: string;
 }
 
+export interface HealthSummary {
+  automations: number;
+  enabledAutomations: number;
+  alertTriggeredAutomations: number;
+  connectorReferences: number;
+}
+
 export interface NightshiftHealth {
   status: HealthStatus;
   checks: HealthCheck[];
+  summary?: HealthSummary;
 }
 
 export const HEALTH_STATUS_SEVERITY: Record<HealthStatus, number> = {

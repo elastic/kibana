@@ -567,6 +567,8 @@ export function NightshiftPage(): React.ReactElement | null {
         <HealthFlyout
           checks={health.checks}
           isComplete={health.isComplete}
+          summary={health.summary}
+          checkedAt={health.checkedAt}
           canRepair={canManage}
           onRepaired={health.refetch}
           onClose={() => setIsHealthFlyoutOpen(false)}

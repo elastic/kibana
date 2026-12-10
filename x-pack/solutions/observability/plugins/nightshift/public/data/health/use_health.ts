@@ -93,6 +93,8 @@ export const useHealth = ({ enabled }: { enabled: boolean }) => {
     checks,
     status: getWorstHealthStatus(isComplete ? checks : [...checks, { status: 'unverified' }]),
     isComplete,
+    summary: server.data?.summary,
+    checkedAt: server.dataUpdatedAt,
     refetch,
   };
 };

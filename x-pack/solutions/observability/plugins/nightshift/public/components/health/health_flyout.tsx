@@ -24,6 +24,7 @@ import type {
   HealthArea,
   HealthCheck,
   HealthStatus,
+  HealthSummary,
 } from '@kbn/nightshift-investigations-plugin/common/health';
 import { getWorstHealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
 import { useRepairAutomation } from '../../data/automations/use_automations';
@@ -91,11 +92,83 @@ const repairHelp = i18n.translate('xpack.nightshift.health.repairHelp', {
   defaultMessage: 'Recreates the missing workflow. The automation stays paused.',
 });
 
+const getAreaDescription = (
+  area: HealthArea,
+  areaChecks: HealthCheck[],
+  summary: HealthSummary | undefined
+): string | undefined => {
+  const isHealthy = areaChecks.every(({ status }) => status === 'healthy');
+  switch (area) {
+    case 'infrastructure':
+      return isHealthy
+        ? i18n.translate('xpack.nightshift.health.description.infrastructure', {
+            defaultMessage: 'The service account, agent and workflows are in place.',
+          })
+        : undefined;
+    case 'automations': {
+      if (!summary) return undefined;
+      if (summary.enabledAutomations === 0) {
+        return i18n.translate('xpack.nightshift.health.description.noAutomations', {
+          defaultMessage: 'No enabled automations to check.',
+        });
+      }
+      const failing = new Set(
+        areaChecks.filter(isProblem).map(({ automationId }) => automationId)
+      ).size;
+      return i18n.translate('xpack.nightshift.health.description.automations', {
+        defaultMessage:
+          '{working} of {enabled} enabled automations are set up and working. {paused} paused.',
+        values: {
+          working: Math.max(summary.enabledAutomations - failing, 0),
+          enabled: summary.enabledAutomations,
+          paused: summary.automations - summary.enabledAutomations,
+        },
+      });
+    }
+    case 'model':
+      return isHealthy
+        ? i18n.translate('xpack.nightshift.health.description.model', {
+            defaultMessage: 'The model resolves and its connector has credentials.',
+          })
+        : undefined;
+    case 'connectors':
+      if (summary?.connectorReferences === 0) {
+        return i18n.translate('xpack.nightshift.health.description.noConnectors', {
+          defaultMessage: 'No enabled automation uses a connector.',
+        });
+      }
+      return isHealthy && summary
+        ? i18n.translate('xpack.nightshift.health.description.connectors', {
+            defaultMessage:
+              '{count, plural, one {# connector} other {# connectors}} used by automations exist and have credentials.',
+            values: { count: summary.connectorReferences },
+          })
+        : undefined;
+    case 'alert_triggers':
+      if (summary?.alertTriggeredAutomations === 0) {
+        return i18n.translate('xpack.nightshift.health.description.noAlertTriggers', {
+          defaultMessage: 'No enabled automation starts from an alert.',
+        });
+      }
+      return isHealthy && summary
+        ? i18n.translate('xpack.nightshift.health.description.alertTriggers', {
+            defaultMessage:
+              '{count, plural, one {# alert-triggered automation matches} other {# alert-triggered automations match}} an active rule.',
+            values: { count: summary.alertTriggeredAutomations },
+          })
+        : undefined;
+    default:
+      return undefined;
+  }
+};
+
 const isProblem = ({ status }: HealthCheck) => status !== 'healthy';
 
 interface HealthFlyoutProps {
   checks: HealthCheck[];
   isComplete: boolean;
+  summary?: HealthSummary;
+  checkedAt?: number;
   canRepair: boolean;
   onRepaired: () => void;
   onClose: () => void;
@@ -104,6 +177,8 @@ interface HealthFlyoutProps {
 export function HealthFlyout({
   checks,
   isComplete,
+  summary,
+  checkedAt,
   canRepair,
   onRepaired,
   onClose,
@@ -118,12 +193,21 @@ export function HealthFlyout({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody data-test-subj="nightshiftHealthFlyout">
+        {checkedAt ? (
+          <EuiText size="xs" color="subdued">
+            {i18n.translate('xpack.nightshift.health.checkedAt', {
+              defaultMessage: 'Last checked at {time}',
+              values: { time: new Date(checkedAt).toLocaleTimeString() },
+            })}
+          </EuiText>
+        ) : null}
         {AREA_ORDER.map((area) => {
           const areaChecks = checks.filter((check) => check.area === area);
           if (areaChecks.length === 0 && !(isComplete && area !== 'detection')) return null;
           const areaProblems = areaChecks.filter(isProblem);
           const healthyCount = areaChecks.length - areaProblems.length;
           const areaStatus = getWorstHealthStatus(areaChecks);
+          const description = getAreaDescription(area, areaChecks, summary);
           return (
             <div key={area} data-test-subj={`nightshiftHealthArea-${area}`}>
               <EuiSpacer size="m" />
@@ -146,6 +230,11 @@ export function HealthFlyout({
                   </EuiTitle>
                 </EuiFlexItem>
               </EuiFlexGroup>
+              {description && (
+                <EuiText size="s" color="subdued" data-test-subj={`nightshiftHealthAreaDescription-${area}`}>
+                  {description}
+                </EuiText>
+              )}
               {areaProblems.map(({ item, reason, status, fix, automationId }) => (
                 <div key={automationId ?? `${item}-${reason}`}>
                   <EuiSpacer size="s" />
