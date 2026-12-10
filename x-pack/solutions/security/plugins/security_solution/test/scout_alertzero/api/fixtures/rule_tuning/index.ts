@@ -19,6 +19,7 @@ export {
 export {
   runScriptedReviewCase,
   startReviewHarness,
+  STEP_TIMEOUT_MS,
   TEST_TIMEOUT_MS,
   type ReviewCaseFixtures,
 } from './review_case';
@@ -37,7 +38,12 @@ export {
   TP_EVENT_COUNT,
   type SeededRule,
 } from './seed';
-export { driveReview } from './review';
+export {
+  driveReview,
+  waitForGateProposal,
+  waitForInvestigation,
+  waitForReviewExecution,
+} from './review';
 export {
   hasBacktestRun,
   readBacktest,

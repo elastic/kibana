@@ -130,7 +130,7 @@ const isAtGate = (gate: ReviewGate, { actionWorkflowId }: Proposal): boolean =>
   gate === 'entry_proposal' ? actionWorkflowId === undefined : actionWorkflowId !== undefined;
 
 /** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
-const waitForGateProposal = ({
+export const waitForGateProposal = ({
   apiClient,
   headers,
   spaceId,

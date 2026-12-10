@@ -1,0 +1,191 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { expect } from '@kbn/scout-security/api';
+import type { LlmProxy } from '@kbn/ftr-llm-proxy';
+import { SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID } from '@kbn/alertzero-common';
+import { PROPOSALS_INTERNAL_URL, type Proposal } from '@kbn/proposals-common';
+import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
+import {
+  apiTest,
+  cleanUpReviewCase,
+  createWorkerServiceAccount,
+  enableAlertZeroInSpace,
+  getPlaywrightTagsFor,
+  OVERBROAD_QUERY,
+  pinModelToProxy,
+  pollFor,
+  QUERY_PROPOSAL,
+  runWorkflow,
+  seedRuleWithFalsePositives,
+  setRuleTuningWorker,
+  spaceUrl,
+  startReviewHarness,
+  startScriptedModel,
+  STEP_TIMEOUT_MS,
+  TEST_TIMEOUT_MS,
+  waitForGateProposal,
+  waitForInvestigation,
+  waitForReviewExecution,
+  type ScriptedModel,
+} from '../fixtures';
+
+const INTERNAL_V1_HEADERS = {
+  'kbn-xsrf': 'true',
+  'x-elastic-internal-origin': 'kibana',
+  'elastic-api-version': '1',
+};
+const PUBLIC_HEADERS = { 'kbn-xsrf': 'true', 'elastic-api-version': '2023-10-31' };
+
+interface ConversationEvent {
+  type: string;
+  data?: { message?: string };
+}
+
+/**
+ * A tuning proposal waits for an analyst while someone edits its rule. The worker's next run must
+ * expire the proposal with the reason, and say so in the investigation, so nobody approves a change
+ * written for a rule that is no longer there.
+ */
+apiTest.describe(
+  'Rule Tuning sweep - expiring stale proposals - end to end',
+  // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
+  // Elastic Cloud cannot reach.
+  { tag: [...getPlaywrightTagsFor('stateful', 'classic', 'local')] },
+  () => {
+    let adminHeaders: Record<string, string>;
+    let llmProxy: LlmProxy | undefined;
+    let stopHarness: (() => void) | undefined;
+
+    /** The proxy `beforeAll` started. A failed `beforeAll` fails the tests before this runs. */
+    const startedProxy = (): LlmProxy => {
+      if (!llmProxy) {
+        throw new Error('The LLM proxy did not start');
+      }
+      return llmProxy;
+    };
+
+    apiTest.beforeAll(async ({ samlAuth, log }) => {
+      const harness = await startReviewHarness({ samlAuth, log });
+      adminHeaders = harness.adminHeaders;
+      llmProxy = harness.proxy;
+      stopHarness = harness.stop;
+    });
+
+    apiTest.afterAll(() => {
+      stopHarness?.();
+    });
+
+    apiTest(
+      'expires a pending tuning proposal once its rule changes, and says why in the investigation',
+      async ({ apiClient, apiServices, esClient, log }) => {
+        apiTest.setTimeout(TEST_TIMEOUT_MS);
+        const proxy = startedProxy();
+        const spaceId = `scout-tuning-expiry-${Date.now()}`;
+        const space = { apiClient, headers: adminHeaders, spaceId };
+        const ruleName = `${spaceId}-rule`;
+        let model: ScriptedModel | undefined;
+        let serviceAccountId: string | undefined;
+        const executionIds: string[] = [];
+
+        try {
+          await apiServices.spaces.create({ id: spaceId, name: spaceId });
+          await enableAlertZeroInSpace(space);
+          await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
+          model = startScriptedModel({ proxy, log, structuredAnswer: QUERY_PROPOSAL });
+          serviceAccountId = await createWorkerServiceAccount(space);
+          const rule = await seedRuleWithFalsePositives({
+            ...space,
+            esClient,
+            name: ruleName,
+            query: OVERBROAD_QUERY,
+          });
+
+          // Assisted: no entry gate, so the review goes straight to its tuning proposal.
+          await setRuleTuningWorker({
+            ...space,
+            enabled: true,
+            settings: { serviceAccountId, autonomy: 'assisted' },
+          });
+          const executionId = await waitForReviewExecution({ ...space, timeoutMs: STEP_TIMEOUT_MS });
+          executionIds.push(executionId);
+          const conversationId = await waitForInvestigation({
+            ...space,
+            executionId,
+            timeoutMs: STEP_TIMEOUT_MS,
+          });
+          const proposalId = await waitForGateProposal({
+            ...space,
+            conversationId,
+            gate: 'tuning_proposal',
+            timeoutMs: STEP_TIMEOUT_MS,
+          });
+
+          const patched = await createDetectionsApi(apiClient).patchRule(
+            { body: { id: rule.id, description: 'Edited while a tuning proposal waits' } },
+            { headers: adminHeaders, kibanaSpace: spaceId }
+          );
+          expect(patched.statusCode).toBe(200);
+
+          // The worker runs as its service account, which the expiry run inherits.
+          await runWorkflow(
+            apiClient,
+            adminHeaders,
+            `${SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID}-${spaceId}`,
+            {},
+            spaceId
+          );
+
+          const expired = await pollFor(
+            `proposal ${proposalId} to expire`,
+            async () => {
+              const response = await apiClient.get<Proposal>(
+                spaceUrl(`${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposalId)}`, spaceId),
+                { headers: { ...adminHeaders, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
+              );
+              return response.statusCode === 200 && response.body.status === 'expired'
+                ? response.body
+                : undefined;
+            },
+            { timeoutMs: STEP_TIMEOUT_MS }
+          );
+          expect(expired.rationale).toMatch(
+            /^The rule was changed by ".+" after this proposal was created, so this tuning can't be applied\.$/
+          );
+
+          const note = await pollFor(
+            'the expiry note in the investigation',
+            async () => {
+              const response = await apiClient.get<{ events?: ConversationEvent[] }>(
+                spaceUrl(`api/agent_builder/conversations/${conversationId}`, spaceId),
+                { headers: { ...adminHeaders, ...PUBLIC_HEADERS }, responseType: 'json' }
+              );
+              if (response.statusCode !== 200) {
+                return undefined;
+              }
+              return (response.body.events ?? [])
+                .map(({ type, data }) => (type === 'user_message' ? data?.message : undefined))
+                .find((message) => message?.startsWith('**Proposal expired.**'));
+            },
+            { timeoutMs: STEP_TIMEOUT_MS }
+          );
+          expect(note).toBe(`**Proposal expired.** ${expired.rationale}`);
+        } finally {
+          model?.stop();
+          await cleanUpReviewCase({
+            ...space,
+            apiServices,
+            esClient,
+            ruleName,
+            serviceAccountId,
+            executionIds,
+          });
+        }
+      }
+    );
+  }
+);
