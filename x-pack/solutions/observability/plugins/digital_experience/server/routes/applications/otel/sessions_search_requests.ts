@@ -13,7 +13,7 @@ import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/hel
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
 import { summedVitalAggs } from '../../../lib/helpers/web_vitals';
-import { sessionOverlapFilters } from '../../sessions/list_sessions';
+import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 
 export interface SearchParams {

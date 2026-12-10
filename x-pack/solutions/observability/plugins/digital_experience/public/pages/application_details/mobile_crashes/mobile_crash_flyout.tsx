@@ -35,7 +35,6 @@ import {
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
-import { useIndices } from '../../../hooks/use_indices';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
   EVENTS_LABEL,
@@ -127,14 +126,9 @@ function OpenSessionButton({
   noSessionTooltip: string;
 }) {
   const { sessionId, time, reportedAt } = crash;
-  const { indices, isLoading: isIndicesLoading } = useIndices();
-  // No link until the indices are known, so it never reads this cluster alone.
   const esql = useMemo(
-    () =>
-      sessionId && !isIndicesLoading
-        ? mobileSessionDiscoverEsql({ serviceName, sessionId, indices })
-        : undefined,
-    [serviceName, sessionId, indices, isIndicesLoading]
+    () => (sessionId ? mobileSessionDiscoverEsql({ serviceName, sessionId }) : undefined),
+    [serviceName, sessionId]
   );
   const timeRange = useMemo(
     () =>
@@ -242,12 +236,7 @@ export function MobileCrashFlyout({
   const { formatNumber, formatDate } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceMobileCrashFlyoutTitle' });
   const labels = CRASH_KIND_LABELS[kind];
-  const { detail, error, refresh } = useMobileCrashGroup(
-    serviceName,
-    fingerprint,
-    group?.type,
-    kind
-  );
+  const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint, kind);
   const latestCrash = detail?.latestCrash ?? null;
   // Once loaded, the header names the crash the body shows, without mixing in the group's fields.
   // A neutral title until there is a crash to name, so a link to a missing group doesn't look like

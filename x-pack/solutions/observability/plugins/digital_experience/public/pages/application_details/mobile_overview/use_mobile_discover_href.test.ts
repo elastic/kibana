@@ -6,7 +6,6 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import {
   mobileCrashesDiscoverEsql,
   mobilePanelDiscoverEsql,
@@ -14,14 +13,12 @@ import {
 import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useIndices } from '../../../hooks/use_indices';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 
 jest.mock('../../../hooks/use_discover_href');
 jest.mock('../../../hooks/use_environment');
-jest.mock('../../../hooks/use_indices');
 jest.mock('../../../hooks/use_query_param');
 jest.mock('../../../hooks/use_time_range');
 
@@ -49,9 +46,6 @@ const mockUrl = ({
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useDiscoverHref).mockReturnValue('/app/discover');
-  jest
-    .mocked(useIndices)
-    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
 });
 
 describe('useMobileDiscoverHref', () => {
@@ -67,7 +61,7 @@ describe('useMobileDiscoverHref', () => {
     expect(esql).toBe(
       mobilePanelDiscoverEsql(
         { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
-        { environment: 'production', indices: LOCAL_INDICES }
+        { environment: 'production' }
       )
     );
     expect(esql).toContain('`service.name` == "shop-mobile"');
@@ -107,7 +101,7 @@ describe('useMobileDiscoverHref', () => {
     expect(esql).toBe(
       mobileCrashesDiscoverEsql(
         { serviceName: 'ride-ios', release: '8.4.0' },
-        { environment: 'production', indices: LOCAL_INDICES }
+        { environment: 'production' }
       )
     );
     // Discover resolves "now" when the link opens, so it never shows an older window.
@@ -123,46 +117,12 @@ describe('useMobileDiscoverHref', () => {
     );
 
     const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
-    expect(esql).toBe(
-      mobileCrashesDiscoverEsql(
-        { serviceName: 'ride-ios' },
-        { kind: 'freezes', indices: LOCAL_INDICES }
-      )
-    );
+    expect(esql).toBe(mobileCrashesDiscoverEsql({ serviceName: 'ride-ios' }, { kind: 'freezes' }));
     expect(esql).toContain('`attributes.elastic.error.kind`');
 
     rerender({ tab: 'overview' });
     const [overviewEsql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
-    expect(overviewEsql).toBe(
-      mobilePanelDiscoverEsql({ serviceName: 'ride-ios' }, { indices: LOCAL_INDICES })
-    );
-  });
-
-  it('opens the events of the remote clusters too', () => {
-    mockUrl();
-    jest.mocked(useIndices).mockReturnValue({
-      indices: resolveIndices(['eu-west']),
-      isLoading: false,
-      isCrossProjectSearch: false,
-    });
-
-    renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
-
-    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
-    expect(esql).toContain('eu-west:logs-*.otel-*');
-    expect(esql).toContain('eu-west:traces-*.otel-*');
-  });
-
-  it('has no link until the indices are known', () => {
-    mockUrl();
-    jest
-      .mocked(useIndices)
-      .mockReturnValue({ indices: LOCAL_INDICES, isLoading: true, isCrossProjectSearch: false });
-
-    renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
-
-    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
-    expect(esql).toBeUndefined();
+    expect(overviewEsql).toBe(mobilePanelDiscoverEsql({ serviceName: 'ride-ios' }, {}));
   });
 
   it('has no link without access to Discover', () => {

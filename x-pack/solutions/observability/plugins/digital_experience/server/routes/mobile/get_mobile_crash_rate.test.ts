@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { mobileTimeFilter } from '../../lib/esql';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
 
 const HOUR = 60 * 60 * 1000;
@@ -33,7 +33,6 @@ const setup = ({
   const run = () =>
     getMobileCrashRate({
       esClient,
-      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
       start: START,
       end: END,
@@ -104,7 +103,7 @@ describe('getMobileCrashRate', () => {
     ]);
   });
 
-  it('queries both OTel streams with the delayed-crash window and requested time zone', async () => {
+  it('queries the session summaries by start time, with the requested time zone and filters', async () => {
     const { client, run } = setup({
       rows: [{ bucket: bucket(START), sessions: 4, crashed_sessions: 1 }],
     });
@@ -112,17 +111,35 @@ describe('getMobileCrashRate', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
-    expect(request.query).not.toContain('session.start');
+    expect(request.query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
+    expect(request.query).toContain('EVAL @timestamp = start_time');
+    expect(request.query).toContain(
+      'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET('
+    );
     expect(request.time_zone).toBe('Europe/Madrid');
-    expect(request.filter).toEqual(mobileTimeFilter(START, END, 'production'));
-    expect(request.params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
-      { indexed_release: '2.0.0' },
-      { range_start: new Date(START).toISOString() },
-      { range_end: new Date(END).toISOString() },
-      { release: '2.0.0' },
+    expect(request.filter).toEqual(
+      mobileSummariesScopeQuery({
+        serviceName: 'shop-mobile',
+        osName: 'iOS',
+        release: '2.0.0',
+        environment: 'production',
+        start: START,
+        end: END,
+        overlap: false,
+      })
+    );
+  });
+
+  it('builds the points from the rows of the summaries', async () => {
+    const { run } = setup({
+      rows: [{ bucket: bucket(START), sessions: 20, crashed_sessions: 5 }],
+      buckets: [START],
+    });
+
+    expect((await run()).points).toEqual([
+      { timestamp: START, sessions: 20, crashedSessions: 5, crashRate: 0.25 },
     ]);
   });
 });

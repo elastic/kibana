@@ -6,6 +6,7 @@
  */
 
 import type { IndicesPutIndexTemplateRequest } from '@elastic/elasticsearch/lib/api/types';
+import type { HangDurationBin } from '../../../common/mobile/freezes';
 import type { MobilePlatform } from '../../../common/otel_data';
 import {
   MOBILE_SESSIONS_INDEX_PATTERN,
@@ -27,6 +28,21 @@ export interface MobileSessionDocument {
   event_count: number;
   /** `app.crash` events, or `crash` from EDOT iOS with legacy names. */
   crash_count: number;
+  /** Records with an `exception.type`, crashes included. */
+  exception_count: number;
+  /** Crashes that are not React Native JavaScript errors. */
+  native_crash_count: number;
+  /** ANRs and hangs, by `elastic.error.kind`. */
+  anr_count: number;
+  /** ANRs the user could see, or from an SDK that doesn't tell. */
+  perceived_anr_count: number;
+  hang_count: number;
+  /** Hangs that report their duration, per `HANG_DURATION_BINS` bin. */
+  hang_duration_bins: Record<HangDurationBin, number>;
+  /** The distinct thresholds the session's hangs were reported with, in milliseconds. */
+  hang_thresholds_ms: number[];
+  /** Cold and warm starts within `MAX_APP_START_MS`. */
+  app_start: { cold: { sum_ms: number; count: number }; warm: { sum_ms: number; count: number } };
   /** EDOT iOS view controller spans; EDOT Android records no screens by default. */
   screen_view_count: number;
   /** `app.widget.click` events, from any SDK or app that records them. */
@@ -58,6 +74,21 @@ export const mobileSessionsIndexMappings = {
     duration_ms: count,
     event_count: count,
     crash_count: count,
+    exception_count: count,
+    native_crash_count: count,
+    anr_count: count,
+    perceived_anr_count: count,
+    hang_count: count,
+    hang_duration_bins: {
+      properties: { under_1s: count, '1s_to_2s': count, '2s_to_5s': count, '5s_and_over': count },
+    },
+    hang_thresholds_ms: count,
+    app_start: {
+      properties: {
+        cold: { properties: { sum_ms: { type: 'double' }, count } },
+        warm: { properties: { sum_ms: { type: 'double' }, count } },
+      },
+    },
     screen_view_count: count,
     tap_count: count,
     http_request_count: count,

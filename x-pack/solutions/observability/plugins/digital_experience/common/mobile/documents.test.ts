@@ -5,11 +5,10 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES, resolveIndices } from '../indices';
 import { mobileDocuments } from './documents';
 
 describe('mobileDocuments', () => {
-  const { query } = mobileDocuments({ indices: LOCAL_INDICES }).toRequest();
+  const { query } = mobileDocuments().toRequest();
 
   it('reads unmapped fields as null', () => {
     expect(query).toMatch(
@@ -31,25 +30,5 @@ describe('mobileDocuments', () => {
     expect(query).toContain(
       'EVAL platform = CASE((`resource.attributes.os.name` IN ("Android")) OR `telemetry.sdk.name` == "android", "android", "ios")'
     );
-  });
-
-  describe('with remote clusters', () => {
-    const remote = resolveIndices(['eu-west']);
-
-    it('reads the traces and the logs of the remote clusters too', () => {
-      expect(mobileDocuments({ indices: remote }).toRequest().query).toMatch(
-        /^SET unmapped_fields = "nullify"; FROM traces-\*\.otel-\*, eu-west:traces-\*\.otel-\*, logs-\*\.otel-\*, eu-west:logs-\*\.otel-\*/
-      );
-    });
-
-    it('reads only the logs, local and remote, when narrowed to them', () => {
-      const { query: logsQuery } = mobileDocuments({
-        indices: remote,
-        logsOnly: true,
-      }).toRequest();
-
-      expect(logsQuery).toMatch(/FROM logs-\*\.otel-\*, eu-west:logs-\*\.otel-\*/);
-      expect(logsQuery).not.toContain('traces-');
-    });
   });
 });

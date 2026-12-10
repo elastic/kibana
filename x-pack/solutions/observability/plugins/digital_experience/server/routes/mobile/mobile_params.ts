@@ -7,11 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import {
-  MAX_CRASH_FINGERPRINT_LENGTH,
-  MAX_CRASH_TYPE_LENGTH,
-} from '../../../common/mobile/crash_fingerprint';
-import type { DigitalExperienceIndices } from '../../../common/indices';
+import { MAX_CRASH_FINGERPRINT_LENGTH } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
@@ -49,8 +45,6 @@ export const mobileSeriesParams = () =>
 /** Validated search inputs shared by mobile time-series handlers. */
 export interface MobileSeriesSearch {
   esClient: TracedElasticsearchClient;
-  /** The index expressions the series reads, remote clusters' included. */
-  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -71,11 +65,7 @@ export const mobileCrashGroupsParams = () =>
       .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });
 
-/**
- * The params of a crash group's routes: the page's, what the tab groups, the group's fingerprint,
- * and its type when the app knows it, an empty one for none, so only the crashes of that type are
- * fingerprinted.
- */
+/** The params of a crash group's routes: the page's, what the tab groups and the group's fingerprint. */
 export const mobileCrashGroupParams = () => {
   const { shape } = mobileFiltersParams();
   return z.object({
@@ -86,7 +76,6 @@ export const mobileCrashGroupParams = () => {
       .object({
         ...mobileFiltersShape(),
         ...crashGroupKindShape(),
-        crashType: z.string().max(MAX_CRASH_TYPE_LENGTH).optional(),
       })
       .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });

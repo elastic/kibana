@@ -6,6 +6,7 @@
  */
 
 import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
@@ -16,6 +17,9 @@ import {
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
+import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
+import { mobileCrashGroupsIndexTemplate } from './mobile_crash_groups_index';
 import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
 import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
@@ -28,6 +32,7 @@ import { toSessionDocuments, type EsqlRow } from './summary_documents';
 import {
   browserSessionEvents,
   sessionSummaryQuery,
+  type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
 } from './summary_queries';
@@ -43,6 +48,65 @@ export interface SummaryDocument {
   start_time: string;
   end_time: string;
 }
+
+/**
+ * Where a summary goes: its document id, and the times whose weeks name its index and a stranded
+ * copy's. Weekly indices hold summaries by when they start, as a session's by its start.
+ */
+export interface BulkPlacement {
+  _id: string;
+  start: string;
+  end: string;
+}
+
+/** A summary to write, with where it goes. */
+export interface PlacedDocument {
+  document: object;
+  placement: BulkPlacement;
+}
+
+/**
+ * Summaries a platform writes next to its sessions' from the same batch, into weekly indices of
+ * their own, which enabling creates and retention and a new version drop as they do the sessions'.
+ * Each runs a summary query of its own per batch, beside the sessions'.
+ */
+export interface SessionsCompanion extends SessionsIndex {
+  /** Names the companion in logs, e.g. `crash_groups`. */
+  name: string;
+  summaryQuery: CompanionQueryOf;
+  toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
+}
+
+/** A companion of documents of type `T`, which `placementOf` keys and dates. */
+export const sessionsCompanion = <T extends object>({
+  toDocuments,
+  placementOf,
+  ...companion
+}: Omit<SessionsCompanion, 'toPlacedDocuments'> & {
+  toDocuments: (rows: EsqlRow[]) => T[];
+  placementOf: (document: T) => BulkPlacement;
+}): SessionsCompanion => ({
+  ...companion,
+  toPlacedDocuments: (rows) =>
+    toDocuments(rows).map((document) => ({ document, placement: placementOf(document) })),
+});
+
+/**
+ * Each mobile session's crash and freeze groups, keyed by session, kind and fingerprint and stored in the
+ * week of the group's first crash.
+ */
+export const MOBILE_CRASH_GROUPS_COMPANION = sessionsCompanion({
+  name: 'crash_groups',
+  indexBase: MOBILE_CRASH_GROUPS_INDEX_BASE,
+  indexTemplate: mobileCrashGroupsIndexTemplate,
+  summaryQuery: mobileCrashGroupSummaryQuery,
+  toDocuments: toMobileCrashGroupDocuments,
+  placementOf: (document) => ({
+    _id: crashGroupDocumentId(document),
+    start: document.first_time,
+    end: document.last_time,
+  }),
+});
 
 /** A platform whose sessions a task of its own summarizes into an index of its own. */
 export interface SessionsPlatform extends SessionsIndex {
@@ -62,6 +126,8 @@ export interface SessionsPlatform extends SessionsIndex {
   reconcile: boolean;
   /** How far before its window a changed session is rebuilt from. */
   rebuildHours: number;
+  /** Summaries written from each batch beside the sessions'; none for most platforms. */
+  companions: readonly SessionsCompanion[];
 }
 
 /**
@@ -97,6 +163,7 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
     'Summarizes the RUM sessions with new events into the Digital Experience sessions index.',
   reconcile: false,
   rebuildHours: SESSIONS_MAX_SESSION_HOURS,
+  companions: [],
 };
 
 export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
@@ -115,6 +182,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
     'Summarizes the EDOT Android and EDOT iOS sessions with new events into the Digital Experience mobile sessions index.',
   reconcile: true,
   rebuildHours: MOBILE_REBUILD_HOURS,
+  companions: [MOBILE_CRASH_GROUPS_COMPANION],
 };
 
 export const SESSIONS_PLATFORMS: readonly SessionsPlatform[] = [

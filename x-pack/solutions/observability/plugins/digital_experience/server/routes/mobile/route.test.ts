@@ -7,7 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -58,19 +58,13 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
 };
 
 const esClient = { esql: { query: jest.fn() } };
-const internalEsClient = {
-  indices: { resolveIndex: jest.fn() },
-  cluster: { remoteInfo: jest.fn() },
-};
-/** Reads the space's settings: none saved by default. */
-const getSettings = jest.fn();
+const internalEsClient = { indices: { resolveIndex: jest.fn() } };
 
 const createResources = (query: Record<string, string>) => ({
   params: { path: { serviceName: 'shop-mobile' }, query },
   context: {
     core: Promise.resolve({
       elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
-      savedObjects: { client: { get: getSettings } },
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
     }),
   },
@@ -79,6 +73,7 @@ const createResources = (query: Record<string, string>) => ({
   isServerless: false,
   isUxEnabled: true,
   logger: loggingSystemMock.createLogger(),
+  getSessionsServices: async () => ({ taskManager: undefined }),
   isCrossProjectSearch: () => false,
 });
 
@@ -94,10 +89,6 @@ const runKpisHandler = ({
 };
 
 beforeEach(() => {
-  getSettings
-    .mockReset()
-    .mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError('type', 'id'));
-  internalEsClient.cluster.remoteInfo.mockReset();
   jest.mocked(getMobileKpis).mockReset().mockResolvedValue(KPIS);
   jest.mocked(hasPartialReadAccess).mockReset().mockResolvedValue(false);
 });
@@ -127,7 +118,7 @@ describe('mobile KPIs route', () => {
     );
   });
 
-  it("reports partial values when the user can't read every OTel index", async () => {
+  it("reports partial values when the user can't read the mobile session summaries", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
     const response = await runKpisHandler({});
@@ -138,40 +129,7 @@ describe('mobile KPIs route', () => {
     );
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
-  });
-
-  it('queries the remote clusters of the space settings too, and checks the access to this cluster only', async () => {
-    getSettings.mockResolvedValue({
-      attributes: {
-        useAllRemoteClusters: false,
-        selectedRemoteClusters: ['eu-west', 'us-east', 'gone'],
-      },
-    });
-    internalEsClient.cluster.remoteInfo.mockResolvedValue({
-      'eu-west': { connected: true },
-      'us-east': { connected: false },
-    });
-
-    await runKpisHandler({});
-
-    // A selected cluster this cluster no longer has is left out, as it would fail the searches; one
-    // that reads as not connected stays, as searching it connects it, or skips it while it is down.
-    expect(jest.mocked(getMobileKpis)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        indices: expect.objectContaining({
-          logs: 'logs-*.otel-*,eu-west:logs-*.otel-*,us-east:logs-*.otel-*',
-          traces: 'traces-*.otel-*,eu-west:traces-*.otel-*,us-east:traces-*.otel-*',
-          remoteClusters: ['eu-west', 'us-east'],
-        }),
-      })
-    );
-    await expect(
-      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual([
-      'logs-*.otel-*,eu-west:logs-*.otel-*,us-east:logs-*.otel-*',
-      'traces-*.otel-*,eu-west:traces-*.otel-*,us-east:traces-*.otel-*',
-    ]);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
   });
 
   describe('params', () => {

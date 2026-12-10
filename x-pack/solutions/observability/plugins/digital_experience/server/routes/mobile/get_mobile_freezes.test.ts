@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileFreezes } from './get_mobile_freezes';
 
 const HOUR = 60 * 60 * 1000;
@@ -20,11 +21,9 @@ const END = START + 3 * HOUR;
 const setup = ({
   rows = [],
   buckets = [],
-  indices = LOCAL_INDICES,
 }: {
   rows?: Array<Record<string, unknown>>;
   buckets?: number[];
-  indices?: typeof LOCAL_INDICES;
 }) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
@@ -34,7 +33,6 @@ const setup = ({
   const run = () =>
     getMobileFreezes({
       esClient,
-      indices,
       filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
       start: START,
       end: END,
@@ -48,7 +46,10 @@ const bucket = (timestamp: number) => new Date(timestamp).toISOString();
 
 describe('getMobileFreezes', () => {
   it('has no points and no freezes without any, not even the empty buckets', async () => {
-    const { run } = setup({ buckets: [START, START + HOUR] });
+    const { run } = setup({
+      rows: [{ bucket: bucket(START), anrs: 0, hangs: 0 }],
+      buckets: [START, START + HOUR],
+    });
 
     const { points, totals } = await run();
 
@@ -67,7 +68,7 @@ describe('getMobileFreezes', () => {
   });
 
   it('fails when the buckets search fails and there are freezes to fill', async () => {
-    const { client, run } = setup({ rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }] });
+    const { client, run } = setup({ rows: [{ bucket: bucket(START), anrs: 1, hangs: 0 }] });
     client.search.mockRejectedValue(new Error('search timed out'));
 
     await expect(run()).rejects.toThrow('search timed out');
@@ -83,28 +84,12 @@ describe('getMobileFreezes', () => {
     expect(client.search).toHaveBeenCalledTimes(1);
   });
 
-  it('reads the logs of the remote clusters too, and only the logs', async () => {
-    const { client, run } = setup({
-      rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }],
-      indices: resolveIndices(['eu-west']),
-    });
-
-    await run();
-
-    const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toContain('FROM logs-*.otel-*, eu-west:logs-*.otel-* |');
-    expect(request.query).not.toContain('traces-');
-    expect(client.search.mock.calls[0][0]).toMatchObject({
-      index: ['logs-*.otel-*,eu-west:logs-*.otel-*'],
-    });
-  });
-
-  it('gives every bucket its ANRs and hangs, zero where there were none, and their totals', async () => {
+  it('builds the points from the rows of the summaries: every bucket, zero where there were none, and the totals', async () => {
     const { run } = setup({
       rows: [
-        { bucket: bucket(START), kind: 'anr', freezes: 3 },
-        { bucket: bucket(START), kind: 'hang', freezes: 2 },
-        { bucket: bucket(START + 2 * HOUR), kind: 'hang', freezes: 1 },
+        { bucket: bucket(START), anrs: 3, hangs: 2 },
+        { bucket: bucket(START + HOUR), anrs: 0, hangs: 0 },
+        { bucket: bucket(START + 2 * HOUR), hangs: 1 },
       ],
       buckets: [START, START + HOUR, START + 2 * HOUR],
     });
@@ -119,37 +104,33 @@ describe('getMobileFreezes', () => {
     expect(totals).toEqual({ anr: 3, hang: 3 });
   });
 
-  it('reads the freezes of the filters from the logs, in the time zone, over the range', async () => {
-    const { client, run } = setup({
-      rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }],
-    });
+  it('reads the session summaries by start time, with the requested time zone and filters', async () => {
+    const { client, run } = setup({ rows: [{ bucket: bucket(START), anrs: 1, hangs: 0 }] });
 
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    // Freezes are logs, so the traces aren't read
-    expect(request.query).toContain('FROM logs-*.otel-* |');
-    expect(request.query).not.toContain('traces-');
-    expect(request.query).toContain('WHERE kind IN ("anr", "hang")');
-    // Only the logs with a kind reach ES|QL, still within the range and environment
-    expect(request.filter).toEqual({
-      bool: {
-        filter: [
-          expect.objectContaining({ bool: expect.anything() }),
-          { exists: { field: 'attributes.elastic.error.kind' } },
-        ],
-      },
-    });
+    expect(request.query).toMatch(
+      new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
+    );
+    expect(request.query).toContain('anrs = SUM(anr_count), hangs = SUM(hang_count)');
+    expect(request.query).toContain('TBUCKET(');
     expect(request.time_zone).toBe('Europe/Madrid');
-    expect(request.params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'Android' },
-      { release: '2.0.0' },
-    ]);
-    // The empty buckets come from a date histogram over the logs, in the same time zone
+    expect(request.filter).toEqual(
+      mobileSummariesScopeQuery({
+        serviceName: 'shop-mobile',
+        osName: 'Android',
+        release: '2.0.0',
+        environment: 'production',
+        start: START,
+        end: END,
+        overlap: false,
+      })
+    );
+    // The empty buckets come from a date histogram over the summaries, in the same time zone
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        index: ['logs-*.otel-*'],
+        index: [MOBILE_SESSIONS_READ_PATTERN],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({ time_zone: 'Europe/Madrid' }),

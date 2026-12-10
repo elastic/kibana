@@ -7,6 +7,7 @@
 
 import type { ComposerQuery } from '@elastic/esql';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import { mobileDocuments } from './documents';
 import { mobileColumn } from './fields';
 
 /** The filters every mobile panel applies, besides the time range and the environment. */
@@ -24,7 +25,7 @@ export interface MobilePanelFilters {
  */
 export const mobilePanelQuery = (
   { serviceName, osName, release }: MobilePanelFilters,
-  documents: ComposerQuery
+  documents: ComposerQuery = mobileDocuments()
 ): ComposerQuery => {
   let query = documents.pipe`WHERE ${mobileColumn('serviceName')} == ${{
     service_name: serviceName,

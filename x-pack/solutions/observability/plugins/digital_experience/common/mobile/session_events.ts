@@ -15,7 +15,7 @@ import {
   SPAN_KIND_CLIENT,
   VIEW_CONTROLLER_SCOPE,
 } from '../otel_data';
-import type { DigitalExperienceIndices } from '../indices';
+import { toSources, type DigitalExperienceIndices } from '../indices';
 import type { MobileSessionEventKind } from '../sessions';
 import { mobileDocuments } from './documents';
 import type { MOBILE_FIELDS, RESULT_COLUMNS } from './fields';
@@ -114,7 +114,7 @@ const eventKind = () =>
  */
 export const mobileSessionDocuments = (
   { serviceName, sessionId }: Pick<SessionEventsParams, 'serviceName' | 'sessionId'>,
-  documents: ComposerQuery
+  documents: ComposerQuery = mobileDocuments()
 ): ComposerQuery =>
   documents.pipe`WHERE ${mobileColumn('serviceName')} == ${{
     service_name: serviceName,
@@ -156,7 +156,10 @@ export const sessionEventsBefore = ({
   ]);
   return mobileSessionDocuments(
     { serviceName, sessionId },
-    mobileDocuments({ indices, metadataFields: ['_index', '_id'] })
+    mobileDocuments({
+      indices: [...toSources(indices.traces), ...toSources(indices.logs)],
+      metadataFields: ['_index', '_id'],
+    })
   ).pipe`WHERE @timestamp < TO_DATETIME(${{
     before,
   }})`.pipe`EVAL ${eventKindColumn} = ${eventKind()},

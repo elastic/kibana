@@ -17,8 +17,6 @@ import type {
   MobileCrashGroupDetailResponse,
 } from '../../../../common/types/mobile';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
-import { useIndices } from '../../../hooks/use_indices';
-import { LOCAL_INDICES } from '../../../../common/indices';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
@@ -26,7 +24,6 @@ import { useMobileCrashGroup, type MobileCrashGroupState } from './use_mobile_cr
 
 jest.mock('../../../hooks/use_kibana_services');
 jest.mock('../../../hooks/use_discover_href');
-jest.mock('../../../hooks/use_indices');
 jest.mock('./use_mobile_crash_group');
 
 const CRASH_TIME = '2021-01-18T12:30:00.000Z';
@@ -140,9 +137,6 @@ beforeEach(() => {
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
   jest.mocked(useDiscoverHref).mockReturnValue('/app/discover#/session');
-  jest
-    .mocked(useIndices)
-    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   mockDetail({});
 });
 
@@ -156,13 +150,7 @@ describe('MobileCrashFlyout', () => {
     );
     expect(flyout).toHaveTextContent('New in 4.2.0');
     expect(flyout).toHaveTextContent('184');
-    // With the group's type, so the detail fingerprints only the crashes of that type.
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'crashes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'crashes');
   });
 
   it('names the latest crash in the header once loaded, though the list named another', () => {
@@ -233,12 +221,7 @@ describe('MobileCrashFlyout', () => {
     });
     renderFlyout({ kind: 'freezes' });
 
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'freezes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'freezes');
     const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
     expect(flyout).toHaveTextContent('Main thread of the latest freeze');
     expect(flyout).toHaveTextContent('Freezes by app version, OS and device');

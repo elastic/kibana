@@ -7,12 +7,13 @@
 
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { MOBILE_PLATFORM } from '../application_source';
-import { toSources, type DigitalExperienceIndices } from '../indices';
 import {
   BROWSER_SDK_LANGUAGE,
   ELASTIC_DISTRO_NAME,
   MOBILE_SDK_NAMES,
   MOBILE_SDK_NAME_BY_PLATFORM,
+  OTEL_LOGS_INDEX,
+  OTEL_TRACES_INDEX,
 } from '../otel_data';
 import {
   MOBILE_OS_NAMES,
@@ -46,25 +47,18 @@ const platformOfDocument = () =>
 /**
  * The EDOT Android and iOS documents of the OTel indices, each with its `platform`. Fields no
  * index maps read as `null` instead of failing the query, e.g. `exception.type` where no app ever
- * threw. `indices` are the index expressions of the request, remote clusters' included; `logsOnly`
- * narrows them to the logs, and `metadataFields`, e.g. `_index`, are read with the documents.
+ * threw. `indices` narrows them, e.g. to the logs, and `metadataFields`, e.g. `_index`, are read
+ * with the documents.
  */
 export interface MobileDocumentsOptions {
-  indices: DigitalExperienceIndices;
-  logsOnly?: boolean;
+  indices?: readonly string[];
   metadataFields?: readonly string[];
 }
 
 export const mobileDocuments = ({
-  indices,
-  logsOnly = false,
+  indices = [OTEL_TRACES_INDEX, OTEL_LOGS_INDEX],
   metadataFields = [],
-}: MobileDocumentsOptions): ComposerQuery =>
-  esql
-    .from(
-      [...(logsOnly ? [] : toSources(indices.traces)), ...toSources(indices.logs)],
-      [...metadataFields]
-    )
-    .addSetCommand('unmapped_fields', 'nullify')
+}: MobileDocumentsOptions = {}): ComposerQuery =>
+  esql.from([...indices], [...metadataFields]).addSetCommand('unmapped_fields', 'nullify')
     .pipe`WHERE ${hasMobileSdkName()} OR ${isElasticOnMobileOs()}`.pipe`WHERE ${isNotBrowser()}`
     .pipe`EVAL ${resultColumn('platform')} = ${platformOfDocument()}`;

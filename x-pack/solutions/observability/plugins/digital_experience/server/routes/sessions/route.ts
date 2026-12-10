@@ -6,7 +6,7 @@
  */
 
 import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
 import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
@@ -39,7 +39,10 @@ import {
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { disableSessions } from '../../services/sessions/disable_sessions';
-import { hasSessionsSourceData } from '../../services/sessions/has_sessions_source_data';
+import {
+  hasPlatformsSourceData,
+  hasSessionsSourceData,
+} from '../../services/sessions/has_sessions_source_data';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import { SessionsPrivilegesError } from '../../services/sessions/sessions_privileges_error';
 import { SessionsRestrictedReadError } from '../../services/sessions/sessions_restricted_read_error';
@@ -212,21 +215,54 @@ const statusRoute = createDigitalExperienceServerRoute({
       logger.error(`Could not read the sessions status: ${describeError(error)}`);
       throw internal(LOAD_FAILED_MESSAGE);
     }
-    if (platformsToSetUp(status).length === 0) {
-      return status;
-    }
-    if (!taskManager || !canEncrypt) {
-      return { ...status, setUpBlocker: taskManager ? 'encryptionKey' : 'taskManager' };
-    }
     const { elasticsearch } = await context.core;
     const client = elasticsearch.client.asCurrentUser;
+    const { mobile } = status;
+    // Read once: the status reports it, and setting sessions up by itself needs events.
+    const mobileHasEvents =
+      mobile.installed && !mobile.rebuilding
+        ? undefined
+        : await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]);
+    const withMobileEvents = (response: SessionsStatusResponse): SessionsStatusResponse =>
+      mobileHasEvents === undefined ? response : { ...response, mobileHasEvents };
+    if (platformsToSetUp(status).length === 0) {
+      return withMobileEvents(status);
+    }
+    // Mirrored on the mobile status when it is one of the platforms being set up.
+    const mobileNeedsSetUp = platformsToSetUp(status).some(
+      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
+    );
+    if (!taskManager || !canEncrypt) {
+      const setUpBlocker = taskManager ? 'encryptionKey' : 'taskManager';
+      return withMobileEvents({
+        ...status,
+        setUpBlocker,
+        mobile: mobileNeedsSetUp ? { ...mobile, setUpBlocker } : mobile,
+      });
+    }
     const canEnable = await canEnableSessions({ client, canEncrypt, isServerless, logger });
     // Only set up by itself with events to summarize, and not again on every visit while it fails.
     const autoEnable =
       canEnable &&
       !sessionsSetUpBackoff.isBackingOff() &&
-      (await hasSessionsSourceData(client, logger));
-    return { ...status, canEnable, autoEnable };
+      (mobileHasEvents === undefined
+        ? await hasSessionsSourceData(client, logger)
+        : mobileHasEvents ||
+          (await hasPlatformsSourceData(
+            client,
+            logger,
+            SESSIONS_PLATFORMS.filter((platform) => platform !== MOBILE_SESSIONS_PLATFORM)
+          )));
+    return withMobileEvents({
+      ...status,
+      canEnable,
+      autoEnable,
+      mobile: {
+        ...mobile,
+        canEnable: mobileNeedsSetUp && canEnable,
+        autoEnable: mobileNeedsSetUp && autoEnable,
+      },
+    });
   },
 });
 
@@ -251,6 +287,22 @@ const sessionsAudit = (security: SecurityRequestHandlerContext, verb: 'enable' |
       }),
   };
 };
+
+/**
+ * `status` with whether there are mobile events to summarize while the mobile summaries aren't
+ * ready, as the status route reports it: the app opens the Mobile tab on it.
+ */
+const withMobileEventsOf = async (
+  client: ElasticsearchClient,
+  logger: Logger,
+  status: SessionsStatusResponse
+): Promise<SessionsStatusResponse> =>
+  status.mobile.installed && !status.mobile.rebuilding
+    ? status
+    : {
+        ...status,
+        mobileHasEvents: await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]),
+      };
 
 const enableRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_ENABLE_ENDPOINT,
@@ -299,7 +351,7 @@ const enableRoute = createDigitalExperienceServerRoute({
         throw forbidden(TURNED_OFF_MESSAGE);
       }
       // Set up by someone else since the app asked, as when two users open it at once.
-      return current;
+      return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, current);
     }
 
     const audit = sessionsAudit(security, 'enable');
@@ -326,7 +378,8 @@ const enableRoute = createDigitalExperienceServerRoute({
     sessionsSetUpBackoff.succeeded();
     audit.log('success');
     logger.info(`Sessions enabled by [${audit.username}]`);
-    return getStatus();
+    // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
+    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, await getStatus());
   },
 });
 

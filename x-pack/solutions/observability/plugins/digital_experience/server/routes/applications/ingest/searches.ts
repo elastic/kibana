@@ -9,7 +9,6 @@ import type { estypes } from '@elastic/elasticsearch';
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { SERVICE_NAME } from '@kbn/apm-types';
 import { dateRangeQuery, termsQuery } from '@kbn/es-query';
-import { LOCAL_INDICES } from '../../../../common/indices';
 import { mobileDocuments } from '../../../../common/mobile/documents';
 import { mobileColumn, resultColumn } from '../../../../common/mobile/fields';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
@@ -144,13 +143,10 @@ export const toApplicationCounts = (aggregation?: ApplicationsAggregation) =>
     indices: toIndexCounts(indices),
   }));
 
-/**
- * The mobile applications' documents per index, as rows of `service.name`, `_index`, `docs`. The
- * estimate sizes this cluster's own indices, so remote clusters' are not counted.
- */
+/** The mobile applications' documents per index, as rows of `service.name`, `_index`, `docs`. */
 export const mobileCountsQuery = (): ComposerQuery =>
-  mobileDocuments({ indices: LOCAL_INDICES, metadataFields: [INDEX_FIELD] })
-    .pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`
-    .pipe`STATS ${resultColumn('docs')} = COUNT(*) BY ${mobileColumn(
+  mobileDocuments({ metadataFields: [INDEX_FIELD] }).pipe`WHERE ${mobileColumn(
+    'serviceName'
+  )} IS NOT NULL`.pipe`STATS ${resultColumn('docs')} = COUNT(*) BY ${mobileColumn(
     'serviceName'
   )}, ${esql.col(INDEX_FIELD)}`.pipe`LIMIT ${MAX_MOBILE_COUNT_ROWS}`;

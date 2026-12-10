@@ -7,14 +7,13 @@
 
 import { keyBy, sortBy, sortedUniq } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { DigitalExperienceIndices } from '../../../common/indices';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import type { HistogramInterval } from '../../../common/types/applications';
 import { dateHistogram } from '../helpers/time_series';
 
 /**
  * Every bucket of the range, empty ones included: TBUCKET leaves out the empty ones, and a date
- * histogram aligned the same way has them all. `indices` are the expressions of the request, and
- * `logsOnly` should match what the series reads.
+ * histogram aligned the same way has them all. `indices` should be the ones the series reads.
  */
 export const getBucketTimestamps = async ({
   esClient,
@@ -23,8 +22,7 @@ export const getBucketTimestamps = async ({
   end,
   interval,
   timeZone,
-  indices,
-  logsOnly = false,
+  indices = [OTEL_TRACES_INDEX, OTEL_LOGS_INDEX],
 }: {
   esClient: TracedElasticsearchClient;
   operationName: string;
@@ -32,11 +30,10 @@ export const getBucketTimestamps = async ({
   end: number;
   interval: HistogramInterval;
   timeZone: string;
-  indices: DigitalExperienceIndices;
-  logsOnly?: boolean;
+  indices?: readonly string[];
 }): Promise<number[]> => {
   const { aggregations } = await esClient.search(operationName, {
-    index: logsOnly ? [indices.logs] : [indices.traces, indices.logs],
+    index: [...indices],
     ignore_unavailable: true,
     allow_no_indices: true,
     size: 0,

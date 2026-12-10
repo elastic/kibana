@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES, resolveIndices } from '../indices';
 import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import {
   mobileCrashesDiscoverEsql,
@@ -17,8 +16,7 @@ describe('mobilePanelDiscoverEsql', () => {
   it('writes the filters and the environment into the query, as Discover takes no params', () => {
     const query = mobilePanelDiscoverEsql(
       { serviceName: 'a"b\nc', osName: 'Android', release: '2.0.0' },
-
-      { environment: 'production', indices: LOCAL_INDICES }
+      { environment: 'production' }
     );
 
     expect(query).toContain('`service.name` == "a\\"b\\nc"');
@@ -29,19 +27,13 @@ describe('mobilePanelDiscoverEsql', () => {
   });
 
   it("keeps Discover's time range without the event at its end, as the panel does", () => {
-    const query = mobilePanelDiscoverEsql(
-      { serviceName: 'shop-mobile' },
-      { indices: LOCAL_INDICES }
-    );
+    const query = mobilePanelDiscoverEsql({ serviceName: 'shop-mobile' }, {});
 
     expect(query).toContain('@timestamp >= ?_tstart AND @timestamp < ?_tend');
   });
 
   it('opens the events, newest first, not aggregates, so each crash and stack trace can be read', () => {
-    const query = mobilePanelDiscoverEsql(
-      { serviceName: 'shop-mobile' },
-      { indices: LOCAL_INDICES }
-    );
+    const query = mobilePanelDiscoverEsql({ serviceName: 'shop-mobile' }, {});
 
     expect(query).not.toMatch(/\bSTATS\b/);
     expect(query).not.toMatch(/\bBUCKET\(/);
@@ -50,10 +42,7 @@ describe('mobilePanelDiscoverEsql', () => {
   });
 
   it('only reads the mobile documents of the application', () => {
-    const query = mobilePanelDiscoverEsql(
-      { serviceName: 'shop-mobile' },
-      { indices: LOCAL_INDICES }
-    );
+    const query = mobilePanelDiscoverEsql({ serviceName: 'shop-mobile' }, {});
 
     expect(query).toMatch(
       /^SET unmapped_fields = "nullify";\s*FROM traces-\*\.otel-\*, logs-\*\.otel-\*/
@@ -65,8 +54,7 @@ describe('mobilePanelDiscoverEsql', () => {
 describe('mobileCrashesDiscoverEsql', () => {
   const esql = mobileCrashesDiscoverEsql(
     { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
-
-    { environment: 'production', indices: LOCAL_INDICES }
+    { environment: 'production' }
   );
 
   it("filters `@timestamp` as Discover's time field, and the crash time on the range", () => {
@@ -90,8 +78,7 @@ describe('mobileCrashesDiscoverEsql', () => {
   it('opens the freezes instead when the tab groups them, by their own timestamp', () => {
     const freezes = mobileCrashesDiscoverEsql(
       { serviceName: 'ride-ios', release: '8.4.0' },
-
-      { kind: 'freezes', indices: LOCAL_INDICES }
+      { kind: 'freezes' }
     );
 
     expect(freezes).toContain('TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")');
@@ -104,37 +91,12 @@ describe('mobileCrashesDiscoverEsql', () => {
 
 describe('mobileSessionDiscoverEsql', () => {
   it("opens a session's events, oldest first, whatever the case of its id", () => {
-    const query = mobileSessionDiscoverEsql({
-      serviceName: 'ride-ios',
-      sessionId: 'Df831c22',
-      indices: LOCAL_INDICES,
-    });
+    const query = mobileSessionDiscoverEsql({ serviceName: 'ride-ios', sessionId: 'Df831c22' });
 
     expect(query).toContain('`service.name` == "ride-ios"');
     // EDOT iOS writes `session.id` in uppercase; the crash may have it in another case.
     expect(query).toContain('`attributes.session.id` IN ("Df831c22", "df831c22", "DF831C22")');
     expect(query).not.toMatch(/\?\w/);
     expect(query.trim()).toMatch(/\| SORT @timestamp ASC$/);
-  });
-});
-
-describe('with remote clusters', () => {
-  const indices = resolveIndices(['eu-west']);
-
-  it('opens the panel, the crashes and the session over the remote clusters too', () => {
-    const panel = mobilePanelDiscoverEsql({ serviceName: 'shop-mobile' }, { indices });
-    const crashes = mobileCrashesDiscoverEsql({ serviceName: 'shop-mobile' }, { indices });
-    const session = mobileSessionDiscoverEsql({
-      serviceName: 'shop-mobile',
-      sessionId: 'Df831c22',
-      indices,
-    });
-
-    expect(panel).toContain('eu-west:traces-*.otel-*');
-    expect(panel).toContain('eu-west:logs-*.otel-*');
-    // The crashes are logs.
-    expect(crashes).toContain('eu-west:logs-*.otel-*');
-    expect(crashes).not.toContain('traces-');
-    expect(session).toContain('eu-west:traces-*.otel-*');
   });
 });

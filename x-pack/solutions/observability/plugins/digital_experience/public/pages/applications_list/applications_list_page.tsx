@@ -36,6 +36,7 @@ import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../ebt_constants';
+import { MobileSummariesCallout } from '../application_details/mobile_overview/mobile_summaries_callout';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
@@ -46,6 +47,7 @@ import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_s
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
+import { useDateRange } from '../../hooks/use_date_range';
 import { useTimeRange } from '../../hooks/use_time_range';
 import {
   APPLICATIONS_LABEL,
@@ -239,6 +241,22 @@ const SESSIONS_REBUILDING_MESSAGE = i18n.translate(
   { defaultMessage: 'EDOT Browser applications show up here as sessions are built.' }
 );
 
+const NO_MOBILE_SESSIONS_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.noMobileSessions',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here once mobile sessions are set up.',
+  }
+);
+
+const MOBILE_SESSIONS_REBUILDING_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.mobileSessionsRebuilding',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here as mobile sessions are built.',
+  }
+);
+
 const NO_PAGE_LOADS: Pick<PageLoadsOverTime, ApplicationSource> = { otel: [], classic: [] };
 
 const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
@@ -251,6 +269,7 @@ const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
 export function ApplicationsListPage() {
   const { ux } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
+  const { start: rangeStart } = useDateRange();
   const formatters = useFormatters();
   const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const { timeZone } = formatters;
@@ -281,12 +300,33 @@ export function ApplicationsListPage() {
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
+  // Both tabs read sessions, so the status is requested on either.
+  const {
+    status: sessionsStatus,
+    refresh: refreshSessionsStatus,
+    enable: enableSessions,
+    enabling: enablingSessions,
+    enableError: enableSessionsError,
+  } = useSessionsStatus();
+  // Once sessions are set up and built, the list has applications it was fetched without.
+  const sessionsReady = sessionsStatus
+    ? sessionsStatus.installed && !sessionsStatus.rebuilding
+    : undefined;
+  const mobileSessionsReady = sessionsStatus
+    ? sessionsStatus.mobile.installed && !sessionsStatus.mobile.rebuilding
+    : undefined;
+
   const hasWebApplications = response?.applications.some(isWebApplication) ?? false;
   const hasMobileApplications = response?.applications.some(isMobileApplication) ?? false;
   const unavailableSources = response?.unavailableSources ?? [];
   const hasWebFailures = unavailableSources.length > 0;
+  // Mobile apps are listed from their summaries, so before those are ready the mobile events say
+  // there are some.
+  const hasMobileData =
+    hasMobileApplications ||
+    (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true);
   const typeWithData =
-    !hasWebApplications && !hasWebFailures && hasMobileApplications
+    !hasWebApplications && !hasWebFailures && hasMobileData
       ? APPLICATION_TYPE.mobile
       : APPLICATION_TYPE.web;
   const selectedType = applicationType ?? typeWithData;
@@ -332,26 +372,18 @@ export function ApplicationsListPage() {
     [ingestResponse, isIngestLoading, ingestError]
   );
 
-  // Sessions are web only, so the Mobile tab the URL picks requests no status; the one the list
-  // opens by itself does, to fetch again once sessions are built
-  const {
-    status: sessionsStatus,
-    refresh: refreshSessionsStatus,
-    enable: enableSessions,
-    enabling: enablingSessions,
-    enableError: enableSessionsError,
-  } = useSessionsStatus({ enabled: applicationType !== APPLICATION_TYPE.mobile });
-  // Once sessions are set up and built, the list has applications it was fetched without.
-  const sessionsReady = sessionsStatus
-    ? sessionsStatus.installed && !sessionsStatus.rebuilding
-    : undefined;
   const wereSessionsReady = useRef(sessionsReady);
+  const wereMobileSessionsReady = useRef(mobileSessionsReady);
   useEffect(() => {
-    if (wereSessionsReady.current === false && sessionsReady) {
+    const becameReady =
+      (wereSessionsReady.current === false && sessionsReady) ||
+      (wereMobileSessionsReady.current === false && mobileSessionsReady);
+    if (becameReady) {
       refresh();
     }
     wereSessionsReady.current = sessionsReady;
-  }, [sessionsReady, refresh]);
+    wereMobileSessionsReady.current = mobileSessionsReady;
+  }, [sessionsReady, mobileSessionsReady, refresh]);
 
   // Serverless has no ux plugin and no Classic RUM data; known on the first render, so the filter
   // row doesn't change once the data loads.
@@ -361,14 +393,11 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
-  // A refresh checks the sessions status again, on the Web tab only: sessions are web only
   const refreshAll = useCallback(() => {
     refresh();
     refreshIngest();
-    if (!isMobileTab) {
-      refreshSessionsStatus();
-    }
-  }, [refresh, refreshIngest, refreshSessionsStatus, isMobileTab]);
+    refreshSessionsStatus();
+  }, [refresh, refreshIngest, refreshSessionsStatus]);
   // A filter in the URL is ignored where its control isn't shown, so it can't hide rows, narrow the
   // other tab's count or follow its links: the source only on the Web tab (and not on serverless),
   // the platform only on the Mobile tab, whatever a shared link or a link back carries.
@@ -521,6 +550,12 @@ export function ApplicationsListPage() {
     if (hasMobileApplications) {
       return NO_MOBILE_MATCHES_MESSAGE;
     }
+    // There are mobile events, but not their summaries yet: the callout above says why.
+    if (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true) {
+      return sessionsStatus.mobile.installed
+        ? MOBILE_SESSIONS_REBUILDING_MESSAGE
+        : NO_MOBILE_SESSIONS_MESSAGE;
+    }
     if (showsMobileUnreadableDataPrompt) {
       return (
         <MobileUnreadableDataPrompt
@@ -598,6 +633,9 @@ export function ApplicationsListPage() {
             enabling={enablingSessions}
             enableError={enableSessionsError}
           />
+        )}
+        {isMobileTab && (
+          <MobileSummariesCallout status={sessionsStatus?.mobile} rangeStart={rangeStart} />
         )}
         {!isMobileTab && unavailableSources.length > 0 && (
           <>

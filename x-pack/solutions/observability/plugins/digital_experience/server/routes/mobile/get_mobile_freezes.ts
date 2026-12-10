@@ -5,56 +5,34 @@
  * 2.0.
  */
 
-import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { DigitalExperienceIndices } from '../../../common/indices';
-import { mobileDocuments } from '../../../common/mobile/documents';
-import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
-import { withFreezeSeries, type FreezeSeriesRow } from '../../../common/mobile/freezes';
+import { RESULT_COLUMNS } from '../../../common/mobile/fields';
+import type { FreezeSeriesRow } from '../../../common/mobile/freezes';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFreezesPoint, MobileFreezesResponse } from '../../../common/types/mobile';
-import { runEsql, timeFilter } from '../../lib/esql';
+import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
-
-export interface GetMobileFreezesParams {
-  esClient: TracedElasticsearchClient;
-  indices: DigitalExperienceIndices;
-  filters: MobilePanelFilters;
-  start: number;
-  end: number;
-  environment?: string;
-  /** The time zone of the series' buckets. */
-  timeZone: string;
-}
+import {
+  mobileFreezeSeriesQuery,
+  mobileSummariesScopeQuery,
+} from '../../lib/mobile/summary_queries';
+import type { MobileSeriesSearch } from './mobile_params';
 
 const emptyPoint = (timestamp: number): MobileFreezesPoint => ({ timestamp, anr: 0, hang: 0 });
 
-/** One point per bucket with freezes, each kind in its own count. */
-const toPoints = (rows: readonly FreezeSeriesRow[]): MobileFreezesPoint[] => {
-  const byTimestamp = new Map<number, MobileFreezesPoint>();
-  rows.forEach((row) => {
-    const timestamp = Date.parse(row[RESULT_COLUMNS.bucket]);
-    const point = byTimestamp.get(timestamp) ?? emptyPoint(timestamp);
-    point[row[RESULT_COLUMNS.kind]] += row[RESULT_COLUMNS.freezes];
-    byTimestamp.set(timestamp, point);
-  });
-  return [...byTimestamp.values()];
-};
-
-/** The ANRs and hangs per bucket of the range, every bucket included, and their totals. */
+/** The ANRs and hangs per bucket of the range from the session summaries, every bucket included, and their totals. */
 export const getMobileFreezes = async ({
   esClient,
-  indices,
   filters,
   start,
   end,
   environment,
   timeZone,
-}: GetMobileFreezesParams): Promise<MobileFreezesResponse> => {
+}: MobileSeriesSearch): Promise<MobileFreezesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   // Started with the freezes' query, but awaited only when there are freezes, so a response
   // without any neither waits for it nor fails with it.
@@ -65,30 +43,23 @@ export const getMobileFreezes = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices,
-    logsOnly: true,
+    indices: [MOBILE_SESSIONS_READ_PATTERN],
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<FreezeSeriesRow>(
     esClient,
     'get_mobile_freezes',
-    withFreezeSeries(
-      mobilePanelQuery(filters, mobileDocuments({ indices, logsOnly: true })),
-      histogram.interval
-    ),
-    // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where the
-    // kind is unmapped or mapped as another type, where a query on its values would fail.
-    {
-      bool: {
-        filter: [
-          timeFilter(start, end, environment),
-          { exists: { field: MOBILE_FIELDS.errorKind } },
-        ],
-      },
-    },
+    mobileFreezeSeriesQuery(histogram.interval),
+    mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap: false }),
     timeZone
   );
-  const points = toPoints(rows);
+  const points = rows
+    .map((row): MobileFreezesPoint => ({
+      timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
+      anr: row[RESULT_COLUMNS.anrs] ?? 0,
+      hang: row[RESULT_COLUMNS.hangs] ?? 0,
+    }))
+    .filter(({ anr, hang }) => anr > 0 || hang > 0);
   const totals = points.reduce(
     (sum, { anr, hang }) => ({ anr: sum.anr + anr, hang: sum.hang + hang }),
     { anr: 0, hang: 0 }
