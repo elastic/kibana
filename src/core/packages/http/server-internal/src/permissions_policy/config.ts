@@ -111,7 +111,7 @@ const REPORTING_GROUP_NAME = /^[A-Za-z*][A-Za-z0-9!#$%&'*+\-.^_`|~:/]*$/;
  * outside it, such as one with an uppercase letter, can never name a declared endpoint, so the
  * browser sends no reports.
  */
-const REPORTING_ENDPOINT_NAME = /^[a-z*][a-z0-9_\-.*]*$/;
+export const REPORTING_ENDPOINT_NAME = /^[a-z*][a-z0-9_\-.*]*$/;
 
 const directivesSchema = <T>(directive: () => T) => ({
   camera: directive(),

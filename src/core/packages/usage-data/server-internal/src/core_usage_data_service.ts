@@ -127,8 +127,10 @@ export class CoreUsageDataService implements CoreService<
       typeof permissionsPolicy === 'string'
         ? analyzeLegacyPolicy(permissionsPolicy, 'enforce', reportTo)
         : undefined;
+    // Kibana sends the report-only header only when `permissionsPolicy.report_to` is set. Without
+    // it the report-only policy has no effect, so it is not counted.
     const reportOnly =
-      typeof permissionsPolicyReportOnly === 'string'
+      typeof permissionsPolicyReportOnly === 'string' && reportTo
         ? analyzeLegacyPolicy(permissionsPolicyReportOnly, 'report_only', reportTo)
         : undefined;
     // A policy that cannot be read is already a broken header, so it is not counted.
@@ -136,11 +138,8 @@ export class CoreUsageDataService implements CoreService<
       analysis?.parsed ? [analysis] : []
     );
     // Both headers share the one `permissionsPolicy.report_to`, so endpoints are counted across both
-    // policies. Kibana sends the report-only header only when `report_to` is set.
-    const reportToEndpoints = new Set([
-      ...(enforced?.parsed ? enforced.reportToEndpoints : []),
-      ...(reportOnly?.parsed && reportTo ? reportOnly.reportToEndpoints : []),
-    ]);
+    // policies.
+    const reportToEndpoints = new Set(analyses.flatMap((analysis) => analysis.reportToEndpoints));
 
     return {
       // Counts `null` as well as a policy string, because `null` is how the header is disabled, and

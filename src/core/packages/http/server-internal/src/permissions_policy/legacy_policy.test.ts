@@ -78,6 +78,22 @@ describe('analyzeLegacyPolicy', () => {
     ]);
   });
 
+  // A browser limits a directive the header does not set to `self`, so migrating adds the rest.
+  it('reports built-in sources that migrating adds to a directive the policy does not set', () => {
+    const analysis = analyze('camera=()');
+    expect(analysis.stricter).toEqual([
+      { directive: 'fullscreen', builtInOnly: ['https://play.vidyard.com'] },
+    ]);
+    expect(analysis.omitted).toEqual([
+      'display-capture',
+      'fullscreen',
+      'geolocation',
+      'microphone',
+      'web-share',
+    ]);
+    expect(analysis.suggestions).toEqual([]);
+  });
+
   it('compares origins as the serializer writes them', () => {
     expect(analyze('fullscreen=(self "https://PLAY.vidyard.com:443")').stricter).toEqual([]);
   });
@@ -102,6 +118,21 @@ describe('analyzeLegacyPolicy', () => {
     ]);
   });
 
+  it('explains a keyword from another allowlist syntax', () => {
+    expect(analyze('camera=(none), microphone=(src)').invalidValues).toEqual([
+      {
+        directive: 'camera',
+        value: 'none',
+        reason: expect.stringContaining('is a Content Security Policy keyword'),
+      },
+      {
+        directive: 'microphone',
+        value: 'src',
+        reason: expect.stringContaining('is valid only in an iframe allow attribute'),
+      },
+    ]);
+  });
+
   it('collects the endpoints that reports go to, including the configured one', () => {
     expect(analyze('camera=();report-to=a, microphone=()').reportToEndpoints).toEqual(['a']);
     expect(analyze('camera=();report-to=a, microphone=()', 'b').reportToEndpoints).toEqual([
@@ -111,6 +142,16 @@ describe('analyzeLegacyPolicy', () => {
     expect(
       analyze('camera=();report-to=a, microphone=();report-to=a', 'b').reportToEndpoints
     ).toEqual(['a']);
+  });
+
+  // Endpoint names are lowercase structured-field keys, so these values receive no reports today.
+  it('does not count a report-to value that can never name an endpoint', () => {
+    expect(analyze('camera=();report-to=A').reportToEndpoints).toEqual([]);
+    expect(analyze('camera=();report-to=a b').reportToEndpoints).toEqual([]);
+    expect(analyze('camera=()', 'A').reportToEndpoints).toEqual([]);
+    // Kibana does not add the configured endpoint to a member that has its own.
+    expect(analyze('camera=();report-to=A', 'b').reportToEndpoints).toEqual([]);
+    expect(analyze('camera=();report-to=A, microphone=()', 'b').reportToEndpoints).toEqual(['b']);
   });
 
   it('maps every report-only directive directly, including an empty list', () => {
@@ -183,6 +224,21 @@ describe('describeLegacyPolicyMigration', () => {
     ]);
   });
 
+  it('names a built-in source that a directive the policy does not set will gain', () => {
+    const migration = describeLegacyPolicyMigration(
+      'camera=(), geolocation=(self)',
+      'enforce',
+      path
+    )!;
+    expect(migration.message).toEqual(
+      [
+        `Your policy adds nothing to Kibana's built-in policy. Remove this setting. No new settings are needed.`,
+        `These parts of your policy cannot be kept with the new settings: "fullscreen" will also allow "https://play.vidyard.com", from Kibana's built-in policy.`,
+        `Kibana's built-in values will also apply to "display-capture", "microphone", and "web-share", which your policy does not set.`,
+      ].join('\n')
+    );
+  });
+
   it('says so when the policy adds nothing to the built-in policy', () => {
     const migration = describeLegacyPolicyMigration(BUILT_IN, 'enforce', path)!;
     expect(migration.message).toEqual(
@@ -205,6 +261,14 @@ describe('describeLegacyPolicyMigration', () => {
       path
     )!;
     expect(migration.message).toContain(`\npermissionsPolicy.report_to: ['violations']`);
+  });
+
+  it('does not suggest a report_to value that can never name an endpoint', () => {
+    for (const policy of ['camera=();report-to=A', 'camera=();report-to=a b']) {
+      const migration = describeLegacyPolicyMigration(policy, 'enforce', path)!;
+      expect(migration.message).not.toContain('permissionsPolicy.report_to');
+      expect(migration.manualSteps).toHaveLength(1);
+    }
   });
 
   it('names the endpoints that are lost when directives report to more than one', () => {

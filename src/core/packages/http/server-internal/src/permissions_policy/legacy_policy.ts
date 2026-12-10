@@ -8,7 +8,7 @@
  */
 
 import type { PermissionsPolicyDirectiveSetting } from './config';
-import { validateDirectiveValue } from './config';
+import { REPORTING_ENDPOINT_NAME, validateDirectiveValue } from './config';
 import type { PermissionsPolicyDirectiveName } from './permissions_policy_directives';
 import { defaultRules, settingToDirective } from './permissions_policy_directives';
 import { getOwnReportTo, splitMembers } from './report_to_parameter';
@@ -98,7 +98,10 @@ export type LegacyPolicyAnalysis =
         readonly setting: PermissionsPolicyDirectiveSetting;
         readonly values: readonly string[];
       }>;
-      /** Directives that block a built-in source. Migrating adds these sources back. */
+      /**
+       * Directives that do not allow a built-in source today, because the string blocks it or does not
+       * set the directive. Migrating adds these sources.
+       */
       readonly stricter: ReadonlyArray<{
         readonly directive: PermissionsPolicyDirectiveName;
         readonly builtInOnly: readonly string[];
@@ -127,6 +130,15 @@ const MEMBER = /^([a-z*][a-z0-9_\-.*]*)=(\([^()]*\)|[^;()\s]+)((?:;[^;]*)*)$/;
 const ITEM = /^(?:"([^"\\]*)"|([A-Za-z*][A-Za-z0-9!#$%&'*+\-.^_`|~:/]*))$/;
 
 const BARE_TOKENS = ['self', '*'];
+
+/** Keywords from other allowlist syntaxes. `validateDirectiveValue` explains each one. */
+const FOREIGN_KEYWORDS = ['none', 'src'];
+
+/**
+ * The allowlist a browser applies to a directive that the header does not set. It is `self` for
+ * every directive Kibana supports.
+ */
+const BROWSER_DEFAULT = ['self'];
 
 /** Normalizes a source so that equal sources compare equal, as the serializer would write them. */
 const normalizeSource = (value: string) =>
@@ -199,8 +211,10 @@ export const analyzeLegacyPolicy = (
   const reportToEndpoints = new Set<string>();
 
   for (const member of parsedMembers.values()) {
+    // A member with its own `report-to` does not get the configured one, even when its own value can
+    // never name an endpoint. Such a value receives no reports today, so it is not an endpoint.
     const endpoint = member.reportTo ?? reportTo;
-    if (endpoint) {
+    if (endpoint && REPORTING_ENDPOINT_NAME.test(endpoint)) {
       reportToEndpoints.add(endpoint);
     }
     if (!isSupportedDirective(member.name)) {
@@ -216,7 +230,9 @@ export const analyzeLegacyPolicy = (
         invalidValues.push({
           directive: member.name,
           value,
-          reason: 'browsers ignore it, because an origin must be in double quotes',
+          reason:
+            (FOREIGN_KEYWORDS.includes(value) ? validateDirectiveValue(value) : undefined) ??
+            'browsers ignore it, because an origin must be in double quotes',
         });
         continue;
       }
@@ -253,15 +269,21 @@ export const analyzeLegacyPolicy = (
       continue;
     }
 
+    const builtIn = defaultRules[directive].map(normalizeSource);
     if (!sources) {
       omitted.push(directive);
+      // Browsers apply their default to a directive the header does not set, so a built-in source
+      // outside that default is not allowed today, and migrating adds it.
+      const builtInOnly = builtIn.filter((source) => !BROWSER_DEFAULT.includes(source));
+      if (builtInOnly.length) {
+        stricter.push({ directive, builtInOnly });
+      }
       continue;
     }
     if (sources.includes('*')) {
       suggestions.push({ setting: directiveToSetting[directive], values: ['*'] });
       continue;
     }
-    const builtIn = defaultRules[directive].map(normalizeSource);
     const extra = sources.filter((source) => !builtIn.includes(source));
     const builtInOnly = builtIn.filter((source) => !sources.includes(source));
     if (extra.length) {
@@ -403,10 +425,13 @@ export const describeLegacyPolicyMigration = (
       `These parts of your policy cannot be kept with the new settings: ${lost.join(' ')}`
     );
   }
-  if (analysis.omitted.length) {
+  // A directive that gains a source is already named with the parts that cannot be kept.
+  const stricterDirectives = analysis.stricter.map(({ directive }) => directive);
+  const omitted = analysis.omitted.filter((directive) => !stricterDirectives.includes(directive));
+  if (omitted.length) {
     sentences.push(
       `Kibana's built-in values will also apply to ${quoteList(
-        analysis.omitted
+        omitted
       )}, which your policy does not set.`
     );
   }

@@ -281,7 +281,7 @@ export function getCoreUsageCollector(
                 type: 'boolean',
                 _meta: {
                   description:
-                    "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting blocks a source that Kibana's built-in policy allows. The permissionsPolicy.<directive> settings that replace it cannot express this.",
+                    "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting does not allow a source that Kibana's built-in policy allows, because it blocks the source or does not set the directive. The permissionsPolicy.<directive> settings that replace it cannot express this.",
                 },
               },
               unsupportedDirectives: {
@@ -290,7 +290,7 @@ export function getCoreUsageCollector(
                   type: 'keyword',
                   _meta: {
                     description:
-                      'A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. Unknown names are reported as "other".',
+                      'A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. The report-only setting is counted only when permissionsPolicy.report_to is set, because Kibana does not send that header without it. Unknown names are reported as "other".',
                   },
                 },
               },

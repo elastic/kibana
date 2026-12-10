@@ -796,8 +796,17 @@ describe('CoreUsageDataService', () => {
 
         it('does not report a policy that only adds sources as stricter', async () => {
           return doTest({
-            permissionsPolicy: 'camera=(self "https://meet.example.com")',
+            permissionsPolicy:
+              'camera=(self "https://meet.example.com"), fullscreen=(self "https://play.vidyard.com")',
             expected: { stricterThanBaseline: false, unsupportedDirectives: [] },
+          });
+        });
+
+        // Browsers limit a directive the policy does not set to `self`, and migrating adds the rest.
+        it('reports a policy that does not set a directive with a built-in source as stricter', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=(self "https://meet.example.com")',
+            expected: { stricterThanBaseline: true },
           });
         });
 
@@ -815,6 +824,23 @@ describe('CoreUsageDataService', () => {
             permissionsPolicy: 'camera=();report-to=a, microphone=()',
             reportTo: ['violations'],
             expected: { multipleReportTo: true },
+          });
+        });
+
+        // Kibana sends no report-only header without `permissionsPolicy.report_to`.
+        it('ignores the directives of a report-only policy that Kibana does not send', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=()',
+            permissionsPolicyReportOnly: 'serial=()',
+            expected: { unsupportedDirectives: ['usb'] },
+          });
+        });
+
+        it('does not count a report-to value that can never name an endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=A, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: false },
           });
         });
 
