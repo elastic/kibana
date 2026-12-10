@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { ExecutionStatus, WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
+import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { AgentExecutionMode, platformCoreTools } from '@kbn/agent-builder-common';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import { resumeWorkflowExecutionTool } from './resume_workflow_execution';
@@ -24,8 +25,8 @@ describe('resumeWorkflowExecutionTool', () => {
   const createWorkflowsManagement = () => ({
     management: {
       resumeWorkflowExecution: jest.fn().mockResolvedValue(undefined),
-      getWorkflowExecution: jest.fn().mockResolvedValue(null),
-      getStepExecution: jest.fn().mockResolvedValue(null),
+      getWorkflowExecution: jest.fn(),
+      getStepExecution: jest.fn(),
     },
   });
 
@@ -48,15 +49,72 @@ describe('resumeWorkflowExecutionTool', () => {
     ],
   });
 
-  const getSecurity = () => undefined;
+  const savedExecution = (type = 'waitForApproval', stepExecutionId = 's-1') => ({
+    id: 'exec-1',
+    status: ExecutionStatus.WAITING_FOR_INPUT,
+    workflowDefinition: {
+      name: 'Approval',
+      steps: [
+        {
+          name: 'approval',
+          type,
+          with: {
+            message: 'Approve the purge?',
+            approveLabel: '{{ inputs.approveLabel }}',
+            rejectLabel: '{{ inputs.rejectLabel }}',
+            schema: { type: 'object', properties: { approved: { type: 'boolean' } } },
+          },
+        },
+      ],
+    },
+    stepExecutions: [
+      { id: stepExecutionId, stepId: 'approval', status: ExecutionStatus.WAITING_FOR_INPUT },
+    ],
+  });
 
+  const decisionFixture = () => {
+    const wm = createWorkflowsManagement();
+    wm.management.getWorkflowExecution.mockResolvedValue(savedExecution());
+    wm.management.getStepExecution.mockResolvedValue({
+      id: 's-1',
+      stepId: 'approval',
+      input: { approveLabel: 'Approve purge', rejectLabel: 'Reject purge' },
+    });
+    const tool = resumeWorkflowExecutionTool({
+      workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+      getSecurity,
+    });
+    return { wm, tool };
+  };
+
+  const getSecurity = () => undefined;
   // No live user and a direct API call by default, so the legacy cases resume without a prompt.
   const mockContext = {
+    esClient: {} as ToolHandlerContext['esClient'],
+    savedObjectsClient: {} as ToolHandlerContext['savedObjectsClient'],
+    modelProvider: {} as ToolHandlerContext['modelProvider'],
+    toolProvider: {} as ToolHandlerContext['toolProvider'],
+    runner: {} as ToolHandlerContext['runner'],
+    resultStore: {} as ToolHandlerContext['resultStore'],
+    skillsStore: {} as ToolHandlerContext['skillsStore'],
+    events: {} as ToolHandlerContext['events'],
+    logger: {} as ToolHandlerContext['logger'],
+    stateManager: {} as ToolHandlerContext['stateManager'],
+    attachments: {} as ToolHandlerContext['attachments'],
+    skills: {} as ToolHandlerContext['skills'],
+    toolManager: {} as ToolHandlerContext['toolManager'],
+    toolScope: {} as ToolHandlerContext['toolScope'],
+    runContext: {} as ToolHandlerContext['runContext'],
+    experimentalFeatures: {} as ToolHandlerContext['experimentalFeatures'],
     spaceId: 'default',
     request: {} as KibanaRequest,
     executionMode: AgentExecutionMode.conversation,
     interactivity: { enabled: false },
-    callContext: { toolCallId: 'tc-1', callSource: 'user' as const },
+    callContext: {
+      toolId: platformCoreTools.resumeWorkflowExecution,
+      toolCallId: 'tc-1',
+      callSource: 'user' as const,
+    },
   };
 
   const buildInteractiveContext = (
@@ -65,17 +123,24 @@ describe('resumeWorkflowExecutionTool', () => {
   ) => ({
     ...mockContext,
     interactivity: { enabled: true, auto_approved_apis: autoApprovedApis },
-    callContext: { toolCallId: 'tc-1' },
+    callContext: {
+      toolId: platformCoreTools.resumeWorkflowExecution,
+      toolCallId: 'tc-1',
+      callSource: 'agent' as const,
+    },
     prompts: {
       checkConfirmationStatus: jest.fn().mockReturnValue({ status }),
+      checkAuthorizationStatus: jest.fn(),
+      askForAuthorization: jest.fn(),
       askForConfirmation: jest.fn((definition) => ({
-        prompt: { type: 'confirmation', ...definition },
+        prompt: { type: 'confirmation' as const, ...definition },
       })),
     },
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
+    getExecutionState.mockReset();
   });
 
   it('should have the correct tool id', () => {
@@ -222,7 +287,6 @@ describe('resumeWorkflowExecutionTool', () => {
       { executionId: 'exec-1', input: { approved: true } },
       mockContext as any
     );
-
     // Resume succeeded — must not surface an error that would cause the LLM to retry.
     expect(result).toEqual({
       results: [
@@ -306,10 +370,7 @@ describe('resumeWorkflowExecutionTool', () => {
       });
       const context = buildInteractiveContext();
 
-      await tool.handler(
-        { executionId: 'exec-1', input: { approved: true } },
-        context as unknown as Parameters<typeof tool.handler>[1]
-      );
+      await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
 
       expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -345,23 +406,17 @@ describe('resumeWorkflowExecutionTool', () => {
           getSecurity,
         });
         const context = buildInteractiveContext();
-        await tool.handler(
-          { executionId: 'exec-1', input: { approved: true } },
-          context as unknown as Parameters<typeof tool.handler>[1]
-        );
+        await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
         expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
           expect.objectContaining({
-            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-2',
+            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-2.legacy',
             message: expect.stringContaining('Approve {{ steps.assess.output.message }}?'),
           })
         );
         context.prompts.checkConfirmationStatus.mockReturnValue({
           status: ConfirmationStatus.accepted,
         });
-        await tool.handler(
-          { executionId: 'exec-1', input: { approved: true } },
-          context as unknown as Parameters<typeof tool.handler>[1]
-        );
+        await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
         expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
           'exec-1',
           'default',
@@ -380,8 +435,21 @@ describe('resumeWorkflowExecutionTool', () => {
         wm.management.getWorkflowExecution.mockResolvedValue({
           ...createWaitingExecution(),
           managed: true,
+          workflowDefinition: {
+            steps: [
+              {
+                name: 'approval',
+                type: 'waitForApproval',
+                with: {
+                  message: 'Definition approval',
+                },
+              },
+            ],
+          },
         });
-        wm.management.getStepExecution.mockResolvedValue({ input: { message: 'Saved approval' } });
+        wm.management.getStepExecution.mockResolvedValue({
+          input: { message: 'Saved approval', approveLabel: 'Apply', rejectLabel: 'Reject' },
+        });
         const atSpace = jest.fn(async (_spaceId, { kibana }: { kibana: string[] }) => ({
           hasAllRequested:
             canReadManaged || !kibana.includes('api:workflowsManagement:managed:readExecution'),
@@ -397,10 +465,7 @@ describe('resumeWorkflowExecutionTool', () => {
           getSecurity: () => security,
         });
         const context = buildInteractiveContext();
-        await tool.handler(
-          { executionId: 'exec-1', input: { approved: true } },
-          context as unknown as Parameters<typeof tool.handler>[1]
-        );
+        await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
 
         expect(atSpace).toHaveBeenCalledWith('default', {
           kibana: WorkflowsManagementOperationPrivileges.readManagedExecution.map(
@@ -409,10 +474,15 @@ describe('resumeWorkflowExecutionTool', () => {
         });
         expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
           expect.objectContaining({
-            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-1',
+            id:
+              platformCoreTools.resumeWorkflowExecution +
+              '.tc-1.s-1.' +
+              (canReadManaged ? 'decision' : 'legacy'),
             message: expect.stringContaining(
-              canReadManaged ? 'Saved approval' : 'Approve {{ steps.assess.output.message }}?'
+              canReadManaged ? 'Saved approval' : 'Definition approval'
             ),
+            confirm_text: canReadManaged ? 'Apply' : 'Resume',
+            cancel_text: canReadManaged ? 'Reject' : 'Cancel',
           })
         );
         if (canReadManaged) {
@@ -425,19 +495,21 @@ describe('resumeWorkflowExecutionTool', () => {
           expect(wm.management.getStepExecution).not.toHaveBeenCalled();
         }
         context.prompts.checkConfirmationStatus.mockReturnValue({
-          status: ConfirmationStatus.accepted,
+          status: ConfirmationStatus.rejected,
         });
-        await tool.handler(
-          { executionId: 'exec-1', input: { approved: true } },
-          context as unknown as Parameters<typeof tool.handler>[1]
-        );
-        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
-          'exec-1',
-          'default',
-          { approved: true },
-          context.request,
-          { channel: 'agent_builder', stepExecutionId: 's-1' }
-        );
+        await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
+        if (canReadManaged) {
+          expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
+          expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+            'exec-1',
+            'default',
+            { approved: false },
+            context.request,
+            { channel: 'agent_builder', stepExecutionId: 's-1' }
+          );
+        } else {
+          expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+        }
       }
     );
 
@@ -457,14 +529,15 @@ describe('resumeWorkflowExecutionTool', () => {
     it('binds the answer to the paused step and resumes that step', async () => {
       const wm = createWorkflowsManagement();
       const tool = resumeWorkflowExecutionTool({ workflowsManagement: wm as any, getSecurity });
-      wm.management.getWorkflowExecution.mockResolvedValue(createWaitingExecution('s-2'));
+      wm.management.getWorkflowExecution.mockResolvedValue(
+        savedExecution('waitForApproval', 's-2')
+      );
       const context = buildInteractiveContext(ConfirmationStatus.accepted);
 
       await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context as any);
-
       // A different paused step gives a different id, so an earlier answer does not apply.
       expect(context.prompts.checkConfirmationStatus).toHaveBeenCalledWith(
-        `${platformCoreTools.resumeWorkflowExecution}.tc-1.s-2`
+        `${platformCoreTools.resumeWorkflowExecution}.tc-1.s-2.legacy`
       );
       expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
         'exec-1',
@@ -474,10 +547,6 @@ describe('resumeWorkflowExecutionTool', () => {
         { channel: 'agent_builder', stepExecutionId: 's-2' }
       );
       expect(wm.management.getWorkflowExecution).toHaveBeenCalledTimes(1);
-      expect(wm.management.getWorkflowExecution).toHaveBeenCalledWith('exec-1', 'default', {
-        includeOutput: true,
-        request: context.request,
-      });
       expect(getExecutionState).toHaveBeenCalledTimes(1);
     });
 
@@ -508,11 +577,288 @@ describe('resumeWorkflowExecutionTool', () => {
       expect(wm.management.resumeWorkflowExecution).toHaveBeenCalled();
     });
   });
+  describe('approval decision cards', () => {
+    it.each([true, false])(
+      'shares the saved-step read and preserves rendered content when labels are readable=%s',
+      async (readableLabels) => {
+        const { wm, tool } = decisionFixture();
+        wm.management.getStepExecution.mockResolvedValue({
+          input: {
+            message: 'Rendered change table',
+            ...(readableLabels && { approveLabel: 'Apply', rejectLabel: 'Reject' }),
+          },
+        });
+        const context = buildInteractiveContext();
+        await tool.handler({ executionId: 'exec-1', input: { approved: false } }, context);
+        expect(wm.management.getWorkflowExecution).toHaveBeenCalledTimes(1);
+        expect(wm.management.getStepExecution).toHaveBeenCalledTimes(1);
+        const prompt = context.prompts.askForConfirmation.mock.calls[0][0];
+        expect(prompt.message).toContain('Rendered change table');
+        expect(prompt.message.includes('**The agent will send:**')).toBe(!readableLabels);
+        expect(prompt.confirm_text).toBe(readableLabels ? 'Apply' : 'Resume');
+        expect(prompt.cancel_text).toBe(readableLabels ? 'Reject' : 'Cancel');
+        expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+      }
+    );
+    it.each([ConfirmationStatus.accepted, ConfirmationStatus.rejected])(
+      'uses saved labels by default and submits only the matching button decision (%s)',
+      async (status) => {
+        const { wm, tool } = decisionFixture();
+        const approved = status === ConfirmationStatus.accepted;
+        const execution = {
+          execution_id: 'exec-1',
+          status: ExecutionStatus.WAITING_FOR_INPUT,
+        };
+        getExecutionState.mockResolvedValue(execution);
+        const input = { approved: !approved, extra: 'agent value' };
+        const context = buildInteractiveContext();
+        const promptResult = await tool.handler({ executionId: 'exec-1', input }, context);
+        expect(promptResult).toMatchObject({
+          prompt: {
+            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-1.decision',
+            message: 'Approve the purge?',
+            confirm_text: 'Approve purge',
+            cancel_text: 'Reject purge',
+          },
+        });
+        expect(wm.management.getWorkflowExecution).toHaveBeenCalledWith('exec-1', 'default', {
+          includeOutput: true,
+          request: context.request,
+        });
+        expect(wm.management.getStepExecution).toHaveBeenCalledWith(
+          { executionId: 'exec-1', id: 's-1' },
+          'default',
+          context.request
+        );
+        expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+        context.prompts.checkConfirmationStatus.mockReturnValue({ status });
+        const result = await tool.handler({ executionId: 'exec-1', input }, context);
+        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
+        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+          'exec-1',
+          'default',
+          { approved },
+          context.request,
+          { channel: 'agent_builder', stepExecutionId: 's-1' }
+        );
+        expect(result).toEqual({
+          results: [{ type: 'other', data: { resumed: true, approved, execution } }],
+        });
+        expect(wm.management.getWorkflowExecution).toHaveBeenCalledTimes(2);
+        expect(wm.management.getStepExecution).toHaveBeenCalledTimes(2);
+      }
+    );
+
+    it('preserves legacy input, buttons and decline for waitForInput', async () => {
+      const { wm, tool } = decisionFixture();
+      wm.management.getWorkflowExecution.mockResolvedValue(savedExecution('waitForInput'));
+      const context = buildInteractiveContext();
+      const input = { approved: true, extra: 'legacy' };
+      expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+        prompt: {
+          confirm_text: 'Resume',
+          cancel_text: 'Cancel',
+          message: expect.stringContaining('"extra": "legacy"'),
+        },
+      });
+      expect(wm.management.getStepExecution).not.toHaveBeenCalled();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.rejected,
+      });
+      expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+        results: [{ type: 'error' }],
+      });
+      expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
+      await tool.handler({ executionId: 'exec-1', input }, context);
+      expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+        'exec-1',
+        'default',
+        input,
+        context.request,
+        { channel: 'agent_builder', stepExecutionId: 's-1' }
+      );
+    });
+
+    it.each(['preapproved live', 'direct', 'unapproved agent'])(
+      'preserves %s behavior with an approval definition',
+      async (mode) => {
+        const { wm, tool } = decisionFixture();
+        const context = {
+          ...buildInteractiveContext(ConfirmationStatus.rejected),
+          interactivity: {
+            enabled: mode === 'preapproved live',
+            auto_approved_apis: mode.startsWith('preapproved')
+              ? [{ target: 'kibana' as const, api: 'workflows.*' }]
+              : undefined,
+          },
+          callContext: {
+            toolId: platformCoreTools.resumeWorkflowExecution,
+            toolCallId: 'tc-1',
+            callSource: mode === 'direct' ? ('user' as const) : ('agent' as const),
+          },
+        };
+        const input = { approved: false, extra: 'original' };
+        const result = await tool.handler({ executionId: 'exec-1', input }, context);
+        expect(wm.management.getStepExecution).toHaveBeenCalledTimes(1);
+        expect(context.prompts.checkConfirmationStatus).not.toHaveBeenCalled();
+        if (mode === 'unapproved agent') {
+          expect(result).toMatchObject({ results: [{ type: 'error' }] });
+          expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+        } else {
+          expect(context.prompts.askForConfirmation).not.toHaveBeenCalled();
+          expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
+          expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+            'exec-1',
+            'default',
+            input,
+            context.request,
+            { channel: 'agent_builder', stepExecutionId: 's-1' }
+          );
+        }
+      }
+    );
+
+    it('uses the legacy card and no-known-ID resume when the saved definition read fails', async () => {
+      const { wm, tool } = decisionFixture();
+      wm.management.getWorkflowExecution.mockRejectedValue(new Error('unreadable definition'));
+      const context = buildInteractiveContext();
+      const input = { approved: true, extra: 'original' };
+      expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+        prompt: {
+          id: platformCoreTools.resumeWorkflowExecution + '.tc-1.legacy',
+          confirm_text: 'Resume',
+          cancel_text: 'Cancel',
+          message: expect.stringContaining('"extra": "original"'),
+        },
+      });
+      expect(wm.management.getStepExecution).not.toHaveBeenCalled();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.rejected,
+      });
+      expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+        results: [{ type: 'error' }],
+      });
+      expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
+      await tool.handler({ executionId: 'exec-1', input }, context);
+      expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+        'exec-1',
+        'default',
+        input,
+        context.request,
+        {
+          channel: 'agent_builder',
+          stepExecutionId: undefined,
+        }
+      );
+    });
+
+    it.each(['null step', 'failed step', 'missing approve', 'invalid reject'])(
+      'falls back completely when approval context has %s',
+      async (failure) => {
+        const { wm, tool } = decisionFixture();
+        if (failure === 'null step') {
+          wm.management.getStepExecution.mockResolvedValue(null);
+        } else if (failure === 'failed step') {
+          wm.management.getStepExecution.mockRejectedValue(new Error('unreadable'));
+        } else {
+          wm.management.getStepExecution.mockResolvedValue({
+            id: 's-1',
+            stepId: 'approval',
+            input:
+              failure === 'missing approve'
+                ? { rejectLabel: 'Reject' }
+                : { approveLabel: 'Approve', rejectLabel: false },
+          });
+        }
+        const context = buildInteractiveContext();
+        const input = { approved: true };
+        expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+          prompt: {
+            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-1.legacy',
+            confirm_text: 'Resume',
+            cancel_text: 'Cancel',
+            message: expect.stringContaining('"approved": true'),
+          },
+        });
+        context.prompts.checkConfirmationStatus.mockReturnValue({
+          status: ConfirmationStatus.rejected,
+        });
+        expect(await tool.handler({ executionId: 'exec-1', input }, context)).toMatchObject({
+          results: [{ type: 'error' }],
+        });
+        expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+        context.prompts.checkConfirmationStatus.mockReturnValue({
+          status: ConfirmationStatus.accepted,
+        });
+        await tool.handler({ executionId: 'exec-1', input }, context);
+        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+          'exec-1',
+          'default',
+          input,
+          context.request,
+          { channel: 'agent_builder', stepExecutionId: 's-1' }
+        );
+      }
+    );
+
+    it.each([
+      [false, ConfirmationStatus.accepted],
+      [false, ConfirmationStatus.rejected],
+      [true, ConfirmationStatus.accepted],
+      [true, ConfirmationStatus.rejected],
+    ])('re-prompts when mode changes from decision=%s after %s', async (firstDecision, answer) => {
+      const { wm, tool } = decisionFixture();
+      wm.management.getStepExecution.mockResolvedValue(
+        firstDecision
+          ? {
+              id: 's-1',
+              stepId: 'approval',
+              input: { approveLabel: 'Approve', rejectLabel: 'Reject' },
+            }
+          : null
+      );
+      const context = buildInteractiveContext();
+      await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
+      const firstId = context.prompts.askForConfirmation.mock.calls[0][0].id;
+      context.prompts.checkConfirmationStatus.mockImplementation((id: string) => ({
+        status: id === firstId ? answer : ConfirmationStatus.unprompted,
+      }));
+      wm.management.getStepExecution.mockResolvedValue(
+        firstDecision
+          ? null
+          : {
+              id: 's-1',
+              stepId: 'approval',
+              input: { approveLabel: 'Approve', rejectLabel: 'Reject' },
+            }
+      );
+      await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context);
+      const secondId = context.prompts.askForConfirmation.mock.calls[1][0].id;
+      expect(secondId).toBe(
+        platformCoreTools.resumeWorkflowExecution +
+          '.tc-1.s-1.' +
+          (firstDecision ? 'legacy' : 'decision')
+      );
+      expect(secondId).not.toBe(firstId);
+      expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+  });
   describe('with no live user', () => {
     const agentContext = (autoApprovedApis?: Array<{ target: 'kibana'; api: string }>) => ({
       ...mockContext,
       interactivity: { enabled: false, auto_approved_apis: autoApprovedApis },
-      callContext: { toolCallId: 'tc-1', callSource: 'agent' as const },
+      callContext: {
+        toolId: platformCoreTools.resumeWorkflowExecution,
+        toolCallId: 'tc-1',
+        callSource: 'agent' as const,
+      },
       prompts: { checkConfirmationStatus: jest.fn(), askForConfirmation: jest.fn() },
     });
 

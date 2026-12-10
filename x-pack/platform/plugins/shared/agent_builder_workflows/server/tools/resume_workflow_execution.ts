@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import {
-  getStepByNameFromNestedSteps,
-  WorkflowsManagementOperationPrivileges,
-} from '@kbn/workflows';
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
-import type { BuiltinToolDefinition, ToolHandlerContext } from '@kbn/agent-builder-server';
+import { isApiAutoApproved, platformCoreTools, ToolType } from '@kbn/agent-builder-common';
+import type {
+  BuiltinToolDefinition,
+  ToolHandlerContext,
+  ToolHandlerReturn,
+} from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
@@ -24,7 +24,11 @@ import {
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
-import { confirmToolCall } from './utils/confirm_tool_call';
+import {
+  getStepByNameFromNestedSteps,
+  WorkflowsManagementOperationPrivileges,
+} from '@kbn/workflows';
+import { confirmToolCall, hasLiveUser } from './utils/confirm_tool_call';
 import { formatCodeBlock } from './utils/code_block';
 
 /** `execute_api` selector for the same operation, so one auto-approval covers both tools. */
@@ -57,48 +61,60 @@ type WaitingInput =
     })
   | undefined;
 
+type ResumeCardContext =
+  | {
+      waitingInput: WaitingInput;
+      cardMode: 'legacy';
+    }
+  | {
+      waitingInput: NonNullable<WaitingInput>;
+      cardMode: 'decision';
+      approveLabel: string;
+      rejectLabel: string;
+    };
+
 /** Loads the paused step once, so the prompt and the resume name the same step. */
-const createWaitingInputLoader = ({
+const createResumeCardLoader = ({
   request,
   spaceId,
   executionId,
   workflowApi,
   getSecurity,
+  enrichLabels,
 }: {
   request: KibanaRequest;
   spaceId: string;
   executionId: string;
   workflowApi: WorkflowsServerPluginSetup['management'];
   getSecurity: () => SecurityPluginStart | undefined;
-}): (() => Promise<WaitingInput>) => {
-  let waitingInput: Promise<WaitingInput> | undefined;
+  enrichLabels: boolean;
+}): (() => Promise<ResumeCardContext>) => {
+  let cardContext: Promise<ResumeCardContext> | undefined;
   return () => {
-    waitingInput ??= (async () => {
+    cardContext ??= (async (): Promise<ResumeCardContext> => {
+      let waitingInput: WaitingInput;
       try {
         if (
           !(await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId }))
         ) {
-          return undefined;
+          return { cardMode: 'legacy', waitingInput };
         }
         const execution = await workflowApi.getWorkflowExecution(executionId, spaceId, {
           includeOutput: true,
           request,
         });
         if (!execution) {
-          return undefined;
+          return { cardMode: 'legacy', waitingInput };
         }
-        const context = toWorkflowExecutionState(execution, executionId).waiting_input;
-        if (!context) {
-          return undefined;
-        }
+        waitingInput = toWorkflowExecutionState(execution, executionId).waiting_input;
         const waitingStep = execution.stepExecutions.find(
-          (step) => step.id === context.step_execution_id
+          (step) => step.id === waitingInput?.step_execution_id
         );
-        const step = waitingStep
-          ? getStepByNameFromNestedSteps(execution.workflowDefinition.steps, waitingStep.stepId)
-          : null;
-        if (step?.type !== 'waitForApproval') {
-          return context;
+        const step =
+          waitingStep &&
+          getStepByNameFromNestedSteps(execution.workflowDefinition.steps, waitingStep.stepId);
+        if (!waitingInput || step?.type !== 'waitForApproval') {
+          return { cardMode: 'legacy', waitingInput };
         }
         const security = getSecurity();
         if (execution.managed === true && security) {
@@ -110,87 +126,114 @@ const createWaitingInputLoader = ({
             .atSpace(spaceId, { kibana })
             .catch(() => ({ hasAllRequested: false }));
           if (!hasAllRequested) {
-            return context;
+            return { cardMode: 'legacy', waitingInput };
           }
         }
-        const stepExecution = await workflowApi
-          .getStepExecution({ executionId, id: context.step_execution_id }, spaceId, request)
-          .catch(() => null);
-        const savedInput = stepExecution?.input;
-        if (
-          savedInput &&
-          typeof savedInput === 'object' &&
-          !Array.isArray(savedInput) &&
-          typeof savedInput.message === 'string' &&
-          savedInput.message.length > 0
-        ) {
-          return { ...context, message: savedInput.message, messageIsRendered: true };
+        const savedStep = await workflowApi.getStepExecution(
+          { executionId, id: waitingInput.step_execution_id },
+          spaceId,
+          request
+        );
+        const savedInput = savedStep?.input;
+        if (savedInput && typeof savedInput === 'object' && !Array.isArray(savedInput)) {
+          if (typeof savedInput.message === 'string' && savedInput.message.length > 0) {
+            waitingInput = {
+              ...waitingInput,
+              message: savedInput.message,
+              messageIsRendered: true,
+            };
+          }
+          const { approveLabel, rejectLabel } = savedInput;
+          if (enrichLabels && typeof approveLabel === 'string' && typeof rejectLabel === 'string') {
+            return { cardMode: 'decision', waitingInput, approveLabel, rejectLabel };
+          }
         }
-        return context;
       } catch {
-        // The dialog still shows the input, and the resume finds the paused step itself.
-        return undefined;
+        // The dialog still shows the input, and the resume finds the paused step itself if its ID is unknown.
+        return { cardMode: 'legacy', waitingInput };
       }
+      return { cardMode: 'legacy', waitingInput };
     })();
-    return waitingInput;
+    return cardContext;
   };
 };
 
 /**
- * Asks the user to confirm the input before the workflow resumes. A paused step
+ * Asks the user to confirm the input or decide on approval before the workflow resumes. A paused step
  * waits for a human, so an agent must not answer it alone.
  */
-const confirmResume = ({
+const confirmResume = async ({
   toolContext,
   input,
-  loadWaitingInput,
+  loadCardContext,
+  resumeAndReport,
 }: {
   toolContext: ToolHandlerContext;
   input: Record<string, unknown>;
-  loadWaitingInput: () => Promise<WaitingInput>;
-}) =>
-  confirmToolCall({
+  loadCardContext: () => Promise<ResumeCardContext>;
+  resumeAndReport: (
+    response: Record<string, unknown>,
+    stepExecutionId?: string,
+    approved?: boolean
+  ) => Promise<ToolHandlerReturn>;
+}) => {
+  const card = await loadCardContext();
+  return confirmToolCall({
     context: toolContext,
     toolId: platformCoreTools.resumeWorkflowExecution,
     api: RESUME_EXECUTION_API,
     declinedMessage: 'The user declined to resume this workflow execution. Do not retry it.',
     // An answer confirms one paused step; a new pause asks again.
-    getPromptKey: async () => (await loadWaitingInput())?.step_execution_id,
-    getPrompt: async () => {
-      const waitingInput = await loadWaitingInput();
-      const waitingMessage = waitingInput?.messageIsRendered
-        ? `\n\n${waitingInput.message}`
-        : waitingInput?.message;
-      return {
-        title: i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.title', {
-          defaultMessage: 'Resume the paused workflow?',
-        }),
-        message: buildConfirmationMessage(input, waitingMessage),
-        confirm_text: i18n.translate(
-          'workflows.agentBuilder.resumeExecution.confirmation.confirmText',
-          { defaultMessage: 'Resume' }
-        ),
-        cancel_text: i18n.translate(
-          'workflows.agentBuilder.resumeExecution.confirmation.cancelText',
-          { defaultMessage: 'Cancel' }
-        ),
-        color: 'warning',
-      };
-    },
+    getPromptKey: async () =>
+      [card.waitingInput?.step_execution_id, card.cardMode].filter(Boolean).join('.'),
+    ...(card.cardMode === 'decision' && {
+      onDecision: (approved: boolean) =>
+        resumeAndReport({ approved }, card.waitingInput.step_execution_id, approved),
+    }),
+    getPrompt: async () => ({
+      title: i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.title', {
+        defaultMessage: 'Resume the paused workflow?',
+      }),
+      message:
+        card.cardMode === 'decision'
+          ? (card.waitingInput.message ?? '')
+          : buildConfirmationMessage(
+              input,
+              card.waitingInput?.messageIsRendered
+                ? `\n\n${card.waitingInput.message}`
+                : card.waitingInput?.message
+            ),
+      confirm_text:
+        card.cardMode === 'decision'
+          ? card.approveLabel
+          : i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.confirmText', {
+              defaultMessage: 'Resume',
+            }),
+      cancel_text:
+        card.cardMode === 'decision'
+          ? card.rejectLabel
+          : i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.cancelText', {
+              defaultMessage: 'Cancel',
+            }),
+      color: 'warning',
+    }),
   });
+};
 
-const resumeWorkflowExecutionSchema = z.object({
-  executionId: z
-    .string()
-    .describe(
-      'The executionId of the workflow execution that is waiting for input. Use the executionId value returned by the status tool.'
-    ),
-  input: z
-    .record(z.string(), z.unknown())
-    .describe(
-      'Key-value input to provide to the paused workflow step. Must conform to the schema described in the waiting_input.schema field returned when the workflow paused.'
-    ),
-});
+const resumeWorkflowExecutionSchema = lazySchema(() =>
+  z.object({
+    executionId: z
+      .string()
+      .describe(
+        'The executionId of the workflow execution that is waiting for input. Use the executionId value returned by the status tool.'
+      ),
+    input: z
+      .record(z.string(), z.unknown())
+      .describe(
+        "Key-value input for legacy cards and pre-approved or direct calls; it must conform to waiting_input.schema when supplied. A usable waitForApproval decision card ignores this object and sends only the user's approve or reject decision."
+      ),
+  })
+);
 
 export const resumeWorkflowExecutionTool = ({
   workflowsManagement,
@@ -209,10 +252,10 @@ export const resumeWorkflowExecutionTool = ({
 
     Use this tool when a workflow execution returned with status "waiting_for_input".
     The execution's "waiting_input" field describes what input is expected (message and optional schema).
-    Provide the executionId and the required input object to resume the workflow.
-    In a conversation, the user confirms the input before the workflow resumes; if they decline, do not retry. With no user to confirm (for example in an \`ai.agent\` workflow step), resuming is refused unless the run pre-approved the workflows API.
+    Provide the executionId and input object for the paused workflow step. If the agent or run pre-approves the workflow resume API, the approval skips the card and sends the provided input. Without that pre-approval, in a conversation a usable waitForApproval shows a decision card by default with the step's message and approve/reject buttons: the user's button decides the approval response, and the agent's input object is not sent. A legacy card instead asks the user to confirm the displayed input; its Cancel only declines the tool call and leaves the step waiting. An approval whose private card context or saved labels cannot be read uses the legacy card; waitForInput also keeps the legacy card. Do not retry after a decision-card rejection or a legacy decline. With no user to confirm, agent calls are refused unless the run pre-approved the workflows API; direct non-agent and pre-approved calls keep their existing bypass behavior.
 
     **Important - read after resume:** a successful call means resume was **accepted and scheduled** in the engine.
+    A decision-card success also returns **approved**, the user's button decision, not confirmation that later workflow steps completed.
     The execution record can **lag**: you may still briefly see the same "waiting_for_input" and the same form right after this tool returns. **Do not** tell the user there is another HITL step, a loop or a second approval round unless you have **confirmed** a genuinely new pause (clear evidence such as a new step, changed context, or repeated status checks that rule out a stale snapshot).
 
     **What you should do:** call ${platformCoreTools.getWorkflowExecutionStatus} on the same executionId. Compare **waiting_input.step_execution_id** between polls: if it **changes** while still waiting_for_input, that is evidence of a **new** HITL step; if it is the **same** id immediately after resume, treat it as likely stale until status moves on. Stop once the status clearly updates (e.g. completed, failed, running) or after **up to ~5 status polls** without any change.
@@ -240,49 +283,67 @@ export const resumeWorkflowExecutionTool = ({
           };
         }
 
-        const loadWaitingInput = createWaitingInputLoader({
+        const loadCardContext = createResumeCardLoader({
           request,
           spaceId,
           executionId,
           workflowApi,
           getSecurity,
+          enrichLabels:
+            hasLiveUser(toolContext) &&
+            !isApiAutoApproved({
+              interactivity: toolContext.interactivity,
+              target: 'kibana',
+              api: RESUME_EXECUTION_API,
+            }),
         });
-        const confirmation = await confirmResume({ toolContext, input, loadWaitingInput });
+        const resumeAndReport = async (
+          response: Record<string, unknown>,
+          stepExecutionId?: string,
+          approved?: boolean
+        ): Promise<ToolHandlerReturn> => {
+          await workflowApi.resumeWorkflowExecution(executionId, spaceId, response, request, {
+            channel: 'agent_builder',
+            stepExecutionId,
+          });
+          // Failure here is non-fatal & the resume already happened so the LLM must not retry it
+          let execution: Awaited<ReturnType<typeof getExecutionState>> = null;
+          try {
+            if (
+              await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId })
+            ) {
+              execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
+            }
+          } catch {
+            execution = null;
+          }
+          return {
+            results: [
+              otherResult({
+                resumed: true,
+                ...(approved !== undefined && { approved }),
+                execution: execution ?? { execution_id: executionId, status: 'unknown' },
+              }),
+            ],
+          };
+        };
+        const confirmation = await confirmResume({
+          toolContext,
+          input,
+          loadCardContext,
+          resumeAndReport,
+        });
         if (confirmation) {
           return confirmation;
         }
-
-        await workflowApi.resumeWorkflowExecution(executionId, spaceId, input, request, {
-          channel: 'agent_builder',
-          stepExecutionId: (await loadWaitingInput())?.step_execution_id,
-        });
+        return await resumeAndReport(
+          input,
+          (await loadCardContext()).waitingInput?.step_execution_id
+        );
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        return {
-          results: [errorResult(`Failed to resume workflow execution: ${message}`)],
-        };
+        return { results: [errorResult(`Failed to resume workflow execution: ${message}`)] };
       }
-
-      // Failure here is non-fatal & the resume already happened so the LLM must not retry it
-      let execution: Awaited<ReturnType<typeof getExecutionState>> = null;
-      try {
-        if (
-          await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId })
-        ) {
-          execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
-        }
-      } catch {
-        execution = null;
-      }
-
-      return {
-        results: [
-          otherResult({
-            resumed: true,
-            execution: execution ?? { execution_id: executionId, status: 'unknown' },
-          }),
-        ],
-      };
     },
     tags: [],
   };
