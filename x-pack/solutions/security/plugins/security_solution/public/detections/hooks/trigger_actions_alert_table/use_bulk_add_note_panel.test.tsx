@@ -44,7 +44,7 @@ const submitNote = async (text: string) => {
   fireEvent.click(screen.getByTestId('bulk-add-note-submit'));
 };
 
-const createdNote = (alertId: string) => ({ noteId: `n-${alertId}`, eventId: alertId });
+const createdNote = (alertId: string) => ({ note_id: `n-${alertId}`, alert_id: alertId });
 
 describe('useBulkAddNotePanel', () => {
   beforeEach(() => {
