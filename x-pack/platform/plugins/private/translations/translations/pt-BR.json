@@ -16226,8 +16226,6 @@
     "xpack.agentBuilder.overview.editDetails.avatarSymbolLabel": "Símbolo do avatar",
     "xpack.agentBuilder.overview.editDetails.avatarSymbolPlaceholder": "Cole um emoji ou use uma abreviação de duas letras",
     "xpack.agentBuilder.overview.editDetails.cancelButton": "Cancelar",
-    "xpack.agentBuilder.overview.editDetails.customizationDescription": "Controle como seu agente se comporta.",
-    "xpack.agentBuilder.overview.editDetails.customizationTitle": "Personalização",
     "xpack.agentBuilder.overview.editDetails.descriptionLabel": "Descrição",
     "xpack.agentBuilder.overview.editDetails.descriptionRequired": "A descrição é obrigatória.",
     "xpack.agentBuilder.overview.editDetails.errorToast": "Não foi possível atualizar os detalhes do agente",
