@@ -12,8 +12,10 @@ import {
   overridesSchema,
   MAX_OVERRIDES,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
+  DISABLED_NAMESPACES_KEY,
 } from './user_storage';
 
 const collectRegistrations = () => {
@@ -27,8 +29,13 @@ const readOverride = (markedAt: string) => ({ read: true, markedAt });
 
 describe('notification center user storage', () => {
   describe('registerNotificationUserStorage', () => {
-    it('registers the read-state keys in a single call', () => {
-      expect(Object.keys(collectRegistrations())).toEqual([READ_ALL_BEFORE_KEY, OVERRIDES_KEY]);
+    it('registers the read-state and preference keys in a single call', () => {
+      expect(Object.keys(collectRegistrations())).toEqual([
+        READ_ALL_BEFORE_KEY,
+        SEEN_BEFORE_KEY,
+        OVERRIDES_KEY,
+        DISABLED_NAMESPACES_KEY,
+      ]);
     });
 
     it('registers every key as global with no preload', () => {
@@ -38,10 +45,11 @@ describe('notification center user storage', () => {
       }
     });
 
-    it('defaults the marker to the epoch default and the overrides to empty', () => {
+    it('defaults the marker to the epoch, overrides to empty, and disabled namespaces to none', () => {
       const registrations = collectRegistrations();
       expect(registrations[READ_ALL_BEFORE_KEY].defaultValue).toBe(READ_ALL_BEFORE_DEFAULT);
       expect(registrations[OVERRIDES_KEY].defaultValue).toEqual({});
+      expect(registrations[DISABLED_NAMESPACES_KEY].defaultValue).toEqual([]);
     });
   });
 

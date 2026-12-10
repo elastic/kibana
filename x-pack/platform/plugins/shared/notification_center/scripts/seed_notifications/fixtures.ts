@@ -31,47 +31,79 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const INFERENCE_ENDPOINTS_CTA: Cta = {
   link: '/app/management/data/inference_endpoints',
   linkText: 'Manage inference endpoints',
+  locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' },
 };
 
 interface StateFixture {
   entity: string;
   state: string;
   title: string;
-  description: string;
   severity: Severity;
   age: number;
   cta?: Cta;
+  sender?: Notification['sender'];
 }
 
 const modelStatus = (fixture: StateFixture): Notification => {
   const { namespace, type } = NOTIFICATION_TYPES.inference.modelStatus;
-  const { entity, state, title, description, severity, age, cta } = fixture;
+  const { entity, state, title, severity, age, cta, sender } = fixture;
   return {
     '@timestamp': ago(age),
     notification_id: buildStateNotificationId({ namespace, type, entity, state }),
     namespace,
     type,
     title,
-    description,
     severity,
     ...(cta && { cta }),
+    ...(sender && { sender }),
+  };
+};
+
+const SECURITY_CASE_ID = '88097810-f706-41d2-aaae-120afff2ff17';
+const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
+const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
+const NOTIFIED_USER_UID = 'u_aDvfj1o3-VnEwDoE47bRsYlRcpvsiymjaozvjhfqIFo_0';
+
+/**
+ * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
+ * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
+ * the sender's name. `test_user` has an uploaded profile image, which the avatar should show.
+ */
+const caseAssignment = (): Notification => {
+  const { namespace, type } = NOTIFICATION_TYPES.cases.assignment;
+  const epochMs = Date.now() - 9 * MINUTE;
+  return {
+    '@timestamp': new Date(epochMs).toISOString(),
+    notification_id: buildTimeseriesNotificationId({
+      namespace,
+      type,
+      event: 'caseAssigned',
+      epochMs,
+    }),
+    event_timestamp: new Date(epochMs).toISOString(),
+    namespace,
+    type,
+    title: 'added you to a security case',
+    severity: SEVERITY.info,
+    sender: { id: TEST_USER_UID, name: 'Test User' },
+    profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
+    cta: { link: `/app/security/cases/${SECURITY_CASE_ID}`, linkText: 'View case' },
   };
 };
 
 /**
- * The `(inference, modelStatus)` pair is the only one in `NOTIFICATION_REGISTRY` today, so
- * variety here comes from severity, age and content shape rather than from distinct types.
+ * Variety here comes from severity, age and content shape, plus one multi-recipient case
+ * assignment, rather than from many distinct types.
  */
 const REGISTERED_FIXTURES: Notification[] = [
   modelStatus({
     entity: 'elser-v2',
     state: 'deprecated',
     title: 'ELSER v2 is deprecated',
-    description:
-      'The elser-v2 endpoint is deprecated and will stop accepting requests in a future release. Migrate to elser-v3.',
     severity: SEVERITY.warning,
     age: 2 * DAY,
     cta: INFERENCE_ENDPOINTS_CTA,
+    sender: { id: 'inference.lifecycle', name: 'Model lifecycle' },
   }),
   // A second, older copy of the id above: the list route collapses on `notification_id` and
   // returns only this group's newest copy, so the seed should contain a group with history.
@@ -79,7 +111,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'elser-v2',
     state: 'deprecated',
     title: 'ELSER v2 is deprecated (earlier copy)',
-    description: 'Superseded copy — visible only in the raw data stream, never in the list route.',
     severity: SEVERITY.info,
     age: 9 * DAY,
   }),
@@ -87,8 +118,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'e5-small-multilingual',
     state: 'eol',
     title: 'e5-small-multilingual has reached end of life',
-    description:
-      'This endpoint no longer serves inference requests. Recreate it against a supported model to restore semantic search.',
     severity: SEVERITY.critical,
     age: 6 * HOUR,
     cta: INFERENCE_ENDPOINTS_CTA,
@@ -97,7 +126,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'rerank-v1',
     state: 'preview',
     title: 'Reranking is available in preview',
-    description: 'The rerank-v1 endpoint is in technical preview and is not covered by the SLA.',
     severity: SEVERITY.info,
     age: 3 * DAY,
   }),
@@ -105,8 +133,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'my-openai-gpt4',
     state: 'deprecated',
     title: 'my-openai-gpt4 points at a deprecated provider model',
-    description:
-      'The upstream provider has deprecated the model behind this endpoint. Requests keep succeeding until the provider removes it.',
     severity: SEVERITY.error,
     age: 20 * DAY,
     cta: INFERENCE_ENDPOINTS_CTA,
@@ -117,11 +143,10 @@ const REGISTERED_FIXTURES: Notification[] = [
     state: 'deprecated',
     title:
       'multilingual-e5-large-with-a-deliberately-long-endpoint-identifier is deprecated and scheduled for removal',
-    description:
-      'This endpoint is deprecated. It remains available for now, but every deployment that references it should be migrated before the next minor release, because the removal is not gated on usage. Affected features include semantic_text fields, the inference processor in ingest pipelines, and any retriever that names this endpoint directly. Re-indexing is required after the migration.',
     severity: SEVERITY.warning,
     age: 45 * DAY,
   }),
+  caseAssignment(),
 ];
 
 /**
@@ -141,22 +166,19 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'cloud',
     type: 'maintenance',
     title: 'Scheduled maintenance for aws-us-east-1',
-    description:
-      'Your deployment will be upgraded during the next maintenance window. Expect a brief failover.',
     severity: SEVERITY.info,
   },
   {
     '@timestamp': ago(30 * MINUTE),
     notification_id: buildStateNotificationId({
-      namespace: 'alerting',
+      namespace: 'alerts',
       type: 'ruleStatus',
       entity: 'rule-4f2a',
       state: 'failing',
     }),
-    namespace: 'alerting',
+    namespace: 'alerts',
     type: 'ruleStatus',
     title: 'Rule "Disk usage above 90%" is failing',
-    description: 'The rule has failed its last 5 executions with a search phase execution error.',
     severity: SEVERITY.error,
     cta: {
       link: '/app/management/insightsAndAlerting/triggersActions/rules',
@@ -174,24 +196,39 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'reporting',
     type: 'reportStatus',
     title: 'Your PDF report is ready',
-    description: '"Weekly search relevance" finished generating and is available for download.',
     severity: SEVERITY.info,
     cta: { link: '/app/management/insightsAndAlerting/reporting', linkText: 'Download report' },
   },
   {
+    '@timestamp': ago(8 * MINUTE),
+    notification_id: buildStateNotificationId({
+      namespace: 'cases',
+      type: 'caseInvite',
+      entity: '88097810-f706-41d2-aaae-120afff2ff17',
+      state: 'invited',
+    }),
+    namespace: 'cases',
+    type: 'caseInvite',
+    title: 'invited you to case dec-1-incident',
+    severity: SEVERITY.info,
+    sender: { id: 'admin', name: 'Admin User' },
+    cta: {
+      link: '/app/security/cases/88097810-f706-41d2-aaae-120afff2ff17',
+      linkText: 'View case',
+    },
+  },
+  {
     '@timestamp': ago(45 * MINUTE),
     notification_id: buildTimeseriesNotificationId({
-      namespace: 'alerting',
+      namespace: 'alerts',
       type: 'ruleTriggered',
       event: 'diskUsage',
       epochMs: Date.now() - 45 * MINUTE,
     }),
     event_timestamp: ago(45 * MINUTE),
-    namespace: 'alerting',
+    namespace: 'alerts',
     type: 'ruleTriggered',
     title: 'Disk usage above 90% on node-2',
-    description:
-      'A timeseries notification: every occurrence carries its own id, so these never collapse into one another.',
     severity: SEVERITY.critical,
   },
 ];
@@ -221,8 +258,6 @@ export const buildTick = (tick: number): Notification => {
       namespace,
       type,
       title: `ELSER v2 is deprecated (re-pushed, tick ${tick})`,
-      description:
-        'Same notification_id as an existing group — collapses into it as the newest copy.',
       severity,
     };
   }
@@ -231,7 +266,6 @@ export const buildTick = (tick: number): Notification => {
     entity: `streamed-endpoint-${tick}`,
     state: 'deprecated',
     title: `Streamed notification ${tick}`,
-    description: `Emitted by the seed script's cadence mode at ${new Date().toISOString()}.`,
     severity,
     age: 0,
   });

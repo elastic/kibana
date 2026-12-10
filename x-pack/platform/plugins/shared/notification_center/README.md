@@ -1,20 +1,22 @@
 # Notification Center plugin
 
-The **Notification Center** is the in-product surface for notifications within search solution,
+The **Notification Center** stores and queries notifications for the search solution,
 such as inference model status updates.
-It is a **presentation + ingestion layer**: consumers evaluate their own state and push notifications
-to the center through submitter helper; this plugin builds the idempotency key, stores and
-queries notifications for users, and renders them.
+It is an **ingestion layer**: consumers evaluate their own state and push notifications
+to the center through the submitter helper; this plugin builds the idempotency key and
+stores and queries notifications for users. The header bell is the
+[`notificationCenterUi`](../notification_center_ui) plugin.
 
 ## Feature flags
 
-The plugin is gated by two [core feature flags](../../../../../src/core/packages/feature-flags/README.mdx),
-both **off by default**:
+The plugin is gated by [core feature flags](../../../../../src/core/packages/feature-flags/README.mdx).
+Boolean flags are **off by default**. `notificationCenter.rolloutSegment` defaults to `search`:
 
 | Key                                              | Purpose                              |
 | ------------------------------------------------ | ------------------------------------ |
 | `notificationCenter.uiEnabled`                   | Kibana UI visibility                 |
-| `notificationCenter.types.inference.modelStatus` | Inference model status notifications |
+| `notificationCenter.rolloutSegment`              | Solution that may see the bell. v1 default `search` |
+| `notificationCenter.types.inference.modelStatus` | Inference model lifecycle notifications |
 
 Individual notification _types_ (model status, etc.) are gated separately and land as
 consumers are introduced.
@@ -32,6 +34,27 @@ feature_flags.overrides:
 > ⚠️ Feature flags are dynamic config and cannot be used to decide plugin
 > setup lifecycle
 
+## Bell
+
+The bell is mounted by `notificationCenterUi`, not this plugin. It registers
+`chrome.controls.notifications` (the project header slot to the left of the AI actions)
+only when `notificationCenter.uiEnabled` is on, chrome style is `project`, the active
+solution matches `notificationCenter.rolloutSegment`, and the space grants `show`.
+`search` matches the Search navigation id `es`. Classic navigation never shows the bell.
+
+A filled circle on the bell means `_unread_status` reported something unread. Hovering the bell shows how many are new once the list has loaded. Opening the bell shows a popover of
+every notification for the current user and space. Read rows stay in the list.
+Mark as read and clear all write `core.userStorage` (`notificationCenter:readAllBefore` and
+`notificationCenter:overrides`). The mark routes remain for API clients.
+
+Choosing a notification follows its call-to-action link, when it has one, and marks
+that notification read. **Clear all** advances the user's catch-up marker.
+Each row shows an avatar: Machine Learning uses the Elastic logo with the ML icon
+overlapping the bottom-right corner. Other rows show the sender's initials when
+`sender` is present, plus the namespace icon, or the namespace icon alone otherwise.
+The timestamp sits inline
+after the title. Unread rows use a highlighted background.
+
 ## Static plugin enablement
 
 `xpack.notificationCenter.enabled` (default `false`) is set in `kibana.yml` config
@@ -41,6 +64,27 @@ xpack.notificationCenter.enabled: true
 ```
 
 Once enabled, the dynamic flags determine further plugin behavior
+
+## Feature privileges
+
+The plugin registers the Kibana feature `notificationCenter`, so a space administrator can
+turn it off for a space. While it is off, the API privileges are not granted in that space
+and every Notification Center route returns 403.
+
+Privilege names come from `ApiPrivileges`: `read_notifications` and `update_notifications`.
+Mark-read and mark-all-read write only the caller's own read state, so the Read privilege is
+enough. The update API privilege stays on All and controls who can see system notifications
+that name no user.
+
+| Privilege | Routes | UI | Who can see what |
+| --------- | ------ | -- | ---------------- |
+| Read      | `GET` notifications and unread status, plus `POST` mark-read and mark-all-read | `show` (the bell) | Notifications whose `profile_uid` is the caller |
+| All       | Those | `show` and `update` | Those, plus system notifications that name no `profile_uid` |
+
+A notification addressed to someone else is never returned. Read state stays per user either way.
+The feature is registered under Management. Add a Search-project category override only once
+`xpack.notificationCenter.enabled` is on in that config; an override for an unregistered
+feature stops Kibana from starting.
 
 ## Notification-type flag strategy
 
@@ -54,18 +98,24 @@ touch the Feature Flags service themselves.
 ### Registering a type is two edits:
 
 1. Add the type to `NOTIFICATION_REGISTRY` in
-   [`common/notification_registry.ts`](./common/notification_registry.ts) under its
-   namespace, with a static `feature_flag` key. Use this convention for features flags:
-   `notificationCenter.types.<namespace>.<typeId>`. omit `feature_flag` to send this type of notification without a feature flag check:
+   [`common/notification_registry.ts`](./common/notification_registry.ts) under a namespace
+   Notification Center already owns. Namespaces are applications (`inference`, `agents`,
+   `workflows`, `alerts`), not Kibana space ids, and each one declares an `icon` and a
+   `pretty_name`. A namespace that is not in the registry cannot produce notifications.
+   Use this convention for feature flags: `notificationCenter.types.<namespace>.<typeId>`.
+   Omit `feature_flag` to send this type of notification without a feature flag check:
    ```ts
    export const NOTIFICATION_REGISTRY = {
      inference: {
-       display_name: 'Elastic Inference Service',
-       description: 'Lifecycle changes to inference models.',
+       pretty_name: i18n.translate('xpack.notificationCenter.namespaces.inference.prettyName', {
+         defaultMessage: 'Inference',
+       }),
+       icon: 'machineLearningApp',
        types: {
          modelStatus: {
-           display_name: 'Model status',
-           description: 'A change to the lifecycle status of an inference model.',
+           display_name: 'Model lifecycle',
+           description:
+             'A model becomes end-of-life, deprecated, preview, or generally available.',
            feature_flag: 'notificationCenter.types.inference.modelStatus',
            kind: 'state',
          },
@@ -78,7 +128,7 @@ touch the Feature Flags service themselves.
    flag with the same key:
    ```yaml
    notificationCenter.types.inference.modelStatus:
-     description: Enables the Model Status notification type in the Notification Center.
+     description: Enables the model lifecycle notification type in the Notification Center.
      prs:
        - https://github.com/elastic/kibana/pull/<this-pr>
      type: boolean
@@ -101,7 +151,16 @@ The structure of the notification document is defined in [`common/`](./common):
 - [`notification_schema.ts`](./common/notification_schema.ts) — the Zod
   `notificationSchema` for the document stored in the append-only
   `.kibana-notifications` data stream. We use Zod because the shape is shared across
-  server and browser code.
+  server and browser code. The body is a `title` only.
+
+### Sender
+
+`sender` is optional: `{ id, name? }`. It records who produced the notification and is
+independent of the user the notification is addressed to (`profile_uid`). `id` and `name`
+are keywords on the Elasticsearch index template (`kibana-notifications.json` in the
+Elasticsearch repo), same as `profile_uid`, so a `term` query can match them. The template
+maps `profile_uid` as `keyword` specifically so at-user filtering works; `dynamic: false`
+would otherwise leave an unmapped id unsearchable.
 
 ### Severity
 
@@ -116,9 +175,12 @@ match them; those documents remain until the data stream's 180-day retention rem
 
 ### Call-to-action (CTA)
 
-`cta` is optional: `{ link, linkText }`. `link` must be an **internal** root-relative path
+`cta` is optional: `{ linkText, link?, locator? }`. At least one of `link` or `locator` is required.
+`link` must be an **internal** root-relative path
 (starts with `/`), validated with `isInternalURL` from `@kbn/std` — external,
 protocol-relative (`//host`), and backslash (`/\host`) URLs are rejected.
+`locator` is `{ id, params? }`. The UI follows a registered locator id, such as
+`SEARCH_INFERENCE_ENDPOINTS`, and uses `link` when that locator is not registered.
 
 ## Notification kind and id
 
@@ -153,12 +215,21 @@ result cap.
 
 | Candidate           | On document | Defines the set                             | Where          |
 | ------------------- | ----------- | ------------------------------------------- | -------------- |
+| current space       | `space_ids` | yes — other spaces are a different set      | server, from the request |
+| audience            | `profile_uid` | yes — Read vs All changes who is in the set | server, from the caller |
 | `namespace`, `type` | yes         | yes — both are encoded in `notification_id` | server param   |
 | `from` / `to`       | yes         | yes — the window is the set                 | server param   |
 | `severity`          | yes         | no — picks an arbitrary copy                | response field |
 | read state, mute    | no          | n/a                                         | response field |
 
-The server annotates per-user read state, it does not filter or order by it.
+`space_ids` lists the spaces a notification belongs to; `*` means every space. Submit writes
+`['*']` when the producer omits the field, and `*` cannot be mixed with named spaces. A caller only
+receives notifications whose `space_ids` contains their current space or `*`.
+
+`profile_uid` is the list of profile ids a notification is addressed to. Read privilege
+matches the caller against any element. All privilege also includes documents with no
+`profile_uid` (system notifications). The server annotates per-user read state; it does not
+filter or order by it.
 
 An older high-severity notification can now fall outside the cap; server-side pagination and/or a higher cap will address this.
 
@@ -221,8 +292,15 @@ export const reportDeprecatedEndpoint = async (
     state: 'deprecated',
     severity: SEVERITY.warning,
     title: `${endpoint.name} is deprecated`,
-    description: `${endpoint.name} is deprecated and will be removed in a future release.`,
-    // cta is optional — see common/notification_schema.ts
+    // Link only. A locator replaces this path, so each notification keeps its own search.
+    cta: {
+      link: `/app/management/modelManagement/elastic_inference_service?q=${endpoint.searchQuery}`,
+      linkText: 'View model',
+    },
+    // optional: address users, limit to spaces, and record who sent it
+    // profile_uid: [user.profile_uid],
+    // space_ids: [spaceId],
+    // sender: { id: 'inference.lifecycle', name: 'Inference' },
   });
 };
 ```

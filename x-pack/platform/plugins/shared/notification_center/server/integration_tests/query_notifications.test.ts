@@ -11,10 +11,17 @@ import { createEsClientForTesting, createTestEsCluster } from '@kbn/test';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { NotificationDocument } from '../../common/types';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
+import { NotificationCleanupService } from '../cleanup_task/cleanup_expired_notifications';
 import { NotificationQueryService } from '../lib/query_notifications';
 import { UnreadStatusService } from '../lib/query_unread_status';
 import type { NotificationReadState } from '../lib/read_state';
-import { NotificationCleanupService } from '../cleanup_task/cleanup_expired_notifications';
+import type { NotificationVisibility } from '../lib/visibility';
+
+/** Seeded docs name no user and are in all spaces, so only an admin in any space sees them. */
+const visibility: NotificationVisibility = {
+  spaceId: 'default',
+  includeSystem: true,
+};
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
@@ -28,8 +35,8 @@ const doc = (
   namespace: 'inference',
   type: 'modelStatus',
   title: `Title for ${id}`,
-  description: `Description for ${id}`,
   severity: 'info',
+  space_ids: ['*'],
   ...overrides,
 });
 
@@ -45,7 +52,7 @@ describe('notification read paths [integration]', () => {
   const query = (
     params: Parameters<NotificationQueryService['query']>[0] = {},
     readState?: NotificationReadState
-  ) => notifications.query(params, readState);
+  ) => notifications.query(params, visibility, readState);
 
   beforeAll(async () => {
     jest.setTimeout(120_000);
@@ -86,8 +93,8 @@ describe('notification read paths [integration]', () => {
   it('reads an empty result before any producer has created the stream', async () => {
     await expect(query()).resolves.toEqual({ items: [], truncated: false });
     await expect(
-      unreadStatus.query({ overrides: {}, readAllBefore: daysAgo(365) })
-    ).resolves.toEqual({ hasUnread: false });
+      unreadStatus.query({ overrides: {}, readAllBefore: daysAgo(365) }, visibility)
+    ).resolves.toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
   describe('once notifications have been written', () => {
@@ -148,7 +155,7 @@ describe('notification read paths [integration]', () => {
       expect(items.find(({ notification_id: id }) => id === 'dup')?.title).toBe('dup v1');
     });
 
-    it('annotates isRead from the representative without reordering', async () => {
+    it('keeps read rows in the list and annotates them, newest first', async () => {
       const { items } = await query(
         {},
         {
@@ -157,14 +164,12 @@ describe('notification read paths [integration]', () => {
         }
       );
 
-      // Strictly newest-first, read and unread interleaved.
+      // `recent-warning` is read via its override. Copies at or before the marker are read.
+      // Re-pushes after the marker stay unread.
       expect(items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
-        // Postdates the marker, but its own override was recorded later still.
         ['recent-warning', true],
-        // Re-pushed after the marker, so the bulk catch-up is escaped.
         ['revived', false],
         ['dup', false],
-        // Predate the marker.
         ['other-type', true],
         ['old-error', true],
         ['old-info', true],
@@ -172,15 +177,18 @@ describe('notification read paths [integration]', () => {
     });
 
     it('reports unread status from the same read state as the list', async () => {
-      const result = await unreadStatus.query({
-        overrides: {
-          'recent-warning': { read: true, markedAt: new Date().toISOString() },
+      const result = await unreadStatus.query(
+        {
+          overrides: {
+            'recent-warning': { read: true, markedAt: new Date().toISOString() },
+          },
+          readAllBefore: daysAgo(3),
         },
-        readAllBefore: daysAgo(3),
-      });
+        visibility
+      );
 
       // `recent-warning` is the newest group but is overridden as read, so the scan looks past it.
-      expect(result).toEqual({ hasUnread: true });
+      expect(result).toEqual({ hasUnread: true, unreadCount: 2, capped: false });
     });
 
     it('leaves items unannotated when there is no read state', async () => {
