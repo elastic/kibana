@@ -47,7 +47,7 @@ import { StepFormReadOnlyContext } from './step_form_read_only_context';
 import { useStepFragment } from './use_step_fragment';
 import { useStepNameEditor } from './use_step_name_editor';
 import { resolveCatalogDisplayName } from '../../../shared/utils/catalog_display_name';
-import type { StepScopeSchemas } from '../lib/build_data_reference_catalog';
+import type { StepScope } from '../lib/build_data_reference_catalog';
 import { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { collectStepNames } from '../lib/collect_step_names';
 import { writeFragmentValue } from '../lib/fragment_yaml';
@@ -106,8 +106,8 @@ export interface StepConfigPanelProps {
   readonly connectors: readonly ConnectorContractUnion[];
   /** Full workflow definition — powers data-reference sources (triggers/steps/consts). */
   readonly workflowDefinition?: WorkflowYaml;
-  /** Scope the named step runs in (its loop, variables), for the picker's "Step context" group. */
-  readonly resolveStepScope?: (stepName: string) => StepScopeSchemas;
+  /** What the named step can read (its loop, the steps before it, the inputs), for the picker. */
+  readonly resolveStepScope?: (stepName: string) => StepScope;
   /** Resolves the event fields of registered triggers, for the reference tree. */
   readonly registry: WorkflowContextRegistry;
   /**
