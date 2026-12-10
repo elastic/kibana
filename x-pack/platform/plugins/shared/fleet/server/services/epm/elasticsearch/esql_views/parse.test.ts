@@ -12,7 +12,10 @@ import { parseEsqlViewAsset } from './parse';
 describe('parseEsqlViewAsset', () => {
   it('reads the name and query of a yml view', () => {
     expect(
-      parseEsqlViewAsset('pkg-1.0.0/elasticsearch/esql_view/a.yml', 'name: my_view\nquery: FROM x\n')
+      parseEsqlViewAsset(
+        'pkg-1.0.0/elasticsearch/esql_view/a.yml',
+        'name: my_view\nquery: FROM x\n'
+      )
     ).toEqual({ name: 'my_view', query: 'FROM x' });
   });
 
@@ -37,6 +40,8 @@ describe('parseEsqlViewAsset', () => {
   });
 
   it('still throws on content that is not valid json', () => {
-    expect(() => parseEsqlViewAsset('pkg-1.0.0/elasticsearch/esql_view/a.json', '{ nope')).toThrow();
+    expect(() =>
+      parseEsqlViewAsset('pkg-1.0.0/elasticsearch/esql_view/a.json', '{ nope')
+    ).toThrow();
   });
 });

@@ -16,10 +16,7 @@ import { PackageInvalidArchiveError } from '../../../../errors';
  * A view without a name is rejected: the installer would otherwise request
  * `/_query/view/undefined` and create a view called "undefined".
  */
-export function parseEsqlViewAsset(
-  path: string,
-  content: string
-): { name: string; query: string } {
+export function parseEsqlViewAsset(path: string, content: string): { name: string; query: string } {
   const data = path.endsWith('.yml') ? parse(content) : JSON.parse(content);
 
   if (typeof data?.name !== 'string' || data.name.length === 0) {
