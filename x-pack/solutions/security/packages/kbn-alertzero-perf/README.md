@@ -52,9 +52,9 @@ image and window.
 | `ALERTZERO_PERF_CLOUD_API_URL` | defaults to `https://console.qa.cld.elstc.co` |
 | `ALERTZERO_PERF_MOCK_LLM_URL`, `ALERTZERO_PERF_MOCK_LLM_API_KEY` | mock runs; a mock LLM the project can reach |
 | `ALERTZERO_PERF_GENEVE_SECRET` | runs with load; a Secret Manager secret your obc principal can read |
-| `ALERTZERO_PERF_OBC_LABELS` | runs with load; `division=…,org=…,team=…,project=…`, which obc requires on every execution |
+| `ALERTZERO_PERF_GCP_PROJECT` | the GCP project that holds that secret; defaults to `sec-eng-prod`, but any project works |
+| `ALERTZERO_PERF_OBC_LABELS` | the cost labels obc requires on every execution; defaults to `division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf` |
 | `ALERTZERO_PERF_OBC_REMOTE` | defaults to `obc`, the built-in `https://obc.estc.dev` remote |
-| `ALERTZERO_PERF_GCP_PROJECT` | defaults to `sec-eng-prod` |
 | `ALERTZERO_PERF_RESULTS_ES_URL`, `ALERTZERO_PERF_RESULTS_API_KEY` | optional; the long-lived results project |
 | `ALERTZERO_PERF_RESULTS_INDEX` | defaults to `alertzero-perf-results` |
 

@@ -119,7 +119,7 @@ export const runCli = (): Promise<void> =>
           ? undefined
           : {
               secret: requireEnv(ENV.geneveSecret),
-              labels: parseObcLabels(requireEnv(ENV.obcLabels)),
+              labels: parseObcLabels(optionalEnv(ENV.obcLabels) ?? DEFAULTS.obcLabels),
               remote: optionalEnv(ENV.obcRemote) ?? DEFAULTS.obcRemote,
               finishWithin: flagsReader.string('finish-within') ?? DEFAULTS.finishWithin,
             };
