@@ -8,10 +8,10 @@ import type { FC, PropsWithChildren } from 'react';
 import React, { useEffect } from 'react';
 import { AssistantProvider as ElasticAssistantProvider } from '@kbn/elastic-assistant';
 
-import { isEmpty } from 'lodash/fp';
 import useObservable from 'react-use/lib/useObservable';
 import { useKibana } from '../common/lib/kibana';
 import { licenseService } from '../common/hooks/use_license';
+import { useAgentBuilderAvailability } from '../agent_builder/hooks/use_agent_builder_availability';
 import { useFindPromptContexts } from './content/prompt_contexts/use_find_prompt_contexts';
 import { CommentActionsPortal } from './comment_actions/comment_actions_portal';
 import { AugmentMessageCodeBlocksPortal } from './use_augment_message_code_blocks/augment_message_code_blocks_portal';
@@ -29,11 +29,15 @@ export const AssistantProvider: FC<PropsWithChildren<unknown>> = ({ children }) 
   );
 
   const hasEnterpriseLicence = licenseService.isEnterprise();
+  const { isAgentChatExperienceEnabled } = useAgentBuilderAvailability();
   useElasticAssistantSharedStateSignalIndex();
 
+  // Customized prompts are only consumed by the classic assistant, so skip the fetch in Agent mode
+  // and fall back to the built-in prompts.
   const promptContexts = useFindPromptContexts({
     context: {
       isAssistantEnabled:
+        !isAgentChatExperienceEnabled &&
         hasEnterpriseLicence &&
         (assistantContextValue?.assistantAvailability.isAssistantEnabled ?? false) &&
         (assistantContextValue?.assistantAvailability.hasAssistantPrivilege ?? false),
@@ -45,15 +49,9 @@ export const AssistantProvider: FC<PropsWithChildren<unknown>> = ({ children }) 
       prompt_ids: ['alertEvaluation', 'dataQualityAnalysis', 'ruleAnalysis', 'assetAnalysis'],
     },
   });
-  const promptContext = useObservable(
-    elasticAssistantSharedState.promptContexts.getPromptContext$(),
-    {}
-  );
   useEffect(() => {
-    if (isEmpty(promptContext)) {
-      elasticAssistantSharedState.promptContexts.setPromptContext(promptContexts);
-    }
-  }, [elasticAssistantSharedState.promptContexts, promptContext, promptContexts]);
+    elasticAssistantSharedState.promptContexts.setPromptContext(promptContexts);
+  }, [elasticAssistantSharedState.promptContexts, promptContexts]);
 
   if (!assistantContextValue) {
     return null;
