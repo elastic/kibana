@@ -698,6 +698,47 @@ steps:
     });
   });
 
+  describe('deprecated settings.timezone', () => {
+    const buildYaml = (settings: string) => `
+version: '1'
+name: timezone-setting
+enabled: true
+${settings}
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+
+    it('warns without invalidating a workflow that still sets settings.timezone', async () => {
+      const result = await validateWorkflowYaml(
+        buildYaml('settings:\n  timezone: Europe/Rome'),
+        schema
+      );
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'ignoredTimezoneSetting',
+          message: expect.stringContaining('tzid'),
+          path: ['settings', 'timezone'],
+        }),
+      ]);
+    });
+
+    it('does not warn when settings.timezone is absent', async () => {
+      const result = await validateWorkflowYaml(buildYaml('settings:\n  timeout: 5m'), schema);
+
+      expect(result.diagnostics.some((diag) => diag.ruleId === 'ignoredTimezoneSetting')).toBe(
+        false
+      );
+    });
+  });
+
   describe('step exposure', () => {
     // `wait` stands for an internal step, and `console` for a managed-only one used in two nested steps.
     const yaml = `

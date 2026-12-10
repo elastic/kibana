@@ -15,6 +15,7 @@ import type {
   SearchHit,
   SortCombinations,
   SortOrder,
+  SortResults,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Entity } from '../../../common/domain/definitions/entity.gen';
@@ -34,6 +35,11 @@ import type { EntityCreationRejectionReason } from '../../../common/domain/defin
 import type { EntityCreatedBy } from '../../../common/domain/definitions/common_fields';
 import { validateAndTransformDoc } from './utils';
 import { buildEntityFromSource } from './entity_from_source';
+import {
+  ENTITY_RISK_INPUT_FIELDS,
+  buildEntityRiskInputFromDocValues,
+  type EntityRiskInput,
+} from './entity_from_doc_values';
 import { runWithSpan } from '../../telemetry/traces';
 import {
   searchEntitiesV2,
@@ -90,6 +96,24 @@ export interface ListEntitiesResult {
   page?: number;
   per_page?: number;
   inspect?: SearchEntitiesV2Inspect;
+}
+
+export interface ListEntityRiskInputsParams {
+  filter?: ListEntitiesParams['filter'];
+  size?: number;
+  searchAfter?: SortResults;
+  /** The sort should end with `entity.id` to keep the order stable. */
+  sort: SortCombinations[];
+}
+
+export interface ListEntityRiskInputsResult {
+  /**
+   * A hit without exactly one `entity.id` is dropped, so callers must page with `nextSearchAfter`
+   * and not with the length of `entities`.
+   */
+  entities: EntityRiskInput[];
+  nextSearchAfter?: SortResults;
+  took: number;
 }
 
 export type ListEntitiesBatchParams = SearchEntitiesV2Params;
@@ -293,6 +317,25 @@ export class CRUDClient {
 
     Object.defineProperty(this, 'listEntities', {
       value: tracedListEntities,
+      configurable: true,
+      writable: true,
+    });
+
+    const baseListEntityRiskInputs = this.listEntityRiskInputs.bind(this);
+    const tracedListEntityRiskInputs = (
+      params: ListEntityRiskInputsParams
+    ): Promise<ListEntityRiskInputsResult> =>
+      runWithSpan({
+        name: 'entityStore.crud.list_entity_risk_inputs',
+        namespace,
+        attributes: {
+          'entity_store.crud.operation': 'list_entity_risk_inputs',
+        },
+        cb: () => baseListEntityRiskInputs(params),
+      });
+
+    Object.defineProperty(this, 'listEntityRiskInputs', {
+      value: tracedListEntityRiskInputs,
       configurable: true,
       writable: true,
     });
@@ -724,6 +767,42 @@ export class CRUDClient {
       nextSearchAfter: lastHit?.sort as Array<string | number> | undefined,
       ...(entityFields ? { fields: entityFields } : {}),
     };
+  }
+
+  /** Lists risk scoring inputs from doc values, which avoids loading `_source`. */
+  public async listEntityRiskInputs({
+    filter,
+    size,
+    searchAfter,
+    sort,
+  }: ListEntityRiskInputsParams): Promise<ListEntityRiskInputsResult> {
+    this.logger.debug('Listing entity risk inputs');
+
+    const resp = await this.esClient.search({
+      allow_no_indices: true,
+      ignore_unavailable: true,
+      index: await this.latestIndexName(),
+      query: filter
+        ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
+        : { match_all: {} },
+      size,
+      sort,
+      search_after: searchAfter,
+      // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
+      stored_fields: '_none_',
+      docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
+    });
+
+    const hits = resp.hits.hits;
+    const entities: EntityRiskInput[] = [];
+    for (const hit of hits) {
+      const entity = buildEntityRiskInputFromDocValues(hit.fields);
+      if (entity) {
+        entities.push(entity);
+      }
+    }
+
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort, took: resp.took };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N

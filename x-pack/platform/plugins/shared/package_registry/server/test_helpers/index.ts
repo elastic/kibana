@@ -12,3 +12,4 @@ export { buildPackageZip, generateSigningKey, sha256, signZip } from './signed_p
 export type { RecordingProxy } from './local_servers';
 export { close, createRecordingProxy, listen } from './local_servers';
 export { createTestRegistryClient } from './test_client';
+export { preloadOpenpgp } from './preload_openpgp';

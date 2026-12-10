@@ -21,7 +21,6 @@ verifyDepsBeforeRun: false
 strictDepBuilds: true
 allowBuilds:
   # Allowed — the script does required work:
-  'chromedriver': true # downloads the chromedriver binary for functional tests
   'cypress': true # downloads the Cypress binary for functional tests
   'esbuild': true # downloads the platform esbuild binary (transitive via esbuild-register)
   'geckodriver': true # downloads the geckodriver binary for functional tests
@@ -46,11 +45,11 @@ allowBuilds:
 # deprecated `$@elastic/esql` override syntax). Must match `@elastic/esql` in
 # package.json; the renovate `esql-js` group bumps them together.
 catalog:
-  '@elastic/esql-definitions': '4.45.0'
-  '@elastic/esql-grammar': '4.45.0'
-  '@elastic/esql-promql-grammar': '4.45.0'
-  '@elastic/esql-types': '4.45.0'
-  '@elastic/pretty-printer': '4.45.0'
+  '@elastic/esql-definitions': '4.47.0'
+  '@elastic/esql-grammar': '4.47.0'
+  '@elastic/esql-promql-grammar': '4.47.0'
+  '@elastic/esql-types': '4.47.0'
+  '@elastic/pretty-printer': '4.47.0'
 overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
@@ -81,7 +80,7 @@ overrides:
   '@types/prop-types': '15.7.5'
   '@types/react': '18.2.79'
   '@types/react-dom': '18.2.25'
-  '@typescript-eslint/utils': '8.60.0'
+  '@typescript-eslint/utils': '8.73.0'
   'adm-zip': '0.6.1'
   'apache-arrow': '20.x - 21.x'
   'baseline-browser-mapping': '2.9.14'
@@ -105,7 +104,7 @@ overrides:
   'typescript': '6.0.3'
   'util': '0.12.5'
   'yauzl': '3.4.0'
-  'zod': '4.6.5'
+  'zod': '4.6.7'
   # END GENERATED OVERRIDES
   # pnpm-only pins: catalog: refs, drift pins, and scoped selectors with no
   # package.json#resolutions counterpart.
@@ -1581,6 +1580,7 @@ packages:
   - 'x-pack/platform/test_plugins/agent_builder_sml_test_types'
   - 'x-pack/platform/test_plugins/cloud_integration/saml_provider'
   - 'x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin'
+  - 'x-pack/platform/test_plugins/fleet_add_integration_modal_host'
   - 'x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test'
   - 'x-pack/platform/test_plugins/functional_embedded/iframe_embedded'
   - 'x-pack/platform/test_plugins/functional_execution_context/alerts'

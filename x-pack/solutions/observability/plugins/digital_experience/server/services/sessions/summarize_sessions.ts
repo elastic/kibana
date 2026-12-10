@@ -13,12 +13,20 @@ import {
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_MAX_ID_LENGTH,
   SESSIONS_SYNC_DELAY_SECONDS,
+  sessionsIndexFor,
 } from '../../../common/sessions';
 import { stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
-import type { SessionsPlatform, SummaryDocument } from './sessions_platforms';
+import type {
+  BulkPlacement,
+  PlacedDocument,
+  SessionsCompanion,
+  SessionsPlatform,
+  SummaryDocument,
+} from './sessions_platforms';
 import {
   ESQL_MAX_ROWS,
+  PAGE_KEY_COLUMN,
   SESSION_IDS_COLUMN,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
@@ -69,6 +77,11 @@ export interface SummarizeSessionsParams {
   now: number;
   /** Events before it are summarized; `null` to start from the lookback. */
   checkpoint: string | null;
+  /**
+   * Summarizes no event before it, on top of the lookback: retention would drop the week holding
+   * it as soon as it was written. `null` or missing while nothing is deleted.
+   */
+  earliest?: number | null;
   /** Summarizes no event from it on; the sync delay bounds it either way. */
   until?: number;
   /**
@@ -122,25 +135,58 @@ const runEsql = async (
   signal: AbortSignal
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
 
-/** The bulk lines indexing the summaries: an action keyed by the session, then the summary. */
-const toBulkLines = (documents: SummaryDocument[]): string =>
+/**
+ * The bulk lines writing the summaries: an action keyed by the document's id, then the summary.
+ * Each one names the index of the week of its `start`, so a rewrite always lands on the same
+ * document, and one whose times straddle a week also clears the copy under the later one.
+ */
+const toWeeklyBulkLines = <T extends object>(
+  indexBase: string,
+  documents: T[],
+  placementOf: (document: T) => BulkPlacement,
+  bodyOf: (document: T) => object = (document) => document
+): string =>
   documents
-    .map(
-      (document) =>
-        `${JSON.stringify({
-          index: { _id: sessionDocumentId(document.service.name, document.session.id) },
-        })}\n${JSON.stringify(document)}\n`
-    )
+    .map((document) => {
+      const { _id, start, end } = placementOf(document);
+      const _index = sessionsIndexFor(indexBase, start);
+      // The start is the earliest event seen so far, so a late earlier event can move it back over
+      // a week boundary and strand the copy written under the later week. Only a document whose
+      // times straddle the boundary can have one, so only those pay for the delete.
+      const ended = sessionsIndexFor(indexBase, end);
+      const stranded =
+        ended === _index ? '' : `${JSON.stringify({ delete: { _index: ended, _id } })}\n`;
+      return `${stranded}${JSON.stringify({ index: { _index, _id } })}\n${JSON.stringify(
+        bodyOf(document)
+      )}\n`;
+    })
     .join('');
+
+const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
+  toWeeklyBulkLines(indexBase, documents, (document) => ({
+    _id: sessionDocumentId(document.service.name, document.session.id),
+    start: document.start_time,
+    end: document.end_time,
+  }));
+
+/** The bulk lines writing a companion's summaries, each where its companion places it. */
+const toCompanionBulkLines = (indexBase: string, placed: PlacedDocument[]): string =>
+  toWeeklyBulkLines(
+    indexBase,
+    placed,
+    ({ placement }) => placement,
+    ({ document }) => document
+  );
 
 /**
  * The bulk body of a summary query's rows, built `ROWS_PER_TICK` rows at a time between event loop
  * turns, so a batch never holds all its summaries nor its whole body. Counts the summaries in
  * `written` as it yields them; a chunk without any yields nothing.
  */
-async function* toBulkBody(
+async function* toBulkBody<T>(
   { columns, values }: estypes.EsqlEsqlResult,
-  toDocuments: SessionsPlatform['toDocuments'],
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   written: { summaries: number }
 ): AsyncGenerator<string> {
   for (let start = 0; start < values.length; start += ROWS_PER_TICK) {
@@ -150,7 +196,7 @@ async function* toBulkBody(
     );
     if (documents.length > 0) {
       written.summaries += documents.length;
-      yield toBulkLines(documents);
+      yield toLines(documents);
     }
   }
 }
@@ -199,36 +245,46 @@ const isRetryable = ({ status, error }: BulkItem): boolean =>
   status !== 400 || !DOCUMENT_ERRORS.has(error?.type ?? '');
 
 /**
+ * Whether a delete had nothing to clear. A session that straddles a week clears the copy stranded
+ * under the later week, which no session may have started yet: its index is then missing, and
+ * there was never a copy.
+ */
+const isNothingToClear = ({ error }: BulkItem): boolean =>
+  error?.type === 'index_not_found_exception';
+
+/**
  * Writes a batch's summaries in one bulk request, and returns how many: on serverless a bulk waits
  * about 0.15 to 0.4s for durability whatever its size, so 5,000 summaries in bulks of 2,000 waited
  * three times as long. A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000), and
  * its body is streamed as it is built rather than held whole with every summary: that took a batch
  * of 5,000 browser sessions from about 16 MB of Kibana memory to 8 (see `query_performance.md`).
  */
-const writeSessions = async (
+const writeSummaries = async <T>(
   esClient: ElasticsearchClient,
-  { index, toDocuments }: SessionsPlatform,
   rows: estypes.EsqlEsqlResult,
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   signal: AbortSignal,
   logger: Logger
 ): Promise<number> => {
   const written = { summaries: 0 };
-  const body = toBulkBody(rows, toDocuments, written);
+  const body = toBulkBody(rows, toDocuments, toLines, written);
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
   if (first.done) {
     return 0;
   }
   // The transport never retries a streamed body, which it cannot send again: a connection error
-  // fails the window, and the next run summarizes it again.
+  // fails the window, and the next run summarizes it again. Every line names its own index, as a
+  // batch is written across the weeks its sessions started in.
   const response = await esClient.transport.request<BulkResult>(
     {
       method: 'POST',
-      path: `/${index}/_bulk`,
+      path: '/_bulk',
       querystring: { filter_path: BULK_FILTER_PATH },
       // `Readable.from` reads a chunk ahead at most, so a slow Elasticsearch never queues it all here.
       bulkBody: Readable.from(startingWith(first.value, body)),
-      meta: { name: 'bulk', pathParts: { index } },
+      meta: { name: 'bulk' },
     },
     { signal }
   );
@@ -248,6 +304,24 @@ const writeSessions = async (
       `Elasticsearch rejected ${failures.length} session ${
         failures.length === 1 ? 'summary, which is' : 'summaries, which are'
       } left out: ${type ?? 'unknown'}: ${reason ?? ''}`
+    );
+  }
+  // Clearing a stranded copy is the only part of a bulk that may fail without failing the window.
+  // The summaries themselves were written, the copy only makes readers count that session twice,
+  // and the next run to summarize it tries the delete again. A key granted before the delete was
+  // added has no privilege for it, so a window that waited for one would never pass at all.
+  const stranded = response.items.flatMap((item) =>
+    item.delete?.error && !isNothingToClear(item.delete) ? [item.delete] : []
+  );
+  const [uncleared] = stranded;
+  if (uncleared) {
+    const { type, reason } = uncleared.error ?? {};
+    logger.warn(
+      `Could not clear ${stranded.length} stranded session ${
+        stranded.length === 1 ? 'summary' : 'summaries'
+      }, which readers count twice until those sessions are summarized again: ${
+        type ?? 'unknown'
+      }: ${reason ?? ''}`
     );
   }
   return written.summaries;
@@ -280,6 +354,32 @@ async function* changedSessionIds(
   }
 }
 
+/**
+ * A companion's rows for a batch of one session, which has no smaller batch to split into: page
+ * after page, while a page fills the response, each written before the next is read.
+ */
+async function* companionPages(
+  esClient: ElasticsearchClient,
+  companion: SessionsCompanion,
+  window: RebuildWindow,
+  batch: string[],
+  first: estypes.EsqlEsqlResult,
+  signal: AbortSignal,
+  maxRows: number
+): AsyncGenerator<estypes.EsqlEsqlResult> {
+  const keyIndex = first.columns.findIndex(({ name }) => name === PAGE_KEY_COLUMN);
+  let page = first;
+  yield page;
+  while (page.values.length >= maxRows) {
+    const after = page.values[page.values.length - 1][keyIndex];
+    if (typeof after !== 'string') {
+      throw new Error(`The ${companion.name} rows of session ${batch[0]} have no page key.`);
+    }
+    page = await queryEsql(esClient, companion.summaryQuery(window, batch, maxRows, after), signal);
+    yield page;
+  }
+}
+
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
 
@@ -292,12 +392,48 @@ const summarizeBatch = async (
   logger: Logger,
   maxRows: number
 ): Promise<BatchResult> => {
-  const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
-  if (response.values.length >= maxRows && batch.length > 1) {
+  const { companions } = platform;
+  const [response, ...companionResponses] = await Promise.all([
+    queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
+    ...companions.map((companion) =>
+      queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+    ),
+  ]);
+  // Any query filling its response may have left rows out, so the batch is split for all of them.
+  const filled = [response, ...companionResponses].some(({ values }) => values.length >= maxRows);
+  if (filled && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  return { written: await writeSessions(esClient, platform, response, signal, logger) };
+  const written = await writeSummaries(
+    esClient,
+    response,
+    platform.toDocuments,
+    (documents) => toBulkLines(platform.indexBase, documents),
+    signal,
+    logger
+  );
+  for (const [index, companion] of companions.entries()) {
+    for await (const page of companionPages(
+      esClient,
+      companion,
+      window,
+      batch,
+      companionResponses[index],
+      signal,
+      maxRows
+    )) {
+      await writeSummaries(
+        esClient,
+        page,
+        companion.toPlacedDocuments,
+        (placed) => toCompanionBulkLines(companion.indexBase, placed),
+        signal,
+        logger
+      );
+    }
+  }
+  return { written };
 };
 
 /**
@@ -393,6 +529,7 @@ export const summarizeSessions = async ({
   signal,
   now,
   checkpoint,
+  earliest: earliestParam = null,
   until: untilParam = Infinity,
   rebuildUntil,
   windowMs,
@@ -403,7 +540,7 @@ export const summarizeSessions = async ({
   maxRows = ESQL_MAX_ROWS,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
-  const earliest = lookbackStart(now);
+  const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;
   const stopAt = started + timeLimitMs;
