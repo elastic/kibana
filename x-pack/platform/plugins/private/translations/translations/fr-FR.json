@@ -24291,7 +24291,6 @@
     "xpack.cases.observableTypes.description": "Ajoutez des types d'observable pour une collaboration de cas personnalisé.",
     "xpack.cases.observableTypes.fieldLabel": "Étiquette de type d'observable",
     "xpack.cases.observableTypes.maxObservableTypesLimit": "Nombre maximum de {maxObservableTypesLimit} types observables atteint.",
-    "xpack.cases.observableTypes.noObservableTypes": "Vous n'avez pas encore de types d'observable",
     "xpack.cases.observableTypes.options.Delete": "Supprimer",
     "xpack.cases.observableTypes.requiredField": "{fieldName} obligatoire.",
     "xpack.cases.observableTypes.title": "Types d'observable",

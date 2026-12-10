@@ -9,74 +9,68 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { mobileTimeFilter } from '../../../lib/esql';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
+import { mobileSummariesScopeQuery } from '../../../lib/mobile/summary_queries';
 import { getMobileApplications } from './get_mobile_applications';
-import { applicationsQuery, latestReleasesQuery } from './queries';
+import {
+  applicationsQuery,
+  environmentsQuery,
+  latestReleasesQuery,
+  previousApplicationsCrashQuery,
+} from './queries';
 import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
-describe('applicationsQuery', () => {
-  const { query } = applicationsQuery({
-    start: Date.parse('2021-01-18T00:00:00.000Z'),
-    end: Date.parse('2021-01-19T00:00:00.000Z'),
-  }).toRequest();
+const SUMMARIES = `SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}`;
 
-  it('reads unmapped fields as null, so a field no app sent counts 0 instead of failing', () => {
-    expect(query).toMatch(/^SET unmapped_fields = "nullify";/);
-    expect(query).toContain('exceptions = COUNT(`attributes.exception.type`)');
+describe('applicationsQuery', () => {
+  const { query } = applicationsQuery().toRequest();
+
+  it('reads the session summaries, not the raw events', () => {
+    expect(query.startsWith(SUMMARIES)).toBe(true);
+    expect(query).not.toContain('otel');
   });
 
   it('has a row per application, with the platforms and environments it reported on', () => {
+    expect(query).toContain('sessions = COUNT(*)');
+    expect(query).toContain('users = COUNT_DISTINCT(app.installation_id)');
+    expect(query).toContain('exceptions = SUM(exception_count)');
+    expect(query).toContain('crashed_sessions = COUNT(*) WHERE native_crash_count > 0');
+    expect(query).toContain('last_seen = MAX(end_time)');
     expect(query).toContain('platforms = VALUES(platform)');
-    expect(query).toContain('environments = VALUES(`service.environment`)');
-    expect(query).toContain(
-      'environment_names = VALUES(`resource.attributes.deployment.environment.name`)'
-    );
-    expect(query).toMatch(/BY `service.name` \| SORT/);
+    expect(query).toContain('environments = VALUES(environment)');
+    expect(query).toMatch(/BY service\.name \| SORT/);
   });
 
-  it('leaves out documents without a service name, which name no application', () => {
-    expect(query).toContain('WHERE `service.name` IS NOT NULL');
+  it('leaves out summaries without a service name, which name no application', () => {
+    expect(query).toContain('WHERE service.name IS NOT NULL');
   });
 });
 
 describe('latestReleasesQuery', () => {
-  const range = {
-    start: Date.parse('2021-01-18T00:00:00.000Z'),
-    end: Date.parse('2021-01-19T00:00:00.000Z'),
-  };
+  const { query } = latestReleasesQuery().toRequest();
 
-  it('picks one release per application, any platform, up to the applications cap', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
-
+  it('picks one release per application from the summaries, up to the applications cap', () => {
+    expect(query.startsWith(SUMMARIES)).toBe(true);
     expect(query).toMatch(/\| STATS numeric_release = [^|]+ BY `service.name`/);
     expect(query).toMatch(/\| KEEP `service\.name`, latest_release \| LIMIT 1000$/);
   });
 
-  it('counts a delayed iOS crash for the release in its report, when it crashed', () => {
-    const { query, params } = latestReleasesQuery(range).toRequest();
-
-    expect(query.indexOf('LIKE "Incident Identifier:*"')).toBeLessThan(
-      query.indexOf('numeric_release')
-    );
-    expect(params).toEqual([
-      { range_start: '2021-01-18T00:00:00.000Z' },
-      { range_end: '2021-01-19T00:00:00.000Z' },
-    ]);
-  });
-
-  it('counts an iOS report without a release on no release, as its resource is the next launch', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
-
-    expect(query).toContain(
-      '| EVAL `service.version` = CASE(crash_release IS NULL, TO_STRING(`service.version`), CASE(crash_release != "", crash_release, NULL))'
-    );
+  it('dates each release at the start of its first session', () => {
+    expect(query).toContain('first_seen = MIN(start_time)');
   });
 
   it('names no application, which the filter narrows to, so the query text never changes', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
-
     expect(query).not.toContain('`service.name` IN');
+  });
+});
+
+describe('environmentsQuery and previousApplicationsCrashQuery', () => {
+  it('read the session summaries', () => {
+    expect(environmentsQuery().toRequest().query.startsWith(SUMMARIES)).toBe(true);
+    const { query } = previousApplicationsCrashQuery().toRequest();
+    expect(query.startsWith(SUMMARIES)).toBe(true);
+    expect(query).toContain('crashed_sessions = COUNT(*) WHERE native_crash_count > 0');
   });
 });
 
@@ -123,12 +117,10 @@ describe('toApplication', () => {
     expect(application.crashFreeSessions.value).toBeNull();
   });
 
-  it('lists the environments of both fields, once each, up to 10', () => {
+  it('lists the environments once each, up to 10', () => {
     expect(
-      toApplication(
-        { ...row, environments: ['production', 'staging'], environment_names: 'production' },
-        null
-      ).environments
+      toApplication({ ...row, environments: ['production', 'staging', 'production'] }, null)
+        .environments
     ).toEqual(['production', 'staging']);
     expect(
       toApplication(
@@ -140,10 +132,9 @@ describe('toApplication', () => {
 });
 
 describe('getMobileApplications', () => {
-  const range = {
-    start: Date.parse('2021-01-18T00:00:00.000Z'),
-    end: Date.parse('2021-01-19T00:00:00.000Z'),
-  };
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const end = Math.floor(Date.now() / 1000) * 1000;
+  const range = { start: end - 3 * DAY_MS, end, summariesFrom: end - 30 * DAY_MS };
 
   it('has no applications, without a release query, when there is no mobile data', async () => {
     const { client, esClient } = createTracedEsClientMock();
@@ -205,23 +196,67 @@ describe('getMobileApplications', () => {
         errorRate: 0.25,
       }),
     ]);
-    // The latest release is of the listed applications, over the last 24 hours of the range and
-    // the crashes sent after it, the names in the Query DSL filter rather than in the query text.
+    // The latest release is of the listed applications, over the last 24 hours of the range, the
+    // names in the Query DSL filter rather than in the query text.
     const [[request]] = client.esql.query.mock.calls.slice(2);
-    const lastDayStart = range.end - 24 * 60 * 60 * 1000;
+    const lastDayStart = range.end - DAY_MS;
     expect(request.query).not.toContain('trailmap-android');
+    expect(request.query.startsWith(SUMMARIES)).toBe(true);
     expect(request.filter).toEqual({
       bool: {
         filter: [
-          mobileTimeFilter(lastDayStart, range.end, undefined),
+          mobileSummariesScopeQuery({ start: lastDayStart, end: range.end, overlap: true }),
           { terms: { 'service.name': ['trailmap-android'] } },
         ],
       },
     });
-    expect(request.params).toEqual([
-      { range_start: new Date(lastDayStart).toISOString() },
-      { range_end: new Date(range.end).toISOString() },
-    ]);
+    // The previous crash-free share is of the period of equal length before the range.
+    const [, [previousRequest]] = client.esql.query.mock.calls.slice(2);
+    expect(previousRequest.query.startsWith(SUMMARIES)).toBe(true);
+    expect(previousRequest.filter).toEqual({
+      bool: {
+        filter: [
+          mobileSummariesScopeQuery({
+            start: range.start - (range.end - range.start),
+            end: range.start,
+            overlap: true,
+          }),
+          { terms: { 'service.name': ['trailmap-android'] } },
+        ],
+      },
+    });
+  });
+
+  it('has no previous crash-free share when the summaries start after the previous period does, without querying it', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          {
+            'service.name': 'trailmap-android',
+            sessions: 4,
+            users: 2,
+            exceptions: 1,
+            crashed_sessions: 1,
+            platforms: 'android',
+            last_seen: '2021-01-18T12:00:00.000Z',
+          },
+        ])
+      )
+      .mockResolvedValue(esqlResponse([]));
+
+    const result = await getMobileApplications({
+      esClient,
+      start: Date.parse('2021-01-18T00:00:00.000Z'),
+      end: Date.parse('2021-01-19T00:00:00.000Z'),
+      // The previous period starts on January 17, before the summaries do.
+      summariesFrom: Date.parse('2021-01-17T12:00:00.000Z'),
+    });
+
+    expect(client.esql.query).toHaveBeenCalledTimes(3);
+    expect(result.applications[0]).toEqual(
+      expect.objectContaining({ crashFreeSessions: { value: 0.75, previous: null, delta: null } })
+    );
   });
 
   it('sends the release query the same text whatever the applications, the names in its filter', async () => {

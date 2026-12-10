@@ -31,6 +31,7 @@ import {
 } from '../../lib/helpers/aggregations';
 import { environmentFilter } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
+import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
 
 /** Elasticsearch `index.max_result_window` default. */
@@ -85,15 +86,6 @@ export interface ListSessionsParams {
 export type StoredSessionDocument = Partial<SessionDocument>;
 
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
-/** Sessions that overlap the [start, end] range. */
-export const sessionOverlapFilters = ({
-  start,
-  end,
-}: Pick<ListSessionsParams, 'start' | 'end'>): QueryDslQueryContainer[] => [
-  { range: { start_time: { lte: end } } },
-  { range: { end_time: { gte: start } } },
-];
 
 /** Sessions of `serviceName` and the environment that overlap the [start, end] range. */
 export const sessionScopeFilters = ({
