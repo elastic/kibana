@@ -51,19 +51,16 @@ export const createAndUploadFile = async (
   return fileId;
 };
 
-export const deleteAllFilesForKind = async (
+/**
+ * Deletes only the given files. The cases file kinds are not scoped to a space, so deleting
+ * every file of a kind would take out files that other suites running on the same cluster
+ * depend on.
+ */
+export const deleteFilesByIds = async (
   apiClient: ApiClientFixture,
   cookieHeader: CookieHeader,
-  fileKind: string
+  fileIds: string[]
 ): Promise<void> => {
-  const findResponse = await apiClient.post('api/files/find?perPage=10000', {
-    headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
-    body: { kind: fileKind },
-    responseType: 'json',
-  });
-  expect(findResponse).toHaveStatusCode(200);
-
-  const fileIds: string[] = findResponse.body.files.map(({ id }: { id: string }) => id);
   if (fileIds.length === 0) {
     return;
   }

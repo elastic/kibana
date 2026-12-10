@@ -54,3 +54,35 @@ export const getCurrentUser = async (
   expect(response).toHaveStatusCode(200);
   return { username: response.body.username, profileUid: response.body.profile_uid };
 };
+
+interface CaseUpdate {
+  id: string;
+  version: string;
+  status?: string;
+  assignees?: Array<{ uid: string }>;
+}
+
+/** Sends a single-case PATCH as the owner of the session cookie. */
+export const patchCase = (
+  apiClient: ApiClientFixture,
+  cookieHeader: CookieHeader,
+  caseUpdate: CaseUpdate
+) =>
+  apiClient.patch(CASES_URL, {
+    headers: { ...PUBLIC_API_HEADERS, ...cookieHeader },
+    body: { cases: [caseUpdate] },
+    responseType: 'json',
+  });
+
+/** Adds a user comment to a case as the owner of the session cookie. */
+export const addComment = (
+  apiClient: ApiClientFixture,
+  cookieHeader: CookieHeader,
+  caseId: string,
+  owner: Owner
+) =>
+  apiClient.post(`${CASES_URL}/${caseId}/comments`, {
+    headers: { ...PUBLIC_API_HEADERS, ...cookieHeader },
+    body: { comment: 'test', owner, type: 'user' },
+    responseType: 'json',
+  });

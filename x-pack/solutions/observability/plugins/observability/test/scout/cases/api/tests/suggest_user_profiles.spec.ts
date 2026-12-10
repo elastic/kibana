@@ -9,12 +9,12 @@ import { apiTest, tags } from '@kbn/scout-oblt';
 import type { KibanaRole } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { OBSERVABILITY_OWNER } from '@kbn/cases-plugin/common/constants';
-import { obsCasesAll, obsCasesOnlyDelete, obsCasesRead } from '../fixtures/cases_roles';
 import {
   INTERNAL_API_HEADERS,
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
-} from '../fixtures/cases_requests';
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import { obsCasesAll, obsCasesOnlyDelete, obsCasesRead } from '../fixtures/roles';
 
 interface Scenario {
   name: string;

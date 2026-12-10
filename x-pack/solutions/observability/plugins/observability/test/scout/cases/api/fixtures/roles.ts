@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRole } from '@kbn/scout-oblt';
-
-const buildRole = (feature: Record<string, string[]>): KibanaRole => ({
-  elasticsearch: { cluster: [], indices: [{ names: ['*'], privileges: ['all'] }] },
-  kibana: [{ base: [], feature, spaces: ['*'] }],
-});
+import { buildKibanaFeatureRole as buildRole } from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
 
 export const obsCasesAll = buildRole({ observabilityCases: ['all'] });
 export const obsCasesV2All = buildRole({ observabilityCasesV2: ['all'] });

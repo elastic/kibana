@@ -1885,12 +1885,7 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/server/saved_objects/threshold.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/server/services @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/api @elastic/nightshift-sre-agent-team
-/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_requests.ts @elastic/security-investigations
-/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_roles.ts @elastic/security-investigations
-/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/bulk_get_user_profiles.spec.ts @elastic/security-investigations
-/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/case_privileges_crud.spec.ts @elastic/security-investigations
-/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/case_privileges_updates.spec.ts @elastic/security-investigations
-/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/suggest_user_profiles.spec.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rule_details_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rules_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout_nightshift_investigations @elastic/nightshift

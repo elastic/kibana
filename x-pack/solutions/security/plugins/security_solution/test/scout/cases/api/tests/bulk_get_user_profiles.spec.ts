@@ -8,13 +8,13 @@
 import { apiTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common/constants';
-import { secAll } from '../fixtures/roles';
 import {
   BULK_GET_USER_PROFILES_URL,
   INTERNAL_API_HEADERS,
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
-} from '../fixtures/requests';
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import { secAll } from '../fixtures/roles';
 
 apiTest.describe('Security Cases bulk get user profiles', { tag: tags.stateful.classic }, () => {
   apiTest('secAll can bulk get valid user profiles', async ({ apiClient, samlAuth }) => {

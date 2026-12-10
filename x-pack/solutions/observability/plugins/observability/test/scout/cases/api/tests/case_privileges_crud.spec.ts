@@ -10,18 +10,18 @@ import type { KibanaRole } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { OBSERVABILITY_OWNER } from '@kbn/cases-plugin/common/constants';
 import {
+  CASES_URL,
+  PUBLIC_API_HEADERS,
+  getCasePayload,
+  getDeleteCasesUrl,
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import {
   obsCasesAll,
   obsCasesNoDelete,
   obsCasesOnlyDelete,
   obsCasesV2All,
   obsCasesV3All,
-} from '../fixtures/cases_roles';
-import {
-  CASES_URL,
-  PUBLIC_API_HEADERS,
-  getCasePayload,
-  getDeleteCasesUrl,
-} from '../fixtures/cases_requests';
+} from '../fixtures/roles';
 
 interface Scenario {
   name: string;

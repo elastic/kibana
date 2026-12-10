@@ -10,6 +10,12 @@ import type { KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common/constants';
 import {
+  CASES_URL,
+  PUBLIC_API_HEADERS,
+  getCasePayload,
+  getDeleteCasesUrl,
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import {
   secAll,
   secAllCasesNoDelete,
   secAllCasesNone,
@@ -22,12 +28,6 @@ import {
   secReadCasesNone,
   secReadCasesRead,
 } from '../fixtures/roles';
-import {
-  CASES_URL,
-  PUBLIC_API_HEADERS,
-  getCasePayload,
-  getDeleteCasesUrl,
-} from '../fixtures/requests';
 
 interface Scenario {
   name: string;

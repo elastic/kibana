@@ -9,12 +9,12 @@ import { apiTest, tags } from '@kbn/scout-security';
 import type { KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { SECURITY_SOLUTION_OWNER } from '@kbn/cases-plugin/common/constants';
-import { secAll, secAllCasesNone, secAllCasesRead } from '../fixtures/roles';
 import {
   INTERNAL_API_HEADERS,
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
-} from '../fixtures/requests';
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import { secAll, secAllCasesNone, secAllCasesRead } from '../fixtures/roles';
 
 interface Scenario {
   name: string;

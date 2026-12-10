@@ -8,13 +8,13 @@
 import { apiTest, tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { OBSERVABILITY_OWNER } from '@kbn/cases-plugin/common/constants';
-import { obsCasesAll } from '../fixtures/cases_roles';
 import {
   BULK_GET_USER_PROFILES_URL,
   INTERNAL_API_HEADERS,
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
-} from '../fixtures/cases_requests';
+} from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
+import { obsCasesAll } from '../fixtures/roles';
 
 apiTest.describe(
   'Observability Cases bulk get user profiles',

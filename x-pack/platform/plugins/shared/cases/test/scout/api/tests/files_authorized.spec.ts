@@ -6,7 +6,7 @@
  */
 
 import { apiTest, tags } from '@kbn/scout';
-import type { KibanaRole } from '@kbn/scout';
+import type { ApiClientFixture, KibanaRole } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import {
   CASES_FILE_KIND,
@@ -16,7 +16,7 @@ import {
   OBSERVABILITY_FILE_KIND,
   SECURITY_SOLUTION_FILE_KIND,
   createAndUploadFile,
-  deleteAllFilesForKind,
+  deleteFilesByIds,
   getFileUrl,
 } from '../fixtures/files';
 import { INTERNAL_API_HEADERS } from '../fixtures/requests';
@@ -46,8 +46,6 @@ const allPrivilegeUsers: Scenario[] = [
   { name: 'obsCasesAll', role: obsCasesAll, fileKind: OBSERVABILITY_FILE_KIND },
 ];
 
-const allFileKinds = [CASES_FILE_KIND, OBSERVABILITY_FILE_KIND, SECURITY_SOLUTION_FILE_KIND];
-
 /**
  * The cluster is shared, so the list endpoint can return files created by other suites: look the
  * suite's own file up by id instead of asserting on the total or on the first entry.
@@ -56,18 +54,24 @@ const findFileById = (files: Array<{ id: string; name: string }>, fileId: string
   files.find(({ id }) => id === fileId);
 
 apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.classic }, () => {
-  apiTest.beforeEach(async ({ apiClient, samlAuth }) => {
-    const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
-    for (const fileKind of allFileKinds) {
-      await deleteAllFilesForKind(apiClient, cookieHeader, fileKind);
-    }
-  });
+  // The cases file kinds are not space-scoped, so each test records what it created and the
+  // teardown removes exactly those files rather than every file of the kind.
+  const createdFileIds: string[] = [];
+
+  const createTrackedFile = async (
+    apiClient: ApiClientFixture,
+    cookieHeader: Record<string, string>,
+    fileKind: string
+  ): Promise<string> => {
+    const fileId = await createAndUploadFile(apiClient, cookieHeader, fileKind);
+    createdFileIds.push(fileId);
+    return fileId;
+  };
 
   apiTest.afterEach(async ({ apiClient, samlAuth }) => {
+    const fileIds = createdFileIds.splice(0);
     const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
-    for (const fileKind of allFileKinds) {
-      await deleteAllFilesForKind(apiClient, cookieHeader, fileKind);
-    }
+    await deleteFilesByIds(apiClient, cookieHeader, fileIds);
   });
 
   for (const { name, role, fileKind } of readPrivilegeUsers) {
@@ -75,7 +79,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with read privileges can list ${fileKind} files`,
       async ({ apiClient, samlAuth }) => {
         const adminSession = await samlAuth.asInteractiveUser('admin');
-        const fileId = await createAndUploadFile(apiClient, adminSession.cookieHeader, fileKind);
+        const fileId = await createTrackedFile(apiClient, adminSession.cookieHeader, fileKind);
 
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
         const response = await apiClient.post(getFileUrl(fileKind, '/list'), {
@@ -92,7 +96,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with read privileges can get a ${fileKind} file by its id`,
       async ({ apiClient, samlAuth }) => {
         const adminSession = await samlAuth.asInteractiveUser('admin');
-        const fileId = await createAndUploadFile(apiClient, adminSession.cookieHeader, fileKind);
+        const fileId = await createTrackedFile(apiClient, adminSession.cookieHeader, fileKind);
 
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
         const response = await apiClient.get(getFileUrl(fileKind, `/${fileId}`), {
@@ -110,7 +114,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with all privileges can list ${fileKind} files`,
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-        const fileId = await createAndUploadFile(apiClient, cookieHeader, fileKind);
+        const fileId = await createTrackedFile(apiClient, cookieHeader, fileKind);
 
         const response = await apiClient.post(getFileUrl(fileKind, '/list'), {
           headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
@@ -126,7 +130,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
       `${name} with all privileges can download a ${fileKind} file`,
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-        const fileId = await createAndUploadFile(apiClient, cookieHeader, fileKind);
+        const fileId = await createTrackedFile(apiClient, cookieHeader, fileKind);
 
         const response = await apiClient.get(getFileUrl(fileKind, `/${fileId}/blob/test.png`), {
           headers: { ...INTERNAL_API_HEADERS, ...cookieHeader, accept: FILE_MIME_TYPE },
@@ -149,6 +153,7 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
           responseType: 'json',
         });
         expect(createResponse).toHaveStatusCode(200);
+        createdFileIds.push(createResponse.body.file.id);
 
         const uploadResponse = await apiClient.put(
           getFileUrl(fileKind, `/${createResponse.body.file.id}/blob`),
