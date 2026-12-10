@@ -182,6 +182,25 @@ beforeEach(() => {
   mockParams();
 });
 
+/** The default status has the summaries being built; this one has them built and healthy. */
+const mockBuiltSummaries = () =>
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: {
+      mobile: {
+        installed: true,
+        rebuilding: false,
+        disabled: false,
+        apiKeyInvalid: false,
+        health: 'healthy',
+        retentionDays: 30,
+      },
+    },
+    refresh: refreshSessionsStatus,
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
+
 describe('MobileOverview', () => {
   it('explains what the mobile summaries cannot show', async () => {
     renderPage();
@@ -252,6 +271,7 @@ describe('MobileOverview', () => {
     ['explains a comparison the summaries cannot cover', null, true],
     ['says nothing of a comparison the summaries cover', 10, false],
   ])('%s', async (_title, previous, explains) => {
+    mockBuiltSummaries();
     mockParams({ compare: 'true' });
     fetch.mockResolvedValue({ ...KPIS, sessions: { value: 12, previous, delta: null } });
     renderPage();
@@ -689,13 +709,7 @@ describe('MobileOverview', () => {
   });
 
   it('links to the EDOT Android and iOS docs without mobile data', async () => {
-    jest.mocked(useSessionsStatus).mockReturnValue({
-      status: { mobile: { installed: true, rebuilding: false, retentionDays: 30 } },
-      refresh: refreshSessionsStatus,
-      enable: jest.fn(),
-      enabling: false,
-      enableError: undefined,
-    } as unknown as ReturnType<typeof useSessionsStatus>);
+    mockBuiltSummaries();
     fetch.mockResolvedValue({ ...KPIS, hasData: false });
     renderPage();
 

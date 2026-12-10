@@ -72,13 +72,6 @@ export const getSummariesReach = async (
   }
 };
 
-/** Where the mobile summaries hold every session from (`SummariesReach.from`); null without them. */
-export const getMobileSummariesFrom = async (
-  taskManager: TaskManagerStartContract | undefined,
-  logger: Logger
-): Promise<number | null> =>
-  (await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM))?.from ?? null;
-
 /**
  * Where the mobile summaries hold every session from, for comparing the period up to `end` with the
  * one before it; null without them, or while they lag behind `end` by more than their threshold:

@@ -79,7 +79,8 @@ export function MobileSummariesCallout({
         </>
       );
     }
-    if (rebuilding) {
+    // A build that fails says why and how to recover instead, as the status callout does.
+    if (rebuilding && !status.apiKeyInvalid && status.health !== 'degraded') {
       return (
         <>
           <KbnInfoCallout
@@ -121,8 +122,8 @@ export function MobileSummariesCallout({
           formatters={formatters}
         />
       )}
-      {/* A lagging task drops the comparison too, which the status callout above explains. */}
-      {isBuilt && hasNoComparison && status.health !== 'lagging' && (
+      {/* A lagging, failing or turned off task drops the comparison too, which the callout above explains. */}
+      {isHealthy && hasNoComparison && (
         <>
           <KbnInfoCallout
             data-test-subj="digitalExperienceMobileSummariesNoComparison"

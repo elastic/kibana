@@ -127,7 +127,7 @@ beforeEach(() => {
   jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
   jest.mocked(useMobileSummariesReady).mockReturnValue({
-    status: { installed: false } as never,
+    status: { installed: true, rebuilding: false } as never,
     readyKey: 0,
     refresh: refreshStatus,
   });
@@ -137,7 +137,7 @@ describe('MobileCrashesTab', () => {
   it('explains what the mobile summaries cannot show, for the start of the time range', () => {
     renderTab();
 
-    expect(screen.getByTestId('summariesCallout')).toHaveTextContent('false 1700000000000');
+    expect(screen.getByTestId('summariesCallout')).toHaveTextContent('true 1700000000000');
   });
 
   it("lists the application's crash groups, and opens one in the URL", () => {
@@ -248,6 +248,21 @@ describe('MobileCrashesTab', () => {
     // Widening the range can't show a crash sent that late.
     expect(empty).toHaveTextContent('one sent more than 24 hours after it happened is not shown');
     expect(screen.queryByTestId('crashGroupsTable')).toBeNull();
+  });
+
+  it('says the groups show up as the summaries are built, not that there are no crashes', () => {
+    jest.mocked(useMobileSummariesReady).mockReturnValue({
+      status: { installed: true, rebuilding: true } as never,
+      readyKey: 0,
+      refresh: refreshStatus,
+    });
+    mockCrashGroups({
+      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+    });
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashesSummariesNotReady')).toBeVisible();
+    expect(screen.queryByTestId('digitalExperienceMobileCrashesEmpty')).toBeNull();
   });
 
   it('offers to clear the filters when none of the crashes match them', () => {

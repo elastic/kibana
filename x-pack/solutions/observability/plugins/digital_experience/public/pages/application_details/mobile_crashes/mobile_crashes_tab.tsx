@@ -28,6 +28,11 @@ import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
 import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups } from './use_mobile_crash_groups';
 
+const SUMMARIES_NOT_READY_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.summariesNotReady.body',
+  { defaultMessage: 'The groups show up here as the mobile sessions are built.' }
+);
+
 const KIND_LEGEND = i18n.translate('xpack.digitalExperience.mobile.crashes.kind.legend', {
   defaultMessage: 'Group crashes or freezes',
 });
@@ -97,6 +102,19 @@ export function MobileCrashesTab({
           title={labels.loadError}
           error={error}
           onRetry={refresh}
+        />
+      );
+    }
+    const areSummariesReady =
+      summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
+    // Not built yet: no groups isn't no crashes, and the callout above says so.
+    if (response && response.crashGroups.length === 0 && !areSummariesReady && !isFiltered) {
+      return (
+        <EuiEmptyPrompt
+          data-test-subj="digitalExperienceMobileCrashesSummariesNotReady"
+          iconType="clock"
+          titleSize="s"
+          body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
         />
       );
     }

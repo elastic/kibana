@@ -16,11 +16,7 @@ import {
   SESSIONS_TASK_ID,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
-import {
-  getMobileComparisonFrom,
-  getMobileSummariesFrom,
-  getSummariesReach,
-} from './summaries_reach';
+import { getMobileComparisonFrom, getSummariesReach } from './summaries_reach';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
 const MINUTE = 60 * 1000;
@@ -67,11 +63,13 @@ describe('getSummariesReach', () => {
       checkpoint: CHECKPOINT,
       summariesFrom: OLDEST_WEEK,
     });
-    expect(await getMobileSummariesFrom(taskManager, logger)).toBe(LOOKBACK_FROM);
+    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBe(
+      LOOKBACK_FROM
+    );
     expect(taskManager.get).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
 
     withTask({ version: MOBILE_SESSIONS_VERSION - 1, checkpoint: CHECKPOINT });
-    expect(await getMobileSummariesFrom(taskManager, logger)).toBeNull();
+    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBeNull();
   });
 
   it('compares the mobile periods only while the summaries reach the end within their lag threshold', async () => {

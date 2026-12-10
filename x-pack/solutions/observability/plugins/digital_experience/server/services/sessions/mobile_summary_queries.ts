@@ -16,6 +16,7 @@ import {
   MOBILE_OS_NAMES,
   MOBILE_SDK_NAMES,
   OS_NAME,
+  OTEL_LOGS_INDEX,
   OTEL_SCOPE_NAME,
   OTEL_SPAN_ID,
   TELEMETRY_DISTRO_NAME,
@@ -129,6 +130,13 @@ const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(M
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
 export const mobileSessionEvents = sessionEventsOf(`${MOBILE_SDK}
   AND NOT ${LATE_CRASH}`);
+
+/** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
+export const mobileSessionLogEvents = sessionEventsOf(
+  `${MOBILE_SDK}
+  AND NOT ${LATE_CRASH}`,
+  OTEL_LOGS_INDEX
+);
 
 const {
   errorKind: ERROR_KIND,

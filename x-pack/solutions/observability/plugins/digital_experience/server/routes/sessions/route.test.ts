@@ -511,6 +511,21 @@ describe('sessions routes', () => {
       expect(logger.info).toHaveBeenCalledWith('Sessions enabled by [ana]');
     });
 
+    // The app replaces its status with this one, which would drop the Mobile tab until its next poll.
+    it('says whether there are mobile events while the mobile summaries it set up are built', async () => {
+      const building = { ...status, mobile: { ...status.mobile, rebuilding: true } };
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(building);
+      jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+      const { result, coreContext, logger } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      expect(await result).toEqual({ ...building, mobileHasEvents: true });
+      expect(hasPlatformsSourceData).toHaveBeenCalledWith(
+        coreContext.elasticsearch.client.asCurrentUser,
+        logger,
+        [MOBILE_SESSIONS_PLATFORM]
+      );
+    });
+
     it('returns the details of the status to managers', async () => {
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
       const { result, services } = runHandler(SESSIONS_ENABLE_ENDPOINT, {

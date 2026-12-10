@@ -129,6 +129,7 @@ export const getMobileReleases = async ({
   const freezeReports = getMobileFreezeReports({
     esClient,
     serviceName: filters.serviceName,
+    start,
     end,
     environment,
   }).catch((error: Error) => {

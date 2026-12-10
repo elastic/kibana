@@ -105,11 +105,11 @@ export const SESSION_ATTRIBUTE_GROUPS = {
 /** The `FROM` and `WHERE` of a platform's events, from `?from` up to `?to`. */
 export type SessionEvents = (from: string, to: string) => string;
 
-/** The events that `condition` keeps, with a session and an application. */
+/** The events of `sources` that `condition` keeps, with a session and an application. */
 export const sessionEventsOf =
-  (condition: string): SessionEvents =>
+  (condition: string, sources: string = SOURCES): SessionEvents =>
   (from, to) =>
-    `FROM ${SOURCES}
+    `FROM ${sources}
 | WHERE @timestamp >= ?${from} AND @timestamp < ?${to}
   AND ${condition}
   AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""

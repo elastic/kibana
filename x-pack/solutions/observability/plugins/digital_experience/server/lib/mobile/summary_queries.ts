@@ -638,17 +638,20 @@ export const mobileSummaryFreezeStats = (reports: FreezeReports): string[] => {
 };
 
 /**
- * Whether the sessions running in the `FREEZE_REPORTS_LOOKBACK_MS` before `end` had each kind of
- * freeze: whether the application's SDKs report them at all, of any release or OS.
+ * Whether the sessions running in the range, or the `FREEZE_REPORTS_LOOKBACK_MS` before `end` if
+ * longer, had each kind of freeze: whether the application's SDKs report them at all, of any
+ * release or OS.
  */
 export const getMobileFreezeReports = async ({
   esClient,
   serviceName,
+  start,
   end,
   environment,
 }: {
   esClient: TracedElasticsearchClient;
   serviceName: string;
+  start: number;
   end: number;
   environment?: string;
 }): Promise<FreezeReports> => {
@@ -669,7 +672,7 @@ export const getMobileFreezeReports = async ({
     mobileSummariesScopeQuery({
       serviceName,
       environment,
-      start: end - FREEZE_REPORTS_LOOKBACK_MS,
+      start: Math.min(start, end - FREEZE_REPORTS_LOOKBACK_MS),
       end,
       overlap: true,
     })

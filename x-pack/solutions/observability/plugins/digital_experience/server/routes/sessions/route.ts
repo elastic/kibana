@@ -6,7 +6,7 @@
  */
 
 import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
 import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
@@ -278,6 +278,22 @@ const sessionsAudit = (security: SecurityRequestHandlerContext, verb: 'enable' |
   };
 };
 
+/**
+ * `status` with whether there are mobile events to summarize while the mobile summaries aren't
+ * ready, as the status route reports it: the app opens the Mobile tab on it.
+ */
+const withMobileEventsOf = async (
+  client: ElasticsearchClient,
+  logger: Logger,
+  status: SessionsStatusResponse
+): Promise<SessionsStatusResponse> =>
+  status.mobile.installed && !status.mobile.rebuilding
+    ? status
+    : {
+        ...status,
+        mobileHasEvents: await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]),
+      };
+
 const enableRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_ENABLE_ENDPOINT,
   options: { access: 'internal' },
@@ -325,7 +341,7 @@ const enableRoute = createDigitalExperienceServerRoute({
         throw forbidden(TURNED_OFF_MESSAGE);
       }
       // Set up by someone else since the app asked, as when two users open it at once.
-      return current;
+      return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, current);
     }
 
     const audit = sessionsAudit(security, 'enable');
@@ -352,7 +368,8 @@ const enableRoute = createDigitalExperienceServerRoute({
     sessionsSetUpBackoff.succeeded();
     audit.log('success');
     logger.info(`Sessions enabled by [${audit.username}]`);
-    return getStatus();
+    // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
+    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, await getStatus());
   },
 });
 

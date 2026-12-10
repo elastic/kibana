@@ -23,7 +23,7 @@ import {
 import { createDigitalExperienceServerRoute } from '../../create_digital_experience_server_route';
 import { mobileCrashGroupParams, mobileCrashGroupsParams } from '../mobile_params';
 import { isMobilePartialRead } from '../partial_read';
-import { getMobileSummariesFrom } from '../../../services/sessions/summaries_reach';
+import { getMobileComparisonFrom } from '../../../services/sessions/summaries_reach';
 import { getCrashGroup } from './get_crash_group';
 import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
 
@@ -45,10 +45,11 @@ const listRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<MobileCrashGroupsResponse> => {
     const { osName, release, kind } = params.query;
-    const [{ esClient, serviceName, start, end, environment }, summariesFrom] = await Promise.all([
-      toApplicationSearch({ params, context, request, logger }),
-      getSessionsServices().then(({ taskManager }) => getMobileSummariesFrom(taskManager, logger)),
-    ]);
+    const [{ esClient, serviceName, start, end, environment }, { taskManager }] = await Promise.all(
+      [toApplicationSearch({ params, context, request, logger }), getSessionsServices()]
+    );
+    // A lagging or rebuilding task may not have the newest release's sessions yet.
+    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end);
     const search = {
       esClient,
       filters: { serviceName, osName, release },

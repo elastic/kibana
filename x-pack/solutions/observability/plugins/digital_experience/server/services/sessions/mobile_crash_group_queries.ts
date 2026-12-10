@@ -31,7 +31,7 @@ import {
 } from '../../../common/otel_source_fields';
 import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
-  mobileSessionEvents,
+  mobileSessionLogEvents,
   sessionIdVariants,
 } from './mobile_summary_queries';
 import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, texts, type CompanionQueryOf } from './summary_queries';
@@ -56,7 +56,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   const crashOsVersion = resultColumn('crashOsVersion');
   const kind = resultColumn('kind');
   const records = esql(
-    `${mobileSessionEvents('rebuild_from', 'changed_to')}
+    `${mobileSessionLogEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
   ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(

@@ -246,7 +246,12 @@ describe('getMobileFreezeReports', () => {
   it('reads the session summaries of the lookback before the end', async () => {
     const { esql, esClient } = setup({ anrs: 3, hangs: 0 });
 
-    const reports = await getMobileFreezeReports({ esClient, serviceName: 'shop', end });
+    const reports = await getMobileFreezeReports({
+      esClient,
+      serviceName: 'shop',
+      start: end,
+      end,
+    });
 
     expect(reports).toEqual({ anr: true, hang: false });
     const [, request] = esql.mock.calls[0];
@@ -260,10 +265,25 @@ describe('getMobileFreezeReports', () => {
     );
   });
 
+  // Or a range longer than the lookback would show freezes that its freeze rates say none of.
+  it('reads the whole range when it is longer than the lookback', async () => {
+    const { esql, esClient } = setup({ anrs: 0, hangs: 1 });
+    const longStart = end - 2 * FREEZE_REPORTS_LOOKBACK_MS;
+
+    await getMobileFreezeReports({ esClient, serviceName: 'shop', start: longStart, end });
+
+    const [, request] = esql.mock.calls[0];
+    expect(JSON.stringify(request.filter)).toContain(
+      JSON.stringify({ range: { end_time: { gte: new Date(longStart).toISOString() } } })
+    );
+  });
+
   it('reports no freezes without sessions', async () => {
     const { esClient } = setup(undefined);
 
-    expect(await getMobileFreezeReports({ esClient, serviceName: 'shop', end })).toEqual({
+    expect(
+      await getMobileFreezeReports({ esClient, serviceName: 'shop', start: end, end })
+    ).toEqual({
       anr: false,
       hang: false,
     });

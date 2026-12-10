@@ -144,6 +144,7 @@ export const getMobileFreezeRates = async ({
   const reports = await getMobileFreezeReports({
     esClient,
     serviceName: filters.serviceName,
+    start,
     end,
     environment,
   });

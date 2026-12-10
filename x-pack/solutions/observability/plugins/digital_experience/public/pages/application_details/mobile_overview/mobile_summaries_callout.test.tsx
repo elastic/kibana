@@ -137,6 +137,40 @@ describe('MobileSummariesCallout', () => {
   });
 
   it.each([
+    ['its API key is invalid', { apiKeyInvalid: true }, 'digitalExperienceSessionsApiKeyInvalid'],
+    [
+      'its runs fail',
+      {
+        health: 'degraded' as const,
+        lastError: { message: 'esql timed out', at: '2026-10-20T10:06:00.000Z' },
+      },
+      'digitalExperienceSessionsDegraded',
+    ],
+  ])('says why and how to recover when the build fails because %s', (_, failure, testId) => {
+    renderCallout({ ...HEALTHY, rebuilding: true, ...failure });
+
+    expect(screen.getByTestId(testId)).toBeVisible();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesRebuilding')
+    ).not.toBeInTheDocument();
+  });
+
+  it('leaves why there is no comparison to the failure warning while the runs fail', () => {
+    renderCallout(
+      {
+        ...HEALTHY,
+        health: 'degraded',
+        lastError: { message: 'esql timed out', at: '2026-10-20T10:06:00.000Z' },
+      },
+      { hasNoComparison: true }
+    );
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
     [
       'disabled',
       { disabled: true, health: 'disabled' as const },
