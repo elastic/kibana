@@ -12,7 +12,7 @@ applies_to:
 Use the Oracle Database connector to query tables, search rows, and explore schema in an Oracle Database from chat conversations.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Not exposed to agents)_ are not available to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 :::{include} _snippets/native-driver-memory-note.md
@@ -115,8 +115,8 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
     - **schema** (optional): The schema containing the table. Defaults to the schema of the connected user.
 
-Execute SQL _(not yet available)_
-:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
+Execute SQL _(Not exposed to agents)_
+:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; use it in workflows. Prefer **Query** for read-only access.
     - **sql** (required): The statement to run.
 
 ### Query result formats [oracle-query-results]

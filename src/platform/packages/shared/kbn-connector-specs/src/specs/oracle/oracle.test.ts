@@ -129,8 +129,8 @@ describe('OracleConnector', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only (workflows added in a follow-up)', () => {
-      expect(OracleConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(OracleConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
     });
 
     it('keeps the test button enabled', () => {
