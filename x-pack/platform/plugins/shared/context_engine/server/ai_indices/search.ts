@@ -5,13 +5,13 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { MAX_AI_INDEX_QUERY_LIMIT } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
-import type { KiJsonValue } from '../../common/http_api/knowledge_indicators';
 import { isKiJsonObject } from '../../common/ki_lifecycle_status';
 import { AiIndexThrottledError } from './errors';
 import { probeAiIndices, type ProbedAiIndex } from './filter_readable_ai_indices';

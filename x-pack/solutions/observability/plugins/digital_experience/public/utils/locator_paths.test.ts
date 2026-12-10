@@ -7,7 +7,7 @@
 
 import { DigitalExperienceLocatorDefinition } from '../../common/locator';
 import { APPLICATION_TAB_IDS, type ApplicationTabId } from '../../common/types/applications';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 
 /**
  * The locator builds the paths by hand, as it runs on the server, which has no router. What it

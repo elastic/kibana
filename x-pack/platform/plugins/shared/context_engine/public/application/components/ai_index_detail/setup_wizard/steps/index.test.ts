@@ -7,7 +7,11 @@
 
 import { SETUP_WIZARD_CLOSED } from '../../../../utils/setup_wizard_storage';
 import { SETUP_WIZARD_STEPS } from '.';
+import { connectStep } from './connect_step';
+import { describeStep } from './describe_step';
+import { dreamingStep } from './dreaming_step';
 import { getStartedStep } from './get_started_step';
+import { sourcesStep } from './sources_step';
 
 describe('SETUP_WIZARD_STEPS', () => {
   // Local storage, EBT and test subjects tell the steps apart by id.
@@ -20,5 +24,15 @@ describe('SETUP_WIZARD_STEPS', () => {
 
   it('starts with Get started', () => {
     expect(SETUP_WIZARD_STEPS[0]).toBe(getStartedStep);
+  });
+
+  it('has the steps in order', () => {
+    expect(SETUP_WIZARD_STEPS.map(({ id }) => id)).toEqual([
+      getStartedStep.id,
+      connectStep.id,
+      dreamingStep.id,
+      sourcesStep.id,
+      describeStep.id,
+    ]);
   });
 });

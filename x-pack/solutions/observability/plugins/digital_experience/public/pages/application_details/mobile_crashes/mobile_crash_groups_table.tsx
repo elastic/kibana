@@ -18,8 +18,7 @@ import type { Criteria, EuiBasicTableColumn, PropertySort } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { CRASH_NEW_LOOKBACK_DAYS } from '../../../../common/mobile/crash_groups';
-import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { CrashGroupSeen, MobileCrashGroup } from '../../../../common/types/mobile';
 import { DataPanel } from '../../../components/data_panel';
@@ -34,61 +33,11 @@ import {
   newInReleaseLabel,
 } from '../../../labels';
 import { metricColumnPreset } from '../../../utils/column_presets';
-
-const TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.title', {
-  defaultMessage: 'Crash groups',
-});
-
-const SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.subtitle', {
-  defaultMessage:
-    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead. A crash sent more than {hours} hours after it happened is not counted.',
-  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
-});
-
-const TRUNCATED_SUBTITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.truncatedSubtitle',
-  {
-    defaultMessage:
-      'The {max} groups that affected the most users. Narrow the time range or filters to see the others. A crash sent more than {hours} hours after it happened is not counted.',
-    values: { max: ERROR_GROUPS_ROWS, hours: MOBILE_MAX_CRASH_DELAY_HOURS },
-  }
-);
-
-const CRASH_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.table.crash', {
-  defaultMessage: 'Crash',
-});
-
-const CRASH_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.crashes.table.crashTooltip', {
-  defaultMessage:
-    '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. Groups with an unsymbolicated iOS crash report are never marked: its frames are addresses, which each build changes. Other iOS crashes, such as a SIGKILL without a report, can be.',
-  values: { days: CRASH_NEW_LOOKBACK_DAYS },
-});
-
-const USERS_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.crashes.table.usersTooltip', {
-  defaultMessage: 'Installations of the app that crashed this way (app.installation.id).',
-});
+import { CRASH_KIND_LABELS } from './crash_kind_labels';
 
 const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.table.firstSeen', {
   defaultMessage: 'First seen',
 });
-
-const FIRST_SEEN_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
-  {
-    defaultMessage:
-      'The first crash of the group on any release in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
-    values: { days: CRASH_NEW_LOOKBACK_DAYS },
-  }
-);
-
-const NEW_IN_RELEASE_TOOLTIP = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.table.newInReleaseTooltip',
-  {
-    defaultMessage:
-      'Only the newest release crashed this way in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer: the release likely brought it.',
-    values: { days: CRASH_NEW_LOOKBACK_DAYS },
-  }
-);
 
 const PAGE_SIZE = 10;
 
@@ -118,19 +67,44 @@ function Seen({ seen: { time, release } }: { seen: CrashGroupSeen }) {
 }
 
 /**
- * A mobile application's crash groups, the most affected users first, each opening its detail.
- * Groups only the newest release crashed on are marked new in it.
+ * A freeze group's first frame, which stays as new freezes arrive, its latest message on hover; a
+ * crash group's latest message.
+ */
+function GroupSubtitle({ message, topFrame }: Pick<MobileCrashGroup, 'message' | 'topFrame'>) {
+  const subtitle = topFrame ?? message;
+  if (!subtitle) {
+    return null;
+  }
+  return (
+    <EuiText
+      size="xs"
+      color="subdued"
+      className="eui-textTruncate"
+      title={topFrame && message ? `${topFrame}\n${message}` : subtitle}
+      data-test-subj="digitalExperienceMobileCrashGroupSubtitle"
+    >
+      {subtitle}
+    </EuiText>
+  );
+}
+
+/**
+ * A mobile application's crash or freeze groups, the most affected users first, each opening its
+ * detail. Groups only the newest release had are marked new in it.
  */
 export function MobileCrashGroupsTable({
   crashGroups,
   isLoading,
   onSelect,
+  kind = 'crashes',
 }: {
   crashGroups: MobileCrashGroup[];
   isLoading: boolean;
   onSelect: (fingerprint: string) => void;
+  kind?: CrashGroupKind;
 }) {
   const { formatNumber } = useFormatters();
+  const labels = CRASH_KIND_LABELS[kind];
   // Kept here, as the table remounts while a refresh loads, which would reset them.
   const [sort, setSort] = useState<PropertySort>(INITIAL_SORT);
   const [pageIndex, setPageIndex] = useState(0);
@@ -152,9 +126,12 @@ export function MobileCrashGroupsTable({
   const columns: Array<EuiBasicTableColumn<MobileCrashGroup>> = [
     {
       field: 'type',
-      name: CRASH_LABEL,
-      nameTooltip: { content: CRASH_TOOLTIP },
-      render: (type: string | null, { fingerprint, message, newInRelease }: MobileCrashGroup) => (
+      name: labels.group,
+      nameTooltip: { content: labels.groupTooltip },
+      render: (
+        type: string | null,
+        { fingerprint, message, topFrame, newInRelease }: MobileCrashGroup
+      ) => (
         <div className="eui-textTruncate">
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
             {/* Shrinks below its text, so a long type ends in an ellipsis before the badge. */}
@@ -180,7 +157,7 @@ export function MobileCrashGroupsTable({
               >
                 <EuiBadge
                   color="warning"
-                  title={NEW_IN_RELEASE_TOOLTIP}
+                  title={labels.newInReleaseTooltip}
                   data-test-subj="digitalExperienceMobileCrashGroupNew"
                 >
                   {newInReleaseLabel(newInRelease)}
@@ -188,18 +165,14 @@ export function MobileCrashGroupsTable({
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
-          {message && (
-            <EuiText size="xs" color="subdued" className="eui-textTruncate" title={message}>
-              {message}
-            </EuiText>
-          )}
+          <GroupSubtitle message={message} topFrame={topFrame} />
         </div>
       ),
     },
     {
       field: 'users',
       name: USERS_LABEL,
-      nameTooltip: { content: USERS_TOOLTIP },
+      nameTooltip: { content: labels.usersTooltip },
       sortable: true,
       ...metricColumnPreset<MobileCrashGroup>(),
       render: (users: number) => formatNumber(users),
@@ -221,7 +194,7 @@ export function MobileCrashGroupsTable({
     {
       field: 'firstSeen',
       name: FIRST_SEEN_LABEL,
-      nameTooltip: { content: FIRST_SEEN_TOOLTIP },
+      nameTooltip: { content: labels.firstSeenTooltip },
       width: SEEN_COLUMN_WIDTH,
       className: 'eui-textNoWrap',
       sortable: ({ firstSeen }: MobileCrashGroup) => firstSeen.time,
@@ -239,14 +212,16 @@ export function MobileCrashGroupsTable({
 
   return (
     <DataPanel
-      title={TITLE}
-      subtitle={crashGroups.length >= ERROR_GROUPS_ROWS ? TRUNCATED_SUBTITLE : SUBTITLE}
+      title={labels.title}
+      subtitle={
+        crashGroups.length >= ERROR_GROUPS_ROWS ? labels.truncatedSubtitle : labels.subtitle
+      }
       isLoading={isLoading}
       isEmpty={crashGroups.length === 0}
       data-test-subj="digitalExperienceMobileCrashGroups"
     >
       <EuiInMemoryTable<MobileCrashGroup>
-        tableCaption={TITLE}
+        tableCaption={labels.title}
         items={crashGroups}
         itemId="fingerprint"
         columns={columns}

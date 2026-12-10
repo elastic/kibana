@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/deeplinks-security'
   - '@kbn/workflows'
   - '@kbn/proposals-common'
+  - '@kbn/eval-kql'
 tags:
   - shared-common
   - package

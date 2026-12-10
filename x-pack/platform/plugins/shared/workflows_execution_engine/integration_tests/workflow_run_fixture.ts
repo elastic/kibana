@@ -12,6 +12,7 @@ import type { EsWorkflowExecution, WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { StepExecutionRepositoryMock, WorkflowExecutionRepositoryMock } from './mocks';
 import { ScopedActionsClientMock, UnsecuredActionsClientMock } from './mocks/actions_plugin_mock';
+import { InMemoryExecutionsIoClient } from './mocks/executions_io_client.mock';
 import { TaskManagerMock } from './mocks/task_manager.mock';
 import type { WorkflowsExecutionEngineConfig } from '../server/config';
 import { resumeWorkflow } from '../server/execution_functions';
@@ -59,6 +60,9 @@ export class WorkflowRunFixture {
   public readonly fakeKibanaRequest = {} as KibanaRequest;
   public readonly workflowExecutionRepositoryMock = new WorkflowExecutionRepositoryMock();
   public readonly stepExecutionRepositoryMock = new StepExecutionRepositoryMock();
+  public readonly executionsIoClient = new InMemoryExecutionsIoClient(
+    this.stepExecutionRepositoryMock
+  );
   private readonly workflowExecutionRepository = this
     .workflowExecutionRepositoryMock as unknown as WorkflowExecutionRepository;
   private readonly stepExecutionRepository = this
@@ -66,6 +70,8 @@ export class WorkflowRunFixture {
   public readonly taskManagerMock = TaskManagerMock.create();
   public readonly workflowsExecutionEngineMock = workflowsExecutionEngineMock.createStart();
   public readonly internalResumeWorkflowExecutionMock = jest.fn().mockResolvedValue(undefined);
+  /** The execution the last run started, which the resume helpers continue. */
+  private executionId = 'fake_workflow_execution_id';
 
   constructor({ spaceId = DEFAULT_FIXTURE_SPACE_ID }: WorkflowRunFixtureOptions = {}) {
     this.spaceId = spaceId;
@@ -102,41 +108,66 @@ export class WorkflowRunFixture {
 
     this.dependencies.actions = this.actionsClientMock;
     this.dependencies.taskManager = this.taskManagerMock;
+    this.bindIoClient();
+  }
+
+  private bindIoClient(): void {
+    this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient = this
+      .executionsIoClient as typeof this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient;
   }
 
   public runWorkflow({
     workflowYaml,
     inputs,
     event,
+    isTestRun = false,
+    debug,
+    workflowId = 'fake_foreach_id',
+    triggeredBy = 'system',
+    executionId = 'fake_workflow_execution_id',
   }: {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
     event?: Record<string, unknown>;
+    isTestRun?: boolean;
+    debug?: {
+      enabled: boolean;
+      breakpoints?: string[];
+    };
+    /** The id the execution runs under, which steps read from their context. */
+    workflowId?: string;
+    /** How the execution was started, which steps read from their context. */
+    triggeredBy?: string;
+    /** The execution's id, which steps read from their context. */
+    executionId?: string;
   }) {
     // clean up before running workflow
     this.cleanup();
+    this.bindIoClient();
+    this.executionId = executionId;
     const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
     const workflowExecution: Partial<EsWorkflowExecution> = {
-      id: 'fake_workflow_execution_id',
+      id: executionId,
       spaceId: this.spaceId,
-      workflowId: 'fake_foreach_id',
-      isTestRun: false,
+      workflowId,
+      isTestRun,
       workflowDefinition,
       context: {
         inputs,
         event,
+        ...(debug ? { debug } : {}),
       },
       status: ExecutionStatus.PENDING,
       createdAt: new Date().toISOString(),
       createdBy: 'system',
-      triggeredBy: 'system', // <-- new field for scheduled workflows
+      triggeredBy, // <-- new field for scheduled workflows
     };
     this.workflowExecutionRepositoryMock.workflowExecutions.set(
-      'fake_workflow_execution_id',
+      executionId,
       workflowExecution as EsWorkflowExecution
     );
     return runWorkflow({
-      workflowRunId: 'fake_workflow_execution_id',
+      workflowRunId: executionId,
       spaceId: this.spaceId,
       signal: this.taskAbortController.signal,
       dependencies: this.dependencies,
@@ -168,8 +199,8 @@ export class WorkflowRunFixture {
   public async driveToTerminal(maxGuard = 10): Promise<void> {
     let guard = 0;
     while (
-      this.workflowExecutionRepositoryMock.workflowExecutions.get('fake_workflow_execution_id')
-        ?.status === ExecutionStatus.WAITING &&
+      this.workflowExecutionRepositoryMock.workflowExecutions.get(this.executionId)?.status ===
+        ExecutionStatus.WAITING &&
       guard < maxGuard
     ) {
       const resumeTask = this.taskManagerMock.schedule.mock.calls.at(-1)?.[0];
@@ -183,8 +214,9 @@ export class WorkflowRunFixture {
   }
 
   public resumeWorkflow() {
+    this.bindIoClient();
     return resumeWorkflow({
-      workflowRunId: 'fake_workflow_execution_id',
+      workflowRunId: this.executionId,
       spaceId: this.spaceId,
       signal: this.taskAbortController.signal,
       logger: this.loggerMock,
@@ -209,6 +241,8 @@ export class WorkflowRunFixture {
   }) {
     // clean up before running workflow
     this.cleanup();
+    this.bindIoClient();
+    this.executionId = 'fake_workflow_execution_id';
     const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
     const workflowExecution: Partial<EsWorkflowExecution> = {
       id: 'fake_workflow_execution_id',
@@ -248,5 +282,6 @@ export class WorkflowRunFixture {
     jest.clearAllMocks();
     this.workflowExecutionRepositoryMock.workflowExecutions.clear();
     this.stepExecutionRepositoryMock.stepExecutions.clear();
+    this.executionsIoClient.clear();
   }
 }

@@ -93,7 +93,19 @@ describe('logsSearch', () => {
             keyed: false,
           },
         },
+        weight: { sum: { field: 'digital_experience_session_weight' } },
       },
+    });
+  });
+
+  it('weights the page loads, in the total and each bucket, by the rate of their session', () => {
+    const request = logsSearch(PARAMS);
+    const { aggs } = pageLoadsOf(request);
+
+    expect(aggs.weight).toEqual({ sum: { field: 'digital_experience_session_weight' } });
+    expect(request.runtime_mappings?.digital_experience_session_weight).toMatchObject({
+      type: 'double',
+      script: { params: { field: 'attributes.session.sampling_rate' } },
     });
   });
 
@@ -169,7 +181,7 @@ describe('logsSearch with filters', () => {
   const COUNTRY_TERM = { terms: { digital_experience_filter_country: ['DE'] } };
   const PAGE_TERM = { terms: { [PAGE_FIELD]: ['https://shop.example.com/'] } };
 
-  it('defines the runtime fields the filters read', () => {
+  it('defines the runtime fields the filters read, and the weight of the session rates', () => {
     expect(Object.keys(logsSearch(PARAMS).runtime_mappings ?? {})).toEqual([
       'digital_experience_filter_browser',
       'digital_experience_filter_os',
@@ -177,6 +189,7 @@ describe('logsSearch with filters', () => {
       'digital_experience_filter_country',
       'digital_experience_filter_appVersion',
       'digital_experience_filter_pageUrl',
+      'digital_experience_session_weight',
     ]);
   });
 

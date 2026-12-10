@@ -92,11 +92,16 @@ dependsOn:
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/router-utils'
   - '@kbn/test'
+  - '@kbn/ftr-llm-proxy'
+  - '@kbn/dev-cli-errors'
+  - '@kbn/context-engine-common'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -108,5 +113,6 @@ fileGroups:
     - server/**/*.json
     - scripts/**/*
     - test/scout_agent_builder/**/*
+    - test/scout_ebt_helpers/**/*
     - '!target/**/*'
 tasks: {}

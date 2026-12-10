@@ -1,9 +1,121 @@
 {
-  "sha1": "fc2ceb3245235a2277d547d2e8b1fb52a28c0fd7",
+  "sha1": "932015ed23f920213b6b6c825f6c60edee84ed89",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "6a8f4a63d199255-71d9d97376276b4",
+      "title": "Endpoint artifact list ensure-created route (serverless read-only role) a viewer can ensure the endpoint exceptions list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created_viewer.spec.ts",
+        "line": 32,
+        "column": 63
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-de8ceea6d93cec2",
+      "title": "Endpoint artifact list ensure-created route Trusted applications: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-150dc6b5d7b0f1d",
+      "title": "Endpoint artifact list ensure-created route Event Filters: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-a22c314db2db524",
+      "title": "Endpoint artifact list ensure-created route Blocklist: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-5b2bc0a23d58afc",
+      "title": "Endpoint artifact list ensure-created route Host isolation exceptions: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-d4a0545441c94b7",
+      "title": "Endpoint artifact list ensure-created route Trusted devices: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-616dcecd7882019",
+      "title": "Endpoint artifact list ensure-created route Endpoint exceptions: a user with only the artifact READ privilege can ensure the list exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 48,
+        "column": 59
+      }
+    },
+    {
+      "id": "057efa9fa0c9dda-91c6076c4182f0e",
+      "title": "Endpoint artifact list ensure-created route a user without Security access cannot call the route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created.spec.ts",
+        "line": 59,
+        "column": 28
+      }
+    },
     {
       "id": "f5dfc643e9e3f7f-7110173ad329646",
       "title": "Endpoint artifact changes bump the package policy revision creating and deleting a global trusted application bumps the revision",

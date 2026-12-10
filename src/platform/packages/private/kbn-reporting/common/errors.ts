@@ -138,6 +138,12 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
   public get code(): string {
     return BrowserUnexpectedlyClosedError.code;
   }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
+    });
+  }
 }
 
 export class BrowserScreenshotError extends ReportingError {
@@ -175,6 +181,14 @@ export class ReportingSavedObjectNotFoundError extends ReportingError {
   static code = 'reporting_saved_object_not_found_error' as const;
   public get code(): string {
     return ReportingSavedObjectNotFoundError.code;
+  }
+}
+
+/** Caused by the user's job params, so it is a user error. */
+export class CsvMissingIndexPatternError extends ReportingError {
+  static code = 'csv_missing_index_pattern_error' as const;
+  public get code(): string {
+    return CsvMissingIndexPatternError.code;
   }
 }
 
