@@ -14,7 +14,7 @@ export const DataStringifyJsonStepTypeId = 'data.stringifyJson' as const;
 
 export const ConfigSchema = lazySchema(() =>
   z.object({
-    source: z.unknown().meta({ preferData: true, advanced: false }),
+    source: z.unknown().meta({ workflowForm: { preferData: true, advanced: false } }),
   })
 );
 

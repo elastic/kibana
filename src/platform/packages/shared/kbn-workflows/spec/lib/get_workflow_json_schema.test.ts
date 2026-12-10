@@ -383,5 +383,29 @@ describe('ZodPipe unwrapping for Monaco YAML', () => {
         expect(json).not.toContain(`"title":"${label}"`);
       });
     });
+
+    it('are not emitted under any key, nor are the other form hints', () => {
+      const json = JSON.stringify(
+        getWorkflowJsonSchema(z.object({ cap: MaxIterationsSchema, vars: DataSetStepInputSchema }))
+      );
+
+      ['Limit + behavior', 'Variables', 'templatable', 'workflowForm'].forEach((text) => {
+        expect(json).not.toContain(text);
+      });
+    });
+
+    it('leave the rest of the schema meta where it was', () => {
+      const json = getWorkflowJsonSchema(
+        z.object({
+          query: z
+            .string()
+            .describe('The query')
+            .meta({ workflowForm: { advanced: true, language: 'esql' } }),
+        })
+      );
+
+      expect(JSON.stringify(json)).not.toContain('workflowForm');
+      expect(JSON.stringify(json)).toContain('The query');
+    });
   });
 });

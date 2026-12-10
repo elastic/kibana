@@ -307,15 +307,19 @@ export const MaxIterationsObjectSchema = lazySchema(() =>
       'on-limit': z.enum(['continue', 'fail']),
     })
     .meta({
-      label: i18n.translate('workflows.spec.maxIterations.limitAndBehaviorLabel', {
-        defaultMessage: 'Limit + behavior',
-      }),
+      workflowForm: {
+        label: i18n.translate('workflows.spec.maxIterations.limitAndBehaviorLabel', {
+          defaultMessage: 'Limit + behavior',
+        }),
+      },
     })
 );
 
 // The engine reads loop caps exactly as typed, so the form must not offer references for them.
 export const MaxIterationsSchema = lazySchema(() =>
-  z.union([z.number().int().positive(), MaxIterationsObjectSchema]).meta({ templatable: false })
+  z
+    .union([z.number().int().positive(), MaxIterationsObjectSchema])
+    .meta({ workflowForm: { templatable: false } })
 );
 export type MaxIterations = z.infer<typeof MaxIterationsSchema>;
 
@@ -690,9 +694,11 @@ export const DataSetStepInputSchema = lazySchema(() =>
       'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
     )
     .meta({
-      label: i18n.translate('workflows.spec.dataSet.variablesLabel', {
-        defaultMessage: 'Variables',
-      }),
+      workflowForm: {
+        label: i18n.translate('workflows.spec.dataSet.variablesLabel', {
+          defaultMessage: 'Variables',
+        }),
+      },
     })
 );
 export const DataSetStepSchema = lazySchema(() =>
