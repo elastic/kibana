@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { ProposedActionsCountBoundary } from './proposed_actions_boundary';
+import { OptionalContentBoundary } from './optional_content_boundary';
 
 const Throws = (): React.ReactElement => {
   throw new Error('boom');
@@ -15,12 +15,12 @@ const Throws = (): React.ReactElement => {
 
 const NeverResolves = React.lazy(() => new Promise<never>(() => {}));
 
-describe('ProposedActionsCountBoundary', () => {
+describe('OptionalContentBoundary', () => {
   it('renders its children', () => {
     render(
-      <ProposedActionsCountBoundary>
+      <OptionalContentBoundary>
         <span>count</span>
-      </ProposedActionsCountBoundary>
+      </OptionalContentBoundary>
     );
 
     expect(screen.getByText('count')).toBeInTheDocument();
@@ -30,9 +30,9 @@ describe('ProposedActionsCountBoundary', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
 
     const { container } = render(
-      <ProposedActionsCountBoundary>
+      <OptionalContentBoundary>
         <Throws />
-      </ProposedActionsCountBoundary>
+      </OptionalContentBoundary>
     );
 
     expect(container).toBeEmptyDOMElement();
@@ -40,9 +40,9 @@ describe('ProposedActionsCountBoundary', () => {
 
   it('renders nothing while a lazy child is loading', () => {
     const { container } = render(
-      <ProposedActionsCountBoundary>
+      <OptionalContentBoundary>
         <NeverResolves />
-      </ProposedActionsCountBoundary>
+      </OptionalContentBoundary>
     );
 
     expect(container).toBeEmptyDOMElement();
