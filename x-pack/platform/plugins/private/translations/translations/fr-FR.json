@@ -25688,7 +25688,6 @@
     "xpack.contextEngine.aiIndexDetail.listKi.emptyTitle": "Aucun indicateur de connaissances trouvé",
     "xpack.contextEngine.aiIndexDetail.listKi.error": "Impossible de charger les indicateurs de connaissances.",
     "xpack.contextEngine.aiIndexDetail.listKi.noneValue": "Aucun",
-    "xpack.contextEngine.aiIndexDetail.listKi.searchPlaceholder": "Rechercher",
     "xpack.contextEngine.aiIndexDetail.listKi.statusActive": "Actif",
     "xpack.contextEngine.aiIndexDetail.listKi.statusDeleted": "Supprimé",
     "xpack.contextEngine.aiIndexDetail.listKi.statusFilterLegend": "Filtrer les indicateurs de connaissances par état du cycle de vie",

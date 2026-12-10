@@ -1,0 +1,136 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  buildKiTypeGroups,
+  getKiTypeGroupId,
+  getKiTypeLabel,
+  getKiTypePath,
+} from './ki_type_groups';
+
+describe('getKiTypeGroupId', () => {
+  it('puts entity and fact types in their groups and everything else in Other types', () => {
+    expect(getKiTypeGroupId('entity.service')).toBe('entity');
+    expect(getKiTypeGroupId('fact.component_behavior')).toBe('fact');
+    expect(getKiTypeGroupId('runbook')).toBe('other');
+    expect(getKiTypeGroupId('memory.session')).toBe('other');
+  });
+
+  it('leaves relationships out of the tree', () => {
+    expect(getKiTypeGroupId('memory.relationship')).toBeUndefined();
+  });
+});
+
+describe('getKiTypeLabel', () => {
+  it('drops the group prefix and writes the name in sentence case', () => {
+    expect(getKiTypeLabel('entity.service')).toBe('Service');
+    expect(getKiTypeLabel('fact.component_behavior')).toBe('Component behavior');
+    expect(getKiTypeLabel('fact.telemetry_location')).toBe('Telemetry location');
+  });
+
+  it('keeps the whole type for other types', () => {
+    expect(getKiTypeLabel('runbook')).toBe('Runbook');
+    expect(getKiTypeLabel('memory.session_fact')).toBe('Memory session fact');
+  });
+
+  it('keeps a prefix-only type readable', () => {
+    expect(getKiTypeLabel('fact.')).toBe('Fact');
+  });
+});
+
+describe('getKiTypePath', () => {
+  it('names the group and the type', () => {
+    expect(getKiTypePath('entity.service')).toEqual({
+      groupLabel: 'Entities',
+      typeLabel: 'Service',
+    });
+    expect(getKiTypePath('fact.glossary')).toEqual({ groupLabel: 'Facts', typeLabel: 'Glossary' });
+    expect(getKiTypePath('runbook')).toEqual({ groupLabel: 'Other types', typeLabel: 'Runbook' });
+  });
+
+  it('has no path for relationships or documents without a type', () => {
+    expect(getKiTypePath('memory.relationship')).toBeUndefined();
+    expect(getKiTypePath(undefined)).toBeUndefined();
+    expect(getKiTypePath('')).toBeUndefined();
+  });
+});
+
+describe('buildKiTypeGroups', () => {
+  const typeCounts = [
+    { type: 'fact.telemetry_location', count: 37 },
+    { type: 'entity.alert', count: 35 },
+    { type: 'fact.component_behavior', count: 66 },
+    { type: 'entity.service', count: 18 },
+    { type: 'memory.relationship', count: 120 },
+    { type: 'runbook', count: 4 },
+    { type: 'entity.team', count: 0 },
+  ];
+
+  it('lists Entities, Facts and Other types with every type that has documents', () => {
+    const groups = buildKiTypeGroups({ typeCounts, showEntities: true });
+
+    expect(groups.map(({ id, label }) => [id, label])).toEqual([
+      ['entity', 'Entities'],
+      ['fact', 'Facts'],
+      ['other', 'Other types'],
+    ]);
+    expect(groups[0].types).toEqual([
+      { type: 'entity.alert', label: 'Alert', count: 35 },
+      { type: 'entity.service', label: 'Service', count: 18 },
+    ]);
+    expect(groups[1].types.map(({ type }) => type)).toEqual([
+      'fact.component_behavior',
+      'fact.telemetry_location',
+    ]);
+    expect(groups[2].types).toEqual([{ type: 'runbook', label: 'Runbook', count: 4 }]);
+  });
+
+  it('never lists relationships or types without documents', () => {
+    const types = buildKiTypeGroups({ typeCounts, showEntities: true }).flatMap((group) =>
+      group.types.map(({ type }) => type)
+    );
+
+    expect(types).not.toContain('memory.relationship');
+    expect(types).not.toContain('entity.team');
+  });
+
+  it('leaves out Entities when the AI index does not learn entities', () => {
+    const groups = buildKiTypeGroups({ typeCounts, showEntities: false });
+
+    expect(groups.map(({ id }) => id)).toEqual(['fact', 'other']);
+  });
+
+  it('leaves out groups without types', () => {
+    const groups = buildKiTypeGroups({
+      typeCounts: [{ type: 'fact.glossary', count: 3 }],
+      showEntities: true,
+    });
+
+    expect(groups.map(({ id }) => id)).toEqual(['fact']);
+    expect(buildKiTypeGroups({ typeCounts: [], showEntities: true })).toEqual([]);
+  });
+
+  it('follows the dreaming config order, then lists unknown types A to Z', () => {
+    const groups = buildKiTypeGroups({
+      typeCounts: [
+        { type: 'entity.alert', count: 35 },
+        { type: 'entity.zebra', count: 1 },
+        { type: 'entity.service', count: 18 },
+        { type: 'entity.dashboard', count: 2 },
+      ],
+      showEntities: true,
+      typeOrder: ['entity.service', 'entity.alert'],
+    });
+
+    expect(groups[0].types.map(({ type }) => type)).toEqual([
+      'entity.service',
+      'entity.alert',
+      'entity.dashboard',
+      'entity.zebra',
+    ]);
+  });
+});

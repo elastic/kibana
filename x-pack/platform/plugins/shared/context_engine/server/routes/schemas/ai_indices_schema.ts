@@ -469,6 +469,8 @@ export const listKiTypeCountsQuerySchema = schema.object({
       }
     )
   ),
+  status: schema.maybe(kiListStatusesQuerySchema),
+  query: kiSearchQuerySchema,
 });
 
 export const listKiTypeCountsResponseSchema = () =>

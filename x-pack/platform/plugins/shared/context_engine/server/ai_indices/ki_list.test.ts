@@ -1428,6 +1428,44 @@ describe('getKiTypeCounts', () => {
     expect(queryText(0)).not.toContain('type LIKE');
     expect(queryCall(0).params).toBeUndefined();
   });
+
+  it('leaves out deleted KIs when no status is given', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(queryText(0)).toContain('| WHERE lifecycle_status != "deleted"');
+  });
+
+  it('counts only the requested statuses', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, statuses: ['active', 'expired'] });
+
+    expect(queryText(0)).toContain('| WHERE ki_status IN ("active", "expired")');
+    expect(queryText(0)).not.toContain('lifecycle_status != "deleted"');
+  });
+
+  it('counts only the KIs that match the search, with the search as a param', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([['fact.glossary', 2]]));
+
+    await expect(
+      getKiTypeCounts(esClient, { ...OPTIONS, query: 'cluster" OR true' })
+    ).resolves.toEqual({ types: [{ type: 'fact.glossary', count: 2 }], truncated: false });
+
+    expect(queryText(0)).toContain('METADATA _id, _index, _score');
+    expect(queryText(0)).toContain('MATCH(title, ?searchQuery');
+    expect(queryText(0)).not.toContain('OR true');
+    expect(queryCall(0).params).toEqual([{ searchQuery: 'cluster" OR true' }]);
+  });
+
+  it('sends the search and the type patterns together', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['fact.*'], query: 'cluster' });
+
+    expect(queryCall(0).params).toEqual([{ searchQuery: 'cluster' }, { typePattern0: 'fact.*' }]);
+  });
 });
 
 describe('kiHistogramDays', () => {

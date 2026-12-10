@@ -27,6 +27,7 @@ import { KI_NOT_DELETED_STATUSES } from '../../../../common/ki_lifecycle_status'
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { useListKi } from '../../hooks/use_list_ki';
+import { RELATIONSHIP_KI_TYPE } from '../../../../common/dreaming';
 import { useNavigation } from '../../hooks/use_navigation';
 import { getAiIndexKnowledgeDocumentsPath, getKnowledgeDocumentLocation } from '../../paths';
 import { getKiDisplayTitle } from '../ki/list/list_ki_helpers';
@@ -41,11 +42,16 @@ const headerStyle = css({ flexGrow: 0 });
 
 export const RECENT_KNOWLEDGE_DOCUMENTS_SIZE = 5;
 
-/** Also used by the Overview page for its counts, so both share one request. */
+/**
+ * Also used by the Overview page for its counts, so both share one request. Relationships are left
+ * out: they link documents and are not browsed on their own, so `total` counts what the Knowledge
+ * documents tree shows.
+ */
 export const RECENT_KNOWLEDGE_DOCUMENTS_QUERY = {
   size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
   status: KI_NOT_DELETED_STATUSES,
   sort: 'updated',
+  excludeTypes: [RELATIONSHIP_KI_TYPE],
 } as const;
 
 const badgeItemCss = css({ minWidth: 0, maxWidth: '40%' });

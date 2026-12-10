@@ -825,7 +825,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'List Knowledge Indicator type counts',
       description:
-        'Returns how many Knowledge Indicators each type has in the AI Index destination backing store, using the same latest-revision and lifecycle filters as the Knowledge documents list. The optional `types` filter takes exact types or patterns with `*`.',
+        'Returns how many Knowledge Indicators each type has in the AI Index destination backing store, using the same latest-revision and lifecycle filters as the Knowledge documents list. The optional `types` filter takes exact types or patterns with `*`. The optional `status` and `query` filters work as they do on the list, so each count matches what the list returns for that type.',
     })
     .addVersion(
       {
@@ -854,8 +854,9 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const { types: typePatterns } = request.query;
+        const { types: typePatterns, status, query } = request.query;
         const types = typePatterns !== undefined ? [typePatterns].flat() : undefined;
+        const statuses = status !== undefined ? [status].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
@@ -863,6 +864,8 @@ export const registerAiIndexRoutes = ({
           const body: ListKiTypeCountsResponse = await getKiTypeCounts(esClient, {
             dest: aiIndex.dest,
             ...(types !== undefined ? { types } : {}),
+            ...(statuses !== undefined ? { statuses } : {}),
+            ...(query !== undefined ? { query } : {}),
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
           return response.ok({ body });

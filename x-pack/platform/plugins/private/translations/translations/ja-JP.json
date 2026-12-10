@@ -25770,7 +25770,6 @@
     "xpack.contextEngine.aiIndexDetail.listKi.emptyTitle": "ナレッジインジケーターは見つかりませんでした",
     "xpack.contextEngine.aiIndexDetail.listKi.error": "ナレッジインジケーターを読み込めません。",
     "xpack.contextEngine.aiIndexDetail.listKi.noneValue": "なし",
-    "xpack.contextEngine.aiIndexDetail.listKi.searchPlaceholder": "検索",
     "xpack.contextEngine.aiIndexDetail.listKi.statusActive": "アクティブ",
     "xpack.contextEngine.aiIndexDetail.listKi.statusDeleted": "削除済み",
     "xpack.contextEngine.aiIndexDetail.listKi.statusFilterLegend": "ライフサイクルステータスでナレッジインジケーターを絞り込み",

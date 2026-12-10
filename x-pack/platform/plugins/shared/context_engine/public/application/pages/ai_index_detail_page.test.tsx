@@ -119,7 +119,8 @@ jest.mock('../hooks/use_list_ki', () => ({
 
 const defaultListKiMock = {
   kis: [],
-  total: 25,
+  // Without relationships; the summary counts every type.
+  total: 20,
   summary: {
     total: 25,
     countsByType: [
@@ -1032,8 +1033,12 @@ describe('AiIndexDetailPage', () => {
 
     await waitForAiIndexDetailLoaded();
 
+    // The count leaves out relationships, as the Knowledge documents tab does.
     expect(screen.getByTestId('contextOverviewStatCardValue-knowledgeDocuments')).toHaveTextContent(
-      '25'
+      '20'
+    );
+    expect(mockUseListKi).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeTypes: ['memory.relationship'] })
     );
     expect(screen.getByTestId('contextOverviewStatCardValue-sources')).toHaveTextContent('1');
     expect(screen.getByTestId('contextOverviewStatCardValue-automations')).toHaveTextContent('1');

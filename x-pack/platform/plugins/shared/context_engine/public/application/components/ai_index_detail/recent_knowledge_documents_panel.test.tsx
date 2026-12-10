@@ -76,7 +76,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     jest.clearAllMocks();
   });
 
-  it('loads the most recently updated documents that are not deleted', () => {
+  it('loads the most recently updated documents that are not deleted, without relationships', () => {
     renderPanel();
 
     expect(mockUseListKi).toHaveBeenCalledWith({
@@ -84,6 +84,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
       size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
       status: KI_NOT_DELETED_STATUSES,
       sort: 'updated',
+      excludeTypes: ['memory.relationship'],
     });
   });
 

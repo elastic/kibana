@@ -148,6 +148,8 @@ export const AiIndexDetailPage = () => {
 
   const {
     summary,
+    // Knowledge documents without relationships: what the Knowledge documents tab lists.
+    total: knowledgeDocumentsTotal,
     isLoading: isKiSummaryLoading,
     isPreviousData: isKiSummaryPreviousData,
     error: kiSummaryError,
@@ -339,7 +341,7 @@ export const AiIndexDetailPage = () => {
         label: knowledgeIndicatorsTabLabel,
         isSelected: isKnowledgeIndicatorsTab,
         onClick: () => navigateToContextEngine(getAiIndexKnowledgeDocumentsPath(resolvedAiIndexId)),
-        badge: hasKnowledgeIndicators ? summary.total : undefined,
+        badge: hasKnowledgeIndicators ? knowledgeDocumentsTotal : undefined,
         'data-test-subj': 'contextAiIndexDetailTab-knowledge_indicators',
       });
     }
@@ -360,11 +362,11 @@ export const AiIndexDetailPage = () => {
     isOverviewTab,
     isSettingsTab,
     isSourcesTab,
+    knowledgeDocumentsTotal,
     navigateToContextEngine,
     resolvedAiIndexId,
     showKnowledgeIndicatorsTabInHeader,
     sourcesTabBadge,
-    summary.total,
   ]);
 
   const sourcesPanel = (
@@ -410,7 +412,7 @@ export const AiIndexDetailPage = () => {
       {/* The top sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
-        knowledgeDocumentsCount={kiSummaryError ? undefined : summary.total}
+        knowledgeDocumentsCount={kiSummaryError ? undefined : knowledgeDocumentsTotal}
         sourcesCount={sources.length}
         automationsCount={visibleAutomationsCount}
         isManaged={isManaged}

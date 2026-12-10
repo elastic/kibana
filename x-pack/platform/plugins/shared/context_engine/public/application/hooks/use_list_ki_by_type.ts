@@ -35,11 +35,11 @@ export interface ListKiByTypeResult {
   retry: () => void;
 }
 
-const loadMoreErrorTitle = i18n.translate('xpack.contextEngine.listKi.loadMoreErrorTitle', {
-  defaultMessage: 'Unable to load more Knowledge documents',
+const loadTypeErrorTitle = i18n.translate('xpack.contextEngine.listKi.loadTypeErrorTitle', {
+  defaultMessage: 'Unable to load Knowledge documents of this type',
 });
 
-/** Loads more documents of single types ("Show more" in a list group). */
+/** Loads the documents of single types (an open type in the tree, and its "Show more"). */
 export const useListKiByType = ({
   aiIndexId,
   sizesByType,
@@ -84,7 +84,7 @@ export const useListKiByType = ({
       }
       notifiedErrorsRef.current.add(error);
       notifications.toasts.addError(error instanceof Error ? error : new Error(String(error)), {
-        title: loadMoreErrorTitle,
+        title: loadTypeErrorTitle,
         toastMessage: getErrorMessage(error),
       });
     });
@@ -97,7 +97,7 @@ export const useListKiByType = ({
       if (data) {
         lastKisRef.current.set(lastKey, data.kis);
       }
-      // Until the bigger page arrives, the group keeps the rows it already shows.
+      // Until the bigger page arrives, the type keeps the rows it already shows.
       return [
         type,
         {

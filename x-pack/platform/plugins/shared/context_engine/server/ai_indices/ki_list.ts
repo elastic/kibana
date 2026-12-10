@@ -86,6 +86,10 @@ export interface GetKiTypeCountsOptions {
   dest: AiIndexDest;
   /** Types to count. `*` matches any characters, so `entity.*` matches every `entity.` type. */
   types?: string[];
+  /** When omitted, non-deleted KIs only (unset status counts as active). */
+  statuses?: KiStatus[];
+  /** Counts only the KIs that match this search, as the list does. */
+  query?: string;
 }
 
 const KEEP_FIELDS = [
@@ -469,12 +473,16 @@ export const getKis = async (
   };
 };
 
-/** Counts of the types in the current KI set, limited to the `types` patterns when given. */
+/**
+ * Counts of the types in the current KI set, limited to the `types` patterns when given. The
+ * status and search filters work as they do on the list, so each count is what the list of that
+ * type returns.
+ */
 export const getKiTypeCounts = async (
   esClient: ElasticsearchClient,
-  { dest, types: patterns = [] }: GetKiTypeCountsOptions
+  { dest, types: patterns = [], statuses, query }: GetKiTypeCountsOptions
 ): Promise<ListKiTypeCountsResponse> => {
-  const context = await prepareCurrentKis(esClient, dest);
+  const context = await prepareCurrentKis(esClient, dest, statuses, query);
   if (context === undefined) {
     return EMPTY_TYPE_COUNTS;
   }
@@ -488,9 +496,13 @@ export const getKiTypeCounts = async (
     'SORT count DESC, type ASC',
     `LIMIT ${MAX_KI_TYPE_COUNTS + 1}`,
   ].join('\n| ');
+  const params = [
+    ...(listQueryParams({ query }).params ?? []),
+    ...(hasPatterns ? matchingTypesParams(patterns) : []),
+  ];
   const response = await esClient.esql.query({
     query: typeCountsQuery,
-    ...(hasPatterns ? { params: matchingTypesParams(patterns) } : {}),
+    ...(params.length > 0 ? { params } : {}),
     allow_partial_results: false,
   });
   const rows = toRecords(response as unknown as ESQLSearchResponse);

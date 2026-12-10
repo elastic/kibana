@@ -25718,7 +25718,6 @@
     "xpack.contextEngine.aiIndexDetail.listKi.emptyTitle": "Keine Wissensindikatoren gefunden",
     "xpack.contextEngine.aiIndexDetail.listKi.error": "Wissensindikatoren können nicht geladen werden.",
     "xpack.contextEngine.aiIndexDetail.listKi.noneValue": "Keine",
-    "xpack.contextEngine.aiIndexDetail.listKi.searchPlaceholder": "Suchen",
     "xpack.contextEngine.aiIndexDetail.listKi.statusActive": "Aktiv",
     "xpack.contextEngine.aiIndexDetail.listKi.statusDeleted": "Gelöscht",
     "xpack.contextEngine.aiIndexDetail.listKi.statusFilterLegend": "Wissensindikatoren nach Lebenszyklusstatus filtern",

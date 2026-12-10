@@ -1845,6 +1845,41 @@ describe('ai indices routes', () => {
     it('rejects a response without truncated in the response schema', () => {
       expect(() => validateResponse({ types: [{ type: 'faq', count: 1 }] })).toThrow();
     });
+
+    it('accepts the status and search filters of the list', () => {
+      expect(validateQuery({ status: 'active', query: 'cluster' })).toEqual(
+        expect.objectContaining({ status: 'active', query: 'cluster' })
+      );
+      expect(validateQuery({ status: ['active', 'expired'] })).toEqual(
+        expect.objectContaining({ status: ['active', 'expired'] })
+      );
+      expect(() => validateQuery({ status: 'unknown' })).toThrow('[status]');
+      expect(() => validateQuery({ query: '' })).toThrow('[query]');
+      expect(() => validateQuery({ query: 'a'.repeat(MAX_KI_SEARCH_QUERY_LENGTH + 1) })).toThrow(
+        '[query]'
+      );
+    });
+
+    it('counts only the KIs that match the status and search filters', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery
+        .mockResolvedValueOnce(probe)
+        .mockResolvedValueOnce(typeCounts([['fact.glossary', 1]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { status: 'expired', query: 'cluster' },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.stringContaining('WHERE ki_status IN ("expired")'),
+        params: [{ searchQuery: 'cluster' }],
+        allow_partial_results: false,
+      });
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { types: [{ type: 'fact.glossary', count: 1 }], truncated: false },
+      });
+    });
   });
 
   describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_histogram', () => {

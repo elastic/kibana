@@ -25768,7 +25768,6 @@
     "xpack.contextEngine.aiIndexDetail.listKi.emptyTitle": "未找到知识指标",
     "xpack.contextEngine.aiIndexDetail.listKi.error": "无法加载知识指标。",
     "xpack.contextEngine.aiIndexDetail.listKi.noneValue": "无",
-    "xpack.contextEngine.aiIndexDetail.listKi.searchPlaceholder": "搜索",
     "xpack.contextEngine.aiIndexDetail.listKi.statusActive": "活动",
     "xpack.contextEngine.aiIndexDetail.listKi.statusDeleted": "已删除",
     "xpack.contextEngine.aiIndexDetail.listKi.statusFilterLegend": "按生命周期状态筛选知识指标",

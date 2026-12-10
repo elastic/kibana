@@ -128,6 +128,8 @@ describe('useKiTypeCounts', () => {
       'list_ki',
       '_type_counts',
       ['fact.*'],
+      '',
+      '',
     ]);
     expect(contextEngineQueryKeys.aiIndex.kiTypeCounts('my-ai-index', ['entity.*'])).toEqual([
       'context_engine',
@@ -136,6 +138,53 @@ describe('useKiTypeCounts', () => {
       'list_ki',
       '_type_counts',
       ['entity.*'],
+      '',
+      '',
     ]);
+  });
+
+  it('passes the status and search filters and refetches when they change', async () => {
+    const { result, rerender } = renderUseKiTypeCounts({
+      aiIndexId: 'my-ai-index',
+      status: ['active'],
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toEqual(successResponse);
+    });
+    expect(mockListKiTypeCounts).toHaveBeenLastCalledWith(mockHttp, {
+      aiIndexId: 'my-ai-index',
+      status: ['active'],
+      signal: expect.any(AbortSignal),
+    });
+
+    rerender({ aiIndexId: 'my-ai-index', status: ['active'], query: 'cluster' });
+
+    await waitFor(() => {
+      expect(mockListKiTypeCounts).toHaveBeenCalledTimes(2);
+    });
+    expect(mockListKiTypeCounts).toHaveBeenLastCalledWith(mockHttp, {
+      aiIndexId: 'my-ai-index',
+      status: ['active'],
+      query: 'cluster',
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('keeps the previous counts while new filters load, when asked to', async () => {
+    const { result, rerender } = renderUseKiTypeCounts({
+      aiIndexId: 'my-ai-index',
+      keepPreviousData: true,
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toEqual(successResponse);
+    });
+
+    mockListKiTypeCounts.mockReturnValue(new Promise(() => {}));
+    rerender({ aiIndexId: 'my-ai-index', keepPreviousData: true, query: 'cluster' });
+
+    expect(result.current.data).toEqual(successResponse);
+    expect(result.current.isPreviousData).toBe(true);
   });
 });
