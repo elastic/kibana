@@ -21,7 +21,7 @@ import { ProcessingNodeStats } from './processing_node_stats';
 
 const mockUseSlotStats = jest.fn();
 const mockUseUnitHealth = jest.fn();
-const mockUseIsNewComponent = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 const mockUnit: { current: Unit } = { current: undefined as unknown as Unit };
 const mockStagedUnit: { current: Unit } = { current: undefined as unknown as Unit };
 
@@ -33,8 +33,8 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
   useUnitHealth: () => mockUseUnitHealth(),
 }));
 
-jest.mock('../activity/use_is_new_component', () => ({
-  useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
 jest.mock('../state_management', () => ({
@@ -65,17 +65,17 @@ const ROUTE_SLOT: ProcessingNodeRef = { kind: 'route', pipelineId: 'main', route
 
 interface Options {
   health?: UnitHealth;
-  isNew?: boolean;
+  isAwaitingActivity?: boolean;
 }
 
 const renderRow = (
   slot: ProcessingNodeRef,
   stats: SlotStats,
-  { health = LIVENESS_STATE.up, isNew = false }: Options = {}
+  { health = LIVENESS_STATE.up, isAwaitingActivity = false }: Options = {}
 ) => {
   mockUseSlotStats.mockReturnValue(stats);
   mockUseUnitHealth.mockReturnValue(health);
-  mockUseIsNewComponent.mockReturnValue(isNew);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return render(<ProcessingNodeStats slot={slot} />);
 };
 
@@ -95,7 +95,7 @@ const FAILED: SlotStats = {
 beforeEach(() => {
   mockUseSlotStats.mockReset();
   mockUseUnitHealth.mockReset();
-  mockUseIsNewComponent.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
   mockUnit.current = UNIT;
   mockStagedUnit.current = UNIT;
 });
@@ -177,7 +177,7 @@ describe('ProcessingNodeStats', () => {
     it('asks whether the slot is new, by its node id', () => {
       renderRow(ROUTE_SLOT, UNKNOWN);
 
-      expect(mockUseIsNewComponent).toHaveBeenCalledWith(
+      expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(
         COMPONENT_WITH_ACTIVITY_KIND.processing,
         expect.stringContaining('main')
       );
@@ -246,7 +246,7 @@ describe('ProcessingNodeStats', () => {
       renderRow(
         ROUTE_SLOT,
         { status: 'ready', eventsRate: null, durationAverage: null },
-        { isNew: true }
+        { isAwaitingActivity: true }
       );
 
       expect(text('streamsCanvasProcessingNodeStatus')).toBe('Waiting');

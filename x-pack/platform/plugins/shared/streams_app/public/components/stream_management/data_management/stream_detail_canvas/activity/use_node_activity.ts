@@ -10,7 +10,7 @@ import { ACTIVITY_STATUS, deriveActivityStatus, type ActivityStatus } from './ac
 import type { ActivityError } from './activity_status_line';
 import type { ComponentWithActivityKind } from './component_with_activity_kind';
 import { NODE_ACTIVITY_STATE, type NodeActivityState } from './node_activity_state';
-import { useIsNewComponent } from './use_is_new_component';
+import { useIsAwaitingActivity } from './use_is_awaiting_activity';
 
 interface UseNodeActivityParams {
   componentKind: ComponentWithActivityKind;
@@ -37,9 +37,9 @@ const NO_ACTIVITY: NodeActivity = {
 };
 
 /**
- * The Activity status of a node, from its stats, the health of the unit, and whether a save just
- * made it new. The nodes differ in how they read their stats and in what they show for Running,
- * and share the rest.
+ * The Activity status of a node, from its stats, the health of the unit, and whether it is still
+ * waiting for its first activity after a save. The wait ends when the stats show activity. The
+ * nodes differ in how they read their stats and in what they show for Running, and share the rest.
  */
 export const useNodeActivity = ({
   componentKind,
@@ -47,13 +47,17 @@ export const useNodeActivity = ({
   activity,
 }: UseNodeActivityParams): NodeActivity => {
   const health = useUnitHealth();
-  const isNew = useIsNewComponent(componentKind, id);
+  const isAwaitingActivity = useIsAwaitingActivity(
+    componentKind,
+    id,
+    activity?.state === NODE_ACTIVITY_STATE.data
+  );
 
   if (!activity) {
     return NO_ACTIVITY;
   }
 
-  const status = deriveActivityStatus({ componentKind, health, activity, isNew });
+  const status = deriveActivityStatus({ componentKind, health, activity, isAwaitingActivity });
 
   return {
     status,

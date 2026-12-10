@@ -28,7 +28,7 @@ import {
 } from '../../../../streams_layout/destinations/destination_models';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
-import { NEW_COMPONENT_PERIOD_MS } from '../activity/new_components';
+import { AWAITING_ACTIVITY_PERIOD_MS } from '../activity/awaiting_activity';
 import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
@@ -1788,7 +1788,7 @@ describe('canvas save diagnostics', () => {
   });
 });
 
-describe('canvas new components', () => {
+describe('canvas awaiting activity', () => {
   const SAVED_AT = 1_000_000;
   const archive: UnitDestination = {
     id: 'archive',
@@ -1831,7 +1831,7 @@ describe('canvas new components', () => {
     const { canvas } = startCanvas(async (unit) => unit);
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents).toBeUndefined();
+    expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
     canvas.stop();
   });
 
@@ -1844,7 +1844,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents).toEqual({
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
       source: {},
       destination: { archive: SAVED_AT },
       processing: {},
@@ -1861,7 +1861,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents?.destination).toEqual({
+    expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
       archive: SAVED_AT,
     });
     canvas.stop();
@@ -1877,7 +1877,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents?.destination).toEqual({});
+    expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({});
     canvas.stop();
   });
 
@@ -1889,7 +1889,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents).toEqual({
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
       source: {},
       destination: {},
       processing: { 'processing-pipeline-p-src': SAVED_AT },
@@ -1905,7 +1905,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents?.processing).toEqual({});
+    expect(canvas.getSnapshot().context.awaitingActivity?.processing).toEqual({});
     canvas.stop();
   });
 
@@ -1938,7 +1938,7 @@ describe('canvas new components', () => {
     );
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents?.source).toEqual({
+    expect(canvas.getSnapshot().context.awaitingActivity?.source).toEqual({
       'new-intake': SAVED_AT,
     });
     canvas.stop();
@@ -1950,7 +1950,7 @@ describe('canvas new components', () => {
       60_000,
       { 'processing-pipeline-p-src': SAVED_AT },
     ],
-    ['drops the earlier slot once it is no longer new', NEW_COMPONENT_PERIOD_MS, {}],
+    ['drops the earlier slot once its wait has ended', AWAITING_ACTIVITY_PERIOD_MS, {}],
   ])('on a second save, %s', async (_description, laterBy, expectedSlots) => {
     const { canvas } = startCanvas(async (unit) => unit);
     await waitForUnitReady(canvas);
@@ -1965,7 +1965,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents).toEqual({
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
       source: {},
       destination: { archive: SAVED_AT + laterBy },
       processing: expectedSlots,
@@ -1984,7 +1984,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
 
-    expect(canvas.getSnapshot().context.newComponents).toBeUndefined();
+    expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
     canvas.stop();
   });
 
@@ -1994,12 +1994,74 @@ describe('canvas new components', () => {
     stageProcessorAndSave(canvas);
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
-    const recorded = canvas.getSnapshot().context.newComponents;
+    const recorded = canvas.getSnapshot().context.awaitingActivity;
 
     canvas.send({ type: 'unit.reload' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents).toBe(recorded);
+    expect(canvas.getSnapshot().context.awaitingActivity).toBe(recorded);
     canvas.stop();
+  });
+
+  describe('when a component shows activity', () => {
+    const startWithTwoWaits = async () => {
+      const saved = loadedUnit();
+      const { canvas } = startCanvas(async (unit) => unit, saved);
+      await waitForUnitReady(canvas);
+      stageProcessorAndSave(canvas);
+      canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(canvas);
+      canvas.send({
+        type: 'unit.stage',
+        unitDefinition: stageArchive(canvas.getSnapshot().context.nextUnit),
+      });
+      canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(canvas);
+      return canvas;
+    };
+
+    it('ends the wait of that component only', async () => {
+      const canvas = await startWithTwoWaits();
+
+      canvas.send({ type: 'component.activityObserved', kind: 'destination', id: 'archive' });
+
+      expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
+        source: {},
+        destination: {},
+        processing: { 'processing-pipeline-p-src': SAVED_AT },
+      });
+      canvas.stop();
+    });
+
+    it('does not end the wait of another kind with the same id', async () => {
+      const canvas = await startWithTwoWaits();
+
+      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'archive' });
+
+      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
+        archive: SAVED_AT,
+      });
+      canvas.stop();
+    });
+
+    it('changes nothing for a component that is not waiting', async () => {
+      const canvas = await startWithTwoWaits();
+      const before = canvas.getSnapshot().context.awaitingActivity;
+
+      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'missing' });
+
+      expect(canvas.getSnapshot().context.awaitingActivity).toBe(before);
+      canvas.stop();
+    });
+
+    it('does not start a record when no save did', async () => {
+      const { canvas } = startCanvas(async (unit) => unit);
+      await waitForUnitReady(canvas);
+
+      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'src' });
+
+      expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
+      canvas.stop();
+    });
   });
 });

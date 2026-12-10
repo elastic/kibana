@@ -34,7 +34,7 @@ jest.mock('../../../../unit_stats/use_destination_popover_failures', () => ({
 
 const mockUseDestinationStats = jest.fn();
 const mockUseUnitHealth = jest.fn();
-const mockUseIsNewComponent = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 
 jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useDestinationStats: (id: string | undefined) => mockUseDestinationStats(id),
@@ -44,8 +44,8 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
   useUnitHealth: () => mockUseUnitHealth(),
 }));
 
-jest.mock('../activity/use_is_new_component', () => ({
-  useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
 const statsWith = ({
@@ -65,16 +65,16 @@ const statsWithRate = (eventsRate: number | null): DestinationStatsView =>
 interface Options {
   hasSavedSource?: boolean;
   health?: UnitHealth;
-  isNew?: boolean;
+  isAwaitingActivity?: boolean;
 }
 
 const renderFooter = (
   entry: StatsEntry<DestinationStatsView> | undefined,
-  { hasSavedSource = true, health = LIVENESS_STATE.up, isNew = false }: Options = {}
+  { hasSavedSource = true, health = LIVENESS_STATE.up, isAwaitingActivity = false }: Options = {}
 ) => {
   mockUseDestinationStats.mockReturnValue(entry);
   mockUseUnitHealth.mockReturnValue(health);
-  mockUseIsNewComponent.mockReturnValue(isNew);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return render(<DestinationNodeStats destinationId="es-prod" hasSavedSource={hasSavedSource} />);
 };
 
@@ -84,7 +84,7 @@ const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 beforeEach(() => {
   mockUseDestinationStats.mockReset();
   mockUseUnitHealth.mockReset();
-  mockUseIsNewComponent.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
 });
 
 describe('DestinationNodeStats', () => {
@@ -92,7 +92,7 @@ describe('DestinationNodeStats', () => {
     renderFooter(undefined);
 
     expect(mockUseDestinationStats).toHaveBeenCalledWith('es-prod');
-    expect(mockUseIsNewComponent).toHaveBeenCalledWith(
+    expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(
       COMPONENT_WITH_ACTIVITY_KIND.destination,
       'es-prod'
     );
@@ -154,7 +154,10 @@ describe('DestinationNodeStats', () => {
     });
 
     it('shows Waiting for data, and no rate, for a destination that is new', () => {
-      renderFooter({ status: STATS_STATUS.noData, stats: statsWith({}) }, { isNew: true });
+      renderFooter(
+        { status: STATS_STATUS.noData, stats: statsWith({}) },
+        { isAwaitingActivity: true }
+      );
 
       expect(text('streamsCanvasDestinationStatus')).toBe('Waiting for data');
       expect(isShown('streamsCanvasDestinationRate')).toBe(false);

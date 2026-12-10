@@ -48,7 +48,11 @@ import {
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { applySourceCreate } from '../../../../../services/unit_component_save';
-import { getNewComponents, recordNewComponents } from '../activity/new_components';
+import {
+  clearAwaitingActivity,
+  getComponentsAwaitingActivity,
+  recordAwaitingActivity,
+} from '../activity/awaiting_activity';
 import {
   UNCONNECTED_PIPELINE_REASON,
   getUnconnectedPipelines,
@@ -328,19 +332,26 @@ export const canvasStateMachine = setup({
         : context
     ),
     // Runs before the store actions, while `context.unit` is still the unit before the save.
-    recordNewComponents: assign(({ context, event }) => {
+    recordAwaitingActivity: assign(({ context, event }) => {
       const saved = getSavedUnit(event);
       if (!saved) {
         return {};
       }
       return {
-        newComponents: recordNewComponents(
-          context.newComponents,
-          getNewComponents(context.unit, saved),
+        awaitingActivity: recordAwaitingActivity(
+          context.awaitingActivity,
+          getComponentsAwaitingActivity(context.unit, saved),
           Date.now()
         ),
       };
     }),
+    clearAwaitingActivity: assign(({ context, event }) =>
+      event.type === 'component.activityObserved'
+        ? {
+            awaitingActivity: clearAwaitingActivity(context.awaitingActivity, event.kind, event.id),
+          }
+        : {}
+    ),
     storePersistedUnitDefinition: assign(({ event }) => {
       if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
         return {};
@@ -544,6 +555,9 @@ export const canvasStateMachine = setup({
         },
         'nodes.positions.restore': {
           actions: 'restoreNodePositions',
+        },
+        'component.activityObserved': {
+          actions: 'clearAwaitingActivity',
         },
         'unit.stage': {
           guard: 'canEditUnit',
@@ -761,7 +775,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
-                    'recordNewComponents',
+                    'recordAwaitingActivity',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
@@ -786,7 +800,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
-                    'recordNewComponents',
+                    'recordAwaitingActivity',
                     'rebaseHistoryOnSavedSource',
                     'storeSavedSource',
                     'notifySourceSaved',

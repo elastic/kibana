@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useContext, useRef, useMemo } from 'react';
+import React, { useCallback, useContext, useRef, useMemo } from 'react';
 import { createActorContext } from '@xstate/react';
 import type { XYPosition } from '@xyflow/react';
 import type { Unit } from '../../../../../services/unit_repository';
@@ -110,11 +110,24 @@ export const useCanvasNodePositions = () => {
   return useCanvasStateSelector((state) => state.context.nodePositions);
 };
 
-/** When a save in this session made the component new, in ms, or undefined when none did. */
-export const useCanvasNewComponentSavedAt = (
+/** When the wait of the component for its first activity started, in ms, or undefined when it is not waiting. */
+export const useCanvasAwaitingActivitySince = (
   kind: ComponentWithActivityKind,
   id: string
-): number | undefined => useCanvasStateSelector((state) => state.context.newComponents?.[kind][id]);
+): number | undefined =>
+  useCanvasStateSelector((state) => state.context.awaitingActivity?.[kind][id]);
+
+/** Ends the wait of a component that showed activity. */
+export const useCanvasEndAwaitingActivity = () => {
+  const service = CanvasStateContext.useActorRef();
+
+  return useCallback(
+    (kind: ComponentWithActivityKind, id: string) => {
+      service.send({ type: 'component.activityObserved', kind, id });
+    },
+    [service]
+  );
+};
 
 export const useCanvasRoutingFlyout = () => {
   return useCanvasStateSelector((state) => state.context.routingFlyout);

@@ -23,7 +23,7 @@ import { SourceNodeStats } from './source_node_stats';
 
 const mockUseSourceStats = jest.fn();
 const mockUseUnitHealth = jest.fn();
-const mockUseIsNewComponent = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 
 jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSourceStats: (id: string | undefined) => mockUseSourceStats(id),
@@ -33,24 +33,24 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
   useUnitHealth: () => mockUseUnitHealth(),
 }));
 
-jest.mock('../activity/use_is_new_component', () => ({
-  useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, key: string) => mockUseIsAwaitingActivity(kind, key),
 }));
 
 const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({ acceptedRate });
 
 interface Options {
   health?: UnitHealth;
-  isNew?: boolean;
+  isAwaitingActivity?: boolean;
 }
 
 const renderFooter = (
   entry: StatsEntry<SourceStatsView> | undefined,
-  { health = LIVENESS_STATE.up, isNew = false }: Options = {}
+  { health = LIVENESS_STATE.up, isAwaitingActivity = false }: Options = {}
 ) => {
   mockUseSourceStats.mockReturnValue(entry);
   mockUseUnitHealth.mockReturnValue(health);
-  mockUseIsNewComponent.mockReturnValue(isNew);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return render(<SourceNodeStats sourceId="otlp-input" />);
 };
 
@@ -60,7 +60,7 @@ const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 beforeEach(() => {
   mockUseSourceStats.mockReset();
   mockUseUnitHealth.mockReset();
-  mockUseIsNewComponent.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
 });
 
 describe('SourceNodeStats', () => {
@@ -68,7 +68,7 @@ describe('SourceNodeStats', () => {
     renderFooter(undefined);
 
     expect(mockUseSourceStats).toHaveBeenCalledWith('otlp-input');
-    expect(mockUseIsNewComponent).toHaveBeenCalledWith(
+    expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(
       COMPONENT_WITH_ACTIVITY_KIND.source,
       'otlp-input'
     );
@@ -104,14 +104,20 @@ describe('SourceNodeStats', () => {
     });
 
     it('shows Waiting for data, and no rate, for a source that is new', () => {
-      renderFooter({ status: STATS_STATUS.noData, stats: statsWithRate(null) }, { isNew: true });
+      renderFooter(
+        { status: STATS_STATUS.noData, stats: statsWithRate(null) },
+        { isAwaitingActivity: true }
+      );
 
       expect(text('streamsCanvasSourceStatus')).toBe('Waiting for data');
       expect(isShown('streamsCanvasSourceRate')).toBe(false);
     });
 
     it('shows the rate of a source that is new once it has data', () => {
-      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) }, { isNew: true });
+      renderFooter(
+        { status: STATS_STATUS.ready, stats: statsWithRate(3700) },
+        { isAwaitingActivity: true }
+      );
 
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
       expect(isShown('streamsCanvasSourceStatus')).toBe(false);

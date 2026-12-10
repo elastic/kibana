@@ -7,18 +7,23 @@
 
 import type { Unit } from '../../../../../services/unit_repository';
 import {
-  NEW_COMPONENT_PERIOD_MS,
-  NO_NEW_COMPONENTS,
+  AWAITING_ACTIVITY_PERIOD_MS,
+  NO_AWAITING_ACTIVITY,
+  clearAwaitingActivity,
   getAddedComponents,
-  getNewComponentRemainingMs,
-  getNewComponents,
+  getAwaitingActivityRemainingMs,
+  getComponentsAwaitingActivity,
   getNewlyFedDestinationIds,
-  recordNewComponents,
+  recordAwaitingActivity,
+  type AwaitingActivity,
   type ComponentIds,
-  type NewComponents,
-} from './new_components';
+} from './awaiting_activity';
+import {
+  COMPONENT_WITH_ACTIVITY_KIND,
+  type ComponentWithActivityKind,
+} from './component_with_activity_kind';
 
-const NOTHING_NEW: ComponentIds = { source: [], destination: [], processing: [] };
+const NOTHING_STARTED: ComponentIds = { source: [], destination: [], processing: [] };
 
 type Pipeline = Unit['unit']['pipelines'][number];
 
@@ -188,7 +193,7 @@ describe('getNewlyFedDestinationIds', () => {
   });
 });
 
-describe('getNewComponents', () => {
+describe('getComponentsAwaitingActivity', () => {
   it('merges what a save added with the destinations it newly fed', () => {
     const previous = unitWith({ sourceIds: ['in'], destinationIds: ['out'] });
     const saved = unitWith({
@@ -197,7 +202,7 @@ describe('getNewComponents', () => {
       pipelines: [pipeline(wiring(['parse']))],
     });
 
-    expect(getNewComponents(previous, saved)).toEqual({
+    expect(getComponentsAwaitingActivity(previous, saved)).toEqual({
       source: ['extra'],
       destination: ['out'],
       processing: ['processing-pipeline-main'],
@@ -205,16 +210,16 @@ describe('getNewComponents', () => {
   });
 
   it('is empty when nothing changed', () => {
-    expect(getNewComponents(feeding(['a']), feeding(['a']))).toEqual(NOTHING_NEW);
+    expect(getComponentsAwaitingActivity(feeding(['a']), feeding(['a']))).toEqual(NOTHING_STARTED);
   });
 });
 
-describe('recordNewComponents', () => {
+describe('recordAwaitingActivity', () => {
   const NOW = 1_000_000;
 
-  it('stamps what a save made new with the save time', () => {
+  it('stamps what a save started waiting with the save time', () => {
     expect(
-      recordNewComponents(
+      recordAwaitingActivity(
         undefined,
         { source: ['a'], destination: ['b'], processing: ['processing-pipeline-main'] },
         NOW
@@ -226,64 +231,99 @@ describe('recordNewComponents', () => {
     });
   });
 
-  it('keeps what an earlier save made new, while it is still new', () => {
-    const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
+  it('keeps what an earlier save started waiting, while the wait lasts', () => {
+    const current: AwaitingActivity = { ...NO_AWAITING_ACTIVITY, source: { a: NOW - 1000 } };
 
-    expect(recordNewComponents(current, { ...NOTHING_NEW, source: ['b'] }, NOW).source).toEqual({
-      a: NOW - 1000,
-      b: NOW,
-    });
+    expect(
+      recordAwaitingActivity(current, { ...NOTHING_STARTED, source: ['b'] }, NOW).source
+    ).toEqual({ a: NOW - 1000, b: NOW });
   });
 
-  it('stamps a component again when a later save makes it new again', () => {
-    const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
+  it('stamps a component again when a later save starts its wait again', () => {
+    const current: AwaitingActivity = { ...NO_AWAITING_ACTIVITY, source: { a: NOW - 1000 } };
 
-    expect(recordNewComponents(current, { ...NOTHING_NEW, source: ['a'] }, NOW).source).toEqual({
-      a: NOW,
-    });
+    expect(
+      recordAwaitingActivity(current, { ...NOTHING_STARTED, source: ['a'] }, NOW).source
+    ).toEqual({ a: NOW });
   });
 
-  it('drops what is no longer new, of every kind', () => {
-    const expiredAt = NOW - NEW_COMPONENT_PERIOD_MS;
-    const current: NewComponents = {
+  it('drops the waits that have ended, of every kind', () => {
+    const expiredAt = NOW - AWAITING_ACTIVITY_PERIOD_MS;
+    const current: AwaitingActivity = {
       source: { old: expiredAt },
       destination: { old: expiredAt },
       processing: { old: expiredAt },
     };
 
-    expect(recordNewComponents(current, NOTHING_NEW, NOW)).toEqual(NO_NEW_COMPONENTS);
+    expect(recordAwaitingActivity(current, NOTHING_STARTED, NOW)).toEqual(NO_AWAITING_ACTIVITY);
   });
 
-  it('keeps a component that is just inside the period', () => {
-    const current: NewComponents = {
-      ...NO_NEW_COMPONENTS,
-      source: { a: NOW - NEW_COMPONENT_PERIOD_MS + 1 },
+  it('keeps a wait that is just inside the period', () => {
+    const current: AwaitingActivity = {
+      ...NO_AWAITING_ACTIVITY,
+      source: { a: NOW - AWAITING_ACTIVITY_PERIOD_MS + 1 },
     };
 
-    expect(recordNewComponents(current, NOTHING_NEW, NOW).source).toEqual({
-      a: NOW - NEW_COMPONENT_PERIOD_MS + 1,
+    expect(recordAwaitingActivity(current, NOTHING_STARTED, NOW).source).toEqual({
+      a: NOW - AWAITING_ACTIVITY_PERIOD_MS + 1,
     });
   });
 
   it('does not change the record it was given', () => {
-    const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
+    const current: AwaitingActivity = { ...NO_AWAITING_ACTIVITY, source: { a: NOW - 1000 } };
 
-    recordNewComponents(current, { ...NOTHING_NEW, source: ['b'] }, NOW);
+    recordAwaitingActivity(current, { ...NOTHING_STARTED, source: ['b'] }, NOW);
 
-    expect(current).toEqual({ ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } });
+    expect(current).toEqual({ ...NO_AWAITING_ACTIVITY, source: { a: NOW - 1000 } });
   });
 });
 
-describe('getNewComponentRemainingMs', () => {
+describe('clearAwaitingActivity', () => {
+  const { source, destination, processing } = COMPONENT_WITH_ACTIVITY_KIND;
+  const CURRENT: AwaitingActivity = {
+    source: { a: 1, b: 2 },
+    destination: { a: 3 },
+    processing: { 'processing-pipeline-main': 4 },
+  };
+
+  it.each<[string, ComponentWithActivityKind, string, AwaitingActivity]>([
+    ['a source', source, 'a', { ...CURRENT, source: { b: 2 } }],
+    [
+      'a destination, and not the source with the same id',
+      destination,
+      'a',
+      { ...CURRENT, destination: {} },
+    ],
+    ['a processing slot', processing, 'processing-pipeline-main', { ...CURRENT, processing: {} }],
+  ])('ends the wait of %s', (_description, kind, id, expected) => {
+    expect(clearAwaitingActivity(CURRENT, kind, id)).toEqual(expected);
+  });
+
+  it('returns the same record for a component that is not waiting', () => {
+    expect(clearAwaitingActivity(CURRENT, source, 'missing')).toBe(CURRENT);
+  });
+
+  it('returns nothing when no wait was ever recorded', () => {
+    expect(clearAwaitingActivity(undefined, source, 'a')).toBeUndefined();
+  });
+
+  it('does not change the record it was given', () => {
+    clearAwaitingActivity(CURRENT, source, 'a');
+
+    expect(CURRENT.source).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe('getAwaitingActivityRemainingMs', () => {
   const NOW = 1_000_000;
 
   it.each<[string, number | undefined, number]>([
-    ['a component that is not new', undefined, 0],
-    ['a component saved just now', NOW, NEW_COMPONENT_PERIOD_MS],
-    ['a component saved a minute ago', NOW - 60_000, NEW_COMPONENT_PERIOD_MS - 60_000],
-    ['a component whose period just ended', NOW - NEW_COMPONENT_PERIOD_MS, 0],
-    ['a component whose period ended long ago', NOW - 2 * NEW_COMPONENT_PERIOD_MS, 0],
-  ])('is the time left for %s', (_description, savedAt, expected) => {
-    expect(getNewComponentRemainingMs(savedAt, NOW)).toBe(expected);
+    ['a component that is not waiting', undefined, 0],
+    ['a wait that started just now', NOW, AWAITING_ACTIVITY_PERIOD_MS],
+    ['a wait that started a minute ago', NOW - 60_000, AWAITING_ACTIVITY_PERIOD_MS - 60_000],
+    ['a wait whose period just ended', NOW - AWAITING_ACTIVITY_PERIOD_MS, 0],
+    ['a wait whose period ended long ago', NOW - 2 * AWAITING_ACTIVITY_PERIOD_MS, 0],
+  ])('is the time left for %s', (_description, since, expected) => {
+    expect(getAwaitingActivityRemainingMs(since, NOW)).toBe(expected);
   });
 });

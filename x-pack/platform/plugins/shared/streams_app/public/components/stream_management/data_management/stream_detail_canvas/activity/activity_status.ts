@@ -28,8 +28,8 @@ export const ACTIVITY_STATUS = {
 export type ActivityStatus = (typeof ACTIVITY_STATUS)[keyof typeof ACTIVITY_STATUS];
 
 /**
- * The status of a node, from the health of the unit, the activity the stats show, and whether a
- * save in this session just made the node new. Exactly one status matches any input.
+ * The status of a node, from the health of the unit, the activity the stats show, and whether the
+ * node is still waiting for its first activity after a save. Exactly one status matches any input.
  *
  * A source is counted by the ingest collector, apart from the unit, so the health of the unit does
  * not change what it says. Destinations and processing nodes run in the unit collector, so it does.
@@ -38,18 +38,19 @@ export type ActivityStatus = (typeof ACTIVITY_STATUS)[keyof typeof ACTIVITY_STAT
  *   window still holds rows for a while after the unit stops.
  * - Otherwise data is Running, and a node still waiting for its first stats is Loading.
  * - With no data, a unit component is Loading until the first health response arrives. After that,
- *   `up`, `no_heartbeat`, `failed` and `notFound` read the same: Waiting for a new node, else No data.
+ *   `up`, `no_heartbeat`, `failed` and `notFound` read the same: Waiting for a node that is still
+ *   waiting for its first activity, else No data.
  */
 export const deriveActivityStatus = ({
   componentKind,
   health,
   activity,
-  isNew,
+  isAwaitingActivity,
 }: {
   componentKind: ComponentWithActivityKind;
   health: UnitHealth;
   activity: NodeActivityState;
-  isNew: boolean;
+  isAwaitingActivity: boolean;
 }): ActivityStatus => {
   const isUnitComponent = componentKind !== COMPONENT_WITH_ACTIVITY_KIND.source;
   const isUnitDown = isUnitComponent && health === LIVENESS_STATE.down;
@@ -67,6 +68,6 @@ export const deriveActivityStatus = ({
       if (isUnitComponent && health === HEALTH_REQUEST_STATE.pending) {
         return ACTIVITY_STATUS.loading;
       }
-      return isNew ? ACTIVITY_STATUS.waiting : ACTIVITY_STATUS.noData;
+      return isAwaitingActivity ? ACTIVITY_STATUS.waiting : ACTIVITY_STATUS.noData;
   }
 };
