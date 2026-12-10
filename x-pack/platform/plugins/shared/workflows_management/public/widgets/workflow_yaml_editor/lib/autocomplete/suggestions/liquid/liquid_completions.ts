@@ -225,6 +225,19 @@ export const LIQUID_FILTERS = [
     example: '{{ "{"name": "John", "age": 30}" | json_parse }} => {name: "John", age: 30}',
   },
   {
+    name: 'jwt_sign',
+    description: 'Signs a claims object as an HS256 JWT using the given secret',
+    insertText: 'jwt_sign: "${1:secret}"',
+    example: '{{ claims | jwt_sign: "secret" }} => "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."',
+  },
+  {
+    name: 'jwt_verify',
+    description:
+      'Verifies an HS256 JWT with the given secret, rejects it when exp or nbf is out of range, and returns the payload',
+    insertText: 'jwt_verify: "${1:secret}"',
+    example: '{{ token | jwt_verify: "secret" }} => {"sub": "123"}',
+  },
+  {
     name: 'last',
     description: 'Returns the last item of an array',
     insertText: 'last',
