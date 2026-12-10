@@ -32,6 +32,8 @@ import type {
   BulkUpdateProjectRoutingResponse,
   ResetJobsResponse,
 } from '@kbn/ml-common-types/job_service';
+import type { SuggestJobsResponse } from '../../../../common/types/job_suggestions';
+import type { JobsForIndicesResponse } from '../../../../common/types/jobs_for_indices';
 import type { ExistingJobsAndGroups } from '../job_service';
 import type { JobAction } from '../../../../common/constants/job_actions';
 import { useMlKibana } from '../../contexts/kibana';
@@ -108,7 +110,7 @@ export const jobsApiProvider = (httpService: HttpService) => ({
     });
   },
 
-  forceStartDatafeeds(datafeedIds: string[], start: string, end: string) {
+  forceStartDatafeeds(datafeedIds: string[], start?: number, end?: number) {
     const body = JSON.stringify({
       datafeedIds,
       start,
@@ -153,8 +155,9 @@ export const jobsApiProvider = (httpService: HttpService) => ({
     });
   },
 
-  resetJobs(jobIds: string[], deleteUserAnnotations?: boolean) {
-    const body = JSON.stringify({ jobIds, deleteUserAnnotations });
+  /** Resets the jobs. With waitForCompletion, the response waits until they have been reset. */
+  resetJobs(jobIds: string[], deleteUserAnnotations?: boolean, waitForCompletion?: boolean) {
+    const body = JSON.stringify({ jobIds, deleteUserAnnotations, waitForCompletion });
     return httpService.http<ResetJobsResponse>({
       path: `${ML_INTERNAL_BASE_PATH}/jobs/reset_jobs`,
       method: 'POST',
@@ -222,6 +225,16 @@ export const jobsApiProvider = (httpService: HttpService) => ({
       path: `${ML_INTERNAL_BASE_PATH}/jobs/jobs_exist`,
       method: 'POST',
       body,
+      version: '1',
+    });
+  },
+
+  /** The jobs whose datafeed reads the indices, as one index pattern, or which together make them up. */
+  jobsForIndices(indices: string[]) {
+    return httpService.http<JobsForIndicesResponse>({
+      path: `${ML_INTERNAL_BASE_PATH}/jobs/jobs_for_indices`,
+      method: 'POST',
+      body: JSON.stringify({ indices }),
       version: '1',
     });
   },
@@ -415,6 +428,54 @@ export const jobsApiProvider = (httpService: HttpService) => ({
       method: 'POST',
       body,
       version: '1',
+    });
+  },
+
+  suggestJobs(
+    {
+      index,
+      start,
+      end,
+      maxSuggestions,
+    }: {
+      index: string;
+      start?: number;
+      end?: number;
+      maxSuggestions?: number;
+    },
+    signal?: AbortSignal
+  ) {
+    const body = JSON.stringify({ index, start, end, maxSuggestions });
+    return httpService.http<SuggestJobsResponse>({
+      path: `${ML_INTERNAL_BASE_PATH}/jobs/suggest_jobs`,
+      method: 'POST',
+      body,
+      version: '1',
+      signal,
+    });
+  },
+
+  summarizeAnomaly(
+    {
+      jobId,
+      start,
+      end,
+    }: {
+      jobId: string;
+      /** Start of the time range of the anomaly, in epoch ms */
+      start: number;
+      /** End of the time range of the anomaly, in epoch ms */
+      end: number;
+    },
+    signal?: AbortSignal
+  ) {
+    const body = JSON.stringify({ jobId, start, end });
+    return httpService.http<{ summary: string }>({
+      path: `${ML_INTERNAL_BASE_PATH}/jobs/summarize_anomaly`,
+      method: 'POST',
+      body,
+      version: '1',
+      signal,
     });
   },
 

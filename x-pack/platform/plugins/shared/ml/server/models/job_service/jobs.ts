@@ -65,6 +65,9 @@ interface Results {
   };
 }
 
+// How long a reset which is waited for may take
+const RESET_WAIT_TIMEOUT_MS = 2 * 60 * 1000;
+
 export function jobsProvider(
   client: IScopedClusterClient,
   mlClient: MlClient,
@@ -190,16 +193,24 @@ export function jobsProvider(
     return results;
   }
 
-  async function resetJobs(jobIds: string[], deleteUserAnnotations = false) {
+  async function resetJobs(
+    jobIds: string[],
+    deleteUserAnnotations = false,
+    waitForCompletion = false
+  ) {
     const results: ResetJobsResponse = Object.create(null);
     for (const jobId of jobIds) {
       try {
         // @ts-expect-error @elastic-elasticsearch resetJob response incorrect, missing task
-        const { task } = await mlClient.resetJob({
-          job_id: jobId,
-          wait_for_completion: false,
-          delete_user_annotations: deleteUserAnnotations,
-        });
+        const { task } = await mlClient.resetJob(
+          {
+            job_id: jobId,
+            wait_for_completion: waitForCompletion,
+            delete_user_annotations: deleteUserAnnotations,
+          },
+          // A reset which is waited for takes as long as deleting the job's results
+          waitForCompletion ? { requestTimeout: RESET_WAIT_TIMEOUT_MS } : undefined
+        );
         results[jobId] = { reset: true, task };
       } catch (error) {
         if (isRequestTimeout(error)) {

@@ -77,6 +77,13 @@ export const deleteJobsSchema = schema.object({
   deleteAlertingRules: schema.maybe(schema.boolean()),
 });
 
+export const resetJobsSchema = schema.object({
+  ...jobIds,
+  deleteUserAnnotations: schema.maybe(schema.boolean()),
+  /** Whether the response waits until the jobs have been reset, rather than until the resets have started */
+  waitForCompletion: schema.maybe(schema.boolean()),
+});
+
 export const stopDatafeedsSchema = schema.object({
   datafeedIds: schema.arrayOf(schema.string({ maxLength: 10000 }), { maxSize: 10000 }),
   closeJobs: schema.maybe(schema.boolean()),
@@ -157,6 +164,24 @@ export const jobsExistSchema = schema.object({
   allSpaces: schema.maybe(schema.boolean()),
 });
 
+export const jobsForIndicesSchema = schema.object({
+  indices: schema.arrayOf(
+    schema.string({
+      minLength: 1,
+      maxLength: 1000,
+      meta: { description: 'An index name or index pattern.' },
+    }),
+    {
+      minSize: 1,
+      maxSize: 100,
+      meta: {
+        description:
+          'The indices which, as one index pattern, the datafeeds of the jobs read, or which their indices together make up.',
+      },
+    }
+  ),
+});
+
 export const bulkCreateSchema = schema.oneOf([
   schema.arrayOf(
     schema.object({
@@ -206,4 +231,46 @@ export const bulkUpdateProjectRoutingSchema = schema.object({
       },
     })
   ),
+});
+
+export const suggestJobsSchema = schema.object({
+  index: schema.string({
+    maxLength: 1000,
+    minLength: 1,
+    meta: { description: 'The index name or index pattern to suggest anomaly detection jobs for.' },
+  }),
+  start: schema.maybe(
+    schema.number({
+      meta: {
+        description:
+          'Start of the analysed time range, in epoch ms. Defaults to 30 days before end.',
+      },
+    })
+  ),
+  end: schema.maybe(
+    schema.number({
+      meta: { description: 'End of the analysed time range, in epoch ms. Defaults to now.' },
+    })
+  ),
+  maxSuggestions: schema.maybe(
+    schema.number({
+      min: 1,
+      max: 10,
+      meta: { description: 'The maximum number of suggestions to return. Defaults to 5.' },
+    })
+  ),
+});
+
+export const summarizeAnomalySchema = schema.object({
+  jobId: schema.string({
+    maxLength: 1000,
+    minLength: 1,
+    meta: { description: 'The anomaly detection job which found the anomaly.' },
+  }),
+  start: schema.number({
+    meta: { description: 'Start of the time range of the anomaly, in epoch ms.' },
+  }),
+  end: schema.number({
+    meta: { description: 'End of the time range of the anomaly, in epoch ms.' },
+  }),
 });
