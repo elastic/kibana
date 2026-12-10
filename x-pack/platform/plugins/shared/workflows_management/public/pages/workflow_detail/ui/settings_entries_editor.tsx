@@ -18,6 +18,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { SettingsEntryListHost } from './settings_entry_row';
+import { firstUnusedName } from '../../../shared/ui/schema_property_builder';
 
 export interface SettingsEditorAddControls {
   readonly onAdd: () => void;
@@ -118,9 +119,15 @@ export function SettingsEntriesEditor<T extends SettingsEntry>({
 
   const handleAdd = useCallback(() => {
     if (draftField || readOnly) return;
-    const nextIndex = fields.length + 1;
-    setDraftField(config.createEmpty(`${config.namePrefix}${nextIndex}`));
-  }, [config, draftField, fields.length, readOnly]);
+    setDraftField(
+      config.createEmpty(
+        firstUnusedName(
+          config.namePrefix,
+          fields.map((field) => field.name)
+        )
+      )
+    );
+  }, [config, draftField, fields, readOnly]);
 
   useEffect(() => {
     if (!onAddControlsChange) return undefined;

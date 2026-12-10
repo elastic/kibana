@@ -22,6 +22,7 @@ import {
   SchemaPropertyList,
   schemaPropertyNameErrorMessage,
   type SchemaPropertyType,
+  useNameDraft,
   validateSchemaPropertyName,
 } from '../../../shared/ui/schema_property_builder';
 
@@ -33,14 +34,27 @@ export const SettingsEntryOutputFields = ({
   field,
   siblings,
   readOnly,
+  deferName,
   onUpdate,
 }: {
   readonly field: OutputField;
   readonly siblings: readonly OutputField[];
   readonly readOnly?: boolean;
+  /** The name is applied when the field is left, because applying it can ask for a confirmation. */
+  readonly deferName: boolean;
   readonly onUpdate: (next: OutputField) => void;
 }) => {
-  const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
+  const nameInput = useNameDraft(
+    field.name,
+    // A committed row only takes a name it can be saved under: one that is taken would overwrite the other entry.
+    (name) => {
+      if (!deferName || validateSchemaPropertyName(name, siblings, field.id) === null) {
+        onUpdate({ ...field, name });
+      }
+    },
+    () => deferName
+  );
+  const nameError = validateSchemaPropertyName(nameInput.value, siblings, field.id);
 
   return (
     <>
@@ -58,17 +72,16 @@ export const SettingsEntryOutputFields = ({
                   })
                 : undefined
             }
-            isInvalid={nameError != null && field.name.length > 0}
+            isInvalid={nameError != null && nameInput.value.length > 0}
             error={schemaPropertyNameErrorMessage(nameError)}
             fullWidth
           >
             <EuiFieldText
-              isInvalid={nameError != null && field.name.length > 0}
+              isInvalid={nameError != null && nameInput.value.length > 0}
               compressed
               fullWidth
-              value={field.name}
+              {...nameInput}
               disabled={readOnly}
-              onChange={(e) => onUpdate({ ...field, name: e.target.value })}
               data-test-subj={`workflowSettingsOutputName-${field.id}`}
             />
           </EuiFormRow>

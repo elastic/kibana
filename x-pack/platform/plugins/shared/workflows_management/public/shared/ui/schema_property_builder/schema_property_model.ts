@@ -58,6 +58,14 @@ export const validateSchemaPropertyName = (
   return null;
 };
 
+/** `prefix` followed by the lowest number that no name in `taken` already ends with: `input_1`, `input_2`, ... */
+export const firstUnusedName = (prefix: string, taken: Iterable<string>): string => {
+  const names = new Set([...taken].map((name) => name.trim()));
+  let next = 1;
+  while (names.has(`${prefix}${next}`)) next++;
+  return `${prefix}${next}`;
+};
+
 const readType = (schema: JsonSchema): SchemaPropertyType => {
   if (schema.format === 'date' || schema.format === 'date-time') return 'date';
   const t = schema.type;
