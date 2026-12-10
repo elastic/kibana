@@ -988,6 +988,34 @@ describe('SearchBoostPage', () => {
       );
     });
 
+    it('starts a new profile form without the name error of a profile saved before', async () => {
+      const http = createHttp();
+      http.post.mockRejectedValueOnce(
+        createFetchError({
+          response: new Response(null, { status: 409 }),
+          body: { message: 'taken', attributes: { code: 'name_in_use' } },
+        })
+      );
+      renderPage({ http, initialPath: '/rules', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostCreateRule'));
+      const ruleForm = await findRuleForm();
+      await userEvent.click(ruleForm.getByTestId('searchBoostRuleFlyoutCreateProfile'));
+      await userEvent.type(screen.getByTestId('searchBoostProfileFlyoutName'), 'archive-slow');
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveAndUse'));
+      expect(
+        await screen.findByText('A boost profile with this name already exists.')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(ruleForm.getByTestId('searchBoostRuleFlyoutCreateProfile'));
+
+      expect(screen.getByTestId('searchBoostProfileFlyoutName')).toHaveValue('');
+      expect(
+        screen.queryByText('A boost profile with this name already exists.')
+      ).not.toBeInTheDocument();
+    });
+
     it('edits a rule from its details page', async () => {
       renderPage({ initialPath: '/rules/catalog', canEdit: true });
 

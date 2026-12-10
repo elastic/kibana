@@ -32,7 +32,10 @@ export const useProfileSave = () => {
     return outcome.status === 'saved';
   };
 
-  return { isSaving, isNameTaken, save };
+  /** For a form that starts over, so it doesn't show what the last one's save found. */
+  const resetNameTaken = () => setIsNameTaken(false);
+
+  return { isSaving, isNameTaken, save, resetNameTaken };
 };
 
 /** Saves a rule from a flyout, keeping what the flyout shows while and after saving. */

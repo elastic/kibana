@@ -63,8 +63,11 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
   const { data: targets } = targetsQuery;
   const { data: limits } = limitsQuery;
 
-  const openProfileForm = (context: CreateProfileForRuleContext) =>
-    new Promise<string | undefined>((resolve) => setProfileForm({ context, resolve }));
+  const openProfileForm = (context: CreateProfileForRuleContext) => {
+    // The form starts empty, so it shouldn't show that the name of the last one was taken.
+    profileSave.resetNameTaken();
+    return new Promise<string | undefined>((resolve) => setProfileForm({ context, resolve }));
+  };
 
   const closeProfileForm = (profileName?: string) => {
     profileForm?.resolve(profileName);
