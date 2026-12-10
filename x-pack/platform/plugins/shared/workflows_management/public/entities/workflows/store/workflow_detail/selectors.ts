@@ -36,6 +36,12 @@ export const selectWorkflowTags = createSelector(
   (workflow) => workflow?.tags ?? []
 );
 
+/** The baseline only changes when a create session is seeded, so it is classified once, not on every edit. */
+const selectIsBaselineStructurallyEmpty = createSelector(
+  [(state: RootState) => state.detail.baselineYaml],
+  (baselineYaml) => baselineYaml !== undefined && isStructurallyEmptyWorkflowYaml(baselineYaml)
+);
+
 /**
  * Document dirtiness for leave-confirm + header badge.
  * Saved workflows: YAML differs from last saved. Never-saved: differs from create
@@ -49,8 +55,9 @@ export const selectHasChanges = createSelector(
     (state: RootState) => state.detail.workflow?.yaml,
     (state: RootState) => state.detail.yamlString,
     (state: RootState) => state.detail.baselineYaml,
+    selectIsBaselineStructurallyEmpty,
   ],
-  (savedYaml, yamlString, baselineYaml) => {
+  (savedYaml, yamlString, baselineYaml, isBaselineEmpty) => {
     if (savedYaml != null || baselineYaml === undefined) {
       return yamlString !== savedYaml;
     }
@@ -59,7 +66,7 @@ export const selectHasChanges = createSelector(
     }
     // Only a scaffold that was empty to begin with can come back to "unchanged" by emptying it.
     return !(
-      isStructurallyEmptyWorkflowYaml(baselineYaml) &&
+      isBaselineEmpty &&
       isStructurallyEmptyWorkflowYaml(yamlString) &&
       isSameOutsideStructure(yamlString, baselineYaml)
     );
