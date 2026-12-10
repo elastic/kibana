@@ -26,6 +26,11 @@ const TITLES = ['History v1', 'History v2'];
 test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
   let sessionId: string;
 
+  // the worker's space starts without data views, and Discover shows its no-data prompt instead of the app
+  test.beforeAll(async ({ discoverScoutSpace }) => {
+    await discoverScoutSpace.setupDiscoverDefaults();
+  });
+
   test.beforeEach(async ({ kbnClient, esClient, config, browserAuth, scoutSpace }) => {
     sessionId = createId('discover-history-ui');
 
@@ -55,6 +60,10 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
       sessionIds: [sessionId],
       space: scoutSpace.id,
     });
+  });
+
+  test.afterAll(async ({ discoverScoutSpace }) => {
+    await discoverScoutSpace.teardownDiscoverDefaults();
   });
 
   test('lists the versions, previews an older one and restores it', async ({
