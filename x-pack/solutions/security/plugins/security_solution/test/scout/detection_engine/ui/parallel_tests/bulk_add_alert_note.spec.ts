@@ -40,7 +40,9 @@ const NOTES_READ_ONLY_ROLE: KibanaRole = {
   ],
 };
 
-spaceTest.describe('Bulk add note to alerts', { tag: [...tags.stateful.classic] }, () => {
+const SPEC_TAGS = [...tags.stateful.classic, ...tags.serverless.security.complete];
+
+spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   let ruleName: string;
   let sourceIndex: string;
   let alertIds: string[];
