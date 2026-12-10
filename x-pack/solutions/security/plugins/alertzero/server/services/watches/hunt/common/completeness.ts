@@ -56,6 +56,16 @@ export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boole
   RETRYABLE_REASONS.has(reason);
 
 /**
+ * Whether a gap is a match the hunt could not tie to the report. The query ran, so nothing was
+ * left unsearched, and the same rows come back, so it never keeps a report retryable. It is not
+ * settled either: when the report is retried for another reason the technique is searched again,
+ * because IOC Hunt may have matched an indicator on that host by then, and a retry that skipped
+ * it would report no gap for it and read as clean.
+ */
+export const isUnlinkedMatch = (reason: HuntIncompleteReason): boolean =>
+  reason === 'unlinked_to_report';
+
+/**
  * Reasons that stop being retryable when Tier 1 mapped nothing to search
  * (`no_searchable_terms`) and the report also handed Tier 2 no indicators. Grounding
  * checks a generated query against report text plus every indicator value (including

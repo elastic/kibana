@@ -975,8 +975,8 @@ export const huntBehavior = async (
         reason: 'generation_budget' as const,
         technique_id,
         detail:
-          `${technique_id} was left unsearched by an earlier run and this run's extraction did ` +
-          `not return it, so it was not searched and gets no further run.`,
+          `${technique_id} was left open by an earlier run and this run's extraction did not ` +
+          `return it, so this run did not search it and it gets no further run.`,
       }));
 
   const rowLimit = size ?? rowLimitFromParams;
