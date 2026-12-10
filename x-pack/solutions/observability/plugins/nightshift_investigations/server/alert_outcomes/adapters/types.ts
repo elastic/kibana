@@ -31,8 +31,20 @@ export interface ProviderAdapter {
     context: AdapterContext
   ): Promise<ResolveResult>;
   /**
-   * Checks refs in as few source calls as possible. Resolves to one result per ref, in the same
-   * order, so two refs naming the same alert through different connectors keep their own results.
+   * Checks refs in as few source calls as possible, passing each group of results to `report` as
+   * soon as its source call settles, so a slow or unresponsive source never holds back another.
+   * Each ref is reported once, by its index in `refs`, so two refs naming the same alert through
+   * different connectors keep their own results. Resolves once every report has resolved.
    */
-  check(refs: AlertRef[], context: AdapterContext, now: number): Promise<CheckResult[]>;
+  check(
+    refs: AlertRef[],
+    context: AdapterContext,
+    now: number,
+    report: (results: ReportedCheck[]) => Promise<void>
+  ): Promise<void>;
+}
+
+export interface ReportedCheck {
+  index: number;
+  result: CheckResult;
 }

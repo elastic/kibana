@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { NightshiftTelemetryClient } from '../telemetry';
-import { getProviderAdapterById, type AdapterContext } from './adapters';
+import { getProviderAdapterById, type AdapterContext, type ReportedCheck } from './adapters';
 import type { AlertOutcomeTrackingStore, StoredTrackingRecord } from './tracking_store';
 import type { AlertRef, CheckResult, StopReason, TrackingRecord } from './types';
 
@@ -302,14 +302,81 @@ export const pollAlertOutcomes = async (
       }
     }
 
+    const saveCheck = async (
+      stored: StoredTrackingRecord,
+      check: CheckResult,
+      counts: CheckCounts
+    ) => {
+      const at = clock();
+      const iso = new Date(at).toISOString();
+      const checkCount = (stored.record.check_count ?? 0) + 1;
+      counts.checked++;
+      result.checked++;
+      switch (check.status) {
+        case 'firing':
+          counts.firing++;
+          await trackingStore.update(stored, {
+            last_status: 'firing',
+            last_checked_at: iso,
+            check_count: checkCount,
+            last_firing_at: iso,
+            next_check_at: next,
+            consecutive_failures: 0,
+            updated_at: iso,
+          });
+          break;
+        case 'recovered':
+          counts.recovered++;
+          await handOff(stored, check, at);
+          break;
+        case 'stale':
+        case 'unknown':
+          // A quiet alert may belong to a slow rule; only the source or the hard cap ends it.
+          if (check.status === 'stale') counts.stale++;
+          else counts.unknown++;
+          if (check.status === 'unknown' && check.stop) {
+            await stop(stored, check.stop, at);
+          } else {
+            await trackingStore.update(stored, {
+              last_status: check.status,
+              last_checked_at: iso,
+              check_count: checkCount,
+              next_check_at: next,
+              consecutive_failures: 0,
+              updated_at: iso,
+            });
+          }
+          break;
+        case 'error': {
+          counts.errors++;
+          result.errors++;
+          const failures =
+            check.kind === 'access_denied'
+              ? stored.record.consecutive_failures + 1
+              : stored.record.consecutive_failures;
+          if (failures >= MAX_CONSECUTIVE_FAILURES) {
+            await stop(stored, 'access_lost', at);
+          } else {
+            await trackingStore.update(stored, {
+              last_status: 'error',
+              last_checked_at: iso,
+              check_count: checkCount,
+              next_check_at: next,
+              consecutive_failures: failures,
+              updated_at: iso,
+            });
+          }
+          logger.debug(
+            `Alert outcome check failed for investigation "${stored.record.investigation_id}" (${check.kind}, ${failures}/${MAX_CONSECUTIVE_FAILURES} access failures): ${check.message}`
+          );
+          break;
+        }
+      }
+    };
+
     for (const [adapterId, records] of checkable) {
       if (!hasTime()) break;
       const adapter = getProviderAdapterById(adapterId)!;
-      const checks = await adapter.check(
-        records.map(({ record }) => record.ref!),
-        deps.adapterContext,
-        clock()
-      );
       const counts: CheckCounts = {
         checked: 0,
         firing: 0,
@@ -318,75 +385,33 @@ export const pollAlertOutcomes = async (
         unknown: 0,
         errors: 0,
       };
-      for (const [index, stored] of records.entries()) {
-        if (!hasTime()) break;
-        const at = clock();
-        const iso = new Date(at).toISOString();
-        const check: CheckResult = checks[index] ?? { status: 'unknown' };
-        const checkCount = (stored.record.check_count ?? 0) + 1;
-        counts.checked++;
-        result.checked++;
-        switch (check.status) {
-          case 'firing':
-            counts.firing++;
-            await trackingStore.update(stored, {
-              last_status: 'firing',
-              last_checked_at: iso,
-              check_count: checkCount,
-              last_firing_at: iso,
-              next_check_at: next,
-              consecutive_failures: 0,
-              updated_at: iso,
-            });
-            break;
-          case 'recovered':
-            counts.recovered++;
-            await handOff(stored, check, at);
-            break;
-          case 'stale':
-          case 'unknown':
-            // A quiet alert may belong to a slow rule; only the source or the hard cap ends it.
-            if (check.status === 'stale') counts.stale++;
-            else counts.unknown++;
-            if (check.status === 'unknown' && check.stop) {
-              await stop(stored, check.stop, at);
-            } else {
-              await trackingStore.update(stored, {
-                last_status: check.status,
-                last_checked_at: iso,
-                check_count: checkCount,
-                next_check_at: next,
-                consecutive_failures: 0,
-                updated_at: iso,
-              });
-            }
-            break;
-          case 'error': {
-            counts.errors++;
-            result.errors++;
-            const failures =
-              check.kind === 'access_denied'
-                ? stored.record.consecutive_failures + 1
-                : stored.record.consecutive_failures;
-            if (failures >= MAX_CONSECUTIVE_FAILURES) {
-              await stop(stored, 'access_lost', at);
-            } else {
-              await trackingStore.update(stored, {
-                last_status: 'error',
-                last_checked_at: iso,
-                check_count: checkCount,
-                next_check_at: next,
-                consecutive_failures: failures,
-                updated_at: iso,
-              });
-            }
-            logger.debug(
-              `Alert outcome check failed for investigation "${stored.record.investigation_id}" (${check.kind}, ${failures}/${MAX_CONSECUTIVE_FAILURES} access failures): ${check.message}`
-            );
-            break;
+      const saved = new Set<number>();
+      // The adapter reports groups concurrently; saving them one at a time keeps the writes and
+      // the recovery rounds they queue as sequential as a single batch.
+      let saving = Promise.resolve();
+      const save = (checks: ReportedCheck[]) => {
+        saving = saving.then(async () => {
+          for (const { index, result: check } of checks) {
+            if (!hasTime()) break;
+            const stored = records[index];
+            if (!stored || saved.has(index)) continue;
+            saved.add(index);
+            await saveCheck(stored, check, counts);
           }
-        }
-      }
+        });
+        return saving;
+      };
+      await adapter.check(
+        records.map(({ record }) => record.ref!),
+        deps.adapterContext,
+        clock(),
+        save
+      );
+      await save(
+        records.flatMap((_, index) =>
+          saved.has(index) ? [] : [{ index, result: { status: 'unknown' as const } }]
+        )
+      );
       telemetry?.reportAlertOutcomeChecks({ source: adapter.source, ...counts });
     }
   } catch (error) {

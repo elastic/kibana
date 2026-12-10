@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import type { IdentityProposal } from '../types';
+import type { AlertRef, CheckResult, IdentityProposal } from '../types';
 import {
+  CHECK_SEARCH_TIMEOUT_MS,
   ELASTIC_V1_ADAPTER_ID,
   ELASTICSEARCH_CONNECTOR_TYPE_ID,
   STALE_AFTER_MS,
@@ -15,7 +16,7 @@ import {
   tokenizeInstanceKey,
   wasActiveAt,
 } from './elastic_v1';
-import type { AdapterContext } from './types';
+import type { AdapterContext, ReportedCheck } from './types';
 
 const POST = '2026-11-24T10:00:00.000Z';
 const NOW = Date.parse('2026-11-24T10:30:00.000Z');
@@ -446,6 +447,13 @@ describe('elastic v1 alerts adapter', () => {
       connector_id: connectorId,
       metadata: { alert_uuid: uuid },
     });
+    const checkAll = async (refs: AlertRef[], context: AdapterContext) => {
+      const results: CheckResult[] = [];
+      await elasticV1AlertsAdapter.check(refs, context, NOW, async (reported) => {
+        for (const { index, result } of reported) results[index] = result;
+      });
+      return results;
+    };
 
     it('checks the alerts of a connector in one search and uses the latest document of each', async () => {
       const { context, actionsClient } = createContext({
@@ -458,11 +466,7 @@ describe('elastic v1 alerts adapter', () => {
           alertDoc({ 'kibana.alert.uuid': 'alert-2' }),
         ],
       });
-      const results = await elasticV1AlertsAdapter.check(
-        [ref('alert-1'), ref('alert-2'), ref('alert-3')],
-        context,
-        NOW
-      );
+      const results = await checkAll([ref('alert-1'), ref('alert-2'), ref('alert-3')], context);
       expect(actionsClient.execute).toHaveBeenCalledTimes(1);
       expect(actionsClient.execute.mock.calls[0][0].params.subActionParams.query).toEqual({
         bool: { filter: [{ terms: { 'kibana.alert.uuid': ['alert-1', 'alert-2', 'alert-3'] } }] },
@@ -481,11 +485,7 @@ describe('elastic v1 alerts adapter', () => {
           : { status: 'ok', data: { hits: { hits: [alertDoc()] } } }
       );
       const { context } = createContext({ execute });
-      const results = await elasticV1AlertsAdapter.check(
-        [ref('alert-1'), ref('alert-9', 'broken')],
-        context,
-        NOW
-      );
+      const results = await checkAll([ref('alert-1'), ref('alert-9', 'broken')], context);
       expect(execute).toHaveBeenCalledTimes(2);
       expect(results).toEqual([
         expect.objectContaining({ status: 'firing' }),
@@ -503,11 +503,7 @@ describe('elastic v1 alerts adapter', () => {
             }
       );
       const { context } = createContext({ execute });
-      const results = await elasticV1AlertsAdapter.check(
-        [ref('alert-1'), ref('alert-1', 'broken')],
-        context,
-        NOW
-      );
+      const results = await checkAll([ref('alert-1'), ref('alert-1', 'broken')], context);
       expect(results).toEqual([
         expect.objectContaining({ status: 'recovered' }),
         { status: 'error', kind: 'transient', message: 'connect ECONNREFUSED' },
@@ -534,7 +530,7 @@ describe('elastic v1 alerts adapter', () => {
       'counts a connector that has %s as an access failure without searching',
       async (_, options) => {
         const { context, actionsClient } = createContext(options);
-        const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+        const [result] = await checkAll([ref('alert-1')], context);
         expect(result).toMatchObject({ status: 'error', kind: 'access_denied' });
         expect(actionsClient.execute).not.toHaveBeenCalled();
       }
@@ -544,7 +540,7 @@ describe('elastic v1 alerts adapter', () => {
       const { context, actionsClient } = createContext({
         get: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
       });
-      const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+      const [result] = await checkAll([ref('alert-1')], context);
       expect(result).toEqual({
         status: 'error',
         kind: 'transient',
@@ -555,16 +551,65 @@ describe('elastic v1 alerts adapter', () => {
 
     it('reports partial results as a transient error', async () => {
       const { context } = createContext({ responseExtras: { _shards: { failed: 1 } } });
-      const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+      const [result] = await checkAll([ref('alert-1')], context);
       expect(result).toMatchObject({ status: 'error', kind: 'transient' });
+    });
+
+    it('reports each connector as it answers, and one that stops answering as a transient error', async () => {
+      jest.useFakeTimers();
+      try {
+        const execute = jest.fn(({ actionId }: { actionId: string }) =>
+          actionId === 'unresponsive'
+            ? new Promise(() => {})
+            : Promise.resolve({ status: 'ok', data: { hits: { hits: [alertDoc()] } } })
+        );
+        const { context } = createContext({ execute });
+        const reports: ReportedCheck[][] = [];
+        const done = elasticV1AlertsAdapter.check(
+          [ref('alert-9', 'unresponsive'), ref('alert-1')],
+          context,
+          NOW,
+          async (reported) => {
+            reports.push(reported);
+          }
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        expect(reports).toEqual([
+          [{ index: 1, result: expect.objectContaining({ status: 'firing' }) }],
+        ]);
+
+        await jest.advanceTimersByTimeAsync(CHECK_SEARCH_TIMEOUT_MS);
+        await done;
+        expect(reports[1]).toEqual([
+          {
+            index: 0,
+            result: {
+              status: 'error',
+              kind: 'transient',
+              message: `The search did not respond within ${CHECK_SEARCH_TIMEOUT_MS / 1000}s`,
+            },
+          },
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reports refs it cannot check as unknown', async () => {
+      const { context, actionsClient } = createContext();
+      const results = await checkAll(
+        [{ adapter: ELASTIC_V1_ADAPTER_ID, connector_id: 'remote-es', metadata: {} }],
+        context
+      );
+      expect(results).toEqual([{ status: 'unknown' }]);
+      expect(actionsClient.execute).not.toHaveBeenCalled();
     });
 
     it('chunks large batches', async () => {
       const { context, actionsClient } = createContext({ hits: [] });
-      await elasticV1AlertsAdapter.check(
+      await checkAll(
         Array.from({ length: 250 }, (_, i) => ref(`alert-${i}`)),
-        context,
-        NOW
+        context
       );
       expect(actionsClient.execute).toHaveBeenCalledTimes(3);
     });

@@ -18,7 +18,7 @@ import type {
   UntrackableReason,
 } from '../types';
 import { LOCAL_CONNECTOR_ID } from '../types';
-import type { AdapterContext, ProviderAdapter } from './types';
+import type { AdapterContext, ProviderAdapter, ReportedCheck } from './types';
 
 export const ELASTIC_V1_ADAPTER_ID = 'elastic_v1';
 export const ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
@@ -33,6 +33,11 @@ const POST_TIME_TOLERANCE_MS = 2 * 60_000;
 const MAX_RESOLVE_CANDIDATES = 20;
 const MAX_RULE_CANDIDATES = 50;
 const CHECK_CHUNK_SIZE = 100;
+/**
+ * Well under the poll's budget and the Actions response timeout (60s by default), so a cluster
+ * that stops answering costs its own records a transient error instead of the whole poll.
+ */
+export const CHECK_SEARCH_TIMEOUT_MS = 15_000;
 
 const FIELDS = {
   uuid: 'kibana.alert.uuid',
@@ -114,11 +119,13 @@ const searchAlerts = async (
   { actionsClient }: AdapterContext,
   connectorId: string,
   query: Record<string, unknown>,
-  size: number
+  size: number,
+  timeoutMs?: number
 ): Promise<AlertDoc[]> => {
   let result: Awaited<ReturnType<AdapterContext['actionsClient']['execute']>>;
+  let timer: NodeJS.Timeout | undefined;
   try {
-    result = await actionsClient.execute({
+    const execution = actionsClient.execute({
       actionId: connectorId,
       params: {
         subAction: SEARCH_SUB_ACTION,
@@ -131,9 +138,23 @@ const searchAlerts = async (
         },
       },
     });
+    result =
+      timeoutMs === undefined
+        ? await execution
+        : await Promise.race([
+            execution,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`The search did not respond within ${timeoutMs / 1000}s`)),
+                timeoutMs
+              );
+            }),
+          ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new SearchError(isAccessError(message) ? 'access_denied' : 'transient', message);
+  } finally {
+    clearTimeout(timer);
   }
   if (result.status === 'error') {
     const message = result.serviceMessage ?? result.message ?? 'unknown error';
@@ -430,18 +451,24 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
     return { ref: toAlertRef(connectorId, ruleActive[0]) };
   },
 
-  async check(refs, context, now) {
-    const results: CheckResult[] = refs.map(() => ({ status: 'unknown' }));
+  async check(refs, context, now, report) {
+    const unchecked: ReportedCheck[] = [];
     const byConnector = new Map<string, Array<{ index: number; uuid: string }>>();
     refs.forEach((ref, index) => {
       const uuid = alertUuidOf(ref);
-      if (!ref.connector_id || !uuid) return;
+      if (!ref.connector_id || !uuid) {
+        unchecked.push({ index, result: { status: 'unknown' } });
+        return;
+      }
       byConnector.set(ref.connector_id, [
         ...(byConnector.get(ref.connector_id) ?? []),
         { index, uuid },
       ]);
     });
-    for (const [connectorId, entries] of byConnector) {
+    const checkConnector = async (
+      connectorId: string,
+      entries: Array<{ index: number; uuid: string }>
+    ) => {
       const connector = await readableConnector(context, connectorId);
       if (!connector.ok) {
         // A deleted connector, or one whose search was turned off, counts toward `access_lost`
@@ -451,33 +478,44 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
           kind: connector.kind === 'transient' ? 'transient' : 'access_denied',
           message: connector.detail.slice(0, 500),
         };
-        for (const { index } of entries) results[index] = result;
-        continue;
+        await report(entries.map(({ index }) => ({ index, result })));
+        return;
       }
       for (let i = 0; i < entries.length; i += CHECK_CHUNK_SIZE) {
         const chunk = entries.slice(i, i + CHECK_CHUNK_SIZE);
         const uuids = [...new Set(chunk.map(({ uuid }) => uuid))];
+        let results: ReportedCheck[];
         try {
           const docs = await searchAlerts(
             context,
             connectorId,
             { bool: { filter: [{ terms: { [FIELDS.uuid]: uuids } }] } },
-            uuids.length * 2
+            uuids.length * 2,
+            CHECK_SEARCH_TIMEOUT_MS
           );
           // Sorted newest first, so the first document of a uuid is its latest state.
           const latest = new Map<string, AlertDoc>();
           for (const doc of docs) {
             if (doc.uuid && !latest.has(doc.uuid)) latest.set(doc.uuid, doc);
           }
-          for (const { index, uuid } of chunk) {
-            results[index] = toCheckResult(latest.get(uuid), now);
-          }
+          results = chunk.map(({ index, uuid }) => ({
+            index,
+            result: toCheckResult(latest.get(uuid), now),
+          }));
         } catch (error) {
           const result = checkErrorOf(error);
-          for (const { index } of chunk) results[index] = result;
+          results = chunk.map(({ index }) => ({ index, result }));
         }
+        await report(results);
       }
-    }
-    return results;
+    };
+    if (unchecked.length > 0) await report(unchecked);
+    const settled = await Promise.allSettled(
+      [...byConnector].map(([connectorId, entries]) => checkConnector(connectorId, entries))
+    );
+    const failure = settled.find(
+      (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected'
+    );
+    if (failure) throw failure.reason;
   },
 };

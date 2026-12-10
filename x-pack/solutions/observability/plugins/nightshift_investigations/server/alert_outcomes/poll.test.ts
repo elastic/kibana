@@ -16,9 +16,12 @@ import {
   pollAlertOutcomes,
   type PollAlertOutcomesDeps,
 } from './poll';
+import type { ReportedCheck } from './adapters';
 import type { AlertOutcomeTrackingStore, StoredTrackingRecord } from './tracking_store';
 import type { AlertRef, CheckResult, TrackingRecord } from './types';
 
+/** Answers a whole batch at once, reported to the poll as one group. */
+const mockBatchCheck = jest.fn();
 jest.mock('./adapters/elastic_v1', () => ({
   ...jest.requireActual('./adapters/elastic_v1'),
   elasticV1AlertsAdapter: {
@@ -29,7 +32,17 @@ jest.mock('./adapters/elastic_v1', () => ({
   },
 }));
 
-const check = elasticV1AlertsAdapter.check as jest.Mock;
+const reportedCheck = elasticV1AlertsAdapter.check as jest.Mock;
+const reportBatch = async (
+  refs: AlertRef[],
+  _context: unknown,
+  _now: number,
+  report: (results: ReportedCheck[]) => Promise<void>
+) => {
+  const results: CheckResult[] = await mockBatchCheck(refs);
+  await report(results.map((result, index) => ({ index, result })));
+};
+const check = mockBatchCheck;
 const NOW = Date.parse('2026-11-24T12:00:00.000Z');
 const iso = (ms: number) => new Date(ms).toISOString();
 const NEXT_CHECK = iso(NOW + POLL_INTERVAL_MS - SCHEDULE_SLACK_MS);
@@ -115,6 +128,7 @@ const setup = ({
 } = {}) => {
   const store = new FakeTrackingStore();
   check.mockReset().mockImplementation(resultsFor(results));
+  reportedCheck.mockReset().mockImplementation(reportBatch);
   const telemetry = { reportAlertOutcome: jest.fn(), reportAlertOutcomeChecks: jest.fn() };
   const deps = {
     trackingStore: store as unknown as AlertOutcomeTrackingStore,
@@ -528,6 +542,61 @@ describe('pollAlertOutcomes', () => {
       pollAlertOutcomes(deps, { spaceId: 'default', deadline: NOW + 60_000 })
     ).resolves.toMatchObject({ timed_out: true, checked: 0 });
     expect(store.record('inv-1').next_check_at).toBe(tracking().next_check_at);
+  });
+
+  it('saves each group as the adapter reports it, so a slow source does not hold back the rest', async () => {
+    const { store, deps } = setup({ statuses: { 'inv-1': 'open', 'inv-2': 'open' } });
+    store.put(tracking());
+    store.put(
+      tracking({
+        investigation_id: 'inv-2',
+        ref: {
+          adapter: ELASTIC_V1_ADAPTER_ID,
+          connector_id: 'unresponsive-es',
+          metadata: { alert_uuid: 'alert-2' },
+        },
+      })
+    );
+    let clock = NOW;
+    deps.now = () => clock;
+    reportedCheck.mockImplementation(
+      async (
+        refs: AlertRef[],
+        _context: unknown,
+        _now: number,
+        report: (results: ReportedCheck[]) => Promise<void>
+      ) => {
+        const index = (uuid: string) =>
+          refs.findIndex(({ metadata }) => metadata.alert_uuid === uuid);
+        await report([{ index: index('alert-1'), result: { status: 'firing' } }]);
+        clock = NOW + 61_000;
+        await report([
+          {
+            index: index('alert-2'),
+            result: { status: 'error', kind: 'transient', message: 'no response' },
+          },
+        ]);
+      }
+    );
+    await expect(
+      pollAlertOutcomes(deps, { spaceId: 'default', deadline: NOW + 60_000 })
+    ).resolves.toMatchObject({ timed_out: true, checked: 1 });
+    expect(store.record('inv-1')).toMatchObject({
+      last_status: 'firing',
+      next_check_at: NEXT_CHECK,
+    });
+    expect(store.record('inv-2').next_check_at).toBe(tracking().next_check_at);
+  });
+
+  it('checks a record the adapter never reported as unknown', async () => {
+    const { store, poll } = setup();
+    store.put(tracking());
+    reportedCheck.mockImplementation(async () => {});
+    await expect(poll()).resolves.toMatchObject({ checked: 1 });
+    expect(store.record('inv-1')).toMatchObject({
+      last_status: 'unknown',
+      next_check_at: NEXT_CHECK,
+    });
   });
 
   it('only reads records of its space', async () => {
