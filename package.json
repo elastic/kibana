@@ -73,7 +73,7 @@
     "url": "https://github.com/elastic/kibana.git"
   },
   "engines": {
-    "node": "24.22.3",
+    "node": "24.24.0",
     "pnpm": "~12.17.0"
   },
   "resolutions": {
@@ -916,6 +916,7 @@
     "@kbn/licensing-plugin": "workspace:*",
     "@kbn/licensing-types": "workspace:*",
     "@kbn/links-plugin": "workspace:*",
+    "@kbn/liquid-engine": "workspace:*",
     "@kbn/lists-plugin": "workspace:*",
     "@kbn/llm-tasks-plugin": "workspace:*",
     "@kbn/llm-trace-waterfall": "workspace:*",
@@ -1732,7 +1733,7 @@
     "type-fest": "4.41.0",
     "typescript-fsa": "3.0.0",
     "typescript-fsa-reducers": "1.2.2",
-    "undici": "7.30.2",
+    "undici": "7.30.4",
     "unidiff": "1.0.4",
     "unified": "9.2.2",
     "use-resize-observer": "9.1.0",
