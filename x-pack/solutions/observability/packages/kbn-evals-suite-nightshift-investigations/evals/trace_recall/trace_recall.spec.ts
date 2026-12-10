@@ -17,6 +17,7 @@ import type { TraceRecallExample, TraceRecallTaskOutput } from './types';
 
 const suiteTags = [...tags.stateful.classic];
 const BULK_BATCH_BYTES = 8_000_000;
+const PREVIEW_CHARS = 300;
 
 const flattenAttributes = (attributes: Record<string, unknown>): string =>
   Object.entries(attributes)
@@ -67,8 +68,8 @@ evaluate.describe('Nightshift trace recall', { tag: suiteTags }, () => {
       );
 
       // One document per span: `text` is the span's attributes flattened to `key: value` lines in a
-      // `wildcard` field, which the grep tool queries with `*term*`. Only `trace_id` is kept in
-      // `_source`.
+      // `wildcard` field, which the grep tool queries with `*term*`. `seq` orders the spans of a
+      // trace so the tool can show the spans around a match.
       const exists = await esClient.indices.exists({ index });
       if (!exists) {
         await esClient.indices.create({
@@ -76,8 +77,13 @@ evaluate.describe('Nightshift trace recall', { tag: suiteTags }, () => {
           settings: { number_of_shards: 2, number_of_replicas: 0, refresh_interval: '-1' },
           mappings: {
             dynamic: false,
-            _source: { excludes: ['text'] },
-            properties: { trace_id: { type: 'keyword' }, text: { type: 'wildcard' } },
+            properties: {
+              trace_id: { type: 'keyword' },
+              seq: { type: 'integer' },
+              name: { type: 'keyword', index: false },
+              preview: { type: 'keyword', index: false },
+              text: { type: 'wildcard' },
+            },
           },
         });
         let batch: unknown[] = [];
@@ -98,10 +104,21 @@ evaluate.describe('Nightshift trace recall', { tag: suiteTags }, () => {
           if (!line) continue;
           const span = JSON.parse(line) as {
             trace_id: string;
+            seq?: number;
+            name?: string;
             attributes?: Record<string, unknown>;
           };
           const text = flattenAttributes(span.attributes ?? {});
-          batch.push({ index: { _index: index } }, { trace_id: span.trace_id, text });
+          batch.push(
+            { index: { _index: index } },
+            {
+              trace_id: span.trace_id,
+              seq: span.seq,
+              name: span.name,
+              preview: text.slice(0, PREVIEW_CHARS),
+              text,
+            }
+          );
           batchBytes += text.length;
           if (batchBytes >= BULK_BATCH_BYTES) await flush();
         }

@@ -61,4 +61,62 @@ describe('nightshift_trace_grep', () => {
     const { result } = await runTool({ terms: ['checkout-service', 'timeout'], max_traces: 1 });
     expect((result?.data as { returned: number }).returned).toBe(1);
   });
+  describe('with context spans enabled', () => {
+    afterEach(() => {
+      delete process.env.NIGHTSHIFT_TRACE_GREP_CONTEXT;
+    });
+
+    it('adds an excerpt of the best matching span and its neighbours to each trace', async () => {
+      process.env.NIGHTSHIFT_TRACE_GREP_CONTEXT = '2';
+      const traceId = 'b'.repeat(32);
+      const search = jest.fn().mockImplementation(async ({ query }) => {
+        if (query.ids) {
+          return {
+            hits: {
+              hits: [{ _source: { text: 'noise '.repeat(80) + 'Checkout-Service timed out' } }],
+            },
+          };
+        }
+        if (query.bool.filter) {
+          return {
+            hits: {
+              hits: [
+                { _source: { seq: 3, name: 'chat', preview: 'before' } },
+                { _source: { seq: 4, name: 'execute_tool bash', preview: 'the match' } },
+              ],
+            },
+          };
+        }
+        return {
+          hits: {
+            hits: [
+              { _id: 'weak', _source: { trace_id: traceId, seq: 1 }, matched_queries: ['t1'] },
+              {
+                _id: 'best',
+                _source: { trace_id: traceId, seq: 4 },
+                matched_queries: ['t0', 't1'],
+              },
+            ],
+          },
+        };
+      });
+      const tool = createTraceGrepTool();
+      const result = await tool.handler({ terms: ['checkout-service', 'timed out'] }, {
+        esClient: { asCurrentUser: { search } },
+      } as never);
+      const [{ data }] = 'results' in result ? result.results : [];
+      const { context } = (
+        data as {
+          traces: Array<{
+            context: { matched_span: number; excerpt: string; spans: Array<{ seq: number }> };
+          }>;
+        }
+      ).traces[0];
+      expect(context.matched_span).toBe(4);
+      expect(context.excerpt).toContain('Checkout-Service timed out');
+      expect(context.spans.map(({ seq }) => seq)).toEqual([3, 4]);
+      const windowQuery = search.mock.calls.find(([{ query }]) => query.bool?.filter)?.[0].query;
+      expect(windowQuery.bool.filter[1]).toEqual({ range: { seq: { gte: 2, lte: 6 } } });
+    });
+  });
 });

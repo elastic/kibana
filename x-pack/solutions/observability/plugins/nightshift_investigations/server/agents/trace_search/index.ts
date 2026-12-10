@@ -20,7 +20,7 @@ Work fast, you have about 20 seconds in total:
 1. Read the learning and pick 6 to 12 distinctive literals from it: identifiers, service or index names, error strings, numbers, uncommon words. Skip generic words. Do not use whole sentences; the learning paraphrases the trace.
 2. Call the tool once with all of them in terms.
 3. If the results are empty or none of the top traces match several of your terms, call the tool once more with different literals. Never call it more than 2 times.
-4. Answer with a JSON array of at most 5 trace ids, best first, and nothing else, for example ["abc...","def..."]. Prefer traces matching several of your terms. Return an empty array [] only when nothing matched.`;
+4. Answer with a JSON array of at most 5 trace ids, best first, and nothing else, for example ["abc...","def..."]. Prefer traces matching several of your terms. When a result shows an excerpt and the spans around its best match, use them to pick the trace that is about the same thing as the learning. Return an empty array [] only when nothing matched.`;
 
 export const registerTraceSearchAgent = (agentBuilder: AgentBuilderPluginSetup): void => {
   agentBuilder.agents.register({
