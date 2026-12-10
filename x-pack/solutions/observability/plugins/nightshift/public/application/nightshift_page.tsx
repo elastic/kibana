@@ -356,7 +356,8 @@ export function NightshiftPage(): React.ReactElement | null {
     }
   }, [application, canManageAndConfigure, isSettingsPage]);
 
-  const canReadHealth = isLandingContent && canShow && nightshiftInvestigations?.investigationsClient != null;
+  const canReadHealth =
+    isLandingContent && canShow && nightshiftInvestigations?.investigationsClient != null;
   const health = useHealth({ enabled: canReadHealth });
   const [isHealthFlyoutOpen, setIsHealthFlyoutOpen] = useState(false);
   const openHealthFlyout = useCallback(() => {
