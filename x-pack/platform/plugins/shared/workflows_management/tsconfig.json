@@ -9,6 +9,7 @@
     "public/**/*",
     "server/**/*",
     "test/**/*",
+    "scripts/**/*",
     "../../../../../typings/**/*",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
@@ -154,6 +155,7 @@
     "@kbn/crypto-browser",
     "@kbn/usage-collection-plugin",
     "@kbn/xyflow-styles",
+    "@kbn/tooling-log",
   ],
   "exclude": ["target/**/*"]
 }
