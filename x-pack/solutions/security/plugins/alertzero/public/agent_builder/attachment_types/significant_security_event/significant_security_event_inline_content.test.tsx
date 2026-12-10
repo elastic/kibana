@@ -944,6 +944,17 @@ describe('SignificantSecurityEventInlineContent', () => {
       ).toHaveTextContent('1 behavior not run: 1 with an unrunnable query');
     });
 
+    it('says a hit count is a floor when the query returned as many rows as it may', async () => {
+      await renderOpen([
+        behaviorAt(1, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { executed: true, row_count: 100, hit: true, row_limit_reached: true },
+        }),
+      ]);
+
+      expect(screen.getByText('Hit: at least 100 rows')).toBeInTheDocument();
+    });
+
     it('tells the behavior outcomes apart and surfaces their reasons', async () => {
       await renderOpen([
         behaviorAt(1, {
