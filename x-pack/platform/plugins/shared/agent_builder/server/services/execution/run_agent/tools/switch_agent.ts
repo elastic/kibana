@@ -27,43 +27,25 @@ export const isSwitchAgentResultData = (data: unknown): data is SwitchAgentResul
   (data as Partial<SwitchAgentResultData>).switched === true &&
   typeof (data as Partial<SwitchAgentResultData>).to_agent_id === 'string';
 
-const MAX_DESCRIPTION_LENGTH = 300;
+const MAX_DESCRIPTION_LENGTH = 500;
 
-const listAgentsSchema = lazySchema(() => z.object({}));
+/** An agent the conversation can be handed over to, as advertised to the model. */
+export interface SwitchableAgent {
+  id: string;
+  name: string;
+  description?: string;
+}
 
-/** Lists the agents the conversation can be handed over to with `switch_agent`. */
-export const createListAgentsTool = ({
-  agentRegistry,
-  currentAgentId,
-}: {
-  agentRegistry: AgentRegistry;
-  currentAgentId: string;
-}): InternalBuiltinToolDefinition<typeof listAgentsSchema> => ({
-  id: internalTools.listAgents,
-  description: `List the other agents available in this space, which this conversation can be handed over to with '${internalTools.switchAgent}'.
-
-Use it when the user asks which agents exist, asks to talk to another agent, or asks for something another agent is clearly better suited for.`,
-  type: ToolType.builtin,
-  schema: listAgentsSchema,
-  tags: ['system'],
-  handler: async () => {
-    const agents = await agentRegistry.list();
-    return {
-      results: [
-        createOtherResult({
-          current_agent_id: currentAgentId,
-          agents: agents
-            .filter(({ id }) => id !== currentAgentId)
-            .map(({ id, name, description }) => ({
-              id,
-              name,
-              description: (description ?? '').slice(0, MAX_DESCRIPTION_LENGTH),
-            })),
-        }),
-      ],
-    };
-  },
-});
+const formatRoster = (agents: SwitchableAgent[]): string =>
+  agents
+    .map(({ id, name, description }) => {
+      const summary = (description ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, MAX_DESCRIPTION_LENGTH);
+      return `- ${name} (agent_id: "${id}")${summary ? `: ${summary}` : ''}`;
+    })
+    .join('\n');
 
 const switchAgentSchema = lazySchema(() =>
   z.object({
@@ -78,28 +60,39 @@ const switchAgentSchema = lazySchema(() =>
 );
 
 /**
- * Hands the conversation over to another agent. The switch itself happens once this run ends:
- * the conversation is re-assigned and the new agent runs on it, starting from the handoff note.
+ * Hands the conversation over to another agent. The agents it can go to are advertised in the
+ * description, so the model can route a request on its own. The switch itself happens once this
+ * run ends: the conversation is re-assigned and the new agent runs on it, starting from the
+ * handoff note.
  */
 export const createSwitchAgentTool = ({
   agentRegistry,
   currentAgentId,
+  availableAgents,
 }: {
   agentRegistry: AgentRegistry;
   currentAgentId: string;
+  /** The other agents in the space, listed in the tool description. */
+  availableAgents: SwitchableAgent[];
 }): InternalBuiltinToolDefinition<typeof switchAgentSchema> => ({
   id: internalTools.switchAgent,
-  description: `Hand this conversation over to another agent (see '${internalTools.listAgents}').
+  description: `Hand this conversation over to another agent. After the switch, that agent owns the conversation: it answers the user from now on, with its own instructions, tools and data access, and sees everything said so far.
 
-After the switch, the other agent owns the conversation: it answers the user from now on, with its own instructions and tools, and sees everything said so far.
+## Agents you can hand over to
+${formatRoster(availableAgents)}
 
 ## When to use
 - The user asks to switch to, or talk to, another agent.
-- The user's request is clearly another agent's job and you cannot serve it well yourself.
+- Without being asked: the user's request fits one of the agents above clearly better than it fits you, for example because it needs systems, data or tools that agent has and you do not. Decide from the request and the agent descriptions; do not try the request with your own tools first when you can tell you lack what it needs.
+
+## When not to use
+- You can serve the request well yourself.
+- No agent above is a clear fit: answer as best you can, or ask the user.
 
 ## Usage notes
+- Do not ask the user for permission first; the switch is announced to them.
 - Call it on its own, never in parallel with other tools.
-- After it succeeds, stop working on the request: end your turn with one short sentence telling the user which agent takes over. The other agent starts right after your turn ends.`,
+- After it succeeds, stop working on the request: end your turn with one short sentence telling the user which agent takes over and why. The other agent starts right after your turn ends.`,
   type: ToolType.builtin,
   schema: switchAgentSchema,
   tags: ['system'],
@@ -117,7 +110,7 @@ After the switch, the other agent owns the conversation: it answers the user fro
       return {
         results: [
           createErrorResult(
-            `Agent "${agentId}" does not exist or is not available. Call '${internalTools.listAgents}' for the available ones.`
+            `Agent "${agentId}" does not exist or is not available. Pick one of the agents listed in this tool's description.`
           ),
         ],
       };

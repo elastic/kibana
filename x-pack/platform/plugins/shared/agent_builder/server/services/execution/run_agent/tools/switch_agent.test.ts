@@ -7,7 +7,7 @@
 
 import type { AgentRegistry } from '@kbn/agent-builder-server/agents';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
-import { createListAgentsTool, createSwitchAgentTool } from './switch_agent';
+import { createSwitchAgentTool } from './switch_agent';
 
 const agents = [
   { id: 'elastic-ai-agent', name: 'Elastic AI Agent', description: 'Default agent' },
@@ -29,27 +29,17 @@ const createRegistry = (): AgentRegistry =>
 const callHandler = (tool: { handler: unknown }, params: Record<string, unknown>) =>
   (tool.handler as Function)(params, {});
 
-describe('list_agents', () => {
-  it('lists every agent but the current one', async () => {
-    const tool = createListAgentsTool({
-      agentRegistry: createRegistry(),
-      currentAgentId: 'elastic-ai-agent',
-    });
-    const { results } = await callHandler(tool, {});
-    expect(results[0].data.agents).toEqual([
-      {
-        id: 'nightshift.assistant',
-        name: 'Nightshift Assistant',
-        description: 'Answers questions',
-      },
-    ]);
-  });
-});
-
 describe('switch_agent', () => {
   const tool = createSwitchAgentTool({
     agentRegistry: createRegistry(),
     currentAgentId: 'elastic-ai-agent',
+    availableAgents: [agents[1]],
+  });
+
+  it('advertises the agents it can hand over to', () => {
+    expect(tool.description).toContain(
+      '- Nightshift Assistant (agent_id: "nightshift.assistant"): Answers questions'
+    );
   });
 
   it('accepts a handoff to another agent', async () => {
