@@ -21,13 +21,18 @@ import {
   WORKFLOW_LIBRARY_INSTALL_ROUTE,
 } from './constants';
 
-const isNotFound = (error: unknown): boolean =>
-  error instanceof Error &&
-  'response' in error &&
-  typeof error.response === 'object' &&
-  error.response !== null &&
-  'status' in error.response &&
-  error.response.status === 404;
+/** The HTTP status of a failed `fetch`: a `KbnClientRequesterError` has it, or its cause does. */
+const statusOf = (error: unknown): number | undefined => {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  if ('status' in error && typeof error.status === 'number') {
+    return error.status;
+  }
+  return 'cause' in error ? statusOf(error.cause) : undefined;
+};
+
+const isNotFound = (error: unknown): boolean => statusOf(error) === 404;
 
 /**
  * Configures the current space so the managed alert-analysis workflow runs against the
