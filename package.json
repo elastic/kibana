@@ -271,6 +271,7 @@
     "@kbn/alerts-restricted-fixtures-plugin": "workspace:*",
     "@kbn/alerts-ui-shared": "workspace:*",
     "@kbn/alertzero-common": "workspace:*",
+    "@kbn/alertzero-perf": "workspace:*",
     "@kbn/alertzero-plugin": "workspace:*",
     "@kbn/analytics": "workspace:*",
     "@kbn/analytics-collection-utils": "workspace:*",
