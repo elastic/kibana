@@ -9,7 +9,7 @@
 
 import { useCallback } from 'react';
 import useAsync from 'react-use/lib/useAsync';
-import { firstValueFrom } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import { getLensESQLQuery, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
@@ -66,11 +66,13 @@ export const useAddChartToChatActions = (): UnifiedHistogramChartProps['getAddit
             time_range: { from: relativeTimeRange.from, to: relativeTimeRange.to },
           },
         };
-        if (await firstValueFrom(agentBuilder.events.ui.activeConversation$)) {
-          agentBuilder.addAttachment(attachment);
-        } else {
-          agentBuilder.openChat({ attachments: [attachment] });
+        const { activeConversation$ } = agentBuilder.events.ui;
+        if (!(await firstValueFrom(activeConversation$))) {
+          // opens with the Discover session and tools
+          agentBuilder.openChat();
+          await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
         }
+        agentBuilder.addAttachment(attachment);
       };
       return [
         {

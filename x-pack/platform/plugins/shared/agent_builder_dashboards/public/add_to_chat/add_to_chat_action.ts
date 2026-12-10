@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { firstValueFrom } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
@@ -121,11 +121,13 @@ export const createAddToChatAction = ({
         return;
       }
       const attachment = buildLensCopy(embeddable);
-      if (await firstValueFrom(agentBuilder.events.ui.activeConversation$)) {
-        agentBuilder.addAttachment(attachment);
-      } else {
-        agentBuilder.openChat({ attachments: [attachment] });
+      const { activeConversation$ } = agentBuilder.events.ui;
+      if (!(await firstValueFrom(activeConversation$))) {
+        // opens with the config of the page, e.g. the Discover session and tools
+        agentBuilder.openChat();
+        await firstValueFrom(activeConversation$.pipe(filter(Boolean)));
       }
+      agentBuilder.addAttachment(attachment);
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
           pathway: PANEL_ADD_TO_CHAT_PATHWAY,
