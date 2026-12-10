@@ -103,14 +103,20 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   // URL and token are the only ones Kibana can change on an update. The report records the
   // rendered template on the identity, so Kibana sees the update applied instead of only trusting
   // the launch. Without the callback (no public https URL) the launch alone lifts the block, as
-  // before.
+  // before. The record outlives the poll: applying an update often takes longer than the poll
+  // allows once someone has reviewed the IAM changes, and its report makes nothing a user has to
+  // be watching for, so it is left for the server to apply whenever the stack reports.
   const {
     available: isCallbackAvailable,
     status: callbackStatus,
     created: callbackReported,
     start: startCallback,
     cancel: cancelCallback,
-  } = useProvisioningCallback({ enabled: isCheckEnabled, provider: 'aws' });
+  } = useProvisioningCallback({
+    enabled: isCheckEnabled,
+    provider: 'aws',
+    retireAtDeadline: false,
+  });
 
   const { data, isInitialLoading } = useVerifyIacKey({
     cloudConnectorId,
@@ -360,6 +366,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         isWaitingForReport={
           updateLaunched && (callbackStatus === 'pending' || callbackStatus === 'receiving')
         }
+        isReportUnwatched={updateLaunched && callbackStatus === 'unwatched'}
       />
       {templateGenerationError && (
         <>

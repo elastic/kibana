@@ -875,8 +875,13 @@ describe('IacKeyCheck', () => {
       renderWithIntl(<IacKeyCheck {...defaultProps} />);
 
       // The updated stack reports to this record, and its report records the template on the
-      // identity, so Kibana sees the update applied instead of trusting the launch.
-      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({ enabled: true, provider: 'aws' });
+      // identity, so Kibana sees the update applied instead of trusting the launch. The record
+      // outlives the poll: an update applied later is still recorded.
+      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
+        enabled: true,
+        provider: 'aws',
+        retireAtDeadline: false,
+      });
       await expect(getLaunchStackParams()?.(RENDERED_IAC)).resolves.toEqual({
         ElasticCallbackUrl: 'https://kb.example.com/api/fleet/iac_provisioner/callbacks/cb-2',
         ElasticCallbackToken: 'tok-2',
@@ -1033,6 +1038,43 @@ describe('IacKeyCheck', () => {
 
       renderWithIntl(<IacKeyCheck {...defaultProps} />);
 
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
+      ).not.toBeInTheDocument();
+    });
+
+    it('says it stopped waiting, and that a late report still counts, once the poll has ended on a launched update', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      setCallback({ status: 'unwatched' });
+      let capturedOnTemplateRendered: ((r: TemplateRendered) => void) | undefined;
+      mockUseCloudConnectorTemplate.mockImplementation(({ onTemplateRendered }) => {
+        capturedOnTemplateRendered = onTemplateRendered;
+        return {
+          launchButtonProps: { onClick: mockLaunchOnClick },
+          isDisabled: false,
+          isGeneratingTemplate: false,
+          clearIacConfirm: jest.fn(),
+          isIacProvisionerEnabled: true,
+        };
+      });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      // Only for an update launched from this check: the status alone says nothing to show.
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED)
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        capturedOnTemplateRendered?.({
+          key: 'sha256:new',
+          integrations: [],
+          ...RENDERED_BLUEPRINT,
+        });
+      });
+
+      expect(
+        await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED)
+      ).toHaveTextContent('No longer waiting for CloudFormation to report');
       expect(
         screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
       ).not.toBeInTheDocument();

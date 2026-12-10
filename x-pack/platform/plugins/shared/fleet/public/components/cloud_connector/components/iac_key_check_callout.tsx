@@ -39,6 +39,11 @@ export interface IacKeyCheckCalloutProps {
   isUpdateOptional?: boolean;
   /** The launched stack can report its update back, and has not yet. */
   isWaitingForReport?: boolean;
+  /**
+   * The wait for the report ended without one, but a report is still recorded on the identity
+   * whenever the stack sends it; nothing here will show it.
+   */
+  isReportUnwatched?: boolean;
 }
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
@@ -51,6 +56,7 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   isNewIdentity = false,
   isUpdateOptional = false,
   isWaitingForReport = false,
+  isReportUnwatched = false,
 }) => {
   if (result.matches || !result.reason) {
     return null;
@@ -134,6 +140,16 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
             />
           </EuiFlexItem>
         </EuiFlexGroup>
+      )}
+      {isReportUnwatched && (
+        <p data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED}>
+          <EuiTextColor color="subdued">
+            <FormattedMessage
+              id="xpack.fleet.cloudConnector.iacCheck.reportUnwatched"
+              defaultMessage="No longer waiting for CloudFormation to report. An update applied later is still recorded on this identity when the stack reports it."
+            />
+          </EuiTextColor>
+        </p>
       )}
       {!canUpdate && !isNewIdentity && (
         <p>
