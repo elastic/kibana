@@ -8,6 +8,7 @@
  */
 
 import { valid } from 'semver';
+import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
@@ -105,14 +106,18 @@ const soSchema = schema.object({
     schema.boolean({ defaultValue: true }),
     schema.boolean({ defaultValue: false })
   ),
-  enableAccessControl: schema.boolean({ defaultValue: true }),
 });
 
 export type SavedObjectsConfigType = TypeOf<typeof soSchema>;
 
+const deprecations: ConfigDeprecationProvider = ({ unused }) => [
+  unused('enableAccessControl', { level: 'warning' }),
+];
+
 export const savedObjectsConfig: ServiceConfigDescriptor<SavedObjectsConfigType> = {
   path: 'savedObjects',
   schema: soSchema,
+  deprecations,
 };
 
 export class SavedObjectConfig {
@@ -121,7 +126,6 @@ export class SavedObjectConfig {
   /* @internal depend on env: see https://github.com/elastic/dev/issues/2200 */
   public allowHttpApiAccess: boolean;
   public migration: SavedObjectsMigrationConfigType;
-  public enableAccessControl: boolean;
 
   constructor(
     rawConfig: SavedObjectsConfigType,
@@ -131,6 +135,5 @@ export class SavedObjectConfig {
     this.maxImportExportSize = rawConfig.maxImportExportSize;
     this.migration = rawMigrationConfig;
     this.allowHttpApiAccess = rawConfig.allowHttpApiAccess;
-    this.enableAccessControl = rawConfig.enableAccessControl;
   }
 }

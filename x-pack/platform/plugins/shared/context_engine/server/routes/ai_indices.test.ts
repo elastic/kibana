@@ -26,6 +26,7 @@ import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indic
 import { KiConflictError, KiDeletedError, KiNotFoundError } from '../ai_indices/errors';
 import type { ContextEngineAnalyticsService } from '../telemetry';
 import { registerAiIndexRoutes } from './ai_indices';
+import { listKiTypeCountsResponseSchema } from './schemas/ai_indices_schema';
 import {
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
@@ -42,6 +43,8 @@ import {
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_GROUPS,
   MAX_KI_SEARCH_QUERY_LENGTH,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_COUNTS_PATTERNS,
   MAX_KI_TYPE_FILTER_LENGTH,
   AI_INDEX_BY_ID_PATH,
   AI_INDEX_DESCRIBE_PATH,
@@ -54,6 +57,7 @@ import {
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
   AI_INDEX_PATH,
   AI_INDEX_QUERY_PATH,
 } from '../../common/constants';
@@ -296,10 +300,17 @@ describe('ai indices routes', () => {
     dreamingScheduleService = {
       reconcile: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
+    readService = {
+      query: jest.fn(),
+      describe: jest.fn(),
+      export: jest.fn(),
+      list: jest.fn(),
+      search: jest.fn(),
+    };
     readServiceParams = [];
 
     const createVersionedRoute = (method: string) => (config: RegisteredRoute['config']) => ({
@@ -382,6 +393,7 @@ describe('ai indices routes', () => {
     await callRoute('PUT', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' }, body: {} });
     await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_LIST_PATH, { params: { aiIndexId: 'a' } });
+    await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
@@ -408,7 +420,7 @@ describe('ai indices routes', () => {
     });
 
     expect(response.notFound.mock.calls).toEqual(
-      Array(15).fill([{ body: { message: 'Not Found' } }])
+      Array(16).fill([{ body: { message: 'Not Found' } }])
     );
     expect(aiIndexService.create).not.toHaveBeenCalled();
     expect(aiIndexService.put).not.toHaveBeenCalled();
@@ -434,6 +446,10 @@ describe('ai indices routes', () => {
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
     expect(getRoute('GET', AI_INDEX_KI_LIST_PATH).config).toMatchObject({
+      access: 'internal',
+      security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
+    });
+    expect(getRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).config).toMatchObject({
       access: 'internal',
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
@@ -533,19 +549,6 @@ describe('ai indices routes', () => {
           dreaming: { enabled: true, facts: [{ type: 'preference' }] },
         })
       ).toThrow("'dreaming' was unexpected");
-    });
-
-    it('accepts the deprecated memory_enabled from older clients and ignores it', async () => {
-      aiIndexService.create.mockResolvedValue(undefined);
-
-      await callRoute('POST', AI_INDEX_PATH, { body: { ...postBody, memory_enabled: true } });
-
-      const { id, ...properties } = postBody;
-      expect(aiIndexService.create).toHaveBeenCalledWith(
-        'customer_support',
-        defaultSpaceId,
-        properties
-      );
     });
 
     it('returns 409 when the id already exists', async () => {
@@ -744,21 +747,6 @@ describe('ai indices routes', () => {
           dreaming: { enabled: true },
         })
       ).toThrow("'dreaming' was unexpected");
-    });
-
-    it('accepts the deprecated memory_enabled from older clients and ignores it', async () => {
-      aiIndexService.put.mockResolvedValue('updated');
-
-      await callRoute('PUT', AI_INDEX_BY_ID_PATH, {
-        ...putRequest,
-        body: { ...putRequest.body, memory_enabled: false },
-      });
-
-      expect(aiIndexService.put).toHaveBeenCalledWith(
-        'customer_support',
-        defaultSpaceId,
-        putRequest.body
-      );
     });
 
     it('returns 400 when the dest is invalid', async () => {
@@ -1640,6 +1628,222 @@ describe('ai indices routes', () => {
           event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
         })
       );
+    });
+  });
+
+  describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_type_counts', () => {
+    const probe = {
+      columns: [
+        'id',
+        '@timestamp',
+        'updated_at',
+        'type',
+        'title',
+        'governance.lifecycle.status',
+      ].map((name) => ({ name })),
+      values: [],
+    };
+    const typeCounts = (values: unknown[][]) => ({
+      columns: [{ name: 'type' }, { name: 'count' }],
+      values,
+    });
+
+    const validateQuery = (query: unknown) =>
+      getQuerySchema('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).validate(query);
+
+    const validateResponse = (body: unknown) => listKiTypeCountsResponseSchema().validate(body);
+
+    it('accepts types as a string or a bounded array of bounded strings', () => {
+      expect(validateQuery({ types: 'fact.*' })).toEqual(
+        expect.objectContaining({ types: 'fact.*' })
+      );
+      expect(validateQuery({ types: ['fact.*', 'entity.*'] })).toEqual(
+        expect.objectContaining({ types: ['fact.*', 'entity.*'] })
+      );
+      const maxPatterns = Array.from({ length: MAX_KI_TYPE_COUNTS_PATTERNS }, (_, i) => `t${i}.*`);
+      expect(() => validateQuery({ types: maxPatterns })).not.toThrow();
+      expect(() => validateQuery({ types: [...maxPatterns, 'one-more'] })).toThrow('[types]');
+      expect(() => validateQuery({ types: 'a'.repeat(MAX_KI_TYPE_FILTER_LENGTH) })).not.toThrow();
+      expect(() => validateQuery({ types: 'a'.repeat(MAX_KI_TYPE_FILTER_LENGTH + 1) })).toThrow(
+        '[types]'
+      );
+      expect(() => validateQuery({ types: '' })).toThrow('[types]');
+    });
+
+    it('passes types to Elasticsearch as params, a single value as a list', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce(typeCounts([['faq', 2]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { types: 'fact.*' },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.stringContaining('WHERE type LIKE (?typePattern0)'),
+        params: [{ typePattern0: 'fact.*' }],
+        allow_partial_results: false,
+      });
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { types: [{ type: 'faq', count: 2 }], truncated: false },
+      });
+    });
+
+    it('passes types to Elasticsearch as params when types is an array', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce(typeCounts([['faq', 2]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { types: ['fact.*', 'entity.*'] },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.stringContaining('WHERE type LIKE (?typePattern0, ?typePattern1)'),
+        params: [{ typePattern0: 'fact.*' }, { typePattern1: 'entity.*' }],
+        allow_partial_results: false,
+      });
+    });
+
+    it('counts all types without params when types is omitted', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce(
+        typeCounts([
+          ['faq', 2],
+          ['policy', 1],
+        ])
+      );
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.not.stringContaining('type LIKE'),
+        allow_partial_results: false,
+      });
+      expect(esEsqlQuery.mock.calls[1][0].params).toBeUndefined();
+      expect(response.ok).toHaveBeenCalledWith({
+        body: {
+          types: [
+            { type: 'faq', count: 2 },
+            { type: 'policy', count: 1 },
+          ],
+          truncated: false,
+        },
+      });
+    });
+
+    it('returns type counts, reads as the current user and audits the read', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockResolvedValueOnce(typeCounts([['faq', 2]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'default');
+      const expectedBody = { types: [{ type: 'faq', count: 2 }], truncated: false };
+      expect(response.ok).toHaveBeenCalledWith({ body: expectedBody });
+      expect(validateResponse(expectedBody)).toEqual(expectedBody);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'success' }),
+        })
+      );
+    });
+
+    it('returns 404 and audits the failure when the AI Index does not exist', async () => {
+      aiIndexService.get.mockRejectedValue(new AiIndexNotFoundError('missing'));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, { params: { aiIndexId: 'missing' } });
+
+      expect(response.notFound).toHaveBeenCalled();
+      expect(esEsqlQuery).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+        })
+      );
+    });
+
+    it('returns 403 and audits the failure when the AI Index is not readable', async () => {
+      aiIndexService.get.mockRejectedValue(new AiIndexNotReadableError('customer_support'));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(response.forbidden).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining("AI index 'customer_support' is not readable") },
+      });
+      expect(esEsqlQuery).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+        })
+      );
+    });
+
+    it('forwards Elasticsearch 4xx status codes from the type counts query', async () => {
+      const esError = createEsError(400, 'verification_exception');
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockRejectedValueOnce(esError);
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(response.customError).toHaveBeenCalledWith({
+        statusCode: 400,
+        body: { message: 'verification_exception: verification_exception' },
+      });
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+        })
+      );
+    });
+
+    it('returns 500 and audits the failure when the type counts query fails unexpectedly', async () => {
+      const boom = new Error('boom');
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery.mockResolvedValueOnce(probe).mockRejectedValueOnce(boom);
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(boom.stack);
+      expect(response.customError).toHaveBeenCalledWith({
+        statusCode: 500,
+        body: { message: 'boom' },
+      });
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+        })
+      );
+    });
+
+    it('rejects more than MAX_KI_TYPE_COUNTS types in the response schema', () => {
+      const types = Array.from({ length: MAX_KI_TYPE_COUNTS + 1 }, (_, i) => ({
+        type: `type-${i}`,
+        count: 1,
+      }));
+
+      expect(() => validateResponse({ types, truncated: true })).toThrow();
+    });
+
+    it('rejects an empty type string in the response schema', () => {
+      expect(() =>
+        validateResponse({ types: [{ type: '', count: 1 }], truncated: false })
+      ).toThrow();
+    });
+
+    it('rejects a response without truncated in the response schema', () => {
+      expect(() => validateResponse({ types: [{ type: 'faq', count: 1 }] })).toThrow();
     });
   });
 
@@ -3111,9 +3315,9 @@ describe('ai indices routes', () => {
       });
     });
 
-    it('leaves the config and memory_enabled out of the public AI index', async () => {
-      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming, memory_enabled: false });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming, memory_enabled: false }]);
+    it('leaves the config out of the public AI index', async () => {
+      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
+      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});
@@ -3485,14 +3689,10 @@ describe('ai indices routes', () => {
       expect(() => validateBody(validBody)).not.toThrow();
     });
 
-    it('leaves memory_enabled unset for the service default', () => {
-      expect(validateBody(validBody)).not.toHaveProperty('memory_enabled');
-    });
-
-    it('still accepts the deprecated memory_enabled', () => {
-      expect(validateBody({ ...validBody, memory_enabled: true })).toMatchObject({
-        memory_enabled: true,
-      });
+    it('rejects memory_enabled', () => {
+      expect(() => validateBody({ ...validBody, memory_enabled: true })).toThrow(
+        "'memory_enabled' was unexpected"
+      );
     });
 
     it('rejects a missing id', () => {
@@ -3633,14 +3833,10 @@ describe('ai indices routes', () => {
       expect(() => validateBody(validBody)).not.toThrow();
     });
 
-    it('leaves memory_enabled unset for the service default', () => {
-      expect(validateBody(validBody)).not.toHaveProperty('memory_enabled');
-    });
-
-    it('still accepts the deprecated memory_enabled', () => {
-      expect(validateBody({ ...validBody, memory_enabled: true })).toMatchObject({
-        memory_enabled: true,
-      });
+    it('rejects memory_enabled', () => {
+      expect(() => validateBody({ ...validBody, memory_enabled: true })).toThrow(
+        "'memory_enabled' was unexpected"
+      );
     });
 
     it('accepts empty automations and sources arrays', () => {

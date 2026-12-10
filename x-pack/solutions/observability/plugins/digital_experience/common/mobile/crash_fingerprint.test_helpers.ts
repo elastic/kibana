@@ -15,6 +15,7 @@ import {
   type CrashFrameRule,
   type CrashKind,
 } from './crash_fingerprint';
+import { FREEZE_KINDS } from './fields';
 
 export interface CrashFields {
   type?: string;
@@ -22,6 +23,8 @@ export interface CrashFields {
   stacktrace?: string;
   /** `elastic.exception.source`. */
   source?: string;
+  /** `elastic.error.kind`. */
+  errorKind?: string;
   storedFingerprint?: string;
 }
 
@@ -36,12 +39,17 @@ const applyRules = (input: string, kind: CrashKind): string =>
 export const isIosReportOf = ({ stacktrace }: CrashFields): boolean =>
   stacktrace?.startsWith(IOS_REPORT_MARKER) ?? false;
 
+/** Whether `isJavascriptCrash` holds for a crash, computed in JavaScript. */
+export const isJavascriptCrashOf = ({ type, source }: CrashFields): boolean =>
+  (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) ?? false) || source === JAVASCRIPT_EXCEPTION_SOURCE;
+
 /** The frames `crashFrames` computes in ES|QL, computed in JavaScript from the same rules. */
 export const crashFramesOf = ({
   type,
   message,
   stacktrace,
   source,
+  errorKind,
 }: CrashFields): string | null => {
   const javascriptStack =
     source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace !== undefined
@@ -50,13 +58,16 @@ export const crashFramesOf = ({
   if (javascriptStack !== '') {
     return javascriptStack;
   }
-  if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) || source === JAVASCRIPT_EXCEPTION_SOURCE) {
+  if (isJavascriptCrashOf({ type, source })) {
     return message === undefined ? null : applyRules(message, 'javascript');
   }
   if (stacktrace === undefined) {
     return null;
   }
-  return applyRules(stacktrace, isIosReportOf({ stacktrace }) ? 'ios' : 'jvm');
+  if (isIosReportOf({ stacktrace })) {
+    return applyRules(stacktrace, 'ios');
+  }
+  return applyRules(stacktrace, errorKind === FREEZE_KINDS.hang ? 'hang' : 'jvm');
 };
 
 /** The fingerprint `crashFingerprint` computes in ES|QL, computed in JavaScript. */
@@ -201,6 +212,52 @@ const javascriptCoreStack = (caller: string, column: number): string =>
 const nativeJavascriptCoreStack = (native: string): string =>
   [`${native}@[native code]`, javascriptCoreStack('submitTransfer', 48213)].join('\n');
 
+/** An EDOT Android ANR: the message, then the main thread blocked in `method` of `className`. */
+const anrTrace = (className: string, method: string, line: number): string =>
+  [
+    'ApplicationNotResponding: Application did not respond for 7200ms',
+    `\tat com.example.${className}.${method}(${className}.kt:${line})`,
+    `\tat android.os.Handler.handleCallback(Handler.java:${line + 900})`,
+    '\tat android.os.Looper.loop(Looper.java:313)',
+  ].join('\n');
+
+/** An EDOT iOS hang: the main thread blocked in `symbol`, its addresses moving with each launch. */
+const iosHang = (symbol: string, slide: number): string =>
+  [
+    'Thread 0 (main thread):',
+    `0   RideIos                     0x${(0x1039fc000 + slide).toString(16)} ${symbol} + 112`,
+    `1   CoreFoundation              0x${(0x1a1b6c4f8 + slide).toString(
+      16
+    )} __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28`,
+  ].join('\n');
+
+/** An unsymbolicated EDOT iOS hang, blocked `offset` bytes into the app's image. */
+const iosUnsymbolicatedHang = (offset: number, slide: number): string => {
+  const appImage = 0x1039fc000 + slide;
+  const runLoopImage = 0x1a1b6c4f8 + slide;
+  return [
+    'Thread 0 (main thread):',
+    `0   RideIos                     0x${(appImage + offset).toString(16)} 0x${appImage.toString(
+      16
+    )} + ${offset}`,
+    `1   CoreFoundation              0x${(runLoopImage + 28).toString(
+      16
+    )} 0x${runLoopImage.toString(16)} + 28`,
+  ].join('\n');
+};
+
+const anr = (stacktrace: string): CrashFields => ({
+  type: 'ApplicationNotResponding',
+  errorKind: FREEZE_KINDS.anr,
+  stacktrace,
+});
+
+const hang = (stacktrace: string): CrashFields => ({
+  type: 'AppHang',
+  errorKind: FREEZE_KINDS.hang,
+  stacktrace,
+});
+
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
   jvmLine88: {
@@ -313,6 +370,16 @@ export const CRASH_FINGERPRINT_CASES = {
   },
   javascriptMentioningCrashed: javascriptCrash('Error: Thread 0 Crashed: in a native module'),
   noStacktrace: { type: 'SIGKILL' },
+  // Freezes: grouped by the frames the main thread was blocked in.
+  anrLine42: anr(anrTrace('TileCache', 'readTile', 42)),
+  anrLine57: anr(anrTrace('TileCache', 'readTile', 57)),
+  anrOtherFrame: anr(anrTrace('TrackRecorder', 'flush', 42)),
+  hangLaunchA: hang(iosHang('RouteRenderer.drawPolyline', 0x4000)),
+  hangLaunchB: hang(iosHang('RouteRenderer.drawPolyline', 0x2c8000)),
+  hangOtherFrame: hang(iosHang('PricingCache.recompute', 0x4000)),
+  hangUnsymbolicatedLaunchA: hang(iosUnsymbolicatedHang(112, 0x4000)),
+  hangUnsymbolicatedLaunchB: hang(iosUnsymbolicatedHang(112, 0x2c8000)),
+  hangUnsymbolicatedOtherOffset: hang(iosUnsymbolicatedHang(2384, 0x4000)),
   stored: { ...javascriptCrash('TypeError: anything'), storedFingerprint: 'ingest-fingerprint' },
 } satisfies Record<string, CrashFields>;
 
@@ -359,5 +426,14 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',
   noStacktrace: '3005496ec4d1df64b0b8dd7156f3dad8f0620a373c2670c1a7f5ac1888d1eaed',
+  anrLine42: '6653b478892fb06cdd43ce37efd079907f3a31f227c541a2d5e80b036b350691',
+  anrLine57: '6653b478892fb06cdd43ce37efd079907f3a31f227c541a2d5e80b036b350691',
+  anrOtherFrame: '09932ceaa0802552e7ed2272349c0846b4b7c5414821a023d4f0c7aa9b3ffc8b',
+  hangLaunchA: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
+  hangLaunchB: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
+  hangOtherFrame: '75d651ad3dc5456c6b52034c0f28815c3ad56d9f429776019eadf0e02a7f6e47',
+  hangUnsymbolicatedLaunchA: 'ce6ff5f11e5e8c265aa2b096ed18e161c55882564a4260db1c347d837db6e7d3',
+  hangUnsymbolicatedLaunchB: 'ce6ff5f11e5e8c265aa2b096ed18e161c55882564a4260db1c347d837db6e7d3',
+  hangUnsymbolicatedOtherOffset: 'ccd9cb009816acacdd88ff25e758530d879511429fe978a3cf4aee8fb6f42060',
   stored: 'ingest-fingerprint',
 };

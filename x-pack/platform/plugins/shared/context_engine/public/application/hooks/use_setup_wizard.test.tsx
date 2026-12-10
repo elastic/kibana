@@ -21,14 +21,14 @@ import { useSetupWizard } from './use_setup_wizard';
 
 const steps = [
   createTestStep({ id: 'a', isDone: ({ aiIndex }) => aiIndex.sources.length > 0 }),
-  createTestStep({ id: 'b', isDone: ({ memoryCount }) => memoryCount > 0, isOptional: true }),
+  createTestStep({ id: 'b', isDone: ({ hasSessionMemory }) => hasSessionMemory, isOptional: true }),
   createTestStep({ id: 'c', isDone: ({ aiIndex }) => aiIndex.description !== undefined }),
 ];
 
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 
@@ -123,7 +123,7 @@ describe('useSetupWizard', () => {
   });
 
   it('gives the steps that are done', () => {
-    const { result } = renderSetupWizard({ progress: { ...progress, memoryCount: 1 } });
+    const { result } = renderSetupWizard({ progress: { ...progress, hasSessionMemory: true } });
 
     expect(result.current).toMatchObject({ status: 'shown', doneStepIds: new Set(['b']) });
   });

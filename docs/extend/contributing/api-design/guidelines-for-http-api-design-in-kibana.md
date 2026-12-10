@@ -637,7 +637,7 @@ Alternatively, use 2 numbers in milliseconds or [ISO 8601](https://en.wikipedia.
 
 **Public HTTP APIs must have reference documentation**
 
-See our current reference documentation for [Kibana](https://www.elastic.co/docs/api/doc/kibana/). This is compiled from our OpenAPI spec.
+See our current reference documentation for [Kibana](https://www.elastic.co/docs/api/kibana/). This is compiled from our OpenAPI spec.
 
 See [this tutorial](../../tutorials/generating-oas-for-http-apis.md) about the code-first approach to generating OpenAPI spec available in Kibana.
 

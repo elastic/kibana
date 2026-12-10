@@ -9,6 +9,7 @@
     "public/**/*",
     "server/**/*",
     "test/**/*",
+    "scripts/**/*",
     "../../../../../typings/**/*",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
@@ -28,6 +29,7 @@
     "@kbn/esql-server-utils",
     "@kbn/kibana-react-plugin",
     "@kbn/i18n",
+    "@kbn/inbound-rate-limiter",
     "@kbn/i18n-react",
     "@kbn/shared-ux-ai-components",
     "@kbn/core-chrome-browser",
@@ -39,7 +41,9 @@
     "@kbn/navigation-plugin",
     "@kbn/config-schema",
     "@kbn/workflows",
+    "@kbn/secrets",
     "@kbn/secrets-plugin",
+    "@kbn/secrets-ui",
     "@kbn/workflows-library",
     "@kbn/human-readable-id",
     "@kbn/dag-layout",
@@ -150,6 +154,7 @@
     "@kbn/recently-accessed",
     "@kbn/crypto-browser",
     "@kbn/usage-collection-plugin",
+    "@kbn/tooling-log",
   ],
   "exclude": ["target/**/*"]
 }

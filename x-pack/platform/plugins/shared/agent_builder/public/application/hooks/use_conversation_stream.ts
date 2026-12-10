@@ -6,10 +6,13 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import { useQueryClient } from '@kbn/react-query';
+import type { Conversation } from '@kbn/agent-builder-common';
 import type { PromptResponse } from '@kbn/agent-builder-common/agents';
 import { useConversationContext } from '../context/conversation/conversation_context';
 import { useConversationId } from '../context/conversation/use_conversation_id';
-import { useAgentId, useConversation } from './use_conversation';
+import { queryKeys } from '../query_keys';
+import { useAgentId } from './use_conversation';
 import { useConnectorSelection } from './chat/use_connector_selection';
 import { useAgentModel } from './agents/use_agent_model';
 import { useStreamingContext, useStreamRecord } from '../context/streaming/streaming_context';
@@ -32,7 +35,7 @@ import { useStreamingContext, useStreamRecord } from '../context/streaming/strea
 export const useConversationStream = () => {
   const conversationId = useConversationId();
   const agentId = useAgentId();
-  const { conversation } = useConversation();
+  const queryClient = useQueryClient();
   const { attachments, resetAttachments, browserApiTools, onSubmit } = useConversationContext();
   const { selectedConnector } = useConnectorSelection();
   const { isLocked: isModelSetByAgent } = useAgentModel(agentId);
@@ -65,6 +68,9 @@ export const useConversationStream = () => {
       if (!agentId) {
         throw new Error('agentId is required to send a message');
       }
+      const conversationAttachments = queryClient.getQueryData<Conversation>(
+        queryKeys.conversations.byId(targetConversationId)
+      )?.attachments;
       onSubmit?.();
       mutateSendMessage({
         message,
@@ -72,7 +78,7 @@ export const useConversationStream = () => {
         agentId,
         connectorId,
         attachments,
-        conversationAttachments: conversation?.attachments,
+        conversationAttachments,
         resetAttachments,
         browserApiTools,
         ...(onRejected ? { onRejected } : {}),
@@ -80,10 +86,10 @@ export const useConversationStream = () => {
     },
     [
       mutateSendMessage,
+      queryClient,
       agentId,
       connectorId,
       attachments,
-      conversation?.attachments,
       resetAttachments,
       browserApiTools,
       onSubmit,
