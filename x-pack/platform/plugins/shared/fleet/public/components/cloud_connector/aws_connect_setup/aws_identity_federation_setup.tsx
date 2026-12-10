@@ -112,7 +112,8 @@ export interface AwsIdentityFederationSetupProps {
    * Existing Identity only. When given, the stack-update launch does not write the rendered key
    * to the connector; the template details are handed here instead, with the identity and the
    * integration set they were rendered for, for the host to store once its own flow succeeds
-   * (the onboarding writes them after Deploy). Readiness still lifts on the launch.
+   * (the onboarding writes them after Deploy). Readiness still lifts on the launch. A report from
+   * the updated stack is recorded on the connector regardless: the stack runs that template.
    */
   onIacTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
   /**
