@@ -81,7 +81,7 @@ describe('feature privilege saved object write sets', () => {
           PACKAGES_SAVED_OBJECT_TYPE,
           ASSETS_SAVED_OBJECT_TYPE,
           PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
-                ].sort()
+        ].sort()
       );
     });
 
