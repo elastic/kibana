@@ -851,6 +851,7 @@ test.describe(
       await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
       const { record } = await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
       // Registered last, so it answers instead of the launch mock's availability.
       await page.route(callbackAvailabilityRoute, (route) =>
         route.fulfill({
@@ -884,6 +885,7 @@ test.describe(
       await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
       await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
       // Registered last, so it answers the record request instead of the launch mock.
       await mockCallbackRecord(page, {
         report: { cloud_connector_id: 'connector-a', role_arn: roleArn, stack_arn: stackArnA },
