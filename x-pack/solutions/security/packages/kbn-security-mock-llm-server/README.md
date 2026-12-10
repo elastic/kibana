@@ -36,6 +36,43 @@ real LLM response times have. Stop the server with Ctrl+C; it logs its final sta
 - `POST /_mock/reset`: resets the stats and the recent requests
 - `GET /health`
 
+## Run it as a service
+
+A Kibana on Elastic Cloud cannot reach a laptop, so for runs against cloud projects the server is
+built into a container image and hosted on Cloud Run. The image needs nothing from the Kibana
+repo at runtime:
+
+```sh
+node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/build_container.cjs
+```
+
+This writes `target/container`, holding the bundled server and its `Dockerfile`, which is a
+complete build context. The container is configured through the environment:
+
+| Variable                  | Default   | Description                                                  |
+| ------------------------- | --------- | ------------------------------------------------------------ |
+| `MOCK_LLM_API_KEY`        | required  | The container refuses to start without one.                  |
+| `PORT`                    | `8080`    | Set by Cloud Run.                                            |
+| `MOCK_LLM_LATENCY_P50`    | `0`       | Median response time in milliseconds.                        |
+| `MOCK_LLM_LATENCY_P95`    | same      | 95th percentile response time in milliseconds.               |
+| `MOCK_LLM_ERROR_RATE`     | `0`       | Share of requests, from 0 to 1, answered with a 429 or 500.  |
+| `MOCK_LLM_MAX_CONCURRENT` | unlimited | Requests above this many in flight get a 429.                |
+| `MOCK_LLM_SEED`           | time      | Seed for repeatable answers and delays.                      |
+
+To deploy it, with the API key in a Secret Manager secret of the same project:
+
+```sh
+gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
+  --source x-pack/solutions/security/packages/kbn-security-mock-llm-server/target/container \
+  --allow-unauthenticated --max-instances 1 --concurrency 1000 --timeout 900 \
+  --set-secrets MOCK_LLM_API_KEY=<secret>:latest \
+  --labels division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf
+```
+
+`--allow-unauthenticated` lets Kibana connectors call it with only the API key. A single instance
+keeps `/_mock/stats` and `--max-concurrent` meaningful for the whole service; Node answers
+thousands of concurrent requests from one instance because the mock only waits.
+
 ## Point Kibana at it
 
 Create an OpenAI connector that uses the `Other` provider:
