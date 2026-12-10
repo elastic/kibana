@@ -127,12 +127,20 @@ export const enableSessions = async ({
     }
   });
   await step('template', () =>
-    forEachPlatform(platforms, (platform) =>
-      putSessionsIndexTemplate(esClient.asInternalUser, platform)
-    )
+    forEachPlatform(platforms, async (platform) => {
+      await putSessionsIndexTemplate(esClient.asInternalUser, platform);
+      for (const companion of platform.companions) {
+        await putSessionsIndexTemplate(esClient.asInternalUser, companion);
+      }
+    })
   );
   await step('index', () =>
-    forEachPlatform(platforms, (platform) => createSessionsIndex(esClient.asCurrentUser, platform))
+    forEachPlatform(platforms, async (platform) => {
+      await createSessionsIndex(esClient.asCurrentUser, platform);
+      for (const companion of platform.companions) {
+        await createSessionsIndex(esClient.asCurrentUser, companion);
+      }
+    })
   );
   await step('task', async () => {
     await forEachPlatform(platforms, (platform) =>

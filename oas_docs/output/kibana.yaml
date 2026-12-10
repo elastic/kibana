@@ -24390,13 +24390,13 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` (the caller when omitted) in this space, and `session_events` for the user and assistant events of that user in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
         Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
 
         The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
 
-        The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
+        The route needs the `contextEngine:read` privilege. Without `user_id`, the route recalls for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
         After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
 
@@ -24425,7 +24425,6 @@ paths:
                   include:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallJsonRequestExample:
                 description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
                 summary: Recall from an AI index in JSON format
@@ -24434,15 +24433,13 @@ paths:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallRequestExample:
-                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, in the default `yaml` format. `user_id` is left out, so the request recalls for the caller's own user profile
                 summary: Recall from an AI index
                 value:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallSessionMemoryRequestExample:
                 description: Example request that searches the memories of one user, narrowed to one session
                 summary: Recall from session memory
@@ -24492,13 +24489,12 @@ paths:
                   minimum: 1000
                   type: number
                 user_id:
-                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.
+                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
               required:
                 - query
-                - user_id
                 - include
       responses:
         '200':
@@ -24565,6 +24561,13 @@ paths:
                     error: Forbidden
                     message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
                     statusCode: 403
+                noUserProfileExample:
+                  description: '`user_id` is missing and the caller has no user profile'
+                  summary: No user profile
+                  value:
+                    error: Forbidden
+                    message: The caller has no user profile, so the request cannot be attributed to a user. Log in to Kibana once to create a profile, use an API key whose owner has one, or set `user_id` if you have the `contextEngine:manage_memory` privilege.
+                    statusCode: 403
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -24581,7 +24584,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
@@ -24658,7 +24661,6 @@ paths:
               -H "kbn-xsrf: true" \
               -d '{
                 "query": "What caused the checkout-service latency alert?",
-                "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
                 "include": ["ai_index:ops-memory"]
               }'
         - lang: Console
@@ -24666,7 +24668,6 @@ paths:
             POST kbn:/api/context_engine/_recall
             {
               "query": "What caused the checkout-service latency alert?",
-              "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
               "include": ["ai_index:ops-memory"]
             }
       x-state: Experimental; added in 9.7.0
