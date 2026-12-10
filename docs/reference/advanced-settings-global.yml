@@ -86,7 +86,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: preview
+          serverless: unavailable
         note: |
           {{esql}} Data Federation requires an Enterprise [subscription](https://www.elastic.co/subscriptions).
 
