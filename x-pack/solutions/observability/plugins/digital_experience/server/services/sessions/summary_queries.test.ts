@@ -187,14 +187,14 @@ describe('sessionSummaryQuery', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
     const loadTimeBranch = query.indexOf('(WHERE event_name == "browser.navigation_timing"');
 
-    // On the source fields, so that Lucene applies the filter.
-    expect(query).toContain(
-      '(WHERE event_name == "browser.navigation_timing" AND attributes.browser.navigation_timing.load_event_end IS NOT NULL'
-    );
+    // On the source field, so that Lucene applies the filter; load_event_end is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
+    expect(query).toContain('(WHERE event_name == "browser.navigation_timing"\n');
     expect(query.slice(0, loadTimeBranch)).not.toContain('load_time');
     expect(query.slice(loadTimeBranch)).toContain(
-      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)'
+      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)\n        | WHERE load_time IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.navigation_timing.load_event_end IS NOT NULL');
     expect(query).toContain('load_time_p75 = PERCENTILE(load_time, 75)');
     expect(query).toContain('load_time_p75 = MAX(load_time_p75)');
     // A session without a timed page load has no row in that branch.
@@ -218,6 +218,37 @@ describe('sessionSummaryQuery', () => {
       'is_frustration = event IN ("elastic.frustration.rage_click", "elastic.frustration.dead_click", "elastic.frustration.error_click")'
     );
     expect(query).toContain('frustration_count = MAX(frustration_count)');
+  });
+
+  it('adds up the duration of the HTTP requests that report one, for the average latency', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('http_request_duration_sum = SUM(duration) WHERE is_http_request');
+    expect(query).toContain('http_timed_request_count = COUNT(duration) WHERE is_http_request');
+    expect(query).toContain('http_request_duration_sum = MAX(http_request_duration_sum)');
+    expect(query).toContain('http_timed_request_count = MAX(http_timed_request_count)');
+  });
+
+  it('keeps the sampling rate of the session, which its events without one read as 1', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'session_rate = CASE(TO_DOUBLE(attributes.session.sampling_rate) > 0 AND TO_DOUBLE(attributes.session.sampling_rate) <= 1, TO_DOUBLE(attributes.session.sampling_rate), 1.0)'
+    );
+    expect(query).toContain('sampling_rate = MIN(session_rate)');
+    expect(query).toContain('sampling_rate = MAX(sampling_rate)');
+  });
+
+  it('keeps the latest load times and web vital samples of a session, whole, for its histograms', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL'
+    );
+    expect(query).toContain('lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL');
+    // MAX would keep only the highest sample.
+    expect(query).toContain('load_time_values = TOP(load_time_values, 50, "asc")');
+    expect(query).toContain('cls_values = TOP(cls_values, 50, "asc")');
   });
 
   it('counts the signals of each frustrated selector and URL in their own branches, and keeps the most signaled', () => {
@@ -248,6 +279,7 @@ describe('sessionSummaryQuery', () => {
         .flatMap((attribute) => SESSION_ATTRIBUTE_FIELDS[attribute])
         .forEach((field) => {
           const raw = `raw_${field.replace(/\./g, '_')}`;
+          expect(query).toContain(`TO_STRING(${field}) IS NOT NULL`);
           expect(query).toContain(`${raw} = LAST(TO_STRING(${field}), seen_${group})`);
           expect(query).toContain(`${raw} = MAX(${raw})`);
         });
@@ -294,17 +326,19 @@ describe('sessionSummaryQuery', () => {
 
   it('aggregates the web vitals in a branch of their own, which reads only web vital events', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
-    const vitalsBranch = query.indexOf('(WHERE (event_name == "browser.web_vital"');
+    const vitalsBranch = query.indexOf('(WHERE event_name == "browser.web_vital"');
 
-    // On the source fields, so that Lucene applies the filter.
+    // On the source fields, so that Lucene applies the filter; web_vital.value is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
     expect(query).toContain(
-      '(WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND attributes.browser.web_vital.value IS NOT NULL'
+      '(WHERE event_name == "browser.web_vital" OR name == "browser.web_vital"\n'
     );
     expect(query.slice(0, vitalsBranch)).not.toContain('PERCENTILE(');
     expect(query.slice(0, vitalsBranch)).not.toContain('vital_value');
     expect(query.slice(vitalsBranch)).toContain(
-      'EVAL vital = TO_LOWER(attributes.browser.web_vital.name), vital_value = attributes.browser.web_vital.value'
+      'EVAL vital = TO_LOWER(TO_STRING(attributes.browser.web_vital.name)), vital_value = TO_DOUBLE(attributes.browser.web_vital.value)\n        | WHERE vital_value IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.web_vital.value IS NOT NULL');
   });
 
   it('counts no web vitals, rather than none known, for a session without any', () => {

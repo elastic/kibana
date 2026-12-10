@@ -170,6 +170,8 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
   isUpgrade?: boolean;
   isAgentless?: boolean;
   varGroupSelections?: Record<string, string>;
+  /** Disables the input and stream on/off switches (a launched stack is being created). */
+  isToggleLocked?: boolean;
 }> = memo(
   ({
     packageInput,
@@ -184,6 +186,7 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
     isUpgrade = false,
     isAgentless = false,
     varGroupSelections = {},
+    isToggleLocked = false,
   }) => {
     const theme = useEuiTheme();
     const defaultDataStreamId = useDataStreamId();
@@ -468,7 +471,7 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
                   </EuiFlexGroup>
                 }
                 checked={packagePolicyInput.enabled}
-                disabled={packagePolicyInput.keep_enabled}
+                disabled={packagePolicyInput.keep_enabled || isToggleLocked}
                 onChange={(e) => {
                   const enabled = e.target.checked;
                   updatePackagePolicyInput({
@@ -639,6 +642,7 @@ export const PackagePolicyInputPanel: React.FunctionComponent<{
                     forceShowErrors={forceShowErrors}
                     isEditPage={isEditPage}
                     isAgentless={isAgentless}
+                    isToggleLocked={isToggleLocked}
                     showConditionField={packagePolicyInputStream!.enabled && conditionFieldAllowed}
                     varGroupSelections={varGroupSelections}
                   />

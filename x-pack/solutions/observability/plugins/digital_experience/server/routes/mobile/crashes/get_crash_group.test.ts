@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import {
-  CRASH_FINGERPRINT_CASES,
-  crashFramesOf,
-} from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import { CRASH_FINGERPRINT_CASES } from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import { CRASH_DELAY_MS } from '../../../../common/mobile/crash_groups';
+import { MOBILE_CRASH_GROUPS_READ_PATTERN } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -16,10 +15,13 @@ import {
 import { getCrashGroup } from './get_crash_group';
 
 const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
 const CRASH_TIME = '2021-01-18T12:30:00.000Z';
 const FINGERPRINT = 'a'.repeat(64);
+
+const LATEST_SUMMARY = { session_id: 'df831c22-a367', last_seen: CRASH_TIME };
 
 const LATEST = {
   crash_time: CRASH_TIME,
@@ -33,76 +35,92 @@ const LATEST = {
   session_id: 'DF831C22-A367',
 };
 
+const isSummaryQuery = (query: string) => query.includes(MOBILE_CRASH_GROUPS_READ_PATTERN);
+const isLatestSummary = (query: string) =>
+  isSummaryQuery(query) && query.includes('last_time DESC');
+const isBreakdown = (query: string) => isSummaryQuery(query) && query.includes('BY value =');
+const isEvents = (query: string) => query.includes('FORK');
+const isLatestCrash = (query: string) =>
+  !isSummaryQuery(query) && !isEvents(query) && query.includes('LIMIT 1');
+
+const EVENTS = [
+  {
+    '@timestamp': '2021-01-18T12:29:59.000Z',
+    event_kind: 'log',
+    name: 'ERROR',
+    detail: 'Transfer failed',
+    page: 'Transfer',
+  },
+  {
+    '@timestamp': '2021-01-18T12:29:58.000Z',
+    event_kind: 'request',
+    name: 'POST',
+    detail: 'https://api/transfers',
+    status_code: 503,
+    duration_ms: 420,
+    page: 'Transfer',
+    trace_id: 't1',
+    span_id: 's1',
+  },
+  {
+    '@timestamp': '2021-01-18T12:29:57.000Z',
+    event_kind: 'tap',
+    name: 'Send money',
+    page: 'Transfer',
+  },
+];
+
+type Row = Record<string, unknown>;
+
 describe('getCrashGroup', () => {
-  it("returns the latest crash, the breakdowns and the session's events before the crash", async () => {
+  const setup = (
+    {
+      latestSummary = [LATEST_SUMMARY],
+      latest = [LATEST],
+    }: { latestSummary?: Row[]; latest?: Row[] } = {},
+    breakdown: (query: string) => Row[] = () => []
+  ) => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockImplementation(async ({ query }) => {
-      if (query.includes('LIMIT 1 |')) {
-        return esqlResponse([LATEST]);
+      if (isLatestSummary(query)) {
+        return esqlResponse(latestSummary);
       }
-      if (query.includes('BY value = crash_release')) {
-        // The top values and the crashes without a release, as the query cuts them; the total also
-        // counts 8.1.0's 4 crashes, which the limit left out.
-        return esqlResponse(
-          ['8.5.0', '8.4.1', '8.4.0', '8.3.0', '8.2.0', null].map((value, index) => ({
-            value,
-            count: 10 - index,
-            total: 49,
-          }))
-        );
+      if (isBreakdown(query)) {
+        return esqlResponse(breakdown(query));
       }
-      if (query.includes('BY value =')) {
-        return esqlResponse([{ value: '18.1', count: 3, total: 3 }]);
+      if (isLatestCrash(query)) {
+        return esqlResponse(latest);
       }
-      // The session's events, newest first, with the timeline's fields the query computes.
-      return esqlResponse([
-        {
-          '@timestamp': '2021-01-18T12:29:59.000Z',
-          event_kind: 'log',
-          name: 'ERROR',
-          detail: 'Transfer failed',
-          page: 'Transfer',
-        },
-        {
-          '@timestamp': '2021-01-18T12:29:58.000Z',
-          event_kind: 'request',
-          name: 'POST',
-          detail: 'https://api/transfers',
-          status_code: 503,
-          duration_ms: 420,
-          page: 'Transfer',
-          trace_id: 't1',
-          span_id: 's1',
-        },
-        {
-          '@timestamp': '2021-01-18T12:29:57.000Z',
-          event_kind: 'tap',
-          name: 'Send money',
-          page: 'Transfer',
-        },
-        {
-          '@timestamp': '2021-01-18T12:29:56.000Z',
-          event_kind: 'screen',
-          name: 'Transfer',
-          page: 'Transfer',
-        },
-        {
-          '@timestamp': '2021-01-18T12:29:55.000Z',
-          event_kind: 'error',
-          name: 'IOException',
-          detail: 'timeout',
-          stacktrace: 'IOException: timeout',
-        },
-      ]);
+      return esqlResponse(isEvents(query) ? EVENTS : []);
     });
+    const requests = () => client.esql.query.mock.calls.map(([request]) => request);
+    return { esClient, requests };
+  };
 
-    const detail = await getCrashGroup({
+  const getDetail = (esClient: ReturnType<typeof setup>['esClient'], kind?: 'freezes') =>
+    getCrashGroup({
       esClient,
       filters: { serviceName: 'ride-ios', osName: 'iOS' },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,
+      kind,
     });
+
+  it("returns the breakdowns from the group's summaries, the latest crash and its session's events", async () => {
+    const { esClient, requests } = setup({}, (query) =>
+      query.includes('BY value = release')
+        ? // The top values and the crashes without a release, as the query cuts them; the total
+          // also counts 8.1.0's 4 crashes, which the limit left out.
+          ['8.5.0', '8.4.1', '8.4.0', '8.3.0', '8.2.0', null].map((value, index) => ({
+            value,
+            count: 10 - index,
+            total: 49,
+          }))
+        : [{ value: '18.1', count: 3, total: 3 }]
+    );
+
+    const detail = await getDetail(esClient);
 
     expect(detail.latestCrash).toEqual({
       time: CRASH_TIME,
@@ -114,6 +132,9 @@ describe('getCrashGroup', () => {
       osVersion: '18.1',
       deviceModel: 'iPhone 12',
       sessionId: 'DF831C22-A367',
+      durationMs: null,
+      thresholdMs: null,
+      fatal: null,
     });
     // The top 5, the rest and the crashes without a release as "Other".
     expect(detail.releases).toEqual({
@@ -127,78 +148,68 @@ describe('getCrashGroup', () => {
       other: 9,
     });
     expect(detail.osVersions).toEqual({ top: [{ key: '18.1', count: 3 }], other: 0 });
-    // The browser's timeline shape, the first event listed at offset 0.
-    const event = (fields: Record<string, unknown>) => ({
-      page: null,
-      detail: null,
-      clickCount: null,
-      stacktrace: null,
-      traceId: null,
-      spanId: null,
-      statusCode: null,
-      durationMs: null,
-      ...fields,
-    });
-    expect(detail.beforeCrash).toEqual([
-      event({
-        kind: 'error',
-        name: 'IOException',
-        timestamp: '2021-01-18T12:29:55.000Z',
-        offsetMs: 0,
-        detail: 'timeout',
-        stacktrace: 'IOException: timeout',
-      }),
-      event({
-        kind: 'screen',
-        name: 'Transfer',
-        timestamp: '2021-01-18T12:29:56.000Z',
-        offsetMs: 1000,
-        page: 'Transfer',
-      }),
-      event({
-        kind: 'tap',
-        name: 'Send money',
-        timestamp: '2021-01-18T12:29:57.000Z',
-        offsetMs: 2000,
-        page: 'Transfer',
-      }),
-      event({
-        kind: 'request',
-        name: 'POST',
-        timestamp: '2021-01-18T12:29:58.000Z',
-        offsetMs: 3000,
-        page: 'Transfer',
-        detail: 'https://api/transfers',
-        traceId: 't1',
-        spanId: 's1',
-        statusCode: 503,
-        durationMs: 420,
-      }),
-      event({
-        kind: 'log',
-        name: 'ERROR',
-        timestamp: '2021-01-18T12:29:59.000Z',
-        offsetMs: 4000,
-        page: 'Transfer',
-        detail: 'Transfer failed',
-      }),
+    expect(detail.deviceModels).toEqual({ top: [{ key: '18.1', count: 3 }], other: 0 });
+    // Oldest first, the first event listed at offset 0.
+    expect(detail.beforeCrash.map(({ kind, offsetMs }) => ({ kind, offsetMs }))).toEqual([
+      { kind: 'tap', offsetMs: 0 },
+      { kind: 'request', offsetMs: 1000 },
+      { kind: 'log', offsetMs: 2000 },
     ]);
+    expect(detail.beforeCrash[1]).toMatchObject({
+      traceId: 't1',
+      spanId: 's1',
+      statusCode: 503,
+      durationMs: 420,
+    });
 
-    const requests = client.esql.query.mock.calls.map(([request]) => request);
-    // Each query has its own commands: none piped onto another's.
-    expect(requests.filter(({ query }) => query.includes('| LIMIT 1 |'))).toHaveLength(1);
-    // The breakdowns only fingerprint the crashes of the latest one's type, or stored ones; the
-    // latest crash, which finds that type, fingerprints them all.
-    const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
+    // The breakdowns read only the crash group summaries.
+    const breakdownRequests = requests().filter(({ query }) => isBreakdown(query));
     expect(breakdownRequests).toHaveLength(3);
-    breakdownRequests.forEach(({ query }) =>
-      expect(query).toContain(
-        'WHERE `attributes.elastic.error.grouping_key` IS NOT NULL OR (`attributes.exception.type` IN ("SIGTRAP"))'
-      )
+    breakdownRequests.forEach(({ query }) => {
+      expect(query).not.toContain('FROM logs');
+      expect(query).toContain('INLINE STATS total = SUM(count)');
+      expect(query).toContain('STATS count = SUM(count), total = MAX(total)');
+    });
+    expect(breakdownRequests.map(({ query }) => /BY value = (\S+)/.exec(query)?.[1])).toEqual([
+      'release',
+      '`os.version`',
+      '`device.model`',
+    ]);
+  });
+
+  it('reads the latest crash with the session of the latest summary in a window of the crash delay, not after the crash summarized', async () => {
+    const { esClient, requests } = setup();
+
+    await getDetail(esClient);
+
+    const [latestRequest] = requests().filter(({ query }) => isLatestCrash(query));
+    const lastMs = Date.parse(CRASH_TIME);
+    const { range } = (latestRequest.filter as { bool: { filter: Array<{ range: object }> } }).bool
+      .filter[0];
+    const { gte, lt } = (range as Record<string, { gte: number; lt: number }>)['@timestamp'];
+    expect(gte).toBe(lastMs);
+    expect(lt - gte).toBeGreaterThanOrEqual(CRASH_DELAY_MS);
+    expect(lt - gte).toBeLessThanOrEqual(CRASH_DELAY_MS + MINUTE);
+    expect(latestRequest.query).toContain('IN ("app.crash", "crash")');
+    expect(latestRequest.params).toEqual(
+      expect.arrayContaining([
+        { session_id: 'df831c22-a367' },
+        { session_id_lower: 'df831c22-a367' },
+        { session_id_upper: 'DF831C22-A367' },
+        { fingerprint: FINGERPRINT },
+        // Past the summary's millisecond, so a freeze's nanoseconds don't leave it out
+        { crashTimeEnd: new Date(lastMs + 1).toISOString() },
+      ])
     );
-    expect(requests[0].query).not.toContain('`attributes.exception.type` IN');
-    // The session is read over its longest length before the crash, in every environment.
-    const eventsRequest = requests[requests.length - 1];
+    expect(latestRequest.query).toContain('WHERE crash_time < TO_DATETIME(?crashTimeEnd)');
+  });
+
+  it("reads the session's events before the crash as before, from the crash's own session id", async () => {
+    const { esClient, requests } = setup();
+
+    await getDetail(esClient);
+
+    const [eventsRequest] = requests().filter(({ query }) => isEvents(query));
     const crashMs = Date.parse(CRASH_TIME);
     expect(eventsRequest.filter).toEqual({
       bool: {
@@ -216,54 +227,22 @@ describe('getCrashGroup', () => {
   });
 
   it('reads the session before when a crash sent later happened, not when it was sent', async () => {
-    const { client, esClient } = createTracedEsClientMock();
     const happenedAt = '2021-01-18T12:10:00.000Z';
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |')
-          ? [{ ...LATEST, crash_time: happenedAt, reported_at: CRASH_TIME }]
-          : []
-      )
-    );
-
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      start: START,
-      end: END,
+    const { esClient, requests } = setup({
+      latest: [{ ...LATEST, crash_time: happenedAt, reported_at: CRASH_TIME }],
     });
+
+    const detail = await getDetail(esClient);
 
     expect(detail.latestCrash).toMatchObject({ time: happenedAt, reportedAt: CRASH_TIME });
-    const requests = client.esql.query.mock.calls.map(([request]) => request);
-    const eventsRequest = requests[requests.length - 1];
-    const happenedMs = Date.parse(happenedAt);
-    expect(eventsRequest.filter).toEqual({
-      bool: {
-        filter: [
-          {
-            range: {
-              '@timestamp': { gte: happenedMs - DAY, lt: happenedMs, format: 'epoch_millis' },
-            },
-          },
-          expect.anything(),
-        ],
-      },
-    });
+    const [eventsRequest] = requests().filter(({ query }) => isEvents(query));
     expect(eventsRequest.params).toEqual(expect.arrayContaining([{ before: happenedAt }]));
   });
 
-  it('runs nothing after the latest crash query when the group has no crash', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([]));
+  it('runs no raw read when no summary has the group', async () => {
+    const { esClient, requests } = setup({ latestSummary: [] });
 
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      start: START,
-      end: END,
-    });
+    const detail = await getDetail(esClient);
 
     expect(detail).toEqual({
       latestCrash: null,
@@ -272,362 +251,93 @@ describe('getCrashGroup', () => {
       deviceModels: { top: [], other: 0 },
       beforeCrash: [],
     });
-    expect(client.esql.query).toHaveBeenCalledTimes(1);
+    // The latest summary and the three breakdowns.
+    expect(requests()).toHaveLength(4);
+    requests().forEach(({ query }) => expect(isSummaryQuery(query)).toBe(true));
+  });
+
+  it('has no latest crash or events when its record is no longer there', async () => {
+    const { esClient, requests } = setup({ latest: [] });
+
+    const detail = await getDetail(esClient);
+
+    expect(detail.latestCrash).toBeNull();
+    expect(detail.beforeCrash).toEqual([]);
+    expect(requests().filter(({ query }) => isEvents(query))).toHaveLength(0);
   });
 
   it('has no events before a crash without a session', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(query.includes('LIMIT 1 |') ? [{ ...LATEST, session_id: null }] : [])
-    );
+    const { esClient, requests } = setup({ latest: [{ ...LATEST, session_id: null }] });
 
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      start: START,
-      end: END,
-    });
+    const detail = await getDetail(esClient);
 
     expect(detail.latestCrash?.sessionId).toBeNull();
     expect(detail.beforeCrash).toEqual([]);
-    expect(detail.deviceModels).toEqual({ top: [], other: 0 });
-    // The latest crash and the three breakdowns; no session query.
-    expect(client.esql.query).toHaveBeenCalledTimes(4);
+    expect(requests().filter(({ query }) => isEvents(query))).toHaveLength(0);
+  });
+
+  it("reads a freeze group's freezes, with the latest one's duration, threshold and fatal", async () => {
+    const { esClient, requests } = setup({
+      latest: [{ ...LATEST, duration_ms: 7500, threshold: 5000, fatal: true }],
+    });
+
+    const detail = await getDetail(esClient, 'freezes');
+
+    expect(detail.latestCrash).toEqual(
+      expect.objectContaining({ durationMs: 7500, thresholdMs: 5000, fatal: true })
+    );
+    const [{ query }] = requests().filter(({ query: text }) => isLatestCrash(text));
+    expect(query).toContain('IN ("anr", "hang")');
+    expect(query).not.toContain('"app.crash"');
+    const summaryRequest = requests().find(({ filter }) => JSON.stringify(filter).includes('anr'));
+    expect(summaryRequest?.filter).toBeDefined();
   });
 
   it('counts an empty value in "Other", not as a blank one', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) => {
-      if (query.includes('LIMIT 1 |')) {
-        return esqlResponse([{ ...LATEST, session_id: null }]);
-      }
-      return esqlResponse(
-        query.includes('BY value =')
-          ? [
-              { value: 'Pixel 8', count: 3, total: 5 },
-              { value: '', count: 2, total: 5 },
-            ]
-          : []
-      );
-    });
+    const { esClient } = setup({}, () => [
+      { value: 'Pixel 8', count: 3, total: 5 },
+      { value: '', count: 2, total: 5 },
+    ]);
 
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      start: START,
-      end: END,
-    });
+    const detail = await getDetail(esClient);
 
     expect(detail.deviceModels).toEqual({ top: [{ key: 'Pixel 8', count: 3 }], other: 2 });
   });
 
-  it("fingerprints the crashes of every type when the latest crash's fingerprint was stored", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |')
-          ? [{ ...LATEST, session_id: null, stored_fingerprint: FINGERPRINT }]
-          : []
-      )
-    );
+  it('matches the stored fingerprint, computing none, for a key no crash can compute', async () => {
+    const { esClient, requests } = setup();
 
     await getCrashGroup({
       esClient,
       filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
+      fingerprint: 'ingest-fingerprint',
       start: START,
       end: END,
     });
 
-    const breakdownRequests = client.esql.query.mock.calls
-      .map(([request]) => request)
-      .filter(({ query }) => query.includes('BY value ='));
-    expect(breakdownRequests).toHaveLength(3);
-    breakdownRequests.forEach(({ query }) =>
-      expect(query).not.toContain('`attributes.exception.type` IN')
-    );
-  });
-
-  it('fingerprints only the crashes of the type the app knows for the latest crash', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([]));
-
-    await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIGTRAP',
-      start: START,
-      end: END,
-    });
-
-    const [[latestRequest]] = client.esql.query.mock.calls;
+    const [latestRequest] = requests().filter(({ query }) => isLatestCrash(query));
     expect(latestRequest.query).toContain(
-      'WHERE `attributes.elastic.error.grouping_key` IS NOT NULL OR (`attributes.exception.type` IN ("SIGTRAP"))'
+      '| WHERE `attributes.elastic.error.grouping_key` == ?fingerprint'
     );
+    expect(latestRequest.query).not.toContain('SHA256');
   });
 
-  it('fingerprints only the crashes without a type for a group without one', async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([]));
+  it("filters the summaries on the crash's own release and OS, and the environment", async () => {
+    const { esClient, requests } = setup();
 
     await getCrashGroup({
       esClient,
-      filters: { serviceName: 'ride-ios' },
+      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.5.0' },
       fingerprint: FINGERPRINT,
-      crashType: null,
       start: START,
       end: END,
+      environment: 'production',
     });
 
-    const [[latestRequest]] = client.esql.query.mock.calls;
-    expect(latestRequest.query).toContain(
-      '`attributes.exception.type` IS NULL OR `attributes.exception.type` == ""'
-    );
+    const [summaryRequest] = requests().filter(({ query }) => isLatestSummary(query));
+    const filters = JSON.stringify(summaryRequest.filter);
+    expect(filters).toContain('{"term":{"service.name":"ride-ios"}}');
+    expect(filters).toContain('{"term":{"os.name":"iOS"}}');
+    expect(filters).toContain('{"term":{"release":"8.5.0"}}');
   });
-
-  it("looks for the latest crash of every type when none has the app's type", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |') && !query.includes('`attributes.exception.type` IN')
-          ? [{ ...LATEST, session_id: null }]
-          : []
-      )
-    );
-
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIGTRAP',
-      start: START,
-      end: END,
-    });
-
-    // The list's type was a stored-fingerprint crash's; the group's latest crash has another.
-    expect(detail.latestCrash).not.toBeNull();
-    const [[typedRequest], [allTypesRequest]] = client.esql.query.mock.calls;
-    expect(typedRequest.query).toContain('`attributes.exception.type` IN ("SIGTRAP")');
-    expect(allTypesRequest.query).toContain('LIMIT 1 |');
-    expect(allTypesRequest.query).not.toContain('`attributes.exception.type` IN');
-  });
-
-  it("looks for the latest crash of every type when the app's type only found a stored-fingerprint crash", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    const newerComputed = { ...LATEST, crash_time: '2021-01-18T12:50:00.000Z', session_id: null };
-    client.esql.query.mockImplementation(async ({ query }) => {
-      if (!query.includes('LIMIT 1 |')) {
-        return esqlResponse([]);
-      }
-      // The typed query keeps stored-fingerprint crashes of any type, so it can miss a newer
-      // computed crash of another type.
-      return esqlResponse(
-        query.includes('`attributes.exception.type` IN')
-          ? [{ ...LATEST, session_id: null, stored_fingerprint: FINGERPRINT }]
-          : [newerComputed]
-      );
-    });
-
-    const detail = await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIGTRAP',
-      start: START,
-      end: END,
-    });
-
-    expect(detail.latestCrash?.time).toBe(newerComputed.crash_time);
-    const latestRequests = client.esql.query.mock.calls
-      .map(([request]) => request)
-      .filter(({ query }) => query.includes('LIMIT 1 |'));
-    expect(latestRequests).toHaveLength(2);
-  });
-
-  it("trusts the app's type when the stored fingerprint is the one the latest crash computes", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |')
-          ? [
-              {
-                ...LATEST,
-                session_id: null,
-                stored_fingerprint: FINGERPRINT,
-                computed_fingerprint: FINGERPRINT,
-              },
-            ]
-          : []
-      )
-    );
-
-    await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIGTRAP',
-      start: START,
-      end: END,
-    });
-
-    const requests = client.esql.query.mock.calls.map(([request]) => request);
-    const latestRequests = requests.filter(({ query }) => query.includes('LIMIT 1 |'));
-    expect(latestRequests).toHaveLength(1);
-    expect(latestRequests[0].query).toContain('EVAL computed_fingerprint = SHA256(');
-    const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
-    expect(breakdownRequests).toHaveLength(3);
-    breakdownRequests.forEach(({ query }) =>
-      expect(query).toContain('`attributes.exception.type` IN ("SIGTRAP")')
-    );
-  });
-
-  it.each([
-    ['its type', { exception_type: 'SIG|TRAP', computed_frames: null }],
-    [
-      'its frames',
-      {
-        exception_type: 'SIGTRAP',
-        computed_frames: '0 RideIos + 14587904|1 libsystem_kernel.dylib',
-      },
-    ],
-  ])(
-    "doesn't trust the type of a crash with a pipe in %s, which another type and frames can hash the same as",
-    async (_, pipe) => {
-      const { client, esClient } = createTracedEsClientMock();
-      client.esql.query.mockImplementation(async ({ query }) =>
-        esqlResponse(
-          query.includes('LIMIT 1 |')
-            ? [
-                {
-                  ...LATEST,
-                  session_id: null,
-                  stored_fingerprint: FINGERPRINT,
-                  computed_fingerprint: FINGERPRINT,
-                  ...pipe,
-                },
-              ]
-            : []
-        )
-      );
-
-      await getCrashGroup({
-        esClient,
-        filters: { serviceName: 'ride-ios' },
-        fingerprint: FINGERPRINT,
-        crashType: pipe.exception_type,
-        start: START,
-        end: END,
-      });
-
-      const requests = client.esql.query.mock.calls.map(([request]) => request);
-      const latestRequests = requests.filter(({ query }) => query.includes('LIMIT 1 |'));
-      expect(latestRequests).toHaveLength(2);
-      expect(latestRequests[0].query).toContain('computed_frames = CASE(');
-      expect(latestRequests[1].query).not.toContain('`attributes.exception.type` IN');
-      const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
-      expect(breakdownRequests).toHaveLength(3);
-      breakdownRequests.forEach(({ query }) =>
-        expect(query).not.toContain('`attributes.exception.type` IN')
-      );
-    }
-  );
-
-  it("trusts the app's type when it finds a computed crash, whose fingerprint hashes the type", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(query.includes('LIMIT 1 |') ? [{ ...LATEST, session_id: null }] : [])
-    );
-
-    await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIGTRAP',
-      start: START,
-      end: END,
-    });
-
-    const latestRequests = client.esql.query.mock.calls
-      .map(([request]) => request)
-      .filter(({ query }) => query.includes('LIMIT 1 |'));
-    expect(latestRequests).toHaveLength(1);
-    expect(latestRequests[0].query).toContain('`attributes.exception.type` IN ("SIGTRAP")');
-  });
-
-  it("trusts the type of an iOS report without frames, whose frames' marker has no pipe", async () => {
-    const { iosHeaderOnlyA } = CRASH_FINGERPRINT_CASES;
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |')
-          ? [
-              {
-                ...LATEST,
-                exception_type: iosHeaderOnlyA.type,
-                stacktrace: iosHeaderOnlyA.stacktrace,
-                session_id: null,
-                computed_fingerprint: FINGERPRINT,
-                computed_frames: crashFramesOf(iosHeaderOnlyA),
-              },
-            ]
-          : []
-      )
-    );
-
-    await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: iosHeaderOnlyA.type,
-      start: START,
-      end: END,
-    });
-
-    const requests = client.esql.query.mock.calls.map(([request]) => request);
-    expect(requests.filter(({ query }) => query.includes('LIMIT 1 |'))).toHaveLength(1);
-    const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
-    expect(breakdownRequests).toHaveLength(3);
-    breakdownRequests.forEach(({ query }) =>
-      expect(query).toContain('`attributes.exception.type` IN ("SIGKILL")')
-    );
-  });
-
-  it.each([
-    ['the type the app knows', 'SIGTRAP'],
-    ['no type from the app', undefined],
-  ])(
-    'matches the stored fingerprint, computing none, for a key no crash can compute, with %s',
-    async (_, crashType) => {
-      const { client, esClient } = createTracedEsClientMock();
-      client.esql.query.mockImplementation(async ({ query }) =>
-        esqlResponse(
-          query.includes('LIMIT 1 |')
-            ? [{ ...LATEST, session_id: null, stored_fingerprint: 'ingest-fingerprint' }]
-            : []
-        )
-      );
-
-      await getCrashGroup({
-        esClient,
-        filters: { serviceName: 'ride-ios' },
-        fingerprint: 'ingest-fingerprint',
-        crashType,
-        start: START,
-        end: END,
-      });
-
-      const requests = client.esql.query.mock.calls.map(([request]) => request);
-      expect(requests.filter(({ query }) => query.includes('LIMIT 1 |'))).toHaveLength(1);
-      // The latest crash and the three breakdowns.
-      expect(requests).toHaveLength(4);
-      requests.forEach(({ query, params }) => {
-        expect(query).toContain('| WHERE `attributes.elastic.error.grouping_key` == ?fingerprint');
-        expect(query).not.toContain('SHA256');
-        expect(params).toEqual(expect.arrayContaining([{ fingerprint: 'ingest-fingerprint' }]));
-      });
-    }
-  );
 });

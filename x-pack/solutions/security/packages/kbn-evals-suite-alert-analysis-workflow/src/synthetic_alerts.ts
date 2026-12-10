@@ -545,3 +545,32 @@ export const ALERT_ANALYSIS_EVAL_ALERTS: LabeledAlert[] = [
   GENERIC_THRESHOLD,
   SCHEDULED_TASK,
 ];
+
+// ── Gate F: no observable evidence at all → inconclusive ─────────────────────────────────
+
+/**
+ * An alert with no action, no actor and no parameters, which is the only case the workflow's
+ * prompt reserves `inconclusive` for (Gate F). It is not part of `ALERT_ANALYSIS_EVAL_ALERTS`:
+ * the prompt calls this verdict "extremely rare", so it stays out of the accuracy trend and the
+ * batch dataset, and only the behavior baseline uses it.
+ */
+export const INCONCLUSIVE_ALERT: LabeledAlert = {
+  id: 'aa-eval-gate-f-no-evidence',
+  expected: 'inconclusive',
+  description:
+    'Gate F — an alert with a generic rule name and no process, file, user or network fields, so ' +
+    'any classification would be indefensible → inconclusive.',
+  doc: buildDoc({
+    id: 'aa-eval-gate-f-no-evidence',
+    index: 8,
+    ruleName: 'Custom Query Match',
+    ruleDescription: 'A document matched a custom query.',
+    severity: 'low',
+    riskScore: 21,
+    tactic: { id: 'TA0043', name: 'Reconnaissance' },
+    technique: { id: 'T1595', name: 'Active Scanning' },
+    observable: {
+      'event.kind': 'signal',
+    },
+  }),
+};
