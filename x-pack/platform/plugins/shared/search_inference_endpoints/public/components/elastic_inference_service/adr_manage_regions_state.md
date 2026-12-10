@@ -53,45 +53,19 @@ The hook sets the starting values once, after both queries finish loading.
 
 ### 2. Tracking the user's changes
 
-- `useState` holds the location type and the toggle.
-- `useSetSelection` keeps the initial and current selection for each type. `useRegionTabState` also groups regions by geography for display.
-- A policy allows geographies or regions, never both. When the user switches type, `handleLocationTypeChange` restores both selections to their initial values. UI code must use this handler, because `setActiveTab` alone skips the reset.
-- The modal reads shared controls from `common`, and uses `geoTab` or `regionTab` for the active list.
+- **Each selection keeps its starting value.** This lets the hook tell whether the user changed anything, and undo a change without fetching the policy again.
+- **Switching location type resets both selections.** A policy allows geographies or regions, never both, so choices from the other type must not be carried over.
+- **Flags such as "has changes" and "Save disabled" are computed on every render, not stored.** A stored copy could fall out of step with the selection.
 
-Values computed on every render:
-
-| Value            | Meaning                                                            |
-| ---------------- | ------------------------------------------------------------------ |
-| `isDirty`        | The user has changed something.                                    |
-| `pendingDelete`  | Turning off an existing policy, so there is a deletion to confirm. |
-| `isSaveDisabled` | Save is blocked. See below.                                        |
-
-Save is disabled when:
-
-- the modal is loading, saving or deleting, or
-- **Use custom region policy** is off and there is no saved policy, so there is nothing to save or remove. This is how the modal opens when no policy exists, or
-- **Use custom region policy** is on and the selection is empty, or
-- **Use custom region policy** is on, a saved policy exists, and the active selection has not changed.
+The exact rules are in [`use_manage_regions_state.ts`](./use_manage_regions_state.ts). The tests under "toggle-driven dirty tracking" and "handleLocationTypeChange" in [`use_manage_regions_state.test.ts`](./use_manage_regions_state.test.ts) cover them.
 
 ### 3. Saving or removing the policy
 
-Clicking Save opens a confirmation. It does not write anything.
+- **Nothing is written until the user confirms.** Changing the region policy can affect indices and pipelines, so Save and Remove both open a confirmation first.
+- **The modal stays open if the request fails.** The user can read the error, or retry and ignore endpoint errors, without losing their choices.
+- **After a save or delete succeeds, the hook updates the cache directly and closes the modal.** It puts the saved policy (or `null` after a delete) into the React Query cache, so the page header updates without another request. It also refetches the endpoint list, because the new policy can change which endpoints are available.
 
-The hook tracks which dialog is open, whether the user dismissed the callout, and any `conflictArtifacts` from a failed save. Click handlers and mutation callbacks update this state. Each confirmation dialog manages its own checkbox.
-
-- **Custom policy:** `handleConfirmSave` sends a `PUT` with `allowed_geos` or `allowed_regions`. The tab and toggle are not in the request body.
-  - If the change would affect indices or pipelines, the dialog lists them.
-  - To retry, the user checks the option to ignore endpoint errors. That adds `force=true` to the request.
-- **Remove existing policy:** the user acknowledges the reset, then confirms the `DELETE`.
-
-After the request:
-
-- **Failure:** the confirmation stays open.
-- **Save succeeds:** `useSaveRegionPolicy` replaces the cached policy with the one Kibana returns.
-- **Delete succeeds:** `useDeleteRegionPolicy` sets the cached policy to `null`.
-- **After a save or delete succeeds:**
-  - The modal closes.
-  - The new policy can change which endpoints are available, so the hook calls `invalidateQueries` on `INFERENCE_ENDPOINTS_QUERY_KEY`. React Query then fetches the endpoint list again, and the page shows the updated list.
+The tests under "confirmation flow", "handleConfirmSave" and "handleConfirmDelete" cover the details.
 
 ## Alternatives considered
 
