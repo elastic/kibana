@@ -29,6 +29,12 @@ spec:
         # Elastic Cloud ECH and MKI) is judged per branch on its own, so that on-merge builds don't
         # dilute a failure that only happens there
         FLAKY_TESTS_JUDGED_TOGETHER: 'kibana-on-merge,kibana-security-solution-on-merge,kibana-batch-testing'
+        # Elastic Cloud builds where 8 or more files of one team failed together, which their
+        # deployment or one product bug accounts for, get one issue rather than one per suite. Over
+        # three weeks a team had at most 5 files failing in one build otherwise, against 11 to 18
+        # in such builds
+        FLAKY_TESTS_SHARED_FAILURE_PIPELINES: 'appex-qa-serverless-kibana-ftr-tests,appex-qa-serverless-kibana-scout-tests,appex-qa-stateful-kibana-ftr-tests,appex-qa-stateful-kibana-scout-tests'
+        FLAKY_TESTS_SHARED_FAILURE_MIN_FILES: '8'
         FLAKY_TESTS_LOOKBACK_DAYS: '7'
         FLAKY_TESTS_CLASSIFICATIONS: 'flaky'
         # Repository .buildkite/scripts/steps/report_flaky_test_issues.sh files the suite issues in.

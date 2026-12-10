@@ -8,6 +8,7 @@
  */
 
 import {
+  branchCountsExcluding,
   branchCountsWithout,
   chanceOfFailingInARow,
   describeBreakage,
@@ -175,6 +176,36 @@ describe('branchCountsWithout', () => {
       { branch: 'main', builds: 53, failedBuilds: 12 },
       { branch: '9.5', builds: 20, failedBuilds: 2 },
       { branch: 'main', pipeline: 'kibana-fips', builds: 34, failedBuilds: 2 },
+    ]);
+  });
+});
+
+describe('branchCountsExcluding', () => {
+  const counts = [
+    { branch: 'main', builds: 53, failedBuilds: 12 },
+    {
+      branch: 'main',
+      pipeline: 'appex-qa-stateful-kibana-scout-tests',
+      builds: 30,
+      failedBuilds: 4,
+    },
+  ];
+
+  it('takes each build off both counts of the branch it ran on, once', () => {
+    expect(
+      branchCountsExcluding(counts, [
+        { branch: 'main', pipeline: 'appex-qa-stateful-kibana-scout-tests', buildId: 'build-689' },
+        { branch: 'main', pipeline: 'appex-qa-stateful-kibana-scout-tests', buildId: 'build-690' },
+        { branch: 'main', pipeline: 'appex-qa-stateful-kibana-scout-tests', buildId: 'build-689' },
+      ])
+    ).toEqual([
+      counts[0],
+      {
+        branch: 'main',
+        pipeline: 'appex-qa-stateful-kibana-scout-tests',
+        builds: 28,
+        failedBuilds: 2,
+      },
     ]);
   });
 });

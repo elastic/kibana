@@ -287,6 +287,69 @@ export const FlakyTestFileStatsSchema = z.object({
 });
 export type FlakyTestFileStats = z.infer<typeof FlakyTestFileStatsSchema>;
 
+/** One build of a shared failure, with the files of the team that failed in it. */
+export const FlakyTestSharedFailureBuildSchema = lazySchema(() =>
+  z.object({
+    /** Unique across pipelines, unlike the build number. */
+    buildId: z.string(),
+    buildNumber: z.int(),
+    buildUrl: z.optional(z.string()),
+    /** The build's first failure of one of the files. */
+    failedAt: z.coerce.date(),
+    /** Sorted. */
+    filePaths: z.array(z.string()),
+  })
+);
+export type FlakyTestSharedFailureBuild = z.infer<typeof FlakyTestSharedFailureBuildSchema>;
+
+/** One distinct error of a shared failure, told apart like `FlakyTestError`. */
+export const FlakyTestSharedFailureErrorSchema = lazySchema(() =>
+  z.object({
+    key: z.string(),
+    /** The newest failure's message, cut to a bounded length. */
+    message: z.string(),
+    /** Most files with this error in one of the builds. */
+    files: z.int(),
+    /** Builds with this error, sorted. */
+    buildIds: z.array(z.string()),
+  })
+);
+export type FlakyTestSharedFailureError = z.infer<typeof FlakyTestSharedFailureErrorSchema>;
+
+/**
+ * Builds of one pipeline and branch in which test files of one team failed together, at least
+ * `sharedFailures.minFiles` of them in each build. Independent flakes that many at once are next
+ * to impossible, so they have one cause, such as the deployment a Cloud build ran against or a
+ * product bug all of them hit. These builds are taken off the counts of the tests of those files,
+ * and the failure is reported once rather than as one flaky suite per file.
+ */
+export const FlakyTestSharedFailureSchema = lazySchema(() =>
+  z.object({
+    pipeline: z.string(),
+    branch: z.string(),
+    /** The team owning the files, as the test events record it (`elastic/kibana-management`). */
+    owner: z.string(),
+    /** Oldest first. */
+    builds: z.array(FlakyTestSharedFailureBuildSchema),
+    /** The files that failed in any of the builds, sorted. */
+    filePaths: z.array(z.string()),
+    /** Most files first. */
+    errors: z.array(FlakyTestSharedFailureErrorSchema),
+  })
+);
+export type FlakyTestSharedFailure = z.infer<typeof FlakyTestSharedFailureSchema>;
+
+/** Where shared failures are looked for (`FlakyTestSharedFailureSchema`). */
+export const FlakyTestSharedFailureOptionsSchema = lazySchema(() =>
+  z.object({
+    /** Pipelines of the report scope to look in. */
+    pipelines: z.array(z.string()),
+    /** Files of one team failing in one build that make it a shared failure. */
+    minFiles: z.int().min(2),
+  })
+);
+export type FlakyTestSharedFailureOptions = z.infer<typeof FlakyTestSharedFailureOptionsSchema>;
+
 /**
  * A test qualifies when a single branch clears all three build thresholds on its own: a test
  * flaky on `9.5` but clean on `main` is judged on its `9.5` numbers, not on the diluted total.
@@ -322,6 +385,8 @@ export interface FlakyTestReportOptions {
   /** Which lists to compute; tests of an omitted classification are dropped before decoration. */
   classifications: FlakyTestClassification[];
   thresholds: FlakyTestReportThresholds;
+  /** Unset, no shared failures are looked for. */
+  sharedFailures?: FlakyTestSharedFailureOptions;
   samplesPerTest: number;
   /** Upper bound of the window; defaults to the current time. */
   now?: Date;
@@ -368,6 +433,8 @@ export const FlakyTestReportSchema = lazySchema(() =>
       classifications: z
         .array(FlakyTestClassificationSchema)
         .default([...FLAKY_TEST_CLASSIFICATIONS]),
+      /** Absent when no shared failures were looked for. */
+      sharedFailures: z.optional(FlakyTestSharedFailureOptionsSchema),
     }),
     thresholds: FlakyTestReportThresholdsSchema,
     summary: z.object({
@@ -390,6 +457,11 @@ export const FlakyTestReportSchema = lazySchema(() =>
      * written before the field existed still parse.
      */
     files: z.array(FlakyTestFileStatsSchema).default([]),
+    /**
+     * Builds where many files of one team failed together, most files first. Absent when none
+     * were looked for (`scope.sharedFailures`).
+     */
+    sharedFailures: z.optional(z.array(FlakyTestSharedFailureSchema)),
   })
 );
 export type FlakyTestReport = z.infer<typeof FlakyTestReportSchema>;

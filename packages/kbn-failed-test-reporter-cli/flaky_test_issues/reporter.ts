@@ -45,6 +45,15 @@ import {
   withPreviouslyTracked,
 } from './replace_per_test_issues';
 import { isPullRequestRef } from './markdown';
+import {
+  describeSharedFailureGroup,
+  findSharedFailureIssue,
+  planSharedFailureIssue,
+  refreshSharedFailureIssueMetadata,
+  renderSharedFailureIssueBody,
+  renderSharedFailureIssueComment,
+  sharedFailureIssueTitle,
+} from './shared_failure_issues';
 import { isSkippedTest, skippedBranches } from './skipped';
 import { groupIntoSuites, type FlakySuite } from './suites';
 
@@ -165,6 +174,31 @@ export type FlakySuiteAction = SuiteRef &
     | { action: 'failed'; attempted: 'create' | 'update'; error: string; issue?: IssueRef }
   );
 
+/** The shared failure an action is about: one team's files on one pipeline and branch. */
+export interface SharedFailureRef {
+  pipeline: string;
+  branch: string;
+  owner: string;
+}
+
+export type SharedFailureAction = SharedFailureRef &
+  (
+    | {
+        action: 'created';
+        issue: IssueRef;
+        /** The closed issue about the team's earlier shared failures that it links to. */
+        previous?: IssueRef;
+      }
+    /** The open issue got a comment with the builds it did not name yet. */
+    | { action: 'updated'; issue: IssueRef }
+    | {
+        action: 'skipped';
+        reason: Extract<SkipReason, 'max-new-issues' | 'tracked' | 'tracked-upstream'>;
+        issue?: IssueRef;
+      }
+    | { action: 'failed'; attempted: 'create' | 'update'; error: string; issue?: IssueRef }
+  );
+
 export interface IssueCounts {
   open: number;
   closed: number;
@@ -185,6 +219,11 @@ export interface FlakySuiteIssuesSummary {
   };
   counts: Record<FlakySuiteAction['action'], number>;
   actions: FlakySuiteAction[];
+  /** One issue per shared failure of the report; absent when the report looked for none. */
+  sharedFailures?: {
+    counts: Record<SharedFailureAction['action'], number>;
+    actions: SharedFailureAction[];
+  };
 }
 
 /** A match that means the issue is about the suite; `file` matches only mention its file. */
@@ -480,6 +519,13 @@ export const issueLabels = (
   return [...new Set([FAILED_TEST_LABEL, ...teamLabels])];
 };
 
+/** `failed-test` plus the label of the team whose files failed together, in Kibana only. */
+export const sharedFailureIssueLabels = (owner: string, githubRepo: string): string[] => {
+  const teamLabel =
+    githubRepo === DEFAULT_GITHUB_REPO ? getTeamByGithubHandle(owner)?.github.label : undefined;
+  return teamLabel ? [FAILED_TEST_LABEL, teamLabel] : [FAILED_TEST_LABEL];
+};
+
 /**
  * Files a GitHub `failed-test` issue for every flaky suite of a report that no issue tracks yet,
  * worst suites first and at most `maxNewIssues` per run. A suite is tracked when every one of
@@ -536,9 +582,11 @@ export const reportFlakySuiteIssues = async (
 
   let tracking: FlakySuiteIssuesSummary['issues']['tracking'];
   let trackedUpstream = (_suite: FlakySuite): MatchedIssue | undefined => undefined;
+  let upstreamIssues: GithubIssue[] = [];
   if (options.tracking) {
     const upstream = options.tracking;
     const fetched = await fetchFailedTestIssues(upstream, closedSince, log);
+    upstreamIssues = fetched.issues;
     const upstreamIndex = indexIssues(fetched.issues.map(describeIssue));
     tracking = { repo: upstream.repo, open: fetched.open, closed: fetched.closed };
     // never written to, so its per-test issues can't be replaced and keep counting
@@ -556,6 +604,17 @@ export const reportFlakySuiteIssues = async (
     actions.push(action);
     counts[action.action] += 1;
   };
+
+  const sharedFailures = report.sharedFailures
+    ? await reportSharedFailureIssues({
+        ...options,
+        issues,
+        upstreamIssues,
+        trackingRepo: tracking?.repo,
+      })
+    : undefined;
+  /** The new issues of the run share one budget, the shared failures, which stand for many suites, first. */
+  const createdIssues = () => counts.created + (sharedFailures?.counts.created ?? 0);
 
   for (const suite of skippedSuites) {
     log.info(`skip, every flaky test was skipped since: ${describeSuite(suite)}`);
@@ -594,7 +653,7 @@ export const reportFlakySuiteIssues = async (
     { superseded, supersededByTest }: Pick<Coverage, 'superseded' | 'supersededByTest'>
   ) => {
     const ref = suiteRef(suite);
-    if (counts.created >= maxNewIssues) {
+    if (createdIssues() >= maxNewIssues) {
       log.info(`skip, ${maxNewIssues} issues already created this run: ${describeSuite(suite)}`);
       record({ action: 'skipped', ...ref, reason: 'max-new-issues' });
       return;
@@ -798,5 +857,134 @@ export const reportFlakySuiteIssues = async (
     issues: { open, closed, closedSince, ...(tracking ? { tracking } : {}) },
     counts,
     actions,
+    ...(sharedFailures ? { sharedFailures } : {}),
   };
+};
+
+/**
+ * Files one issue per shared failure of the report, for the team whose files failed together in
+ * its builds, and comments on the open one with the builds it does not name yet. A shared failure
+ * that the tracking repository has an issue for is skipped, as a suite is.
+ */
+const reportSharedFailureIssues = async ({
+  report,
+  github,
+  log,
+  githubRepo,
+  maxNewIssues,
+  commentCooldownDays,
+  reopenGraceHours,
+  issues,
+  upstreamIssues,
+  trackingRepo,
+}: ReportFlakySuiteIssuesOptions & {
+  /** The `failed-test` issues of `githubRepo`. */
+  issues: readonly GithubIssue[];
+  /** Those of the tracking repository. */
+  upstreamIssues: readonly GithubIssue[];
+  trackingRepo?: string;
+}): Promise<NonNullable<FlakySuiteIssuesSummary['sharedFailures']>> => {
+  const actions: SharedFailureAction[] = [];
+  const counts: Record<SharedFailureAction['action'], number> = {
+    created: 0,
+    updated: 0,
+    skipped: 0,
+    failed: 0,
+  };
+  const record = (action: SharedFailureAction) => {
+    actions.push(action);
+    counts[action.action] += 1;
+  };
+  const settings = { commentCooldownDays, reopenGraceHours };
+
+  for (const failure of report.sharedFailures ?? []) {
+    const ref: SharedFailureRef = {
+      pipeline: failure.pipeline,
+      branch: failure.branch,
+      owner: failure.owner,
+    };
+    const name = describeSharedFailureGroup(failure);
+    const issue = findSharedFailureIssue(failure, issues);
+    const plan = planSharedFailureIssue(failure, issue, report, settings);
+
+    if (plan.action === 'skip') {
+      log.info(`skip shared failure, #${issue?.number} ${plan.why}: ${name}`);
+      record({
+        action: 'skipped',
+        ...ref,
+        reason: 'tracked',
+        ...(issue ? { issue: issueRef(issue) } : {}),
+      });
+      continue;
+    }
+
+    if (plan.action === 'comment' && issue) {
+      try {
+        await github.editIssue(issue.number, {
+          body: refreshSharedFailureIssueMetadata(issue.body, failure, report, plan.builds),
+        });
+        await github.addIssueComment(
+          issue.number,
+          renderSharedFailureIssueComment(failure, plan.builds)
+        );
+        log.info(`updated #${issue.number} with a comment on shared failure: ${name}`);
+        record({ action: 'updated', ...ref, issue: issueRef(issue) });
+      } catch (error) {
+        log.error(
+          `failed to update #${issue.number} for shared failure ${name}: ${errorMessage(error)}`
+        );
+        record({
+          action: 'failed',
+          ...ref,
+          attempted: 'update',
+          error: errorMessage(error),
+          issue: issueRef(issue),
+        });
+      }
+      continue;
+    }
+
+    const upstreamIssue = trackingRepo
+      ? findSharedFailureIssue(failure, upstreamIssues)
+      : undefined;
+    if (
+      upstreamIssue &&
+      planSharedFailureIssue(failure, upstreamIssue, report, settings).action !== 'create'
+    ) {
+      log.info(`skip shared failure, ${trackingRepo}#${upstreamIssue.number} is about it: ${name}`);
+      record({
+        action: 'skipped',
+        ...ref,
+        reason: 'tracked-upstream',
+        issue: issueRef(upstreamIssue, trackingRepo),
+      });
+      continue;
+    }
+    if (counts.created >= maxNewIssues) {
+      log.info(`skip shared failure, ${maxNewIssues} issues already created this run: ${name}`);
+      record({ action: 'skipped', ...ref, reason: 'max-new-issues' });
+      continue;
+    }
+    const previous = plan.action === 'create' ? plan.previous : undefined;
+    const title = sharedFailureIssueTitle(failure, plan.builds);
+    try {
+      const created = await github.createIssue(
+        title,
+        renderSharedFailureIssueBody(failure, plan.builds, report, previous?.number),
+        sharedFailureIssueLabels(failure.owner, githubRepo)
+      );
+      log.info(`created #${created.number} ${created.html_url} for shared failure: ${name}`);
+      record({
+        action: 'created',
+        ...ref,
+        issue: { number: created.number, url: created.html_url, title, state: 'open' },
+        ...(previous ? { previous: issueRef(previous) } : {}),
+      });
+    } catch (error) {
+      log.error(`failed to create an issue for shared failure ${name}: ${errorMessage(error)}`);
+      record({ action: 'failed', ...ref, attempted: 'create', error: errorMessage(error) });
+    }
+  }
+
+  return { counts, actions };
 };

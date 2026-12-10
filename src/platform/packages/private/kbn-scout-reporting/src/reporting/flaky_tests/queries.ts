@@ -1207,3 +1207,167 @@ export const fetchSampleFailures = async (
 
   return samples;
 };
+
+/** One team's failing files in one build, when there are enough of them to be a shared failure. */
+export interface SharedFailureRow {
+  pipeline: string;
+  branch: string;
+  buildId: string;
+  buildNumber: number;
+  buildUrl?: string;
+  owner: string;
+  filePaths: string[];
+  failedAt: Date;
+}
+
+/**
+ * Per build of the given pipelines and per team, the team's files with a failed execution, kept
+ * when there are at least `minFiles` of them. A file of several teams counts for each.
+ */
+export const buildSharedFailuresQuery = (
+  scope: FlakyTestQueryScope,
+  frameworks: readonly TestFramework[],
+  pipelines: readonly string[],
+  minFiles: number
+): string =>
+  [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      ...scopeClauses({ ...scope, pipelines: [...pipelines] }),
+      anyFailureFilter(frameworks),
+      'test.file.owner IS NOT NULL',
+    ].join(' AND ')}`,
+    'STATS failing_files = COUNT_DISTINCT(test.file.path),' +
+      ' file_paths = VALUES(test.file.path),' +
+      ' failed_at = MIN(@timestamp),' +
+      ' build_url = LAST(buildkite.build.url, @timestamp)' +
+      ' BY buildkite.pipeline.slug, buildkite.branch, buildkite.build.id,' +
+      ' buildkite.build.number, test.file.owner',
+    `WHERE failing_files >= ${minFiles}`,
+    'RENAME buildkite.pipeline.slug AS pipeline,' +
+      ' buildkite.branch AS branch,' +
+      ' buildkite.build.id AS build_id,' +
+      ' buildkite.build.number AS build_number,' +
+      ' test.file.owner AS owner',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+
+export const fetchSharedFailures = async (
+  es: ESClient,
+  scope: FlakyTestQueryScope,
+  frameworks: readonly TestFramework[],
+  pipelines: readonly string[],
+  minFiles: number
+): Promise<SharedFailureRow[]> => {
+  if (pipelines.length === 0) {
+    return [];
+  }
+  const records = await runEsql<{
+    pipeline: string | null;
+    branch: string | null;
+    build_id: string | null;
+    build_number: number | null;
+    build_url: string | null;
+    owner: string | null;
+    file_paths: string | string[] | null;
+    failed_at: string;
+  }>(es, buildSharedFailuresQuery(scope, frameworks, pipelines, minFiles));
+
+  return records.flatMap((record) =>
+    record.pipeline === null ||
+    record.branch === null ||
+    record.build_id === null ||
+    record.build_number === null ||
+    record.owner === null
+      ? []
+      : [
+          {
+            pipeline: record.pipeline,
+            branch: record.branch,
+            buildId: record.build_id,
+            buildNumber: record.build_number,
+            ...(record.build_url ? { buildUrl: record.build_url } : {}),
+            owner: record.owner,
+            filePaths: asArray(record.file_paths).sort(),
+            failedAt: new Date(record.failed_at),
+          },
+        ]
+  );
+};
+
+/** A shared failure error is shown, not compared across tests, so a shorter message will do. */
+const SHARED_FAILURE_MESSAGE_CHARACTERS = 2_000;
+
+export interface SharedFailureErrorRow {
+  buildId: string;
+  owner: string;
+  key: string;
+  message: string;
+  files: number;
+}
+
+/**
+ * The distinct errors of the given files in the given builds, per build and team, from the
+ * attempt-level `test-end` failures that carry the message. Errors are told apart as in
+ * `buildTestErrorsQuery`.
+ */
+export const buildSharedFailureErrorsQuery = (
+  window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
+  frameworks: readonly TestFramework[],
+  buildIds: readonly string[],
+  filePaths: readonly string[]
+): string =>
+  [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      ...scopeClauses({ ...window, pipelines: [], branches: [] }),
+      'event.action == "test-end"',
+      `reporter.type IN (${inList(frameworks)})`,
+      'test.status IN ("failed", "timedOut")',
+      'event.error.message IS NOT NULL',
+      'TRIM(event.error.message) != ""',
+      `buildkite.build.id IN (${inList(buildIds)})`,
+      `test.file.path IN (${inList(filePaths)})`,
+    ].join(' AND ')}`,
+    'EVAL lines = SPLIT(event.error.message, "\\n"),' +
+      ` head = ${errorHeadExpression()},` +
+      ` message = LEFT(event.error.message, ${SHARED_FAILURE_MESSAGE_CHARACTERS})`,
+    'STATS files = COUNT_DISTINCT(test.file.path), message = LAST(message, @timestamp)' +
+      ' BY buildkite.build.id, test.file.owner, head',
+    'RENAME buildkite.build.id AS build_id, test.file.owner AS owner',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+
+export const fetchSharedFailureErrors = async (
+  es: ESClient,
+  window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
+  frameworks: readonly TestFramework[],
+  failures: readonly SharedFailureRow[]
+): Promise<SharedFailureErrorRow[]> => {
+  if (failures.length === 0) {
+    return [];
+  }
+  const buildIds = [...new Set(failures.map(({ buildId }) => buildId))];
+  const filePaths = [...new Set(failures.flatMap((failure) => failure.filePaths))];
+  const records = await runEsql<{
+    build_id: string | null;
+    owner: string | null;
+    head: string | null;
+    message: string | null;
+    files: number;
+  }>(es, buildSharedFailureErrorsQuery(window, frameworks, buildIds, filePaths));
+
+  return records.flatMap((record) =>
+    record.build_id === null || record.owner === null || record.head === null
+      ? []
+      : [
+          {
+            buildId: record.build_id,
+            owner: record.owner,
+            key: record.head,
+            message: record.message ?? record.head,
+            files: record.files,
+          },
+        ]
+  );
+};
