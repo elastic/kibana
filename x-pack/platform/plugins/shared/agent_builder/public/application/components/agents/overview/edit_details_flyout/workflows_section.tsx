@@ -10,7 +10,7 @@ import { EuiFormRow, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { useUiPrivileges } from '../../../../hooks/use_ui_privileges';
 import { labels } from '../../../../utils/i18n';
 import { WorkflowPicker } from '../../../tools/form/components/workflow/workflow_picker';
-import { FlyoutSection } from './flyout_section';
+import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 
@@ -35,7 +35,7 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
         <h4>{title}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
+      <EuiText size="s" color="subdued" component="p" css={subheadingDescriptionStyles}>
         {description}
       </EuiText>
       <EuiSpacer size="s" />

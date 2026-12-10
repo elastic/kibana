@@ -8,15 +8,13 @@
 import React from 'react';
 import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiSwitch, EuiText, EuiTitle } from '@elastic/eui';
+import { subheadingDescriptionStyles } from './flyout_section';
 
 interface SwitchRowProps extends Omit<EuiSwitchProps, 'label' | 'showLabel'> {
   title: string;
   description: string;
 }
 
-/**
- * A setting with its title and description on the left and a switch on the right.
- */
 export const SwitchRow: React.FC<SwitchRowProps> = ({ title, description, ...switchProps }) => (
   <EuiFlexGroup
     alignItems="flexStart"
@@ -29,7 +27,7 @@ export const SwitchRow: React.FC<SwitchRowProps> = ({ title, description, ...swi
         <h4>{title}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
+      <EuiText size="s" color="subdued" component="p" css={subheadingDescriptionStyles}>
         {description}
       </EuiText>
     </EuiFlexItem>

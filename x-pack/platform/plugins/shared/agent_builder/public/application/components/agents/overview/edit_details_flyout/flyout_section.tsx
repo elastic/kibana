@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
@@ -14,6 +15,8 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+
+export const subheadingDescriptionStyles = css({ maxInlineSize: '60%' });
 
 interface FlyoutSectionProps {
   title: string;

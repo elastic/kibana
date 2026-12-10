@@ -11,7 +11,7 @@ import { Controller, useFormContext } from 'react-hook-form';
 import { useIsContextEngineEnabled } from '../../../../hooks/use_is_context_engine_enabled';
 import { labels } from '../../../../utils/i18n';
 import { AiIndicesFields, useAiIndices } from '../../ai_indices/ai_indices_fields';
-import { FlyoutSection } from './flyout_section';
+import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -49,7 +49,7 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
           <h4>{flyoutLabels.aiIndicesTitle}</h4>
         </EuiTitle>
         <EuiSpacer size="xs" />
-        <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
+        <EuiText size="s" color="subdued" component="p" css={subheadingDescriptionStyles}>
           {flyoutLabels.aiIndicesDescription}
         </EuiText>
         <EuiSpacer size="s" />

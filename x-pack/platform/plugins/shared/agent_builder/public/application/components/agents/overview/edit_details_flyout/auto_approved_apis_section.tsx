@@ -11,6 +11,7 @@ import { Controller, useFormContext } from 'react-hook-form';
 import { getAutoApprovedApisDisabledReason } from '../../../../utils/auto_approved_apis';
 import { labels } from '../../../../utils/i18n';
 import { LazyAutoApprovedApisField } from '../../common/lazy_auto_approved_apis_field';
+import { subheadingDescriptionStyles } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 export interface AutoApprovedApisSectionProps {
@@ -27,7 +28,7 @@ export const AutoApprovedApisSection = ({ agentId, canEdit }: AutoApprovedApisSe
         <h4>{labels.autoApprovedApis.sectionTitle}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
+      <EuiText size="s" color="subdued" component="p" css={subheadingDescriptionStyles}>
         {labels.autoApprovedApis.sectionDescription}
       </EuiText>
       <EuiSpacer size="s" />
