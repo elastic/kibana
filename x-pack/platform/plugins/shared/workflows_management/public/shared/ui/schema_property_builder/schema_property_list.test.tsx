@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { SchemaPropertyList } from './schema_property_list';
@@ -155,5 +155,48 @@ describe('SchemaPropertyList', () => {
     renderList({ properties: [] });
 
     expect(screen.getByTestId('schemaProperty-add')).toBeInTheDocument();
+  });
+  describe('adding a property', () => {
+    it('names it after the first unused number, not after the length of the list', async () => {
+      const onChange = jest.fn();
+      renderList({
+        properties: [createEmptySchemaProperty({ id: 'b', name: 'input_2' })],
+        onChange,
+      });
+
+      await userEvent.click(screen.getByTestId('schemaProperty-add'));
+
+      const next = onChange.mock.calls.at(-1)?.[0] as Array<{ name: string }>;
+      expect(next.map((property) => property.name)).toEqual(['input_2', 'input_1']);
+    });
+  });
+
+  describe('renaming a property', () => {
+    const host = createEmptySchemaProperty({ id: 'host', name: 'host' });
+
+    it('is applied as it is typed when no step refers to it', () => {
+      const onChange = jest.fn();
+      renderList({ properties: [host], onChange, findReferencingSteps: () => [] });
+
+      fireEvent.change(screen.getByTestId('schemaProperty-name-host'), {
+        target: { value: 'hostname' },
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ name: 'hostname' })]);
+    });
+
+    it('asks once, when the name is left, if a step refers to it, not on every key', () => {
+      const onChange = jest.fn();
+      renderList({ properties: [host], onChange, findReferencingSteps: () => ['notify'] });
+      const name = screen.getByTestId('schemaProperty-name-host');
+
+      fireEvent.change(name, { target: { value: 'hostn' } });
+      fireEvent.change(name, { target: { value: 'hostname' } });
+      expect(screen.queryByText('Rename input?')).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.blur(name);
+      expect(screen.getAllByText('Rename input?')).toHaveLength(1);
+    });
   });
 });

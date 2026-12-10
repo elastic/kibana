@@ -67,7 +67,25 @@ describe('workflow_settings_fields_model', () => {
     });
   });
 
+  it.each(['number', 'object', 'array'] as const)(
+    'does not take an empty text for a %s, which would invent a 0, {} or []',
+    (type) => {
+      expect(coerceConstantValue(type, '')).toEqual({ ok: false, error: 'json' });
+      expect(coerceConstantValue(type, '   ')).toEqual({ ok: false, error: 'json' });
+    }
+  );
+
   describe('constantsToYamlRecord with the consts already in the YAML', () => {
+    it('keeps the YAML value of a constant whose type was changed until the text fits the new type', () => {
+      const existing = { region: 'us-east-1', limit: 5 };
+      const fields = [
+        createEmptyConstant({ name: 'region', type: 'number', value: '' }),
+        createEmptyConstant({ name: 'limit', type: 'object', value: '' }),
+      ];
+
+      expect(constantsToYamlRecord(fields, existing)).toEqual(existing);
+    });
+
     it('keeps the YAML value of a row whose draft is not valid yet, and leaves out a new such row', () => {
       const existing = { keep: 'a', obj: { x: 1 } };
       const fields = [

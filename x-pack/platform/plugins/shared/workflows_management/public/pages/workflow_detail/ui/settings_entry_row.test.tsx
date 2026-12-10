@@ -88,17 +88,90 @@ describe('SettingsEntryRow', () => {
     expect(row).toHaveTextContent('string');
   });
 
-  it('calls onChange when expanded committed entry is edited', () => {
-    const { onChange } = renderConstantRow({ mode: 'committed' });
+  describe('the name of a committed entry', () => {
+    const openName = (field?: ConstantField) => {
+      const view = renderConstantRow({ mode: 'committed', field });
+      fireEvent.click(screen.getByTestId('workflowSettingsConstRow-const-1'));
+      return { ...view, nameInput: screen.getByTestId('workflowSettingsConstName-const-1') };
+    };
 
-    fireEvent.click(screen.getByTestId('workflowSettingsConstRow-const-1'));
+    it('is applied once, when the field is left, however many keys were typed', () => {
+      const { onChange, nameInput } = openName();
 
-    const nameInput = screen.getByTestId('workflowSettingsConstName-const-1');
-    fireEvent.change(nameInput, { target: { value: 'aws_region' } });
+      fireEvent.change(nameInput, { target: { value: 'aws' } });
+      fireEvent.change(nameInput, { target: { value: 'aws_region' } });
+      expect(onChange).not.toHaveBeenCalled();
+      expect(nameInput).toHaveValue('aws_region');
 
-    expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'const-1', name: 'aws_region' })
-    );
+      fireEvent.blur(nameInput);
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'const-1', name: 'aws_region' })
+      );
+    });
+
+    it('is applied on Enter, and not a second time when the field is left after it', () => {
+      const { onChange, nameInput } = openName();
+
+      fireEvent.change(nameInput, { target: { value: 'aws_region' } });
+      fireEvent.keyDown(nameInput, { key: 'Enter' });
+      fireEvent.blur(nameInput);
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes back to the name that stands when it is emptied', () => {
+      const { onChange, nameInput } = openName();
+
+      fireEvent.change(nameInput, { target: { value: '' } });
+      fireEvent.blur(nameInput);
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(nameInput).toHaveValue('region');
+    });
+
+    it('says a name is taken while it is typed, and does not apply it', () => {
+      const other: ConstantField = { ...committedField, id: 'const-2', name: 'zone' };
+      const onChange = jest.fn();
+      render(
+        <I18nProvider>
+          <SettingsEntryRow
+            kind="constant"
+            mode="committed"
+            field={committedField}
+            siblings={[committedField, other]}
+            onChange={onChange}
+            onRequestDelete={jest.fn()}
+          />
+        </I18nProvider>
+      );
+      fireEvent.click(screen.getByTestId('workflowSettingsConstRow-const-1'));
+      const nameInput = screen.getByTestId('workflowSettingsConstName-const-1');
+
+      fireEvent.change(nameInput, { target: { value: 'zone' } });
+      expect(nameInput).toBeInvalid();
+      fireEvent.blur(nameInput);
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(nameInput).toHaveValue('region');
+    });
+  });
+
+  describe('the type of a committed constant', () => {
+    it('is changed without clearing the text, which is only written once it fits the type', () => {
+      const { onChange } = renderConstantRow({ mode: 'committed' });
+      fireEvent.click(screen.getByTestId('workflowSettingsConstRow-const-1'));
+
+      fireEvent.change(screen.getByTestId('workflowSettingsConstType-const-1'), {
+        target: { value: 'number' },
+      });
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'number', value: 'us-east-1' })
+      );
+      expect(screen.getByTestId('workflowSettingsConstValue-const-1')).toHaveValue('us-east-1');
+    });
   });
 
   describe('the value of a constant', () => {
@@ -166,5 +239,49 @@ describe('SettingsEntryRow', () => {
 
     expect(onDiscard).toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
+  });
+  describe('Done on a draft entry', () => {
+    const renderDraft = (field: ConstantField, siblings: ConstantField[]) => {
+      const onCommit = jest.fn();
+      render(
+        <I18nProvider>
+          <SettingsEntryRow
+            kind="constant"
+            mode="draft"
+            field={field}
+            siblings={siblings}
+            onCommit={onCommit}
+            onDiscard={jest.fn()}
+          />
+        </I18nProvider>
+      );
+      return onCommit;
+    };
+
+    it('is disabled while the name is taken', () => {
+      const onCommit = renderDraft({ ...committedField, id: 'draft', name: 'region' }, [
+        committedField,
+      ]);
+
+      const done = screen.getByTestId('workflowSettingsConstDone-draft');
+      expect(done).toBeDisabled();
+      fireEvent.click(done);
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('is disabled while the name is empty or not a valid name', () => {
+      renderDraft({ ...committedField, id: 'draft', name: '1 bad' }, []);
+      expect(screen.getByTestId('workflowSettingsConstDone-draft')).toBeDisabled();
+    });
+
+    it('is disabled while the value is not one of the type, so the entry is not dropped', () => {
+      renderDraft({ ...committedField, id: 'draft', name: 'n', type: 'number', value: '' }, []);
+      expect(screen.getByTestId('workflowSettingsConstDone-draft')).toBeDisabled();
+    });
+
+    it('is enabled for a name and a value that fit', () => {
+      renderDraft({ ...committedField, id: 'draft', name: 'fresh', value: 'x' }, [committedField]);
+      expect(screen.getByTestId('workflowSettingsConstDone-draft')).toBeEnabled();
+    });
   });
 });
