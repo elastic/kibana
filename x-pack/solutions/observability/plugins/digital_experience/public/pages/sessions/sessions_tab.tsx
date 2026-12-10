@@ -247,6 +247,7 @@ function SessionsList({
   const {
     value: histogram,
     loading: histogramLoading,
+    error: histogramError,
     refresh: refreshHistogram,
   } = useSessionsHistogram({
     serviceName,
@@ -392,6 +393,8 @@ function SessionsList({
         histogram={histogram}
         tile={selectedTile}
         isLoading={histogramLoading}
+        error={histogramError}
+        onRetry={refreshHistogram}
         isCollapsed={isChartCollapsed}
         onToggle={() => setChartCollapsed(!isChartCollapsed)}
         onTimeRangeSelect={zoomIn}

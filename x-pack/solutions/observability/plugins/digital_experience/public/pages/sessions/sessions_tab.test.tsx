@@ -140,13 +140,22 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
 const respondWith = ({
   sessionsStatus = status(),
   list = listResponse(),
-}: { sessionsStatus?: SessionsStatus; list?: SessionListResponse | Error } = {}) =>
+  histogram,
+}: {
+  sessionsStatus?: SessionsStatus;
+  list?: SessionListResponse | Error;
+  /** A failing chart; it reads as empty otherwise. */
+  histogram?: Error;
+} = {}) =>
   mockFetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STATUS_ENDPOINT) {
       return sessionsStatus;
     }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
+    }
+    if (endpoint === HISTOGRAM_ENDPOINT && histogram) {
+      throw histogram;
     }
     if (list instanceof Error) {
       throw list;
@@ -602,6 +611,25 @@ describe('SessionsTab', () => {
 
     await waitFor(() => expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2));
     expect(listRequests()).toHaveLength(2);
+  });
+
+  it('says when the chart could not be read, rather than that there are no sessions, and retries', async () => {
+    respondWith({ histogram: new Error('Chart failed') });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionsChartError')).toHaveTextContent(
+      'The chart could not be loaded.'
+    );
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    expect(screen.queryByText('No sessions in this time range')).not.toBeInTheDocument();
+
+    respondWith();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsChartRetry'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('digitalExperienceSessionsChartError')).not.toBeInTheDocument()
+    );
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2);
   });
 
   it('keeps the chart when the list pages, as paging does not change it', async () => {

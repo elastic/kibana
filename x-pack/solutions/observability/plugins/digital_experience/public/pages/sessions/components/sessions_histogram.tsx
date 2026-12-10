@@ -86,6 +86,8 @@ export function SessionsHistogram({
   histogram,
   tile,
   isLoading,
+  error,
+  onRetry,
   isCollapsed,
   onToggle,
   onTimeRangeSelect,
@@ -94,6 +96,9 @@ export function SessionsHistogram({
   /** The tile the chart follows: its sessions are the red bars. */
   tile: SessionsTileId;
   isLoading: boolean;
+  /** Why the chart could not be read: it shows that, and not an empty chart. */
+  error?: Error;
+  onRetry: () => void;
   isCollapsed: boolean;
   onToggle: () => void;
   onTimeRangeSelect: TimeRangeSelect;
@@ -123,6 +128,7 @@ export function SessionsHistogram({
         : undefined,
     [histogram, data]
   );
+  const hasFailed = Boolean(error) && !isLoading;
   const hasSessions = data.some(({ withIssues, other }) => withIssues + other > 0);
 
   const seriesProps = {
@@ -169,7 +175,37 @@ export function SessionsHistogram({
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      {!isCollapsed && (
+      {!isCollapsed && hasFailed && (
+        <EuiFlexGroup
+          alignItems="center"
+          justifyContent="center"
+          gutterSize="s"
+          responsive={false}
+          css={{ blockSize: CHART_HEIGHT }}
+          data-test-subj="digitalExperienceSessionsChartError"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="s" color="danger">
+              {i18n.translate('xpack.digitalExperience.sessions.chart.error', {
+                defaultMessage: 'The chart could not be loaded.',
+              })}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              iconType="refresh"
+              onClick={onRetry}
+              data-test-subj="digitalExperienceSessionsChartRetry"
+            >
+              {i18n.translate('xpack.digitalExperience.sessions.chart.retry', {
+                defaultMessage: 'Try again',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      )}
+      {!isCollapsed && !hasFailed && (
         <>
           <ChartArea
             height={CHART_HEIGHT}
