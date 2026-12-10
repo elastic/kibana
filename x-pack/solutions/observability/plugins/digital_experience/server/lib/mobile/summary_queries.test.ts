@@ -7,11 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { BasicPrettyPrinter, Parser, type ComposerQuery } from '@elastic/esql';
-import type {
-  ESQLAstCommand,
-  ESQLAstExpression,
-  ESQLAstForkCommand,
-} from '@elastic/esql/types';
+import type { ESQLAstCommand, ESQLAstExpression, ESQLAstForkCommand } from '@elastic/esql/types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
@@ -259,17 +255,20 @@ describe('withCrashesIn', () => {
     ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery('abc', range)],
     ['crash releases', mobileCrashReleasesQuery(range)],
     ['crash OS names', mobileCrashOsNamesQuery(range)],
-  ])('splits the summaries of the %s query in one FORK, then drops its branch column', (_name, query) => {
-    const { errors, before, after, names } = forkOf(query);
+  ])(
+    'splits the summaries of the %s query in one FORK, then drops its branch column',
+    (_name, query) => {
+      const { errors, before, after, names } = forkOf(query);
 
-    expect(errors).toEqual([]);
-    expect(names.filter((name) => name === 'fork')).toHaveLength(1);
-    expect(names).not.toContain('mv_expand');
-    expect(BasicPrettyPrinter.command(before)).toBe(
-      'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
-    );
-    expect(BasicPrettyPrinter.command(after)).toBe('DROP _fork');
-  });
+      expect(errors).toEqual([]);
+      expect(names.filter((name) => name === 'fork')).toHaveLength(1);
+      expect(names).not.toContain('mv_expand');
+      expect(BasicPrettyPrinter.command(before)).toBe(
+        'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
+      );
+      expect(BasicPrettyPrinter.command(after)).toBe('DROP _fork');
+    }
+  );
 
   it('keeps the summaries inside the range as stored, one row each', () => {
     const { whole } = forkOf(mobileCrashGroupsQuery(range));
