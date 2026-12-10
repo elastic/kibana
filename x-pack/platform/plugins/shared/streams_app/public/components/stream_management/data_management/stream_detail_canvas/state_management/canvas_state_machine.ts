@@ -42,7 +42,11 @@ import {
 } from '../../../../../services/unit_repository';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
-import { getNewComponents, recordNewComponents } from '../activity/new_components';
+import {
+  clearAwaitingActivity,
+  getComponentsAwaitingActivity,
+  recordAwaitingActivity,
+} from '../activity/awaiting_activity';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import {
   getProcessingDiagnostics,
@@ -280,19 +284,26 @@ export const canvasStateMachine = setup({
       };
     }),
     // Runs before the store action, while `context.unit` is still the unit before the save.
-    recordNewComponents: assign(({ context, event }) => {
+    recordAwaitingActivity: assign(({ context, event }) => {
       const saved = getSavedUnit(event);
       if (!saved) {
         return {};
       }
       return {
-        newComponents: recordNewComponents(
-          context.newComponents,
-          getNewComponents(context.unit, saved),
+        awaitingActivity: recordAwaitingActivity(
+          context.awaitingActivity,
+          getComponentsAwaitingActivity(context.unit, saved),
           Date.now()
         ),
       };
     }),
+    clearAwaitingActivity: assign(({ context, event }) =>
+      event.type === 'component.activityObserved'
+        ? {
+            awaitingActivity: clearAwaitingActivity(context.awaitingActivity, event.kind, event.id),
+          }
+        : {}
+    ),
     storePersistedUnitDefinition: assign(({ event }) =>
       event.type === 'xstate.done.actor.persistUnitDefinition'
         ? contextForStoredUnit(event.output)
@@ -528,6 +539,9 @@ export const canvasStateMachine = setup({
         'unit.check.invalid': {
           actions: 'storeCheckDiagnostics',
         },
+        'component.activityObserved': {
+          actions: 'clearAwaitingActivity',
+        },
         'unit.stage': {
           guard: 'canEditUnit',
           actions: [
@@ -761,7 +775,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
-                    'recordNewComponents',
+                    'recordAwaitingActivity',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',

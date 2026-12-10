@@ -51,31 +51,31 @@ interface Case {
   name: string;
   componentKinds: ComponentWithActivityKind[];
   health: UnitHealth[];
-  isNew: boolean[];
+  isAwaitingActivity: boolean[];
   expected: ActivityStatus;
 }
 
-/** Each case checks its status for every listed kind, health and value of `isNew`. */
+/** Each case checks its status for every listed kind, health and value of `isAwaitingActivity`. */
 const expectStatuses = (activity: NodeActivityState) => (testCase: Case) => {
-  const { componentKinds, health, isNew, expected } = testCase;
+  const { componentKinds, health, isAwaitingActivity, expected } = testCase;
 
   for (const componentKind of componentKinds) {
     for (const healthValue of health) {
-      for (const isNewValue of isNew) {
+      for (const awaitingValue of isAwaitingActivity) {
         expect({
           componentKind,
           health: healthValue,
-          isNew: isNewValue,
+          isAwaitingActivity: awaitingValue,
           status: deriveActivityStatus({
             componentKind,
             health: healthValue,
             activity,
-            isNew: isNewValue,
+            isAwaitingActivity: awaitingValue,
           }),
         }).toEqual({
           componentKind,
           health: healthValue,
-          isNew: isNewValue,
+          isAwaitingActivity: awaitingValue,
           status: expected,
         });
       }
@@ -90,21 +90,21 @@ describe('deriveActivityStatus', () => {
         name: 'unit component, unit not down',
         componentKinds: UNIT_COMPONENTS,
         health: NOT_DOWN,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: loading,
       },
       {
         name: 'unit component, unit down',
         componentKinds: UNIT_COMPONENTS,
         health: [down],
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
         componentKinds: SOURCE,
         health: ANY_HEALTH,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: loading,
       },
     ])('$name', expectStatuses(NODE_ACTIVITY_LOADING));
@@ -113,45 +113,45 @@ describe('deriveActivityStatus', () => {
   describe('no data', () => {
     it.each<Case>([
       {
-        name: 'unit component, unit answered and not down, not new',
+        name: 'unit component, unit answered and not down, not awaiting activity',
         componentKinds: UNIT_COMPONENTS,
         health: SETTLED,
-        isNew: [false],
+        isAwaitingActivity: [false],
         expected: noData,
       },
       {
-        name: 'unit component, unit answered and not down, new',
+        name: 'unit component, unit answered and not down, awaiting activity',
         componentKinds: UNIT_COMPONENTS,
         health: SETTLED,
-        isNew: [true],
+        isAwaitingActivity: [true],
         expected: waiting,
       },
       {
         name: 'unit component, no health response yet',
         componentKinds: UNIT_COMPONENTS,
         health: [pending],
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: loading,
       },
       {
         name: 'unit component, unit down',
         componentKinds: UNIT_COMPONENTS,
         health: [down],
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: somethingWentWrong,
       },
       {
-        name: 'source, not new, any unit health',
+        name: 'source, not awaiting activity, any unit health',
         componentKinds: SOURCE,
         health: ANY_HEALTH,
-        isNew: [false],
+        isAwaitingActivity: [false],
         expected: noData,
       },
       {
-        name: 'source, new, any unit health',
+        name: 'source, awaiting activity, any unit health',
         componentKinds: SOURCE,
         health: ANY_HEALTH,
-        isNew: [true],
+        isAwaitingActivity: [true],
         expected: waiting,
       },
     ])('$name', expectStatuses(NODE_ACTIVITY_NONE));
@@ -163,21 +163,21 @@ describe('deriveActivityStatus', () => {
         name: 'unit component, unit not down',
         componentKinds: UNIT_COMPONENTS,
         health: NOT_DOWN,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: running,
       },
       {
         name: 'unit component, unit down',
         componentKinds: UNIT_COMPONENTS,
         health: [down],
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
         componentKinds: SOURCE,
         health: ANY_HEALTH,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: running,
       },
     ])('$name', expectStatuses(NODE_ACTIVITY_DATA));
@@ -189,14 +189,14 @@ describe('deriveActivityStatus', () => {
         name: 'unit component, any unit health',
         componentKinds: UNIT_COMPONENTS,
         health: ANY_HEALTH,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
         componentKinds: SOURCE,
         health: ANY_HEALTH,
-        isNew: EITHER,
+        isAwaitingActivity: EITHER,
         expected: somethingWentWrong,
       },
     ])('$name', expectStatuses(ERROR));

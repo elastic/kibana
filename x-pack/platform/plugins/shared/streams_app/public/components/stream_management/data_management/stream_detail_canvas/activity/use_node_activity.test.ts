@@ -25,14 +25,14 @@ import {
 import { useNodeActivity } from './use_node_activity';
 
 const mockUseUnitHealth = jest.fn();
-const mockUseIsNewComponent = jest.fn();
+const mockUseIsAwaitingActivity = jest.fn();
 
 jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
   useUnitHealth: () => mockUseUnitHealth(),
 }));
 
-jest.mock('./use_is_new_component', () => ({
-  useIsNewComponent: (kind: string, id: string) => mockUseIsNewComponent(kind, id),
+jest.mock('./use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: (kind: string, id: string) => mockUseIsAwaitingActivity(kind, id),
 }));
 
 const { source, destination, processing } = COMPONENT_WITH_ACTIVITY_KIND;
@@ -44,36 +44,45 @@ const FAILED: NodeActivityState = {
 
 interface Options {
   health?: UnitHealth;
-  isNew?: boolean;
+  isAwaitingActivity?: boolean;
   componentKind?: ComponentWithActivityKind;
 }
 
 const renderActivity = (
   activity: NodeActivityState | null,
-  { health = LIVENESS_STATE.up, isNew = false, componentKind = destination }: Options = {}
+  {
+    health = LIVENESS_STATE.up,
+    isAwaitingActivity = false,
+    componentKind = destination,
+  }: Options = {}
 ) => {
   mockUseUnitHealth.mockReturnValue(health);
-  mockUseIsNewComponent.mockReturnValue(isNew);
+  mockUseIsAwaitingActivity.mockReturnValue(isAwaitingActivity);
   return renderHook(() => useNodeActivity({ componentKind, id: 'es-prod', activity })).result
     .current;
 };
 
 beforeEach(() => {
   mockUseUnitHealth.mockReset();
-  mockUseIsNewComponent.mockReset();
+  mockUseIsAwaitingActivity.mockReset();
 });
 
 describe('useNodeActivity', () => {
   it('asks whether the component is new, by its kind and id', () => {
     renderActivity(NODE_ACTIVITY_DATA, { componentKind: processing });
 
-    expect(mockUseIsNewComponent).toHaveBeenCalledWith(processing, 'es-prod');
+    expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(processing, 'es-prod');
   });
 
   it.each<[string, NodeActivityState, Options, ActivityStatus]>([
     ['data', NODE_ACTIVITY_DATA, {}, ACTIVITY_STATUS.running],
     ['no data', NODE_ACTIVITY_NONE, {}, ACTIVITY_STATUS.noData],
-    ['no data on a new component', NODE_ACTIVITY_NONE, { isNew: true }, ACTIVITY_STATUS.waiting],
+    [
+      'no data on a new component',
+      NODE_ACTIVITY_NONE,
+      { isAwaitingActivity: true },
+      ACTIVITY_STATUS.waiting,
+    ],
     ['loading', NODE_ACTIVITY_LOADING, {}, ACTIVITY_STATUS.loading],
     ['a failed measurement', FAILED, {}, ACTIVITY_STATUS.somethingWentWrong],
     [

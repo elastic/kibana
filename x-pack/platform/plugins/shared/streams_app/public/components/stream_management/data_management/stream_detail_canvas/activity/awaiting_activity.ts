@@ -18,16 +18,23 @@ import {
 } from '../../../../streams_layout/sources/source_models';
 import type { ComponentWithActivityKind } from './component_with_activity_kind';
 
-/** How long a component that a save added counts as new, so that it may still be coming up. */
-export const NEW_COMPONENT_PERIOD_MS = 10 * 60 * 1000;
+/**
+ * How long a component keeps waiting for its first activity after a save, at most. A component
+ * stops waiting earlier, as soon as it shows activity.
+ */
+export const AWAITING_ACTIVITY_PERIOD_MS = 10 * 60 * 1000;
 
 /**
- * The save time of each component that a save added in this session, in ms. Processing keys are
- * the node ids of processing slots.
+ * The components that are waiting for their first activity, and the time of the save that started
+ * the wait, in ms. Processing keys are the node ids of processing slots.
  */
-export type NewComponents = Record<ComponentWithActivityKind, Record<string, number>>;
+export type AwaitingActivity = Record<ComponentWithActivityKind, Record<string, number>>;
 
-export const NO_NEW_COMPONENTS: NewComponents = { source: {}, destination: {}, processing: {} };
+export const NO_AWAITING_ACTIVITY: AwaitingActivity = {
+  source: {},
+  destination: {},
+  processing: {},
+};
 
 /** The ids of components, by kind. Processing ids are the node ids of processing slots. */
 export type ComponentIds = Record<ComponentWithActivityKind, string[]>;
@@ -67,8 +74,8 @@ const getFedDestinationIds = (unit: Unit): Set<string> =>
 
 /**
  * The destinations that a save newly connected a source to, whether the save added them or not.
- * Waiting is for data that is about to flow, so a destination with no source is never new. It
- * matches what the destination node uses to decide whether to request its stats.
+ * A destination with no source has no data coming, so it never waits. This matches what the
+ * destination node uses to decide whether to request its stats.
  */
 export const getNewlyFedDestinationIds = (previous: Unit, saved: Unit): string[] => {
   const fedBefore = getFedDestinationIds(previous);
@@ -79,8 +86,8 @@ export const getNewlyFedDestinationIds = (previous: Unit, saved: Unit): string[]
     .filter((id) => fedNow.has(id) && !fedBefore.has(id));
 };
 
-/** The components that a save made new: what it added, and the destinations it newly fed. */
-export const getNewComponents = (previous: Unit, saved: Unit): ComponentIds => ({
+/** The components that a save started waiting: what it added, and the destinations it newly fed. */
+export const getComponentsAwaitingActivity = (previous: Unit, saved: Unit): ComponentIds => ({
   ...getAddedComponents(previous, saved),
   destination: getNewlyFedDestinationIds(previous, saved),
 });
@@ -90,24 +97,38 @@ const stampAll = (ids: readonly string[], now: number): Record<string, number> =
 
 const dropExpired = (saveTimes: Record<string, number>, now: number): Record<string, number> =>
   Object.fromEntries(
-    Object.entries(saveTimes).filter(([, savedAt]) => now - savedAt < NEW_COMPONENT_PERIOD_MS)
+    Object.entries(saveTimes).filter(([, savedAt]) => now - savedAt < AWAITING_ACTIVITY_PERIOD_MS)
   );
 
-/** Adds what a save made new, stamped with `now`, and drops the entries that are no longer new. */
-export const recordNewComponents = (
-  current: NewComponents | undefined,
-  added: ComponentIds,
+/** Adds what a save started waiting, stamped with `now`, and drops the waits that have ended. */
+export const recordAwaitingActivity = (
+  current: AwaitingActivity | undefined,
+  started: ComponentIds,
   now: number
-): NewComponents => {
-  const { source, destination, processing } = current ?? NO_NEW_COMPONENTS;
+): AwaitingActivity => {
+  const { source, destination, processing } = current ?? NO_AWAITING_ACTIVITY;
 
   return {
-    source: { ...dropExpired(source, now), ...stampAll(added.source, now) },
-    destination: { ...dropExpired(destination, now), ...stampAll(added.destination, now) },
-    processing: { ...dropExpired(processing, now), ...stampAll(added.processing, now) },
+    source: { ...dropExpired(source, now), ...stampAll(started.source, now) },
+    destination: { ...dropExpired(destination, now), ...stampAll(started.destination, now) },
+    processing: { ...dropExpired(processing, now), ...stampAll(started.processing, now) },
   };
 };
 
-/** The time until a component stops being new, or 0 when it already has, or is not new. */
-export const getNewComponentRemainingMs = (savedAt: number | undefined, now: number): number =>
-  savedAt === undefined ? 0 : Math.max(0, savedAt + NEW_COMPONENT_PERIOD_MS - now);
+/** Ends the wait of a component that showed activity. Returns the same record if it was not waiting. */
+export const clearAwaitingActivity = (
+  current: AwaitingActivity | undefined,
+  kind: ComponentWithActivityKind,
+  id: string
+): AwaitingActivity | undefined => {
+  if (!current || !(id in current[kind])) {
+    return current;
+  }
+  const { [id]: _ended, ...rest } = current[kind];
+
+  return { ...current, [kind]: rest };
+};
+
+/** The time until the wait of a component ends, or 0 when it has, or when it is not waiting. */
+export const getAwaitingActivityRemainingMs = (since: number | undefined, now: number): number =>
+  since === undefined ? 0 : Math.max(0, since + AWAITING_ACTIVITY_PERIOD_MS - now);

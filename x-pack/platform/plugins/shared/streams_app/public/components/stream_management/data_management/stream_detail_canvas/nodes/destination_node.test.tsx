@@ -19,8 +19,8 @@ jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useDestinationStats: (id: string | undefined) => mockUseDestinationStats(id),
 }));
 
-jest.mock('../activity/use_is_new_component', () => ({
-  useIsNewComponent: () => false,
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: () => false,
 }));
 
 const ELASTICSEARCH_NODE_DATA: DestinationNodeData = {
