@@ -462,6 +462,7 @@ export const HiddenWidget = () => null;
 export const pageWidgets: RegistryWidgetsType = {
   TextWidget,
   EmailWidget,
+  PasswordWidget,
   URLWidget: UrlWidget,
   DateWidget,
   DateTimeWidget,
