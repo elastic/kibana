@@ -39,6 +39,15 @@ export interface KIsOnboardingResult {
   keepAlive: KIsOnboardingKeepAliveResult;
 }
 
+export const ONBOARDING_BLOCKER_CODES = ['invalid_query', 'invalid_timestamp'] as const;
+
+export type OnboardingBlockerCode = (typeof ONBOARDING_BLOCKER_CODES)[number];
+
+export interface OnboardingBlocker {
+  code: OnboardingBlockerCode;
+  reason: string;
+}
+
 export type KIsOnboardingStatusResult = SignificantEventsWorkflowStatusResult<KIsOnboardingResult>;
 
 export enum KIsOnboardingStep {
