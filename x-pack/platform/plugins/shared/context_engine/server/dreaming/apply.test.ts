@@ -1060,7 +1060,12 @@ describe('applyOperations', () => {
       });
     });
 
-    it('drops the old labels of the ends of a stored relationship', async () => {
+    it('drops the old labels of the ends of a stored relationship, keeping its other links', async () => {
+      const otherLink = {
+        uri: 'ki://entity-team--search',
+        relation: 'relates_to' as const,
+        description: 'Shares an on-call rotation',
+      };
       stored.set('relationship-1', {
         id: 'relationship-1',
         type: 'memory.relationship',
@@ -1069,6 +1074,7 @@ describe('applyOperations', () => {
         references: [
           { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'from' },
           { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'to' },
+          otherLink,
           { uri: 'ki://m-1', relation: 'derived_from' },
         ],
       });
@@ -1079,6 +1085,7 @@ describe('applyOperations', () => {
       expect(written()[0].references).toEqual([
         { uri: 'ki://entity-person--bob', relation: 'relates_to' },
         { uri: 'ki://entity-team--ops', relation: 'relates_to' },
+        otherLink,
         { uri: 'ki://m-1', relation: 'derived_from' },
       ]);
     });

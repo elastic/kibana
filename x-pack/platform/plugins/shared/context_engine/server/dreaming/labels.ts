@@ -30,11 +30,11 @@ export const memoryLabelOf = ({
   updated_at: updatedAt,
 }: {
   id: string;
-  title?: string;
+  title?: unknown;
   updated_at?: string;
 }): string | undefined => {
   if (!id.startsWith(SESSION_TURN_ID_PREFIX)) {
-    return labelOf(title);
+    return labelOf(typeof title === 'string' ? title : undefined);
   }
   return isIsoDateTime(updatedAt) ? updatedAt : undefined;
 };

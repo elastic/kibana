@@ -35,6 +35,13 @@ describe('memoryLabelOf', () => {
     ).toBe('Prefers email');
   });
 
+  it('caps a long title, and ignores one that is not text', () => {
+    expect(memoryLabelOf({ id: 'session-memory:m-1', title: 'a'.repeat(600) })).toBe(
+      `${'a'.repeat(120)} […]`
+    );
+    expect(memoryLabelOf({ id: 'session-memory:m-1', title: 42 })).toBeUndefined();
+  });
+
   it('labels a session turn with when it ended, never its text', () => {
     expect(
       memoryLabelOf({

@@ -213,6 +213,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
           writer: kiWriterFromContext(stepContext),
           spaceId,
           memoryPermissions,
+          // Later entries win: the labels of the memories given to this run replace those the ends store.
           memoryLabels: new Map([
             ...labelsOfCitedMemories(ends.values()),
             ...(memories ? memoryLabelsOf(memories) : []),

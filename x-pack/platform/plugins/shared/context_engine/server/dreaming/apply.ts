@@ -452,23 +452,20 @@ const endReference = ({ id }: Pick<DreamedKi, 'id'>): DreamedKiReference => ({
 });
 
 /**
- * The references of a relationship: its two ends, replacing any it had, then the rest of
- * `current`, then `additions`.
+ * The references of a relationship: its two ends, replacing any references to them it had, then
+ * the rest of `current`, then `additions`.
  */
 export const relationshipReferences = (
   from: Pick<DreamedKi, 'id'>,
   to: Pick<DreamedKi, 'id'>,
   current: readonly DreamedKiReference[] | undefined,
   additions: readonly DreamedKiReference[] = []
-): DreamedKiReference[] =>
-  addReferences(
-    [
-      endReference(from),
-      endReference(to),
-      ...(current ?? []).filter(({ relation }) => relation !== 'relates_to'),
-    ],
-    additions
-  );
+): DreamedKiReference[] => {
+  const ends = [endReference(from), endReference(to)];
+  const isEnd = ({ uri, relation }: DreamedKiReference): boolean =>
+    relation === 'relates_to' && ends.some((end) => end.uri === uri);
+  return addReferences([...ends, ...(current ?? []).filter((ref) => !isEnd(ref))], additions);
+};
 
 const upsertRelationship = (
   context: ApplyContext,
