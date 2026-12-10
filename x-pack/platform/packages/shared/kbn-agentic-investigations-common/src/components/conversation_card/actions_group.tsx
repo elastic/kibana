@@ -26,8 +26,8 @@ export interface ConversationsActionsGroupProps {
   chatHref?: string;
   /** When false the chat control and the menu are disabled, with a tooltip naming the privilege. */
   canOpenInvestigationDetails?: boolean;
-  /** When true escalation actions are shown. Requires the manage escalations capability. */
-  canManageEscalations?: boolean;
+  /** When true case actions (create / add-to) are shown. */
+  canAddToCase?: boolean;
   /**
    * When true the "Close investigation" action is shown. Should only be true when the
    * caller supplies a real handler; without it the fallback modal does nothing.
@@ -49,7 +49,7 @@ export const ConversationsActionsGroup = memo<ConversationsActionsGroupProps>(
     onOpenChat,
     chatHref,
     canOpenInvestigationDetails = true,
-    canManageEscalations,
+    canAddToCase,
     canCloseInvestigation,
     onCopyLink,
   }) => {
@@ -92,7 +92,7 @@ export const ConversationsActionsGroup = memo<ConversationsActionsGroupProps>(
           <BaseActions
             investigation={investigation}
             onClickAction={onClickAction}
-            canManageEscalations={canManageEscalations}
+            canAddToCase={canAddToCase}
             canCloseInvestigation={canCloseInvestigation}
             onCopyLink={onCopyLink}
             canOpenInvestigationDetails={canOpenInvestigationDetails}

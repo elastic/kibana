@@ -32,10 +32,10 @@ const makeInvestigation = (overrides: Partial<Investigation> = {}): Investigatio
 const renderGroup = (
   investigation: Investigation,
   {
-    canManageEscalations = false,
+    canAddToCase = false,
     canOpenInvestigationDetails,
   }: {
-    canManageEscalations?: boolean;
+    canAddToCase?: boolean;
     canOpenInvestigationDetails?: boolean;
   } = {}
 ) => {
@@ -48,7 +48,7 @@ const renderGroup = (
       onClickAction={onClickAction}
       onCopyLink={jest.fn()}
       onOpenChat={onOpenChat}
-      canManageEscalations={canManageEscalations}
+      canAddToCase={canAddToCase}
       canOpenInvestigationDetails={canOpenInvestigationDetails}
     />
   );
@@ -131,31 +131,41 @@ describe('ConversationsActionsGroup', () => {
       expect(screen.queryByText('Close investigation')).not.toBeInTheDocument();
     });
 
-    it('shows the menu trigger for a decided investigation when escalations are available', () => {
+    it('shows the menu trigger for a decided investigation when case actions are available', () => {
       renderGroup(makeInvestigation({ recommendedAction: 'closed' }), {
-        canManageEscalations: true,
+        canAddToCase: true,
       });
 
       expect(screen.getByRole('button', { name: 'Open actions menu' })).toBeInTheDocument();
     });
 
-    it('shows escalation actions when canManageEscalations is true', () => {
-      renderGroup(makeInvestigation({ recommendedAction: 'closed' }), {
-        canManageEscalations: true,
+    it('shows case actions when canAddToCase is true', () => {
+      const { onClickAction } = renderGroup(makeInvestigation({ recommendedAction: 'closed' }), {
+        canAddToCase: true,
       });
       openMenu();
 
-      expect(screen.getByText('Open an escalation')).toBeInTheDocument();
-      expect(screen.getByText('Attach to an escalation')).toBeInTheDocument();
+      const createCaseItem = screen.getByRole('menuitem', { name: 'Create a case' });
+      const addToExistingCaseItem = screen.getByRole('menuitem', { name: 'Add to existing case' });
+
+      expect(createCaseItem).toBeInTheDocument();
+      expect(addToExistingCaseItem).toBeInTheDocument();
+      expect(createCaseItem.querySelector('[data-euiicon-type="briefcase"]')).toBeInTheDocument();
+      expect(
+        addToExistingCaseItem.querySelector('[data-euiicon-type="casesApp"]')
+      ).toBeInTheDocument();
+
+      fireEvent.click(createCaseItem);
+      expect(onClickAction).toHaveBeenCalledWith('createCase', 'inv-1');
     });
 
-    it('hides escalation actions when canManageEscalations is false (default)', () => {
-      // Open investigation: trigger exists, menu opens, escalation items absent.
+    it('hides case actions when canAddToCase is false (default)', () => {
+      // Open investigation: trigger exists, menu opens, case items absent.
       renderGroup(makeInvestigation());
       openMenu();
 
-      expect(screen.queryByText('Open an escalation')).not.toBeInTheDocument();
-      expect(screen.queryByText('Attach to an escalation')).not.toBeInTheDocument();
+      expect(screen.queryByText('Create a case')).not.toBeInTheDocument();
+      expect(screen.queryByText('Add to existing case')).not.toBeInTheDocument();
     });
 
     it('keeps close available while the decision is open when canCloseInvestigation is true', () => {

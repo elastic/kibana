@@ -69,12 +69,6 @@ export interface InvestigationActionModalsProps<
    * `recordId` (which is the proposal id and is undefined in the flyout context).
    */
   renderCloseModal?: (props: CloseInvestigationModalRenderProps) => React.ReactNode;
-  /**
-   * Renders the escalation modal when a 'createEscalation' or 'attachToEscalation' action is
-   * triggered. Provided by the caller so the modal can use Kibana HTTP hooks that are not
-   * available in this package.
-   */
-  renderEscalationModal?: (props: EscalationModalRenderProps) => React.ReactNode;
 }
 
 /**
@@ -93,7 +87,6 @@ export const InvestigationActionModals = <TProposal extends ApprovalProposal = A
   onConfirmApproval,
   onDismissApproval,
   renderCloseModal,
-  renderEscalationModal,
   isSubmitting,
   currentActorName,
 }: InvestigationActionModalsProps<TProposal>) => (
@@ -120,14 +113,6 @@ export const InvestigationActionModals = <TProposal extends ApprovalProposal = A
 
     {action === 'close' && renderCloseModal && investigation
       ? renderCloseModal({ investigation, onClose: onCloseAction })
-      : null}
-
-    {(action === 'createEscalation' || action === 'attachToEscalation') && investigation
-      ? (renderEscalationModal?.({
-          mode: action === 'createEscalation' ? 'create' : 'addToExisting',
-          investigation,
-          onClose: onCloseAction,
-        }) ?? null)
       : null}
   </>
 );

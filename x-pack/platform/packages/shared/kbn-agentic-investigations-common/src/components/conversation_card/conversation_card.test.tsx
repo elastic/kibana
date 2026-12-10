@@ -133,4 +133,24 @@ describe('ConversationCard', () => {
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(/2024/));
     expect(screen.getByRole('tooltip')).toHaveTextContent(/March/);
   });
+
+  it('renders linked cases badge and stops clicks from opening the card', () => {
+    const onClickCard = jest.fn();
+    const onClickBadge = jest.fn();
+    renderWithKibanaRenderContext(
+      <ConversationCard
+        investigation={investigation}
+        onClickCard={onClickCard}
+        onClickAction={jest.fn()}
+        onCopyLink={jest.fn()}
+        onOpenChat={jest.fn()}
+        renderAssignees={() => null}
+        renderLinkedCases={() => <button onClick={onClickBadge}>In case</button>}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'In case' }));
+    expect(onClickBadge).toHaveBeenCalledTimes(1);
+    expect(onClickCard).not.toHaveBeenCalled();
+  });
 });

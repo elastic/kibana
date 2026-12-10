@@ -1,0 +1,216 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { isNonLocalIndexName } from '@kbn/es-query';
+import {
+  getOriginalAlertIds,
+  replaceAnonymizedValuesWithOriginalValues,
+  type Replacements,
+} from '@kbn/elastic-assistant-common';
+import { SECURITY_ATTACK_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
+import type { ChatAttachmentTranslator } from '@kbn/cases-plugin/server';
+import {
+  MAX_ATTACK_DETAILS_MARKDOWN_LENGTH,
+  MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH,
+  MAX_ATTACK_MITRE_ATTACK_TACTICS,
+  MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH,
+  MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH,
+  MAX_ATTACK_TIMESTAMP_LENGTH,
+  MAX_ATTACK_TITLE_LENGTH,
+  type AttackAttachmentMetadata,
+} from '../../../../common/cases/attachments/attack';
+
+const ATTACK_DISCOVERY_AB_TYPE = 'security.attack_discovery';
+
+interface AttackDiscoveryAttachmentData {
+  id: string;
+  title: string;
+  alert_ids?: string[];
+  summary_markdown?: string;
+  details_markdown?: string;
+  entity_summary_markdown?: string;
+  mitre_attack_tactics?: string[];
+  timestamp?: string;
+  replacements?: Replacements;
+}
+
+const truncate = (value: string, maxLength: number): string =>
+  value.length <= maxLength ? value : value.slice(0, maxLength);
+
+const snapshotText = (
+  value: string | undefined,
+  replacements: Replacements | undefined,
+  maxLength: number
+): string | undefined =>
+  typeof value === 'string'
+    ? truncate(
+        replaceAnonymizedValuesWithOriginalValues({ messageContent: value, replacements }),
+        maxLength
+      )
+    : undefined;
+
+const getAttackIndices = (spaceId: string): string[] => [
+  `.alerts-security.attack.discovery.alerts-${spaceId}`,
+  `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
+];
+
+export const createAttackDiscoveryChatTranslator = ({
+  attackAttachmentsEnabled,
+}: {
+  attackAttachmentsEnabled: boolean;
+}): ChatAttachmentTranslator => ({
+  id: 'security_solution.attack_discovery',
+  supportedTypes: [ATTACK_DISCOVERY_AB_TYPE],
+  translate: async (attachments, ctx) => {
+    const parsedAttacks: Array<{ attachmentId: string; data: AttackDiscoveryAttachmentData }> = [];
+    const skipped: Array<{ id: string; type: string; reason: string }> = [];
+
+    for (const attachment of attachments) {
+      const data = attachment.data as Partial<AttackDiscoveryAttachmentData> | undefined;
+      if (!data || typeof data.id !== 'string' || typeof data.title !== 'string') {
+        skipped.push({
+          id: attachment.id,
+          type: attachment.type,
+          reason: 'invalid_attack_payload',
+        });
+      } else {
+        parsedAttacks.push({
+          attachmentId: attachment.id,
+          data: data as AttackDiscoveryAttachmentData,
+        });
+      }
+    }
+
+    if (parsedAttacks.length === 0) {
+      return { attachments: [], skipped };
+    }
+
+    const indexByAttackId = new Map<string, { index: string; riskScore?: number }>();
+    if (attackAttachmentsEnabled) {
+      try {
+        const response = await ctx.esClient.search<Record<string, unknown>>({
+          index: getAttackIndices(ctx.spaceId),
+          ignore_unavailable: true,
+          allow_no_indices: true,
+          size: parsedAttacks.length,
+          _source: ['kibana.alert.risk_score'],
+          query: {
+            ids: { values: parsedAttacks.map(({ data }) => data.id) },
+          },
+        });
+
+        for (const hit of response.hits.hits) {
+          if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
+            const kibana = (hit._source?.kibana as { alert?: { risk_score?: unknown } } | undefined)
+              ?.alert;
+            const riskScore =
+              typeof kibana?.risk_score === 'number' ? kibana.risk_score : undefined;
+            indexByAttackId.set(hit._id, { index: hit._index, riskScore });
+          }
+        }
+      } catch (error) {
+        ctx.logger.warn(
+          `Failed to resolve attack discovery indices for conversation ${ctx.conversationId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+
+    const translated = [];
+    const seenAttackIds = new Set<string>();
+
+    for (const { attachmentId, data } of parsedAttacks) {
+      const originalAlertIds = [
+        ...new Set(
+          getOriginalAlertIds({
+            alertIds: Array.isArray(data.alert_ids) ? data.alert_ids : [],
+            replacements: data.replacements,
+          })
+        ),
+      ];
+
+      const resolved = attackAttachmentsEnabled ? indexByAttackId.get(data.id) : undefined;
+      const shouldAttachAttack = Boolean(resolved && !seenAttackIds.has(data.id));
+
+      if (shouldAttachAttack && resolved) {
+        seenAttackIds.add(data.id);
+        const summaryMarkdown = snapshotText(
+          data.summary_markdown,
+          data.replacements,
+          MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH
+        );
+        const detailsMarkdown = snapshotText(
+          data.details_markdown,
+          data.replacements,
+          MAX_ATTACK_DETAILS_MARKDOWN_LENGTH
+        );
+        const entitySummaryMarkdown = snapshotText(
+          data.entity_summary_markdown,
+          data.replacements,
+          MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH
+        );
+
+        const metadata: AttackAttachmentMetadata = {
+          title: truncate(
+            replaceAnonymizedValuesWithOriginalValues({
+              messageContent: data.title,
+              replacements: data.replacements,
+            }),
+            MAX_ATTACK_TITLE_LENGTH
+          ),
+          alertCount: originalAlertIds.length,
+          index: resolved.index,
+          ...(summaryMarkdown != null ? { summaryMarkdown } : {}),
+          ...(detailsMarkdown != null ? { detailsMarkdown } : {}),
+          ...(entitySummaryMarkdown != null ? { entitySummaryMarkdown } : {}),
+          ...(Array.isArray(data.mitre_attack_tactics)
+            ? {
+                mitreAttackTactics: data.mitre_attack_tactics
+                  .filter((t): t is string => typeof t === 'string')
+                  .slice(0, MAX_ATTACK_MITRE_ATTACK_TACTICS)
+                  .map((t) => truncate(t, MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH)),
+              }
+            : {}),
+          ...(typeof data.timestamp === 'string'
+            ? { timestamp: truncate(data.timestamp, MAX_ATTACK_TIMESTAMP_LENGTH) }
+            : {}),
+          ...(resolved.riskScore != null ? { riskScore: resolved.riskScore } : {}),
+        };
+
+        translated.push({
+          type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+          attachmentId: data.id,
+          metadata,
+        });
+      } else if (!attackAttachmentsEnabled) {
+        skipped.push({
+          id: attachmentId,
+          type: ATTACK_DISCOVERY_AB_TYPE,
+          reason: 'attack_attachments_disabled_alerts_extrapolated',
+        });
+      } else if (!resolved) {
+        skipped.push({
+          id: attachmentId,
+          type: ATTACK_DISCOVERY_AB_TYPE,
+          reason: 'attack_index_not_found_alerts_extrapolated',
+        });
+      }
+
+      if (originalAlertIds.length > 0) {
+        ctx.addAlertCandidates(
+          originalAlertIds.map((alertId) => ({
+            id: alertId,
+            ...(shouldAttachAttack ? { sourceAttachmentId: data.id } : {}),
+          }))
+        );
+      }
+    }
+
+    return { attachments: translated, skipped };
+  },
+});

@@ -17,12 +17,14 @@
 
 export type {
   CasesBulkGetResponse,
+  CasesByAttachmentIDsRequest,
   CasePostRequest,
   CasePatchRequest,
+  GetCaseIDsByAttachmentIDsResponse,
   GetRelatedCasesByAlertResponse,
   UserActionFindResponse,
 } from './types/api';
-export type { Case, Cases, RelatedCase } from './types/domain';
+export type { Case, Cases, CaseStatuses, RelatedCase } from './types/domain';
 export type {
   CaseUI,
   CasesUI,
@@ -37,6 +39,11 @@ export { CaseSeverity } from './types/domain';
 
 export {
   APP_ID,
+  MAX_ALERTS_PER_CASE,
+  MAX_ASSIGNEES_PER_CASE,
+  MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
+  MAX_BULK_GET_CASES,
+  OWNER_INFO,
   FEATURE_ID,
   FEATURE_ID_V2,
   CASES_URL,
@@ -70,6 +77,9 @@ export {
   SECURITY_ENTITY_ATTACHMENT_TYPE,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
+  CHAT_ATTACHMENT_TYPE,
+  DASHBOARD_ATTACHMENT_TYPE,
+  DISCOVER_SESSION_ATTACHMENT_TYPE,
   MANAGE_TEMPLATES_CAPABILITY,
   ML_ANOMALY_SWIMLANE_ATTACHMENT_TYPE,
   ML_ANOMALY_CHARTS_ATTACHMENT_TYPE,
@@ -96,6 +106,7 @@ export {
   isEventAttachmentType,
   isAlertAttachmentType,
   isAttackAttachmentType,
+  isChatAttachmentType,
   isLegacyAttachmentRequest,
   isUnifiedEventAttachment,
   isUnifiedAlertAttachment,

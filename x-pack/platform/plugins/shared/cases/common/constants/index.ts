@@ -111,6 +111,8 @@ export const INTERNAL_BULK_GET_ATTACHMENTS_URL =
   `${CASES_INTERNAL_URL}/{case_id}/attachments/_bulk_get` as const;
 export const INTERNAL_BULK_DELETE_ATTACHMENTS_URL =
   `${CASES_INTERNAL_URL}/{case_id}/attachments/_bulk_delete` as const;
+export const INTERNAL_TRANSLATE_CHAT_ATTACHMENTS_URL =
+  `${CASES_INTERNAL_URL}/agent_builder/conversations/{conversation_id}/_translate_attachments` as const;
 export const INTERNAL_SUGGEST_USER_PROFILES_URL =
   `${CASES_INTERNAL_URL}/_suggest_user_profiles` as const;
 export const INTERNAL_CONNECTORS_URL = `${CASES_INTERNAL_URL}/{case_id}/_connectors` as const;
@@ -138,6 +140,8 @@ export const INTERNAL_CASE_FIND_USER_ACTIONS_URL =
   `${CASES_INTERNAL_URL}/{case_id}/user_actions/_find` as const;
 export const INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL =
   `${CASES_INTERNAL_URL}/case/attachments/_find_containing_all` as const;
+export const INTERNAL_CASES_BY_ATTACHMENT_IDS_URL =
+  `${CASES_INTERNAL_URL}/_cases_by_attachment_ids` as const;
 
 export const INTERNAL_TEMPLATES_URL = `${CASES_INTERNAL_URL}/templates` as const;
 export const INTERNAL_TEMPLATE_DETAILS_URL = `${INTERNAL_TEMPLATES_URL}/{template_id}` as const;

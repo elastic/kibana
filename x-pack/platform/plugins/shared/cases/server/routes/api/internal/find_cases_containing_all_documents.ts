@@ -12,6 +12,7 @@ import { createCasesRoute } from '../create_cases_route';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  CHAT_ATTACHMENT_TYPE,
   INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
@@ -123,9 +124,13 @@ export const processCase = async (
   const documentsForCase = await casesClient.attachments.getAllDocumentsAttachedToCase({
     caseId,
     filter: combineFilters([legacyFilter, unifiedFilter], 'or' as const),
-    // Entity and attack attachments aren't alerts/events, so include their unified types explicitly
-    // or the getter's default alert/event type filter would exclude them.
-    unifiedAttachmentTypes: [SECURITY_ENTITY_ATTACHMENT_TYPE, SECURITY_ATTACK_ATTACHMENT_TYPE],
+    // Entity, attack, and chat attachments aren't alerts/events, so include their unified types
+    // explicitly or the getter's default alert/event type filter would exclude them.
+    unifiedAttachmentTypes: [
+      SECURITY_ENTITY_ATTACHMENT_TYPE,
+      SECURITY_ATTACK_ATTACHMENT_TYPE,
+      CHAT_ATTACHMENT_TYPE,
+    ],
   });
 
   // Combine document ids from cases-comments and cases-attachments for deduplication

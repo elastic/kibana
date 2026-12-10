@@ -8,7 +8,6 @@
 import React from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
-import { registerEscalationConversationEventUiDefinitions } from './escalations/conversation_events';
 import { registerInvestigationConversationEventUiDefinitions } from './investigations/conversation_events';
 import { registerImpactAttachmentTypes } from './impact/attachments';
 import type { AlertSubjectSnapshot } from '../common/subjects/subject';
@@ -18,7 +17,6 @@ import { registerImpactPublicStepDefinitions } from './impact/step_types';
 import { registerInvestigationPublicStepDefinitions } from './investigations/step_types';
 import { registerWorkflowExecutionPublicStepDefinitions } from './workflow_execution/step_types';
 import { registerTemplate } from './conversation_templates/registry/register_template';
-import { escalationTemplate } from './conversation_templates/templates/escalation/register';
 import { investigationTemplate } from './conversation_templates/templates/investigation/register';
 import type {
   AgenticInvestigationsPublicConfig,
@@ -98,12 +96,6 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
     if (agentBuilder) {
       registerImpactAttachmentTypes(agentBuilder, () => this.impactEntityOpener);
       registerInvestigationConversationEventUiDefinitions(agentBuilder.conversationEvents);
-      if (this.escalationsEnabled) {
-        registerEscalationConversationEventUiDefinitions({
-          conversationEvents: agentBuilder.conversationEvents,
-          application: core.application,
-        });
-      }
       registerSubjectAttachmentTypes(agentBuilder, {
         // The alert flyout renders shared alerting components that read core and their plugins
         // from this context, so core is passed whole.
@@ -121,15 +113,11 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerTemplate({
         core,
         startDeps: { ...startDeps, agentBuilder, getAlertFlyout },
-        // Escalations are AlertZero-only for now: without them there is no escalation template,
-        // and the investigation template has no escalate action.
         escalationsEnabled: this.escalationsEnabled,
         groupedAttachments: this.groupedAttachments,
         getImpactEntityOpener: () => this.impactEntityOpener,
         getOverviewCallout: (agentId) => this.overviewCallouts.get(agentId),
-        templates: this.escalationsEnabled
-          ? [investigationTemplate, escalationTemplate]
-          : [investigationTemplate],
+        templates: [investigationTemplate],
       });
     }
     return {

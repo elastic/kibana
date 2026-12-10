@@ -13,6 +13,7 @@ import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agen
 import type { AgentBuilderPlatformPluginSetup } from '@kbn/agent-builder-platform-plugin/server';
 import type { EntityStoreStartContract } from '@kbn/entity-store/server';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
+import type { CasesServerSetup } from '@kbn/cases-plugin/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { ImpactReadClient } from './impact/services/impact_client';
@@ -44,6 +45,7 @@ export interface AgenticInvestigationsSetupDependencies {
    * progress. Without it no investigation is in progress.
    */
   workflowsManagement?: WorkflowsServerPluginSetup;
+  cases?: CasesServerSetup;
 }
 
 export interface AgenticInvestigationsStartDependencies {

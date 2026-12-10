@@ -289,9 +289,11 @@ describe('Cases Ui Plugin', () => {
           cases: {
             bulkGet: expect.any(Function),
             find: expect.any(Function),
+            getByAttachmentIds: expect.any(Function),
             getCasesMetrics: expect.any(Function),
           },
           getRelatedCases: expect.any(Function),
+          translateChatAttachments: expect.any(Function),
         },
         config: {
           templatesEnabled: true,

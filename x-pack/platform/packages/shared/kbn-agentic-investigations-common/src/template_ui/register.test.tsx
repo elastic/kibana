@@ -400,13 +400,18 @@ describe('registerAgenticInvestigationTemplateUI', () => {
 
   it('hides the footer slot Open in chat when the flyout was opened from within chat', async () => {
     const { contract } = createFakeService();
-    // The escalation action renders whenever a modal renderer is wired in, which gives a reliable
-    // element to await before asserting that Open in chat is absent.
-    register(contract, { renderEscalationModal: jest.fn(() => <div>Escalation modal</div>) });
+    register(contract, {
+      loadDetailsFlyoutContext: async () => ({
+        useCaseActions: () => ({
+          canAddToCase: true,
+          onAddToCase: jest.fn(),
+        }),
+      }),
+    });
 
     await renderDetailsFlyout(contract, 'investigation', { conversation, isOpenedFromChat: true });
 
-    await screen.findByText(ACTIONS_TRANSLATIONS.buttons.openEscalation);
+    await screen.findByText(ACTIONS_TRANSLATIONS.buttons.addToCase);
     expect(screen.queryByTestId('investigationFlyoutOpenChat')).not.toBeInTheDocument();
   });
 

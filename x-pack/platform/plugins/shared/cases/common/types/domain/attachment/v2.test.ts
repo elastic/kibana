@@ -14,6 +14,7 @@ import {
 } from './v2';
 import { AttachmentType } from './v1';
 import {
+  CHAT_ATTACHMENT_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
@@ -525,6 +526,22 @@ describe('Unified Attachments', () => {
       };
 
       expect(DocumentAttachmentAttributesSchemaV2.safeParse(unifiedAttack).success).toBe(true);
+    });
+
+    it('accepts unified chat attributes without metadata.index so chats participate in dedup', () => {
+      const unifiedChat = {
+        type: CHAT_ATTACHMENT_TYPE,
+        attachmentId: 'conv-1',
+        owner: 'securitySolution',
+        created_at: '2019-11-25T22:32:30.608Z',
+        created_by: { full_name: 'elastic', email: 'testemail@elastic.co', username: 'elastic' },
+        updated_at: null,
+        updated_by: null,
+        pushed_at: null,
+        pushed_by: null,
+      };
+
+      expect(DocumentAttachmentAttributesSchemaV2.safeParse(unifiedChat).success).toBe(true);
     });
   });
 });

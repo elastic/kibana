@@ -60,3 +60,12 @@ export type {
   WorkflowAttachmentTarget,
   WorkflowAttachmentValidationContext,
 } from './attachment_framework/types';
+export type {
+  ChatAlertCandidate,
+  ChatAlertFinalizer,
+  ChatAlertFinalizerResult,
+  ChatAttachmentItem,
+  ChatAttachmentTranslationContext,
+  ChatAttachmentTranslator,
+  ChatTranslatorResult,
+} from './attachment_framework/chat_attachment_translator_registry';

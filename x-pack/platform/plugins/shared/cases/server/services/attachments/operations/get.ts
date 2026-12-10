@@ -40,6 +40,7 @@ import {
   LEGACY_FILE_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  CHAT_ATTACHMENT_TYPE,
 } from '../../../../common/constants/attachments';
 import { NodeBuilderOperators, buildFilter, combineFilters } from '../../../client/utils';
 import { commentsMatchFilter } from '../../../client/attachments/type_filter';
@@ -830,16 +831,54 @@ export class AttachmentGetter {
     caseId: string;
     attackIds: string[];
   }): Promise<Set<string>> {
-    const requestedIds = [...new Set(attackIds)];
+    return this.getAttachedReferenceIdsByType({
+      caseId,
+      type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+      ids: attackIds,
+      label: 'attack',
+    });
+  }
+
+  /**
+   * Returns the subset of `chatIds` that is already attached to a case.
+   */
+  public async getAttachedChatIds({
+    caseId,
+    chatIds,
+  }: {
+    caseId: string;
+    chatIds: string[];
+  }): Promise<Set<string>> {
+    return this.getAttachedReferenceIdsByType({
+      caseId,
+      type: CHAT_ATTACHMENT_TYPE,
+      ids: chatIds,
+      label: 'chat',
+    });
+  }
+
+  private async getAttachedReferenceIdsByType({
+    caseId,
+    type,
+    ids,
+    label,
+  }: {
+    caseId: string;
+    type: string;
+    ids: string[];
+    label: string;
+  }): Promise<Set<string>> {
+    const requestedIds = [...new Set(ids)];
     if (requestedIds.length === 0) {
       return new Set();
     }
 
     try {
-      this.context.log.debug(`Attempting to GET attached attack ids for case id ${caseId}`);
+      this.context.log.debug(`Attempting to GET attached ${label} ids for case id ${caseId}`);
 
-      // Attacks have no legacy `cases-comments` shape to union in, and filtering on the requested
-      // ids bounds the aggregation by the request rather than by the attacks on the case.
+      // Unified-only reference types have no legacy `cases-comments` shape to union in, and
+      // filtering on the requested ids bounds the aggregation by the request rather than by all
+      // attachments on the case.
       const res = await this.context.unsecuredSavedObjectsClient.find<unknown, AttackIdsAggsResult>(
         {
           type: CASE_ATTACHMENT_SAVED_OBJECT,
@@ -847,7 +886,7 @@ export class AttachmentGetter {
           filter: combineFilters(
             [
               buildFilter({
-                filters: [SECURITY_ATTACK_ATTACHMENT_TYPE],
+                filters: [type],
                 field: 'type',
                 operator: 'or',
                 type: CASE_ATTACHMENT_SAVED_OBJECT,
@@ -875,7 +914,7 @@ export class AttachmentGetter {
 
       return new Set(res.aggregations?.attackIds.buckets.map((bucket) => bucket.key) ?? []);
     } catch (error) {
-      this.context.log.error(`Error on GET attached attack ids for case id ${caseId}: ${error}`);
+      this.context.log.error(`Error on GET attached ${label} ids for case id ${caseId}: ${error}`);
       throw error;
     }
   }

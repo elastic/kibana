@@ -5,11 +5,14 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   CASE_EXTENDED_FIELDS,
   MAX_ASSIGNEES_FILTER_LENGTH,
   MAX_ASSIGNEES_PER_CASE,
+  MAX_ATTACHMENT_ID_LENGTH,
+  MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
+  MAX_ATTACHMENT_TYPE_LENGTH,
   MAX_BULK_GET_CASES,
   MAX_CASES_PER_PAGE,
   MAX_CASES_TO_UPDATE,
@@ -22,6 +25,7 @@ import {
   MAX_EXTENDED_FIELD_FILTER_VALUE_LENGTH,
   MAX_EXTENDED_FIELD_FILTERS,
   MAX_LENGTH_PER_TAG,
+  MAX_OWNER_LENGTH,
   MAX_REPORTERS_FILTER_LENGTH,
   MAX_TAGS_FILTER_LENGTH,
   MAX_TAGS_PER_CASE,
@@ -664,6 +668,46 @@ export const FindCasesContainingAllAlertsResponseSchema = z.object({
   casesWithAllAttachments: z.array(z.string().max(512)),
 });
 
+export const CasesByAttachmentIDsRequestSchema = lazySchema(() =>
+  z.object({
+    /**
+     * Only the cases of this owner. One owner per call, as a user may read one solution's cases
+     * and not another's.
+     */
+    owner: limitedStringSchema({ fieldName: 'owner', min: 1, max: MAX_OWNER_LENGTH }),
+    /**
+     * The attachment type, e.g. `security.entity` or `chat`.
+     */
+    type: limitedStringSchema({ fieldName: 'type', min: 1, max: MAX_ATTACHMENT_TYPE_LENGTH }),
+    /**
+     * The ids the attachments point at (their `attachmentId`), not the attachment saved object ids.
+     */
+    attachmentIds: limitedArraySchema({
+      codec: limitedStringSchema({
+        fieldName: 'attachmentIds',
+        min: 1,
+        max: MAX_ATTACHMENT_ID_LENGTH,
+      }),
+      min: 1,
+      max: MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
+      fieldName: 'attachmentIds',
+    }),
+    /**
+     * Only the cases with one of these statuses.
+     */
+    status: z.union([CaseStatusSchema, z.array(CaseStatusSchema)]).optional(),
+  })
+);
+
+export const GetCaseIDsByAttachmentIDsResponseSchema = lazySchema(() =>
+  z.array(
+    z.object({
+      attachmentId: z.string().max(MAX_ATTACHMENT_ID_LENGTH),
+      caseIds: z.array(z.string().max(MAX_ATTACHMENT_ID_LENGTH)),
+    })
+  )
+);
+
 export type CasePostRequest = z.infer<typeof CasePostRequestSchema>;
 export type CaseResolveResponse = z.infer<typeof CaseResolveResponseSchema>;
 export type CasesDeleteRequest = z.infer<typeof CasesDeleteRequestSchema>;
@@ -701,4 +745,8 @@ export type FindCasesContainingAllDocumentsRequest = z.infer<
 >;
 export type FindCasesContainingAllAlertsResponse = z.infer<
   typeof FindCasesContainingAllAlertsResponseSchema
+>;
+export type CasesByAttachmentIDsRequest = z.infer<typeof CasesByAttachmentIDsRequestSchema>;
+export type GetCaseIDsByAttachmentIDsResponse = z.infer<
+  typeof GetCaseIDsByAttachmentIDsResponseSchema
 >;

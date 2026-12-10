@@ -193,6 +193,7 @@ const createAttachmentGetterServiceMock = (): AttachmentGetterServiceMock => {
     getAllAlertIds: jest.fn(),
     getCaseIdsByAttachmentIds: jest.fn(),
     getAttachedAttackIds: jest.fn().mockResolvedValue(new Set()),
+    getAttachedChatIds: jest.fn().mockResolvedValue(new Set()),
     getAllEventIds: jest.fn(),
   });
 

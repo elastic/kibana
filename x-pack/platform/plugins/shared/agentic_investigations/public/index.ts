@@ -35,6 +35,21 @@ export {
 } from './escalations/hooks/use_escalations_api';
 
 export {
+  useAddInvestigationToCase,
+  type AddInvestigationToCaseMode,
+  type AddInvestigationToCaseRequest,
+  type UseAddInvestigationToCaseOptions,
+  type UseAddInvestigationToCaseResult,
+} from './cases/use_add_investigation_to_case';
+export {
+  CASES_BY_CONVERSATION_IDS_QUERY_KEY,
+  useCasesByConversationIds,
+  type LinkedCaseSummary,
+  type UseCasesByConversationIdsOptions,
+} from './cases/use_cases_by_conversation_ids';
+export { LinkedCasesBadge, type LinkedCasesBadgeProps } from './cases/linked_cases_badge';
+
+export {
   useAssignInvestigation,
   useSetInvestigationStatus,
   useInvestigationClosePreview,

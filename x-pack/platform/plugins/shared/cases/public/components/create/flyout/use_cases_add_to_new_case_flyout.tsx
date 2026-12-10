@@ -42,15 +42,24 @@ export const useCasesAddToNewCaseFlyout = ({
       attachments,
       getAttachments,
       headerContent,
+      initialValue: openInitialValue,
     }: {
       attachments?: CaseAttachmentsWithoutOwner;
       getAttachments?: (owner: string) => CaseAttachmentsWithoutOwner;
       headerContent?: React.ReactNode;
+      initialValue?: CreateCaseFlyoutProps['initialValue'];
     } = {}) => {
+      const mergedInitialValue =
+        initialValue || openInitialValue
+          ? {
+              ...initialValue,
+              ...openInitialValue,
+            }
+          : undefined;
       dispatch({
         type: CasesContextStoreActionsList.OPEN_CREATE_CASE_FLYOUT,
         payload: {
-          initialValue,
+          initialValue: mergedInitialValue,
           attachments,
           getAttachments,
           headerContent,

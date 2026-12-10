@@ -13,6 +13,7 @@ import { getFileAttachmentType } from './file';
 import { getMapAttachmentType } from './map';
 import { getVisualizationAttachmentType } from './lens';
 import { getStackAlertAttachmentType } from './alert';
+import { getChatAttachmentType } from './chat';
 
 export interface RegisterInternalAttachmentsOptions {
   hasDashboardPluginEnabled?: boolean;
@@ -31,6 +32,7 @@ export const registerInternalAttachments = (
   unifiedRegistry.register(getCommentAttachmentType());
   unifiedRegistry.register(getStackAlertAttachmentType());
   unifiedRegistry.register(getDiscoverSessionAttachmentType());
+  unifiedRegistry.register(getChatAttachmentType());
   if (hasDashboardPluginEnabled) {
     unifiedRegistry.register(getDashboardAttachmentType());
   }

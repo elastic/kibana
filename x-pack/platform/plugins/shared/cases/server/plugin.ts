@@ -49,6 +49,8 @@ import { getExternalRoutes } from './routes/api/get_external_routes';
 import { createCasesTelemetry, scheduleCasesTelemetryTask } from './telemetry';
 import { getInternalRoutes } from './routes/api/get_internal_routes';
 import { UnifiedAttachmentTypeRegistry } from './attachment_framework/unified_attachment_registry';
+import { ChatAttachmentTranslatorRegistry } from './attachment_framework/chat_attachment_translator_registry';
+import { registerPlatformChatAttachmentTranslators } from './attachment_framework/chat_translators/platform_translators';
 import { UserProfileService } from './services';
 import {
   LICENSING_CASE_ASSIGNMENT_FEATURE,
@@ -94,6 +96,7 @@ export class CasePlugin implements Plugin<
   private securityPluginSetup?: SecurityPluginSetup;
   private lensEmbeddableFactory?: LensServerPluginSetup['lensEmbeddableFactory'];
   private unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
+  private chatAttachmentTranslatorRegistry: ChatAttachmentTranslatorRegistry;
   private userProfileService: UserProfileService;
   private incrementalIdTaskManager?: IncrementalIdTaskManager;
   private templatesMigrationTaskManager?: TemplatesMigrationTaskManager;
@@ -109,6 +112,7 @@ export class CasePlugin implements Plugin<
     this.logger = this.initializerContext.logger.get();
     this.clientFactory = new CasesClientFactory(this.logger);
     this.unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
+    this.chatAttachmentTranslatorRegistry = new ChatAttachmentTranslatorRegistry();
     this.userProfileService = new UserProfileService(this.logger);
     this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
   }
@@ -126,6 +130,7 @@ export class CasePlugin implements Plugin<
     initUiSettings(core.uiSettings);
 
     registerInternalAttachments(this.unifiedAttachmentTypeRegistry);
+    registerPlatformChatAttachmentTranslators(this.chatAttachmentTranslatorRegistry);
 
     registerCaseFileKinds(this.caseConfig.files, plugins.files, core.security.fips.isEnabled());
     registerCasesAnalyticsIndexesTasks({
@@ -271,7 +276,20 @@ export class CasePlugin implements Plugin<
           this.caseConfig,
           workflowRunService && getWorkflowRunContext
             ? { service: workflowRunService, getSpaceId, getWorkflowRunContext }
-            : undefined
+            : undefined,
+          {
+            translatorRegistry: this.chatAttachmentTranslatorRegistry,
+            getSpaceId,
+            getAgentBuilderStart: async () => {
+              const [, pluginsStart] = await core.getStartServices();
+              return pluginsStart.agentBuilder;
+            },
+            getScopedEsClient: async (request) => {
+              const [coreStart] = await core.getStartServices();
+              return coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
+            },
+            logger: this.logger,
+          }
         ),
       ],
       logger: this.logger,
@@ -346,6 +364,12 @@ export class CasePlugin implements Plugin<
       attachmentFramework: {
         registerAttachment: (attachmentType) => {
           this.unifiedAttachmentTypeRegistry.register(attachmentType);
+        },
+        registerChatAttachmentTranslator: (translator) => {
+          this.chatAttachmentTranslatorRegistry.registerTranslator(translator);
+        },
+        registerChatAlertFinalizer: (finalizer) => {
+          this.chatAttachmentTranslatorRegistry.registerAlertFinalizer(finalizer);
         },
       },
       config: this.caseConfig,

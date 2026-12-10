@@ -1,0 +1,289 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
+import {
+  CHAT_ATTACHMENT_TYPE,
+  DASHBOARD_ATTACHMENT_TYPE,
+  DASHBOARD_SO_TYPE,
+  DISCOVER_SESSION_ATTACHMENT_TYPE,
+  DISCOVER_SESSION_SO_TYPE,
+  MAX_BULK_CREATE_ATTACHMENTS,
+  SECURITY_ALERT_ATTACHMENT_TYPE,
+} from '../../common/constants';
+import { ChatAttachmentTranslatorRegistry } from './chat_attachment_translator_registry';
+import { platformChatAttachmentsTranslator } from './chat_translators/platform_translators';
+
+const makeConversation = (
+  overrides: Partial<ConversationWithPermissions> = {}
+): ConversationWithPermissions =>
+  ({
+    id: 'conv-1',
+    title: 'Suspicious credential access',
+    agent_id: 'alertzero-agent',
+    template_id: 'investigation',
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    user: { username: 'elastic' },
+    rounds: [],
+    metadata: {
+      summary: 'High-confidence credential dumping investigation.',
+      assignees: ['u-1', 'u-2', 'u-1'],
+    },
+    attachments: [],
+    ...overrides,
+  }) as unknown as ConversationWithPermissions;
+
+const makeTranslateArgs = (conversation: ConversationWithPermissions) => ({
+  conversation,
+  request: {} as never,
+  spaceId: 'default',
+  esClient: {} as never,
+  logger: loggingSystemMock.createLogger(),
+});
+
+describe('ChatAttachmentTranslatorRegistry', () => {
+  it('always prepends the chat attachment and extracts conversation metadata', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+
+    const result = await registry.translateConversation(makeTranslateArgs(makeConversation()));
+
+    expect(result.conversation).toEqual({
+      id: 'conv-1',
+      title: 'Suspicious credential access',
+      summary: 'High-confidence credential dumping investigation.',
+      agentId: 'alertzero-agent',
+      templateId: 'investigation',
+      assignees: ['u-1', 'u-2'],
+    });
+    expect(result.attachments).toEqual([
+      {
+        type: CHAT_ATTACHMENT_TYPE,
+        attachmentId: 'conv-1',
+        metadata: {
+          title: 'Suspicious credential access',
+          agentId: 'alertzero-agent',
+          templateId: 'investigation',
+        },
+      },
+    ]);
+    expect(result.skipped).toEqual([]);
+    expect(result.truncatedAlertsCount).toBe(0);
+  });
+
+  it('skips inactive, hidden, and excluded attachment types', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    const translatorSpy = jest.fn(async () => ({ attachments: [] }));
+    registry.registerTranslator({
+      id: 'test-translator',
+      supportedTypes: ['screen_context', 'custom.type'],
+      translate: translatorSpy,
+    });
+
+    const result = await registry.translateConversation(
+      makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            {
+              id: 'att-excluded',
+              type: 'screen_context',
+              active: true,
+              versions: [{ version: 1, data: {} }],
+            },
+            {
+              id: 'att-routing',
+              type: 'nightshift.notification_routing',
+              active: true,
+              versions: [{ version: 1, data: {} }],
+            },
+            {
+              id: 'att-inactive',
+              type: 'custom.type',
+              active: false,
+              versions: [{ version: 1, data: {} }],
+            },
+            {
+              id: 'att-hidden',
+              type: 'custom.type',
+              active: true,
+              hidden: true,
+              versions: [{ version: 1, data: {} }],
+            },
+            {
+              id: 'att-unknown',
+              type: 'unregistered.type',
+              active: true,
+              versions: [{ version: 1, data: {} }],
+            },
+          ] as never,
+        })
+      )
+    );
+
+    expect(translatorSpy).not.toHaveBeenCalled();
+    expect(result.attachments).toHaveLength(1);
+    expect(result.skipped).toEqual([
+      { id: 'att-excluded', type: 'screen_context', reason: 'excluded' },
+      { id: 'att-routing', type: 'nightshift.notification_routing', reason: 'excluded' },
+      { id: 'att-inactive', type: 'custom.type', reason: 'inactive' },
+      { id: 'att-hidden', type: 'custom.type', reason: 'hidden' },
+      { id: 'att-unknown', type: 'unregistered.type', reason: 'unsupported_type' },
+    ]);
+  });
+
+  it('translates discover.session and platform.dashboard.dashboard_state attachments', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registry.registerTranslator(platformChatAttachmentsTranslator);
+
+    const result = await registry.translateConversation(
+      makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            {
+              id: 'disc-1',
+              type: 'discover.session',
+              active: true,
+              current_version: 1,
+              versions: [
+                {
+                  version: 1,
+                  data: {
+                    savedSearchId: 'session-abc',
+                    title: 'Auth failures query',
+                  },
+                },
+              ],
+            },
+            {
+              id: 'dash-1',
+              type: 'platform.dashboard.dashboard_state',
+              active: true,
+              current_version: 1,
+              versions: [
+                {
+                  version: 1,
+                  data: {
+                    dashboardId: 'dashboard-xyz',
+                    title: 'SOC overview',
+                  },
+                },
+              ],
+            },
+            {
+              id: 'dash-unsaved',
+              type: 'platform.dashboard.dashboard_state',
+              active: true,
+              current_version: 1,
+              versions: [{ version: 1, data: { title: 'Unsaved dashboard' } }],
+            },
+          ] as never,
+        })
+      )
+    );
+
+    expect(result.attachments).toEqual([
+      expect.objectContaining({ type: CHAT_ATTACHMENT_TYPE, attachmentId: 'conv-1' }),
+      {
+        type: DISCOVER_SESSION_ATTACHMENT_TYPE,
+        attachmentId: 'session-abc',
+        metadata: { title: 'Auth failures query', soType: DISCOVER_SESSION_SO_TYPE },
+      },
+      {
+        type: DASHBOARD_ATTACHMENT_TYPE,
+        attachmentId: 'dashboard-xyz',
+        metadata: { title: 'SOC overview', soType: DASHBOARD_SO_TYPE },
+      },
+    ]);
+    expect(result.skipped).toEqual([
+      {
+        id: 'dash-unsaved',
+        type: 'platform.dashboard.dashboard_state',
+        reason: 'missing_saved_object_id',
+      },
+    ]);
+  });
+
+  it('collects alert candidates across translators and runs the alert finalizer once', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registry.registerTranslator({
+      id: 'source-a',
+      supportedTypes: ['type.a'],
+      translate: async (_items, ctx) => {
+        ctx.addAlertCandidates([{ id: 'alert-1' }]);
+        return { attachments: [] };
+      },
+    });
+    registry.registerTranslator({
+      id: 'source-b',
+      supportedTypes: ['type.b'],
+      translate: async (_items, ctx) => {
+        ctx.addAlertCandidates([{ id: 'alert-2' }]);
+        return { attachments: [] };
+      },
+    });
+    const finalizer = jest.fn(async (candidates) => ({
+      attachments: [
+        {
+          type: SECURITY_ALERT_ATTACHMENT_TYPE,
+          attachmentId: candidates.map((c: { id: string }) => c.id),
+          metadata: { index: '.alerts-security.alerts-default' },
+        },
+      ],
+      truncatedCount: 3,
+    }));
+    registry.registerAlertFinalizer(finalizer);
+
+    const result = await registry.translateConversation(
+      makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            { id: 'a1', type: 'type.a', active: true, versions: [{ version: 1, data: {} }] },
+            { id: 'b1', type: 'type.b', active: true, versions: [{ version: 1, data: {} }] },
+          ] as never,
+        })
+      )
+    );
+
+    expect(finalizer).toHaveBeenCalledTimes(1);
+    expect(finalizer.mock.calls[0][0]).toEqual([{ id: 'alert-1' }, { id: 'alert-2' }]);
+    expect(result.truncatedAlertsCount).toBe(3);
+    expect(result.attachments).toHaveLength(2);
+    expect(result.attachments[1]).toEqual({
+      type: SECURITY_ALERT_ATTACHMENT_TYPE,
+      attachmentId: ['alert-1', 'alert-2'],
+      metadata: { index: '.alerts-security.alerts-default' },
+    });
+  });
+
+  it('caps emitted attachments at MAX_BULK_CREATE_ATTACHMENTS', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registry.registerTranslator({
+      id: 'many-items',
+      supportedTypes: ['custom.many'],
+      translate: async () => ({
+        attachments: Array.from({ length: MAX_BULK_CREATE_ATTACHMENTS + 5 }, (_, i) => ({
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          attachmentId: `dash-${i}`,
+        })),
+      }),
+    });
+
+    const result = await registry.translateConversation(
+      makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            { id: 'm1', type: 'custom.many', active: true, versions: [{ version: 1, data: {} }] },
+          ] as never,
+        })
+      )
+    );
+
+    expect(result.attachments).toHaveLength(MAX_BULK_CREATE_ATTACHMENTS);
+    expect(result.attachments[0].type).toBe(CHAT_ATTACHMENT_TYPE);
+  });
+});

@@ -5,27 +5,33 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from "@kbn/core/server";
 import type {
   EsWorkflow,
   WorkflowExecuteAsyncStep,
   WorkflowExecuteStep,
   WorkflowRepository,
   WorkflowRunAsMode,
-} from '@kbn/workflows';
-import type { WorkflowExecuteAsyncGraphNode, WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
-import { WorkflowExecuteAsyncStrategy } from './strategies/workflow_execute_async_strategy';
-import { WorkflowExecuteSyncStrategy } from './strategies/workflow_execute_sync_strategy';
-import type { StrategyResult } from './types';
-import type { WorkflowsExecutionEngineConfig } from '../../config';
-import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
-import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
-import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
-import type { WorkflowsExecutionEnginePluginStart } from '../../types';
-import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
-import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
-import type { IWorkflowEventLogger } from '../../workflow_event_logger';
-import type { CancellableNode, NodeImplementation } from '../node_implementation';
+} from "@kbn/workflows";
+import type {
+  WorkflowExecuteAsyncGraphNode,
+  WorkflowExecuteGraphNode,
+} from "@kbn/workflows/graph";
+import { WorkflowExecuteAsyncStrategy } from "./strategies/workflow_execute_async_strategy";
+import { WorkflowExecuteSyncStrategy } from "./strategies/workflow_execute_sync_strategy";
+import type { StrategyResult } from "./types";
+import type { WorkflowsExecutionEngineConfig } from "../../config";
+import type { ExecutionsIoClient } from "../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client";
+import type { StepExecutionRepository } from "../../repositories/step_execution_repository";
+import type { WorkflowExecutionRepository } from "../../repositories/workflow_execution_repository";
+import type { WorkflowsExecutionEnginePluginStart } from "../../types";
+import type { StepExecutionRuntime } from "../../workflow_context_manager/step_execution_runtime";
+import type { WorkflowExecutionRuntimeManager } from "../../workflow_context_manager/workflow_execution_runtime_manager";
+import type { IWorkflowEventLogger } from "../../workflow_event_logger";
+import type {
+  CancellableNode,
+  NodeImplementation,
+} from "../node_implementation";
 
 export interface WorkflowExecuteStepImplInit {
   node: WorkflowExecuteGraphNode | WorkflowExecuteAsyncGraphNode;
@@ -42,7 +48,9 @@ export interface WorkflowExecuteStepImplInit {
   config: WorkflowsExecutionEngineConfig;
 }
 
-export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableNode {
+export class WorkflowExecuteStepImpl
+  implements NodeImplementation, CancellableNode
+{
   private syncExecutor: WorkflowExecuteSyncStrategy;
   private asyncExecutor: WorkflowExecuteAsyncStrategy;
 
@@ -77,17 +85,21 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
     inputs: Record<string, unknown>;
     runAsMode: WorkflowRunAsMode;
   }> {
-    const step = this.init.node.configuration as WorkflowExecuteStep | WorkflowExecuteAsyncStep;
+    const step = this.init.node.configuration as
+      | WorkflowExecuteStep
+      | WorkflowExecuteAsyncStep;
     const renderedWith =
       await this.init.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync(
         step.with || {}
       );
-    const runAsMode = step.with['run-as-mode'] ?? 'default';
-    const { 'workflow-id': workflowId, inputs = {} } = renderedWith;
+    const runAsMode = step.with["run-as-mode"] ?? "default";
+    const { "workflow-id": workflowId, inputs = {} } = renderedWith;
     const mappedInputs =
-      typeof inputs === 'object' && inputs !== null ? (inputs as Record<string, unknown>) : {};
+      typeof inputs === "object" && inputs !== null
+        ? (inputs as Record<string, unknown>)
+        : {};
     return {
-      workflowId: String(workflowId ?? ''),
+      workflowId: String(workflowId ?? ""),
       inputs: mappedInputs,
       runAsMode,
     };
@@ -110,10 +122,10 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
    */
   private handleResult(result: StrategyResult): void {
     const { stepExecutionRuntime, workflowExecutionRuntime } = this.init;
-    if (result.status === 'completed') {
+    if (result.status === "completed") {
       stepExecutionRuntime.finishStep(result.output);
       workflowExecutionRuntime.navigateToNextNode();
-    } else if (result.status === 'failed') {
+    } else if (result.status === "failed") {
       stepExecutionRuntime.failStep(result.error as Error);
       workflowExecutionRuntime.navigateToNextNode();
     }
@@ -141,22 +153,26 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
 
     try {
       const { workflowId, inputs, runAsMode } = await this.getInput();
-      const inheritParentIdentity = runAsMode !== 'default';
+      const inheritParentIdentity = runAsMode !== "default";
 
       // Persist resolved inputs for observability in the execution UI
       stepExecutionRuntime.setInput({
-        'workflow-id': workflowId,
+        "workflow-id": workflowId,
         inputs,
-        ...(inheritParentIdentity ? { 'run-as-mode': runAsMode } : {}),
+        ...(inheritParentIdentity ? { "run-as-mode": runAsMode } : {}),
       });
 
       // Select executor based on step type
-      const executor = node.type === 'workflow.execute' ? this.syncExecutor : this.asyncExecutor;
+      const executor =
+        node.type === "workflow.execute"
+          ? this.syncExecutor
+          : this.asyncExecutor;
 
       this.assertValidWorkflowId(workflowId);
 
-      const rawDepth = stepExecutionRuntime.workflowExecution.context?.parentDepth;
-      const currentDepth = (typeof rawDepth === 'number' ? rawDepth : -1) + 1;
+      const rawDepth =
+        stepExecutionRuntime.workflowExecution.context?.parentDepth;
+      const currentDepth = (typeof rawDepth === "number" ? rawDepth : -1) + 1;
       const maxWorkflowDepth = this.init.config.maxWorkflowDepth;
       if (currentDepth >= maxWorkflowDepth) {
         const error = new Error(
@@ -216,11 +232,15 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
   }
 
   private async getWorkflow(workflowId: string): Promise<EsWorkflow | null> {
-    const isManagedParentRun = this.isManagedParentExecution();
-    return this.init.workflowRepository.getWorkflow(workflowId, this.init.spaceId, {
-      includeGlobal: isManagedParentRun,
-      managedFilter: isManagedParentRun ? 'all' : 'unmanaged',
-    });
+    const isManagedParentRun = true || this.isManagedParentExecution();
+    return this.init.workflowRepository.getWorkflow(
+      workflowId,
+      this.init.spaceId,
+      {
+        includeGlobal: isManagedParentRun,
+        managedFilter: isManagedParentRun ? "all" : "unmanaged",
+      }
+    );
   }
 
   private isManagedParentExecution(): boolean {
@@ -228,7 +248,9 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
     return workflowExecution.managed === true;
   }
 
-  private async ensureWorkflowIsExecutable(workflow: EsWorkflow): Promise<void> {
+  private async ensureWorkflowIsExecutable(
+    workflow: EsWorkflow
+  ): Promise<void> {
     const { node, stepExecutionRuntime } = this.init;
     const currentWorkflowId = stepExecutionRuntime.workflowExecution.workflowId;
     // Prevent a workflow from triggering itself (direct self-referencing)

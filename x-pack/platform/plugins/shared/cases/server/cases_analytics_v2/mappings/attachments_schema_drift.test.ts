@@ -278,6 +278,15 @@ const FIXTURES = {
     type: 'discoverSession',
     attachmentId: 'search-1',
   } as unknown as Partial<UnifiedAttachmentAttributes>),
+  chat_unified: makeUnifiedSO('chat-unified', {
+    type: 'chat',
+    attachmentId: 'conv-1',
+    metadata: {
+      title: 'Suspicious lateral movement',
+      agentId: 'alertzero',
+      templateId: 'investigation',
+    },
+  } as unknown as Partial<UnifiedAttachmentAttributes>),
 } as const;
 
 // ----- Layer 1: doc-builder output ⊆ attachments mapping -----
@@ -385,6 +394,13 @@ describe('per-subtype curated extracts', () => {
     const doc = buildAttachmentDoc(FIXTURES.discoverSession_unified);
     expect(doc.attachment.type).toBe('discoverSession');
     expect(doc.attachment.attachment_id).toEqual(['search-1']);
+  });
+
+  it('chat (unified reference): captures the referenced conversation id + type', () => {
+    const doc = buildAttachmentDoc(FIXTURES.chat_unified);
+    expect(doc.attachment.type).toBe('chat');
+    expect(doc.attachment.attachment_id).toEqual(['conv-1']);
+    expect(doc.attachment.metadata_json).toContain('investigation');
   });
 });
 

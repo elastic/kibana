@@ -178,17 +178,17 @@ describe('AppChromeLayout breadcrumbs', () => {
     ]);
   });
 
-  it.each([
-    ['/escalations', 'Escalations'],
-    ['/watches/system-security-watch-floor', 'Watches'],
-  ])('should link back to AlertZero when on %s', (path, sectionTitle) => {
-    renderAt(path);
-    expect(setBreadcrumbs).toHaveBeenLastCalledWith([
-      { text: 'Security', href: '/app/securitySolutionUI' },
-      { text: 'AlertZero', href: '/app/alertzero' },
-      { text: sectionTitle },
-    ]);
-  });
+  it.each([['/watches/system-security-watch-floor', 'Watches']])(
+    'should link back to AlertZero when on %s',
+    (path, sectionTitle) => {
+      renderAt(path);
+      expect(setBreadcrumbs).toHaveBeenLastCalledWith([
+        { text: 'Security', href: '/app/securitySolutionUI' },
+        { text: 'AlertZero', href: '/app/alertzero' },
+        { text: sectionTitle },
+      ]);
+    }
+  );
 });
 
 describe('AppChromeLayout heading title', () => {
@@ -209,10 +209,7 @@ describe('AppChromeLayout heading title', () => {
     </KibanaContextProvider>
   );
 
-  it.each([
-    ['/', 'AlertZero'],
-    ['/escalations', 'Escalations'],
-  ])('titles %s with the route title by default', (path, title) => {
+  it.each([['/', 'AlertZero']])('titles %s with the route title by default', (path, title) => {
     render(layoutAt(createMemoryHistory({ initialEntries: [path] }), null));
     expect(screen.getByTestId('appHeaderTitle')).toHaveTextContent(title);
   });
