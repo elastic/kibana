@@ -6,7 +6,15 @@
  */
 
 import type { Condition } from '@kbn/streamlang';
-import { conditionSchema as streamlangConditionSchema } from '@kbn/streamlang';
+import {
+  conditionSchema as streamlangConditionSchema,
+  isAlwaysCondition,
+  isAndCondition,
+  isFilterCondition,
+  isNeverCondition,
+  isNotCondition,
+  isOrCondition,
+} from '@kbn/streamlang';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { assertDynamicDefinitionRules, dynamicBlockSchema } from './dynamic';
 
@@ -254,6 +262,21 @@ const setFieldsByConditionListSchema = lazySchema(() =>
   z.array(setFieldsByConditionSchema).max(MAX_SET_FIELDS_RULES)
 );
 
+/**
+ * A condition judged on one source record. The extraction query evaluates it on each record before the
+ * records are grouped by ID and keeps, per group, whether any record met it. The column is not an entity
+ * field and is not stored. `postAggFilter` reads it as `{ field: <name>, eq: RECORD_CONDITION_MET }`. Every other path judges
+ * one document, so there `getPostAggFilter` puts the condition in the flag's place.
+ */
+export const RECORD_CONDITION_MET = '1';
+const recordConditionSchema = lazySchema(() =>
+  z.object({
+    name: z.string().min(1).max(64),
+    condition: streamlangConditionSchema,
+  })
+);
+export type RecordCondition = z.infer<typeof recordConditionSchema>;
+
 // Definition-owned reasons stay separate so a rule can only report a reason it owns.
 export const creationRejectionReasonSchema = lazySchema(() =>
   z.enum(['user_not_local_namespace', 'host_missing_host_id'])
@@ -310,6 +333,9 @@ export const extractionBlockSchema = lazySchema(() =>
     // Optional filter (Condition from @kbn/streamlang) applied in ESQL only, right after the
     // LOOKUP JOIN, to filter rows (e.g. keep already-stored entities or IDP-like events). No DSL equivalent.
     postAggFilter: z.optional(streamlangConditionSchema),
+    // Optional: conditions judged on one source record, so that a rule over several fields means one event
+    // had them all. See RECORD_CONDITION_MET.
+    recordConditions: z.optional(z.array(recordConditionSchema).max(MAX_SET_FIELDS_RULES)),
     // Optional: when conditions are true on source docs, set the given fields (EVAL after field evals, before STATS).
     whenConditionTrueSetFieldsPreAgg: z.optional(setFieldsByConditionListSchema),
     // Post-STATS EVAL in logs ESQL (recent.* vs plain). Single-doc paths re-apply entries after pre-agg for parity.
@@ -400,10 +426,39 @@ export function isSingleFieldIdentity(identity: EntityIdentity): identity is Sin
 
 type DefinitionWithOptionalExtraction = Pick<EntityDefinitionWithoutId, 'extraction'>;
 
-/** Returns the post-aggregation filter, if the definition declares one. */
+/** Puts each record condition's own condition where `postAggFilter` reads its flag. */
+const inlineRecordConditions = (
+  node: Condition,
+  records: ReadonlyMap<string, Condition>
+): Condition => {
+  if (isAlwaysCondition(node) || isNeverCondition(node)) return node;
+  if (isAndCondition(node))
+    return { ...node, and: node.and.map((n) => inlineRecordConditions(n, records)) };
+  if (isOrCondition(node))
+    return { ...node, or: node.or.map((n) => inlineRecordConditions(n, records)) };
+  if (isNotCondition(node)) return { ...node, not: inlineRecordConditions(node.not, records) };
+  if (isFilterCondition(node) && records.has(node.field)) {
+    return records.get(node.field) as Condition;
+  }
+  return node;
+};
+
+/**
+ * Returns the post-aggregation filter, if the definition declares one, as it reads for one document: a
+ * record condition's flag is replaced by the condition. The extraction query reads the raw filter instead,
+ * where the flag says whether any record of a group met the condition.
+ */
 export const getPostAggFilter = (
   definition: DefinitionWithOptionalExtraction
-): Condition | undefined => definition.extraction?.postAggFilter;
+): Condition | undefined => {
+  const filter = definition.extraction?.postAggFilter;
+  const records = definition.extraction?.recordConditions;
+  if (!filter || !records?.length) return filter;
+  return inlineRecordConditions(
+    filter,
+    new Map(records.map(({ name, condition }) => [name, condition as Condition]))
+  );
+};
 
 /** Returns the pre-aggregation field overrides, if the definition declares any. */
 export const getPreAggFieldOverrides = (

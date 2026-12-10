@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
+import type { FindingRiskScope } from '../../finding_risk';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
@@ -37,6 +38,7 @@ interface RunResolutionScoringParams {
   watchlistConfigs: Map<string, WatchlistObject>;
   writer: Awaited<ReturnType<RiskScoreDataClient['getWriter']>>;
   targetEntityIds?: string[];
+  findingScope?: FindingRiskScope;
   alertFilters: QueryDslQueryContainer[];
   refresh?: Parameters<typeof persistScoresToRiskIndex>[0]['refresh'];
   /** Entity store `refresh` for the per-page writes. Omit to wait, as single-entity runs do. */
@@ -62,6 +64,7 @@ export const runResolutionScoringStep = async ({
   watchlistConfigs,
   writer,
   targetEntityIds,
+  findingScope,
   alertFilters,
   refresh,
   entityStoreRefresh,
@@ -127,6 +130,7 @@ export const runResolutionScoringStep = async ({
     abortSignal,
     targetEntityIds,
     alertFilters,
+    findingScope,
     pageTimings,
   })) {
     if (abortSignal?.aborted) {

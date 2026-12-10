@@ -10,6 +10,9 @@ import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
 import { v4 as uuidv4 } from 'uuid';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
+import { convertRangeToISO } from '../tasks/helpers';
+import type { FindingRiskScope } from '../finding_risk';
+import type { FindingRiskSources } from '../finding_risk_sources';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { EntityType } from '../../../../../common/entity_analytics/types';
 import type {
@@ -66,6 +69,8 @@ export interface RiskScoreMaintainerDeps {
   entityAnalyticsConfig: EntityAnalyticsConfig;
   experimentalFeatures: ExperimentalFeatures;
   kibanaVersion: string;
+  /** Where features register the rules whose findings are read as risk inputs. */
+  findingRiskSources: FindingRiskSources;
   logger: Logger;
   auditLogger: AuditLogger | undefined;
   productFeaturesService: ProductFeaturesService;
@@ -116,6 +121,7 @@ export const createRiskScoreMaintainer = ({
   entityAnalyticsConfig,
   experimentalFeatures,
   kibanaVersion,
+  findingRiskSources,
   logger,
   auditLogger,
   productFeaturesService,
@@ -158,6 +164,7 @@ export const createRiskScoreMaintainer = ({
       return status.state;
     },
     run: async ({
+      fakeRequest,
       status,
       crudClient,
       signal,
@@ -199,6 +206,17 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
+          // Rule findings are a second source of inputs. Each registered source says which rules to read in
+          // this space. One that throws fails the run, as it should: it is not a space with no findings.
+          let findingScope: FindingRiskScope | undefined;
+          const rules = await findingRiskSources.getRules({
+            spaceId: runContext.namespace,
+            request: fakeRequest,
+          });
+          if (rules.length > 0) {
+            const { start, end } = convertRangeToISO(runConfig.configuration.range);
+            findingScope = { spaceId: runContext.namespace, rules, start, end, asOf: runNow };
+          }
           const maintainerRunStartedAtMs = Date.now();
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
@@ -315,6 +333,7 @@ export const createRiskScoreMaintainer = ({
                         runConfig,
                         calculationRunId,
                         runNow,
+                        findingScope,
                         instrumentation,
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
                       }),
@@ -529,6 +548,16 @@ const loadRunConfiguration = async ({
   };
 };
 
+/** Findings name users and hosts, so only those types read them. */
+const getFindingScopeFor = (
+  entityType: EntityType,
+  findingScope: FindingRiskScope | undefined,
+  alertsIndexExists: boolean
+): FindingRiskScope | undefined =>
+  findingScope && (entityType === 'user' || entityType === 'host')
+    ? { ...findingScope, findingsOnly: !alertsIndexExists }
+    : undefined;
+
 const executeEntityTypeRun = async ({
   entityType,
   crudClient,
@@ -541,6 +570,7 @@ const executeEntityTypeRun = async ({
   runConfig,
   calculationRunId,
   runNow,
+  findingScope,
   markStage,
   instrumentation,
 }: {
@@ -558,6 +588,7 @@ const executeEntityTypeRun = async ({
   runConfig: LoadedRunConfig;
   calculationRunId: string;
   runNow: string;
+  findingScope?: FindingRiskScope;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
 }): Promise<'success' | 'error' | 'aborted' | undefined> => {
@@ -593,105 +624,119 @@ const executeEntityTypeRun = async ({
   const alertsIndexExists = await runContext.esClient.indices.exists({
     index: runConfig.alertsIndex,
   });
-  if (!alertsIndexExists) {
+  const typeFindingScope = getFindingScopeFor(entityType, findingScope, alertsIndexExists);
+  if (!alertsIndexExists && !typeFindingScope) {
     runLogger.warn(
       `Skipping risk scoring run: alerts index "${runConfig.alertsIndex}" does not exist yet.`
     );
     return;
   }
 
-  runLogger.debug('starting base scoring/reset pass');
-  // Stage 1: score base entity risk and update lookup docs.
   const alertFilters = buildAlertFilters(runConfig.configuration, entityType, runLogger);
-  const baseStage = runTelemetry.startBaseStage();
-  const baseStartedAtMs = Date.now();
   const profiling = {
     profile: runConfig.esqlProfiling,
     profileInterval: runConfig.esqlProfilingInterval,
   };
-  const basePageTimings = instrumentation.createPageTimings(entityType, 'base', profiling);
-
   let alertSources: AlertSourceCounts = {};
-  try {
-    const baseSummary = await runWithSpan({
-      name: ENTITY_ANALYTICS_SPAN_NAMES.stageBase,
-      namespace: runContext.namespace,
-      attributes: { 'entity_analytics.entity_type': entityType },
-      cb: () =>
-        scoreBaseEntities({
-          alertFilters,
-          alertsIndex: runConfig.alertsIndex,
-          crudClient,
-          entityType,
-          esClient: runContext.esClient,
-          logger: runLogger,
-          now: runNow,
-          calculationRunId,
-          pageSize: runConfig.pageSize,
-          sampleSize: runConfig.sampleSize,
-          watchlistConfigs: runConfig.watchlistConfigs,
-          abortSignal,
-          createMissingEntities: runConfig.createMissingEntitiesEnabled,
-          writer: runConfig.writer,
-          // The run never reads these writes back; one refresh before reset-to-zero covers them.
-          entityStoreRefresh: false,
-          pageTimings: basePageTimings,
-        }),
-    });
-    runLogger.debug('completed base scoring pass');
-    metricsTracker.recordBase(runMetrics, baseSummary);
-    alertSources = baseSummary.alertSources;
-    baseStage.success({
-      pagesProcessed: baseSummary.pagesProcessed,
-      scoresWritten: baseSummary.scoresWrittenRiskIndex,
-      scoresMissingFromStore: baseSummary.scoresMissingFromStore,
-      entitiesCreated: baseSummary.entitiesCreated,
-      entityCreationsSkipped: baseSummary.entityCreationsSkipped,
-      entityCreationsFailed: baseSummary.entityCreationsFailed,
-    });
-    frameworkTelemetryStages.push({
-      name: 'base',
-      status: 'success',
-      durationMs: Date.now() - baseStartedAtMs,
-      applied: baseSummary.scoresWrittenEntityStore + baseSummary.entitiesCreated,
-    });
-  } catch (error) {
-    const errorMessage = telemetryReporter.getErrorMessage(error);
-    markRunError();
-    runErrorKind = 'unexpected';
-    runLogger.error(`base scoring failed: ${errorMessage}`);
-    baseStage.error({ errorKind: 'unexpected' });
-    runTelemetry.errorSummary({ errorKind: 'unexpected' });
+  const runBaseStage = async () => {
+    if (!alertsIndexExists && !typeFindingScope) {
+      frameworkTelemetryStages.push({
+        name: 'base',
+        status: 'skipped',
+        durationMs: 0,
+        skipReason: 'alerts_index_missing',
+      });
+      return;
+    }
 
-    frameworkTelemetryStages.push({
-      name: 'base',
-      status: 'error',
-      durationMs: Date.now() - baseStartedAtMs,
-      errorKind: 'unexpected',
-    });
-    const timing = instrumentation.finishStage(
-      { entityType, stage: 'base', status: 'error', durationMs: Date.now() - baseStartedAtMs },
+    runLogger.debug('starting base scoring/reset pass');
+    // Stage 1: score base entity risk and update lookup docs.
+    const baseStage = runTelemetry.startBaseStage();
+    const baseStartedAtMs = Date.now();
+    const basePageTimings = instrumentation.createPageTimings(entityType, 'base', profiling);
+
+    try {
+      const baseSummary = await runWithSpan({
+        name: ENTITY_ANALYTICS_SPAN_NAMES.stageBase,
+        namespace: runContext.namespace,
+        attributes: { 'entity_analytics.entity_type': entityType },
+        cb: () =>
+          scoreBaseEntities({
+            alertFilters,
+            alertsIndex: runConfig.alertsIndex,
+            crudClient,
+            entityType,
+            esClient: runContext.esClient,
+            findingScope: typeFindingScope,
+            logger: runLogger,
+            now: runNow,
+            calculationRunId,
+            pageSize: runConfig.pageSize,
+            sampleSize: runConfig.sampleSize,
+            watchlistConfigs: runConfig.watchlistConfigs,
+            abortSignal,
+            createMissingEntities: runConfig.createMissingEntitiesEnabled,
+            writer: runConfig.writer,
+            // The run never reads these writes back; one refresh before reset-to-zero covers them.
+            entityStoreRefresh: false,
+            pageTimings: basePageTimings,
+          }),
+      });
+      runLogger.debug('completed base scoring pass');
+      metricsTracker.recordBase(runMetrics, baseSummary);
+      alertSources = baseSummary.alertSources;
+      baseStage.success({
+        pagesProcessed: baseSummary.pagesProcessed,
+        scoresWritten: baseSummary.scoresWrittenRiskIndex,
+        scoresMissingFromStore: baseSummary.scoresMissingFromStore,
+        entitiesCreated: baseSummary.entitiesCreated,
+        entityCreationsSkipped: baseSummary.entityCreationsSkipped,
+        entityCreationsFailed: baseSummary.entityCreationsFailed,
+      });
+      frameworkTelemetryStages.push({
+        name: 'base',
+        status: 'success',
+        durationMs: Date.now() - baseStartedAtMs,
+        applied: baseSummary.scoresWrittenEntityStore + baseSummary.entitiesCreated,
+      });
+    } catch (error) {
+      const errorMessage = telemetryReporter.getErrorMessage(error);
+      markRunError();
+      runErrorKind = 'unexpected';
+      runLogger.error(`base scoring failed: ${errorMessage}`);
+      baseStage.error({ errorKind: 'unexpected' });
+      runTelemetry.errorSummary({ errorKind: 'unexpected' });
+
+      frameworkTelemetryStages.push({
+        name: 'base',
+        status: 'error',
+        durationMs: Date.now() - baseStartedAtMs,
+        errorKind: 'unexpected',
+      });
+      const timing = instrumentation.finishStage(
+        { entityType, stage: 'base', status: 'error', durationMs: Date.now() - baseStartedAtMs },
+        basePageTimings
+      );
+      metricsTracker.recordPageProgress(runMetrics, 'base', timing);
+      markStage('base');
+      frameworkTelemetry.report(
+        buildRiskScoreEntityMaintainerRunSummary({
+          entityType,
+          metrics: runMetrics,
+          stages: frameworkTelemetryStages,
+        })
+      );
+
+      throw error;
+    }
+    const baseTiming = instrumentation.finishStage(
+      { entityType, stage: 'base', status: 'success', durationMs: Date.now() - baseStartedAtMs },
       basePageTimings
     );
-    metricsTracker.recordPageProgress(runMetrics, 'base', timing);
+    metricsTracker.recordPageProgress(runMetrics, 'base', baseTiming);
     markStage('base');
-    frameworkTelemetry.report(
-      buildRiskScoreEntityMaintainerRunSummary({
-        entityType,
-        metrics: runMetrics,
-        stages: frameworkTelemetryStages,
-      })
-    );
-
-    throw error;
-  }
-  const baseTiming = instrumentation.finishStage(
-    { entityType, stage: 'base', status: 'success', durationMs: Date.now() - baseStartedAtMs },
-    basePageTimings
-  );
-  metricsTracker.recordPageProgress(runMetrics, 'base', baseTiming);
-  markStage('base');
-
+  };
+  await runBaseStage();
   checkAbortBetweenStages();
 
   let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
@@ -711,6 +756,7 @@ const executeEntityTypeRun = async ({
         attributes: { 'entity_analytics.entity_type': entityType },
         cb: () =>
           runResolutionScoringStep({
+            findingScope: entityType === 'user' ? typeFindingScope : undefined,
             esClient: runContext.esClient,
             crudClient,
             logger: runLogger,
@@ -759,6 +805,8 @@ const executeEntityTypeRun = async ({
       runLogger.error(`resolution scoring failed: ${errorMessage}`);
       resolutionStatus = 'error';
       resolutionStage.error({ errorKind: 'unexpected' });
+      // A failed findings-only read cannot establish that a previous finding has recovered.
+      if (!alertsIndexExists || typeFindingScope) throw error;
       frameworkTelemetryStages.push({
         name: 'resolution',
         status: 'error',
@@ -823,6 +871,7 @@ const executeEntityTypeRun = async ({
           attributes: { 'entity_analytics.entity_type': entityType },
           cb: () =>
             resetToZero({
+              resetBaseScores: alertsIndexExists || !!typeFindingScope,
               esClient: runContext.esClient,
               writer: runConfig.writer,
               spaceId: runContext.namespace,

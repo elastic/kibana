@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { v5 as uuidv5 } from 'uuid';
+import { POLICY_WATCHLIST_ID_PREFIX } from '../ai_security/policies/policy_watchlist';
 
 export const MAX_WATCHLIST_NAME_LENGTH = 256;
 export const MAX_WATCHLIST_DESCRIPTION_LENGTH = 1000;
@@ -58,6 +59,12 @@ export const PREBUILT_WATCHLIST_NAMES: Record<string, string> = {
     'xpack.securitySolution.entityAnalytics.watchlists.prebuiltPrivName',
     {
       defaultMessage: 'Privileged User',
+    }
+  ),
+  [POLICY_WATCHLIST_ID_PREFIX]: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.watchlists.prebuiltAiPolicyFindingsName',
+    {
+      defaultMessage: 'AI policy findings',
     }
   ),
 };

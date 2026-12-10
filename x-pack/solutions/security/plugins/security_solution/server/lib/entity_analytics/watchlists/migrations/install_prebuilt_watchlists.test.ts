@@ -28,6 +28,7 @@ const mockWatchlistCreate = jest.fn();
 const mockAddEntitySourceReference = jest.fn();
 const mockEntitySourceCreate = jest.fn();
 const mockEntitySourceList = jest.fn();
+const mockBuiltInIndexSourceCreate = jest.fn();
 const mockSetSyncMarkerIndex = jest.fn();
 
 jest.mock('../entity_sources/infra', () => ({
@@ -35,6 +36,7 @@ jest.mock('../entity_sources/infra', () => ({
   WatchlistEntitySourceClient: jest.fn().mockImplementation(() => ({
     create: (...args: unknown[]) => mockEntitySourceCreate(...args),
     list: (...args: unknown[]) => mockEntitySourceList(...args),
+    createBuiltInIndexSource: (...args: unknown[]) => mockBuiltInIndexSourceCreate(...args),
     setSyncMarkerIndex: (...args: unknown[]) => mockSetSyncMarkerIndex(...args),
   })),
   getLastFullSyncMarkersIndex: (namespace: string, integration: string) =>
@@ -86,7 +88,7 @@ describe('installPrebuiltWatchlists', function () {
   const mockSoClient = mockSavedObjectsClient.create();
   let mockCreateInternalRepository: jest.Mock;
 
-  const callInstall = () =>
+  const callInstall = (extraFeatures: Partial<ExperimentalFeatures> = {}) =>
     installPrebuiltWatchlists({
       auditLogger: mockAuditLogger,
       logger: mockLogger,
@@ -95,6 +97,7 @@ describe('installPrebuiltWatchlists', function () {
       hasEncryptionKey: true,
       experimentalFeatures: {
         entityAnalyticsWatchlistEnabled: true,
+        ...extraFeatures,
       } as ExperimentalFeatures,
     });
 
@@ -120,6 +123,7 @@ describe('installPrebuiltWatchlists', function () {
     });
     mockEntitySourceCreate.mockResolvedValue({ id: 'entity-source-id' });
     mockEntitySourceList.mockResolvedValue({ sources: [] });
+    mockBuiltInIndexSourceCreate.mockResolvedValue({ id: 'built-in-source-id' });
     mockSetSyncMarkerIndex.mockResolvedValue({ id: 'entity-source-id' });
     mockAddEntitySourceReference.mockResolvedValue(undefined);
     // Mirror core `find` behavior: the hidden `space` type is only queryable when
@@ -673,6 +677,71 @@ describe('installPrebuiltWatchlists', function () {
         id: getPrivilegedUserWatchlistSavedObjectId('my-space'),
         skipNameValidation: true,
       });
+    });
+  });
+
+  describe('the AI policy findings watchlist', () => {
+    const aiFeatures = { entityAnalyticsAiSecurityPoc: true };
+
+    it('is in the list only where entityAnalyticsAiSecurityPoc is on', () => {
+      const names = (features?: typeof aiFeatures) =>
+        getPrebuiltWatchlists('default', features).map((w) => w.name);
+      expect(names()).toEqual([PRIVILEGED_USER_WATCHLIST_NAME]);
+      expect(names({ entityAnalyticsAiSecurityPoc: false })).toEqual([
+        PRIVILEGED_USER_WATCHLIST_NAME,
+      ]);
+      expect(names(aiFeatures)).toEqual([PRIVILEGED_USER_WATCHLIST_NAME, 'AI policy findings']);
+    });
+
+    it('has no duplicate names beside the others', () => {
+      const names = getPrebuiltWatchlists('default', aiFeatures).map((w) => w.name);
+      expect(new Set(names).size).toBe(names.length);
+    });
+
+    it('installs with the flag on, in every space, with its own stable ID in each', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default', 'custom-space']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+
+      await callInstall(aiFeatures);
+
+      for (const space of ['default', 'custom-space']) {
+        expect(mockWatchlistCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'AI policy findings', managed: true, riskModifier: 1 }),
+          { id: `ai-policy-findings-watchlist-id-${space}`, skipNameValidation: true }
+        );
+      }
+    });
+
+    it('does not install with the flag off', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+
+      await callInstall();
+
+      expect(mockWatchlistCreate).toHaveBeenCalledTimes(1);
+      expect(mockWatchlistCreate).not.toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'AI policy findings' }),
+        expect.anything()
+      );
+      expect(mockBuiltInIndexSourceCreate).not.toHaveBeenCalled();
+    });
+
+    it('makes its index source through the installer, never through create, which needs a request', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+
+      await callInstall(aiFeatures);
+
+      expect(mockBuiltInIndexSourceCreate).toHaveBeenCalledTimes(1);
+      expect(mockBuiltInIndexSourceCreate).toHaveBeenCalledWith('ai-policy-findings');
+      expect(mockEntitySourceCreate).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ type: 'index' })
+      );
+      expect(mockAddEntitySourceReference).toHaveBeenCalledWith(
+        'ai-policy-findings-watchlist-id-default',
+        'built-in-source-id'
+      );
     });
   });
 

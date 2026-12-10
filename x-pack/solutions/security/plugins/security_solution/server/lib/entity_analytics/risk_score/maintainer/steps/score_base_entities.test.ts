@@ -94,6 +94,68 @@ describe('score_base_entities', () => {
     (esClient.count as jest.Mock).mockResolvedValue({ count: 1 });
   });
 
+  describe('with policy findings as a second source', () => {
+    const findingScope = {
+      spaceId: 'default',
+      rules: [{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00.000Z' }],
+      start: '2026-01-01',
+      end: '2026-01-31',
+      asOf: '2026-01-31',
+    };
+    // A page of entity IDs from the combined rows, as [rows, entity_id].
+    const idsPage = (ids: string[]) => ({ values: ids.map((id) => [1, id]) });
+
+    it('pages the combined rows by entity ID, from the last ID of each page, and not the composite agg', async () => {
+      (esClient.esql.query as jest.Mock)
+        .mockResolvedValueOnce(idsPage(['host:a', 'host:b'])) // a full page of two
+        .mockResolvedValueOnce({ values: [inStoreRow('host:a'), inStoreRow('host:b')] })
+        .mockResolvedValueOnce(idsPage(['host:c'])) // a short page ends it
+        .mockResolvedValueOnce({ values: [inStoreRow('host:c')] });
+
+      await collectPages(
+        calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
+          esClient,
+          crudClient,
+          logger,
+          ...baseParams,
+          entityType: EntityType.host,
+          pageSize: 2,
+          findingScope,
+        })
+      );
+
+      expect(esClient.search).not.toHaveBeenCalled();
+      const queries = (esClient.esql.query as jest.Mock).mock.calls.map(([{ query }]) => query);
+      expect(queries).toHaveLength(4);
+      expect(queries[0]).toContain('STATS rows = COUNT(*) BY entity_id');
+      expect(queries[1]).toContain('entity_id <= "host:b"');
+      expect(queries[2]).toContain('entity_id > "host:b"');
+      expect(queries[3]).toContain('entity_id > "host:b" AND entity_id <= "host:c"');
+      expect(queries[1]).toContain('FROM .rule-events');
+    });
+
+    it('fails the run on a partial page instead of ending it early', async () => {
+      (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
+        ...idsPage(['host:a']),
+        is_partial: true,
+      });
+      await expect(
+        collectPages(
+          calculateBaseEntityScores({
+            pageTimings: createPageStepTimings(),
+            esClient,
+            crudClient,
+            logger,
+            ...baseParams,
+            entityType: EntityType.host,
+            findingScope,
+          })
+        )
+      ).rejects.toThrow('Incomplete');
+    });
+  });
+
   it('terminates after a single page when the composite agg has no after_key', async () => {
     mockCompositeAggPage(esClient, ['user:a@okta']);
     (esClient.esql.query as jest.Mock).mockResolvedValueOnce({

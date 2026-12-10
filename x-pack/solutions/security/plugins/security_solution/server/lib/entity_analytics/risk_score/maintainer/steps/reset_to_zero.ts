@@ -33,6 +33,7 @@ export interface ResetToZeroDependencies {
   crudClient: EntityUpdateClient;
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
+  resetBaseScores?: boolean;
   now: string;
   /**
    * True when the resolution stage failed. Reset-to-zero skips the resolution scores in that case.
@@ -64,6 +65,7 @@ export const resetToZero = async ({
   crudClient,
   watchlistConfigs,
   calculationRunId,
+  resetBaseScores = true,
   now,
   skipResolution = false,
 }: ResetToZeroDependencies): Promise<ResetToZeroSummary> => {
@@ -129,7 +131,7 @@ export const resetToZero = async ({
     }, []);
   };
 
-  const baseEntityIds = await getStaleEntityIds('base');
+  const baseEntityIds = resetBaseScores ? await getStaleEntityIds('base') : [];
   const resolutionEntityIds = skipResolution ? [] : await getStaleEntityIds('resolution');
   const allEntityIds = [...new Set([...baseEntityIds, ...resolutionEntityIds])];
 

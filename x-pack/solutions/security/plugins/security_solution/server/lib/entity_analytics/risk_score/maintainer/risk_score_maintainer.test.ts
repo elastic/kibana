@@ -60,7 +60,7 @@ describe('createRiskScoreMaintainer run', () => {
     alertSources: {},
   };
 
-  const runMaintainer = async () => {
+  const runMaintainer = async (rules: Array<{ ruleId: string; createdAt: string }> = []) => {
     const getStartServices = jest.fn().mockResolvedValue([
       {
         elasticsearch: { client: { asInternalUser: esClient } },
@@ -74,6 +74,7 @@ describe('createRiskScoreMaintainer run', () => {
       getStartServices,
       entityAnalyticsConfig: {},
       experimentalFeatures: {},
+      findingRiskSources: { register: jest.fn(), getRules: jest.fn().mockResolvedValue(rules) },
       kibanaVersion: '9.6.0',
       logger,
       auditLogger: undefined,
@@ -85,6 +86,7 @@ describe('createRiskScoreMaintainer run', () => {
     await maintainer.run({
       status: { metadata: { namespace: 'default' }, state: {} },
       crudClient,
+      esClient,
       signal: abortController.signal,
       telemetry: { report: jest.fn() },
       setCustomTaskRunEventFields: jest.fn(),
@@ -139,6 +141,46 @@ describe('createRiskScoreMaintainer run', () => {
       callOrder.push(`refresh:${index}`);
       return {};
     }) as unknown as typeof esClient.indices.refresh);
+  });
+
+  describe('when the alerts index is missing', () => {
+    beforeEach(() => {
+      esClient.indices.exists.mockResolvedValue(false);
+      jest.mocked(getConfiguration).mockResolvedValue({
+        identifierType: 'user',
+        range: { start: 'now-30d', end: 'now' },
+      } as Awaited<ReturnType<typeof getConfiguration>>);
+    });
+
+    it('scores user base and resolution from findings and resets both', async () => {
+      await runMaintainer([{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }]);
+      expect(scoreBaseEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          findingScope: expect.objectContaining({
+            findingsOnly: true,
+            rules: [{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }],
+          }),
+        })
+      );
+      expect(runResolutionScoringStep).toHaveBeenCalledWith(
+        expect.objectContaining({ findingScope: expect.objectContaining({ findingsOnly: true }) })
+      );
+      expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ resetBaseScores: true }));
+    });
+
+    it('leaves scores alone when no source offers a rule', async () => {
+      await runMaintainer();
+      expect(scoreBaseEntities).not.toHaveBeenCalled();
+      expect(runResolutionScoringStep).not.toHaveBeenCalled();
+      expect(resetToZero).not.toHaveBeenCalled();
+    });
+
+    it('preserves scores if the findings-only query fails', async () => {
+      jest.mocked(runResolutionScoringStep).mockRejectedValueOnce(new Error('incomplete read'));
+      await runMaintainer([{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }]);
+      expect(runResolutionScoringStep).toHaveBeenCalled();
+      expect(resetToZero).not.toHaveBeenCalled();
+    });
   });
 
   it('does not wait for entity store refreshes on base and resolution writes', async () => {

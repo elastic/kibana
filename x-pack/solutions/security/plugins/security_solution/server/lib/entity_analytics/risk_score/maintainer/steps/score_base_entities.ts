@@ -14,6 +14,7 @@ import type { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import {
   BASE_SCORE_ROW_COLUMNS,
   getEuidCompositeQuery,
+  getBaseEuidPageESQL,
   getBaseScoreWithStoreJoinESQL,
   type EuidCompositeAggregation,
 } from '../../calculate_esql_risk_scores';
@@ -23,6 +24,7 @@ import {
   getUnstampedAlertsCountQuery,
 } from '../../stamping_queries';
 import { RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
+import { getFindingRequestFilter, type FindingRiskScope } from '../../finding_risk';
 import type { ParsedRiskScore } from './parse_esql_row';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
 import { readStoreJoin } from './store_join';
@@ -53,6 +55,8 @@ interface ScoreBaseEntitiesParams {
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
   abortSignal?: AbortSignal;
+  /** Rule events read as a second source of inputs. Absent, base scoring reads alerts alone. */
+  findingScope?: FindingRiskScope;
   /** Stage-owned collector shared across scoring and persistence, including failed pages. */
   pageTimings: PageStepTimings;
 }
@@ -129,12 +133,18 @@ export const calculateBaseEntityScores = async function* ({
   watchlistConfigs,
   calculationRunId,
   abortSignal,
+  findingScope,
   pageTimings,
 }: ScoreBaseEntitiesParams): AsyncGenerator<BaseScoredEntityPage> {
   let afterKey: Record<string, string> | undefined;
   let previousPageUpperBound: string | undefined;
+  // With findings as a source, pages come from the combined rows, since the composite aggregation over
+  // the alerts can't see an entity only a finding names. Each page's last ID is the next page's cursor.
+  let lastPageFull = true;
 
-  const stamped = await allAlertsStamped({ esClient, entityType, alertFilters, alertsIndex });
+  const stamped = findingScope
+    ? false
+    : await allAlertsStamped({ esClient, entityType, alertFilters, alertsIndex });
   pageTimings.setStamped(stamped);
   const entityIdSource: EntityIdSource = stamped ? 'stamped' : 'derived';
   logger.debug(
@@ -150,16 +160,27 @@ export const calculateBaseEntityScores = async function* ({
     }
 
     pageTimings.startPage();
+    const cursor = previousPageUpperBound;
     const pageResult = await pageTimings.time(['discovery'], () =>
-      fetchNextEuidPage({
-        esClient,
-        entityType,
-        alertFilters,
-        alertsIndex,
-        pageSize,
-        afterKey,
-        stamped,
-      })
+      findingScope
+        ? fetchNextEuidPageFromRows({
+            esClient,
+            entityType,
+            alertsIndex,
+            alertFilters,
+            pageSize,
+            after: cursor,
+            findingScope,
+          })
+        : fetchNextEuidPage({
+            esClient,
+            entityType,
+            alertFilters,
+            alertsIndex,
+            pageSize,
+            afterKey,
+            stamped,
+          })
     );
     if (!pageResult) {
       pageTimings.dropPage();
@@ -167,18 +188,20 @@ export const calculateBaseEntityScores = async function* ({
     }
 
     afterKey = pageResult.afterKey;
+    lastPageFull = pageResult.afterKey !== undefined;
     // The client resolves the index name once and reuses it, so only the first page pays for it.
     const entityStoreIndex = await crudClient.latestIndexName();
     const { scores, entities, profileSummary } = await scorePageFromAlerts({
       esClient,
       entityType,
-      bounds: { lower: previousPageUpperBound, upper: pageResult.upperBound },
+      bounds: { lower: cursor, upper: pageResult.upperBound },
       sampleSize,
       pageSize,
       alertsIndex,
       entityStoreIndex,
       alertFilters,
       stamped,
+      findingScope,
       profile: pageTimings.shouldProfile(),
       pageTimings,
     });
@@ -200,7 +223,7 @@ export const calculateBaseEntityScores = async function* ({
       );
       yield { ...scoredPage, entityIdSource };
     }
-  } while (afterKey !== undefined);
+  } while (findingScope ? lastPageFull : afterKey !== undefined);
 };
 
 export const scoreBaseEntities = async ({
@@ -403,6 +426,42 @@ const fetchNextEuidPage = async ({
   };
 };
 
+/** The next page of entity IDs from the combined rows of alerts and findings, after the previous page's last ID. */
+const fetchNextEuidPageFromRows = async ({
+  esClient,
+  entityType,
+  alertsIndex,
+  alertFilters,
+  pageSize,
+  after,
+  findingScope,
+}: {
+  esClient: ElasticsearchClient;
+  entityType: EntityType;
+  alertsIndex: string;
+  alertFilters: QueryDslQueryContainer[];
+  pageSize: number;
+  after: string | undefined;
+  findingScope: FindingRiskScope;
+}): Promise<EuidPageResult | null> => {
+  const response = await esClient.esql.query(
+    {
+      query: getBaseEuidPageESQL(entityType, after, pageSize, alertsIndex, findingScope),
+      filter: getFindingRequestFilter({ scope: findingScope, alertsIndex, alertFilters }),
+    },
+    { requestTimeout: RISK_SCORING_REQUEST_TIMEOUT }
+  );
+  // A partial page could end early and skip entities, so it fails the run instead of shortening it.
+  if (response.is_partial) throw new Error('Incomplete finding risk page discovery');
+  const ids = (response.values ?? []).map((row) => String(row[1]));
+  if (ids.length === 0) return null;
+  // A full page may have more after it. Its last ID is the cursor, so there is no composite key.
+  return {
+    upperBound: ids[ids.length - 1],
+    afterKey: ids.length === pageSize ? { entity_id: ids[ids.length - 1] } : undefined,
+  };
+};
+
 const scorePageFromAlerts = async ({
   esClient,
   entityType,
@@ -413,11 +472,13 @@ const scorePageFromAlerts = async ({
   entityStoreIndex,
   alertFilters,
   stamped,
+  findingScope,
   profile,
   pageTimings,
 }: {
   esClient: ElasticsearchClient;
   entityType: EntityType;
+  findingScope?: FindingRiskScope;
   bounds: EuidPageBounds;
   sampleSize: number;
   pageSize: number;
@@ -438,7 +499,8 @@ const scorePageFromAlerts = async ({
     sampleSize,
     pageSize,
     alertsIndex,
-    entityStoreIndex
+    entityStoreIndex,
+    findingScope
   );
   const startedAt = Date.now();
   const esqlResponse = await pageTimings.time(
@@ -447,13 +509,15 @@ const scorePageFromAlerts = async ({
       esClient.esql.query(
         {
           query,
-          filter: {
-            bool: {
-              filter: stamped
-                ? [...alertFilters, getStampedEuidRangeFilter(entityType, bounds)]
-                : alertFilters,
-            },
-          },
+          filter: findingScope
+            ? getFindingRequestFilter({ scope: findingScope, alertsIndex, alertFilters })
+            : {
+                bool: {
+                  filter: stamped
+                    ? [...alertFilters, getStampedEuidRangeFilter(entityType, bounds)]
+                    : alertFilters,
+                },
+              },
           ...(profile ? { profile: true } : {}),
         },
         { requestTimeout: RISK_SCORING_REQUEST_TIMEOUT }
@@ -464,6 +528,9 @@ const scorePageFromAlerts = async ({
   const rows = esqlResponse.values ?? [];
   pageTimings.count('esqlRows', rows.length);
   pageTimings.count('partialResponses', Number(esqlResponse.is_partial === true));
+  if (findingScope && esqlResponse.is_partial) {
+    throw new Error('Incomplete finding risk calculation');
+  }
 
   return {
     ...pageTimings.timeSync(['parse'], () => ({

@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
+import { getFindingRequestFilter, type FindingRiskScope } from '../../finding_risk';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
@@ -47,6 +48,7 @@ interface ScoreResolutionEntitiesParams {
   abortSignal?: AbortSignal;
   targetEntityIds?: string[];
   /** Same time range, status and custom filters base scoring applies to alerts. */
+  findingScope?: FindingRiskScope;
   alertFilters: QueryDslQueryContainer[];
   /** Stage-owned collector shared across scoring and persistence, including failed pages. */
   pageTimings: PageStepTimings;
@@ -74,6 +76,7 @@ export const calculateResolutionEntityScores = async function* ({
   watchlistConfigs,
   abortSignal,
   targetEntityIds,
+  findingScope,
   alertFilters,
   pageTimings,
 }: ScoreResolutionEntitiesParams): AsyncGenerator<EntityRiskScoreRecord[], number> {
@@ -149,6 +152,7 @@ export const calculateResolutionEntityScores = async function* ({
       pageSize,
       alertsIndex,
       lookupIndex,
+      findingScope,
       entityStoreIndex,
       alertFilters: memberFilter ? [...alertFilters, memberFilter] : alertFilters,
       profile: pageTimings.shouldProfile(),
@@ -417,6 +421,7 @@ const scoreResolutionPage = async ({
   pageSize,
   alertsIndex,
   lookupIndex,
+  findingScope,
   entityStoreIndex,
   alertFilters,
   profile,
@@ -431,6 +436,7 @@ const scoreResolutionPage = async ({
   pageSize: number;
   alertsIndex: string;
   lookupIndex: string;
+  findingScope?: FindingRiskScope;
   entityStoreIndex: string;
   alertFilters: QueryDslQueryContainer[];
   profile: boolean;
@@ -450,7 +456,8 @@ const scoreResolutionPage = async ({
         pageSize,
         alertsIndex,
         lookupIndex,
-        entityStoreIndex
+        entityStoreIndex,
+        findingScope
       )
     : getResolutionScoreWithTargetJoinESQLByIds(
         entityType,
@@ -468,13 +475,17 @@ const scoreResolutionPage = async ({
       esClient.esql.query(
         {
           query,
-          filter: { bool: { filter: alertFilters } },
+          filter: findingScope
+            ? getFindingRequestFilter({ scope: findingScope, alertsIndex, alertFilters })
+            : { bool: { filter: alertFilters } },
           ...(profile ? { profile: true } : {}),
         },
         { requestTimeout: RISK_SCORING_REQUEST_TIMEOUT }
       ),
     (response) => response.took
   );
+  if (findingScope && esqlResponse.is_partial)
+    throw new Error('Incomplete finding risk calculation');
   const wallMs = Date.now() - startedAt;
   const rows = esqlResponse.values ?? [];
   pageTimings.count('esqlRows', rows.length);

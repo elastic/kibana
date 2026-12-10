@@ -972,6 +972,12 @@ paths:
                         type: string
                       range:
                         $ref: '#/components/schemas/DateRange'
+                      sourceIdentifierField:
+                        description: Field in the source index that holds the value, where its name
+                          differs from identifierField in the entity store. When
+                          absent, the source index is read on identifierField.
+                        maxLength: 256
+                        type: string
                       type:
                         $ref: '#/components/schemas/EntitySourceType'
                     required:
@@ -2500,6 +2506,12 @@ components:
           type: string
         range:
           $ref: '#/components/schemas/DateRange'
+        sourceIdentifierField:
+          description: Field in the source index that holds the value, where its name
+            differs from identifierField in the entity store. When absent, the
+            source index is read on identifierField.
+          maxLength: 256
+          type: string
         type:
           $ref: '#/components/schemas/EntitySourceType'
     UserName:

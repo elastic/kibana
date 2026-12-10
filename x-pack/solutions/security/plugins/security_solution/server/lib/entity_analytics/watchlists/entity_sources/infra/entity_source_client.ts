@@ -28,6 +28,7 @@ import type { StartPlugins } from '../../../../../plugin';
 import { RULE_BASED_SOURCE_TYPES } from './constants';
 import { watchlistEntitySourceTypeName } from './entity_source_type';
 import type { EntitySourceApiKeyFields } from './entity_source_type';
+import { getBuiltInIndexSources } from '../built_in_index_sources';
 import {
   grantEntitySourceApiKey,
   invalidateEntitySourceApiKey,
@@ -107,6 +108,27 @@ export class WatchlistEntitySourceClient {
       );
 
     return { ...created, id };
+  }
+
+  /**
+   * Makes the built-in index source of this name, as the installer does: no request and no API key, with
+   * the ID and the definition fixed in code. Nothing a caller passes is stored, so a route has no way to
+   * make a source the sync reads as Kibana.
+   */
+  async createBuiltInIndexSource(name: string): Promise<MonitoringEntitySource> {
+    const { namespace, soClient } = this.dependencies;
+    const builtIn = getBuiltInIndexSources(namespace).find(({ source }) => source.name === name);
+    if (!builtIn) {
+      throw new Error(`There is no built-in index source named "${name}".`);
+    }
+    await this.assertNameUniqueness(builtIn.source);
+
+    const { id, attributes } = await soClient.create<MonitoringEntitySourceAttributes>(
+      watchlistEntitySourceTypeName,
+      { ...builtIn.source, managed: true },
+      { id: builtIn.id, refresh: 'wait_for' }
+    );
+    return { ...attributes, id };
   }
 
   async upsert(

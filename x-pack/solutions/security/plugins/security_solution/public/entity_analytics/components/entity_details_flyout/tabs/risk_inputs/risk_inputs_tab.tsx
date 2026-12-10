@@ -24,6 +24,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { ALERT_RULE_NAME } from '@kbn/rule-data-utils';
 import { get } from 'lodash/fp';
+import { describeRuleEventInput, isRuleEventInput } from '../../../../common/risk_input_source';
 import { RiskScoreLeftPanelSubTab } from '../../../../../flyout_v2/shared/components/left_panel_header';
 import type {
   CriticalityLevel,
@@ -111,6 +112,8 @@ const FIRST_RECORD_PAGINATION = {
   cursorStart: 0,
   querySize: 1,
 };
+
+import { AiToolBadge } from './ai_tool_badge';
 
 export const EXPAND_ALERT_TEST_ID = 'risk-input-alert-preview-button';
 export const RISK_INPUTS_TAB_QUERY_ID = 'RiskInputsTabQuery';
@@ -488,28 +491,32 @@ const RiskInputsTabContent = <T extends EntityType>({
   const inputColumns: Array<EuiBasicTableColumn<InputAlert>> = useMemo(() => {
     const columns: Array<EuiBasicTableColumn<InputAlert>> = [
       {
-        render: (data: InputAlert) => (
-          <EuiToolTip
-            content={i18n.translate('xpack.securitySolution.flyout.right.alertPreview.ariaLabel', {
-              defaultMessage: 'Preview alert with id {id}',
-              values: { id: data._id },
-            })}
-            disableScreenReaderOutput
-          >
-            <EuiButtonIcon
-              iconType="maximize"
-              data-test-subj={EXPAND_ALERT_TEST_ID}
-              onClick={() => onShowAlert(data._id, data.input.index)}
-              aria-label={i18n.translate(
+        render: (data: InputAlert) =>
+          isRuleEventInput(data.input) ? null : (
+            <EuiToolTip
+              content={i18n.translate(
                 'xpack.securitySolution.flyout.right.alertPreview.ariaLabel',
                 {
                   defaultMessage: 'Preview alert with id {id}',
                   values: { id: data._id },
                 }
               )}
-            />
-          </EuiToolTip>
-        ),
+              disableScreenReaderOutput
+            >
+              <EuiButtonIcon
+                iconType="maximize"
+                data-test-subj={EXPAND_ALERT_TEST_ID}
+                onClick={() => onShowAlert(data._id, data.input.index)}
+                aria-label={i18n.translate(
+                  'xpack.securitySolution.flyout.right.alertPreview.ariaLabel',
+                  {
+                    defaultMessage: 'Preview alert with id {id}',
+                    values: { id: data._id },
+                  }
+                )}
+              />
+            </EuiToolTip>
+          ),
         width: '5%',
       },
       {
@@ -548,7 +555,10 @@ const RiskInputsTabContent = <T extends EntityType>({
         truncateText: true,
         mobileOptions: { show: true },
         sortable: true,
-        render: (alert: InputAlert['alert']) => get(ALERT_RULE_NAME, alert),
+        render: (_alert: InputAlert['alert'], data: InputAlert) =>
+          isRuleEventInput(data.input)
+            ? describeRuleEventInput(data.input)
+            : get(ALERT_RULE_NAME, data.alert),
       },
       {
         field: 'input.contribution_score',
@@ -566,6 +576,18 @@ const RiskInputsTabContent = <T extends EntityType>({
         render: formatContribution,
       },
     ];
+
+    // Where an alert came through an AI tool, its row says which tool and which session.
+    columns.splice(isResolutionView ? 5 : 4, 0, {
+      name: (
+        <FormattedMessage
+          id="xpack.securitySolution.flyout.entityDetails.riskInputs.aiToolColumn"
+          defaultMessage="AI tool"
+        />
+      ),
+      width: '12%',
+      render: (data: InputAlert) => <AiToolBadge rawSource={data.rawSource} />,
+    });
 
     if (isResolutionView) {
       columns.splice(4, 0, {

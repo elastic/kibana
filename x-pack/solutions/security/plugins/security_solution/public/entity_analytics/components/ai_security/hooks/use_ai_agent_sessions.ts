@@ -1,0 +1,208 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useMemo } from 'react';
+import { useQuery } from '@kbn/react-query';
+import { useKibana } from '../../../../common/lib/kibana';
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
+import { ACTIVITY_MAX_PROCESS_EVENTS, AI_AGENTS_QUERY_KEYS } from '../constants';
+import {
+  buildDescendantProcessesQuery,
+  buildOtelEventsQuery,
+  buildOwnProcessesQuery,
+  buildProcessSideEffectsQuery,
+} from '../queries/activity_queries';
+import { toOtelRecord, toProcessEvent, toSideEffects } from '../activity/build_agent_activity';
+import { buildSessionDetail, getSessionWindow } from '../activity/build_agent_sessions';
+import {
+  buildSessionsFromSummaries,
+  getSessionCommands,
+} from '../activity/sessions_from_summaries';
+import type {
+  AgentSession,
+  AgentSessionDetail,
+  AgentSessions,
+  OtelMatch,
+  ProcessRecord,
+} from '../activity/types';
+import type { SessionCommands } from '../activity/session_commands';
+import { useSessionAlerts } from '../sessions/use_session_alerts';
+import type { SessionsState } from '../sessions/sessions_state';
+import { getSessionsState } from '../sessions/sessions_state';
+import type { AgentIdentity } from '../types';
+import { isClaudeCode, isDefined } from '../utils';
+import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './esql';
+import { useSessionById } from './use_scoped_sessions';
+
+const NO_ALERTS: never[] = [];
+
+/**
+ * One session by its ID, read from the sources with no list built, whether or not it has an agent or an
+ * account. It is built the same way as an agent's sessions, so the same row and the same timeline show it.
+ * `notFound` is true when the records were read and none gives this ID. `partial` is true when a source hit a
+ * row cap, so the session or its counts may be incomplete.
+ */
+export const useAiAgentSession = (sessionId: string) => {
+  const read = useSessionById(sessionId);
+  const alerts = useSessionAlerts();
+  const state: SessionsState = getSessionsState({
+    isLoading: read.isLoading || alerts.isLoading,
+    isError: read.isError,
+    missing: false,
+  });
+  const record = read.data?.record;
+  const data = useMemo((): AgentSessions | undefined => {
+    if (state !== 'ready' || !record) return undefined;
+    return buildSessionsFromSummaries({
+      records: [record],
+      alerts: alerts.data ?? NO_ALERTS,
+      now: read.dataUpdatedAt,
+    });
+  }, [state, record, read.dataUpdatedAt, alerts.data]);
+  return {
+    data,
+    record,
+    state,
+    notFound: state === 'ready' && !record,
+    partial: read.data?.partial === true || alerts.isError,
+  };
+};
+
+/** The commands each session ran, for the session rows, from the session summaries. */
+export const useAiAgentSessionCommands = (
+  _agent: AgentIdentity,
+  sessions: AgentSessions | undefined
+): { data: Map<string, SessionCommands> | undefined } => ({
+  data: useMemo(() => (sessions ? getSessionCommands(sessions) : undefined), [sessions]),
+});
+
+export interface UseAiAgentSessionDetailParams {
+  readonly agent: AgentIdentity;
+  readonly sessions: AgentSessions;
+  readonly session: AgentSession;
+}
+
+/** The session's own start, for a session Defend didn't see: a root with nothing but the session ID. */
+const placeholderRoot = (session: AgentSession): ProcessRecord => ({
+  ...session.root,
+  entityId: session.root.entityId,
+  sessionId: session.summary?.vendorSessionId,
+});
+
+/**
+ * What one session did, read when its row is opened. Defend's events are read for the machine the
+ * session ran on, in the session's time range, and the vendor's telemetry by the session ID. A
+ * session only telemetry saw has no machine, so it shows the telemetry alone.
+ */
+export const useAiAgentSessionDetail = ({
+  agent,
+  sessions,
+  session,
+}: UseAiAgentSessionDetailParams) => {
+  const { data } = useKibana().services;
+  const spaceId = useSpaceId();
+  return useQuery({
+    queryKey: [
+      AI_AGENTS_QUERY_KEYS.sessionDetail,
+      spaceId,
+      agent.entityId,
+      session.id,
+      sessions.now,
+    ],
+    enabled: !!spaceId,
+    queryFn: async ({ signal }): Promise<AgentSessionDetail> => {
+      const space = spaceId ?? 'default';
+      const facts = session.summary;
+      const agentName = facts?.agentName ?? agent.agentName;
+      const { from, to } = getSessionWindow(session, sessions.now);
+      const machine: AgentIdentity | undefined =
+        facts?.hostId && facts.userName
+          ? { entityId: agent.entityId, agentName, hostId: facts.hostId, userName: facts.userName }
+          : undefined;
+
+      const [ownRecords, descendantRecords, sideEffectRecords] = machine
+        ? await Promise.all([
+            recordsIfIndexExists(
+              data.search,
+              buildOwnProcessesQuery(space, machine, from, to),
+              'own',
+              signal
+            ),
+            recordsIfIndexExists(
+              data.search,
+              buildDescendantProcessesQuery(space, machine, from, to),
+              'descendants',
+              signal
+            ),
+            optionalRecords(
+              data.search,
+              buildProcessSideEffectsQuery(space, machine, from, to),
+              'effects',
+              signal
+            ),
+          ]).then(([own, descendants, effects]) => [own, descendants, effects.records] as const)
+        : ([[], [], []] as const);
+
+      const vendorSessionId = facts?.vendorSessionId;
+      // A launch of this session carries the vendor's session ID, so the telemetry finds it.
+      const ownEvents = ownRecords
+        .map(toProcessEvent)
+        .filter(isDefined)
+        .map((event) =>
+          vendorSessionId && !event.sessionId ? { ...event, sessionId: vendorSessionId } : event
+        );
+      const rootId = facts?.processEntityId;
+      const hasRoot = !!rootId && ownEvents.some(({ entityId }) => entityId === rootId);
+      const detailEvents = hasRoot || !machine ? ownEvents : [];
+      const ownInRange =
+        hasRoot || ownEvents.length > 0 ? detailEvents : [placeholderRoot(session)];
+      const descendantEvents = descendantRecords.map(toProcessEvent).filter(isDefined);
+
+      const sessionIds = Array.from(
+        new Set(
+          [...ownInRange, ...descendantEvents].map(({ sessionId }) => sessionId).filter(isDefined)
+        )
+      );
+      let otelMatch: OtelMatch = 'none';
+      let otelQuery: string | undefined;
+      if (isClaudeCode(agentName) && sessionIds.length > 0) {
+        otelMatch = 'session';
+        otelQuery = buildOtelEventsQuery(space, { sessionIds, from, to });
+      }
+
+      const rootDocumentIds = ownInRange
+        .filter(({ hasExec }) => hasExec)
+        .map(({ documentId }) => documentId)
+        .filter(isDefined);
+      const [otel, rootArgs] = await Promise.all([
+        otelQuery
+          ? optionalRecords(data.search, otelQuery, 'otel', signal)
+          : Promise.resolve({ records: [], failed: false }),
+        fetchOrderedArgs(data.search, space, rootDocumentIds, signal).catch(
+          () => new Map<string, string[]>()
+        ),
+      ]);
+
+      const root =
+        (rootId && ownInRange.find(({ entityId }) => entityId === rootId)) || ownInRange[0];
+      return {
+        ...buildSessionDetail({
+          identity: machine ?? { ...agent, agentName },
+          sessions: { ...sessions, ownEvents: ownInRange },
+          session: { ...session, id: root?.entityId ?? session.id },
+          descendantEvents,
+          sideEffects: toSideEffects(sideEffectRecords),
+          otelEvents: otel.records.map(toOtelRecord).filter(isDefined),
+          otelMatch,
+          rootArgs,
+          truncated: descendantRecords.length >= ACTIVITY_MAX_PROCESS_EVENTS,
+        }),
+        otelFailed: otel.failed,
+      };
+    },
+  });
+};

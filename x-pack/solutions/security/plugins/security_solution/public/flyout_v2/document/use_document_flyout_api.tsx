@@ -8,6 +8,7 @@
 import React, { lazy, useCallback, useMemo } from 'react';
 import { noop } from 'lodash/fp';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { OverlaySystemFlyoutRef } from '@kbn/core-overlays-browser';
 import type { FlyoutOrigin } from '../../common/lib/telemetry';
 import {
   FLYOUT_SESSION_KIND,
@@ -118,6 +119,10 @@ export interface OpenDocumentFlyoutParams {
   title?: string;
 }
 
+interface DocumentChildOptions {
+  useMainHistory?: boolean;
+}
+
 export interface OpenAnalyzerParams {
   /** The document record to analyze. */
   hit: DataTableRecord;
@@ -219,7 +224,10 @@ export interface DocumentFlyoutApi {
    * currently open flyout (nested in its history stack, so the back button returns to it). Use this
    * from within an already-open flyout — e.g. a node click in the graph tool.
    */
-  openDocumentFlyoutFromIndexAsChild: (params: OpenDocumentFlyoutParams) => void;
+  openDocumentFlyoutFromIndexAsChild: (
+    params: OpenDocumentFlyoutParams,
+    options?: DocumentChildOptions
+  ) => OverlaySystemFlyoutRef;
   /**
    * Opens the document details flyout, resolving the document from its id across an index pattern
    * (for callers that don't know the concrete `_index`, e.g. notes).
@@ -334,7 +342,7 @@ export const useDocumentFlyoutApi = (): DocumentFlyoutApi => {
   );
 
   const openDocumentFlyoutFromIndexAsChild = useCallback(
-    (params: OpenDocumentFlyoutParams) => {
+    (params: OpenDocumentFlyoutParams, { useMainHistory }: DocumentChildOptions = {}) => {
       // Read the parent descriptor from the URL before appending the child so we know what to
       // restore to when the child closes (e.g. the analyzer that opened this document as a child).
       const parentDescriptor = readRootDescriptor();
@@ -347,13 +355,14 @@ export const useDocumentFlyoutApi = (): DocumentFlyoutApi => {
         'inherit'
       );
       const onClose = buildOnClose(parentDescriptor);
-      open(
+      const title = params.title ?? getAlertHistoryTitle();
+      return open(
         buildFromIndexContent(params, CHILD_DOCUMENT_FLYOUT_TEST_ID),
         {
           ...defaultDocumentFlyoutProperties,
           historyKey,
-          session: FLYOUT_SESSION_KIND.INHERIT,
-          title: buildFlyoutNavTitle(params.title ?? getAlertHistoryTitle()),
+          session: useMainHistory ? FLYOUT_SESSION_KIND.START : FLYOUT_SESSION_KIND.INHERIT,
+          title: useMainHistory ? title : buildFlyoutNavTitle(title),
           onClose,
         },
         {

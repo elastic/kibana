@@ -17,7 +17,9 @@ import {
   type EntityField,
   type EntityType,
   type GatedEntityDefinition,
+  RECORD_CONDITION_MET,
   type ManagedEntityDefinition,
+  type RecordCondition,
 } from '../../../common/domain/definitions/entity_schema';
 import { getEuidEsqlEvaluation, getFieldEvaluationsEsql } from '../../../common/domain/euid/esql';
 
@@ -142,7 +144,7 @@ export function buildLogsExtractionEsqlQuery({
   // Main stats aggregation from incoming data
   parts.push(`| STATS
     ${recentData('timestamp')} = MAX(${TIMESTAMP_FIELD}),
-    ${aggregationStats(fields)}
+    ${[aggregationStats(fields), ...buildRecordConditionStats(extraction)].join(',\n ')}
     BY ${recentData(ENGINE_METADATA_UNTYPED_ID_FIELD)}`);
 
   // If there is no post aggregation filter we can paginate before the lookup join
@@ -266,6 +268,20 @@ function getMainEntityIdFromUntypedEsql(
     return untypedIdExpression;
   }
   return `CONCAT("${type}:", ${untypedIdExpression})`;
+}
+
+/**
+ * One column per record condition: whether any record of the group met it. Each condition is judged on its
+ * own record, before the records are grouped, so it can't be met by fields that came from different records.
+ * The column is not an entity field, so the final KEEP drops it and it is never stored.
+ */
+function buildRecordConditionStats(extraction: { recordConditions?: RecordCondition[] }): string[] {
+  return (extraction.recordConditions ?? []).map(
+    ({ name, condition }) =>
+      `${recentData(name)} = MAX(CASE(${conditionToESQL(
+        condition as Condition
+      )}, ${RECORD_CONDITION_MET}, 0))`
+  );
 }
 
 /** ESQL WHERE clause fragment after LOOKUP JOIN when entity definition has postAggFilter; otherwise empty. */

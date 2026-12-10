@@ -17,6 +17,7 @@ import type {
 } from '../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { WatchlistEntitySourceClient } from './entity_source_client';
 import { watchlistEntitySourceTypeName } from './entity_source_type';
+import { getBuiltInIndexSources } from '../built_in_index_sources';
 
 const mockValidateIndexPermissions = jest.fn();
 const mockInvalidateEntitySourceApiKey = jest.fn();
@@ -256,6 +257,75 @@ describe('WatchlistEntitySourceClient', () => {
       );
 
       expect(soClient.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('built-in index sources', () => {
+    const [{ id: builtInId, source: builtIn }] = getBuiltInIndexSources('default');
+
+    it('is made by the installer with no request and no API key, from the definition in code', async () => {
+      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+      soClient.create.mockResolvedValue({ id: builtInId, attributes: builtIn } as never);
+
+      await client.createBuiltInIndexSource(builtIn.name as string);
+
+      expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
+      expect(mockValidateIndexPermissions).not.toHaveBeenCalled();
+      expect(soClient.create).toHaveBeenCalledWith(
+        watchlistEntitySourceTypeName,
+        { ...builtIn, managed: true },
+        { id: builtInId, refresh: 'wait_for' }
+      );
+      const [, stored] = soClient.create.mock.calls[0];
+      expect(stored).not.toHaveProperty('apiKeyId');
+      expect(stored).not.toHaveProperty('apiKey');
+    });
+
+    it('is made only from a name in code: nothing a caller sends sets the index or the query', async () => {
+      await expect(client.createBuiltInIndexSource('my-own-index')).rejects.toThrow(
+        'There is no built-in index source named "my-own-index".'
+      );
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('is never what a route makes: an index source from a route has a key, whatever its body says', async () => {
+      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+      soClient.create.mockResolvedValue({ id: 'new-id', attributes: {} } as never);
+      const body = { ...builtIn, managed: true } as MonitoringEntitySourceAttributes;
+
+      await expect(client.create('new-id', body)).rejects.toThrow(
+        'Cannot create index-type entity source without a request.'
+      );
+      expect(soClient.create).not.toHaveBeenCalled();
+
+      await client.create('new-id', body, httpServerMock.createKibanaRequest());
+      expect(soClient.create).toHaveBeenCalledWith(
+        watchlistEntitySourceTypeName,
+        expect.objectContaining(mockedApiKey),
+        { id: 'new-id', refresh: 'wait_for' }
+      );
+    });
+
+    it('can neither lose its key nor take the ID that marks a built-in source through a route update', async () => {
+      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+      soClient.get.mockResolvedValue({
+        id: 'route-made',
+        attributes: { type: 'index', name: 'mine', indexPattern: 'logs-*', apiKeyId: 'kid' },
+      } as never);
+      soClient.update.mockResolvedValue({ attributes: {} } as never);
+
+      await client.update({
+        id: 'route-made',
+        apiKeyId: null,
+        apiKey: null,
+        name: 'mine',
+      } as never);
+
+      const [, updatedId, payload] = soClient.update.mock.calls[0];
+      expect(updatedId).toBe('route-made');
+      expect(payload).not.toHaveProperty('apiKeyId');
+      expect(payload).not.toHaveProperty('apiKey');
+      expect(payload).not.toHaveProperty('id');
     });
   });
 

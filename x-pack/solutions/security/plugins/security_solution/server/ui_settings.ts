@@ -31,6 +31,8 @@ import {
   TAG_PREFIX_PATTERN,
   TAG_PREFIX_VALIDATION_MESSAGE,
 } from '../common/workflows/alert_analysis_workflow';
+import { AI_AGENT_SESSIONS_STORE_SETTING } from '../common/entity_analytics/ai_security/sessions/session_summary';
+import { AI_POLICY_RISK_SETTING } from '../common/entity_analytics/ai_security/policies/policy_types';
 import { DefaultClosingReasonSchema } from '../common/types';
 import {
   APP_ID,
@@ -80,6 +82,52 @@ import type { ExperimentalFeatures } from '../common/experimental_features';
 import { LogLevelSetting } from '../common/api/detection_engine/rule_monitoring';
 
 type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
+
+/**
+ * Per-space `securitySolution:storeAiAgentSessions`. The AI security page reads its session list
+ * straight from the sources by default and stores nothing. When on, the session job also writes one
+ * summary per session into the space's session index, and the list is read from those summaries.
+ * Off by default, so no space writes anything until someone turns it on.
+ */
+export const aiAgentSessionsStoreSetting: UiSettingsParams<boolean> = {
+  name: i18n.translate('xpack.securitySolution.uiSettings.storeAiAgentSessions.name', {
+    defaultMessage: 'Store AI agent sessions',
+  }),
+  description: i18n.translate(
+    'xpack.securitySolution.uiSettings.storeAiAgentSessions.description',
+    {
+      defaultMessage:
+        'Keep a stored summary of each AI agent session in this space and read the session list from it. Off, the AI security page reads the sources directly and stores nothing.',
+    }
+  ),
+  type: 'boolean',
+  value: false,
+  category: [APP_ID],
+  requiresPageReload: false,
+  schema: schema.boolean(),
+};
+
+/**
+ * The per-space `securitySolution:scoreAiPolicyFindings` Advanced Setting. Off by default, so no space's
+ * risk scores change until someone turns it on.
+ */
+export const aiPolicyRiskSetting: UiSettingsParams<boolean> = {
+  name: i18n.translate('xpack.securitySolution.uiSettings.scoreAiPolicyFindings.name', {
+    defaultMessage: 'Score AI policy findings',
+  }),
+  description: i18n.translate(
+    'xpack.securitySolution.uiSettings.scoreAiPolicyFindings.description',
+    {
+      defaultMessage:
+        'Count the AI security policy findings that still match as inputs to the entity risk score of the account or machine they name. Off, risk scores read alerts only.',
+    }
+  ),
+  type: 'boolean',
+  value: false,
+  category: [APP_ID],
+  requiresPageReload: false,
+  schema: schema.boolean(),
+};
 
 /**
  * Definition for the per-space `securitySolution:enableAttackDiscoveryWorkflows`
@@ -289,6 +337,8 @@ export const initUiSettings = (
       solutionViews: ['classic', 'security'],
       technicalPreview: true,
     },
+    [AI_AGENT_SESSIONS_STORE_SETTING]: aiAgentSessionsStoreSetting,
+    [AI_POLICY_RISK_SETTING]: aiPolicyRiskSetting,
     [ENABLE_SIEM_READINESS_SETTING]: {
       name: i18n.translate('xpack.securitySolution.uiSettings.enableSiemReadinessLabel', {
         defaultMessage: 'Enable SIEM Readiness',

@@ -152,11 +152,18 @@ import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privileg
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
+import { createFindingRiskSources } from './lib/entity_analytics/risk_score/finding_risk_sources';
+import { registerAiPolicyRiskSource } from './lib/entity_analytics/ai_security/policies/register_risk_source';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
 import { communicatesWithMaintainer } from './lib/entity_analytics/maintainers/communicates_with';
 import { administersMaintainer } from './lib/entity_analytics/maintainers/administers';
 import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervises';
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
+import { registerAiAgentSessionTask } from './lib/entity_analytics/ai_security/session_job/task';
+import { registerAiAgentSessionRunRoute } from './lib/entity_analytics/ai_security/session_job/route';
+import { registerAiAgentSessionListRoute } from './lib/entity_analytics/ai_security/session_job/list_route';
+import { registerAiAgentScopedSessionRoutes } from './lib/entity_analytics/ai_security/session_job/scoped_routes';
+import { registerAiPoliciesRoutes } from './lib/entity_analytics/ai_security/policies/routes';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
 import {
   allRiskScoreIndexPattern,
@@ -407,9 +414,18 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     registerDeprecations({ core, config: this.config, logger: this.logger });
 
+    // The risk engine reads the findings of whatever registers a source here. AI security registers its policies.
+    const findingRiskSources = createFindingRiskSources();
+    registerAiPolicyRiskSource({
+      sources: findingRiskSources,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+      logger: this.logger,
+    });
     registerRiskScoreMaintainer({
       entityStore: plugins.entityStore,
       getStartServices: core.getStartServices,
+      findingRiskSources,
       kibanaVersion: pluginContext.env.packageInfo.version,
       logger: this.logger,
       auditLogger: plugins.security?.audit.withoutRequest,
@@ -445,6 +461,13 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins.entityStore?.registerEntityMaintainer(administersMaintainer);
     plugins.entityStore?.registerEntityMaintainer(supervisesMaintainer);
     plugins.entityStore?.registerEntityMaintainer(ownsMaintainer);
+    // The session job is a task of its own: it never needs Entity Store.
+    registerAiAgentSessionTask({
+      taskManager: plugins.taskManager,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+      logger: this.logger,
+    });
 
     registerPrivilegeMonitoringTask({
       getStartServices: core.getStartServices,
@@ -734,6 +757,21 @@ export class Plugin implements ISecuritySolutionPlugin {
       this.platformCpsEnabled,
       this.securityEventBus
     );
+
+    registerAiAgentSessionRunRoute({
+      router,
+      logger,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+    });
+    registerAiAgentSessionListRoute({
+      router,
+      logger,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+    });
+    registerAiAgentScopedSessionRoutes({ router, logger });
+    registerAiPoliciesRoutes({ router, logger });
 
     registerEndpointRoutes(router, this.endpointContext);
     registerEndpointSuggestionsRoutes(

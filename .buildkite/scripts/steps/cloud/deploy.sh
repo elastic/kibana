@@ -81,7 +81,7 @@ if [ -z "${CLOUD_DEPLOYMENT_ID}" ] || [ "${CLOUD_DEPLOYMENT_ID}" = 'null' ]; the
   # create request, so Cloud applies them in the initial plan instead of two follow-up plans.
   jq --slurpfile monitoring .buildkite/scripts/steps/cloud/stack_monitoring.json '
     .settings.observability = $monitoring[0].settings.observability |
-    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all" |
+    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all\nxpack.securitySolution.enableExperimental: [\"entityAnalyticsAiSecurityPoc\"]" |
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     .resources.elasticsearch[0].plan.elasticsearch.docker_image = "'$ELASTICSEARCH_CLOUD_IMAGE'" |
     .name = "'$CLOUD_DEPLOYMENT_NAME'" |

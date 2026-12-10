@@ -23,18 +23,35 @@ import {
   ENTITY_CONFIDENCE,
   LOCAL_NAMESPACE_EXCLUDED_USER_NAMES,
   USER_ENTITY_NAMESPACE,
+  VENDOR_ACCOUNT_NAMESPACES,
 } from './user_entity_constants';
 import { collectValues as collect, newestValue, oldestValue } from './field_retention_operations';
+import { vendorUserAdmitted } from './vendor_user_admission';
+import { RECORD_CONDITION_MET } from './entity_schema';
 
 export interface UserEntityDefinitionOptions {
   excludedUserNames?: string[];
 }
+
+/** The record condition that says one event admitted a vendor's user. */
+const VENDOR_USER_ADMITTED = 'vendor_user_admitted';
 
 /** Shared post-LOOKUP keep: entity already in store. */
 const entityIdExistsAfterLookup = { field: 'entity.id', exists: true } as const;
 
 /** Only asset events create IdP identities. */
 const idpGate: Condition = { field: 'event.kind', includes: 'asset' };
+
+/**
+ * The account an AI coding tool's vendor reports. Its row is made from the vendor's documents, which
+ * carry the account email, and not by an identity provider's snapshot.
+ */
+const vendorAccountGate: Condition = {
+  or: VENDOR_ACCOUNT_NAMESPACES.map((namespace) => ({
+    field: 'entity.namespace',
+    eq: namespace,
+  })),
+};
 
 /**
  * Cloud providers whose audit logs and asset discovery share the same `user.entity.id`
@@ -189,8 +206,26 @@ export function buildUserEntityDefinition(
 
           // It's IDP
           idpGate,
+
+          // It's an AI tool's vendor reporting an account it saw acting. One event must meet the vendor's
+          // rule, so fields from different events can't. See vendor_user_admission.ts.
+          { field: VENDOR_USER_ADMITTED, eq: RECORD_CONDITION_MET },
         ],
       },
+
+      /** Judged on each event before the events of an ID are grouped. Not stored on the entity. */
+      recordConditions: [{ name: VENDOR_USER_ADMITTED, condition: vendorUserAdmitted }],
+
+      /**
+       * A vendor's document names the account by its email and has no user.name, so the row is named
+       * for the email, as the account is known by it.
+       */
+      whenConditionTrueSetFieldsPreAgg: [
+        {
+          condition: { and: [vendorAccountGate, { not: isNotEmptyCondition('user.name') }] },
+          fields: { 'user.name': { source: 'user.email' } },
+        },
+      ],
 
       /** High-signal user logs: authoritative identity snapshots from an IdP. */
       priorityExtractionGate: idpGate,
@@ -208,8 +243,8 @@ export function buildUserEntityDefinition(
       },
 
       /**
-       * Post-STATS: entity.name for local vs non-local; entity.confidence from namespace (local → medium,
-       * else → high). Logs ESQL maps to `recent.*` after STATS.
+       * Post-STATS: entity.name for local vs non-local; entity.confidence from namespace (local and a vendor's
+       * account → medium, an identity provider → high). Logs ESQL maps to `recent.*` after STATS.
        */
       whenConditionTrueSetFieldsAfterStats: [
         {
@@ -239,6 +274,13 @@ export function buildUserEntityDefinition(
           fields: {
             'entity.name': { source: 'user.name' },
             'entity.confidence': ENTITY_CONFIDENCE.High,
+          },
+        },
+        {
+          // A vendor's row says the account was seen acting, which is less than an identity provider's snapshot.
+          condition: vendorAccountGate,
+          fields: {
+            'entity.confidence': ENTITY_CONFIDENCE.Medium,
           },
         },
         {

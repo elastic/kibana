@@ -12,6 +12,7 @@ import {
 } from './maintainer/steps/base_score_rows.mock';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
+  getBaseEuidPageESQL,
   getBaseScoreESQL,
   getBaseScoreWithStoreJoinESQL,
   getEuidCompositeQuery,
@@ -21,6 +22,17 @@ import {
   getResolutionScoreWithTargetJoinESQLByIds,
   getResolutionScoreWithTargetJoinESQLByRange,
 } from './calculate_esql_risk_scores';
+
+const findingScope = {
+  spaceId: 'default',
+  rules: [
+    { ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00.000Z' },
+    { ruleId: 'rule-b', createdAt: '2026-01-02T00:00:00.000Z' },
+  ],
+  start: '2026-01-02',
+  end: '2026-01-03',
+  asOf: '2026-01-03',
+};
 
 describe('Calculate risk scores with ESQL', () => {
   describe('getEuidCompositeQuery', () => {
@@ -161,6 +173,25 @@ describe('Calculate risk scores with ESQL', () => {
         query.indexOf('| LOOKUP JOIN')
       );
     });
+
+    it.each([true, false])(
+      'selects available resolution inputs when findingsOnly=%s',
+      (findingsOnly) => {
+        const query = getResolutionScoreESQLByRange(
+          EntityType.user,
+          { upper: 'user:target' },
+          'run-1',
+          500,
+          100,
+          '.alerts-security.alerts-default',
+          'lookup-index',
+          { ...findingScope, findingsOnly }
+        );
+        expect(query).toContain('FROM .rule-events');
+        expect(query.includes('FROM .alerts-security.alerts-default')).toBe(!findingsOnly);
+        expect(query).toContain('LOOKUP JOIN lookup-index ON entity_id');
+      }
+    );
 
     it('omits the lower bound on the first page of resolution groups', () => {
       const query = getResolutionScoreESQLByRange(
@@ -443,7 +474,7 @@ describe('Calculate risk scores with ESQL', () => {
 
   describe('stored-EUID fast path', () => {
     describe('buildEuidRuntimeMappingWithStoredFieldFastPath', () => {
-      it('reads the stored kibana.alert.entity.id array first and short-circuits on a type-prefixed match', () => {
+      it('reads the stored kibana.alert.entity.id array first and emits every type-prefixed match', () => {
         const mapping = buildEuidRuntimeMappingWithStoredFieldFastPath(EntityType.host);
 
         expect(mapping.type).toBe('keyword');
@@ -451,9 +482,10 @@ describe('Calculate risk scores with ESQL', () => {
         expect(source).toContain("doc.containsKey('kibana.alert.entity.id')");
         expect(source).toContain("for (def __id : doc['kibana.alert.entity.id'])");
         expect(source).toContain("__id.startsWith('host:')");
-        expect(source).toContain('emit(__id); return;');
+        // Every stamped ID of the type is emitted, so an alert naming two users makes two buckets.
+        expect(source).toContain('emit(__id); ___stamped = true;');
         // The full Painless derivation remains as the fallback for alerts written before the stamp.
-        expect(source).toContain('String ___euid = ___euid_rt_eval(doc);');
+        expect(source).toContain('if (!___stamped) { String ___euid = ___euid_rt_eval(doc);');
       });
 
       it('guards the fast path with the entity type prefix for user', () => {
@@ -473,8 +505,24 @@ describe('Calculate risk scores with ESQL', () => {
       });
     });
 
-    describe('storedEuidCoalesceClause', () => {
-      it('emits the coalesce clause in getBaseScoreESQL for host, scanning all three array positions', () => {
+    describe('stamped EUIDs of an alert', () => {
+      it('makes a row for every stamped ID of the type in getBaseScoreESQL, whatever order they come back in', () => {
+        const query = getBaseScoreESQL(
+          EntityType.user,
+          { lower: 'user:a', upper: 'user:z' },
+          10000,
+          3500,
+          '.alerts-security.alerts-default'
+        );
+
+        expect(query).toContain('MV_EXPAND stamped_ids');
+        expect(query).toContain('STARTS_WITH(stamped_ids, "user:")');
+        // An alert stamped with a user is kept even when its own fields derive none.
+        expect(query).toContain('LIKE "*|user:*"');
+        expect(query).not.toContain('MV_SLICE');
+      });
+
+      it('keeps one row of the derived ID for an alert with no stamp of the type', () => {
         const query = getBaseScoreESQL(
           EntityType.host,
           { lower: 'host:a', upper: 'host:z' },
@@ -484,10 +532,8 @@ describe('Calculate risk scores with ESQL', () => {
         );
 
         expect(query).toContain(
-          'EVAL entity_id = CASE(STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "host:")'
+          'NOT has_stamp AND (stamped_ids IS NULL OR stamped_ids == MV_FIRST(kibana.alert.entity.id))'
         );
-        expect(query).toContain('MV_SLICE(kibana.alert.entity.id, 1, 1)');
-        expect(query).toContain('MV_SLICE(kibana.alert.entity.id, 2, 2)');
       });
 
       it.each([EntityType.host, EntityType.user])(
@@ -516,45 +562,95 @@ describe('Calculate risk scores with ESQL', () => {
         }
       );
 
-      it('emits the coalesce clause in getBaseScoreESQL for user', () => {
-        const query = getBaseScoreESQL(
-          EntityType.user,
-          { lower: 'user:a', upper: 'user:z' },
-          10000,
-          3500,
-          '.alerts-security.alerts-default'
-        );
-
-        expect(query).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "user:")'
-        );
+      it('expands the stamped IDs in getResolutionScoreESQLByIds for host and user', () => {
+        [EntityType.host, EntityType.user].forEach((entityType) => {
+          const query = getResolutionScoreESQLByIds(
+            entityType,
+            [`${entityType}:target-a`],
+            5000,
+            1000,
+            '.alerts-security.alerts-default',
+            '.entity_analytics.risk_score.lookup-default'
+          );
+          expect(query).toContain('MV_EXPAND stamped_ids');
+          expect(query).toContain(`STARTS_WITH(stamped_ids, "${entityType}:")`);
+        });
       });
+    });
+  });
 
-      it('emits the coalesce clause in getResolutionScoreESQLByIds for host and user', () => {
-        const hostQuery = getResolutionScoreESQLByIds(
-          EntityType.host,
-          ['host:target-a'],
-          5000,
-          1000,
-          '.alerts-security.alerts-default',
-          '.entity_analytics.risk_score.lookup-default'
-        );
-        expect(hostQuery).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "host:")'
-        );
+  describe('policy findings as a second source of inputs', () => {
+    const base = (
+      scope?: typeof findingScope & { findingsOnly?: boolean },
+      type = EntityType.user
+    ) =>
+      getBaseScoreESQL(type, { upper: 'x:z' }, 500, 100, '.alerts-security.alerts-default', scope);
 
-        const userQuery = getResolutionScoreESQLByIds(
+    it('leaves the query as upstream has it when no rules are given', () => {
+      const query = base();
+      expect(query).not.toContain('.rule-events');
+      expect(query).toContain('@timestamp as time');
+      expect(
+        getResolutionScoreESQLByRange(
           EntityType.user,
-          ['user:target-a'],
-          5000,
-          1000,
+          { upper: 'user:target' },
+          'run-1',
+          500,
+          100,
           '.alerts-security.alerts-default',
-          '.entity_analytics.risk_score.lookup-default'
-        );
-        expect(userQuery).toContain(
-          'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "user:")'
-        );
-      });
+          'lookup-index'
+        )
+      ).not.toContain('.rule-events');
+    });
+
+    it('reads each listed rule from its creation, and names no tool or policy', () => {
+      const query = base(findingScope);
+      expect(query).toContain(
+        'rule.id == "rule-a" AND @timestamp >= TO_DATETIME("2026-01-01T00:00:00.000Z")'
+      );
+      expect(query).toContain(
+        'rule.id == "rule-b" AND @timestamp >= TO_DATETIME("2026-01-02T00:00:00.000Z")'
+      );
+      expect(query).not.toMatch(/cursor|claude_code|tool-not-approved/);
+    });
+
+    it('counts a finding once across evaluations: the latest per rule and group, and only a breach', () => {
+      const query = base(findingScope);
+      expect(query).toContain(
+        'INLINE STATS winner = TOP(ord, 1, "desc") BY space_id, rule.id, group_hash'
+      );
+      expect(query).toContain('WHERE ord == winner AND status == "breached"');
+    });
+
+    it('does not count a row with no numeric risk score, and reads the fields the store reads', () => {
+      const query = base(findingScope);
+      expect(query).toContain('kibana.alert.risk_score IS NOT NULL');
+      expect(query).toContain('user.email = data.user.email');
+      expect(query).toContain('event.module = data.event.module');
+      expect(query).toContain('host.id = data.host.id');
+    });
+
+    it.each([EntityType.user, EntityType.host])(
+      'unions the alerts and the findings for a %s',
+      (type) => {
+        const query = base(findingScope, type);
+        expect(query).toContain('FROM (FROM .alerts-security.alerts-default');
+        expect(query).toContain('FROM .rule-events');
+        expect(query).toContain('entity_id <= "x:z"');
+      }
+    );
+
+    it('pages the combined rows by entity ID after the cursor', () => {
+      const query = getBaseEuidPageESQL(
+        EntityType.host,
+        'host:a',
+        100,
+        '.alerts-security.alerts-default',
+        findingScope
+      );
+      expect(query).toContain('entity_id > "host:a"');
+      expect(query).toContain('STATS rows = COUNT(*) BY entity_id');
+      expect(query).toContain('SORT entity_id ASC');
     });
   });
 });

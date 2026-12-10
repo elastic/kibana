@@ -98,7 +98,7 @@ export const parseEsqlBaseScoreRow =
           category,
           score: value,
           contribution: currentScore / zetaValue,
-          index,
+          index: category === 'policy_finding' ? parsedRiskInputData.index : index,
         } as SearchHitRiskInput;
       })
       .filter((riskInput): riskInput is SearchHitRiskInput => riskInput !== null);

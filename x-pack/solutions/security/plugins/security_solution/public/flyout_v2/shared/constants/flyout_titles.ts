@@ -250,3 +250,8 @@ export const VISUALIZATION_SECTION_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.document.visualizations.sectionTitle',
   { defaultMessage: 'Visualizations' }
 );
+
+export const AI_AGENT_SESSION_TITLE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.titles.aiAgentSession',
+  { defaultMessage: 'AI agent session' }
+);

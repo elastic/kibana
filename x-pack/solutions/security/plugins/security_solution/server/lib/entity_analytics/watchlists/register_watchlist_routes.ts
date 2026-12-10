@@ -27,13 +27,26 @@ export const registerWatchlistRoutes = ({
   getStartServices,
   telemetrySender,
   hasEncryptionKey,
+  config,
 }: EntityAnalyticsRoutesDeps) => {
-  installPrebuiltWatchlistsRoute(router, logger, getStartServices, hasEncryptionKey);
+  installPrebuiltWatchlistsRoute(
+    router,
+    logger,
+    getStartServices,
+    hasEncryptionKey,
+    config.experimentalFeatures
+  );
   createWatchlistRoute(router, logger, telemetrySender, getStartServices, hasEncryptionKey);
   deleteWatchlistRoute(router, logger, getStartServices, hasEncryptionKey);
   getWatchlistRoute(router, logger);
   watchlistsPrivilegesRoute(router, logger, getStartServices);
-  listWatchlistsRoute(router, logger, getStartServices, hasEncryptionKey);
+  listWatchlistsRoute(
+    router,
+    logger,
+    getStartServices,
+    hasEncryptionKey,
+    config.experimentalFeatures
+  );
   searchWatchlistIndicesRoute(router, logger);
   updateWatchlistRoute(router, logger, telemetrySender, getStartServices, hasEncryptionKey);
   registerEntitySourceRoutes(router, logger, getStartServices, hasEncryptionKey);

@@ -332,4 +332,72 @@ describe('buildLogsExtractionEsqlQuery', () => {
     expect(afterStatsEvalIdx).toBeGreaterThan(lookupIdx);
     expect(mergeCoalesceIdx).toBeGreaterThan(afterStatsEvalIdx);
   });
+
+  describe('record conditions: a rule judged on one source record', () => {
+    const base = getEntityDefinition('host', 'default');
+    const definition = {
+      ...base,
+      extraction: {
+        ...base.extraction,
+        recordConditions: [
+          {
+            name: 'one_record_admits',
+            condition: {
+              and: [
+                { field: 'data_stream.dataset', eq: 'example.audit' },
+                { field: 'event.outcome', eq: 'success' },
+              ],
+            },
+          },
+        ],
+        postAggFilter: { field: 'one_record_admits', eq: '1' },
+      },
+    } as unknown as ReturnType<typeof getEntityDefinition>;
+    const build = () =>
+      buildLogsExtractionEsqlQuery({
+        indexPatterns: ['test-index-*'],
+        latestIndex: 'latest-index',
+        entityDefinition: definition,
+        docsLimit: 100,
+        fromDateISO: '2022-01-01T00:00:00.000Z',
+        toDateISO: '2022-01-01T23:59:59.999Z',
+      });
+
+    it('judges the condition per record inside the aggregation, so no group can meet it with fields from two records', async () => {
+      const query = build();
+      const stats = query.slice(query.indexOf('recent.one_record_admits = MAX(CASE('));
+      expect(stats).toContain('TO_STRING(data_stream.dataset) == "example.audit"');
+      expect(stats.slice(0, stats.indexOf('\n'))).toContain(
+        'TO_STRING(event.outcome) == "success"'
+      );
+      expect(stats.slice(0, stats.indexOf('\n'))).toContain(', 1, 0))');
+      expect(query.indexOf('recent.one_record_admits = MAX(')).toBeGreaterThan(
+        query.indexOf('| STATS')
+      );
+      expect(query.indexOf('recent.one_record_admits = MAX(')).toBeLessThan(
+        query.indexOf('LOOKUP JOIN')
+      );
+      await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
+    });
+
+    it('reads the flag after the join and never keeps it, so it is not stored on the entity', () => {
+      const query = build();
+      expect(query.slice(query.indexOf('LOOKUP JOIN'))).toContain(
+        'WHERE TO_STRING(recent.one_record_admits) == "1"'
+      );
+      expect(query.slice(query.indexOf('| KEEP'))).not.toContain('one_record_admits');
+    });
+
+    it('changes nothing for a definition with no record conditions', () => {
+      const without = buildLogsExtractionEsqlQuery({
+        indexPatterns: ['test-index-*'],
+        latestIndex: 'latest-index',
+        entityDefinition: base,
+        docsLimit: 100,
+        fromDateISO: '2022-01-01T00:00:00.000Z',
+        toDateISO: '2022-01-01T23:59:59.999Z',
+      });
+      expect(without).not.toContain('MAX(CASE(');
+    });
+  });
 });

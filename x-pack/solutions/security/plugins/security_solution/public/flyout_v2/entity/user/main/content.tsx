@@ -15,6 +15,7 @@ import { useAnomalyOverview } from '../../../../entity_analytics/api/hooks/use_a
 import { useAnomalyPrivileges } from '../../../../entity_analytics/api/hooks/use_anomaly_privileges';
 import { getScopeFlyoutTimeRangeMs } from '../../../../entity_analytics/common/scope_time_ranges';
 import { ObservedDataSection } from '../../shared/components/observed_data_section';
+import { UserAiToolsSection } from '../../shared/components/ai_tools/ai_tools_sections';
 import { useHasEntityResolutionLicense } from '../../../../common/hooks/use_has_entity_resolution_license';
 import { EntityHighlightsAccordion } from '../../../../entity_analytics/components/entity_details_flyout/components/entity_highlights';
 import { EntityInsight } from '../../../../cloud_security_posture/components/entity_insight';
@@ -214,6 +215,11 @@ export const Content = ({
             <EuiHorizontalRule />
           </>
         )}
+      <UserAiToolsSection
+        entityRecord={entityRecord}
+        userName={userName}
+        storeOn={!noEntityInStore}
+      />
       {isNewEntityAnalyticsPage && resolutionSection}
       {loadAnomalies &&
         (anomalyOverview.isLoading || anomalyOverview.isError || anomalyOverview.data) && (

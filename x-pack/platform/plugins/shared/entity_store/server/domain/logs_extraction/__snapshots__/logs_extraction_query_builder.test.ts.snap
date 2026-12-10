@@ -1120,6 +1120,7 @@ FROM test-index-*
  recent.entity.EngineMetadata.UntypedId = CASE(_euid_branch_0_cond, _euid_branch_0_formula,
 _euid_branch_1_cond, _euid_branch_1_formula,
 TRUE, _euid_branch_2_formula, NULL)
+| EVAL user.name = CASE((TO_STRING(entity.namespace) IN (\\"claude_code\\", \\"cursor\\") AND NOT (TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\")), TO_STRING(user.email), TO_STRING(user.name))
 | STATS
     recent.timestamp = MAX(@timestamp),
     recent.entity.name = LAST(TO_STRING(entity.name), @timestamp) WHERE TO_STRING(entity.name) IS NOT NULL,
@@ -1225,19 +1226,21 @@ TRUE, _euid_branch_2_formula, NULL)
  recent.entity.relationships.supervises.ids = VALUES(TO_STRING(user.entity.relationships.supervises.entity.id)),
  recent.host.entity.id = VALUES(TO_STRING(host.entity.id)),
  recent.host.id = VALUES(TO_STRING(host.id)),
- recent.host.name = LAST(TO_STRING(host.name), @timestamp) WHERE TO_STRING(host.name) IS NOT NULL
+ recent.host.name = LAST(TO_STRING(host.name), @timestamp) WHERE TO_STRING(host.name) IS NOT NULL,
+ recent.vendor_user_admitted = MAX(CASE(TO_STRING(entity.namespace) == \\"cursor\\" AND TO_STRING(data_stream.dataset) == \\"cursor.audit\\" AND TO_STRING(event.outcome) == \\"success\\" AND TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(entity.namespace) == \\"claude_code\\" AND TO_STRING(data_stream.dataset) == \\"claude_code.events.otel\\" AND TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\", 1, 0))
     BY recent.entity.EngineMetadata.UntypedId
 | EVAL recent.entity.id = CONCAT(\\"user:\\", recent.entity.EngineMetadata.UntypedId)
 | EVAL user.entity.id = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
-| WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") 
+| WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") OR TO_STRING(recent.vendor_user_admitted) == \\"1\\" 
 | SORT recent.entity.EngineMetadata.UntypedId ASC
 | LIMIT 10000
 | EVAL recent.entity.name = CASE((TO_STRING(recent.entity.namespace) == \\"local\\" AND TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\"), CONCAT(TO_STRING(recent.user.name), \\"@\\", TO_STRING(recent.host.name)), recent.entity.name),
     recent.entity.name = CASE((TO_STRING(recent.entity.namespace) == \\"local\\" AND NOT (TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\")), TO_STRING(recent.user.name), recent.entity.name),
     recent.entity.name = CASE((TO_STRING(recent.entity.namespace) != \\"local\\"), TO_STRING(recent.user.name), recent.entity.name),
     recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) != \\"local\\"), \\"high\\", recent.entity.confidence),
+    recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) IN (\\"claude_code\\", \\"cursor\\")), \\"medium\\", recent.entity.confidence),
     recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) == \\"local\\"), \\"medium\\", recent.entity.confidence)
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  event.kind = CASE(recent.event.kind IS NOT NULL, MV_SLICE(MV_UNION(recent.event.kind, event.kind), 0, 49)),
@@ -1403,6 +1406,7 @@ FROM test-index-*
  recent.entity.EngineMetadata.UntypedId = CASE(_euid_branch_0_cond, _euid_branch_0_formula,
 _euid_branch_1_cond, _euid_branch_1_formula,
 TRUE, _euid_branch_2_formula, NULL)
+| EVAL user.name = CASE((TO_STRING(entity.namespace) IN (\\"claude_code\\", \\"cursor\\") AND NOT (TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\")), TO_STRING(user.email), TO_STRING(user.name))
 | STATS
     recent.timestamp = MAX(@timestamp),
     recent.entity.name = LAST(TO_STRING(entity.name), @timestamp) WHERE TO_STRING(entity.name) IS NOT NULL,
@@ -1508,19 +1512,21 @@ TRUE, _euid_branch_2_formula, NULL)
  recent.entity.relationships.supervises.ids = VALUES(TO_STRING(user.entity.relationships.supervises.entity.id)),
  recent.host.entity.id = VALUES(TO_STRING(host.entity.id)),
  recent.host.id = VALUES(TO_STRING(host.id)),
- recent.host.name = LAST(TO_STRING(host.name), @timestamp) WHERE TO_STRING(host.name) IS NOT NULL
+ recent.host.name = LAST(TO_STRING(host.name), @timestamp) WHERE TO_STRING(host.name) IS NOT NULL,
+ recent.vendor_user_admitted = MAX(CASE(TO_STRING(entity.namespace) == \\"cursor\\" AND TO_STRING(data_stream.dataset) == \\"cursor.audit\\" AND TO_STRING(event.outcome) == \\"success\\" AND TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(entity.namespace) == \\"claude_code\\" AND TO_STRING(data_stream.dataset) == \\"claude_code.events.otel\\" AND TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\", 1, 0))
     BY recent.entity.EngineMetadata.UntypedId
 | EVAL recent.entity.id = CONCAT(\\"user:\\", recent.entity.EngineMetadata.UntypedId)
 | EVAL user.entity.id = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
-| WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") 
+| WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") OR TO_STRING(recent.vendor_user_admitted) == \\"1\\" 
 | SORT recent.entity.EngineMetadata.UntypedId ASC
 | LIMIT 10000
 | EVAL recent.entity.name = CASE((TO_STRING(recent.entity.namespace) == \\"local\\" AND TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\"), CONCAT(TO_STRING(recent.user.name), \\"@\\", TO_STRING(recent.host.name)), recent.entity.name),
     recent.entity.name = CASE((TO_STRING(recent.entity.namespace) == \\"local\\" AND NOT (TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\")), TO_STRING(recent.user.name), recent.entity.name),
     recent.entity.name = CASE((TO_STRING(recent.entity.namespace) != \\"local\\"), TO_STRING(recent.user.name), recent.entity.name),
     recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) != \\"local\\"), \\"high\\", recent.entity.confidence),
+    recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) IN (\\"claude_code\\", \\"cursor\\")), \\"medium\\", recent.entity.confidence),
     recent.entity.confidence = CASE((TO_STRING(recent.entity.namespace) == \\"local\\"), \\"medium\\", recent.entity.confidence)
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  event.kind = CASE(recent.event.kind IS NOT NULL, MV_SLICE(MV_UNION(recent.event.kind, event.kind), 0, 49)),

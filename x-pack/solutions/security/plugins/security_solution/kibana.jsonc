@@ -68,6 +68,7 @@
       "workflowsExtensions"
     ],
     "optionalPlugins": [
+      "alertingVTwo",
       "encryptedSavedObjects",
       "evals",
       "fleet",

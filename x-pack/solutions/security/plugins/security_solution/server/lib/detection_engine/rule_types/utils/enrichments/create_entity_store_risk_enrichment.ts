@@ -7,6 +7,7 @@
 
 import { chunk, cloneDeep } from 'lodash';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
+import { VENDOR_ACCOUNT_NAMESPACES } from '@kbn/entity-store/common/domain/definitions/user_entity_constants';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
 import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
@@ -17,6 +18,7 @@ import type {
   EventsMapByEnrichments,
 } from './types';
 import type { IRuleExecutionLogForExecutors } from '../../../rule_monitoring';
+import { getEventValue } from './utils/events';
 
 const CHUNK_SIZE = 1000;
 
@@ -68,6 +70,30 @@ const listEntitiesForEuidChunk = async ({
   }
 };
 /**
+ * The user ID of the account an AI tool's user works with, from the alert itself. A Defend alert carries the
+ * account email and the tool on `process.ai_agent` (an alert from a session summary has them as
+ * `ai_agent_session.requester_email` and `gen_ai.agent.name`), and the user definition makes the ID from them
+ * as it does for the vendor's own documents: the tool is the namespace and the email is as the source spelt it.
+ * An alert with no email, or from a tool whose vendor reports no account, has none.
+ */
+export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>(
+  event: EventsForEnrichment<T>
+): string | undefined => {
+  const tool =
+    getEventValue(event, 'process.ai_agent.name') ?? getEventValue(event, 'gen_ai.agent.name');
+  const email =
+    getEventValue(event, 'process.ai_agent.email') ??
+    getEventValue(event, 'ai_agent_session.requester_email');
+  if (!email || !tool || !(VENDOR_ACCOUNT_NAMESPACES as readonly string[]).includes(tool)) {
+    return undefined;
+  }
+  return euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
+    event: { module: tool },
+    user: { email },
+  });
+};
+
+/**
  * Enriches alert events with data from the entity store V2, using the EUID translation
  * layer to identify entities. Queries via the entity store's `listEntities` API with a
  * KQL terms filter on `entity.id`, so all entity-store authorisation and index routing
@@ -87,6 +113,8 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
   events,
   enrichmentFields,
   createEnrichmentFunction,
+  getEuid = (event) =>
+    euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition(entityType), event._source),
 }: {
   name: string;
   entityType: 'host' | 'user' | 'service';
@@ -95,6 +123,8 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
   events: Array<EventsForEnrichment<T>>;
   enrichmentFields: string[];
   createEnrichmentFunction: CreateV2EnrichmentFunction;
+  /** Overrides how each event's EUID is derived for this entity type. */
+  getEuid?: (event: EventsForEnrichment<T>) => string | undefined;
 }): Promise<EventsMapByEnrichments> => {
   try {
     logger.debug(`Enrichment ${name}: started`);
@@ -104,10 +134,7 @@ export const createEntityStoreEnrichment = async <T extends DetectionAlertLatest
     const eventsMapByEuid: Record<string, Array<EventsForEnrichment<T>>> = {};
     const eventsMapById: EventsMapByEnrichments = {};
     for (const event of events) {
-      const computedEuid = euid.getEuidFromObjectForSearch(
-        getBuiltInEntityDefinition(entityType),
-        event._source
-      );
+      const computedEuid = getEuid(event);
       if (computedEuid) {
         (eventsMapByEuid[computedEuid] ??= []).push(event);
         eventsMapById[event._id] = [buildEuidStampEnrichment(computedEuid)];

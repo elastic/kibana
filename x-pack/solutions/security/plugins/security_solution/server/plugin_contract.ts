@@ -102,6 +102,7 @@ export interface SecuritySolutionPluginSetupDependencies {
 }
 
 export interface SecuritySolutionPluginStartDependencies {
+  alertingVTwo?: import('@kbn/alerting-v2-plugin/server').AlertingServerStart;
   alerting: AlertingServerStart;
   cases?: CasesServerStart;
   cloud: CloudSetup;

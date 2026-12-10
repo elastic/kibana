@@ -13,6 +13,7 @@ import type {
   StartServicesAccessor,
 } from '@kbn/core/server';
 import type { EntityAnalyticsMigrationsParams } from '../../migrations';
+import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import {
@@ -33,9 +34,10 @@ import { watchlistConfigTypeName } from '../management/saved_object/watchlist_co
 import type { StartPlugins } from '../../../../plugin';
 import { generateWatchlistEntityIndexMappings } from '../entities/mappings';
 import { ENTITY_ANALYTICS_WATCHLISTS_PREFIX } from '../entities/utils';
+import { getAiPolicyFindingsWatchlist } from './ai_policy_findings_watchlist';
 
 // Bump this when PREBUILT_WATCHLISTS definitions change
-export const PREBUILT_WATCHLISTS_VERSION = 3;
+export const PREBUILT_WATCHLISTS_VERSION = 4;
 
 const WATCHLIST_INDEX_TEMPLATE_NAME = 'entity_analytics_watchlists';
 
@@ -82,7 +84,10 @@ const AD_QUERY_RULE = 'entityanalytics_ad.user.privileged_group_member: true';
 // getOrCreateWatchlist uses name to locate a watchlist regardless of stored ID, so
 // duplicate names would cause the wrong watchlist to be matched. Uniqueness is enforced
 // by a unit test in install_prebuilt_watchlists.test.ts.
-export const getPrebuiltWatchlists = (namespace: string) => [
+export const getPrebuiltWatchlists = (
+  namespace: string,
+  experimentalFeatures?: Pick<ExperimentalFeatures, 'entityAnalyticsAiSecurityPoc'>
+) => [
   {
     id: getPrivilegedUserWatchlistSavedObjectId(namespace),
     name: PRIVILEGED_USER_WATCHLIST_NAME,
@@ -116,6 +121,9 @@ export const getPrebuiltWatchlists = (namespace: string) => [
       },
     ],
   },
+  ...(experimentalFeatures?.entityAnalyticsAiSecurityPoc
+    ? [getAiPolicyFindingsWatchlist(namespace)]
+    : []),
 ];
 
 export type PrebuiltWatchlistDefinition = ReturnType<typeof getPrebuiltWatchlists>[number];
@@ -132,6 +140,7 @@ export const ensurePrebuiltWatchlists = async ({
   esClient,
   getStartServices,
   hasEncryptionKey,
+  experimentalFeatures,
 }: {
   watchlistClient: WatchlistConfigClient;
   soClient: SavedObjectsClientContract;
@@ -140,8 +149,9 @@ export const ensurePrebuiltWatchlists = async ({
   esClient: ElasticsearchClient;
   getStartServices: StartServicesAccessor<StartPlugins>;
   hasEncryptionKey: boolean;
+  experimentalFeatures?: Pick<ExperimentalFeatures, 'entityAnalyticsAiSecurityPoc'>;
 }) => {
-  for (const watchlist of getPrebuiltWatchlists(namespace)) {
+  for (const watchlist of getPrebuiltWatchlists(namespace, experimentalFeatures)) {
     const { id, entitySources, ...attrs } = watchlist;
 
     const watchlistId = await getOrCreateWatchlist({
@@ -340,10 +350,14 @@ const createOrFindEntitySource = async ({
 }): Promise<MonitoringEntitySource> => {
   const { name } = entitySourceInput;
   try {
-    return await sourceClient.create(
-      getPrebuiltEntitySourceSavedObjectId(name, namespace),
-      entitySourceInput
-    );
+    // An index source can only be made from a request, with a key, except the installer's own, which the
+    // sync reads as Kibana from the index set in code.
+    return entitySourceInput.type === 'index'
+      ? await sourceClient.createBuiltInIndexSource(name)
+      : await sourceClient.create(
+          getPrebuiltEntitySourceSavedObjectId(name, namespace),
+          entitySourceInput
+        );
   } catch (error) {
     const existing = await findEntitySourceByExactName(sourceClient, name);
     if (!existing) {
@@ -478,6 +492,7 @@ export const installPrebuiltWatchlists = async ({
   getStartServices,
   hasEncryptionKey,
   spaceId,
+  experimentalFeatures,
 }: EntityAnalyticsMigrationsParams) => {
   const [coreStart] = await getStartServices();
   const esClient = coreStart.elasticsearch.client.asInternalUser;
@@ -531,6 +546,7 @@ export const installPrebuiltWatchlists = async ({
       esClient,
       getStartServices,
       hasEncryptionKey,
+      experimentalFeatures,
     });
   }
 };

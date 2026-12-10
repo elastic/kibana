@@ -321,3 +321,32 @@ describe('extraction accessors', () => {
     expect(getPostStatsFieldOverrides(coreOnly)).toBeUndefined();
   });
 });
+
+describe('record conditions and getPostAggFilter', () => {
+  const met = {
+    and: [
+      { field: 'event.outcome', eq: 'success' },
+      { field: 'user.email', exists: true },
+    ],
+  };
+  const extraction = {
+    recordConditions: [{ name: 'one_record', condition: met }],
+    postAggFilter: {
+      or: [
+        { field: 'entity.id', exists: true },
+        { field: 'one_record', eq: '1' },
+      ],
+    },
+  };
+
+  it('puts the condition where the flag is read, for every path that judges one document', () => {
+    expect(getPostAggFilter({ extraction } as never)).toEqual({
+      or: [{ field: 'entity.id', exists: true }, met],
+    });
+  });
+
+  it('is the filter itself when the definition has no record conditions', () => {
+    const filter = { field: 'entity.id', exists: true };
+    expect(getPostAggFilter({ extraction: { postAggFilter: filter } } as never)).toBe(filter);
+  });
+});

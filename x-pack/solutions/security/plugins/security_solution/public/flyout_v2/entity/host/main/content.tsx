@@ -12,6 +12,7 @@ import type { Entity } from '../../../../../common/api/entity_analytics';
 import type { GraphEntryPoint } from '../../../../common/lib/telemetry';
 import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 import { ObservedDataSection } from '../../shared/components/observed_data_section';
+import { HostAiToolsSection } from '../../shared/components/ai_tools/ai_tools_sections';
 import { useAnomalyOverview } from '../../../../entity_analytics/api/hooks/use_anomaly_overview';
 import { useAnomalyPrivileges } from '../../../../entity_analytics/api/hooks/use_anomaly_privileges';
 import { getScopeFlyoutTimeRangeMs } from '../../../../entity_analytics/common/scope_time_ranges';
@@ -214,6 +215,12 @@ export const Content = ({
             <EuiHorizontalRule />
           </>
         )}
+      <HostAiToolsSection
+        hostId={identityFields['host.id']}
+        hostName={hostName}
+        entityId={entityRecord?.entity?.id}
+        storeOn={!noEntityInStore}
+      />
       {isNewEntityAnalyticsPage && resolutionSection}
       {loadAnomalies &&
         (anomalyOverview.isLoading || anomalyOverview.isError || anomalyOverview.data) && (
