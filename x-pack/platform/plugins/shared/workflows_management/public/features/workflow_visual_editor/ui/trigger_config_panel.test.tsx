@@ -182,12 +182,27 @@ describe('TriggerConfigPanel', () => {
     const UNSUPPORTED =
       'type: manual\ninputs:\n  properties:\n    a:\n      anyOf:\n        - type: string\n        - type: number\n';
 
-    it('shows the properties of the schema once an edit makes it editable in the form', () => {
-      const { lastFragment } = renderPanel({ initialFragment: UNSUPPORTED });
+    it('keeps the raw editor while it is edited, even when the text is one the form could take', () => {
+      renderPanel({ initialFragment: UNSUPPORTED });
+      const schema = () => screen.getByTestId('workflowTriggerConfigPanelInputsSchema');
 
+      // Clearing it to retype, and a schema with no unsupported keyword left, are mid-edit states.
+      fireEvent.change(schema(), { target: { value: '' } });
+      expect(schema()).toBeInTheDocument();
+      fireEvent.change(schema(), { target: { value: 'properties:\n  a:\n    type: string\n' } });
+
+      expect(schema()).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowTriggerConfigInput-add')).not.toBeInTheDocument();
+    });
+
+    it('shows the properties of the schema in the form once the panel goes through the YAML tab and back', () => {
+      const { lastFragment } = renderPanel({ initialFragment: UNSUPPORTED });
       fireEvent.change(screen.getByTestId('workflowTriggerConfigPanelInputsSchema'), {
         target: { value: 'properties:\n  a:\n    type: string\n  b:\n    type: number\n' },
       });
+
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigPanelView-yaml'));
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigPanelView-form'));
 
       const names = screen.getAllByTestId(/^workflowTriggerConfigInput-name-/);
       expect(names.map((name) => (name as HTMLInputElement).value)).toEqual(['a', 'b']);

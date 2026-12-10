@@ -293,6 +293,33 @@ describe('WorkflowSettingsFlyout', () => {
     });
   });
 
+  describe('changing the type of an output with allowed values', () => {
+    const YAML_WITH_ENUM_OUTPUT = `${BASE_YAML}outputs:
+  type: object
+  properties:
+    status:
+      type: string
+      enum:
+        - ok
+        - failed
+  required:
+    - status
+`;
+
+    it('drops the allowed values, which the new type could not hold, and keeps required', async () => {
+      const { store } = renderFlyout(YAML_WITH_ENUM_OUTPUT);
+      fireEvent.click(screen.getByTestId('workflowSettingsTab-outputs'));
+      const type = await screen.findByTestId(/^workflowSettingsOutputType-/);
+
+      fireEvent.change(type, { target: { value: 'number' } });
+
+      const yaml = selectYamlString(store.getState());
+      expect(yaml).toContain('type: number');
+      expect(yaml).not.toContain('enum');
+      expect(yaml).toContain('required');
+    });
+  });
+
   describe('renaming an output', () => {
     const YAML_WITH_NAMED_OUTPUT = `${BASE_YAML}outputs:
   - name: summary

@@ -160,6 +160,10 @@ export function TriggerConfigPanel({
 
   const [manualFields, setManualFields] = useState<SchemaPropertyField[]>([]);
   const [inputsJsonDraft, setInputsJsonDraft] = useState('');
+  // The raw schema editor stays for as long as it is being edited: the form takes over when the
+  // panel opens or the Form tab is entered again, not on a keystroke that happens to leave a
+  // schema the form could take (an emptied editor, a half-typed one).
+  const [editingRawInputs, setEditingRawInputs] = useState(false);
 
   useEffect(() => {
     setFragment(initialFragment);
@@ -167,16 +171,19 @@ export function TriggerConfigPanel({
     if (triggerType !== 'manual') {
       setManualFields([]);
       setInputsJsonDraft('');
+      setEditingRawInputs(false);
       return;
     }
     const { js } = readMapping(parseDocument(initialFragment));
     const nextInputs = parseInputsToSchemaProperties(js?.inputs);
+    const unsupported = nextInputs === 'unsupported' && Boolean(js?.inputs);
+    setEditingRawInputs(unsupported);
     if (Array.isArray(nextInputs)) {
       setManualFields(nextInputs);
       setInputsJsonDraft('');
-    } else if (nextInputs === 'unsupported' && js?.inputs) {
+    } else if (unsupported) {
       setManualFields([]);
-      setInputsJsonDraft(stringifyYaml(js.inputs, { lineWidth: 0 }));
+      setInputsJsonDraft(stringifyYaml(js?.inputs, { lineWidth: 0 }));
     } else {
       setManualFields([]);
       setInputsJsonDraft('');
@@ -230,21 +237,14 @@ export function TriggerConfigPanel({
       if (doc.errors.length > 0) return;
       const root = parseDocument(fragment);
       if (!isMap(root.contents)) return;
-      let inputs: unknown;
       try {
-        inputs = doc.toJS();
+        doc.toJS();
       } catch {
         // An alias with no anchor: not a schema yet.
         return;
       }
       root.set('inputs', doc.contents);
       setFragment(root.toString({ indent, lineWidth: 0 }));
-      // The form takes over once the schema is one it can edit: it starts from these properties.
-      const editable = parseInputsToSchemaProperties(inputs);
-      if (Array.isArray(editable)) {
-        setManualFields(editable);
-        setInputsJsonDraft('');
-      }
     },
     [fragment, indent]
   );
@@ -283,9 +283,11 @@ export function TriggerConfigPanel({
       if (Array.isArray(result)) {
         setManualFields(result);
         setInputsJsonDraft('');
+        setEditingRawInputs(false);
       } else if (result === 'unsupported' && parsed.js?.inputs) {
         setManualFields([]);
         setInputsJsonDraft(stringifyYaml(parsed.js.inputs, { lineWidth: 0 }));
+        setEditingRawInputs(true);
       }
     },
     [parsed.js, triggerType]
@@ -543,7 +545,7 @@ export function TriggerConfigPanel({
                     </EuiText>
                   ) : showManualInputs ? (
                     <div data-test-subj="workflowTriggerConfigPanelInputs">
-                      {isUnsupportedInputs ? (
+                      {isUnsupportedInputs || editingRawInputs ? (
                         <FlyoutMonacoFrame height={280} variant="inset">
                           <CodeEditor
                             languageId={YAML_LANG_ID}

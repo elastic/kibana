@@ -109,6 +109,17 @@ describe('StepConfigPanel expanded editor', () => {
       expect(written()).toMatchObject({ with: { body: 'x' } });
     });
 
+    it('takes a whole reference as the value, as a picked one is stored', () => {
+      const { written } = renderPanel();
+      const editor = expandField('body');
+
+      fireEvent.change(editor, { target: { value: '${{ steps.a.output }}' } });
+
+      expect(editor).toHaveValue('${{ steps.a.output }}');
+      expect(written()).toMatchObject({ with: { body: '${{ steps.a.output }}' } });
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyoutError')).not.toBeInTheDocument();
+    });
+
     it('keeps whitespace typed into an emptied editor', () => {
       const { written } = renderPanel();
       const editor = expandField('body');
