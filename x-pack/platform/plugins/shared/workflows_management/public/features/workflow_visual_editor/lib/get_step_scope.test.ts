@@ -8,7 +8,7 @@
 import type { WorkflowYaml } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
-import { getStepScope } from './get_step_scope';
+import { getStepScope, getWorkflowEndScope } from './get_step_scope';
 
 const registry: WorkflowContextRegistry = {
   getStepOutput: () => undefined,
@@ -26,12 +26,14 @@ const scopeOf = (steps: unknown[], stepName: string) => {
     triggers: [{ type: 'alert' }],
     steps,
   } as unknown as WorkflowYaml;
-  return getStepScope({
-    registry,
-    definition,
-    graph: WorkflowGraph.fromWorkflowDefinition(definition),
-    stepName,
-  });
+  return (
+    getStepScope({
+      registry,
+      definition,
+      graph: WorkflowGraph.fromWorkflowDefinition(definition),
+      stepName,
+    }).schemas ?? {}
+  );
 };
 
 describe('getStepScope', () => {
@@ -91,5 +93,36 @@ describe('getStepScope', () => {
       },
     ];
     expect(Object.keys(scopeOf(steps, 'mapper')).sort()).toEqual(['index', 'item']);
+  });
+
+  describe('the steps and inputs it can read', () => {
+    const definition = {
+      version: '1',
+      name: 'w',
+      enabled: true,
+      triggers: [{ type: 'manual' }],
+      inputs: [{ name: 'request', type: 'string' }],
+      steps: loop,
+    } as unknown as WorkflowYaml;
+    const graph = WorkflowGraph.fromWorkflowDefinition(definition);
+
+    it('has the steps before the step, by name', () => {
+      const { steps } = getStepScope({ registry, definition, graph, stepName: 'after' });
+
+      expect(Object.keys(steps ?? {})).toEqual(['before', 'loop', 'inner']);
+      expect(
+        Object.keys(getStepScope({ registry, definition, graph, stepName: 'before' }).steps ?? {})
+      ).toEqual([]);
+    });
+
+    it('has the workflow inputs', () => {
+      expect(getStepScope({ registry, definition, graph, stepName: 'after' }).inputs).toBeDefined();
+    });
+
+    it('has every step once the run is over', () => {
+      const { steps } = getWorkflowEndScope({ registry, definition, graph });
+
+      expect(Object.keys(steps ?? {})).toEqual(['before', 'loop', 'inner', 'after']);
+    });
   });
 });
