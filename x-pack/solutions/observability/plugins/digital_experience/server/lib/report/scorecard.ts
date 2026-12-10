@@ -19,6 +19,7 @@ import {
   type ScorecardPeriod,
   type ScorecardReport,
   type ScorecardVerdict,
+  type ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 
 /** Which direction of change is an improvement; traffic is neither. */
@@ -195,6 +196,8 @@ export interface BuildScorecardParams {
   previousPeriod: ScorecardPeriod;
   baselinePeriod: ScorecardPeriod;
   generatedAt: number;
+  /** The pages of the period that fail the Core Web Vitals, the most loaded first. */
+  worstPages: ScorecardWorstPage[];
   /** Omit JS errors per 100 page loads when URL-text filters narrow only page loads. */
   suppressJsErrorsPer100?: boolean;
 }
@@ -212,6 +215,7 @@ export const buildScorecard = ({
   previousPeriod,
   baselinePeriod,
   generatedAt,
+  worstPages,
   suppressJsErrorsPer100 = false,
 }: BuildScorecardParams): ScorecardReport => {
   const {
@@ -369,5 +373,6 @@ export const buildScorecard = ({
         measures: webVitals,
       },
     ],
+    worstPages,
   };
 };

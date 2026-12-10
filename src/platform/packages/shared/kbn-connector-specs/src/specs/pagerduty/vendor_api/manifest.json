@@ -78,7 +78,7 @@
   "sources": {
     "v2": {
       "apiVersion": "2.0.0",
-      "fetchedAt": "2026-10-07T20:21:23.900Z",
+      "fetchedAt": "2026-12-07T11:16:08.223Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
     }

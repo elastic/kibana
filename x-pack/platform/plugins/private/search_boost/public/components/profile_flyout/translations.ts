@@ -86,16 +86,24 @@ export const getBoostDescription = ({
   defaultMin,
   min,
   max,
+  integersOnly = false,
 }: {
   defaultMin: number;
   min: number;
   max: number;
+  integersOnly?: boolean;
 }): string =>
-  i18n.translate('xpack.searchBoost.profileFlyout.boostDescription', {
-    defaultMessage:
-      'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter values from {min, number} to {max, number}.',
-    values: { defaultMin, min, max },
-  });
+  integersOnly
+    ? i18n.translate('xpack.searchBoost.profileFlyout.boostDescriptionWholeNumbers', {
+        defaultMessage:
+          'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter whole numbers from {min, number} to {max, number}.',
+        values: { defaultMin, min, max },
+      })
+    : i18n.translate('xpack.searchBoost.profileFlyout.boostDescription', {
+        defaultMessage:
+          'Boost sets how many search resources a profile allocates. Higher values handle more queries; lower values cost less. The default minimum is {defaultMin, number}. Enter values from {min, number} to {max, number}.',
+        values: { defaultMin, min, max },
+      });
 
 export const LEARN_MORE_LINK = i18n.translate('xpack.searchBoost.profileFlyout.learnMoreLink', {
   defaultMessage: 'Learn more',

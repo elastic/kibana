@@ -10,14 +10,13 @@ import { ESQL_TYPE } from '@kbn/data-view-utils';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 
 /**
- * Creates the ES|QL ad-hoc DataView of a query's dataset. Its id is the `datasetId` unless a persisted one is given.
+ * Creates the ES|QL ad-hoc DataView of a query's dataset. Its id is the `datasetId`.
  */
 export const createEsqlAdHocDataView = async ({
   dataViews,
   query,
   http,
   projectRouting,
-  id,
   allowNoIndex,
   skipFetchFields = false,
 }: {
@@ -25,7 +24,6 @@ export const createEsqlAdHocDataView = async ({
   query: string;
   http?: HttpStart;
   projectRouting?: string;
-  id?: string;
   allowNoIndex?: boolean;
   skipFetchFields?: boolean;
 }) => {
@@ -35,7 +33,7 @@ export const createEsqlAdHocDataView = async ({
     projectRouting,
   });
   return dataViews.create(
-    { id: id ?? datasetId, title, type: ESQL_TYPE, allowNoIndex, timeFieldName },
+    { id: datasetId, title, type: ESQL_TYPE, allowNoIndex, timeFieldName },
     skipFetchFields
   );
 };

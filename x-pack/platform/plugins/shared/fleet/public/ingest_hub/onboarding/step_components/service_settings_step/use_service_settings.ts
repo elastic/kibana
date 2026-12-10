@@ -8,13 +8,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isEqual } from 'lodash';
 import useSessionStorage from 'react-use/lib/useSessionStorage';
-import {
-  getMaxPackageName,
-  isValidNamespace,
-  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-  SO_SEARCH_LIMIT,
-} from '../../../../../common';
-import { sendGetPackagePolicies } from '../../../..';
+import { getMaxPackageName } from '../../../../../common/services/max_package_name';
+import { isValidNamespace } from '../../../../../common/services/is_valid_namespace';
+import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '../../../../../common/constants/package_policy';
+import { SO_SEARCH_LIMIT } from '../../../../../common/constants';
+import { sendGetPackagePolicies } from '../../../../hooks/use_request/package_policy';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { getDefaultEnabledDataStreams, makeDsView } from '../../aws_service_matrix';
