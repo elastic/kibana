@@ -19,6 +19,7 @@ import { queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
 
 export type PanelQueryInjectionFailureReason =
   | 'query_not_convertible'
+  | 'filters_not_convertible'
   | 'data_view_only_field_not_supported';
 
 export type InjectPanelQueryIntoEsqlResult =
@@ -52,7 +53,9 @@ const normalizePanelQuery = (panelQuery: Query | undefined): Query | undefined =
  * as a `WHERE` immediately after the source command. Empty inputs are a no-op.
  * Non-empty queries that cannot be expressed in ES|QL, or that reference data-view-only
  * fields, fail so conversion can be blocked instead of silently changing results.
- * Filters that cannot be translated are returned in `untranslatableFilters`.
+ * Filters that cannot be translated also fail: retaining them would leave criteria
+ * applying invisibly alongside the ES|QL, with no surface to view or remove them.
+ * Disabled and match-all filters are skipped by the translator and never block.
  */
 export const injectPanelQueryIntoEsql = ({
   esql,
@@ -81,6 +84,9 @@ export const injectPanelQueryIntoEsql = ({
 
   const { esqlExpression: filtersExpression, untranslatableFilters } =
     convertFiltersToESQLExpression(filters);
+  if (untranslatableFilters.length > 0) {
+    return { success: false, reason: 'filters_not_convertible' };
+  }
   if (filtersExpression) {
     expressions.push(filtersExpression);
   }

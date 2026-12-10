@@ -40,6 +40,7 @@ export type EsqlConversionFailureReason =
   | 'query_annotation_filter_not_convertible'
   | 'query_annotation_data_view_only_field_not_supported'
   | 'panel_query_not_convertible'
+  | 'panel_filters_not_convertible'
   | 'panel_query_data_view_only_field_not_supported'
   | 'reference_line_not_supported'
   | 'trendline_not_supported'
@@ -198,6 +199,12 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
       defaultMessage: 'The chart filter query cannot be expressed in ES|QL.',
     }
   ),
+  panel_filters_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelFiltersReason',
+    {
+      defaultMessage: 'One or more chart filters cannot be expressed in ES|QL.',
+    }
+  ),
   panel_query_data_view_only_field_not_supported: i18n.translate(
     'xpack.lens.config.cannotConvertToEsqlPanelQueryDataViewOnlyFieldReason',
     {
@@ -243,6 +250,7 @@ export const panelQueryInjectionFailureToReason: Record<
   EsqlConversionFailureReason
 > = {
   query_not_convertible: 'panel_query_not_convertible',
+  filters_not_convertible: 'panel_filters_not_convertible',
   data_view_only_field_not_supported: 'panel_query_data_view_only_field_not_supported',
 };
 

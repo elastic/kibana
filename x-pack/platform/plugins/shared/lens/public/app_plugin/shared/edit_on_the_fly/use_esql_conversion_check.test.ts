@@ -238,7 +238,7 @@ describe('useEsqlConversionCheck', () => {
         query: { query: 'agent.name : "firefox"', language: 'kuery' },
         filters: [],
       },
-    } as TypedLensSerializedState['attributes'];
+    } as unknown as TypedLensSerializedState['attributes'];
 
     renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
@@ -269,7 +269,7 @@ describe('useEsqlConversionCheck', () => {
           },
         ],
       },
-    } as TypedLensSerializedState['attributes'];
+    } as unknown as TypedLensSerializedState['attributes'];
 
     renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
@@ -317,6 +317,55 @@ describe('useEsqlConversionCheck', () => {
       getFailureTooltipText('panel_query_data_view_only_field_not_supported')
     );
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+  });
+
+  it('disables conversion when a panel filter pill cannot be translated to ES|QL', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    mockStoreState.lens.query = { query: '', language: 'kuery' };
+    const attributes = {
+      state: {
+        query: { query: '', language: 'kuery' },
+        filters: [
+          {
+            meta: { index: 'dv1', type: 'custom', disabled: false },
+            query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
+          },
+        ],
+      },
+    } as unknown as TypedLensSerializedState['attributes'];
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(
+      getFailureTooltipText('panel_filters_not_convertible')
+    );
+    expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
+  });
+
+  it('allows conversion when the only untranslatable panel filter pill is disabled', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    mockStoreState.lens.query = { query: '', language: 'kuery' };
+    const attributes = {
+      state: {
+        query: { query: '', language: 'kuery' },
+        filters: [
+          {
+            meta: { index: 'dv1', type: 'custom', disabled: true },
+            query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
+          },
+        ],
+      },
+    } as unknown as TypedLensSerializedState['attributes'];
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
+    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
   });
 
   it.each([

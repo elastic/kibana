@@ -21,7 +21,6 @@ import type {
   TypedLensSerializedState,
   ValueFormatConfig,
 } from '@kbn/lens-common';
-import { convertFiltersToESQLExpression } from '@kbn/esql-utils';
 import { EMPTY_KQL_QUERY } from '@kbn/lens-common';
 
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
@@ -261,10 +260,10 @@ export function convertFormBasedToTextBasedLayer({
   );
   const hasRemainingFormBasedLayers = Object.keys(remainingFormBasedLayers).length > 0;
 
-  // Panel query/filters are inlined into layer ES|QL upstream (useEsqlConversionCheck).
-  // Override the ...attributes.state spread below so inlined criteria are not double-applied:
-  // clear query, and replace filters with only pills that could not be translated to ES|QL.
-  const { untranslatableFilters } = convertFiltersToESQLExpression(attributes.state.filters ?? []);
+  // Panel query/filters are inlined into layer ES|QL upstream (useEsqlConversionCheck),
+  // which blocks conversion when any of them cannot be inlined. Override the
+  // ...attributes.state spread below so inlined criteria are not double-applied:
+  // clear the query slot and drop all filter pills.
 
   // Build new attributes with converted layers in the text-based datasource and preserve
   // non-data helper layers (reference lines/annotations) in the form-based datasource.
@@ -275,7 +274,7 @@ export function convertFormBasedToTextBasedLayer({
     state: {
       ...attributes.state,
       query: EMPTY_KQL_QUERY,
-      filters: untranslatableFilters,
+      filters: [],
       datasourceStates: {
         ...(hasRemainingFormBasedLayers
           ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }

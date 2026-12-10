@@ -119,6 +119,51 @@ describe('injectPanelQueryIntoEsql', () => {
     });
   });
 
+  it('rejects filter pills that cannot be translated to ES|QL', () => {
+    const customFilter = {
+      meta: { index: 'logs', type: 'custom', disabled: false },
+      query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
+    } as Filter;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [customFilter],
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ success: false, reason: 'filters_not_convertible' });
+  });
+
+  it('does not block on disabled filter pills, which are never inlined', () => {
+    const disabledFilter = {
+      ...phraseFilter,
+      meta: { ...phraseFilter.meta, disabled: true },
+    } as Filter;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [disabledFilter],
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+  });
+
+  it('does not block on a disabled filter pill that would be untranslatable if enabled', () => {
+    const disabledCustomFilter = {
+      meta: { index: 'logs', type: 'custom', disabled: true },
+      query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
+    } as Filter;
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: undefined,
+        filters: [disabledCustomFilter],
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+  });
+
   it('rejects a non-empty panel query in an unsupported language', () => {
     expect(
       injectPanelQueryIntoEsql({
