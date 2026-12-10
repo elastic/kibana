@@ -131,9 +131,11 @@ export function VariableName({
   const helpText = variableName.startsWith(VariableNamePrefix.IDENTIFIER) ? (
     <FormattedMessage
       id="esql.flyout.variableName.fieldsHelpText"
-      defaultMessage="The control’s options are field or function names, as in {example}. To use values as options, start the name with {valuesPrefix}. {learnMoreLink}"
+      defaultMessage="Variables starting with {fieldsPrefix} stand for field or function names, such as {fieldExample} or {functionExample}. To use a value instead, start the name with {valuesPrefix}. {learnMoreLink}"
       values={{
-        example: <EuiCode>BY ??field</EuiCode>,
+        fieldsPrefix: <EuiCode>??</EuiCode>,
+        fieldExample: <EuiCode>bytes</EuiCode>,
+        functionExample: <EuiCode>AVG</EuiCode>,
         valuesPrefix: <EuiCode>?</EuiCode>,
         learnMoreLink,
       }}
@@ -141,9 +143,11 @@ export function VariableName({
   ) : (
     <FormattedMessage
       id="esql.flyout.variableName.valuesHelpText"
-      defaultMessage="The control’s options are values, as in {example}. To use field or function names as options, start the name with {fieldsPrefix}. {learnMoreLink}"
+      defaultMessage="Variables starting with {valuesPrefix} stand for values, such as {textExample} or {numberExample}. To use a field or function name instead, start the name with {fieldsPrefix}. {learnMoreLink}"
       values={{
-        example: <EuiCode>WHERE host == ?host</EuiCode>,
+        valuesPrefix: <EuiCode>?</EuiCode>,
+        textExample: <EuiCode>web-01</EuiCode>,
+        numberExample: <EuiCode>200</EuiCode>,
         fieldsPrefix: <EuiCode>??</EuiCode>,
         learnMoreLink,
       }}

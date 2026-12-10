@@ -117,11 +117,11 @@ describe('IdentifierControlForm', () => {
         await findByText(/Create a variable that you can insert in your ES\|QL queries/)
       ).toBeInTheDocument();
       expect(
-        await findByText(/The control’s options are field or function names/)
+        await findByText(/Variables starting with \?\? stand for field or function names/)
       ).toBeInTheDocument();
 
       fireEvent.change(await findByTestId('esqlVariableName'), { target: { value: '?value' } });
-      expect(await findByText(/The control’s options are values/)).toBeInTheDocument();
+      expect(await findByText(/Variables starting with \? stand for values/)).toBeInTheDocument();
     });
 
     it('should call the onCreateControl callback, if no initialState is given', async () => {
