@@ -83,7 +83,7 @@ export interface TimeBucketsConfig extends Record<string, any> {
    * `dateFormat:tz`, like ES|QL `BUCKET`, and `histogram:barTarget` and `histogram:maxBars` don't apply.
    */
   autoMaxBuckets?: number;
-  /** Time zone the range is displayed in, and with `autoMaxBuckets` the one buckets are counted in. */
+  /** Time zone the buckets are aligned in, which can differ from the display time zone. */
   'dateFormat:tz'?: string;
 }
 
@@ -341,6 +341,14 @@ export class TimeBuckets {
     return decorateInterval(
       useNormalizedEsInterval ? maybeScaleInterval(parsedInterval) : parsedInterval
     );
+  }
+
+  /**
+   * The time zone the buckets are aligned in, which can differ from the display time zone
+   * (for example a field that forces UTC).
+   */
+  getTimeZone(): string | undefined {
+    return this._timeBucketConfig['dateFormat:tz'];
   }
 
   /**

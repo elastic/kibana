@@ -138,11 +138,8 @@ export const getDateHistogramBucketAgg = ({
               'histogram:barTarget': getConfig(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
               dateFormat: getConfig('dateFormat'),
               'dateFormat:scaled': getConfig('dateFormat:scaled'),
-              'dateFormat:tz': getConfig('dateFormat:tz'),
-              ...(this.params.auto_max_buckets !== undefined && {
-                autoMaxBuckets: this.params.auto_max_buckets,
-                'dateFormat:tz': getBucketTimeZone(this, { getConfig, aggExecutionContext }),
-              }),
+              autoMaxBuckets: this.params.auto_max_buckets,
+              'dateFormat:tz': getBucketTimeZone(this, { getConfig, aggExecutionContext }),
             });
 
             try {
