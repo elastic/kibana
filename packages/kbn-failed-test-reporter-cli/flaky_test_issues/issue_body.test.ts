@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { FlakyTestBranchStats } from '@kbn/scout-reporting';
+import type {
+  FlakyTestBranchStats,
+  FlakyTestEntry,
+  FlakyTestFileStats,
+} from '@kbn/scout-reporting';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
@@ -253,12 +257,12 @@ describe('flakySuiteIssueTitle', () => {
 });
 
 describe('renderFlakySuiteIssueBody', () => {
-  it('opens by counting the tests, naming the suite and the days they failed on, then the tests table', () => {
+  it('opens by counting the tests, naming the suite, the days they failed on and where, then the tests table', () => {
     const single = singleTestReport();
     expect(renderFlakySuiteIssueBody(single.suite, { report: single.report })).toContain(
       [
         `1 test in the [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) suite appears to be flaky. ` +
-          'It failed on **5 of the past 7&nbsp;days**:',
+          'It failed on **5 of the past 7&nbsp;days**, across 2 pipelines, 1 branch and 1 PR:',
         '',
         '|  | Test | Flaky branches | Past&nbsp;7&nbsp;days |',
       ].join('\n')
@@ -296,7 +300,7 @@ describe('renderFlakySuiteIssueBody', () => {
     const body = renderFlakySuiteIssueBody(suite, { report });
 
     expect(body).toContain(
-      'suite appear to be flaky. They failed on **3 of the past 7&nbsp;days**:'
+      'suite appear to be flaky. They failed on **3 of the past 7&nbsp;days**, across'
     );
     expect(body).toContain(
       `| another test | **\`main\` 5%&nbsp;(5&nbsp;/&nbsp;100)** | ${[
@@ -309,6 +313,68 @@ describe('renderFlakySuiteIssueBody', () => {
         '🟩',
       ].join('\u2060')} |`
     );
+  });
+
+  it('counts the pipelines, branches and PRs its own tests failed on, leaving out the ones it has none of', () => {
+    const [error] = flakyTest().errors;
+    const opening = (tests: FlakyTestEntry[], files: FlakyTestFileStats[] = []): string => {
+      const report = flakyReport(tests, files);
+      const [suite] = groupIntoSuites(report.flaky, report.files);
+      return renderFlakySuiteIssueBody(suite, { report }).split('\n')[0];
+    };
+
+    // a pipeline or branch that two tests failed on counts once
+    expect(
+      opening([
+        flakyTest({
+          testId: 'a',
+          errors: [{ ...error, branches: ['8.19', 'main', 'someone:fix-it'] }],
+        }),
+        flakyTest({
+          testId: 'b',
+          title: 'another test',
+          errors: [
+            {
+              ...error,
+              byPipeline: [
+                { pipeline: 'kibana-fips', buildsCount: 1, buildIds: ['fips-1'] },
+                { pipeline: 'kibana-on-merge', buildsCount: 1, buildIds: ['merge-1'] },
+              ],
+              branches: ['main', 'pull/1234/head'],
+            },
+          ],
+        }),
+      ])
+    ).toContain('**5 of the past 7&nbsp;days**, across 3 pipelines, 2 branches and 2 PRs:');
+
+    // what the other suites of its file failed on is not counted
+    const onMain = {
+      ...error,
+      byPipeline: [{ pipeline: 'kibana-on-merge', buildsCount: 1, buildIds: ['merge-1'] }],
+      branches: ['main'],
+    };
+    expect(
+      opening(
+        [flakyTest({ errors: [onMain] })],
+        [
+          {
+            filePath: SUITE_PATH,
+            framework: 'playwright',
+            testIds: [flakyTest().testId, 'in-another-suite'],
+            byPipeline: [
+              pipelineStats(),
+              pipelineStats({
+                pipeline: 'kibana-pull-request',
+                failedBranchNames: ['someone:fix-it'],
+              }),
+            ],
+          },
+        ]
+      )
+    ).toContain('days**, across 1 pipeline and 1 branch:');
+
+    // a report written before the errors were recorded
+    expect(opening([flakyTest({ errors: [] })])).toContain('days**:');
   });
 
   it("lists every branch of the suite, failing ones first with the worst test's counts and the newest failure's job", () => {
@@ -1187,6 +1253,51 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     expect(body).toContain(
       '| ✅ **No failures**: MKI | `serverless-observability_complete` | 0&nbsp;/&nbsp;65 |'
     );
+  });
+
+  describe('with a run scope per Elasticsearch version', () => {
+    const esForwardPipeline = 'kibana-es-forward-compatibility-testing-9-dot-x';
+    const esForward = { ...localTarget, pipeline: esForwardPipeline, builds: 7 };
+    const byTarget = [
+      {
+        ...esForward,
+        scope: 'es-forward-compatibility-9.7',
+        failedBuilds: 3,
+        buildFailRate: 3 / 7,
+      },
+      { ...esForward, scope: 'es-forward-compatibility-9.6', failedBuilds: 0, buildFailRate: 0 },
+    ];
+    const onBranch = (branch: string) => ({
+      ...pooled,
+      branch,
+      pipeline: esForwardPipeline,
+      builds: 14,
+      failedBuilds: 3,
+      buildFailRate: 3 / 14,
+    });
+    const bodyOf = (byBranch: Array<ReturnType<typeof onBranch>>): string => {
+      const scoped = flakyReport([flakyTest({ byBranch: [pooled, ...byBranch], byTarget })]);
+      const [scopedSuite] = groupIntoSuites(scoped.flaky, scoped.files);
+      return renderFlakySuiteIssueBody(scopedSuite, { report: scoped });
+    };
+
+    it('gives each run scope its own row, with the Kibana branch and the Elasticsearch version', () => {
+      const body = bodyOf([onBranch('8.19')]);
+
+      expect(body).toContain(
+        '| 🔴 **Failures**: Local deployment (Kibana 8.19 with Elasticsearch 9.7) | `stateful-classic` | **43%**&nbsp;(3&nbsp;/&nbsp;7) |'
+      );
+      expect(body).toContain(
+        '| ✅ **No failures**: Local deployment (Kibana 8.19 with Elasticsearch 9.6) | `stateful-classic` | 0&nbsp;/&nbsp;7 |'
+      );
+    });
+
+    it('leaves the Kibana branch out when the pipeline ran the suite on several', () => {
+      const body = bodyOf([onBranch('8.19'), onBranch('8.18')]);
+
+      expect(body).toContain('| 🔴 **Failures**: Local deployment (Elasticsearch 9.7) |');
+      expect(body).toContain('| ✅ **No failures**: Local deployment (Elasticsearch 9.6) |');
+    });
   });
 
   it('says where it is still flaky in its comments', () => {

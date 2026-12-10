@@ -6,6 +6,17 @@
  */
 
 import { SecurityPageName } from '@kbn/deeplinks-security';
+import {
+  BLOCKLIST_PATH,
+  ENDPOINTS_PATH,
+  ENDPOINT_EXCEPTIONS_PATH,
+  EVENT_FILTERS_PATH,
+  HOST_ISOLATION_EXCEPTIONS_PATH,
+  POLICIES_PATH,
+  RESPONSE_ACTIONS_HISTORY_PATH,
+  TRUSTED_APPS_PATH,
+  TRUSTED_DEVICES_PATH,
+} from '../../../../../common/constants';
 
 export interface EndpointManagementArea {
   /**
@@ -15,6 +26,10 @@ export interface EndpointManagementArea {
   readonly linkId: string;
   /** Sub-feature privilege prefix that grants the area, e.g. `blocklist_` for `blocklist_read`. */
   readonly privilegePrefix: string;
+  /** Route of the area's page inside the Security app, e.g. `/administration/blocklist`. */
+  readonly pagePath: string;
+  /** Test subject the page renders when the role may open it; a denied role gets `noPrivilegesPage`. */
+  readonly readyTestSubj: string;
 }
 
 /**
@@ -23,15 +38,60 @@ export interface EndpointManagementArea {
  * surface does not.
  */
 export const ENDPOINT_MANAGEMENT_AREAS: readonly EndpointManagementArea[] = [
-  { linkId: SecurityPageName.endpoints, privilegePrefix: 'endpoint_list_' },
-  { linkId: SecurityPageName.policies, privilegePrefix: 'policy_management_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'trusted_applications_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'trusted_devices_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'event_filters_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'blocklist_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'host_isolation_exceptions_' },
-  { linkId: SecurityPageName.artifacts, privilegePrefix: 'endpoint_exceptions_' },
-  { linkId: SecurityPageName.responseActionsHistory, privilegePrefix: 'actions_log_management_' },
+  {
+    linkId: SecurityPageName.endpoints,
+    privilegePrefix: 'endpoint_list_',
+    pagePath: ENDPOINTS_PATH,
+    readyTestSubj: 'endpointPage',
+  },
+  {
+    linkId: SecurityPageName.policies,
+    privilegePrefix: 'policy_management_',
+    pagePath: POLICIES_PATH,
+    readyTestSubj: 'policyListPage',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'trusted_applications_',
+    pagePath: TRUSTED_APPS_PATH,
+    readyTestSubj: 'trustedAppsListPage-container',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'trusted_devices_',
+    pagePath: TRUSTED_DEVICES_PATH,
+    readyTestSubj: 'trustedDevicesList-container',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'event_filters_',
+    pagePath: EVENT_FILTERS_PATH,
+    readyTestSubj: 'EventFiltersListPage-container',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'blocklist_',
+    pagePath: BLOCKLIST_PATH,
+    readyTestSubj: 'blocklistPage-container',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'host_isolation_exceptions_',
+    pagePath: HOST_ISOLATION_EXCEPTIONS_PATH,
+    readyTestSubj: 'hostIsolationExceptionsListPage-container',
+  },
+  {
+    linkId: SecurityPageName.artifacts,
+    privilegePrefix: 'endpoint_exceptions_',
+    pagePath: ENDPOINT_EXCEPTIONS_PATH,
+    readyTestSubj: 'endpointExceptionsListPage-container',
+  },
+  {
+    linkId: SecurityPageName.responseActionsHistory,
+    privilegePrefix: 'actions_log_management_',
+    pagePath: RESPONSE_ACTIONS_HISTORY_PATH,
+    readyTestSubj: 'responseActionsPage',
+  },
 ];
 
 export const ENDPOINT_MANAGEMENT_LINK_IDS: readonly string[] = [

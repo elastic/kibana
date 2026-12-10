@@ -5,16 +5,34 @@
  * 2.0.
  */
 
-import type { EsClient } from '@kbn/scout-oblt';
+import type { EsClient, KbnClient } from '@kbn/scout-oblt';
+import {
+  CRASH_FINGERPRINT_CASES,
+  type CrashFields,
+} from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+  MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_INDEX_PATTERN,
+  SESSIONS_INDEX_TEMPLATE_NAME,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_TASK_ID,
+  type SessionsStatusResponse,
+} from '../../../../common/sessions';
+import { deleteSessionsIndices, deleteSessionsTemplate, removeSessionsTask } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
 const TRACES_INDEX = 'traces-generic.otel-default';
 
 /** Inside `TIME_RANGE`. */
-const TIMESTAMP = '2021-01-18T12:30:00.000Z';
+export const TIMESTAMP = '2021-01-18T12:30:00.000Z';
 /** Inside `TIME_RANGE`, before and after `TIMESTAMP`, for releases that show up apart. */
-const EARLIER_TIMESTAMP = '2021-01-18T12:10:00.000Z';
-const LATER_TIMESTAMP = '2021-01-18T12:45:00.000Z';
+export const EARLIER_TIMESTAMP = '2021-01-18T12:10:00.000Z';
+export const LATER_TIMESTAMP = '2021-01-18T12:45:00.000Z';
 
 /**
  * The edges of `TIME_RANGE` (12:00 to 13:00) and of the hour before it, the previous period. Both
@@ -33,9 +51,11 @@ export const BOUNDARY_TIMESTAMPS = {
  * A React Native app on Android, iOS and iPadOS, an Android app, an Android app on an SDK that
  * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
- * showed up at once, an iOS app on two-part releases, and two services that must never show up as
- * mobile: a backend Java service, and EDOT Browser on an iPhone, which is the Elastic distribution
- * on `os.name: iOS` too.
+ * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
+ * minute for the release health's error rates, an Android app whose releases beyond the top five
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
+ * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
+ * iPhone, which is the Elastic distribution on `os.name: iOS` too.
  */
 export const MOBILE_APPS = {
   reactNative: 'scout-shop-mobile',
@@ -45,6 +65,9 @@ export const MOBILE_APPS = {
   nightlyAndroid: 'scout-nightly-android',
   tiedAndroid: 'scout-tied-android',
   shortVersionIos: 'scout-short-version-ios',
+  busyAndroid: 'scout-busy-android',
+  tailAndroid: 'scout-tail-android',
+  freezesMobile: 'scout-freezes-mobile',
   backendJava: 'scout-backend-java',
   browserOnIphone: 'scout-browser-on-iphone',
 } as const;
@@ -61,7 +84,22 @@ interface MobileDocument {
   buildId?: string;
   installationId?: string;
   sessionId: string;
+  crash?: boolean;
   exception?: boolean;
+  /** The resource `deployment.environment.name`; none unless set. */
+  environment?: string;
+  /** An `elastic.app.start` event, with its type and duration unless left out. */
+  appStart?: { type?: string; durationMs?: number };
+  /** A freeze, an ERROR log with its exception and `elastic.error.kind`, and no event name. */
+  freeze?: 'anr' | 'hang';
+  /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
+  userPerceived?: boolean;
+  /** Of a freeze, `elastic.error.duration`, `.threshold` and `.fatal`; none unless set. */
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
+  /** The resource `device.model.identifier`; none unless set. */
+  deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -69,6 +107,134 @@ interface MobileDocument {
 }
 
 const EDOT_MOBILE = { distroName: 'elastic', version: '1.0.0' };
+
+/** The sessions, crashes and release of `MOBILE_APPS.busyAndroid`. */
+export const BUSY_SESSIONS = 120;
+export const BUSY_CRASHED_SESSIONS = 3;
+export const BUSY_RELEASE = '4.0.0';
+
+/**
+ * The releases of `MOBILE_APPS.tailAndroid`: five named ones with more sessions each than any of
+ * those left for "Other", which are each below the release health's floors and together above
+ * them.
+ */
+export const TAIL_NAMED_RELEASES = ['2.1.0', '2.2.0', '2.3.0', '2.4.0', '2.5.0'] as const;
+export const TAIL_NAMED_RELEASE_SESSIONS = 18;
+/**
+ * Sizes apart, so only the rate of all their sessions together is `TAIL_CRASHED_SESSIONS` over
+ * `TAIL_OTHER_SESSIONS`, not an average of each release's rate.
+ */
+const TAIL_OTHER_RELEASES = [
+  { version: '1.1.0', sessions: 2 },
+  { version: '1.2.0', sessions: 5 },
+  { version: '1.3.0', sessions: 9 },
+  ...['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].map((version) => ({ version, sessions: 17 })),
+];
+export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.reduce(
+  (total, { sessions }) => total + sessions,
+  0
+);
+/** Sessions of the "Other" releases with a crash, one each in the three smallest. */
+export const TAIL_CRASHED_SESSIONS = 3;
+
+const TAIL_SESSIONS = [
+  ...TAIL_NAMED_RELEASES.map((version) => ({ version, sessions: TAIL_NAMED_RELEASE_SESSIONS })),
+  ...TAIL_OTHER_RELEASES,
+].flatMap(({ version, sessions }) =>
+  Array.from({ length: sessions }, (_, index) => ({
+    version,
+    sessionId: `tail-${version}-${index}`,
+  }))
+);
+
+/** The environment of the busy app's warm starts; its other documents have none. */
+export const BUSY_WARM_START_ENVIRONMENT = 'production';
+
+/**
+ * The app starts of `MOBILE_APPS.busyAndroid`, in sessions it already has: cold starts that
+ * average 2 s, warm starts that average 400 ms (in `BUSY_WARM_START_ENVIRONMENT`), a cold start
+ * from a background launch above the 60 s guard, and a `hot` one, which neither average counts.
+ * Whole numbers, so the averages are exact whether the shared logs stream maps the duration as a
+ * `long` or a float.
+ */
+const BUSY_APP_STARTS: Array<{ type: string; durationMs: number; environment?: string }> = [
+  { type: 'cold', durationMs: 1000 },
+  { type: 'cold', durationMs: 2000 },
+  { type: 'cold', durationMs: 3000 },
+  { type: 'warm', durationMs: 300, environment: BUSY_WARM_START_ENVIRONMENT },
+  { type: 'warm', durationMs: 500, environment: BUSY_WARM_START_ENVIRONMENT },
+  { type: 'cold', durationMs: 120_000 },
+  { type: 'hot', durationMs: 50 },
+];
+
+/**
+ * The cold starts of `MOBILE_APPS.boundaryAndroid`, in the sessions it already has on the edges of
+ * the periods: at the time range's start, one on each of the guard's inclusive limits, which
+ * count, a negative one and one without a duration, which don't; one at the previous period's
+ * start, and one at the time range's end, which neither period includes.
+ */
+const BOUNDARY_APP_STARTS: Array<{
+  edge: keyof typeof BOUNDARY_TIMESTAMPS;
+  durationMs?: number;
+}> = [
+  { edge: 'start', durationMs: 0 },
+  { edge: 'start', durationMs: 60_000 },
+  { edge: 'start', durationMs: -1 },
+  { edge: 'start' },
+  { edge: 'previousStart', durationMs: 1500 },
+  { edge: 'end', durationMs: 5000 },
+];
+
+/** The second ANR of `MOBILE_APPS.freezesMobile`, in the same bucket as `TIMESTAMP`. */
+export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
+
+/** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
+export const FREEZE_LATER_RELEASE = '1.1.0';
+export const FREEZE_ENVIRONMENT = 'staging';
+/** The ANR at `LATER_TIMESTAMP`, the latest freeze of its group, which killed the app. */
+export const LATEST_ANR = { sessionId: 'freeze-a-3', durationMs: 7500, thresholdMs: 5000 };
+
+/**
+ * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
+ * a second ANR 20 seconds later in the same bucket, in the background, and `LATEST_ANR`, which the
+ * user saw, at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR
+ * doesn't say whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled
+ * exception of the same app is no freeze.
+ */
+const FREEZES: Array<{
+  freeze: 'anr' | 'hang';
+  sessionId: string;
+  timestamp?: string;
+  version?: string;
+  environment?: string;
+  userPerceived?: boolean;
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
+}> = [
+  { freeze: 'anr', sessionId: 'freeze-a-1' },
+  {
+    freeze: 'anr',
+    sessionId: 'freeze-a-2',
+    timestamp: SECOND_ANR_TIMESTAMP,
+    userPerceived: false,
+  },
+  { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
+  {
+    freeze: 'anr',
+    sessionId: LATEST_ANR.sessionId,
+    timestamp: LATER_TIMESTAMP,
+    version: FREEZE_LATER_RELEASE,
+    environment: FREEZE_ENVIRONMENT,
+    userPerceived: true,
+    freezeDurationMs: LATEST_ANR.durationMs,
+    freezeThresholdMs: LATEST_ANR.thresholdMs,
+    freezeFatal: true,
+  },
+];
+
+/** The device model of the ANRs of `MOBILE_APPS.freezesMobile`. */
+export const FREEZE_DEVICE_MODEL = 'SM-A145F';
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
   // React Native, Android: `versionName` as the release, `versionCode` as the build.
@@ -116,11 +282,13 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
   },
   // Most sessions still on 2.9.0, the newest release 2.10.0, which only a version sort puts last.
   // Later in the same session, versions that aren't releases: the `version` type would sort each
-  // after 2.10.0, and each showed up after it.
+  // after 2.10.0, and each showed up after it. 2.10.0 shows up again then, in the same bucket as
+  // 2.010.0, both left for "Other".
   ...[
     { version: '2.9.0', sessionId: 'android-1' },
     { version: '2.9.0', sessionId: 'android-2' },
     { version: '2.10.0', sessionId: 'android-3' },
+    { version: '2.10.0', sessionId: 'android-3', timestamp: LATER_TIMESTAMP },
     ...['debug', '', 'v3.0.0', '3.0.0-beta', '3.0.0+45', '2.010.0'].map((version) => ({
       version,
       sessionId: 'android-3',
@@ -153,6 +321,16 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     installationId: 'installation-boundary',
     sessionId: `boundary-${edge}`,
     timestamp,
+  })),
+  ...BOUNDARY_APP_STARTS.map(({ edge, durationMs }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.boundaryAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    installationId: 'installation-boundary',
+    sessionId: `boundary-${edge}`,
+    timestamp: BOUNDARY_TIMESTAMPS[edge],
+    appStart: { type: 'cold', durationMs },
   })),
   // Only releases that aren't numeric: `build-b` first, then `build-a`, which text order puts first.
   ...[
@@ -193,6 +371,102 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     sessionId: 'SHORT-1',
     timestamp,
   })),
+  // Above the release health's floors: 120 sessions in the range, all in the same minute so a
+  // time bucket has them too, an exception in every tenth.
+  ...Array.from({ length: BUSY_SESSIONS }, (_, index) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: `installation-busy-${index}`,
+    sessionId: `busy-${index}`,
+    exception: index % 10 === 0,
+  })),
+  ...BUSY_APP_STARTS.map(({ environment, ...appStart }, index) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: `installation-busy-${index + 1}`,
+    sessionId: `busy-${index + 1}`,
+    environment,
+    appStart,
+  })),
+  ...FREEZES.map(({ freeze, version, ...doc }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: freeze === 'anr' ? 'java' : 'swift',
+    osName: freeze === 'anr' ? 'Android' : 'iOS',
+    version: version ?? EDOT_MOBILE.version,
+    installationId: `installation-${doc.sessionId}`,
+    freeze,
+    ...(freeze === 'anr' ? { deviceModel: FREEZE_DEVICE_MODEL } : {}),
+    ...doc,
+  })),
+  {
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    installationId: 'installation-freeze-a-1',
+    sessionId: 'freeze-a-1',
+    exception: true,
+  },
+  // The hang's session again, in lowercase, still one session, and an iOS session without a hang.
+  ...[
+    { sessionId: 'freeze-i-1', installationId: 'installation-FREEZE-I-1' },
+    { sessionId: 'FREEZE-I-2', installationId: 'installation-FREEZE-I-2' },
+  ].map((doc) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'swift',
+    osName: 'iOS',
+    ...doc,
+  })),
+  // A second event of a session without an exception: the error rate still counts it once.
+  {
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: 'installation-busy-1',
+    sessionId: 'busy-1',
+  },
+  // On-time crashes in three existing sessions, so the busy release and its bucket have a nonzero crash rate.
+  ...Array.from({ length: BUSY_CRASHED_SESSIONS }, (_, index) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: `installation-busy-${index}`,
+    sessionId: `busy-${index}`,
+    crash: true,
+  })),
+  // More releases than the release health names, all in the same minute, and on-time crashes in
+  // three sessions of the "Other" releases.
+  ...TAIL_SESSIONS.map(({ version, sessionId }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-${sessionId}`,
+    sessionId,
+  })),
+  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map(({ version }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-tail-${version}-0`,
+    sessionId: `tail-${version}-0`,
+    crash: true,
+  })),
   {
     serviceName: MOBILE_APPS.backendJava,
     sdkLanguage: 'java',
@@ -221,15 +495,28 @@ const toSpanFields = (index: number) => {
   };
 };
 
+/** Events the EDOT mobile SDKs send: an app start, a crash, an exception, or an app lifecycle change. */
+const eventNameOf = ({ appStart, crash, exception }: MobileDocument): string => {
+  if (appStart) {
+    return 'elastic.app.start';
+  }
+  if (crash) {
+    return 'app.crash';
+  }
+  return exception ? 'exception' : 'device.app.lifecycle';
+};
+
+const FREEZE_EXCEPTION_TYPES = { anr: 'ApplicationNotResponding', hang: 'AppHang' } as const;
+
+const logFieldsOf = (doc: MobileDocument) =>
+  doc.freeze ? { severity_text: 'ERROR', severity_number: 17 } : { event_name: eventNameOf(doc) };
+
 const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
   id: `dx-mobile-${index}`,
   index: doc.isSpan ? TRACES_INDEX : LOGS_INDEX,
   document: {
     '@timestamp': doc.timestamp ?? TIMESTAMP,
-    // Events the EDOT mobile SDKs send: an app lifecycle change, or an exception.
-    ...(doc.isSpan
-      ? toSpanFields(index)
-      : { event_name: doc.exception ? 'exception' : 'device.app.lifecycle' }),
+    ...(doc.isSpan ? toSpanFields(index) : logFieldsOf(doc)),
     resource: {
       attributes: {
         'service.name': doc.serviceName,
@@ -240,81 +527,40 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         'telemetry.sdk.language': doc.sdkLanguage,
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
+        ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
+        ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
       },
     },
     attributes: {
       'session.id': doc.sessionId,
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
+      ...(doc.freeze
+        ? {
+            'exception.type': FREEZE_EXCEPTION_TYPES[doc.freeze],
+            'elastic.error.kind': doc.freeze,
+            ...(doc.userPerceived !== undefined
+              ? { 'elastic.error.user_perceived': doc.userPerceived }
+              : {}),
+            ...(doc.freezeDurationMs !== undefined
+              ? { 'elastic.error.duration': doc.freezeDurationMs }
+              : {}),
+            ...(doc.freezeThresholdMs !== undefined
+              ? { 'elastic.error.threshold': doc.freezeThresholdMs }
+              : {}),
+            ...(doc.freezeFatal !== undefined ? { 'elastic.error.fatal': doc.freezeFatal } : {}),
+          }
+        : {}),
+      ...(doc.appStart
+        ? {
+            ...(doc.appStart.type ? { 'start.type': doc.appStart.type } : {}),
+            ...(doc.appStart.durationMs !== undefined
+              ? { 'elastic.app.start.duration': doc.appStart.durationMs }
+              : {}),
+          }
+        : {}),
     },
   },
 }));
-
-/** What the applications route should answer for each mobile application, all its platforms. */
-export const EXPECTED_MOBILE_ROWS = [
-  {
-    // One application on Android, iOS and iPadOS, which counts as iOS.
-    serviceName: MOBILE_APPS.reactNative,
-    platforms: ['android', 'ios'],
-    latestRelease: '1.0.0',
-    sessions: { count: 4 },
-    users: { count: 3 },
-    errorRate: 0.25,
-  },
-  {
-    // The newest release, not the one with the most sessions, nor a later non-release.
-    serviceName: MOBILE_APPS.android,
-    platforms: ['android'],
-    latestRelease: '2.10.0',
-    sessions: { count: 3 },
-    users: { count: 3 },
-    errorRate: 0,
-  },
-  {
-    // Android from its SDK name alone: no distribution, no `os.name`.
-    serviceName: MOBILE_APPS.legacyAndroid,
-    platforms: ['android'],
-    latestRelease: '0.9.0',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    errorRate: 0,
-  },
-  {
-    // Only the session on the time range's start: its end is excluded.
-    serviceName: MOBILE_APPS.boundaryAndroid,
-    platforms: ['android'],
-    latestRelease: '1.0.0',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    errorRate: 0,
-  },
-  {
-    // No numeric release: the one that first showed up last.
-    serviceName: MOBILE_APPS.nightlyAndroid,
-    platforms: ['android'],
-    latestRelease: 'build-a',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    errorRate: 0,
-  },
-  {
-    // Releases first seen at the same time: always the highest as text, never one by chance.
-    serviceName: MOBILE_APPS.tiedAndroid,
-    platforms: ['android'],
-    latestRelease: 'build-z',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    errorRate: 0,
-  },
-  {
-    // Two-part releases compared as versions, not by text nor by when they showed up.
-    serviceName: MOBILE_APPS.shortVersionIos,
-    platforms: ['ios'],
-    latestRelease: '1.10',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    errorRate: 0,
-  },
-] as const;
 
 /** Deletes the mobile documents by their ids, leaving the rest of the data streams. */
 export const deleteMobileData = async (esClient: EsClient): Promise<void> => {
@@ -341,4 +587,442 @@ export const ingestMobileData = async (esClient: EsClient): Promise<void> => {
   if (errors && failure) {
     throw new Error(`Could not ingest the mobile data: ${JSON.stringify(failure)}`);
   }
+};
+
+/** The application and environment of `indexMobileSummariesFixture`, which no other suite uses. */
+export const SUMMARIES_APP = 'dx-mobile-summaries-app';
+export const SUMMARIES_ENVIRONMENT = 'dx-mobile-summaries-env';
+/** The session with the iOS crash report, whose crash record carries its id in uppercase. */
+export const SUMMARIES_IOS_CRASH_SESSION = 'dx-summaries-ios-crash';
+/** The Android session with the NullPointerException, and a request before it. */
+export const SUMMARIES_NPE_SESSION = 'dx-summaries-android-2';
+/** The raw events of `SUMMARIES_NPE_SESSION`: a tap, a cold start, a request and the crash. */
+export const SUMMARIES_NPE_SESSION_EVENTS = 4;
+
+/** An Android app of `indexMobileSummariesFixture` with sessions above the release health floors. */
+export const SUMMARIES_BUSY_APP = 'dx-mobile-summaries-busy-app';
+export const SUMMARIES_BUSY_RELEASE = '3.0.0';
+const SUMMARIES_BUSY_SESSIONS = 120;
+
+/** An Android app of `indexMobileSummariesFixture` with a session per `CRASH_FINGERPRINT_CASES`. */
+export const SUMMARIES_FINGERPRINTS_APP = 'dx-mobile-summaries-fingerprints-app';
+
+/** The session of `SUMMARIES_FINGERPRINTS_APP` with the crash of the case `name`. */
+export const summariesFingerprintSession = (name: string): string =>
+  `dx-summaries-case-${name.toLowerCase()}`;
+
+/** Where the summaries of `indexMobileSummariesFixture` are, kept in the URL as the app keeps it. */
+export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
+
+/**
+ * What the routes answer for `SUMMARIES_APP` over the last 24 hours: five sessions, four users (an
+ * Android user has two), three crashed sessions on two users, three cold starts averaging 2 s and
+ * one warm start of 400 ms.
+ */
+export const SUMMARIES_EXPECTED = {
+  sessions: 5,
+  users: 4,
+  crashedSessions: 3,
+  crashRate: 3 / 5,
+  crashFreeSessions: 2 / 5,
+  crashFreeUsers: 2 / 4,
+  coldStart: { value: 2000, count: 3 },
+  warmStart: { value: 400, count: 1 },
+  releases: [
+    { key: '2.0.0', count: 3 },
+    { key: '1.0.0', count: 2 },
+  ],
+  osNames: [
+    { key: 'Android', count: 3 },
+    { key: 'iOS', count: 2 },
+  ],
+  platforms: ['android', 'ios'],
+  environments: [SUMMARIES_ENVIRONMENT],
+  /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
+  freezeRates: {
+    androidUsers: 2,
+    anrUsers: 1,
+    iosUsers: 2,
+    iosSessions: 2,
+    hangDurations: [
+      { bin: 'under_1s', hangs: 0 },
+      { bin: '1s_to_2s', hangs: 0 },
+      { bin: '2s_to_5s', hangs: 1 },
+      { bin: '5s_and_over', hangs: 0 },
+    ],
+    hangThresholds: [250],
+  },
+};
+
+/** The device model of the Android sessions of `SUMMARIES_APP`. */
+export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
+
+const SUMMARIES_IOS_OS_VERSION = '18.1';
+
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+/** When the crashes of `SUMMARIES_APP` happened, after the start of its first session. */
+export const SUMMARIES_CRASH_OFFSETS_MS = { ios: 10 * SECOND_MS, android: 20 * SECOND_MS } as const;
+
+const SUMMARIZE_TIMEOUT_MS = 120_000;
+const SUMMARIZE_POLL_MS = 2_000;
+
+const summariesResource = (
+  platform: 'ios' | 'android',
+  release: string,
+  installation: string,
+  service: string = SUMMARIES_APP
+) => ({
+  attributes: {
+    'service.name': service,
+    'service.version': release,
+    'app.installation.id': installation,
+    'telemetry.sdk.name': platform === 'ios' ? 'iOS' : 'android',
+    'telemetry.sdk.language': platform === 'ios' ? 'swift' : 'java',
+    'deployment.environment.name': SUMMARIES_ENVIRONMENT,
+    'os.name': platform === 'ios' ? 'iOS' : 'Android',
+    'os.version': platform === 'ios' ? SUMMARIES_IOS_OS_VERSION : '15',
+    ...(platform === 'android'
+      ? { 'device.model.identifier': SUMMARIES_ANDROID_DEVICE_MODEL }
+      : {}),
+  },
+});
+
+const SUMMARIES_IOS_RELEASE = '1.0.0';
+
+/** The iOS crash report, with the release and OS version of the session that crashed. */
+const SUMMARIES_IOS_REPORT = CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace
+  .replace(/^Version:.*$/m, `Version:         ${SUMMARIES_IOS_RELEASE} (100)`)
+  .replace(/^OS Version:.*$/m, `OS Version:      iPhone OS ${SUMMARIES_IOS_OS_VERSION} (22B83)`);
+
+const ANDROID_CRASH_A = {
+  'exception.type': 'java.lang.IllegalStateException',
+  'exception.message': 'boom',
+  'exception.stacktrace':
+    'java.lang.IllegalStateException: boom\n\tat com.example.Feed.load(Feed.java:42)',
+};
+const ANDROID_CRASH_B = {
+  'exception.type': 'java.lang.NullPointerException',
+  'exception.message': 'missing cart',
+  'exception.stacktrace':
+    'java.lang.NullPointerException: missing cart\n\tat com.example.Cart.open(Cart.java:7)',
+};
+
+/** When the request before the crash of `SUMMARIES_NPE_SESSION` happened, after its start. */
+const SUMMARIES_NPE_REQUEST_OFFSET_MS = 15 * SECOND_MS;
+/** When the busy app's sessions and the fingerprint cases start, before the iOS report is sent. */
+const SUMMARIES_BUSY_OFFSET_MS = MINUTE_MS;
+const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
+
+/**
+ * The raw log records, `startMs` on. Of `SUMMARIES_APP`: an iOS session of 3 events with a native
+ * crash whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm
+ * start, an Android session with a crash, an ANR and a cold start, another session of the same
+ * Android user with a crash of a second group and a cold start, and a crash-free Android session.
+ * Of `SUMMARIES_BUSY_APP`: sessions in one minute with an exception in every tenth, and two cold
+ * and two warm starts. Of `SUMMARIES_FINGERPRINTS_APP`: a crash or freeze per fingerprint case.
+ */
+const summariesEvents = (startMs: number) => {
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const log = (
+    resource: ReturnType<typeof summariesResource>,
+    sessionId: string,
+    offsetMs: number,
+    eventName: string,
+    attributes: Record<string, unknown> = {},
+    sentOffsetMs?: number
+  ) => ({
+    '@timestamp': at(sentOffsetMs ?? offsetMs),
+    ...(sentOffsetMs === undefined ? {} : { observed_timestamp: at(offsetMs) }),
+    event_name: eventName,
+    resource,
+    attributes: { 'session.id': sessionId, ...attributes },
+  });
+  const iosCrash = summariesResource('ios', SUMMARIES_IOS_RELEASE, 'dx-summaries-install-ios-1');
+  const iosHang = summariesResource('ios', SUMMARIES_IOS_RELEASE, 'dx-summaries-install-ios-2');
+  const android1 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-1');
+  const android3 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-3');
+  const sessions = {
+    iosHang: 'dx-summaries-ios-hang',
+    android1: 'dx-summaries-android-1',
+    android2: SUMMARIES_NPE_SESSION,
+    android3: 'dx-summaries-android-3',
+  };
+
+  return [
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click'),
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 5 * SECOND_MS, 'app.widget.click'),
+    log(
+      iosCrash,
+      SUMMARIES_IOS_CRASH_SESSION.toUpperCase(),
+      10 * SECOND_MS,
+      'app.crash',
+      {
+        'exception.type': CRASH_FINGERPRINT_CASES.iosLaunchA.type,
+        'exception.stacktrace': SUMMARIES_IOS_REPORT,
+      },
+      10 * MINUTE_MS
+    ),
+    log(iosHang, sessions.iosHang, 0, 'app.widget.click'),
+    log(iosHang, sessions.iosHang, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 2000,
+    }),
+    log(iosHang, sessions.iosHang, 2 * SECOND_MS, 'elastic.app.start', {
+      'start.type': 'warm',
+      'elastic.app.start.duration': 400,
+    }),
+    log(iosHang, sessions.iosHang, 30 * SECOND_MS, 'elastic.error', {
+      'elastic.error.kind': 'hang',
+      'elastic.error.duration': 3000,
+      'elastic.error.threshold': 250,
+      'exception.type': 'Hang',
+      'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
+    }),
+    log(android1, sessions.android1, 0, 'app.widget.click'),
+    log(android1, sessions.android1, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 1000,
+    }),
+    log(android1, sessions.android1, 20 * SECOND_MS, 'app.crash', ANDROID_CRASH_A),
+    log(android1, sessions.android1, 30 * SECOND_MS, 'elastic.error', {
+      'elastic.error.kind': 'anr',
+      'elastic.error.user_perceived': true,
+      'elastic.error.duration': 7500,
+      'elastic.error.fatal': true,
+      'exception.type': 'ApplicationNotResponding',
+    }),
+    log(android1, sessions.android2, 0, 'app.widget.click'),
+    log(android1, sessions.android2, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 3000,
+    }),
+    log(android1, sessions.android2, 20 * SECOND_MS, 'app.crash', ANDROID_CRASH_B),
+    log(android3, sessions.android3, 0, 'app.widget.click'),
+    log(android3, sessions.android3, 10 * SECOND_MS, 'app.widget.click'),
+    ...Array.from({ length: SUMMARIES_BUSY_SESSIONS }, (_, index) => {
+      const resource = summariesResource(
+        'android',
+        SUMMARIES_BUSY_RELEASE,
+        `dx-summaries-install-busy-${index}`,
+        SUMMARIES_BUSY_APP
+      );
+      const sessionId = `dx-summaries-busy-${index}`;
+      const offsetMs = SUMMARIES_BUSY_OFFSET_MS + index * 200;
+      const start = [
+        { 'start.type': 'cold', 'elastic.app.start.duration': 1000 },
+        { 'start.type': 'cold', 'elastic.app.start.duration': 3000 },
+        { 'start.type': 'warm', 'elastic.app.start.duration': 300 },
+        { 'start.type': 'warm', 'elastic.app.start.duration': 500 },
+      ][index];
+      return [
+        log(resource, sessionId, offsetMs, 'app.widget.click'),
+        ...(start ? [log(resource, sessionId, offsetMs + 50, 'elastic.app.start', start)] : []),
+        ...(index % 10 === 0
+          ? [
+              log(resource, sessionId, offsetMs + 100, 'exception', {
+                'exception.type': 'java.lang.IllegalStateException',
+              }),
+            ]
+          : []),
+      ];
+    }).flat(),
+    ...Object.entries(CRASH_FINGERPRINT_CASES).map(
+      ([name, crash]: [string, CrashFields], index) => {
+        const { type, message, stacktrace, source, errorKind, storedFingerprint } = crash;
+        return log(
+          summariesResource(
+            'android',
+            '1.0.0',
+            `dx-summaries-install-case-${index}`,
+            SUMMARIES_FINGERPRINTS_APP
+          ),
+          summariesFingerprintSession(name),
+          SUMMARIES_FINGERPRINTS_OFFSET_MS + index * SECOND_MS,
+          errorKind ? 'elastic.error' : 'app.crash',
+          {
+            ...(type ? { 'exception.type': type } : {}),
+            ...(message ? { 'exception.message': message } : {}),
+            ...(stacktrace ? { 'exception.stacktrace': stacktrace } : {}),
+            ...(source ? { 'elastic.exception.source': source } : {}),
+            ...(errorKind ? { 'elastic.error.kind': errorKind } : {}),
+            ...(storedFingerprint ? { 'elastic.error.grouping_key': storedFingerprint } : {}),
+          }
+        );
+      }
+    ),
+  ];
+};
+
+/** The request span of `SUMMARIES_NPE_SESSION`, before its crash. */
+const summariesSpans = (startMs: number) => [
+  {
+    '@timestamp': new Date(startMs + SUMMARIES_NPE_REQUEST_OFFSET_MS).toISOString(),
+    name: 'GET',
+    kind: 'Client',
+    trace_id: 'd'.repeat(32),
+    span_id: 'd'.repeat(16),
+    duration: 80_000_000,
+    resource: summariesResource('android', '2.0.0', 'dx-summaries-install-android-1'),
+    attributes: {
+      'session.id': SUMMARIES_NPE_SESSION,
+      'http.request.method': 'GET',
+      'url.full': 'https://api.example.com/cart',
+      'http.response.status_code': 200,
+    },
+  },
+];
+
+/** Every application of `indexMobileSummariesFixture`. */
+export const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
+
+/** Removes the raw events `indexMobileSummariesFixture` writes. */
+export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {
+  await esClient.deleteByQuery({
+    index: [LOGS_INDEX, TRACES_INDEX],
+    query: { terms: { 'resource.attributes.service.name': SUMMARIES_SERVICES } },
+    refresh: true,
+    ignore_unavailable: true,
+  });
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const internalRequest = { headers: { 'x-elastic-internal-origin': 'kibana' } };
+
+/** Which platforms' sessions setup `indexMobileSummariesFixture` creates, for its cleanup. */
+export interface MobileSummariesSetup {
+  createdBrowser: boolean;
+  createdMobile: boolean;
+}
+
+/** Reads which platforms are not set up yet, before `indexMobileSummariesFixture` sets them up. */
+export const getMobileSummariesSetup = async (
+  kbnClient: KbnClient
+): Promise<MobileSummariesSetup> => {
+  const { data } = await kbnClient.request<SessionsStatusResponse>({
+    ...internalRequest,
+    method: 'GET',
+    path: '/internal/digital_experience/sessions/status',
+  });
+  return { createdBrowser: !data.installed, createdMobile: !data.mobile.installed };
+};
+
+/** Whether every application of `indexMobileSummariesFixture` has a session summary yet. */
+const hasFixtureSummaries = async (esClient: EsClient): Promise<boolean> => {
+  const response = await esClient.search({
+    index: MOBILE_SESSIONS_READ_PATTERN,
+    size: 0,
+    query: { terms: { 'service.name': SUMMARIES_SERVICES } },
+    aggs: { services: { terms: { field: 'service.name', size: SUMMARIES_SERVICES.length } } },
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  const services = response.aggregations?.services as { buckets: unknown[] } | undefined;
+  return services?.buckets.length === SUMMARIES_SERVICES.length;
+};
+
+/**
+ * Writes the raw events a few hours back, sets the sessions up and runs the mobile summaries task
+ * until it has summarized them, resolving to when the first session starts. The mobile sessions
+ * must not be set up before it: their task would have run past the events.
+ */
+export const indexMobileSummariesFixture = async (
+  esClient: EsClient,
+  kbnClient: KbnClient
+): Promise<number> => {
+  const startMs = Date.now() - 3 * HOUR_MS;
+  await deleteMobileSummariesEvents(esClient);
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: [
+      ...summariesEvents(startMs).flatMap((document) => [
+        { create: { _index: LOGS_INDEX } },
+        document,
+      ]),
+      ...summariesSpans(startMs).flatMap((document) => [
+        { create: { _index: TRACES_INDEX } },
+        document,
+      ]),
+    ],
+  });
+  if (errors) {
+    throw new Error(`Could not ingest the mobile summaries events: ${JSON.stringify(items)}`);
+  }
+  // A task set up before has run past the events, and resetting it would rebuild every other
+  // application's summaries, so the fixture needs servers where no one set mobile sessions up yet.
+  const { createdMobile } = await getMobileSummariesSetup(kbnClient);
+  if (!createdMobile) {
+    throw new Error(
+      'Mobile sessions were already set up, so their task has run past the fixture events: run these tests on servers without them'
+    );
+  }
+  await kbnClient.request({
+    ...internalRequest,
+    method: 'POST',
+    path: '/internal/digital_experience/sessions/enable',
+  });
+
+  // The newest record is the crash report sent ten minutes in.
+  const newestEventMs = startMs + 10 * MINUTE_MS;
+  const deadline = Date.now() + SUMMARIZE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await kbnClient.request({
+      ...internalRequest,
+      method: 'POST',
+      path: `/internal/ftr/task_manager/${encodeURIComponent(MOBILE_SESSIONS_TASK_ID)}/run_soon`,
+    });
+    const { data } = await kbnClient.request<SessionsStatusResponse>({
+      ...internalRequest,
+      method: 'GET',
+      path: '/internal/digital_experience/sessions/status',
+    });
+    const { summarizedUntil } = data.mobile;
+    if (summarizedUntil !== null && Date.parse(summarizedUntil) > newestEventMs) {
+      await esClient.indices.refresh({
+        index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+      });
+      if (await hasFixtureSummaries(esClient)) {
+        return startMs;
+      }
+    }
+    await sleep(SUMMARIZE_POLL_MS);
+  }
+  throw new Error('The mobile summaries were not built in time');
+};
+
+/**
+ * Removes the raw events and summaries of `indexMobileSummariesFixture`, and the parts of the
+ * sessions setup it created; without `setup`, as when reading it failed, only the data.
+ */
+export const deleteMobileSummariesFixture = async (
+  esClient: EsClient,
+  kbnClient: KbnClient,
+  setup?: MobileSummariesSetup
+): Promise<void> => {
+  const { createdBrowser = false, createdMobile = false } = setup ?? {};
+  await removeSessionsTask(kbnClient, [
+    ...(createdBrowser ? [SESSIONS_TASK_ID] : []),
+    ...(createdMobile ? [MOBILE_SESSIONS_TASK_ID] : []),
+    ...(createdBrowser && createdMobile ? [SESSIONS_RETENTION_TASK_ID] : []),
+  ]);
+  await esClient.deleteByQuery({
+    index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+    query: { terms: { 'service.name': SUMMARIES_SERVICES } },
+    refresh: true,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  await deleteMobileSummariesEvents(esClient);
+  await deleteSessionsIndices(esClient, [
+    ...(createdBrowser ? [SESSIONS_INDEX_PATTERN] : []),
+    ...(createdMobile ? [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN] : []),
+  ]);
+  await deleteSessionsTemplate(esClient, [
+    ...(createdBrowser ? [SESSIONS_INDEX_TEMPLATE_NAME] : []),
+    ...(createdMobile
+      ? [MOBILE_SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME]
+      : []),
+  ]);
 };

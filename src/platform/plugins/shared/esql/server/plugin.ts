@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import type { CoreSetup, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ContentManagementServerSetup } from '@kbn/content-management-plugin/server';
@@ -17,18 +17,15 @@ import { registerRoutes } from './routes';
 import { ESQLExtensionsRegistry } from './extensions_registry';
 import type { EsqlServerPluginSetup, EsqlServerPluginStart } from './types';
 
-export class EsqlServerPlugin
-  implements
-    Plugin<
-      EsqlServerPluginSetup,
-      void,
-      {
-        contentManagement: ContentManagementServerSetup;
-        cloud?: CloudSetup;
-      },
-      EsqlServerPluginStart
-    >
-{
+export class EsqlServerPlugin implements Plugin<
+  EsqlServerPluginSetup,
+  void,
+  {
+    contentManagement: ContentManagementServerSetup;
+    cloud?: CloudSetup;
+  },
+  EsqlServerPluginStart
+> {
   private readonly initContext: PluginInitializerContext;
   private extensionsRegistry: ESQLExtensionsRegistry = new ESQLExtensionsRegistry();
 
@@ -64,7 +61,7 @@ export class EsqlServerPlugin
     };
   }
 
-  public start(core: CoreStart) {
+  public start() {
     return {};
   }
 

@@ -9,12 +9,13 @@ import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, EsWorkflowStepExecution, StackFrame } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion, WorkflowGraph } from '@kbn/workflows/graph';
-import { ExecutionError } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { EsExecutionIo } from '../../repositories/data_access_layer/implementations/executions_io/types';
 import { createMockWorkflowEventLogger } from '../../workflow_event_logger/mocks';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger/types';
 import { INPUT_RECORDED_STATE_KEY, StepExecutionRuntime } from '../step_execution_runtime';
-import type { StepIoService } from '../step_io_service';
+import type { StepIoRef, StepIoService, StepIoWriteArgs } from '../step_io_service';
 import type { WorkflowContextManager } from '../workflow_context_manager';
 import type { WorkflowExecutionState } from '../workflow_execution_state';
 
@@ -24,44 +25,52 @@ import type { WorkflowExecutionState } from '../workflow_execution_state';
  * sovereign over `input` / `output`. Lifecycle writes still go through
  * `state.upsertStep`; the runtime tests assert against those calls directly.
  */
-function createPassthroughStepIoService(state: WorkflowExecutionState): StepIoService {
+function createPassthroughStepIoService(): StepIoService {
   const inputs = new Map<string, JsonValue>();
   const outputs = new Map<string, JsonValue | null>();
   const sizes = new Map<string, number>();
-  return {
-    setStepInput: (id: string, input: JsonValue) => {
-      inputs.set(id, input);
-    },
-    setStepOutput: (id: string, output: JsonValue | null, sizeBytes?: number) => {
-      outputs.set(id, output);
-      if (sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0) {
-        sizes.set(id, sizeBytes);
+  const write = (args: {
+    executionId: string;
+    contextId: string;
+    type: 'input' | 'output';
+    value: JsonValue | null;
+    sizeBytes?: number;
+  }) => {
+    const { executionId, type, value, sizeBytes } = args;
+    if (type === 'input') {
+      if (value != null) {
+        inputs.set(executionId, value);
       }
-    },
-    getStepInput: jest.fn((id: string) => inputs.get(id)),
-    getStepOutput: jest.fn((id: string) => outputs.get(id)),
-    getStepError: jest.fn((id: string) => state.getStepExecution(id)?.error),
-    getLatestStepIO: jest.fn((stepId: string) => {
-      const latest = state.getLatestStepExecution(stepId);
-      if (!latest) return undefined;
-      return {
-        input: inputs.get(latest.id),
-        output: outputs.get(latest.id),
-        error: latest.error,
-      };
+    } else {
+      outputs.set(executionId, value);
+      if (sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0) {
+        sizes.set(executionId, sizeBytes);
+      }
+    }
+    return {
+      id: executionIoId(type, executionId),
+      size: sizeBytes,
+    };
+  };
+  return {
+    readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
+      const values = new Map<string, unknown>();
+      for (const { executionId, type } of refs) {
+        if (type === 'input' && inputs.has(executionId)) {
+          values.set(executionIoId(type, executionId), inputs.get(executionId));
+        }
+        if (type === 'output' && outputs.has(executionId)) {
+          values.set(executionIoId(type, executionId), outputs.get(executionId));
+        }
+      }
+      return values;
     }),
-    getDataSetVariables: jest.fn(() => ({} as Record<string, unknown>)),
+    write: jest.fn(write),
     getOutputSizeStats: jest.fn(() => {
       let totalBytes = 0;
       for (const bytes of sizes.values()) totalBytes += bytes;
       return { totalBytes, stepCount: sizes.size };
     }),
-    hasEvictedOutputs: jest.fn().mockReturnValue(false),
-    pinOutputsForRead: jest.fn(),
-    rehydrateOutputs: jest.fn().mockResolvedValue(undefined),
-    prepareForRead: jest.fn().mockResolvedValue(undefined),
-    releaseReadPins: jest.fn(),
-    releaseTransientlyRehydratedOutputs: jest.fn(),
   } as unknown as StepIoService;
 }
 
@@ -161,7 +170,7 @@ describe('StepExecutionRuntime', () => {
       }
     });
 
-    stepIoService = createPassthroughStepIoService(workflowExecutionState);
+    stepIoService = createPassthroughStepIoService();
 
     underTest = new StepExecutionRuntime({
       node: fakeNode,
@@ -196,12 +205,21 @@ describe('StepExecutionRuntime', () => {
       expect(underTest.isInputRecorded).toBe(false);
     });
 
-    it('sets the flag on step state and keeps fields already stored there', () => {
+    it('sets the flag on step state and keeps fields already stored there', async () => {
       installState({ dynamicTimeout: '72h' });
 
       underTest.setInput({ message: 'hi' });
 
-      expect(stepIoService.getStepInput(fakeStepExecutionId)).toEqual({ message: 'hi' });
+      const inputs = await stepIoService.readBatch([
+        { executionId: fakeStepExecutionId, contextId: 'fakeStepId1', type: 'input' },
+      ]);
+      expect(inputs.get(executionIoId('input', fakeStepExecutionId))).toEqual({ message: 'hi' });
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          inputId: executionIoId('input', fakeStepExecutionId),
+        })
+      );
       expect(underTest.isInputRecorded).toBe(true);
       expect(underTest.getCurrentStepState()).toEqual({
         dynamicTimeout: '72h',
@@ -244,24 +262,42 @@ describe('StepExecutionRuntime', () => {
       });
     });
 
-    it('should be able to retrieve the step result', () => {
+    it('should be able to retrieve the step input, output, and error', async () => {
       (workflowExecutionState.getStepExecution as jest.Mock).mockReturnValue({
         stepId: 'node1',
         error: { type: 'Error', message: 'Fake error' },
       } as Partial<EsWorkflowStepExecution>);
       // IO lives in the service now — seed it through the passthrough mock.
-      stepIoService.setStepInput(fakeStepExecutionId, {});
-      stepIoService.setStepOutput(fakeStepExecutionId, { success: true, data: {} });
-
-      const stepResult = underTest.getCurrentStepResult();
-      expect(workflowExecutionState.getStepExecution).toHaveBeenCalledWith(
-        `fake_step_execution_id`
-      );
-      expect(stepResult).toEqual({
-        input: {},
-        output: { success: true, data: {} },
-        error: new ExecutionError({ type: 'Error', message: 'Fake error' }),
+      stepIoService.write({
+        executionId: fakeStepExecutionId,
+        contextId: 'fakeStepId1',
+        type: 'input',
+        value: {},
       });
+      stepIoService.write({
+        executionId: fakeStepExecutionId,
+        contextId: 'fakeStepId1',
+        type: 'output',
+        value: { success: true, data: {} },
+      });
+
+      await expect(underTest.getCurrentStepInput()).resolves.toEqual({});
+      await expect(underTest.getCurrentStepOutput()).resolves.toEqual({ success: true, data: {} });
+      expect(underTest.getCurrentStepError()).toEqual(
+        new ExecutionError({ type: 'Error', message: 'Fake error' })
+      );
+      const ioRef = { executionId: fakeStepExecutionId, contextId: 'fakeStepId1' };
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'input' }]);
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'output' }]);
+    });
+
+    it('returns undefined for a missing step execution', async () => {
+      (workflowExecutionState.getStepExecution as jest.Mock).mockReturnValue(undefined);
+
+      await expect(underTest.getCurrentStepInput()).resolves.toBeUndefined();
+      await expect(underTest.getCurrentStepOutput()).resolves.toBeUndefined();
+      expect(underTest.getCurrentStepError()).toBeUndefined();
+      expect(stepIoService.readBatch).not.toHaveBeenCalled();
     });
   });
 
@@ -481,6 +517,7 @@ describe('StepExecutionRuntime', () => {
         expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
           expect.objectContaining({
             id: 'fake_step_execution_id',
+            outputId: executionIoId('output', 'fake_step_execution_id'),
           } as Partial<EsWorkflowStepExecution>)
         );
       });
@@ -918,6 +955,95 @@ describe('StepExecutionRuntime', () => {
     });
   });
 
+  describe('IO id and size', () => {
+    const inputDoc = { id: 'input:from-service', size: 18 };
+    const outputDoc = { id: 'output:from-service', size: 64 };
+
+    beforeEach(() => {
+      stepIoService.write = jest.fn((args: StepIoWriteArgs): EsExecutionIo => {
+        const recorded = args.type === 'input' ? inputDoc : outputDoc;
+        return {
+          ...recorded,
+          executionId: args.executionId,
+          type: args.type,
+          value: args.value,
+          '@timestamp': '2025-07-05T20:00:00.000Z',
+        };
+      });
+    });
+
+    it('stores the input id and size returned by the IO write', () => {
+      underTest.setInput({ message: 'hi' });
+
+      expect(workflowExecutionState.upsertStep).toHaveBeenNthCalledWith(1, {
+        id: fakeStepExecutionId,
+        inputId: inputDoc.id,
+        inputSize: inputDoc.size,
+      });
+    });
+
+    it('stores the output id and size returned by the IO write when the step completes', () => {
+      underTest.finishStep({ ok: true }, 99);
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: { ok: true },
+          sizeBytes: 99,
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.COMPLETED,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
+    });
+
+    it('stores the output id and size when the step fails', () => {
+      underTest.failStep(new Error('boom'), { partial: true });
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: { partial: true },
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.FAILED,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
+    });
+
+    it('stores the output id and size when the step times out', () => {
+      underTest.timeoutStep(new Error('timed out'));
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: null,
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.TIMED_OUT,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
+    });
+  });
+
   describe('getStepTimeoutMs', () => {
     const createRuntime = (configuration?: Record<string, unknown>) =>
       new StepExecutionRuntime({
@@ -946,45 +1072,6 @@ describe('StepExecutionRuntime', () => {
     it('returns undefined when the node has no timeout', () => {
       expect(createRuntime({ name: 'step' }).getStepTimeoutMs()).toBeUndefined();
       expect(createRuntime().getStepTimeoutMs()).toBeUndefined();
-    });
-  });
-
-  // The ordering here is the whole point: `StepIoService.rehydrateOutputs`
-  // snapshots only the ids that are evicted at entry, so an id that is resident
-  // at that moment is not in its fetch set. If the pin were taken after the
-  // await -- or not at all -- the concurrent eviction cycle could drop that
-  // output during the ES round trip, and it would be neither fetched nor
-  // resident when the caller reads it.
-  describe('rehydrateStepOutputs', () => {
-    it('pins the requested ids BEFORE awaiting rehydration', async () => {
-      const calls: string[] = [];
-      jest.spyOn(stepIoService, 'pinOutputsForRead').mockImplementation(() => {
-        calls.push('pin');
-      });
-      jest.spyOn(stepIoService, 'rehydrateOutputs').mockImplementation(async () => {
-        calls.push('rehydrate');
-      });
-
-      await underTest.rehydrateStepOutputs(['a', 'b']);
-
-      expect(calls).toEqual(['pin', 'rehydrate']);
-    });
-
-    it('pins the whole requested set, not just the evicted subset', async () => {
-      const pin = jest.spyOn(stepIoService, 'pinOutputsForRead').mockImplementation(() => {});
-      jest.spyOn(stepIoService, 'rehydrateOutputs').mockImplementation(async () => {});
-
-      await underTest.rehydrateStepOutputs(['a', 'b']);
-
-      expect(pin).toHaveBeenCalledWith(underTest.stepExecutionId, ['a', 'b']);
-    });
-
-    it('releases the pins under the same consumer id', () => {
-      const release = jest.spyOn(stepIoService, 'releaseReadPins').mockImplementation(() => {});
-
-      underTest.releaseReadOutputPins();
-
-      expect(release).toHaveBeenCalledWith(underTest.stepExecutionId);
     });
   });
 });

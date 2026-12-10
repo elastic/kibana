@@ -15,6 +15,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type {
   ChatCompletionReasoningEffort,
   ConnectorTelemetryMetadata,
@@ -52,6 +53,7 @@ import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -103,6 +105,7 @@ export interface CreateScopedRunnerDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   modelProvider: ModelProvider;
   toolsService: ToolsServiceStart;
@@ -356,9 +359,8 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       workflowExecutionId,
     });
 
-    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(
-      runnerDeps.savedObjects.getScopedClient(request)
-    );
+    const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
+    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
     const [
       experimentalEnabled,
       bashEnabled,
@@ -377,9 +379,17 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         .then((value) => !!value)
         .catch(() => false),
     ]);
+    // The memory setting is global, so it is a second settings read: skip it unless it can matter.
+    const memoryToolsEnabled =
+      experimentalEnabled && contextEngineEnabled
+        ? await runnerDeps.uiSettings
+            .globalAsScopedToClient(savedObjectsClient)
+            .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID)
+            .catch(() => false)
+        : false;
     const experimentalFeatures: ExperimentalFeatures = {
       skills: true,
-      aiIndices: contextEngineEnabled,
+      memoryTools: memoryToolsEnabled,
       sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,
       backgroundWake: experimentalEnabled,

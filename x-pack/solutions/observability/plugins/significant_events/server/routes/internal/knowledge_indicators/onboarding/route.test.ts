@@ -13,10 +13,15 @@ import {
 } from '@kbn/significant-events-schema';
 import { forbidden } from '@hapi/boom';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
+import { canOnboard } from '../extraction/select_supported_candidates';
 import { internalKIOnboardingRoutes } from './route';
 
 jest.mock('../../../utils/assert_significant_events_access', () => ({
   assertSignificantEventsAccess: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../extraction/select_supported_candidates', () => ({
+  canOnboard: jest.fn(),
 }));
 
 const mockResolveNightshiftModelForRequest = jest.fn(async ({ step }: { step: string }) =>
@@ -34,6 +39,8 @@ const bulkStatusRoute =
   internalKIOnboardingRoutes['POST /internal/streams/onboarding/_bulk_status'];
 const statusRoute =
   internalKIOnboardingRoutes['GET /internal/streams/{sourceId}/onboarding/_status'];
+const canOnboardRoute =
+  internalKIOnboardingRoutes['GET /internal/streams/{sourceId}/onboarding/_can_onboard'];
 type HandlerParams = Parameters<typeof route.handler>[0];
 
 const makeHandlerParams = ({
@@ -167,6 +174,30 @@ it('maps an unknown strict override to a 400 response', async () => {
   expect(run).not.toHaveBeenCalled();
 });
 
+describe('canOnboardRoute', () => {
+  it('reports why a source cannot be onboarded', async () => {
+    const handlerParams = {
+      params: { path: { sourceId: 'logs.test' } },
+      request: {},
+      server: {},
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({ source: { view_name: 'view-logs-test' } }),
+        },
+      }),
+    } as unknown as Parameters<typeof canOnboardRoute.handler>[0];
+
+    const refusal = {
+      canOnboard: false,
+      code: 'invalid_timestamp',
+      reason: 'no @timestamp',
+    } as const;
+    jest.mocked(canOnboard).mockResolvedValueOnce(refusal);
+    await expect(canOnboardRoute.handler(handlerParams)).resolves.toEqual(refusal);
+    expect(canOnboard).toHaveBeenCalledWith(expect.objectContaining({ index: 'view-logs-test' }));
+  });
+});
+
 describe('onboardingBulkStatusRoute', () => {
   it('returns not_started for ids outside the space catalog', async () => {
     const getStatuses = jest.fn().mockResolvedValue({
@@ -212,6 +243,53 @@ describe('onboardingBulkStatusRoute', () => {
       },
     });
     expect(assertSignificantEventsAccess).toHaveBeenCalled();
+  });
+
+  it('keeps the cancellation reason from a caller who cannot read the source', async () => {
+    const cancelled = (executionId: string) => ({
+      status: SignificantEventsWorkflowStatus.Canceled,
+      executionId,
+      cancellation: { code: 'invalid_timestamp', reason: 'names a field' },
+    });
+    const handlerParams = {
+      params: { body: { sourceIds: ['readable', 'unreadable'] } },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        licensing: {},
+        sourcesClient: {
+          list: jest.fn().mockResolvedValue({
+            sources: [
+              { id: 'readable', slug: 'slug-a' },
+              { id: 'unreadable', slug: 'slug-b' },
+            ],
+            total: 2,
+            page: 1,
+            per_page: 10_000,
+          }),
+          assertReadable: jest.fn(async (sourceId: string) => {
+            if (sourceId === 'unreadable') {
+              throw forbidden();
+            }
+          }),
+        },
+      }),
+      server: {},
+      workflowClients: {
+        streamsKIsOnboardingClient: {
+          getStatuses: jest.fn().mockResolvedValue({
+            readable: cancelled('exec-1'),
+            unreadable: cancelled('exec-2'),
+          }),
+        },
+      },
+    } as unknown as Parameters<typeof bulkStatusRoute.handler>[0];
+
+    const result = await bulkStatusRoute.handler(handlerParams);
+
+    expect(result).toEqual({
+      readable: cancelled('exec-1'),
+      unreadable: { ...cancelled('exec-2'), cancellation: { code: 'invalid_timestamp' } },
+    });
   });
 });
 

@@ -322,6 +322,16 @@ describe('unit connections', () => {
     ]);
   });
 
+  it('reuses the pipeline ID when reconnecting a source after a disconnect', () => {
+    const saved = connectSourceToDestination(unitWith([]), 'otlp-input', 'es-logs');
+    const origin = source('otlp-input');
+    const staged = disconnectLine(saved, origin, destination('es-logs'));
+    const connected = connectLine(staged, origin, destination('debug-out'));
+
+    expect(connected.unit.pipelines).toHaveLength(1);
+    expect(connected.unit.pipelines[0].id).toBe(saved.unit.pipelines[0].id);
+  });
+
   it('moves one line without wiring the previous source to the new destination', () => {
     const connected = connectSourceToDestination(
       connectSourceToDestination(unitWith([]), 'otlp-input', 'es-logs'),
@@ -933,6 +943,23 @@ describe('unit connections', () => {
   });
 
   describe('isolateSourceLine', () => {
+    it('reserves saved ids for both new pipelines when isolating a shared source line', () => {
+      const staged = unitWith([sharedPipeline()]);
+      const isolated = isolateSourceLine(
+        staged,
+        'otlp-input',
+        'es-logs',
+        new Set(['p-otlp-input'])
+      );
+
+      expect(isolated?.unit.unit.pipelines.map(({ id }) => id)).toEqual([
+        'main',
+        'p-otlp-input-2',
+        'p-otlp-input-3',
+      ]);
+      expect(isolated?.pipelineId).toBe('p-otlp-input-3');
+    });
+
     it('moves one fan-out line onto a pipeline of its own', () => {
       const unit = unitWith([
         {
@@ -1804,6 +1831,50 @@ describe('withoutUnconnectedWiring', () => {
       expect(getUnreachableScopes(reconnected)).toEqual([]);
     });
 
+    it('follows the new source when it replaces the unlinked one, and refuses one sharing no signal', () => {
+      const router = splitRouter();
+      router.unit.sources = [
+        ...router.unit.sources,
+        { id: 'mixed-in', type: 'otlp', supported_telemetry: ['metrics', 'traces'] },
+        { id: 'traces-in', type: 'otlp', supported_telemetry: ['traces'] },
+      ];
+      const unhooked = disconnectLine(
+        disconnectLine(router, source('metrics-in'), pipelineTarget('main')),
+        source('logs-in'),
+        pipelineTarget('main')
+      );
+
+      expect(canConnectLine(unhooked, source('traces-in'), pipelineTarget('main'))).toBe(false);
+      const swapped = connectLine(unhooked, source('mixed-in'), pipelineTarget('main'));
+
+      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['logs', 'metrics', 'traces']);
+      expect(getPipelineRoutingSignals(swapped, 'main')).toEqual({
+        current: ['metrics', 'traces'],
+        available: ['metrics', 'traces'],
+      });
+    });
+
+    it('restores both inputs in either order after both were unhooked', () => {
+      const bare = disconnectLine(
+        disconnectLine(splitRouter(), source('logs-in'), pipelineTarget('main')),
+        source('metrics-in'),
+        pipelineTarget('main')
+      );
+      const metricsBack = connectLine(bare, source('metrics-in'), pipelineTarget('main'));
+
+      expect(getPipelineRoutingSignals(metricsBack, 'main')).toEqual({
+        current: ['metrics'],
+        available: ['metrics'],
+      });
+      expect(canConnectLine(metricsBack, source('logs-in'), pipelineTarget('main'))).toBe(true);
+      expect(
+        getPipelineRoutingSignals(
+          connectLine(metricsBack, source('logs-in'), pipelineTarget('main')),
+          'main'
+        )
+      ).toEqual({ current: ['logs', 'metrics'], available: ['logs', 'metrics'] });
+    });
+
     it('reports an unscoped rule destination nothing reaches any more and drops it from the published copy', () => {
       const router = splitRouter();
       router.unit.pipelines[0].config = [
@@ -2073,6 +2144,38 @@ describe('routing signals', () => {
     ];
     return unit;
   };
+
+  it('offers only the signals of the remaining source once another source is unhooked', () => {
+    const unit = unitWith([
+      {
+        id: 'main',
+        supported_telemetry: ['logs', 'metrics'],
+        config: [
+          { name: 'sources', value: ['logs-in', 'metrics-in'] },
+          { name: 'routes', value: [{ destinations: ['es-all'] }] },
+        ],
+      },
+    ]);
+    unit.unit.sources = [
+      { id: 'logs-in', type: 'otlp', supported_telemetry: ['logs'] },
+      { id: 'metrics-in', type: 'otlp', supported_telemetry: ['metrics'] },
+    ];
+    unit.unit.destinations = [
+      { id: 'es-all', type: 'elasticsearch', supported_telemetry: ['logs', 'metrics'] },
+    ];
+    expect(getPipelineRoutingSignals(unit, 'main')).toEqual({
+      current: ['logs', 'metrics'],
+      available: ['logs', 'metrics'],
+    });
+
+    const unhooked = disconnectLine(unit, source('metrics-in'), pipelineTarget('main'));
+
+    expect(unhooked.unit.pipelines[0]?.supported_telemetry).toEqual(['logs', 'metrics']);
+    expect(getPipelineRoutingSignals(unhooked, 'main')).toEqual({
+      current: ['logs'],
+      available: ['logs'],
+    });
+  });
 
   it('offers the signals the incoming source sends beyond those of a narrowed routing node', () => {
     expect(getPipelineRoutingSignals(narrowedUnit(), 'main')).toEqual({

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../mock';
@@ -30,10 +30,12 @@ import {
 import { useGetOnePackagePolicyQuery } from '../../../../integrations/hooks';
 
 import { ExperimentalFeaturesService } from '../../../services';
+import { allowedExperimentalValues } from '../../../../../../common/experimental_features';
 
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
+import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 
-import { EditPackagePolicyPage } from '.';
+import { EditPackagePolicyForm, EditPackagePolicyPage } from '.';
 
 type MockFn = jest.MockedFunction<any>;
 
@@ -162,6 +164,7 @@ jest.mock('../../../hooks', () => {
         toasts: {
           addError: jest.fn(),
           addSuccess: jest.fn(),
+          addWarning: jest.fn(),
         },
       },
       docLinks: {
@@ -234,6 +237,19 @@ jest.mock('../create_package_policy_page/single_page_layout/components', () => {
     }),
   };
 });
+
+jest.mock(
+  '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate',
+  () => {
+    const actual = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    return {
+      ...actual,
+      useIdentityFederationSaveGate: jest.fn(actual.useIdentityFederationSaveGate),
+    };
+  }
+);
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
@@ -572,6 +588,201 @@ describe('edit package policy page', () => {
     });
   });
 
+  // The package from the default mock, with one var group the policy has no saved selection for.
+  const mockPackageWithVarGroups = () => {
+    const getPackageInfo = (sendGetPackageInfoByKey as MockFn).getMockImplementation()!;
+    (sendGetPackageInfoByKey as MockFn).mockImplementationOnce(async (...args: unknown[]) => {
+      const response = await getPackageInfo(...args);
+      return {
+        ...response,
+        data: {
+          item: {
+            ...response.data.item,
+            var_groups: [
+              {
+                name: 'auth_method',
+                title: 'Auth method',
+                selector_title: 'Select auth method',
+                options: [
+                  { name: 'api_key', title: 'API key', vars: ['api_key'] },
+                  { name: 'oauth', title: 'OAuth', vars: ['client_id'] },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    });
+  };
+
+  it('writes the var_group selection inferred from a legacy policy through the built-in define step', async () => {
+    mockPackageWithVarGroups();
+    // A policy that predates var_groups: the OAuth option's var is populated, nothing is saved.
+    const legacyPolicy = {
+      ...mockPackagePolicy,
+      vars: { client_id: { type: 'text', value: 'my-client' } },
+    };
+    (useGetOnePackagePolicyQuery as MockFn).mockReturnValue({ data: { item: legacyPolicy } });
+    (sendGetOnePackagePolicy as MockFn).mockResolvedValue({ data: { item: legacyPolicy } });
+
+    render();
+
+    // Read from the policy the configure step receives, not from the separately derived prop. The
+    // first option (`api_key`) is what the create-flow default and the selector's fallback would
+    // write, so `oauth` can only come from inferring on the edit page.
+    await waitFor(() => {
+      expect(lastStepConfigureProps?.packagePolicy.var_group_selections).toEqual({
+        auth_method: 'oauth',
+      });
+    });
+  });
+
+  it('does not write var_group selections while a replace-define-step extension owns the define step', async () => {
+    mockPackageWithVarGroups();
+    let policySeenByExtension: any;
+    const RecordingExtension = (props: any) => {
+      policySeenByExtension = props.newPolicy;
+      return <div data-test-subj="replacedDefineStep" />;
+    };
+    (useUIExtension as MockFn).mockImplementation((_packageName: string, view: string) =>
+      view === 'package-policy-replace-define-step'
+        ? { view, Component: React.lazy(async () => ({ default: RecordingExtension })) }
+        : undefined
+    );
+
+    render();
+
+    await renderResult.findByTestId('replacedDefineStep');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(policySeenByExtension.var_group_selections).toBeUndefined();
+  });
+
+  describe('AWS Identity Federation save gate', () => {
+    const mockSaveGate = jest.mocked(useIdentityFederationSaveGate);
+    const { useIdentityFederationSaveGate: actualSaveGate } = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    const gateResult = (overrides: Partial<ReturnType<typeof useIdentityFederationSaveGate>>) => ({
+      identityFederationProvider: undefined,
+      identityFederation: undefined,
+      onIdentityFederationReadyChange: jest.fn(),
+      onIacTemplateRecorded: jest.fn(),
+      isIdentityFederationSaveBlocked: false,
+      persistRecordedIacTemplateAfterSave: jest.fn().mockResolvedValue(undefined),
+      hasRecordedIacTemplate: false,
+      hasNoEnabledInputs: false,
+      onCallbackWaitingChange: jest.fn(),
+      isInputToggleLocked: false,
+      newIdentityLaunch: undefined,
+      onNewIdentityLaunchChange: jest.fn(),
+      newIdentityDraft: undefined,
+      onNewIdentityDraftChange: jest.fn(),
+      ...overrides,
+    });
+
+    afterEach(() => {
+      mockSaveGate.mockImplementation(actualSaveGate);
+    });
+
+    const editAnInput = async () => {
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+      fireEvent.click(renderResult.getByRole('switch'));
+    };
+
+    it('hosts the save gate as the edit page', async () => {
+      render();
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true })
+        );
+      });
+    });
+
+    // The upgrade page renders this form with forceUpgrade, so upgrades follow the edit rules.
+    it('hosts the save gate as the edit page on an upgrade', async () => {
+      renderResult = testRenderer.render(
+        <EditPackagePolicyForm packagePolicyId="nginx-1" policyId="agent-policy-1" forceUpgrade />,
+        { legacyRoot: true }
+      );
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true })
+        );
+      });
+    });
+
+    it('keeps Save disabled while the identity is not ready', async () => {
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ identityFederationProvider: 'aws', isIdentityFederationSaveBlocked: true })
+      );
+
+      render();
+      await editAnInput();
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('lets the user save a launched stack update with no other change', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ hasRecordedIacTemplate: true }));
+
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
+    });
+
+    it('keeps Save disabled with no change and no launched update', async () => {
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('writes the recorded stack-update template after the policy saves', async () => {
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(sendUpdatePackagePolicy).mock.invocationCallOrder[0]).toBeLessThan(
+        persist.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('writes nothing when the save fails', async () => {
+      (sendUpdatePackagePolicy as MockFn).mockResolvedValue({ error: { statusCode: 500 } });
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => {
+        expect(useStartServices().notifications.toasts.addError).toHaveBeenCalled();
+      });
+      expect(persist).not.toHaveBeenCalled();
+    });
+  });
+
   it('passes useWidePageLayout from the replace-define-step extension to the layout', async () => {
     (useUIExtension as MockFn).mockImplementation((_packageName: string, view: string) => {
       if (view === 'package-policy-replace-define-step') {
@@ -644,6 +855,237 @@ describe('edit package policy page', () => {
           'This integration is ready to be upgraded from version 1.3.0 to 1.4.0. Review the changes below and save to upgrade.'
         )
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('agent version incompatibility', () => {
+    const getPackageInfoByKey = jest.mocked(sendGetPackageInfoByKey);
+    let actualGetPackageInfoByKey: ReturnType<typeof getPackageInfoByKey.getMockImplementation>;
+
+    beforeEach(() => {
+      actualGetPackageInfoByKey = getPackageInfoByKey.getMockImplementation();
+      // Every package version requires agents on 9.4 or later
+      getPackageInfoByKey.mockImplementation(async (...args) => {
+        const response = await actualGetPackageInfoByKey!(...args);
+        return {
+          ...response,
+          data: {
+            ...response.data!,
+            item: { ...response.data!.item, conditions: { agent: { version: '^9.4.0' } } },
+          },
+        };
+      });
+      (sendBulkGetAgentPolicies as MockFn).mockResolvedValue({
+        data: {
+          items: [
+            {
+              id: 'agent-policy-1',
+              name: 'Agent policy 1',
+              active_agents_per_version: [{ version: '9.3.1', count: 2 }],
+            },
+          ],
+        },
+      });
+    });
+
+    afterEach(() => {
+      getPackageInfoByKey.mockImplementation(actualGetPackageInfoByKey!);
+    });
+
+    it('requires an acknowledgement before upgrading', async () => {
+      (useUIExtension as MockFn)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        })
+        .mockReturnValueOnce(undefined)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit-tabs',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        });
+      (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+        data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+      });
+
+      render();
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('incompatibleAgentVersionCallout')).toBeInTheDocument();
+      });
+      const upgradeBtn = renderResult.getByText(/Upgrade integration/).closest('button')!;
+      expect(upgradeBtn).toBeDisabled();
+
+      fireEvent.click(renderResult.getByTestId('acknowledgeAgentVersionIncompatibilityCheckbox'));
+      await waitFor(() => expect(upgradeBtn).not.toBeDisabled());
+
+      fireEvent.click(upgradeBtn);
+
+      await waitFor(() => {
+        expect(sendUpdatePackagePolicy).toHaveBeenCalledWith(
+          'nginx-1',
+          expect.objectContaining({ acknowledge_agent_version_incompatibility: true }),
+          expect.anything()
+        );
+      });
+    });
+
+    it('does not require an acknowledgement when the agents already lack the inputs', async () => {
+      // The current package version has the same condition
+      (sendGetOnePackagePolicy as MockFn).mockResolvedValue({
+        data: { item: { ...mockPackagePolicy, package_agent_version_condition: '^9.4.0' } },
+      });
+      (useUIExtension as MockFn)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        })
+        .mockReturnValueOnce(undefined)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit-tabs',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        });
+      (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+        data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+      });
+
+      render();
+
+      await waitFor(() => {
+        expect(renderResult.getByText(/Upgrade integration/).closest('button')!).not.toBeDisabled();
+      });
+      expect(renderResult.queryByTestId('incompatibleAgentVersionCallout')).toBeNull();
+    });
+
+    it('asks to acknowledge an incompatibility reported by Fleet that the agent counts do not show', async () => {
+      // e.g. without the Agents Read privilege, the agent policies have no agent counts
+      (sendBulkGetAgentPolicies as MockFn).mockResolvedValue({
+        data: { items: [{ id: 'agent-policy-1', name: 'Agent policy 1' }] },
+      });
+      (sendUpdatePackagePolicy as MockFn).mockResolvedValueOnce({
+        error: {
+          statusCode: 400,
+          message: 'Cannot upgrade nginx to 1.4.0',
+          attributes: {
+            type: 'agent_version_incompatible',
+            agent_version_block: {
+              package_name: 'nginx',
+              package_version: '1.4.0',
+              version_condition: '^9.4.0',
+            },
+          },
+        },
+      });
+      (useUIExtension as MockFn)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        })
+        .mockReturnValueOnce(undefined)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit-tabs',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        });
+      (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+        data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+      });
+
+      render();
+
+      let upgradeBtn: HTMLElement;
+      await waitFor(() => {
+        upgradeBtn = renderResult.getByText(/Upgrade integration/).closest('button')!;
+        expect(upgradeBtn).not.toBeDisabled();
+      });
+      expect(renderResult.queryByTestId('incompatibleAgentVersionCallout')).toBeNull();
+
+      fireEvent.click(upgradeBtn!);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('incompatibleAgentVersionCallout')).toBeInTheDocument();
+      });
+      expect(upgradeBtn!).toBeDisabled();
+
+      fireEvent.click(renderResult.getByTestId('acknowledgeAgentVersionIncompatibilityCheckbox'));
+      await waitFor(() => expect(upgradeBtn).not.toBeDisabled());
+      fireEvent.click(upgradeBtn!);
+
+      await waitFor(() => {
+        expect(sendUpdatePackagePolicy).toHaveBeenLastCalledWith(
+          'nginx-1',
+          expect.objectContaining({ acknowledge_agent_version_incompatibility: true }),
+          expect.anything()
+        );
+      });
+    });
+
+    it('does not require an acknowledgement without version-specific policies', async () => {
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
+        ...allowedExperimentalValues,
+        enableVersionSpecificPolicies: false,
+      });
+      (useUIExtension as MockFn)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        })
+        .mockReturnValueOnce(undefined)
+        .mockReturnValueOnce({
+          view: 'package-policy-edit-tabs',
+          useLatestPackageVersion: true,
+          Component: TestComponent,
+        });
+      (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+        data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+      });
+
+      try {
+        render();
+
+        await waitFor(() => {
+          expect(renderResult.getByTestId('incompatibleAgentVersionCallout')).toBeInTheDocument();
+          expect(
+            renderResult.getByText(/Upgrade integration/).closest('button')!
+          ).not.toBeDisabled();
+        });
+        const callout = renderResult.getByTestId('incompatibleAgentVersionCallout');
+        // The agents keep the integration's inputs: there is no data loss to acknowledge
+        expect(callout).not.toHaveTextContent('would stop collecting');
+        expect(
+          renderResult.queryByTestId('acknowledgeAgentVersionIncompatibilityCheckbox')
+        ).toBeNull();
+        expect(renderResult.getByText('Ready to upgrade')).toBeInTheDocument();
+      } finally {
+        jest.mocked(ExperimentalFeaturesService.get).mockRestore();
+      }
+    });
+
+    it('does not require an acknowledgement for other edits', async () => {
+      render();
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('incompatibleAgentVersionCallout')).toBeInTheDocument();
+      });
+      expect(
+        renderResult.queryByTestId('acknowledgeAgentVersionIncompatibilityCheckbox')
+      ).toBeNull();
+
+      fireEvent.click(renderResult.getByRole('switch'));
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => {
+        expect(sendUpdatePackagePolicy).toHaveBeenCalledWith(
+          'nginx-1',
+          expect.not.objectContaining({ acknowledge_agent_version_incompatibility: true }),
+          expect.anything()
+        );
+      });
     });
   });
 

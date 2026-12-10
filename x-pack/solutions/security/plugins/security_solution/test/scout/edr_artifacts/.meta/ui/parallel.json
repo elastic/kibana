@@ -1,5 +1,5 @@
 {
-  "sha1": "b446df1fb36f42416ef20e52b1c9b0dbc954dac7",
+  "sha1": "b54572d094c1e080dbe5ac43648c22da94f86515",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -27,8 +27,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_match_operator_suite.ts",
-        "line": 49,
-        "column": 24
+        "line": 48,
+        "column": 69
       }
     },
     {
@@ -43,8 +43,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_match_operator_suite.ts",
-        "line": 49,
-        "column": 24
+        "line": 48,
+        "column": 69
       }
     },
     {
@@ -59,7 +59,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 51,
+        "line": 50,
         "column": 100
       }
     },
@@ -75,7 +75,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 78,
+        "line": 77,
         "column": 11
       }
     },
@@ -91,7 +91,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 106,
+        "line": 107,
         "column": 15
       }
     },
@@ -107,7 +107,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/blocklist_operator_suite.ts",
-        "line": 126,
+        "line": 129,
         "column": 17
       }
     },
@@ -123,29 +123,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
-        "line": 40,
-        "column": 14
-      }
-    },
-    {
-      "id": "edf2dd4b5f801db-45597b4c204d659",
-      "title": "Artifact tabs in Policy Details page — Blocklist READ user can view artifacts but cannot assign or remove",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
-        "line": 44,
+        "line": 50,
         "column": 5
       }
     },
     {
-      "id": "edf2dd4b5f801db-fb89d1881f5515d",
-      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can add an artifact from the policy tab",
+      "id": "edf2dd4b5f801db-410c4f1c48cbb6d",
+      "title": "Artifact tabs in Policy Details page — Blocklist READ user can view artifacts but cannot add, assign, or remove",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -155,8 +139,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
-        "line": 87,
-        "column": 13
+        "line": 61,
+        "column": 38
+      }
+    },
+    {
+      "id": "edf2dd4b5f801db-e441b771da69183",
+      "title": "Artifact tabs in Policy Details page — Blocklist ALL user can add an artifact from an empty tab",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
+        "line": 120,
+        "column": 19
       }
     },
     {
@@ -171,8 +171,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
-        "line": 129,
-        "column": 13
+        "line": 156,
+        "column": 21
       }
     },
     {
@@ -187,8 +187,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
-        "line": 170,
-        "column": 29
+        "line": 196,
+        "column": 12
       }
     },
     {
@@ -203,13 +203,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
-        "line": 39,
-        "column": 9
+        "line": 56,
+        "column": 60
       }
     },
     {
-      "id": "57f13a66d43f775-774b1de7df8ec37",
-      "title": "Artifact list page — Blocklist READ user sees the list page without add",
+      "id": "57f13a66d43f775-ea665a9ca5d0bf3",
+      "title": "Artifact list page — Blocklist READ user sees empty state without add",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -219,8 +219,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
-        "line": 48,
-        "column": 29
+        "line": 73,
+        "column": 7
       }
     },
     {
@@ -235,8 +235,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
-        "line": 58,
-        "column": 17
+        "line": 83,
+        "column": 29
       }
     },
     {
@@ -251,8 +251,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
-        "line": 81,
-        "column": 29
+        "line": 155,
+        "column": 17
       }
     },
     {
@@ -590,6 +590,54 @@
       }
     },
     {
+      "id": "8f109d4450943ac-6e3225d0c78641b",
+      "title": "Event Filters — edit the condition value updates the value after typing a space, Backspace and a suffix",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters.spec.ts",
+        "line": 66,
+        "column": 21
+      }
+    },
+    {
+      "id": "8f109d4450943ac-10e5a24eea24f95",
+      "title": "Event Filters — edit the condition value updates the value by typing a suffix without Backspace",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters.spec.ts",
+        "line": 84,
+        "column": 22
+      }
+    },
+    {
+      "id": "8f109d4450943ac-229d92369579f68",
+      "title": "Event Filters — edit the condition value shows value suggestions again after the value is cleared",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/event_filters.spec.ts",
+        "line": 93,
+        "column": 60
+      }
+    },
+    {
       "id": "284eb0f2fe043d6-6365d0af05160da",
       "title": "Artifact tabs in Policy Details page — Host isolation exceptions Tab is hidden when the user has no artifact privilege",
       "expectedStatus": "passed",
@@ -667,6 +715,102 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
         "line": 187,
         "column": 29
+      }
+    },
+    {
+      "id": "9667109acb83f7a-9b14c972faacd03",
+      "title": "Artifact list page — Host isolation exceptions T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 72,
+        "column": 54
+      }
+    },
+    {
+      "id": "9667109acb83f7a-36b31a8283ffe4d",
+      "title": "Artifact list page — Host isolation exceptions READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 84,
+        "column": 9
+      }
+    },
+    {
+      "id": "9667109acb83f7a-e76515e18156003",
+      "title": "Artifact list page — Host isolation exceptions READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 91,
+        "column": 29
+      }
+    },
+    {
+      "id": "9667109acb83f7a-62b79f9e7c2c97e",
+      "title": "Artifact list page — Host isolation exceptions WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 158,
+        "column": 25
+      }
+    },
+    {
+      "id": "9667109acb83f7a-8ca946bef75f19f",
+      "title": "Artifact list page — Host isolation exceptions WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 165,
+        "column": 23
+      }
+    },
+    {
+      "id": "5a47fc7a53789bd-329afaaa93aedf6",
+      "title": "Host isolation exceptions — edit the IP WRITE user can replace the IP with a CIDR range",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/host_isolation_exceptions.spec.ts",
+        "line": 29,
+        "column": 10
       }
     },
     {

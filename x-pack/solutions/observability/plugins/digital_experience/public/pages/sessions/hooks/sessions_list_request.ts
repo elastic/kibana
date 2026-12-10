@@ -45,6 +45,8 @@ export const sessionsListRequestQuery = ({
       withJsErrors: state.withJsErrors ? 'true' : undefined,
       withFailedRequests: state.withFailedRequests ? 'true' : undefined,
       withFrustration: state.withFrustration ? 'true' : undefined,
+      withReplay: state.withReplay ? 'true' : undefined,
+      withoutUser: state.withoutUser ? 'true' : undefined,
       frustrationTarget: state.frustrationTarget,
       frustrationPage: state.frustrationPage,
       minDurationMs: duration?.minDurationMs,
