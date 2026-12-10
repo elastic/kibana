@@ -22,7 +22,9 @@ export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 export interface RuleSearchRuleDocument {
   type: 'rule';
   space_id: string;
-  /** The saved object id of the rule. */
+  /** The saved object id of the rule, as `kibana.alert.rule.uuid` in alerts. */
+  rule_uuid: string;
+  /** The same for a prebuilt rule in every space, as `kibana.alert.rule.rule_id` in alerts. */
   rule_id: string;
   source_updated_at: string;
   text: string;
@@ -35,8 +37,8 @@ export interface RuleSearchMarkerDocument {
   first_sync_complete: boolean;
 }
 
-export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
-  `rule:${spaceId}:${ruleId}`;
+export const ruleSearchDocumentId = (spaceId: string, ruleUuid: string): string =>
+  `rule:${spaceId}:${ruleUuid}`;
 
 const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
 
@@ -45,6 +47,7 @@ const MAPPINGS: MappingTypeMapping = {
   properties: {
     type: { type: 'keyword' },
     space_id: { type: 'keyword' },
+    rule_uuid: { type: 'keyword' },
     rule_id: { type: 'keyword' },
     source_updated_at: { type: 'date' },
     text: {
@@ -114,14 +117,14 @@ export const writeRuleSearchMarker = async (
 export const deleteRuleSearchDocumentsNotIn = async (
   esClient: ElasticsearchClient,
   spaceId: string,
-  ruleIds: readonly string[]
+  ruleUuids: readonly string[]
 ): Promise<number> => {
   const result = await esClient.deleteByQuery({
     index: RULE_SEARCH_INDEX,
     query: {
       bool: {
         filter: [{ term: { type: 'rule' } }, { term: { space_id: spaceId } }],
-        must_not: [{ terms: { rule_id: [...ruleIds] } }],
+        must_not: [{ terms: { rule_uuid: [...ruleUuids] } }],
       },
     },
     refresh: true,

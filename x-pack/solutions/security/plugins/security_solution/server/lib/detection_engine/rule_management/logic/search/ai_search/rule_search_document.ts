@@ -52,7 +52,8 @@ export const buildRuleSearchDocument = (
   return {
     type: 'rule',
     space_id: spaceId,
-    rule_id: rule.id,
+    rule_uuid: rule.id,
+    rule_id: rule.params.ruleId,
     source_updated_at: new Date(rule.updatedAt).toISOString(),
     text,
     text_hash: hashRuleSearchText(text),

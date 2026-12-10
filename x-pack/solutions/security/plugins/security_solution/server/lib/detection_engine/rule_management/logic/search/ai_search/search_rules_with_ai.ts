@@ -30,7 +30,7 @@ const MIN_BEST_SCORE = 0.1;
 const MAX_RESULTS = 20;
 const CANDIDATES = 50;
 
-type Candidate = Pick<RuleSearchRuleDocument, 'rule_id' | 'text'>;
+type Candidate = Pick<RuleSearchRuleDocument, 'rule_uuid' | 'text'>;
 
 const findCandidates = async ({
   esClient,
@@ -46,13 +46,13 @@ const findCandidates = async ({
   const scope: QueryDslQueryContainer[] = [
     { term: { type: 'rule' } },
     { term: { space_id: spaceId } },
-    ...(filteredRuleIds ? [{ terms: { rule_id: filteredRuleIds } }] : []),
+    ...(filteredRuleIds ? [{ terms: { rule_uuid: filteredRuleIds } }] : []),
   ];
   const result = await esClient.search<Candidate>(
     {
       index: RULE_SEARCH_INDEX,
       size: CANDIDATES,
-      _source: ['rule_id', 'text'],
+      _source: ['rule_uuid', 'text'],
       timeout: `${RULE_AI_SEARCH_TIMEOUT_MS}ms`,
       retriever: {
         rrf: {
@@ -103,7 +103,7 @@ const rerank = async (
   if (scored.length === 0 || scored[0].relevance_score < MIN_BEST_SCORE) {
     return [];
   }
-  return scored.slice(0, MAX_RESULTS).map(({ index }) => candidates[index].rule_id);
+  return scored.slice(0, MAX_RESULTS).map(({ index }) => candidates[index].rule_uuid);
 };
 
 export interface SearchRulesWithAiParams {
@@ -181,7 +181,7 @@ export const searchRulesWithAi = async ({
   const found = await findRules({
     rulesClient,
     filter,
-    ruleIds: candidates.map(({ rule_id: ruleId }) => ruleId),
+    ruleIds: candidates.map(({ rule_uuid: ruleUuid }) => ruleUuid),
     fields,
     page: 1,
     perPage: candidates.length,
@@ -189,7 +189,7 @@ export const searchRulesWithAi = async ({
     sortOrder: undefined,
   });
   const rulesById = new Map(found.data.map((rule) => [rule.id, rule]));
-  const existing = candidates.filter(({ rule_id: ruleId }) => rulesById.has(ruleId));
+  const existing = candidates.filter(({ rule_uuid: ruleUuid }) => rulesById.has(ruleUuid));
   if (existing.length === 0) {
     return [];
   }
