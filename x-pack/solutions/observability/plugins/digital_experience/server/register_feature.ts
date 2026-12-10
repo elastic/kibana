@@ -123,6 +123,13 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
           'xpack.digitalExperience.featureRegistry.remoteClustersSubFeatureName',
           { defaultMessage: 'Remote clusters' }
         ),
+        description: i18n.translate(
+          'xpack.digitalExperience.featureRegistry.remoteClustersSubFeatureDescription',
+          {
+            defaultMessage:
+              'Users with this privilege can see the alias and connection state of every remote cluster configured in Elasticsearch, whichever ones they search, and choose which of them the views of the space search.',
+          }
+        ),
         privilegeGroups: [
           {
             groupType: 'independent',

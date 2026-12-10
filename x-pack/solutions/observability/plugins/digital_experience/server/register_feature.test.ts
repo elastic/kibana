@@ -89,6 +89,10 @@ describe('registerDigitalExperienceFeature', () => {
     const [, , remoteClusters] = registerKibanaFeature.mock.calls[0][0].subFeatures;
     // The choice is the space's, so no all-spaces requirement.
     expect(remoteClusters.requireAllSpaces).toBeUndefined();
+    // Administrators see what the privilege reveals before they grant it.
+    expect(remoteClusters.description).toMatch(
+      /alias and connection state of every remote cluster/
+    );
     expect(remoteClusters.privilegeGroups).toEqual([
       {
         groupType: 'independent',

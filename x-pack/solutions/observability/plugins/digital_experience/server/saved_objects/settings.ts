@@ -8,7 +8,11 @@
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import { MAX_SELECTED_REMOTE_CLUSTERS, REMOTE_CLUSTER_NAME_MAX_LENGTH } from '../../common/indices';
+import {
+  MAX_SELECTED_REMOTE_CLUSTERS,
+  REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  REMOTE_CLUSTER_NAME_PATTERN,
+} from '../../common/indices';
 
 export const SETTINGS_SO_TYPE = 'digital-experience-settings';
 /** The only object of the type in a space, which the type's namespace makes unique. */
@@ -16,8 +20,17 @@ export const SETTINGS_SO_ID = 'digital-experience-settings';
 
 const settingsAttributesV1 = schema.object({
   useAllRemoteClusters: schema.boolean(),
+  // The names go into every view's index expression, so the object itself only holds valid ones,
+  // whoever writes it.
   selectedRemoteClusters: schema.arrayOf(
-    schema.string({ minLength: 1, maxLength: REMOTE_CLUSTER_NAME_MAX_LENGTH }),
+    schema.string({
+      minLength: 1,
+      maxLength: REMOTE_CLUSTER_NAME_MAX_LENGTH,
+      validate: (name) =>
+        REMOTE_CLUSTER_NAME_PATTERN.test(name)
+          ? undefined
+          : `[${name}] is not a valid remote cluster name`,
+    }),
     { maxSize: MAX_SELECTED_REMOTE_CLUSTERS }
   ),
 });
@@ -32,6 +45,9 @@ export const settingsAttributesSchema = settingsAttributesV1.extends({}, { unkno
 export const settingsSavedObjectType: SavedObjectsType = {
   name: SETTINGS_SO_TYPE,
   hidden: false,
+  // Only the plugin's routes write it, as the user with the privilege, so the saved objects API
+  // does not expose it.
+  hiddenFromHttpApis: true,
   namespaceType: 'single',
   management: {
     displayName: i18n.translate('xpack.digitalExperience.savedObject.settings.displayName', {
