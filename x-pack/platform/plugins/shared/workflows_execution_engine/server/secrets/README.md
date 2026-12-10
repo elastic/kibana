@@ -36,7 +36,7 @@ fails the step, and a log event that cannot be checked is dropped.
 
 `secret_leaks.test.ts` runs whole workflows against a service that sends the value back in every
 form, in the output, in a failure and in a thrown error, and looks for the value in everything the
-run stored, logged or published. It also checks that the search can fail: with the scrubber off, it does.
+run stored, logged or published.
 
 Because masking is by value, a literal in the YAML or a field of a response that equals a secret is
 masked too. When two secrets have the same value, the mask names only the first, so that nobody can
@@ -44,8 +44,8 @@ tell that they are equal.
 
 ## Known limits, to discuss with product
 
-Each of these is checked by the last group of `secret_leaks.test.ts`, which fails when the scrubber
-starts to find one.
+Each of the transformations in (1) is checked by the last group of `secret_leaks.test.ts`, which
+fails when the scrubber starts to find one.
 
 1. **A service that changes the value.** Not found: a hash, the value reversed, a part of it, split
    across fields, with a character added, as HTML numeric entities, in hex with separators, encoded
