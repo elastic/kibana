@@ -50,6 +50,7 @@ export const CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS = {
   WAITING_FOR_REPORT: 'cloudConnectorIacCheckWaitingForReport',
   REPORT_UNWATCHED: 'cloudConnectorIacCheckReportUnwatched',
   STOP_WAITING_BUTTON: 'cloudConnectorIacCheckStopWaitingButton',
+  UPDATED_CALLOUT: 'cloudConnectorIacCheckUpdatedCallout',
   IAC_CHECK_TEMPLATE_ERROR_CALLOUT: 'cloudConnectorIacCheckTemplateErrorCallout',
 };
 

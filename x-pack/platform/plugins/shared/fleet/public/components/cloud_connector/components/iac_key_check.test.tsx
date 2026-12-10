@@ -1211,6 +1211,45 @@ describe('IacKeyCheck', () => {
       expect(mockToastSuccess).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a callout in place, in a success state, once the report has made the template match', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      setCallback({ status: 'received', created: { id: 'connector-1', name: 'my-identity' } });
+      const onValidityChange = jest.fn();
+
+      const { rerender } = renderWithIntl(
+        <IacKeyCheck {...defaultProps} onValidityChange={onValidityChange} />
+      );
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledTimes(1));
+      // Until the verdict is fetched again, the callout stays as it was.
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)
+      ).toBeInTheDocument();
+
+      // The re-fetched verdict matches: the check does not vanish, it says the update landed.
+      mockVerifyResult({ matches: true, integrations: [] });
+      rerender(
+        withProviders(<IacKeyCheck {...defaultProps} onValidityChange={onValidityChange} />)
+      );
+
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATED_CALLOUT)
+      ).toHaveTextContent('CloudFormation stack updated');
+      await waitFor(() => expect(onValidityChange).toHaveBeenLastCalledWith(true));
+    });
+
+    it('shows nothing for a template that matched without a report', () => {
+      mockVerifyResult({ matches: true, integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATED_CALLOUT)
+      ).not.toBeInTheDocument();
+    });
+
     it('handles the report of a relaunch for the same identity as a report of its own', async () => {
       mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
       const getLaunchStackParams = captureGetLaunchStackParams();
