@@ -29,7 +29,11 @@ import {
   toFeatureSummary,
   toFeatureProjection,
 } from './reconcile_features';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
+import type { KnowledgeIndicatorFeaturesIdentificationFailureCode } from '../../telemetry/ebt';
 import { FeatureNotEnabledError } from '../../errors/feature_not_enabled_error';
 
 export { findSimilarFeatures } from './feature_similarity_search';
@@ -167,6 +171,7 @@ export interface FeaturesIdentifiedTelemetry {
   has_filtered_documents: boolean;
   duration_ms: number;
   state: 'success' | 'failure' | 'canceled';
+  error_code?: KnowledgeIndicatorFeaturesIdentificationFailureCode;
   features_new: number;
   features_updated: number;
   features_remapped: number;
@@ -190,11 +195,25 @@ export interface TelemetryContext {
   has_filtered_documents: boolean;
 }
 
+/** Maps a feature identification failure to the bounded code reported in telemetry. */
+export const toFeatureIdentificationFailureCode = (
+  error: unknown,
+  signal: AbortSignal
+): KnowledgeIndicatorFeaturesIdentificationFailureCode => {
+  if (error instanceof FeatureIdentificationAgentError) {
+    return error.reason;
+  }
+  return signal.aborted ? 'aborted' : 'internal_error';
+};
+
 export function buildTelemetry(
   ctx: TelemetryContext,
   durationMs: number,
   outcome:
-    | { state: 'failure' | 'canceled' }
+    | {
+        state: 'failure' | 'canceled';
+        errorCode: KnowledgeIndicatorFeaturesIdentificationFailureCode;
+      }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -210,6 +229,7 @@ export function buildTelemetry(
       ...ctx,
       duration_ms: durationMs,
       state: outcome.state,
+      error_code: outcome.errorCode,
       features_new: 0,
       features_updated: 0,
       features_remapped: 0,
@@ -269,7 +289,7 @@ interface InferredIterationResult {
   filtersCapped: boolean;
   hasFilteredDocuments: boolean;
   outcome:
-    | { state: 'failure' }
+    | { state: 'failure'; errorCode: KnowledgeIndicatorFeaturesIdentificationFailureCode }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -357,7 +377,7 @@ async function runInferredIteration({
       totalFilters,
       filtersCapped,
       hasFilteredDocuments,
-      outcome: { state: 'failure' },
+      outcome: { state: 'failure', errorCode: toFeatureIdentificationFailureCode(error, signal) },
     };
   }
 
@@ -501,7 +521,9 @@ export async function identifyInferredFeatures({
       updatedFeatures: [],
     };
 
-    trackFeaturesIdentified?.(buildTelemetry(telemetryCtx, durationMs, { state: 'failure' }));
+    trackFeaturesIdentified?.(
+      buildTelemetry(telemetryCtx, durationMs, { state: 'failure', errorCode: outcome.errorCode })
+    );
 
     return {
       hasDocuments: true,

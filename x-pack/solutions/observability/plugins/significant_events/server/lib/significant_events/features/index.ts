@@ -11,6 +11,7 @@ export { deriveSuccessCount, deriveTotalTokensUsed } from './iteration_state';
 export {
   identifyInferredFeatures,
   buildTelemetry,
+  toFeatureIdentificationFailureCode,
   KNOWN_FEATURE_IDS_MAX_CHARS,
 } from './identify_inferred_features';
 export type {

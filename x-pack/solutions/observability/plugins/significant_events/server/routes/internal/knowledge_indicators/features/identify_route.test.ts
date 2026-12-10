@@ -50,6 +50,9 @@ jest.mock('../../../../lib/significant_events/features', () => ({
   buildTelemetry: jest.requireActual(
     '../../../../lib/significant_events/features/identify_inferred_features'
   ).buildTelemetry,
+  toFeatureIdentificationFailureCode: jest.requireActual(
+    '../../../../lib/significant_events/features/identify_inferred_features'
+  ).toFeatureIdentificationFailureCode,
   prepareInferredSampling: jest.fn(),
   identifyInferredFeatures: (...args: unknown[]) => mockIdentifyInferredFeatures(...args),
   identifyComputedFeatures: (...args: unknown[]) => mockIdentifyComputedFeatures(...args),
@@ -558,7 +561,12 @@ describe('inferred feature identification route', () => {
     expect(routeLogger.error).not.toHaveBeenCalled();
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
-      expect.objectContaining({ state: 'canceled', source_id: 'logs.test', run_id: 'run-1' }),
+      expect.objectContaining({
+        state: 'canceled',
+        error_code: 'aborted',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
       request
     );
     expect(ensureEnabled).not.toHaveBeenCalled();
@@ -576,7 +584,12 @@ describe('inferred feature identification route', () => {
     );
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
-      expect.objectContaining({ state: 'failure', source_id: 'logs.test', run_id: 'run-1' }),
+      expect.objectContaining({
+        state: 'failure',
+        error_code: 'internal_error',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
       request
     );
   });

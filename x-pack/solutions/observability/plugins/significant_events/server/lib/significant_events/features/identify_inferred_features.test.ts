@@ -7,15 +7,20 @@
 
 import type { Feature } from '@kbn/significant-events-schema';
 import { loggerMock } from '@kbn/logging-mocks';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
 import {
   buildKnownFeatureIds,
   buildTelemetry,
   identifyInferredFeatures,
   selectPreviouslyIdentifiedFeatures,
+  toFeatureIdentificationFailureCode,
 } from './identify_inferred_features';
 
 jest.mock('./identify_features_via_agent', () => ({
+  ...jest.requireActual('./identify_features_via_agent'),
   executeFeatureIdentificationAgent: jest.fn(),
 }));
 
@@ -133,10 +138,11 @@ describe('buildTelemetry', () => {
   it.each(['failure', 'canceled'] as const)(
     'zero-fills deduplication counters when %s',
     (state) => {
-      expect(buildTelemetry(context, 100, { state })).toEqual(
+      expect(buildTelemetry(context, 100, { state, errorCode: 'aborted' })).toEqual(
         expect.objectContaining({
           workflow_execution_id: context.workflow_execution_id,
           state,
+          error_code: 'aborted',
           features_remapped: 0,
         })
       );
@@ -158,6 +164,19 @@ describe('buildTelemetry', () => {
       expect.objectContaining({
         features_remapped: 2,
       })
+    );
+  });
+});
+
+describe('toFeatureIdentificationFailureCode', () => {
+  it('maps other errors to aborted or internal_error by signal state', () => {
+    const controller = new AbortController();
+    expect(toFeatureIdentificationFailureCode(new Error('boom'), controller.signal)).toBe(
+      'internal_error'
+    );
+    controller.abort();
+    expect(toFeatureIdentificationFailureCode(new Error('boom'), controller.signal)).toBe(
+      'aborted'
     );
   });
 });
@@ -198,6 +217,38 @@ describe('identifyInferredFeatures', () => {
 
     expect(mockExecuteFeatureIdentificationAgent).toHaveBeenCalledWith(
       expect.objectContaining({ interactionId: 'run-1' })
+    );
+  });
+
+  it('reports the agent error reason as error_code', async () => {
+    mockExecuteFeatureIdentificationAgent.mockRejectedValue(
+      new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize')
+    );
+    const trackFeaturesIdentified = jest.fn();
+
+    await identifyInferredFeatures({
+      esClient: {},
+      kiClient: {
+        getFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+        getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+      },
+      agentBuilder: {},
+      request: {},
+      connectorId: 'connector-1',
+      logger: loggerMock.create(),
+      signal: new AbortController().signal,
+      sourceId: 'logs.test',
+      runId: 'run-1',
+      documents: [{ _id: 'doc-1', fields: { message: 'hello' } }],
+      totalFilters: 0,
+      filtersCapped: false,
+      hasFilteredDocuments: false,
+      tuning: { maxExcludedFeaturesInPrompt: 10 },
+      trackFeaturesIdentified,
+    } as unknown as Parameters<typeof identifyInferredFeatures>[0]);
+
+    expect(trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'failure', error_code: 'agent_did_not_finalize' })
     );
   });
 });

@@ -21,6 +21,7 @@ import { formatInferenceProviderError } from '../../../utils/create_connector_ss
 import {
   MS_PER_DAY,
   buildTelemetry,
+  toFeatureIdentificationFailureCode,
   identifyInferredFeatures,
   identifyComputedFeatures,
   MAX_INFERENCE_DOCUMENTS_BYTES,
@@ -293,6 +294,8 @@ const identifyInferredFeaturesRoute = createServerRoute({
       });
     }
 
+    const signal = getRequestAbortSignal(request);
+
     try {
       const result = await identifyInferredFeatures({
         esClient: scopedClusterClient.asCurrentUser,
@@ -301,7 +304,7 @@ const identifyInferredFeaturesRoute = createServerRoute({
         request,
         connectorId,
         logger: routeLogger,
-        signal: getRequestAbortSignal(request),
+        signal,
         sourceId: source.id,
         runId: resolvedRunId,
         documents,
@@ -364,7 +367,10 @@ const identifyInferredFeaturesRoute = createServerRoute({
                 has_filtered_documents: hasFilteredDocuments,
               },
               Date.now() - now,
-              { state: canceled ? 'canceled' : 'failure' }
+              {
+                state: canceled ? 'canceled' : 'failure',
+                errorCode: canceled ? 'aborted' : toFeatureIdentificationFailureCode(error, signal),
+              }
             ),
             request
           ),
