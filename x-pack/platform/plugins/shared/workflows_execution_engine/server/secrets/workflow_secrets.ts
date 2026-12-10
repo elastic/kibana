@@ -17,6 +17,7 @@ import type {
   SecretsResolver,
 } from '@kbn/secrets-plugin/server';
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
+import { mentionsSecrets } from './find_referenced_secret_names';
 import { findSecretReferences, STEP_TYPES_THAT_CAN_USE_SECRETS } from './secret_references';
 import type { SecretReferences } from './secret_references';
 import { createSecretScrubber } from './secret_scrubber';
@@ -45,8 +46,6 @@ export class WorkflowSecretsError extends Error {
 // The id of this plugin in kibana.jsonc. Core records it as the `plugin_id` of the workloads of the
 // service accounts of a plugin, and a plugin cannot read its own id at run time.
 const PLUGIN_ID = 'workflowsExecutionEngine';
-
-const MENTIONS_SECRETS = /(?<![\w.])secrets\b/;
 
 // A name comes from the workflow as written, so it can be of any length until it is validated.
 const shorten = (name: string): string =>
@@ -122,8 +121,7 @@ export const prepareWorkflowSecrets = async ({
   // A secret belongs to one space, and a global workflow runs in whichever space invokes it.
   if (await isGlobalWorkflow()) {
     throw new WorkflowSecretsError(
-      `Workflows shared across all spaces cannot use secrets (${quote(names)}), because each ` +
-        `secret belongs to a single space.`
+      `Workflows shared across all spaces cannot use secrets (${quote(names)}), because each secret belongs to a single space.`
     );
   }
 
@@ -147,14 +145,14 @@ export const prepareWorkflowSecrets = async ({
  * references none. Throws like `prepareWorkflowSecrets`.
  */
 export const loadWorkflowSecrets = async ({
-  execution,
+  execution: { id, workflowId, spaceId, workflowDefinition, isTestRun, context },
   request,
   secretsStart,
   workflowRepository,
 }: {
   execution: Pick<
     EsWorkflowExecution,
-    'id' | 'workflowId' | 'spaceId' | 'yaml' | 'workflowDefinition' | 'isTestRun' | 'context'
+    'id' | 'workflowId' | 'spaceId' | 'workflowDefinition' | 'isTestRun' | 'context'
   >;
   request: KibanaRequest;
   /** Undefined when the secrets plugin is not enabled. */
@@ -162,12 +160,12 @@ export const loadWorkflowSecrets = async ({
   workflowRepository: Pick<WorkflowRepository, 'isGlobalWorkflowRealtime'>;
 }): Promise<WorkflowSecrets | undefined> => {
   // Almost every run of every workflow takes this exit, so it must cost nothing: finding names
-  // means analyzing every template.
-  if (!MENTIONS_SECRETS.test(execution.yaml)) {
+  // means creating a templating engine and analyzing every template.
+  if (!mentionsSecrets(workflowDefinition)) {
     return undefined;
   }
   const { names, misplaced, transformed } = findSecretReferences({
-    definition: execution.workflowDefinition,
+    definition: workflowDefinition,
     templatingEngine: new WorkflowTemplatingEngine(),
   });
   const misuse = describeMisuse({ misplaced, transformed });
@@ -176,16 +174,16 @@ export const loadWorkflowSecrets = async ({
   }
   // A breakpoint can replace the input of a step, which holds masks, and the step would run with
   // that input instead of the values.
-  if (names.length > 0 && execution.isTestRun && execution.context?.debug?.enabled === true) {
+  if (names.length > 0 && isTestRun && context?.debug?.enabled === true) {
     throw new WorkflowSecretsError(
       `Workflows that use secrets (${quote(names)}) cannot run in debug mode yet. Run them without debugging.`
     );
   }
   // The resolver reads the secrets of the space of the request. A request of another space, or one
   // that lost its space and fell back to the default one, would read the secrets of that space.
-  if (names.length > 0 && request.spaceId !== execution.spaceId) {
+  if (names.length > 0 && request.spaceId !== spaceId) {
     throw new WorkflowSecretsError(
-      `This run belongs to the space "${execution.spaceId}", but runs in the space "${request.spaceId}", so it cannot use secrets.`
+      `This run belongs to the space "${spaceId}", but runs in the space "${request.spaceId}", so it cannot use secrets.`
     );
   }
   return prepareWorkflowSecrets({
@@ -195,10 +193,10 @@ export const loadWorkflowSecrets = async ({
       workload: {
         plugin_id: PLUGIN_ID,
         type: WORKFLOW_SERVICE_ACCOUNT_TYPE,
-        id: execution.workflowId,
-        execution_id: execution.id,
+        id: workflowId,
+        execution_id: id,
       },
     }),
-    isGlobalWorkflow: () => workflowRepository.isGlobalWorkflowRealtime(execution.workflowId),
+    isGlobalWorkflow: () => workflowRepository.isGlobalWorkflowRealtime(workflowId),
   });
 };

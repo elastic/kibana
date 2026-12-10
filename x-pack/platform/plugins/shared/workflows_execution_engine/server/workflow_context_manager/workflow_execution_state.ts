@@ -111,10 +111,8 @@ export class WorkflowExecutionState {
     return this.lastFailedStepContext;
   }
 
-  public updateWorkflowExecution(update: Partial<EsWorkflowExecution>): void {
-    const workflowExecution = update.error
-      ? { ...update, error: this.scrubError(update.error) }
-      : update;
+  public updateWorkflowExecution(update: Partial<EsWorkflowExecution>): EsWorkflowExecution {
+    const workflowExecution = this.scrubWorkflowUpdate(update);
     this.workflowExecution = {
       ...this.workflowExecution,
       ...workflowExecution,
@@ -122,6 +120,29 @@ export class WorkflowExecutionState {
     this.workflowDocumentChanges = {
       ...(this.workflowDocumentChanges || {}),
       ...workflowExecution,
+    };
+    return this.workflowExecution;
+  }
+
+  /**
+   * Removes secret values from workflow execution fields that may carry step-derived text or
+   * payloads (`error`, `cancellationReason`, `context.output`). An uncheckable `context.output`
+   * throws `SecretScrubbingError`, preventing it from being stored.
+   */
+  private scrubWorkflowUpdate(update: Partial<EsWorkflowExecution>): Partial<EsWorkflowExecution> {
+    if (!this.secretScrubber) {
+      return update;
+    }
+    const { error, cancellationReason, context } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(cancellationReason !== undefined
+        ? { cancellationReason: this.secretScrubber.scrubText(cancellationReason) }
+        : {}),
+      ...(context && 'output' in context
+        ? { context: { ...context, output: this.secretScrubber.scrub(context.output) } }
+        : {}),
     };
   }
 

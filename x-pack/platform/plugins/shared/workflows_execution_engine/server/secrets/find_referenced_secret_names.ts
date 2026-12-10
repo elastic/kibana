@@ -27,6 +27,10 @@ const collectStrings = (value: unknown): string[] => {
   return [];
 };
 
+/** Fast check on parsed values so runs with no mention of `secrets` skip template parsing. */
+export const mentionsSecrets = (value: unknown): boolean =>
+  collectStrings(value).some((text) => SECRETS_VARIABLE.test(text));
+
 const findNamesInVariables = (variables: ReadonlyArray<ReadonlyArray<string | number>>): string[] =>
   variables.flatMap(([root, name]) =>
     root === SECRETS_ROOT && typeof name === 'string' ? [name] : []

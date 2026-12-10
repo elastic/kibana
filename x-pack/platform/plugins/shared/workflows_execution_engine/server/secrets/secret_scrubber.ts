@@ -96,9 +96,21 @@ const replaceForms = ({
 export const createSecretScrubber = (): SecretScrubber => {
   // Longest first, so that a form containing another one is replaced as a whole.
   const forms: Form[] = [];
+  const seenTexts = new Set<string>();
   // When two secrets have the same value, the first one added names the mask. Naming both would
   // tell a reader that the two secrets are equal.
   const maskByLowerCase = new Map<string, string>();
+
+  const addForm = ({ text, mask }: { text: string; mask: string }): void => {
+    const lowerCase = text.toLowerCase();
+    if (!maskByLowerCase.has(lowerCase)) {
+      maskByLowerCase.set(lowerCase, mask);
+    }
+    if (!seenTexts.has(text)) {
+      seenTexts.add(text);
+      forms.push({ text, lowerCase });
+    }
+  };
 
   const add = ({ value, name }: { value: string; name?: string }): void => {
     if (value.length < SECRET_VALUE_MIN_LENGTH) {
@@ -106,10 +118,10 @@ export const createSecretScrubber = (): SecretScrubber => {
     }
     const mask = getSecretMask(name);
     getSecretForms(value).forEach((text) => {
+      addForm({ text, mask });
       const lowerCase = text.toLowerCase();
-      if (!maskByLowerCase.has(lowerCase)) {
-        maskByLowerCase.set(lowerCase, mask);
-        forms.push({ text, lowerCase });
+      if (lowerCase !== text) {
+        addForm({ text: lowerCase, mask });
       }
     });
     forms.sort((first, second) => second.text.length - first.text.length);
@@ -167,10 +179,14 @@ export const createSecretScrubber = (): SecretScrubber => {
   const scrubRecord = (
     record: Record<string, unknown>,
     ancestors: readonly object[]
-  ): Record<string, unknown> =>
-    Object.fromEntries(
+  ): Record<string, unknown> => {
+    if (typeof record !== 'object' || record === null || !isPlainRecord(record)) {
+      throw new SecretScrubbingError('a value that is not plain data cannot be checked');
+    }
+    return Object.fromEntries(
       Object.entries(record).map(([key, item]) => [scrubText(key), scrubValue(item, ancestors)])
     );
+  };
 
   return {
     add,

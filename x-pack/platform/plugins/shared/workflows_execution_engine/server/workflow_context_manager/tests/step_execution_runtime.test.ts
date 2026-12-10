@@ -1162,5 +1162,23 @@ describe('StepExecutionRuntime', () => {
         expect.objectContaining({ status: ExecutionStatus.FAILED })
       );
     });
+
+    it('scrubs token usage metadata recorded by finishStep and failStep', () => {
+      const usageOutput = {
+        metadata: { usage: { inputTokens: 1, outputTokens: 2, connectorId: KEY } },
+      };
+
+      createRuntimeWithSecrets(true).finishStep(usageOutput);
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), usageOutput);
+
+      expect(workflowExecutionState.recordStepUsage).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ connectorId: '[secrets.api_key]' })
+      );
+      expect(workflowExecutionState.recordStepUsage).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ connectorId: '[secrets.api_key]' })
+      );
+    });
   });
 });

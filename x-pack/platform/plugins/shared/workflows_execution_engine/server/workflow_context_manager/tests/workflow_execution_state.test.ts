@@ -998,5 +998,23 @@ describe('WorkflowExecutionState', () => {
 
       expect(state.getStepExecution('step-1')?.status).toBe(ExecutionStatus.RUNNING);
     });
+
+    it('scrubs cancellationReason and context.output, and refuses an uncheckable context.output', () => {
+      state.updateWorkflowExecution({
+        cancellationReason: `cancelled: ${KEY}`,
+        context: { output: { echoed: KEY } },
+      });
+
+      expect(state.getWorkflowExecution()).toEqual(
+        expect.objectContaining({
+          cancellationReason: 'cancelled: [secrets.api_key]',
+          context: { output: { echoed: '[secrets.api_key]' } },
+        })
+      );
+
+      expect(() =>
+        state.updateWorkflowExecution({ context: { output: { data: Buffer.from(KEY) } } })
+      ).toThrow(SecretScrubbingError);
+    });
   });
 });

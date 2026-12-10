@@ -21,32 +21,67 @@ import type { SecretScrubber } from '../secrets/secret_scrubber';
 type EventError = NonNullable<WorkflowLogEvent['error']>;
 type EventLabels = NonNullable<WorkflowLogEvent['labels']>;
 
-const scrubEventError = (
-  { message, stack_trace: stackTrace, details, ...rest }: EventError,
-  { scrubText, scrubRecord }: SecretScrubber
-): EventError => ({
+const scrubEventError = ({
+  error: { type, message, stack_trace: stackTrace, details, ...rest },
+  scrubber: { scrubText, scrubRecord },
+}: {
+  error: EventError;
+  scrubber: SecretScrubber;
+}): EventError => ({
   ...rest,
+  type: type === undefined ? undefined : scrubText(type),
   message: message === undefined ? undefined : scrubText(message),
   stack_trace: stackTrace === undefined ? undefined : scrubText(stackTrace),
   ...(details ? { details: scrubRecord(details) } : {}),
 });
 
-const scrubLabels = (labels: EventLabels, { scrubText }: SecretScrubber): EventLabels =>
+const scrubLabelValue = ({
+  value,
+  scrubText,
+}: {
+  value: EventLabels[string];
+  scrubText: SecretScrubber['scrubText'];
+}): EventLabels[string] => {
+  if (typeof value === 'string') {
+    return scrubText(value);
+  }
+  if (typeof value === 'number') {
+    const text = String(value);
+    const scrubbed = scrubText(text);
+    return scrubbed === text ? value : scrubbed;
+  }
+  return value;
+};
+
+const scrubLabels = ({
+  labels,
+  scrubber: { scrubText },
+}: {
+  labels: EventLabels;
+  scrubber: SecretScrubber;
+}): EventLabels =>
   Object.fromEntries(
     Object.entries(labels).map(([key, value]) => [
       scrubText(key),
-      typeof value === 'string' ? scrubText(value) : value,
+      scrubLabelValue({ value, scrubText }),
     ])
   );
 
 /** Scrubs every field of an event that holds free text. */
-const scrubEvent = (event: WorkflowLogEvent, scrubber: SecretScrubber): WorkflowLogEvent => {
-  const { error, labels } = event;
+const scrubEvent = ({
+  event,
+  scrubber,
+}: {
+  event: WorkflowLogEvent;
+  scrubber: SecretScrubber;
+}): WorkflowLogEvent => {
+  const { message, error, labels, tags } = event;
   return {
     ...event,
-    message: scrubber.scrubText(event.message),
-    ...(error ? { error: scrubEventError(error, scrubber) } : {}),
-    ...(labels ? { labels: scrubLabels(labels, scrubber) } : {}),
+    message: scrubber.scrubText(message),
+    ...(error ? { error: scrubEventError({ error, scrubber }) } : {}),
+    ...(labels ? { labels: scrubLabels({ labels, scrubber }) } : {}),
+    ...(tags ? { tags: tags.map((tag) => scrubber.scrubText(tag)) } : {}),
   };
 };
 
@@ -89,7 +124,7 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
       return event;
     }
     try {
-      return scrubEvent(event, scrubber);
+      return scrubEvent({ event, scrubber });
     } catch (error) {
       if (error instanceof SecretScrubbingError) {
         this.logger.warn('A workflow log event was dropped because it could not be checked.');

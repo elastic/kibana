@@ -37,6 +37,15 @@ describe('createSecretScrubber', () => {
       expect(createScrubber().scrubText(KEY.toUpperCase())).toBe('[secrets.api_key]');
     });
 
+    it('scrubs Unicode forms whose lowercasing expands code units (e.g. İ)', () => {
+      const value = 'secret\u01301234';
+      const scrubber = createScrubber({ turkish: value });
+
+      expect(scrubber.scrubText(value)).toBe('[secrets.turkish]');
+      expect(scrubber.scrubText(value.normalize('NFD'))).toBe('[secrets.turkish]');
+      expect(scrubber.scrubText(value.toLowerCase())).toBe('[secrets.turkish]');
+    });
+
     it('replaces the longest form first, so that none of it is left', () => {
       const scrubber = createScrubber({ short: 'abcdefgh-ijkl', long: 'abcdefgh-ijkl-mnop-qrst' });
 
@@ -143,6 +152,21 @@ describe('createSecretScrubber', () => {
   describe('scrubRecord', () => {
     it('scrubs the record and keeps its type', () => {
       expect(createScrubber().scrubRecord({ a: KEY })).toEqual({ a: '[secrets.api_key]' });
+    });
+
+    it('refuses a top-level value that is not a plain record', () => {
+      const scrubber = createScrubber();
+
+      expect(() =>
+        scrubber.scrubRecord(new Error(KEY) as unknown as Record<string, unknown>)
+      ).toThrow(SecretScrubbingError);
+      expect(() =>
+        scrubber.scrubError({
+          type: 'T',
+          message: 'm',
+          details: new Map([['k', KEY]]) as unknown as Record<string, unknown>,
+        })
+      ).toThrow(SecretScrubbingError);
     });
   });
 

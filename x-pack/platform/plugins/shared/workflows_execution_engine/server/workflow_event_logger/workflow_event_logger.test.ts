@@ -462,8 +462,10 @@ describe('WorkflowEventQueue.flush — circuit breaker resilience', () => {
 
 describe('WorkflowEventLogger secrets', () => {
   const KEY = 'sup3r-s3cret-api-key';
+  const PIN = 12345678901;
   const scrubber = createSecretScrubber();
   scrubber.add({ value: KEY, name: 'api_key' });
+  scrubber.add({ value: String(PIN), name: 'pin' });
 
   const logAndFlush = async (
     log: (workflowLogger: WorkflowEventLogger) => void,
@@ -485,16 +487,19 @@ describe('WorkflowEventLogger secrets', () => {
     };
   };
 
-  it('removes the values from the message, the error and the labels', async () => {
+  it('removes the values from the message, the error, the tags and the labels', async () => {
     const { events } = await logAndFlush((workflowLogger) =>
       workflowLogger.logError(
         `failed ${KEY}`,
         new ExecutionError({
-          type: 'RequestError',
+          type: `Error_${KEY}`,
           message: `bad ${KEY}`,
           details: { request: { key: KEY } },
         }),
-        { labels: { [KEY]: KEY, count: 3 } }
+        {
+          tags: ['workflow', `tag-${KEY}`],
+          labels: { [KEY]: KEY, pin: PIN, count: 3 },
+        }
       )
     );
 
@@ -502,10 +507,16 @@ describe('WorkflowEventLogger secrets', () => {
       expect.objectContaining({
         message: 'failed [secrets.api_key]',
         error: expect.objectContaining({
+          type: 'Error_[secrets.api_key]',
           message: 'bad [secrets.api_key]',
           details: { request: { key: '[secrets.api_key]' } },
         }),
-        labels: { '[secrets.api_key]': '[secrets.api_key]', count: 3 },
+        tags: ['workflow', 'tag-[secrets.api_key]'],
+        labels: {
+          '[secrets.api_key]': '[secrets.api_key]',
+          pin: '[secrets.pin]',
+          count: 3,
+        },
       }),
     ]);
   });

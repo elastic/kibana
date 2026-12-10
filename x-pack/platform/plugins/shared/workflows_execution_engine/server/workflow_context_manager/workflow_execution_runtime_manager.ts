@@ -522,11 +522,11 @@ export class WorkflowExecutionRuntimeManager {
 
     // Terminal finalization runs once per run; later saves must not re-stamp finishedAt/duration,
     // re-log completion or re-report telemetry.
-    if (
+    const shouldFinalizeTerminal =
       !this.terminalStateFinalized &&
       ((workflowExecutionUpdate.status && isTerminalStatus(workflowExecutionUpdate.status)) ||
-        isTerminalStatus(workflowExecution.status))
-    ) {
+        isTerminalStatus(workflowExecution.status));
+    if (shouldFinalizeTerminal) {
       const startedAt = new Date(workflowExecution.startedAt);
       const finishDate = new Date();
       workflowExecutionUpdate.finishedAt = finishDate.toISOString();
@@ -564,12 +564,19 @@ export class WorkflowExecutionRuntimeManager {
         }
       }
 
-      this.reportTelemetryIfTerminal(workflowExecution, workflowExecutionUpdate);
       this.terminalStateFinalized = true;
       this.terminalFinalizationPending = true;
     }
 
-    this.workflowExecutionState.updateWorkflowExecution(workflowExecutionUpdate);
+    const updatedWorkflowExecution =
+      this.workflowExecutionState.updateWorkflowExecution(workflowExecutionUpdate);
+
+    if (shouldFinalizeTerminal) {
+      this.reportTelemetryIfTerminal({
+        previousContext: workflowExecution.context,
+        updatedWorkflowExecution,
+      });
+    }
   }
 
   /** True once, after this runtime first finalizes a terminal status. */
@@ -606,21 +613,23 @@ export class WorkflowExecutionRuntimeManager {
    * Reports telemetry for workflow execution when it reaches a terminal status.
    * Called only from the once-per-run terminal block in saveState.
    */
-  private reportTelemetryIfTerminal(
-    workflowExecution: EsWorkflowExecution,
-    workflowExecutionUpdate: Partial<EsWorkflowExecution>
-  ): void {
-    const finalStatus = workflowExecutionUpdate.status || workflowExecution.status;
+  private reportTelemetryIfTerminal({
+    previousContext,
+    updatedWorkflowExecution,
+  }: {
+    previousContext: EsWorkflowExecution['context'];
+    updatedWorkflowExecution: EsWorkflowExecution;
+  }): void {
+    const finalStatus = updatedWorkflowExecution.status;
     if (!this.telemetryClient || !isTerminalStatus(finalStatus)) {
       return;
     }
 
     const stepExecutions = this.workflowExecutionState.getAllStepExecutions();
     const finalWorkflowExecution = {
-      ...workflowExecution,
-      ...workflowExecutionUpdate,
+      ...updatedWorkflowExecution,
       // The update's context is rebuilt without the raw parent* keys, so keep the stored ones.
-      context: { ...workflowExecution.context, ...workflowExecutionUpdate.context },
+      context: { ...previousContext, ...updatedWorkflowExecution.context },
       status: finalStatus,
     } as EsWorkflowExecution;
 

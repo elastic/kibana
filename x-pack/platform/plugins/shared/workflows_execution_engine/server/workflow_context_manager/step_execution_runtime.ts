@@ -285,7 +285,7 @@ export class StepExecutionRuntime {
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
-    const usage = this.recordTokenUsage(stepOutput);
+    const usage = this.recordTokenUsage(output);
 
     const outputDoc = this.stepIoService.write({
       executionId: this.stepExecutionId,
@@ -350,8 +350,8 @@ export class StepExecutionRuntime {
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
-    const usage = this.recordTokenUsage(partialOutput);
     const savedOutput = this.scrubSecretsOrDrop(partialOutput);
+    const usage = this.recordTokenUsage(savedOutput);
     const outputDoc = this.stepIoService.write({
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),

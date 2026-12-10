@@ -166,7 +166,6 @@ describe('loadWorkflowSecrets', () => {
         id: 'run-1',
         workflowId: 'workflow-1',
         spaceId,
-        yaml: JSON.stringify(workflowDefinition),
         workflowDefinition,
         isTestRun,
         context,
