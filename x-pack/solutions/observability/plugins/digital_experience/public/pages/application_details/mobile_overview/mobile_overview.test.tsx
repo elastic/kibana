@@ -678,7 +678,24 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileStability')).toBeNull();
   });
 
+  it('says the data shows up as the summaries are built, rather than to instrument the app', async () => {
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesNotReady')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
   it('links to the EDOT Android and iOS docs without mobile data', async () => {
+    jest.mocked(useSessionsStatus).mockReturnValue({
+      status: { mobile: { installed: true, rebuilding: false, retentionDays: 30 } },
+      refresh: refreshSessionsStatus,
+      enable: jest.fn(),
+      enabling: false,
+      enableError: undefined,
+    } as unknown as ReturnType<typeof useSessionsStatus>);
     fetch.mockResolvedValue({ ...KPIS, hasData: false });
     renderPage();
 

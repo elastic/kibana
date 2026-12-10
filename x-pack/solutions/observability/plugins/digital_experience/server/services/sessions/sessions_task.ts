@@ -298,6 +298,14 @@ export const runSessionsTask = async ({
       maxRows,
     });
 
+    // A rebuild, or a first run, writes the weeks it found missing, which readers may use now.
+    if (rebuild || oldestWeek === null) {
+      oldestWeek = oldestSessionsWeek(
+        await getSessionsIndices(esClient, platform, signal),
+        platform.indexBase
+      );
+    }
+
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
     if (caughtUp && state.caughtUp !== true) {
       logger.info(`${platform.taskTitle} caught up with the events.`);

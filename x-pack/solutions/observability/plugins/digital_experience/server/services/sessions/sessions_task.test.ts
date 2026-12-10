@@ -394,6 +394,20 @@ describe('runSessionsTask', () => {
       expect(state.summariesFrom).toBeNull();
     });
 
+    // Otherwise the comparisons and "New in" would wait for the next run after a rebuild.
+    it('records the weeks a rebuild wrote in the same run', async () => {
+      jest.mocked(getSessionsIndices).mockResolvedValueOnce([]).mockResolvedValueOnce([WEEK_INDEX]);
+      jest
+        .mocked(oldestSessionsWeek)
+        .mockReturnValueOnce(null)
+        .mockReturnValueOnce(Date.parse(WEEK_START));
+
+      const { state } = await run({ ...caughtUpState, version: 0, summariesFrom: null });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ checkpoint: null }));
+      expect(state.summariesFrom).toBe(WEEK_START);
+    });
+
     it('keeps the last one when the run failed, which may not have listed the weeks', async () => {
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('cluster_block_exception'));
 

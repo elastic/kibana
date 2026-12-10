@@ -239,6 +239,22 @@ const SESSIONS_REBUILDING_MESSAGE = i18n.translate(
   { defaultMessage: 'EDOT Browser applications show up here as sessions are built.' }
 );
 
+const NO_MOBILE_SESSIONS_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.noMobileSessions',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here once mobile sessions are set up.',
+  }
+);
+
+const MOBILE_SESSIONS_REBUILDING_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.mobileSessionsRebuilding',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here as mobile sessions are built.',
+  }
+);
+
 const NO_PAGE_LOADS: Pick<PageLoadsOverTime, ApplicationSource> = { otel: [], classic: [] };
 
 const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
@@ -530,6 +546,12 @@ export function ApplicationsListPage() {
     }
     if (hasMobileApplications) {
       return NO_MOBILE_MATCHES_MESSAGE;
+    }
+    // There are mobile events, but not their summaries yet: the callout above says why.
+    if (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true) {
+      return sessionsStatus.mobile.installed
+        ? MOBILE_SESSIONS_REBUILDING_MESSAGE
+        : NO_MOBILE_SESSIONS_MESSAGE;
     }
     if (showsMobileUnreadableDataPrompt) {
       return (

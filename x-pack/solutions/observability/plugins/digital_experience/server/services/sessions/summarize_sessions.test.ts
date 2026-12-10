@@ -1038,10 +1038,13 @@ describe('summarizeSessions', () => {
       .map(([{ query }]) => query)
       .filter((query) => query.includes('first_time = MIN'));
     expect(groupQueries).toHaveLength(2);
-    const [, groups] = bulksOf(esClient);
+    // Each page is written before the next is read, so no session's groups pile up in memory.
+    const [, ...pages] = bulksOf(esClient);
     expect(
-      groups.filter((line) => 'fingerprint' in line).map(({ fingerprint }) => fingerprint)
-    ).toEqual(['a', 'b', 'c']);
+      pages.map((lines) =>
+        lines.filter((line) => 'fingerprint' in line).map(({ fingerprint }) => fingerprint)
+      )
+    ).toEqual([['a', 'b'], ['c']]);
   });
 
   it('runs and writes every companion of a batch, each to its own weeks', async () => {

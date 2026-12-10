@@ -356,9 +356,9 @@ async function* changedSessionIds(
 
 /**
  * A companion's rows for a batch of one session, which has no smaller batch to split into: page
- * after page, while a page fills the response.
+ * after page, while a page fills the response, each written before the next is read.
  */
-const companionRows = async (
+async function* companionPages(
   esClient: ElasticsearchClient,
   companion: SessionsCompanion,
   window: RebuildWindow,
@@ -366,20 +366,19 @@ const companionRows = async (
   first: estypes.EsqlEsqlResult,
   signal: AbortSignal,
   maxRows: number
-): Promise<estypes.EsqlEsqlResult> => {
+): AsyncGenerator<estypes.EsqlEsqlResult> {
   const keyIndex = first.columns.findIndex(({ name }) => name === PAGE_KEY_COLUMN);
-  const values = [...first.values];
   let page = first;
+  yield page;
   while (page.values.length >= maxRows) {
     const after = page.values[page.values.length - 1][keyIndex];
     if (typeof after !== 'string') {
       throw new Error(`The ${companion.name} rows of session ${batch[0]} have no page key.`);
     }
     page = await queryEsql(esClient, companion.summaryQuery(window, batch, maxRows, after), signal);
-    values.push(...page.values);
+    yield page;
   }
-  return { ...first, values };
-};
+}
 
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
@@ -415,22 +414,24 @@ const summarizeBatch = async (
     logger
   );
   for (const [index, companion] of companions.entries()) {
-    await writeSummaries(
+    for await (const page of companionPages(
       esClient,
-      await companionRows(
-        esClient,
-        companion,
-        window,
-        batch,
-        companionResponses[index],
-        signal,
-        maxRows
-      ),
-      companion.toPlacedDocuments,
-      (placed) => toCompanionBulkLines(companion.indexBase, placed),
+      companion,
+      window,
+      batch,
+      companionResponses[index],
       signal,
-      logger
-    );
+      maxRows
+    )) {
+      await writeSummaries(
+        esClient,
+        page,
+        companion.toPlacedDocuments,
+        (placed) => toCompanionBulkLines(companion.indexBase, placed),
+        signal,
+        logger
+      );
+    }
   }
   return { written };
 };

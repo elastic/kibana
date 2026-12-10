@@ -208,17 +208,13 @@ const statusRoute = createDigitalExperienceServerRoute({
     const { elasticsearch } = await context.core;
     const client = elasticsearch.client.asCurrentUser;
     const { mobile } = status;
-    const withMobileEvents = async (
-      response: SessionsStatusResponse
-    ): Promise<SessionsStatusResponse> =>
+    // Read once: the status reports it, and setting sessions up by itself needs events.
+    const mobileHasEvents =
       mobile.installed && !mobile.rebuilding
-        ? response
-        : {
-            ...response,
-            mobileHasEvents: await hasPlatformsSourceData(client, logger, [
-              MOBILE_SESSIONS_PLATFORM,
-            ]),
-          };
+        ? undefined
+        : await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]);
+    const withMobileEvents = (response: SessionsStatusResponse): SessionsStatusResponse =>
+      mobileHasEvents === undefined ? response : { ...response, mobileHasEvents };
     if (platformsToSetUp(status).length === 0) {
       return withMobileEvents(status);
     }
@@ -239,7 +235,14 @@ const statusRoute = createDigitalExperienceServerRoute({
     const autoEnable =
       canEnable &&
       !sessionsSetUpBackoff.isBackingOff() &&
-      (await hasSessionsSourceData(client, logger));
+      (mobileHasEvents === undefined
+        ? await hasSessionsSourceData(client, logger)
+        : mobileHasEvents ||
+          (await hasPlatformsSourceData(
+            client,
+            logger,
+            SESSIONS_PLATFORMS.filter((platform) => platform !== MOBILE_SESSIONS_PLATFORM)
+          )));
     return withMobileEvents({
       ...status,
       canEnable,

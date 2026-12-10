@@ -221,6 +221,11 @@ const NO_MATCHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.noMatche
   defaultMessage: 'No mobile data matches the filters',
 });
 
+const SUMMARIES_NOT_READY_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.summariesNotReady.body',
+  { defaultMessage: 'This application’s data shows up here as its mobile sessions are built.' }
+);
+
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches.body', {
   defaultMessage:
     'No mobile data for this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
@@ -270,6 +275,8 @@ export function MobileOverview({
   );
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
+  const areSummariesReady =
+    summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   const errorPrompt = error ? (
     <LoadErrorPrompt
@@ -320,6 +327,14 @@ export function MobileOverview({
               title={<h2>{NO_MATCHES_TITLE}</h2>}
               body={<p>{NO_MATCHES_BODY}</p>}
               actions={clearFiltersButton}
+            />
+          ) : // Not built yet: the callout above says so, rather than to instrument the app.
+          !areSummariesReady ? (
+            <EuiEmptyPrompt
+              data-test-subj="digitalExperienceMobileSummariesNotReady"
+              iconType="clock"
+              titleSize="s"
+              body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
             />
           ) : (
             <MobileOnboardingPrompt

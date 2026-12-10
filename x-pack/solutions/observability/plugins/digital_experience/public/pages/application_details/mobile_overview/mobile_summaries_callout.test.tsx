@@ -183,6 +183,19 @@ describe('MobileSummariesCallout', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('leaves the retention and the comparison to the building callout while the summaries build', () => {
+    renderCallout(
+      { ...HEALTHY, rebuilding: true },
+      { rangeStart: Date.now() - 60 * DAY_MS, hasNoComparison: true }
+    );
+
+    expect(screen.getByTestId('digitalExperienceMobileSummariesRebuilding')).toBeVisible();
+    expect(screen.queryByTestId('digitalExperienceSessionsRetention')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+    ).not.toBeInTheDocument();
+  });
+
   it('says nothing about a comparison before the summaries are set up', () => {
     renderCallout(NOT_SET_UP, { hasNoComparison: true });
 

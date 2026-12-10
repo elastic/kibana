@@ -153,6 +153,39 @@ describe('getCrashGroups', () => {
     });
   });
 
+  it("reads the freezes' labels only up to their latest one, of the groups that name a session", async () => {
+    const { client, esClient } = createClient();
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          groupRow('anr', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
+          groupRow('hang', { session_id: null, last_seen: '2026-12-08T11:00:00.000Z' }),
+        ])
+      )
+      .mockResolvedValueOnce(esqlResponse([historyRow('anr'), historyRow('hang')]));
+
+    await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
+      esClient,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+      kind: 'freezes',
+    });
+
+    const [labelsRequest] = client.esql.query.mock.calls.flatMap(([request]) =>
+      request.query.includes('message = LAST(') ? [request] : []
+    );
+    // Freezes are sent as they happen, and a group without a session has no crash to label
+    const [range] = filtersOf(labelsRequest) as Array<{
+      range: { '@timestamp': { gte: number; lt: number } };
+    }>;
+    expect(range.range['@timestamp']).toMatchObject({
+      gte: Date.parse('2026-12-08T12:30:00.000Z'),
+      lt: Date.parse('2026-12-08T12:30:00.000Z') + 1,
+    });
+  });
+
   it('groups the summaries by fingerprint, counting users, sessions and events', async () => {
     const { client, esClient } = createClient();
     client.esql.query.mockResolvedValue(esqlResponse([]));

@@ -350,6 +350,22 @@ describe('ApplicationsListPage mobile applications', () => {
     ).toBe(mobileSelected);
   });
 
+  it.each([
+    ['being built', { ...HEALTHY_SESSIONS, rebuilding: true }, 'as mobile sessions are built'],
+    ['not set up', { ...HEALTHY_SESSIONS, installed: false }, 'once mobile sessions are set up'],
+  ])(
+    'says mobile applications show up later, not to instrument them, while the mobile summaries are %s',
+    async (_state, mobile, text) => {
+      mockApplicationType('mobile');
+      mockSessionsStatus({ status: { ...HEALTHY_SESSIONS, mobile, mobileHasEvents: true } });
+      respondWith([]);
+      renderPage();
+
+      expect(await screen.findByText(new RegExp(text))).toBeVisible();
+      expect(screen.queryByTestId('digitalExperienceMobileApplicationsEmpty')).toBeNull();
+    }
+  );
+
   it('shows both tabs, without counts, while the applications load', () => {
     mockFetch.mockReturnValue(new Promise(() => {}));
     renderPage();

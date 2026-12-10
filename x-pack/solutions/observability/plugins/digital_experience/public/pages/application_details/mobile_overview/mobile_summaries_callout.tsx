@@ -113,7 +113,8 @@ export function MobileSummariesCallout({
   return (
     <>
       {renderState()}
-      {installed && (
+      {/* While building, the callout above already says the data may be missing. */}
+      {isBuilt && (
         <SessionsRetentionCallout
           retentionDays={retentionDays}
           rangeStart={rangeStart}
@@ -121,7 +122,7 @@ export function MobileSummariesCallout({
         />
       )}
       {/* A lagging task drops the comparison too, which the status callout above explains. */}
-      {installed && hasNoComparison && status.health !== 'lagging' && (
+      {isBuilt && hasNoComparison && status.health !== 'lagging' && (
         <>
           <KbnInfoCallout
             data-test-subj="digitalExperienceMobileSummariesNoComparison"

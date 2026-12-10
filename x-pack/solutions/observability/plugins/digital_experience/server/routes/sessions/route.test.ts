@@ -359,6 +359,40 @@ describe('sessions routes', () => {
         );
       });
 
+      it('looks for the mobile events once, for the status and for setting up by itself', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toEqual(
+          expect.objectContaining({ autoEnable: true, mobileHasEvents: true })
+        );
+        expect(hasPlatformsSourceData).toHaveBeenCalledTimes(1);
+        expect(hasSessionsSourceData).not.toHaveBeenCalled();
+      });
+
+      it('looks only for the other platforms’ events when there are no mobile ones', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        jest
+          .mocked(hasPlatformsSourceData)
+          .mockImplementation(async (_client, _logger, platforms) =>
+            platforms.includes(BROWSER_SESSIONS_PLATFORM)
+          );
+        const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toEqual(
+          expect.objectContaining({ autoEnable: true, mobileHasEvents: false })
+        );
+        expect(hasPlatformsSourceData).toHaveBeenLastCalledWith(
+          coreContext.elasticsearch.client.asCurrentUser,
+          logger,
+          [BROWSER_SESSIONS_PLATFORM]
+        );
+        expect(hasSessionsSourceData).not.toHaveBeenCalled();
+      });
+
       it('does not look for events for a user who cannot set sessions up', async () => {
         jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
         jest.mocked(canEnableSessions).mockResolvedValue(false);
