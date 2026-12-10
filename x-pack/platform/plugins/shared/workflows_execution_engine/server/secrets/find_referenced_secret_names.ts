@@ -31,7 +31,11 @@ const collectStrings = (value: unknown): string[] => {
 export const mentionsSecrets = (value: unknown): boolean =>
   collectStrings(value).some((text) => SECRETS_VARIABLE.test(text));
 
-const findNamesInVariables = (variables: ReadonlyArray<ReadonlyArray<string | number>>): string[] =>
+type TemplateVariablePaths = NonNullable<
+  ReturnType<WorkflowTemplatingEngine['extractTemplateVariablePaths']>
+>;
+
+const findNamesInVariables = (variables: TemplateVariablePaths): string[] =>
   variables.flatMap(([root, name]) =>
     root === SECRETS_ROOT && typeof name === 'string' ? [name] : []
   );
@@ -41,7 +45,7 @@ const findNamesInString = (text: string, templatingEngine: WorkflowTemplatingEng
   if (!SECRETS_VARIABLE.test(text)) {
     return [];
   }
-  const variables = templatingEngine.extractGlobalVariableSegments(text);
+  const variables = templatingEngine.extractTemplateVariablePaths(text);
   return variables
     ? findNamesInVariables(variables)
     : [...text.matchAll(SECRET_REFERENCE)].map(([, name]) => name);
@@ -68,7 +72,7 @@ const usesSecretsInText = (text: string, templatingEngine: WorkflowTemplatingEng
   if (!SECRETS_VARIABLE.test(text)) {
     return false;
   }
-  const variables = templatingEngine.extractGlobalVariableSegments(text);
+  const variables = templatingEngine.extractTemplateVariablePaths(text);
   return variables ? variables.some(([root]) => root === SECRETS_ROOT) : true;
 };
 

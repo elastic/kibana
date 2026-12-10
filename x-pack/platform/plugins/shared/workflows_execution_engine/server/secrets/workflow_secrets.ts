@@ -159,6 +159,10 @@ export const loadWorkflowSecrets = async ({
   secretsStart: SecretsPluginStart | undefined;
   workflowRepository: Pick<WorkflowRepository, 'isGlobalWorkflowRealtime'>;
 }): Promise<WorkflowSecrets | undefined> => {
+  // When the secrets plugin is disabled, workflow runs behave identically to before secrets existed.
+  if (!secretsStart) {
+    return undefined;
+  }
   // Almost every run of every workflow takes this exit, so it must cost nothing: finding names
   // means creating a templating engine and analyzing every template.
   if (!mentionsSecrets(workflowDefinition)) {
@@ -174,11 +178,6 @@ export const loadWorkflowSecrets = async ({
   }
   if (names.length === 0) {
     return undefined;
-  }
-  if (!secretsStart) {
-    throw new WorkflowSecretsError(
-      `This workflow uses secrets (${quote(names)}), but secrets are not enabled.`
-    );
   }
   // A breakpoint can replace the input of a step, which holds masks, and the step would run with
   // that input instead of the values.

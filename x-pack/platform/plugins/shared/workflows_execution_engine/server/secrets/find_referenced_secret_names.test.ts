@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { findReferencedSecretNames, usesSecretsAsTheyAre } from './find_referenced_secret_names';
+import {
+  findReferencedSecretNames,
+  usesSecrets,
+  usesSecretsAsTheyAre,
+} from './find_referenced_secret_names';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 
 const findNames = (template: unknown) =>
@@ -54,9 +58,24 @@ describe('findReferencedSecretNames', () => {
   });
 
   it('does not take another variable for a secret in a text that cannot be analyzed', () => {
-    expect(
-      findNames({ a: '{{ steps[inputs.which].output }} {{ inputs.secrets.a }} {{ my_secrets.b }}' })
-    ).toEqual([]);
+    expect(findNames({ a: '{{ broken | }} {{ inputs.secrets.a }} {{ my_secrets.b }}' })).toEqual(
+      []
+    );
+  });
+
+  it('ignores prose containing "secrets" alongside dynamic bracket templates', () => {
+    const templatingEngine = new WorkflowTemplatingEngine();
+    const template = {
+      a: 'Rotating secrets for {{ inputs.users[foreach.index] }}',
+      b: 'Rotating secrets.yaml for {{ inputs.users[foreach.index] }}',
+    };
+
+    expect(usesSecrets({ template, templatingEngine })).toBe(false);
+    expect(findNames(template)).toEqual([]);
+    expect(usesSecrets({ template: '{{ inputs.users[secrets.index] }}', templatingEngine })).toBe(
+      true
+    );
+    expect(usesSecrets({ template: '{{ secrets[consts.name] }}', templatingEngine })).toBe(true);
   });
 });
 

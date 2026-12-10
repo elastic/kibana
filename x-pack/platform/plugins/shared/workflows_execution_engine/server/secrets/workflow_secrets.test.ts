@@ -212,10 +212,13 @@ describe('loadWorkflowSecrets', () => {
     });
   });
 
-  it('fails when secrets are used and not enabled', async () => {
+  it('does nothing when secrets are not enabled', async () => {
     await expect(
       load({ steps: [httpStep('{{ secrets.token }}')], secretsStart: undefined })
-    ).rejects.toThrow('secrets are not enabled');
+    ).resolves.toBe(undefined);
+    await expect(
+      load({ steps: [httpStep('{{ secrets.token | upcase }}')], secretsStart: undefined })
+    ).resolves.toBe(undefined);
   });
 
   it('fails before reading when a secret is used where it is not allowed', async () => {
@@ -254,10 +257,11 @@ describe('loadWorkflowSecrets', () => {
   });
 
   it('reports every misuse at once', async () => {
+    const secretsStart = startOf(resolverOf({}));
     const step = { name: 'log', type: 'console', with: { message: '{{ secrets.a }}' } };
 
     await expect(
-      load({ steps: [step, httpStep('{{ secrets.b | upcase }}')], secretsStart: undefined })
+      load({ steps: [step, httpStep('{{ secrets.b | upcase }}')], secretsStart })
     ).rejects.toThrow(/inputs of http steps.*as they are/);
   });
 
@@ -273,8 +277,10 @@ describe('loadWorkflowSecrets', () => {
   });
 
   it('does not check the space of a run without secrets', async () => {
+    const secretsStart = startOf(resolverOf({}));
+
     await expect(
-      load({ steps: [httpStep('https://x')], secretsStart: undefined, spaceId: 'space-2' })
+      load({ steps: [httpStep('https://x')], secretsStart, spaceId: 'space-2' })
     ).resolves.toBe(undefined);
   });
 });
