@@ -1754,7 +1754,7 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1",
     "zod": "4.6.7",
-    "zod-to-json-schema": "3.25.0"
+    "zod-to-json-schema": "3.25.2"
   },
   "devDependencies": {
     "@ampproject/remapping": "2.3.0",
