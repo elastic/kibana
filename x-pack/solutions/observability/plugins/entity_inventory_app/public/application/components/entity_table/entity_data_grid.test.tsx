@@ -32,13 +32,18 @@ import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
 
-/** The grid with the preferences kept in state, as `EntityTable` keeps them. */
+/** The grid of a loaded list with the preferences kept in state, as `EntityTable` keeps them. */
 const StatefulEntityDataGrid = (
-  props: Omit<EntityDataGridProps, 'preferences' | 'onPreferencesChange'>
+  props: Omit<EntityDataGridProps, 'isListLoading' | 'preferences' | 'onPreferencesChange'>
 ) => {
   const [preferences, setPreferences] = useState<EntityTablePreferences>(NO_PREFERENCES);
   return (
-    <EntityDataGrid {...props} preferences={preferences} onPreferencesChange={setPreferences} />
+    <EntityDataGrid
+      {...props}
+      isListLoading={false}
+      preferences={preferences}
+      onPreferencesChange={setPreferences}
+    />
   );
 };
 
@@ -96,10 +101,14 @@ const Providers = ({
   );
 };
 
-const renderTable = (list: ListResponse, services: StartServices = createAppServicesMock()) =>
+const renderTable = (
+  list: ListResponse,
+  services: StartServices = createAppServicesMock(),
+  entityType: InventoryType = HOST_TYPE_FIXTURE
+) =>
   render(
     <Providers services={services}>
-      <StatefulEntityDataGrid entityType={HOST_TYPE_FIXTURE} list={list} />
+      <StatefulEntityDataGrid entityType={entityType} list={list} />
     </Providers>
   );
 
@@ -162,6 +171,7 @@ const renderWidgetTable = (
       <EntityDataGrid
         entityType={entityType}
         list={list}
+        isListLoading={false}
         preferences={preferences}
         onPreferencesChange={jest.fn()}
       />
@@ -662,6 +672,11 @@ describe('EntityDataGrid', () => {
       { name: 'host.name', kind: 'identity' },
       { name: CPU_COLUMN_ID, kind: 'metric', agg: 'avg', unit: 'percent' },
     ];
+    // The host type shows only its declared default columns, so the metric column must be one.
+    const METRIC_HOST_TYPE: InventoryType = {
+      ...HOST_TYPE_FIXTURE,
+      defaultColumns: ['host.name', CPU_COLUMN_ID],
+    };
     // Newest first: host-23 first and host-00 last, with 0.23 down to 0 CPU.
     const metricList = (count: number): ListResponse => ({
       ...smallList([]),
@@ -693,7 +708,7 @@ describe('EntityDataGrid', () => {
       const services = createAppServicesMock({
         inventoryApi: { ...fixtureClient, getEntityDetails },
       });
-      renderTable(list, services);
+      renderTable(list, services, METRIC_HOST_TYPE);
       return services;
     };
 

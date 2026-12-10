@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { MAX_DETAILS_ENTITIES } from '@kbn/entity-inventory-plugin/common';
 import type {
@@ -27,20 +27,26 @@ export type EntitySparklinesResult = FetchResult<MetricSeriesByEntityId>;
 
 const NO_SERIES: MetricSeriesByEntityId = {};
 
-/** Requests the metric series of the first `MAX_DETAILS_ENTITIES` visible rows with an entity id over the selected range. */
+/** Requests the metric series of the first `MAX_DETAILS_ENTITIES` visible rows with an entity id over the selected range, once the list has loaded. */
 export const useEntitySparklines = ({
   entityType,
   list,
   visibleRows,
+  isListLoading,
 }: {
   entityType: string;
   list: ListResponse;
   visibleRows: readonly InventoryRow[];
+  /** True while the list reloads: no request is made and `loading` is true until it turns false. */
+  isListLoading: boolean;
 }): EntitySparklinesResult => {
   const {
     services: { inventoryApi, notifications },
   } = useKibana();
   const { dateRange } = useEntityInventorySearch();
+  // Read at request time, so a range change requests nothing until the new list's rows arrive.
+  const latestDateRange = useRef(dateRange);
+  latestDateRange.current = dateRange;
   const { columns } = list;
 
   const entities = useMemo(() => {
@@ -62,7 +68,10 @@ export const useEntitySparklines = ({
 
   const state = useAbortableAsync<MetricSeriesByEntityId>(
     async ({ signal }) => {
-      const range = toAbsoluteTimeRange(dateRange);
+      if (isListLoading) {
+        return NO_SERIES;
+      }
+      const range = toAbsoluteTimeRange(latestDateRange.current);
       if (entities.length === 0 || !range) {
         return NO_SERIES;
       }
@@ -80,7 +89,7 @@ export const useEntitySparklines = ({
         throw error;
       }
     },
-    [inventoryApi, entityType, entities, dateRange],
+    [inventoryApi, entityType, entities, isListLoading],
     {
       ...FETCH_OPTIONS,
       onError: (error) =>
@@ -88,5 +97,6 @@ export const useEntitySparklines = ({
     }
   );
 
-  return toFetchResult(state, NO_SERIES);
+  const result = toFetchResult(state, NO_SERIES);
+  return { ...result, loading: result.loading };
 };

@@ -76,6 +76,8 @@ const getMetricSeries = (
 export interface EntityDataGridProps {
   entityType: InventoryType;
   list: ListResponse;
+  /** True while the list reloads; the sparklines wait for its new rows. */
+  isListLoading: boolean;
   /** The column, sort and page size choices; the caller keeps them while the table is unmounted. */
   preferences: EntityTablePreferences;
   onPreferencesChange: (preferences: EntityTablePreferences) => void;
@@ -91,6 +93,7 @@ export interface EntityDataGridProps {
 export const EntityDataGrid = ({
   entityType,
   list,
+  isListLoading,
   preferences,
   onPreferencesChange,
 }: EntityDataGridProps) => {
@@ -184,6 +187,7 @@ export const EntityDataGrid = ({
     entityType: type,
     list,
     visibleRows,
+    isListLoading,
   });
   const entityIdField = useMemo(() => getEntityIdField(list.columns), [list.columns]);
 

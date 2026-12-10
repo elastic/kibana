@@ -14,6 +14,7 @@ import type {
   ListResponse,
   MetricSeriesByEntityId,
 } from '@kbn/entity-inventory-plugin/common';
+import type { TimeRange } from '@kbn/es-query';
 import type { EntityInventoryApiClient } from '../../inventory_api/client';
 import { createFixtureEntityInventoryApiClient } from '../../__fixtures__/inventory_client';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../mocks';
@@ -78,18 +79,23 @@ const respondWith = async (timeseries: MetricSeriesByEntityId): Promise<DetailsR
   timeseries,
 });
 
+interface HookProps {
+  list: ListResponse;
+  visibleRows: InventoryRow[];
+  isListLoading: boolean;
+}
+
 const renderUseEntitySparklines = (
   inventoryApi: EntityInventoryApiClient,
-  { list = LIST, visibleRows = PAGE_1 }: { list?: ListResponse; visibleRows?: InventoryRow[] } = {}
+  { list = LIST, visibleRows = PAGE_1, isListLoading = false }: Partial<HookProps> = {}
 ) => {
   const history = createMemoryHistory();
   const services = createAppServicesMock({ inventoryApi });
 
   const rendered = renderHook(
-    (props: { list: ListResponse; visibleRows: InventoryRow[] }) =>
-      useEntitySparklines({ entityType: 'host', ...props }),
+    (props: HookProps) => useEntitySparklines({ entityType: 'host', ...props }),
     {
-      initialProps: { list, visibleRows },
+      initialProps: { list, visibleRows, isListLoading },
       wrapper: ({ children }) => (
         <MockEntityInventoryProvider entityCategory="hosts" services={services} history={history}>
           {children}
@@ -102,6 +108,18 @@ const renderUseEntitySparklines = (
 
 /** Lets the settled requests' handlers run. */
 const flushRequests = () => act(async () => {});
+
+/** Makes the search context report the range `getDateRange` returns on each render. */
+const mockDateRange = (getDateRange: () => TimeRange) => {
+  const { useEntityInventorySearch } = searchContext;
+  jest.spyOn(searchContext, 'useEntityInventorySearch').mockImplementation(() => ({
+    ...useEntityInventorySearch(),
+    dateRange: getDateRange(),
+  }));
+};
+
+const toIdentities = (rows: InventoryRow[]) =>
+  rows.map((row) => ({ 'host.id': row['host.id'], 'host.name': row['host.name'] }));
 
 describe('useEntitySparklines', () => {
   afterEach(() => {
@@ -164,7 +182,7 @@ describe('useEntitySparklines', () => {
           respond = resolve;
         })
     );
-    rerender({ list: LIST, visibleRows: PAGE_2 });
+    rerender({ list: LIST, visibleRows: PAGE_2, isListLoading: false });
     await flushRequests();
 
     expect(result.current).toMatchObject({ data: buildTimeseries(PAGE_1), loading: true });
@@ -175,14 +193,71 @@ describe('useEntitySparklines', () => {
     expect(result.current).toMatchObject({ data: buildTimeseries(PAGE_2), loading: false });
   });
 
+  it('sends no request when only the range changes, since the shown rows are of the old list', async () => {
+    let dateRange: TimeRange = { from: 'now-15m', to: 'now' };
+    mockDateRange(() => dateRange);
+    const inventoryApi = createClientMock();
+    const { rerender } = renderUseEntitySparklines(inventoryApi);
+    await flushRequests();
+
+    dateRange = { from: 'now-1h', to: 'now' };
+    rerender({ list: LIST, visibleRows: PAGE_1, isListLoading: false });
+    await flushRequests();
+
+    expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends no request and reports loading without series while the list reloads, even when the page changes', async () => {
+    const inventoryApi = createClientMock();
+    inventoryApi.getEntityDetails.mockImplementationOnce(() =>
+      respondWith(buildTimeseries(PAGE_1))
+    );
+    const { result, rerender } = renderUseEntitySparklines(inventoryApi);
+    await flushRequests();
+
+    rerender({ list: LIST, visibleRows: PAGE_1, isListLoading: true });
+    await flushRequests();
+    rerender({ list: LIST, visibleRows: PAGE_2, isListLoading: true });
+    await flushRequests();
+
+    expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ data: {}, loading: true });
+  });
+
+  it('sends one request with the current range once the reloaded list arrives', async () => {
+    let dateRange: TimeRange = {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-02T00:00:00.000Z',
+    };
+    mockDateRange(() => dateRange);
+    const inventoryApi = createClientMock();
+    const { rerender } = renderUseEntitySparklines(inventoryApi);
+    await flushRequests();
+
+    dateRange = { from: '2026-12-03T00:00:00.000Z', to: '2026-12-04T00:00:00.000Z' };
+    rerender({ list: LIST, visibleRows: PAGE_1, isListLoading: true });
+    await flushRequests();
+    const reloadedList = { ...LIST, rows: ROWS.slice(10) };
+    rerender({ list: reloadedList, visibleRows: PAGE_2, isListLoading: false });
+    await flushRequests();
+
+    expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(2);
+    const [, request] = inventoryApi.getEntityDetails.mock.calls[1];
+    expect(request).toEqual({
+      from: '2026-12-03T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+      entities: toIdentities(PAGE_2),
+    });
+  });
+
   it('requests a page again when going back to it', async () => {
     const inventoryApi = createClientMock();
     const { rerender } = renderUseEntitySparklines(inventoryApi);
     await flushRequests();
 
-    rerender({ list: LIST, visibleRows: PAGE_2 });
+    rerender({ list: LIST, visibleRows: PAGE_2, isListLoading: false });
     await flushRequests();
-    rerender({ list: LIST, visibleRows: PAGE_1 });
+    rerender({ list: LIST, visibleRows: PAGE_1, isListLoading: false });
     await flushRequests();
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(3);
@@ -199,7 +274,7 @@ describe('useEntitySparklines', () => {
       ...LIST,
       columns: LIST.columns.filter(({ name }) => name !== 'host.name'),
     };
-    rerender({ list: listWithoutHostName, visibleRows: PAGE_1 });
+    rerender({ list: listWithoutHostName, visibleRows: PAGE_1, isListLoading: false });
     await flushRequests();
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(2);
@@ -233,7 +308,7 @@ describe('useEntitySparklines', () => {
     inventoryApi.getEntityDetails.mockImplementationOnce(() =>
       respondWith(buildTimeseries(PAGE_2))
     );
-    rerender({ list: LIST, visibleRows: PAGE_2 });
+    rerender({ list: LIST, visibleRows: PAGE_2, isListLoading: false });
     await flushRequests();
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(2);

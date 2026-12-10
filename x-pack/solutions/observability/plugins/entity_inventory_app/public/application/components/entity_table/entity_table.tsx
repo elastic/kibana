@@ -56,6 +56,7 @@ export const EntityTable = ({ entityType, listResult }: EntityTableProps) => {
           <EntityDataGrid
             entityType={entityType}
             list={list}
+            isListLoading={loading}
             preferences={preferences}
             onPreferencesChange={onPreferencesChange}
           />
