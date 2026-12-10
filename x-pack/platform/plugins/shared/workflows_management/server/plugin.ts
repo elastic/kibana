@@ -138,8 +138,6 @@ export class WorkflowsPlugin implements Plugin<
       createManagedWorkflowsSystemApiProvider(workflowsService, this.config, this.logger)
     );
 
-    const spaces = plugins.spaces.spacesService;
-
     const router = core.http.createRouter<WorkflowsRequestHandlerContext>();
     const audit = new WorkflowManagementAuditLog({ service: workflowsService });
     this.audit = audit;
@@ -150,7 +148,6 @@ export class WorkflowsPlugin implements Plugin<
       config: this.config,
       logger: this.logger,
       api,
-      spaces,
       workflowsService,
       audit,
       analytics: core.analytics,

@@ -33,7 +33,6 @@ describe('Execution Routes', () => {
     { handler: (...args: any[]) => Promise<any>; querySchema?: QuerySchema }
   >;
   let mockApi: Record<string, jest.Mock>;
-  let mockSpaces: { getSpaceId: jest.Mock };
   let mockRouter: IRouter;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
   let mockBulkGetProfiles: jest.Mock;
@@ -102,7 +101,6 @@ describe('Execution Routes', () => {
     routeHandlers = {};
     mockLogger = loggingSystemMock.createLogger();
     mockBulkGetProfiles = jest.fn().mockResolvedValue([]);
-    mockSpaces = { getSpaceId: jest.fn().mockReturnValue('default') };
     mockApi = {
       getWorkflow: jest.fn(),
       runWorkflowWithAlertPreprocessing: jest.fn(),
@@ -182,7 +180,6 @@ describe('Execution Routes', () => {
           .mockResolvedValue({ userProfile: { bulkGet: mockBulkGetProfiles } }),
       },
       logger: mockLogger,
-      spaces: mockSpaces as any,
       audit: createWorkflowManagementAuditLogMock(),
       config: { hitlExternalResume: { enabled: true } } as WorkflowsManagementConfig,
     } as unknown as RouteDependencies);
@@ -1220,7 +1217,6 @@ describe('Execution Routes', () => {
         router: mockRouter,
         api: mockApi as any,
         logger: loggingSystemMock.createLogger(),
-        spaces: mockSpaces as any,
         audit: createWorkflowManagementAuditLogMock(),
         config: { hitlExternalResume: { enabled: false } } as WorkflowsManagementConfig,
       } as unknown as RouteDependencies);

@@ -47,7 +47,6 @@ const handlePageError = (response: KibanaResponseFactory, error: Error) => {
 export function registerPageManagementRoutes({
   router,
   workflowsService,
-  spaces,
 }: RouteDependencies) {
   router.versioned
     .get({
@@ -69,7 +68,7 @@ export function registerPageManagementRoutes({
               if (error instanceof WorkflowPagesUnavailableError) return null;
               throw error;
             }),
-            workflowsService.getWorkflowPageStatus(page, spaces.getSpaceId(request)),
+            workflowsService.getWorkflowPageStatus(page, request.spaceId),
           ]);
           const url = secret && buildPageUrl(request.basePath, workflowId, pageId, secret);
           return response.ok({ body: { ...page, url, status }, headers: NO_STORE });

@@ -72,7 +72,6 @@ describe('Workflow routes', () => {
   let routeSecurity: Record<string, unknown>;
   let mockApi: Record<string, jest.Mock>;
   let mockBulkGetProfiles: jest.Mock;
-  let mockSpaces: { getSpaceId: jest.Mock };
   let mockAudit: ReturnType<typeof createWorkflowManagementAuditLogMock>;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 
@@ -88,7 +87,6 @@ describe('Workflow routes', () => {
     jest.clearAllMocks();
     routeHandlers = {};
     routeSecurity = {};
-    mockSpaces = { getSpaceId: jest.fn() };
     mockLogger = loggingSystemMock.createLogger();
     mockAudit = createWorkflowManagementAuditLogMock();
     jest.spyOn(mockAudit, 'logWorkflowUpdated');
@@ -181,7 +179,6 @@ describe('Workflow routes', () => {
       },
       config: { import: {} },
       logger: mockLogger,
-      spaces: mockSpaces as any,
       audit: mockAudit,
     } as unknown as RouteDependencies);
   });
