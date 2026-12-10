@@ -107,6 +107,7 @@ describe('createSharedServices', () => {
     const { authorization, resolveMlCapabilities, clusterClient, sharedServicesProviders } = setup({
       hasAllRequested: true,
     });
+    clusterClient.asScoped.mockClear();
     const mlSystem = sharedServicesProviders.mlSystemProvider(
       ML_INTERNAL_USER_REQUEST,
       savedObjectsClientMock.create()
