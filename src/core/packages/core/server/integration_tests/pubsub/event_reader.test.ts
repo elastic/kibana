@@ -1,0 +1,170 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { Client } from '@elastic/elasticsearch';
+import { firstValueFrom, filter } from 'rxjs';
+import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { defineTopic } from '@kbn/core-pubsub-server';
+import type { Topic } from '@kbn/core-pubsub-server';
+import {
+  createCheckpointWatcher,
+  createEventReader,
+  EVENTS_CONCRETE_INDEX,
+  PubSubService,
+  readGlobalCheckpoint,
+  type InternalPubSubStart,
+  type StoredEvent,
+} from '@kbn/core-pubsub-server-internal';
+import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
+import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
+import { kibanaServerTestUser } from '@kbn/test';
+
+type OrdersTopic = Topic<{ readonly n: number }, 'orders.created'>;
+type InvoicesTopic = Topic<{ readonly n: number }, 'invoices.created'>;
+
+const ordersTopic = defineTopic<OrdersTopic>('orders.created');
+const invoicesTopic = defineTopic<InvoicesTopic>('invoices.created');
+
+const PLUGIN = 'ordersPlugin';
+
+describe('reading durable events from Elasticsearch', () => {
+  let esServer: TestElasticsearchUtils;
+  /** Two Kibana nodes, each with its own connection. */
+  let nodeA: Client;
+  let nodeB: Client;
+  let pubsub: PubSubService;
+  let publish: InternalPubSubStart['publish'];
+
+  const createNodeClient = () =>
+    new Client({
+      node: esServer.hosts[0],
+      auth: kibanaServerTestUser,
+      headers: { 'x-elastic-product-origin': 'kibana' },
+    });
+
+  const readAll = async (topic: string, upTo: number, size: number): Promise<StoredEvent[]> => {
+    const reader = createEventReader(nodeB);
+    const pages: StoredEvent[] = [];
+    let after = -1;
+    for (;;) {
+      const result = await reader.read({ topic, after, upTo, size });
+      if (result.type !== 'events') {
+        throw new Error(`Unexpected ${result.type}`);
+      }
+      if (result.events.length === 0) {
+        return pages;
+      }
+      pages.push(...result.events);
+      after = result.events[result.events.length - 1].seqNo;
+    }
+  };
+
+  beforeAll(async () => {
+    const { startES } = createTestServers({
+      adjustTimeout: (t: number) => jest.setTimeout(t),
+      settings: { es: { license: 'basic' } },
+    });
+    esServer = await startES();
+    nodeA = createNodeClient();
+    nodeB = createNodeClient();
+  });
+
+  afterAll(async () => {
+    await nodeA?.close();
+    await nodeB?.close();
+    await esServer?.stop();
+  });
+
+  beforeEach(async () => {
+    await nodeA.indices.delete({ index: EVENTS_CONCRETE_INDEX, ignore_unavailable: true });
+    pubsub = new PubSubService(mockCoreContext.create());
+    const setup = pubsub.setup();
+    setup.registerTopic(PLUGIN, ordersTopic, { durable: true });
+    setup.registerTopic(PLUGIN, invoicesTopic, { durable: true });
+    ({ publish } = await pubsub.start({
+      elasticsearchClient: nodeA,
+      esCapabilities: { serverless: false },
+    }));
+  });
+
+  afterEach(() => {
+    pubsub.stop();
+  });
+
+  it('reads every event of a topic in order, across pages, without a refresh', async () => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      await publish(PLUGIN, ordersTopic, { id: `order-${n}`, data: { n } });
+      await publish(PLUGIN, invoicesTopic, { id: `invoice-${n}`, data: { n } });
+    }
+
+    const events = await readAll(ordersTopic.name, await readGlobalCheckpoint(nodeB), 2);
+
+    expect(events.map(({ id }) => id)).toEqual([
+      'order-1',
+      'order-2',
+      'order-3',
+      'order-4',
+      'order-5',
+    ]);
+    expect(events.map(({ topic }) => topic)).toEqual(Array(5).fill(ordersTopic.name));
+    expect(events.map(({ seqNo }) => seqNo)).toEqual(
+      [...events.map(({ seqNo }) => seqNo)].sort((a, b) => a - b)
+    );
+    expect(events[0]).toEqual(
+      expect.objectContaining({ publisher: PLUGIN, serializedData: JSON.stringify({ n: 1 }) })
+    );
+  });
+
+  it('never returns an event past the checkpoint it is given', async () => {
+    for (const n of [1, 2, 3]) {
+      await publish(PLUGIN, ordersTopic, { id: `order-${n}`, data: { n } });
+    }
+    const all = await readAll(ordersTopic.name, await readGlobalCheckpoint(nodeB), 10);
+
+    const upToSecond = await readAll(ordersTopic.name, all[1].seqNo, 10);
+
+    expect(upToSecond.map(({ id }) => id)).toEqual(['order-1', 'order-2']);
+  });
+
+  it('reports a position ahead of the checkpoint', async () => {
+    await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
+    const checkpoint = await readGlobalCheckpoint(nodeB);
+
+    await expect(
+      createEventReader(nodeB).read({
+        topic: ordersTopic.name,
+        after: checkpoint + 5,
+        upTo: checkpoint,
+      })
+    ).resolves.toEqual({
+      type: 'position_ahead_of_checkpoint',
+      position: checkpoint + 5,
+      checkpoint,
+    });
+  });
+
+  it('wakes up a node when another node stores an event', async () => {
+    const watcher = createCheckpointWatcher({
+      client: nodeB,
+      logger: loggingSystemMock.createLogger(),
+      // Long enough that only the long poll can see the event within the test.
+      backupIntervalMs: 60_000,
+    });
+    const initial = await firstValueFrom(watcher.checkpoint$);
+    const advanced = firstValueFrom(
+      watcher.checkpoint$.pipe(filter((checkpoint) => checkpoint > initial))
+    );
+
+    await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
+
+    await expect(advanced).resolves.toBeGreaterThan(initial);
+    watcher.stop();
+  }, 15_000);
+});
