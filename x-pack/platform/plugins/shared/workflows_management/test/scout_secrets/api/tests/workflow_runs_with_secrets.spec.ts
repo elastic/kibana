@@ -6,8 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import type { EsClient, KbnClient } from '@kbn/scout';
+import type { ApiServicesFixture, EsClient, KbnClient } from '@kbn/scout';
 import { apiTest, getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { ExecutionStatus } from '@kbn/workflows';
@@ -23,10 +24,9 @@ const PUBLIC_API_HEADERS = { 'kbn-xsrf': 'scout', 'elastic-api-version': '2023-1
 const DEFAULT_SPACE = 'default';
 const RUN_TIMEOUT = 60_000;
 // Unique to this run, so that finding one anywhere can only mean this run's secret leaked.
-const RUN_ID = Math.random().toString(36).slice(2, 8);
+const RUN_ID = randomBytes(3).toString('hex');
 const unique = (name: string) => `${name}_${RUN_ID}`;
-const SECRET_NAME = unique('api_key');
-const MASK = `[secrets.${SECRET_NAME}]`;
+const maskOf = (name: string) => `[secrets.${name}]`;
 
 /** Every index a run writes to: its executions, steps and logs, and what Kibana records. */
 const INDICES = ['.workflows-*', '.ds-.workflows-*', '.kibana*', '.ds-.kibana*'];
@@ -168,6 +168,27 @@ const storedText = async (esClient: EsClient): Promise<string> => {
   }
 };
 
+const expectCompleted = (execution: { status: ExecutionStatus; error?: unknown }): void => {
+  expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
+};
+
+const expectNothingLeakedInEs = async (
+  esClient: EsClient,
+  {
+    executionIds,
+    values,
+  }: {
+    executionIds: readonly string[];
+    values: readonly string[];
+  }
+): Promise<string> => {
+  const stored = await storedText(esClient);
+  // The documents of the run were searched, not only the indices around them.
+  executionIds.forEach((id) => expect(stored).toContain(id));
+  expect(values.flatMap((value) => leakedIn(stored, value))).toStrictEqual([]);
+  return stored;
+};
+
 apiTest.describe(
   'Workflow runs with secrets',
   {
@@ -183,14 +204,21 @@ apiTest.describe(
     const createdSpaces: string[] = [];
     const createdWorkflows: Array<{ spaceId: string; id: string }> = [];
 
+    const createSpace = async (apiServices: ApiServicesFixture, name: string): Promise<string> => {
+      const id = unique(name);
+      createdSpaces.push(id);
+      await apiServices.spaces.create({ id, name: id });
+      return id;
+    };
+
     const createSecret = async ({
       kbnClient,
-      spaceId,
+      spaceId = DEFAULT_SPACE,
       name,
       value,
     }: {
       kbnClient: KbnClient;
-      spaceId: string;
+      spaceId?: string;
       name: string;
       value: string;
     }) => {
@@ -201,16 +229,16 @@ apiTest.describe(
     /** Runs a workflow that sends the secret to the echo server, and waits until the run ends. */
     const runWorkflow = async ({
       kbnClient,
-      spaceId,
+      spaceId = DEFAULT_SPACE,
       label,
-      secretName = SECRET_NAME,
+      secretName,
       resumes,
       beforeRun,
     }: {
       kbnClient: KbnClient;
-      spaceId: string;
+      spaceId?: string;
       label: string;
-      secretName?: string;
+      secretName: string;
       resumes?: boolean;
       beforeRun?: () => Promise<void>;
     }) => {
@@ -260,56 +288,53 @@ apiTest.describe(
     apiTest(
       'sends the value to the service, and stores and returns only its mask',
       async ({ kbnClient, esClient }) => {
+        const name = unique('api_key');
         const value = unique('correct-horse-battery-staple');
-        await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name: SECRET_NAME, value });
+        const mask = maskOf(name);
+        await createSecret({ kbnClient, name, value });
 
         const { workflowExecutionId, execution, logs } = await runWorkflow({
           kbnClient,
-          spaceId: DEFAULT_SPACE,
           label: 'mask',
+          secretName: name,
         });
 
-        expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
+        expectCompleted(execution);
         expect(echo.receivedAt('/mask')).toStrictEqual([`Bearer ${value}`]);
         // The service sent the value back: the run stored the mask in its place.
         const responses = JSON.stringify({ execution, logs });
         expect(leakedIn(responses, value)).toStrictEqual([]);
-        expect(responses).toContain(`Bearer ${MASK}`);
-        const stored = await storedText(esClient);
-        expect(leakedIn(stored, value)).toStrictEqual([]);
-        // The documents of the run were searched, not only the indices around them.
-        expect(stored).toContain(workflowExecutionId);
-        expect(stored).toContain(MASK);
+        expect(responses).toContain(`Bearer ${mask}`);
+        const stored = await expectNothingLeakedInEs(esClient, {
+          executionIds: [workflowExecutionId],
+          values: [value],
+        });
+        expect(stored).toContain(mask);
       }
     );
 
     apiTest(
       'reads the secret of the space of the workflow, not of another space',
       async ({ kbnClient, apiServices, esClient }) => {
-        const otherSpace = unique('other_space');
-        createdSpaces.push(otherSpace);
-        await apiServices.spaces.create({ id: otherSpace, name: otherSpace });
+        const otherSpace = await createSpace(apiServices, 'other_space');
         const name = unique('shared_name');
         const defaultValue = unique('value-of-the-default-space');
         const otherValue = unique('value-of-the-other-space');
-        await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value: defaultValue });
+        await createSecret({ kbnClient, name, value: defaultValue });
         await createSecret({ kbnClient, spaceId: otherSpace, name, value: otherValue });
 
         const runs = await Promise.all([
-          runWorkflow({ kbnClient, spaceId: DEFAULT_SPACE, label: 'default', secretName: name }),
+          runWorkflow({ kbnClient, label: 'default', secretName: name }),
           runWorkflow({ kbnClient, spaceId: otherSpace, label: 'other', secretName: name }),
         ]);
 
-        runs.forEach(({ execution }) =>
-          expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED)
-        );
+        runs.forEach(({ execution }) => expectCompleted(execution));
         expect(echo.receivedAt('/default')).toStrictEqual([`Bearer ${defaultValue}`]);
         expect(echo.receivedAt('/other')).toStrictEqual([`Bearer ${otherValue}`]);
-        const stored = await storedText(esClient);
-        runs.forEach(({ workflowExecutionId }) => expect(stored).toContain(workflowExecutionId));
-        expect([...leakedIn(stored, defaultValue), ...leakedIn(stored, otherValue)]).toStrictEqual(
-          []
-        );
+        await expectNothingLeakedInEs(esClient, {
+          executionIds: runs.map(({ workflowExecutionId }) => workflowExecutionId),
+          values: [defaultValue, otherValue],
+        });
       }
     );
 
@@ -318,24 +343,25 @@ apiTest.describe(
       async ({ kbnClient, esClient }) => {
         const name = unique('resumed');
         const value = unique('value-read-after-a-wait');
-        await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value });
+        await createSecret({ kbnClient, name, value });
 
         const { workflowExecutionId, execution } = await runWorkflow({
           kbnClient,
-          spaceId: DEFAULT_SPACE,
           label: 'resumed',
           secretName: name,
           resumes: true,
         });
 
-        expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
+        expectCompleted(execution);
         expect(echo.receivedAt('/resumed')).toStrictEqual([`Bearer ${value}`]);
         const call = (execution.stepExecutions ?? []).find(({ stepId }) => stepId === 'call');
-        expect(JSON.stringify(call?.input)).toContain(`Bearer [secrets.${name}]`);
+        expect(call).toBeDefined();
+        expect(JSON.stringify(call?.input)).toContain(`Bearer ${maskOf(name)}`);
         expect(leakedIn(JSON.stringify(execution), value)).toStrictEqual([]);
-        const stored = await storedText(esClient);
-        expect(stored).toContain(workflowExecutionId);
-        expect(leakedIn(stored, value)).toStrictEqual([]);
+        await expectNothingLeakedInEs(esClient, {
+          executionIds: [workflowExecutionId],
+          values: [value],
+        });
       }
     );
 
@@ -344,12 +370,11 @@ apiTest.describe(
       async ({ kbnClient, esClient }) => {
         const name = unique('deleted');
         const value = unique('a-value-that-is-deleted');
-        await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value });
+        await createSecret({ kbnClient, name, value });
 
         // Deleted after the workflow is saved, so the secret existed and only the run finds it missing.
         const { workflowExecutionId, execution } = await runWorkflow({
           kbnClient,
-          spaceId: DEFAULT_SPACE,
           label: 'deleted',
           secretName: name,
           beforeRun: async () => {
@@ -360,9 +385,10 @@ apiTest.describe(
         expect(execution.status).toBe(ExecutionStatus.FAILED);
         expect(execution.error?.message).toContain(name);
         expect(echo.receivedAt('/deleted')).toStrictEqual([]);
-        const stored = await storedText(esClient);
-        expect(stored).toContain(workflowExecutionId);
-        expect(leakedIn(stored, value)).toStrictEqual([]);
+        await expectNothingLeakedInEs(esClient, {
+          executionIds: [workflowExecutionId],
+          values: [value],
+        });
       }
     );
   }
