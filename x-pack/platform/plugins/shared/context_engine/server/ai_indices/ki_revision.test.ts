@@ -11,6 +11,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import {
   appendKiRevision,
+  bulkPutKiRevisions,
   putKiRevision,
   rewrittenKiTimestamp,
   writeKiRevision,
@@ -277,6 +278,117 @@ describe('putKiRevision', () => {
         failIfExists: true,
       })
     ).rejects.toThrow(new KiConflictError(aiIndexId, kiId));
+  });
+});
+
+describe('bulkPutKiRevisions', () => {
+  const bulk = jest.fn();
+  const esClient = { bulk } as unknown as ElasticsearchClient;
+  const document = { id: 'ki-1', title: 'A' };
+  const existing = {
+    index: 'ai-index-idx-my-ai-index',
+    documentId: 'ki-1',
+    seqNo: 7,
+    primaryTerm: 2,
+  };
+
+  beforeEach(() => bulk.mockReset());
+
+  it('guards an overwrite with the revision it read, creates the rest, and waits for one refresh', async () => {
+    bulk.mockResolvedValue({
+      errors: false,
+      items: [{ index: { status: 200 } }, { create: { status: 201 } }],
+    });
+
+    const results = await bulkPutKiRevisions({
+      esClient,
+      dest: indexDest,
+      writes: [
+        { kiId: 'ki-1', document, existing },
+        { kiId: 'ki-2', document: { id: 'ki-2' } },
+      ],
+    });
+
+    expect(bulk).toHaveBeenCalledTimes(1);
+    expect(bulk).toHaveBeenCalledWith(
+      {
+        refresh: 'wait_for',
+        operations: [
+          {
+            index: {
+              _index: existing.index,
+              _id: 'ki-1',
+              if_seq_no: 7,
+              if_primary_term: 2,
+            },
+          },
+          document,
+          { create: { _index: indexDest.value, _id: 'ki-2' } },
+          { id: 'ki-2' },
+        ],
+      },
+      { signal: undefined }
+    );
+    expect(results).toEqual([
+      { kiId: 'ki-1', status: 'written' },
+      { kiId: 'ki-2', status: 'written' },
+    ]);
+  });
+
+  it('appends to a data stream', async () => {
+    bulk.mockResolvedValue({
+      errors: false,
+      items: [{ create: { status: 201 } }],
+    });
+
+    await bulkPutKiRevisions({
+      esClient,
+      dest: dataStreamDest,
+      writes: [{ kiId: 'ki-1', document, existing }],
+    });
+
+    expect(bulk.mock.calls[0][0].operations).toEqual([
+      { create: { _index: dataStreamDest.value } },
+      document,
+    ]);
+  });
+
+  it('reports each item as written, conflicted or failed', async () => {
+    bulk.mockResolvedValue({
+      errors: true,
+      items: [
+        { index: { status: 200 } },
+        {
+          index: {
+            status: 409,
+            error: { type: 'version_conflict_engine_exception', reason: 'x' },
+          },
+        },
+        {
+          index: {
+            status: 400,
+            error: { type: 'mapper_parsing_exception', reason: 'bad' },
+          },
+        },
+      ],
+    });
+
+    const results = await bulkPutKiRevisions({
+      esClient,
+      dest: indexDest,
+      writes: ['a', 'b', 'c'].map((id) => ({ kiId: id, document })),
+    });
+
+    expect(results).toEqual([
+      { kiId: 'a', status: 'written' },
+      { kiId: 'b', status: 'conflict' },
+      { kiId: 'c', status: 'failed', error: 'mapper_parsing_exception: bad' },
+    ]);
+  });
+
+  it('sends nothing when there is nothing to write', async () => {
+    expect(await bulkPutKiRevisions({ esClient, dest: indexDest, writes: [] })).toEqual([]);
+    expect(bulk).not.toHaveBeenCalled();
   });
 });
 

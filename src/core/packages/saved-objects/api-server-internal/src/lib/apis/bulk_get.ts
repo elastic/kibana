@@ -33,13 +33,17 @@ import {
   type SavedObjectsBulkResponse,
   type SavedObjectsGetOptions,
 } from '@kbn/core-saved-objects-api-server';
+import type { AclObjectDecision } from '@kbn/ols';
 import { includedFields } from '../utils';
 import { getSavedObjectFromSource, rawDocExistsInNamespaces } from './utils';
 import type { ApiExecutionContext } from './types';
+import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 
 export interface PerformBulkGetParams<T = unknown> {
   objects: SavedObjectsBulkGetObject[];
   options: SavedObjectsGetOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 type ExpectedBulkGetResult = Either<
@@ -48,13 +52,14 @@ type ExpectedBulkGetResult = Either<
 >;
 
 export const performBulkGet = async <T>(
-  { objects, options }: PerformBulkGetParams<T>,
+  { objects, options, auditScope }: PerformBulkGetParams<T>,
   { helpers, allowedTypes, client, serializer, registry, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsBulkResponse<T>> => {
   const {
     common: commonHelper,
     validation: validationHelper,
     migration: migrationHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension, spacesExtension } = extensions;
 
@@ -145,7 +150,11 @@ export const performBulkGet = async <T>(
   const bulkGetDocs = validObjects.map(({ value: { type, id, fields, namespaces } }) => ({
     _id: serializer.generateRawId(getNamespaceId(namespaces), type, id), // the namespace prefix is only used for single-namespace object types
     _index: commonHelper.getIndexForType(type),
-    _source: { includes: includedFields(type, fields) },
+    // OLS decides from the stored ACL, so it is fetched for an enforced type also when `fields`
+    // limits the source. The result leaves it out.
+    _source: {
+      includes: includedFields(type, fields, olsHelper.isEnforced(type)),
+    },
   }));
   const bulkGetResponse = bulkGetDocs.length
     ? await client.mget<SavedObjectsRawDocSource>(
@@ -165,6 +174,8 @@ export const performBulkGet = async <T>(
   }
 
   const authObjects: AuthorizeBulkGetObject[] = [];
+  /** The objects found, by the space they were read from. */
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
   const documents = expectedBulkGetResults.map<SavedObjectBulkResult<T>>((expectedResult) => {
     if (isLeft(expectedResult)) {
       const { type, id } = expectedResult.value;
@@ -196,6 +207,16 @@ export const performBulkGet = async <T>(
           migrationVersionCompatibility,
         });
 
+    if (!docNotFound) {
+      // The item's own space, or the space of the call. A type with an access policy is
+      // `multiple-isolated`, so it names at most one space, and never `*`.
+      const space = SavedObjectsUtils.namespaceStringToId(namespaces[0]);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
+      // @ts-expect-error MultiGetHit._source is optional
+      olsObjects.push({ type, id, source: doc._source });
+      olsObjectsBySpace.set(space, olsObjects);
+    }
+
     authObjects.push({
       type,
       id,
@@ -214,10 +235,34 @@ export const performBulkGet = async <T>(
   const authorizationResult = await securityExtension?.authorizeBulkGet({
     namespace,
     objects: authObjects,
+    auditScope,
   });
+
+  // RBAC decided above. An object the caller cannot view is then reported as missing, in the same
+  // place and format as any other missing object. OLS decides each object in the space it was read
+  // from. RBAC checked each of those spaces, which also primed recovery there.
+  const olsDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('view', space, olsObjects, auditScope);
+    for (const [key, decision] of decisions) {
+      olsDecisions.set(key, decision);
+    }
+  }
 
   const results: Array<SavedObjectBulkResult<T>> = [];
   for (const doc of documents) {
+    const olsError = isSavedObjectErrorResult(doc)
+      ? undefined
+      : olsHelper.getError(olsDecisions, doc);
+    if (olsError) {
+      results.push({
+        id: doc.id,
+        type: doc.type,
+        error: errorContent(olsError),
+      });
+      continue;
+    }
+
     results.push(
       isSavedObjectErrorResult(doc)
         ? doc

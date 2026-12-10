@@ -19,8 +19,9 @@ project:
 dependsOn:
   - '@kbn/i18n'
   - '@kbn/i18n-react'
-  - '@kbn/router-utils'
+  - '@kbn/shared-ux-utility'
   - '@kbn/chart-icons'
+  - '@kbn/search-errors'
 tags:
   - shared-browser
   - package

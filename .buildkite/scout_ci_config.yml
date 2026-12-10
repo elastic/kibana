@@ -20,6 +20,7 @@ plugins:
     - content_management
     - context_engine
     - context_engine_agent_builder
+    - controls
     - cross_cluster_replication
     - custom_branding
     - custom_content
@@ -41,6 +42,7 @@ plugins:
     - discoverCustomizationExamples
     - discoveries
     - embeddable_alerts_table
+    - enterprise_search
     - entity_inventory
     - entity_store
     - error_boundary_example
@@ -59,7 +61,6 @@ plugins:
     - index_lifecycle_management
     - index_management
     - infra
-    - ingest_hub
     - ingest_pipelines
     - interactive_setup
     - intercepts
@@ -97,6 +98,8 @@ plugins:
     - search_getting_started
     - search_homepage
     - search_inference_endpoints
+    - search_query_rules
+    - search_synonyms
     - searchprofiler
     - security
     - security_solution
@@ -115,6 +118,7 @@ plugins:
     - subscription_status
     - synthetics
     - task_manager
+    - telemetry
     - transform
     - triggers_actions_ui
     - unified_search
@@ -152,6 +156,7 @@ excluded_configs:
   - x-pack/platform/plugins/shared/workflows_management/test/scout_workflows_oom_testing/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/api/playwright.config.ts
+  - x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts

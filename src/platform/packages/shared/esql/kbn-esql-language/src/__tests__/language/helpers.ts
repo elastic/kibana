@@ -15,7 +15,7 @@ import type {
   InferenceEndpointAutocompleteItem,
   EsqlDataset,
 } from '@kbn/esql-types';
-import { METADATA_FIELDS } from '../../..';
+import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
 
 export const metadataFields: ESQLFieldWithMetadata[] = METADATA_FIELDS.map((field) => ({
   name: field,

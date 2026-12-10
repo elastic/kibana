@@ -18,7 +18,7 @@ import type { EsHitRecord } from '@kbn/discover-utils/types';
 import { i18n } from '@kbn/i18n';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import { DataViewSource, type EsqlSource } from '@kbn/data-source';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { updateVolatileSearchSource } from './update_search_source';
 import {
   checkHitCount,
