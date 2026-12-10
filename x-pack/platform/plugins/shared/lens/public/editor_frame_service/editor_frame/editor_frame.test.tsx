@@ -19,6 +19,7 @@ import type {
   LensAppState,
 } from '@kbn/lens-common';
 import { coreMock } from '@kbn/core/public/mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import type { DatasourceMock } from '../../mocks';
 import {
   createMockVisualization,
@@ -133,9 +134,14 @@ describe('editor_frame', () => {
     }
   ) => {
     const { store, ...rtlRender } = renderWithReduxStore(
-      <EditorFrameServiceProvider visualizationMap={visualizationMap} datasourceMap={datasourceMap}>
-        <EditorFrame {...getDefaultProps()} {...propsOverrides} />
-      </EditorFrameServiceProvider>,
+      <MockChromeContextProvider>
+        <EditorFrameServiceProvider
+          visualizationMap={visualizationMap}
+          datasourceMap={datasourceMap}
+        >
+          <EditorFrame {...getDefaultProps()} {...propsOverrides} />
+        </EditorFrameServiceProvider>
+      </MockChromeContextProvider>,
 
       {},
       {

@@ -9,6 +9,7 @@ import React, { useCallback, useRef } from 'react';
 import { css } from '@emotion/react';
 
 import type { CoreStart } from '@kbn/core/public';
+import { useChromeStyle } from '@kbn/core-chrome-browser-hooks';
 import type { ReactExpressionRendererType } from '@kbn/expressions-plugin/public';
 import type { DragDropIdentifier } from '@kbn/dom-drag-drop';
 import { type DragDropAction, RootDragDropProvider } from '@kbn/dom-drag-drop';
@@ -64,6 +65,7 @@ export interface EditorFrameProps {
 }
 
 export function EditorFrame(props: EditorFrameProps) {
+  const chromeStyle = useChromeStyle();
   const { datasourceMap, visualizationMap } = useEditorFrameService();
   const dispatchLens = useLensDispatch();
   const activeDatasourceId = useLensSelector(selectActiveDatasourceId);
@@ -203,7 +205,11 @@ export function EditorFrame(props: EditorFrameProps) {
                 {(addLayerButton !== null || activeVisualization?.FlyoutToolbarComponent) && (
                   <div
                     data-test-subj="lnsVisualizationToolbarArea"
-                    css={styles.visualizationToolbar}
+                    css={
+                      chromeStyle === 'classic'
+                        ? styles.classicToolbarArea
+                        : styles.visualizationToolbar
+                    }
                   >
                     <EuiFlexGroup
                       gutterSize="s"
@@ -292,6 +298,13 @@ const componentStyles = {
       display: 'flex',
       flexDirection: 'column',
       height: '100%',
+    }),
+  classicToolbarArea: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      flexShrink: 0,
+      backgroundColor: euiTheme.colors.lightestShade,
+      borderBottom: euiTheme.border.thin,
+      padding: euiTheme.size.base,
     }),
   scrollableConfigPanel: ({ euiTheme }: UseEuiTheme) =>
     css({
