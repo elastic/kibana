@@ -138,6 +138,8 @@ describe('digital-experience.getScorecardReport', () => {
         summary: expect.stringContaining('scorecard: shop'),
         slack_summary: expect.stringContaining('*Digital Experience scorecard: shop*'),
         teams_summary: expect.stringContaining('**Digital Experience scorecard: shop**'),
+        // Without a Kibana URL there is nothing to link to.
+        links: { pages: {} },
         has_regression: false,
         should_send: true,
       },
@@ -257,6 +259,22 @@ describe('digital-experience.getScorecardReport', () => {
     expect(result.output?.teams_summary).toContain(`[View full scorecard in Kibana](${url})`);
   });
 
+  it('keeps a link too long for the PDF in the summaries, and leaves it out of the PDF links', async () => {
+    const { result } = await run(
+      {
+        service_name: 'shop',
+        kuery: `user_agent.name : "${'%'.repeat(1900)}"`,
+        lookback_days: 3,
+      },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+
+    expect(result.output?.summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.slack_summary).toContain('View full scorecard in Kibana>');
+    expect(result.output?.teams_summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.links).toEqual({ pages: {} });
+  });
+
   it('omits the space prefix in the Kibana link for the default space', async () => {
     const { result } = await run(
       { service_name: 'shop', lookback_days: 3 },
@@ -339,6 +357,12 @@ describe('digital-experience.getScorecardReport', () => {
         pageUrl: [{ value: '/products/{slug}', exclude: false }],
       },
     });
+    // The PDF step takes the same links as the email, so a PDF links where the email does.
+    expect(result.output?.links.pages).toEqual({ '/products/{slug}': link });
+    expect(result.output?.links.report).toContain(
+      '/s/ops/app/digital_experience/shop/reports/scorecard'
+    );
+    expect(result.output?.links.report).not.toContain(encodeURIComponent('/products/{slug}'));
   });
 
   it('rejects invalid filters or KQL with ValidationError', async () => {
