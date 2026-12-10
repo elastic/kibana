@@ -50,6 +50,12 @@ export interface ParsedCatalogManifest {
  * The actions plugin then checks each definition and asset against its hash in the manifest.
  */
 export interface CatalogSource {
+  /**
+   * The catalogVersion that getManifest would return, read without downloading the catalog.
+   * The sync stops when it equals the stored catalogVersion. Optional: without it, every sync
+   * reads the manifest.
+   */
+  getLatestVersion?(options?: CatalogRequestOptions): Promise<string>;
   getManifest(options?: CatalogRequestOptions): Promise<string>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,

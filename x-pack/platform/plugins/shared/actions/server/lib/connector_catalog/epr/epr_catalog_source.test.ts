@@ -97,6 +97,28 @@ describe('createEprCatalogSource', () => {
     );
   });
 
+  it('reads the latest version without downloading a package', async () => {
+    await servePackage('1.2.0');
+    await servePackage('1.10.0');
+
+    await expect(createSource().getLatestVersion?.()).resolves.toBe('1.10.0');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0][0]).toMatch(new RegExp(`^${REGISTRY_URL}/search\\?`));
+  });
+
+  it('opens the version it listed for the next manifest, without listing again', async () => {
+    await servePackage('1.0.0');
+    const source = createSource();
+    await expect(source.getLatestVersion?.()).resolves.toBe('1.0.0');
+    // Published between the version check and the download: the sync compared 1.0.0.
+    await servePackage('1.1.0');
+
+    expect(JSON.parse(await source.getManifest()).catalogVersion).toBe('1.0.0');
+    expect(read.mock.calls.filter(([url]) => url.includes('/search'))).toHaveLength(1);
+    // A later manifest lists again.
+    expect(JSON.parse(await source.getManifest()).catalogVersion).toBe('1.1.0');
+  });
+
   it('skips a prerelease version unless includePrerelease is set', async () => {
     await servePackage('1.9.0');
     await servePackage('2.0.0-beta.1');

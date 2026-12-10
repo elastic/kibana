@@ -36,6 +36,20 @@ const parseStoredManifest = (
   }
 };
 
+// The catalogVersion of a stored manifest, or undefined when it cannot be read. A manifest that
+// cannot be read is then read from the source, and checked as before.
+const readCatalogVersion = (raw: string | undefined): string | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  try {
+    const { catalogVersion } = JSON.parse(raw) as { catalogVersion?: unknown };
+    return typeof catalogVersion === 'string' ? catalogVersion : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const syncConnectorCatalog = async ({
   source,
   storage,
@@ -59,6 +73,21 @@ export const syncConnectorCatalog = async ({
   // Use the version observed before the download to detect another publisher during this sync.
   const storedManifest = await storage.getManifest(options);
   signal.throwIfAborted();
+  // The manifest is stored only after all its definitions and assets, so a stored manifest of the
+  // latest version is a complete catalog: nothing is downloaded.
+  const storedVersion = readCatalogVersion(storedManifest?.raw);
+  if (storedVersion !== undefined && source.getLatestVersion) {
+    const latestVersion = await source.getLatestVersion(options);
+    if (latestVersion === storedVersion) {
+      return {
+        definitionsCreated: 0,
+        assetsCreated: 0,
+        manifestReplaced: false,
+        manifestUpdateSkipped: false,
+      };
+    }
+    signal.throwIfAborted();
+  }
   const raw = await source.getManifest(options);
   const parsed = parseCatalogManifest(raw, { maxEntries: maxManifestEntries, logger });
   const { catalogVersion, definitions, assets, hasSkippedEntries } = parsed;

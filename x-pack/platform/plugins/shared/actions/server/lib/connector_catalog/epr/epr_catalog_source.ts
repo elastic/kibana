@@ -6,8 +6,12 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import type {
+  OpenedPackage,
+  PackageRegistryClient,
+  RegistryPackageVersion,
+} from '@kbn/package-registry-plugin/server';
 import type { CatalogSource } from '../types';
-import type { OpenedPackage, PackageRegistryClient } from '@kbn/package-registry-plugin/server';
 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
@@ -57,12 +61,24 @@ export const createEprCatalogSource = ({
 }: EprCatalogSourceOptions): CatalogSource => {
   const { location } = client;
   let current: LoadedCatalog | undefined;
+  // The version getLatestVersion listed, opened by the next getManifest. Its catalogVersion must
+  // equal the package version, so the sync compares it with the stored catalog before a download.
+  let listed: RegistryPackageVersion | undefined;
 
-  const loadLatestCatalog = async (signal?: AbortSignal): Promise<LoadedCatalog> => {
-    const [latest] = await client.listVersions(packageName, { signal, includePrerelease });
+  const findLatest = async (signal?: AbortSignal): Promise<RegistryPackageVersion> => {
+    const [latest] = await client.listVersions(packageName, {
+      signal,
+      includePrerelease,
+    });
     if (!latest) {
       throw new Error(`No version of ${packageName} in ${location} supports this Kibana`);
     }
+    return latest;
+  };
+
+  const loadLatestCatalog = async (signal?: AbortSignal): Promise<LoadedCatalog> => {
+    const latest = listed ?? (await findLatest(signal));
+    listed = undefined;
     const opened = await client.openPackage(latest, {
       // Unlike Fleet, a package that cannot be verified is refused, not used as "unknown".
       verification: 'required',
@@ -96,6 +112,10 @@ export const createEprCatalogSource = ({
   };
 
   return {
+    getLatestVersion: async ({ signal } = {}) => {
+      listed = await findLatest(signal);
+      return listed.version;
+    },
     getManifest: async ({ signal } = {}) => {
       current = undefined;
       const loaded = await loadLatestCatalog(signal);

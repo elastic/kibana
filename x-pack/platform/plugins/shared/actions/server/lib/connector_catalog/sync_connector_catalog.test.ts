@@ -135,6 +135,57 @@ describe('syncConnectorCatalog', () => {
     expect(storage.replaceManifest).not.toHaveBeenCalled();
   });
 
+  describe('with a source that reads its latest version', () => {
+    beforeEach(() => {
+      source.getLatestVersion = jest.fn().mockResolvedValue(catalogVersion);
+    });
+
+    it('stops before the manifest when the latest version is stored', async () => {
+      storage.getManifest.mockResolvedValue(storedManifest);
+
+      await expect(run()).resolves.toEqual({
+        definitionsCreated: 0,
+        assetsCreated: 0,
+        manifestReplaced: false,
+        manifestUpdateSkipped: false,
+      });
+      expect(source.getLatestVersion).toHaveBeenCalledWith({
+        signal: controller.signal,
+      });
+      expect(source.getManifest).not.toHaveBeenCalled();
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
+
+    it('reads the manifest when the latest version is not the stored one', async () => {
+      storage.getManifest.mockResolvedValue({
+        ...storedManifest,
+        raw: JSON.stringify({
+          ...JSON.parse(manifest),
+          catalogVersion: '2026.10.1',
+        }),
+      });
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).toHaveBeenCalledTimes(1);
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not read the latest version when no catalog is stored', async () => {
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).not.toHaveBeenCalled();
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the manifest when the stored one cannot be parsed', async () => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: '{' });
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getLatestVersion).not.toHaveBeenCalled();
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('only downloads and creates the new version of an existing id', async () => {
     const newVersion = '2.0';
     source.getManifest.mockResolvedValue(
