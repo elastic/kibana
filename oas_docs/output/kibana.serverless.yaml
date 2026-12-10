@@ -30184,9 +30184,10 @@ paths:
                   description: Whether the scheduler automatically fills execution gaps.
                   type: boolean
                 excluded_reasons:
-                  description: Gaps detected for these reasons are not filled automatically. Duplicates are removed.
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
                   items:
                     $ref: '#/components/schemas/Security_Detections_API_GapReason'
+                  maxItems: 10
                   type: array
                 gap_fill_range:
                   description: Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.
@@ -30323,9 +30324,10 @@ paths:
                   description: Whether the scheduler automatically fills execution gaps.
                   type: boolean
                 excluded_reasons:
-                  description: Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
                   items:
                     $ref: '#/components/schemas/Security_Detections_API_GapReason'
+                  maxItems: 10
                   type: array
                 gap_fill_range:
                   description: Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.
