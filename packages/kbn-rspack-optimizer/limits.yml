@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 9350
+  alertzero: 10663
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -238,5 +238,5 @@ pageLoadAssetSize:
   visualizationListing: 1488
   visualizations: 1147
   watcher: 5497
-  workflowsExtensions: 42121
+  workflowsExtensions: 38650
   workflowsManagement: 41800
