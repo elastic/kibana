@@ -9,11 +9,6 @@
 
 import type { Reference } from '@kbn/content-management-utils';
 
-export const getPanelIdFromReference = (reference: Reference) => {
-  const splits = reference.name.split(':', 1);
-  return splits.length ? splits[0] : undefined;
-};
-
 /**
  * Retrieves references for a specific panel by its ID.
  * Filters references that match the panel ID prefix and removes the prefix from the reference names.

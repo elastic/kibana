@@ -20,6 +20,8 @@ interface Step {
   'on-failure'?: { continue?: boolean; retry?: unknown };
   foreach?: string;
   concurrency?: number;
+  mode?: string;
+  'max-iterations'?: number;
   steps?: Step[];
   with?: {
     collapse?: unknown;
@@ -68,6 +70,22 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW', () => {
       { type: 'scheduled', with: { every: '90m' } },
       expect.objectContaining({ type: 'manual' }),
     ]);
+  });
+
+  it('sets the step size and Liquid limits itself rather than taking the engine defaults', () => {
+    expect(render().settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
+  });
+
+  it('fails the run when a batch fails, and bounds the tally by the fan-out', () => {
+    const link = findStep(render().steps, 'link').steps ?? [];
+
+    expect(findStep(link, 'batches').mode).toBe('fail-fast');
+    expect(findStep(link, 'tally')['max-iterations']).toBe(100);
   });
 
   it('builds as an execution graph, as the workflow engine runs it', () => {

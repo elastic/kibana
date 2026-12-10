@@ -1,0 +1,90 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { getBoundingBoxOrigin } from '../../helpers';
+import type { DiscoveryNode, RenderedNode } from '../../types';
+import { LEVELS } from '../levels';
+import { toFlowNode } from './to_flow_node';
+
+const groupNode: DiscoveryNode = {
+  id: 'group:fact',
+  level: 'group',
+  key: 'fact',
+  label: 'Facts',
+  count: 10,
+  cx: 500,
+  cy: 600,
+  r: 120,
+};
+
+const kiNode: DiscoveryNode = {
+  id: 'ki:idx:ki-1',
+  level: 'ki',
+  key: 'idx:ki-1',
+  label: 'KI title',
+  parentId: 'type:fact.query',
+  cx: 80,
+  cy: 90,
+  r: 15,
+};
+
+describe('toFlowNode', () => {
+  it('maps a group node to a circle flow node with layout and interaction flags', () => {
+    const rendered: RenderedNode = {
+      node: groupNode,
+      isContainer: true,
+      isSelected: true,
+    };
+
+    const flow = toFlowNode(rendered);
+    const diameter = 2 * groupNode.r;
+
+    expect(flow).toEqual({
+      id: groupNode.id,
+      type: 'circle',
+      position: getBoundingBoxOrigin(groupNode),
+      width: diameter,
+      height: diameter,
+      zIndex: LEVELS.group.zIndex,
+      focusable: false,
+      selectable: false,
+      draggable: false,
+      style: { pointerEvents: 'none' },
+      selected: true,
+      data: {
+        level: 'group',
+        label: groupNode.label,
+        count: groupNode.count,
+        r: groupNode.r,
+        isContainer: true,
+      },
+    });
+  });
+
+  it('maps a KI node to a dot flow node and mirrors isSelected', () => {
+    const rendered: RenderedNode = {
+      node: kiNode,
+      isContainer: false,
+      isSelected: false,
+    };
+
+    const flow = toFlowNode(rendered);
+
+    expect(flow.type).toBe(LEVELS.ki.shape);
+    expect(flow.selected).toBe(false);
+    expect(flow.data).toEqual({
+      level: 'ki',
+      label: kiNode.label,
+      count: undefined,
+      r: kiNode.r,
+      isContainer: false,
+    });
+    expect(flow.position).toEqual(getBoundingBoxOrigin(kiNode));
+    expect(flow.width).toBe(2 * kiNode.r);
+    expect(flow.height).toBe(2 * kiNode.r);
+  });
+});

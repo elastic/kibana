@@ -581,6 +581,60 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   narrows it, as the signals carry a page URL. A **View dashboard** link in its header opens the
   Frustration page below. See [Frustration signals](#frustration-signals).
 
+### Network (`/{serviceName}/network`)
+
+The HTTP requests an EDOT Browser application made (the `fetch` and XHR client spans of
+`traces-*.otel-*`), and its slowest resources.
+
+- **Trends:** one Lens chart over the time range and environment, picked from **Latency**,
+  **Failure rate** and **Status codes**, with Lens's actions (Inspect, Open in Discover, Add to
+  dashboard). Each is an ES|QL query (`common/network_trend_esql.ts`) bucketed like the Overview's
+  charts. They count the client spans with a method, as the Overview's request KPIs do, so a span
+  without `url.full` counts here and has no row in the table below (rum-dev#53). Dragging over the
+  chart selects that range for the tab, in the URL (`onBrushEnd`, as the Overview's trends do),
+  and not Lens's global time filter, which the tab's range does not follow.
+  - **Latency:** the median, 95th percentile and average span duration per bucket.
+  - **Failure rate:** failed requests / requests with a known outcome per bucket. An outcome is a
+    response status or an error span status. A failure is a 4xx or 5xx status or any error span
+    status, as in the table below (`failedRequests` in `server/lib/otel/queries.ts`), which includes
+    a request that failed before a response (an XMLHttpRequest reports it as the status 0). A span
+    with neither a status nor an error is in neither count, and a bucket without a request with an
+    outcome has no point.
+  - **Status codes:** the requests per bucket by class of response status (2xx, 3xx, 4xx, 5xx), and
+    those without a response: an error span with no status or the status 0. An error span with a
+    status is in the class of its status.
+- **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the
+  slowest request of a row, and its slowest failed request when one failed, to its trace in APM
+  (`/link-to/trace/{traceId}` around the request's time, as in the session's request details). A
+  link shows only for a request with a `trace_id`, to a user who can open APM.
+  - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
+    SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace over the time of the
+    sample requests themselves (not the tab's range, which can be 30 days), widened by 5 minutes on
+    both sides, except those with `telemetry.sdk.language: webjs` and the errors and metrics
+    (`processor.event`) that APM's legacy `apm-*` indices keep next to spans. It reads the
+    transaction and span indices of APM's settings (`traces-apm*,traces-*.otel-*` by default, or
+    those two patterns without the APM plugin), by `trace.id`, which the OTel indices alias, so APM
+    agents' and OTel SDKs' spans count alike. The denominator is the sample requests: at most the
+    slowest and the slowest failed request of each of the ten rows. The Sessions tab's request
+    details share the search (`getBackendTracesOfRequests`).
+  - **In APM or Discover:** the same search counts the transactions (`processor.event:
+    transaction`) of each trace, which is what APM's `/link-to/trace` looks the trace up by
+    (`root_transaction`). An OTel SDK's spans have no `processor.event` (the `traces-*.otel-*`
+    templates add none), so APM would redirect to an empty Traces list. The response says so in
+    `openableInApm`, and the link is then to the trace's spans in Discover (an ES|QL query by
+    `trace.id`, in `common/trace_esql.ts`, over the request's time widened by 5 minutes), with a
+    tooltip saying why. It reads the indices the spans were counted in, which the response names in
+    `traceIndices` for such a trace (APM's settings, custom indices included), and
+    `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
+  - **States:** a trace with backend spans links, and its label says how many. A trace with none
+    shows a muted marker instead of a link, whose tooltip names the likely causes (not
+    instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
+    the trace headers for, spans sampled out or expired), as APM would open on a trace of browser
+    spans only and not on a waterfall; nothing shows where the user can't open APM. When the spans
+    cannot be counted (no read access to the indices, or a failed search), `backendSpanCount` and
+    `openableInApm` are `null`, a warning is logged, and the trace links to APM as before, with no
+    claim about it.
+
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
 A page of EDOT Browser applications only (Classic RUM shows an empty prompt), opened from the
@@ -674,15 +728,20 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   the search and filters.
 - **Filters:** a debounced search (session ID, user, pages, browser, OS, location), **JS errors**,
   **Failed requests**, **Frustrated** (sessions with a rage, dead or error click; `withFrustration`),
-  duration ranges, and browser, OS, country and entry page facets with their
+  **Has replay** (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so
+  it finds nothing on an index built before that field), duration ranges, and browser, OS, country and entry page facets with their
   counts. The environment picked in the app filters the sessions too.
 - **Table:** start time, user with browser and OS, journey (entry → number of pages in between →
   exit), duration, page views, clicks, JS errors and failed requests; sortable and paged on the
   server. A column selector, kept in local storage, adds frustration (the signals of the session,
   with their split by type on hover), environment, location, entry and exit page,
-  device, session ID, last activity, events, bounced, and LCP / INP / CLS colored by rating. The
+  device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
+  field), and LCP / INP / CLS colored by rating. The
   search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. **Page views** count page loads and in-app
+  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
+  play button: hovering it previews the recording's first frame, and it opens the session with the
+  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
+  keeps). **Page views** count page loads and in-app
   navigations, unlike the applications list's page loads, and say so on hover.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a
@@ -708,6 +767,18 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   visit starts with its `documentLoad` span, when the navigation started, as EDOT Browser logs its
   `browser.navigation` (with `same_document: false`) only at `DOMContentLoaded`: the errors the
   loading page throws stay on it.
+- **Request traces:** a request with a `trace_id` opens to a **View trace** link to APM, as in the
+  Network tab. When a visit's requests are loaded (`POST .../sessions/{sessionId}/visits`), the
+  route counts the backend spans of their traces (`withBackendSpans`, which shares
+  `server/lib/otel/backend_spans.ts` and its rules with the Network tab: spans of a service but a
+  browser SDK, in the indices of APM's settings, over the range of the requests widened by 5
+  minutes). The count is `backendSpanCount` of each request: the link then says how many spans its
+  trace has, and a trace with none shows a note, with the likely causes, in place of the link. A
+  trace APM can't open (`openableInApm: false`, as no service reported a transaction, as with an
+  OTel SDK's spans) links to its spans in Discover instead (**View spans in Discover**). A request
+  whose spans were not counted (no read access to the indices, a failed search, or past the 2,000
+  traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
+  logged. The traces of errors and frustration signals are not counted: they link as before.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ## Sessions
@@ -716,9 +787,11 @@ A Task Manager task (`digital_experience:sessions-summaries`, every minute) summ
 sessions from `traces-*.otel-*,logs-*.otel-*` into `digital-experience-sessions-browser-<version>` with
 ES|QL, one document per `service.name` + `session.id`: start/end time and duration, page views with
 entry/exit page and journey, page loads, clicks, JS errors, frustration signals, HTTP requests and
-failed requests, p75 Core Web Vitals with their samples by rating, the p75 load time (`load_time`,
-from the page loads' `browser.navigation_timing.load_event_end`, with how many page loads had one,
-as the Overview leaves out those without), and app version (`service.version`), environment, user,
+failed requests with the total duration of the requests that report one
+(`http_request_duration`), p75 Core Web Vitals with their samples by rating, the p75 load time
+(`load_time`, from the page loads' `browser.navigation_timing.load_event_end`, with how many page
+loads had one, as the Overview leaves out those without), the load times and each vital's samples as
+`histogram` fields (`load_time.histogram`, `web_vital_histograms`), and app version (`service.version`), environment, user,
 browser, OS, device (else "Mobile" or "Desktop" from `browser.mobile`, as the Overview's device
 filter) and geo attributes.Like the applications list, it only reads browser SDK data (`telemetry.sdk.language: webjs`), and it
 skips events with an empty `service.name` or `session.id`.
@@ -778,11 +851,95 @@ outright, such as one with a value longer than its mapping takes, is left out wi
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
 delay after their `@timestamp` are only summarized when another event of their session arrives.
 
+### Where summaries are stored, and how they are deleted
+
+A platform's summaries are split across one index per week, named from the session's start:
+`digital-experience-sessions-browser-1-2026.11.30` holds the sessions that started that week.
+Elasticsearch creates a week's index on the first write to it, from the index template, which is
+why the template is put before anything is written.
+
+The week comes from the session's start rather than from the time of the write, so rewriting a
+session as its events arrive always lands on the same document in the same index. A session's
+start is the earliest event seen so far, so a late earlier event can move it back over a Monday;
+only a session whose events straddle the boundary can have left a copy under the later week, and
+those carry a delete for it alongside the write. A delete that fails only logs, and never fails
+the window: the summaries themselves were written, a copy left behind only makes readers count
+that session twice, and the next run to summarize it tries the delete again.
+
+Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
+delete-by-query, no tombstones and no merges to reclaim the space. A task of its own does it
+(`sessions_retention_task.ts`), hourly, for every platform: deleting fails for its own reasons
+and wants its own schedule, and a run that cannot delete says nothing about the summaries, which
+are built and read as usual meanwhile. It runs with an API key of its own, granted when sessions
+are enabled, since Kibana's own user may not touch indices outside the ones it owns and these are
+not among them.
+
+A platform is left alone until its summaries are current, meaning its task is on this version and
+caught up, so a week the dates call expired is never dropped while the summaries task has yet to
+fill it. Having dropped a week, the retention task runs that platform's summaries task right away,
+so how far back readers may ask (`summariesFrom`) stops naming a week that has gone, rather than
+waiting out the summaries task's own interval.
+
+A week balances the size of an index against how closely retention can be honoured. A summary is
+around 1.2 KB on disk, so a week holds about 26 GB at three million sessions a day, which suits the
+one shard an index is created with; a month would be four times that, past the size a shard should
+reach. A shorter bucket follows `periodDays` more closely, as a bucket is dropped only once all of
+it has expired, and a longer one leaves fewer indices behind: at the longest `periodDays` a platform
+holds 53 of them.
+
+**Retention is off by default.** Nothing is deleted for age until someone turns it on, so summaries
+outlive the events they were built from unless a deployment says otherwise. Turn it on in
+**Settings** on the Sessions page, or in `kibana.yml`:
+
+```yaml
+xpack.digital_experience.sessions.retention.enabled: true
+xpack.digital_experience.sessions.retention.periodDays: 90
+```
+
+A week is dropped only once all of its sessions have expired, which is `periodDays` plus the
+window in which the week can still be written to, so a session may be kept a few days longer than
+`periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
+sessions settings.
+
+Summarizing stops where retention does. A run never reaches back past the start of the oldest week
+retention keeps (`sessionsSummariesEarliest`), the same boundary the drops are planned against, so
+a week left out is one that would be dropped as soon as it was written and no week that is kept is
+half summarized. Without that floor the two tasks undo each other once `periodDays` is shorter than
+the lookback: the summaries task rebuilds the expired weeks and the retention task drops them again.
+
+A platform with no sessions at all has no week either, as Elasticsearch creates one on the first
+write to it, so having none is not by itself the summaries going missing. What says they were
+dropped is having had weeks and having none now (`summariesFrom` set and no week of this version
+listed), which is what makes a deleted index rebuild from the lookback.
+
+One listing answers both questions. The run lists the indices once and takes the oldest week of
+this version from it (`oldestSessionsWeek`): `null` means no summaries, which both triggers the
+rebuild above and leaves readers with no reach, so they use the events rather than an index that
+would answer with nothing. The listing also returns other versions' weeks and anything else
+sharing the prefix, which is why the count of it never stands in for "no summaries".
+
+How far back readers may ask (`retentionDays` on the status, `from` on the reach) comes from that
+same week, never from `periodDays`. A period raised, or retention turned off, cannot bring a week
+back, so neither widens what readers are told; both grow back as weeks are written. `retentionDays`
+is rounded down for the same reason.
+
+Turning retention on in **Settings** schedules the task first when it is missing, which it is on a
+deployment that set sessions up before the task existed: enabling sessions is what grants its key,
+and that does not happen again once both platform tasks are healthy. The settings are saved only
+once there is a task to act on them, so a period is never reported that nothing deletes by.
+
+A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
+Sessions page), never as a failing run: the summaries were built and are read as usual, and the
+only thing wrong is that what should have been deleted is still there, which nothing else would
+say. The status reads it from the retention task, so a key of its own that Elasticsearch rejects
+stops deletion without stopping anything else.
+
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
-every summary into the new index. The task stands down instead when its state comes from a newer
-`SESSIONS_VERSION`, after a rollback or while a rolling upgrade still has older nodes: that version
-owns the index and its template, so rebuilding as this one would overwrite them and restart the
-backfill.
+every summary into that version's indices and drop every week of *older* versions, whose summaries
+readers would otherwise count twice; a newer version's indices are left alone, whether or not
+retention is on. The task stands down instead when its state comes from a newer `SESSIONS_VERSION`,
+after a rollback or while a rolling upgrade still has older nodes: that version owns the indices
+and the template, so rebuilding as this one would overwrite them and restart the backfill.
 
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
 page-view URLs, and the exit page is the one viewed last. Each attribute group (environment, user,
@@ -847,9 +1004,110 @@ keep Elasticsearch from applying it to the index.
 The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
 new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
-`load_time` was added without a bump too, as nothing reads it yet. An index built before it keeps
-it in `_source` only (`dynamic: false`), and the summaries it already holds lack it until their
-session gets new events, so the first reader of `load_time` needs a `SESSIONS_VERSION` bump.
+`load_time`, `http_request_duration`, `load_time.histogram`, `web_vital_histograms` and
+`session.sampling_rate` were added without a bump too, as sessions have not shipped: the Overview
+KPIs, their first reader, expect every summary to have them. A summaries index built before them
+has to be deleted, and the task rebuilds it with them.
+
+The Overview reads the summaries only for a time range they cover (`summaries_cover.ts`, with the
+task's checkpoint and lag threshold from `getSummariesReach`):
+
+- The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
+  ones almost always fail the bound below, and their events are cheap to read.
+- It must start at or after where the summaries start (`from`): the 30-day lookback, or the start
+  of the oldest week still kept once retention has dropped the ones before it. The task records
+  that week as it runs, so readers follow the weeks that are there rather than the period that
+  should have left them: raising the period, or turning retention off, reaches no further than the
+  weeks already dropped, and grows back a day at a time as new ones are written. The KPIs compare
+  the range with the period before (`summariesCover`), which must start within them too, so with
+  the lookback the last 15 days is the longest range they answer; the panels below have no previous
+  period (`summariesCoverPeriod`), so up to the last 30 days.
+- A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
+  least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
+  and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
+  between the two sources. With the default schedule that is 8 hours 20 minutes; a slower schedule
+  needs a longer range.
+- Each summaries search then bounds its own error (`withinEdgeShare`). A session counts with all
+  its events, also those outside the range, and only the sessions crossing its edges (started
+  before it, or ending after it) have any: what they hold is the most the summaries can count
+  beyond the events. Every count of 50 or more (the sessions, page loads, JS errors, requests, load
+  time and vital samples, in total and in each breakdown row) must have at most 2% of it there
+  (`MAX_EDGE_SHARE`), or the request reads the events. A count stays within 2% of the events', and
+  a percentile is one of the events' within two points (p73 to p77 for the p75). How long the
+  sessions last decides which ranges pass, so the gate holds for any application without a range
+  length tuned on test data.
+
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
+scorecard always reads the events: its baseline reaches back further than the summaries are kept,
+and its periods compare only on the same source.
+
+Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
+query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
+
+- The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
+  it stands for, summed in the query.
+- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
+  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
+  (`withWebVitals`).
+- The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
+  JS errors of each browser, system, device and country, a `FORK` branch each and one for the
+  totals. Every country is read and bounded, as the map shades each one, and the list shows the
+  first 50. The usage search then leaves them out (`withBreakdowns`), and the usage response
+  carries the application's scope without the range (`summariesQuery`).
+- The country map, which takes that scope as the filter of its ES|QL Lens query
+  (`audienceMapSummariesQuery`) and the sessions that overlap Lens's own time range (`?_tstart`,
+  `?_tend`), so the map follows the time of wherever it is opened, such as Discover or a case. The
+  map waits for the usage to know which source to draw.
+
+ES|QL takes a percentile of a `histogram` field only cast to `tdigest` or `exponential_histogram`
+(`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4); without the cast, the p75 of the sessions'
+own p75s was 3% to 6% off at the median and up to 88% for a country. Against the `percentiles`
+aggregation the queries replaced, on synthtrace data: every count and sum was the same, the KPI and
+vital p75s within 1%, and the p75 of a breakdown row or a country within 0.5% at the median but up
+to 7% to 23% for a small one, which the aggregation had closer to the events. The ES|QL queries took
+3 to 4 times as long, 5 to 60 ms against 1 to 26 ms on a local node.
+
+How far the summaries are from the events depends on how long the sessions last, which is why the
+gate measures it instead of trusting a range length. On 48 hours of synthtrace data, two apps,
+every row with 50 or more of a count compared:
+
+| Sessions in the data | Worst row, 24 hours | Worst row, 46 hours |
+| --- | --- | --- |
+| up to 30 minutes | 3% to 4% | 4% to 7% |
+| up to 45 minutes | 4% to 5% | 5% to 7% |
+| also 30 minutes to 2 hours | 14% to 74% | 5% to 12% |
+| also most of a day | 74% to 142% | 10% |
+
+Over the top few rows alone, sessions up to about 40 minutes were within 2% from 24 hours. The bound
+kept every range above 2% on the events, and passed only where the share of the crossing sessions
+was at most 2% (the KPI row of one app over 24 hours). The country map's p75 from the histograms was
+within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
+took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
+
+The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
+the summaries know only when a session starts and ends: counting the sessions that overlap each
+bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
+the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
+overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
+The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
+errors need single events.
+
+**Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
+1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
+rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
+`extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
+one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
+
+**Histograms.** A percentile across sessions can't come from each session's own p75: on the
+synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
+and TTFB, and 9% to 14% for CLS. Each summary keeps its latest 50 load times and samples of each
+vital (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), which Kibana stores as an Elasticsearch `histogram` of 2%
+buckets, to 4 significant digits; a session with more has its counts scaled up to all its samples.
+A `percentiles` aggregation merges them: the load time at p50, p75 and p95 and the p75 of every vital
+were within 0.3% of the events on the same data. ES|QL `TOP` reserves memory for its whole limit per
+session, so the limit is low: on a batch of 5,000 sessions the summary query's request breaker peak
+went from about 28 MB to about 55 MB with 50, at the same speed, where 1,000 took 2,500 sessions to
+about 195 MB.
 
 ### Summary query
 
@@ -868,12 +1126,15 @@ FROM traces-*.otel-*, logs-*.otel-*
             BY service, session, page_url = attributes.url.full)
        (WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND <has a value>
         | EVAL lcp = CASE(vital == "lcp", vital_value, null), ...
-        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp), ...
+        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp),
+                lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL, ...
             BY service, session)
        (WHERE event_name == "browser.navigation_timing" AND <has a load event>
-        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time)
+        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time),
+                load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL
             BY service, session)
 | STATS <every session, vital and load time column> = MAX(<column>),
+        <each *_values column> = TOP(<column>, 50, "asc"),
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
@@ -981,7 +1242,8 @@ privileges; when any is missing the request fails with a 403 listing them, befor
 written:
 
 - `traces-*.otel-*`, `logs-*.otel-*`: `read`, `view_index_metadata`
-- `digital-experience-sessions-*`: `read`, `view_index_metadata`, `index`, `create_index`
+- `digital-experience-sessions-*`: `read`, `view_index_metadata`, `index`, `create_index`, `delete`,
+  `delete_index`
 - On serverless, the cluster privilege `read_security` (the predefined `admin` role has it; custom
   roles may not)
 
@@ -1078,15 +1340,15 @@ xpack.digital_experience.sessions:
   from the task's next run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
-  than the minute; each one more in flight costs Elasticsearch CPU and about 50 MB of Kibana memory
-  while a run is busy. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4 instead
-  of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB and a
-  worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
+  than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana
+  memory while a run is busy (8 MB for 5,000 browser sessions), besides about 10 MB for the
+  session ids of the window. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4
+  instead of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB
+  and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
-  starts: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four, which
-  Task Manager budgets about 50, 100 and 250 MB for. A value saved in the app leaves the cost as it
-  is, so one higher than kibana.yml's runs over the task's budget. Four is the most `ExtraLarge`
-  covers, so it is the maximum.
+  starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
+  budgets about 50 and 100 MB for. A value saved in the app leaves the cost as it is, so one higher
+  than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings
 
@@ -1211,7 +1473,7 @@ logged and answer 500 without Elasticsearch details:
   setting them up (`setUpBlocker`), and whether the user manages them in all spaces (`canManage`),
   with the same for the mobile task under `mobile`.
 - `GET /internal/digital_experience/applications/{serviceName}/sessions`: search, facets (browser,
-  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests` and
+  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests`, `withoutUser` (sessions with no user) and
   `minDurationMs` / `maxDurationMs` filters, sorting, pagination, KPIs, and how many days sessions
   are kept (`retentionDays`). Facets count their values without their own selection; the other
   filters narrow every count.

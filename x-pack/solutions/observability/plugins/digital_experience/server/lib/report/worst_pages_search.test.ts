@@ -115,6 +115,18 @@ describe('toWorstPages', () => {
     ).toEqual([]);
   });
 
+  it('cuts a query string or a fragment an app reports in a route, as the page filter reads it', () => {
+    expect(
+      toWorstPages(
+        aggregations([
+          bucket('/orders/{id}?email=alice@example.com&token=abc#section', 100, { lcp: 4000 }),
+          bucket('/cart#/step/2', 90, { lcp: 4000 }),
+          bucket('?only=query', 80, { lcp: 4000 }),
+        ])
+      ).map(({ page }) => page)
+    ).toEqual(['/orders/{id}', '/cart#/step/2']);
+  });
+
   it('keeps at most five pages, and leaves out one too long to be a route', () => {
     const many = Array.from({ length: 8 }, (_, index) =>
       bucket(`/page-${index}`, 100 - index, { lcp: 4000 })

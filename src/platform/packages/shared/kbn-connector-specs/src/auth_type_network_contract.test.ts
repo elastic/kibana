@@ -132,6 +132,15 @@ const tokenAuthTypes = new Set([
 ]);
 const fetchAuthTypes = new Set(['gcp_service_account', 'kubernetes_gke']);
 
+// Forescout exchanges credentials through the supplied client before the first request (#309026).
+const basicLogin = {
+  path: '/api/login',
+  token: 'test.header.signature',
+};
+const testOrigin = 'https://connector-auth.invalid';
+const vendorUrl = `${testOrigin}/`;
+const loginUrl = `${testOrigin}${basicLogin.path}`;
+
 describe('auth type network contract', () => {
   it('uses the supplied clients for network requests', () => {
     const authSources = readdirSync(authDirectory, { recursive: true, withFileTypes: true })
@@ -182,8 +191,10 @@ describe('auth type network contract', () => {
 
     it.each(authTypes)('$id uses only the supplied clients', async (authType) => {
       const { schema } = getSchemaForAuthType(authType.id);
+      const usesBasicLogin = authType.id === 'basic_login_token';
       const secrets = sampleAuthSecrets(schema, {
         authType: authType.id,
+        ...(usesBasicLogin ? { loginPath: basicLogin.path } : {}),
         ...(authType.id === 'kubernetes_eks' ? { region: 'us-east-1' } : {}),
       });
       const getToken = jest.fn(async () => 'Bearer test-token');
@@ -198,7 +209,7 @@ describe('auth type network contract', () => {
         fetchTestOnly,
       };
       const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => ({
-        data: {},
+        data: usesBasicLogin && config.url === loginUrl ? basicLogin.token : {},
         status: 200,
         statusText: 'OK',
         headers: {},
@@ -214,8 +225,23 @@ describe('auth type network contract', () => {
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
       expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
 
-      await configuredClient.get('https://connector-auth.invalid/');
-      expect(adapter).toHaveBeenCalledTimes(1);
+      await configuredClient.get(vendorUrl);
+      const expectedClientRequests = usesBasicLogin ? 2 : 1;
+      expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
+      if (usesBasicLogin) {
+        expect(adapter).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ method: 'post', url: loginUrl, maxRedirects: 0 })
+        );
+        expect(adapter).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            method: 'get',
+            url: vendorUrl,
+            headers: expect.objectContaining({ Authorization: basicLogin.token }),
+          })
+        );
+      }
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
       expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
 
@@ -223,7 +249,7 @@ describe('auth type network contract', () => {
         getToken.mockClear();
         fetchTestOnly.mockClear();
         await authType.getAuthHeaders(ctx, secrets);
-        expect(adapter).toHaveBeenCalledTimes(1);
+        expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
         expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
         expect(fetchTestOnly).not.toHaveBeenCalled();
       }

@@ -22,6 +22,7 @@ import {
   type SpaceSetting,
 } from '../investigation/sandbox_allowlist';
 import { enableNightshiftSpace } from '../investigation/space_setup';
+import { submissionsForTree } from './arguments';
 import {
   TRACES_FILE_DATASET_NAME,
   loadCustomer0ReinforcementDataset,
@@ -106,10 +107,18 @@ const assertReinforcementScores = async ({
         case_id: output.case_id,
         execution_id: output.execution_id,
         submission_count: output.submissions.length,
-        summary: output.submissions.at(-1)?.summary,
-        merged_nodes: output.submissions
-          .at(-1)
-          ?.symptom_trees?.flatMap((tree) => tree.merged_nodes ?? []),
+        trees: (output.trees ?? []).map(({ tree_id: treeId, written, reinforced }) => {
+          const calls = submissionsForTree(output.submissions, treeId);
+          return {
+            tree_id: treeId,
+            written,
+            reinforced,
+            summary: calls.at(-1)?.summary,
+            merged_nodes: calls.flatMap((submission) =>
+              (submission.symptom_trees ?? []).flatMap((tree) => tree.merged_nodes ?? [])
+            ),
+          };
+        }),
       })
     );
   }
