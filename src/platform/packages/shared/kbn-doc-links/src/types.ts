@@ -577,6 +577,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;
