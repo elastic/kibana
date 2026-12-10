@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { ReactQueryHookRenderer } from '../../../../common/mock/endpoint';
+import { act, waitFor } from '@testing-library/react';
+import type {
+  AppContextTestRender,
+  ReactQueryHookRenderer,
+} from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { useQuery as _useQuery } from '@kbn/react-query';
 import { useGetTrustedDeviceSuggestions } from './use_get_trusted_device_suggestions';
@@ -31,12 +35,14 @@ describe('useGetTrustedDeviceSuggestions', () => {
   >;
   let apiClientMock: jest.Mocked<TrustedDevicesApiClient>;
   let addErrorMock: jest.Mock;
+  let renderHook: AppContextTestRender['renderHook'];
 
   beforeEach(() => {
     const testContext = createAppRootMockRenderer();
     addErrorMock = testContext.coreStart.notifications.toasts.addError as jest.Mock;
 
     renderReactQueryHook = testContext.renderReactQueryHook as typeof renderReactQueryHook;
+    renderHook = testContext.renderHook;
 
     apiClientMock = {
       getSuggestions: jest.fn(),
@@ -67,7 +73,7 @@ describe('useGetTrustedDeviceSuggestions', () => {
       expect.objectContaining({
         queryKey: ['trustedDevices', 'suggestions', field, query],
         enabled: true,
-        retry: false,
+        retry: expect.any(Function),
         keepPreviousData: false,
       })
     );
@@ -143,14 +149,14 @@ describe('useGetTrustedDeviceSuggestions', () => {
       })
     );
 
-    expect(apiClientMock.getSuggestions).toHaveBeenCalledWith({
-      field,
-      query,
-    });
+    expect(apiClientMock.getSuggestions).toHaveBeenCalledWith(
+      { field, query },
+      expect.any(AbortSignal)
+    );
     expect(result.data).toEqual(mockSuggestions);
   });
 
-  it('should not retry and should show one error toast per failed request', async () => {
+  it('should retry the default list twice and show one error toast once it gives up', async () => {
     const field = 'device.serial_number';
     const error = new Error('API Error');
 
@@ -158,14 +164,58 @@ describe('useGetTrustedDeviceSuggestions', () => {
 
     // Two condition rows with the same field and query share a single request
     const result = await renderReactQueryHook(() => {
-      useGetTrustedDeviceSuggestions({ field });
-      return useGetTrustedDeviceSuggestions({ field });
+      useGetTrustedDeviceSuggestions({ field }, { retryDelay: 0 });
+      return useGetTrustedDeviceSuggestions({ field }, { retryDelay: 0 });
     }, 'isError');
+
+    expect(result.error).toBe(error);
+    expect(apiClientMock.getSuggestions).toHaveBeenCalledTimes(3);
+    expect(addErrorMock).toHaveBeenCalledTimes(1);
+    expect(addErrorMock).toHaveBeenCalledWith(error, { title: SUGGESTIONS_FETCH_ERROR_TITLE });
+  });
+
+  it('should not retry a typed search and should show one error toast when it fails', async () => {
+    const error = new Error('API Error');
+
+    apiClientMock.getSuggestions.mockRejectedValue(error);
+
+    const result = await renderReactQueryHook(
+      () => useGetTrustedDeviceSuggestions({ field: 'device.serial_number', query: 'USB' }),
+      'isError'
+    );
 
     expect(result.error).toBe(error);
     expect(apiClientMock.getSuggestions).toHaveBeenCalledTimes(1);
     expect(addErrorMock).toHaveBeenCalledTimes(1);
     expect(addErrorMock).toHaveBeenCalledWith(error, { title: SUGGESTIONS_FETCH_ERROR_TITLE });
+  });
+
+  it('should not show an error toast for a request abandoned by a field change', async () => {
+    const error = new Error('API Error');
+    const lastAttempt = Promise.withResolvers<string[]>();
+
+    apiClientMock.getSuggestions
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockReturnValueOnce(lastAttempt.promise)
+      .mockResolvedValue([]);
+
+    const { result, rerender } = renderHook(
+      ({ field }: { field: string }) =>
+        useGetTrustedDeviceSuggestions({ field }, { retryDelay: 0 }),
+      { initialProps: { field: 'device.serial_number' } }
+    );
+
+    // The last attempt for the first field is in flight when the field changes
+    await waitFor(() => expect(apiClientMock.getSuggestions).toHaveBeenCalledTimes(3));
+    rerender({ field: 'device.vendor.id' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    await act(async () => {
+      lastAttempt.reject(error);
+    });
+
+    expect(addErrorMock).not.toHaveBeenCalled();
   });
 
   it('should update query key when field changes', async () => {

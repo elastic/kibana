@@ -12,6 +12,9 @@ import { useHttp, useToasts } from '../../../../common/lib/kibana/hooks';
 import { TrustedDevicesApiClient } from '../service/api_client';
 import { SUGGESTIONS_FETCH_ERROR_TITLE } from '../view/translations';
 
+/** Retries for a field's default (empty query) list, to ride out brief failures */
+const DEFAULT_SUGGESTIONS_RETRIES = 2;
+
 export interface UseGetTrustedDeviceSuggestionsOptions {
   field: string;
   query?: string;
@@ -21,7 +24,7 @@ export interface UseGetTrustedDeviceSuggestionsOptions {
 /**
  * Hook to fetch autocomplete suggestions for trusted device fields
  * Uses React Query to handle race conditions when field changes rapidly
- * Failed requests are not retried and are reported with an error toast
+ * A field's default list is retried; a request that gives up is reported with one error toast
  */
 export const useGetTrustedDeviceSuggestions = (
   { field, query = '', enabled = true }: UseGetTrustedDeviceSuggestionsOptions,
@@ -32,21 +35,24 @@ export const useGetTrustedDeviceSuggestions = (
 
   return useQuery<string[], IHttpFetchError>({
     queryKey: ['trustedDevices', 'suggestions', field, query],
-    retry: false,
+    // Only the default (empty query) list is retried; a typed search is replaced by the next one
+    // anyway. The toast is raised here once the request gives up: `retry` runs once per shared
+    // request, while `onError` runs once per observer (condition rows sharing a field and query).
+    retry: (failureCount, error) => {
+      const willRetry = query === '' && failureCount < DEFAULT_SUGGESTIONS_RETRIES;
+
+      if (!willRetry) {
+        toasts.addError(error, { title: SUGGESTIONS_FETCH_ERROR_TITLE });
+      }
+
+      return willRetry;
+    },
     keepPreviousData: false,
     ...options,
-    // Toast from the queryFn rather than `onError`, which runs once per observer: condition rows
-    // sharing a field and query share one request and must produce a single toast.
-    queryFn: async () => {
-      const apiClient = new TrustedDevicesApiClient(http);
-
-      try {
-        return await apiClient.getSuggestions({ field, query });
-      } catch (error) {
-        toasts.addError(error, { title: SUGGESTIONS_FETCH_ERROR_TITLE });
-        throw error;
-      }
-    },
+    // Consuming the signal lets React Query abort the request once no row uses it (field changed,
+    // form closed), so an abandoned request is neither retried nor reported with a toast.
+    queryFn: ({ signal }) =>
+      new TrustedDevicesApiClient(http).getSuggestions({ field, query }, signal),
     enabled: !!field && enabled,
   });
 };
