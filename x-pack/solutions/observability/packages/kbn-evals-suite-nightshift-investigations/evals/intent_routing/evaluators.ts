@@ -123,8 +123,8 @@ const countCalls = (stages: DeciderResult[], decider: DeciderId) =>
   stages.filter((stage) => stage.decider === decider && stage.error !== 'unavailable').length;
 
 /**
- * The decision and embedding endpoints report no token usage, so they are counted per call in the
- * metadata; the score prices the chat-model calls.
+ * The embedding endpoint reports no token usage, so vector calls are counted in the metadata; the
+ * score prices the chat-model calls.
  */
 export const routingCostEvaluator: IntentRoutingEvaluator = {
   name: 'routing_llm_cost_usd',
@@ -136,7 +136,6 @@ export const routingCostEvaluator: IntentRoutingEvaluator = {
     const { stages } = decision;
     const metadata = {
       vector_calls: countCalls(stages, 'vector'),
-      decision_calls: countCalls(stages, 'decision'),
       llm_calls: countCalls(stages, 'llm'),
       price_table_version: PRICE_TABLE_VERSION,
     };

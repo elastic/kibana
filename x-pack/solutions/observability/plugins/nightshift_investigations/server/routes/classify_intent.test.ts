@@ -22,7 +22,7 @@ describe('POST /internal/nightshift/intent_router/_classify', () => {
     ['oversized text', { text: 'a'.repeat(MAX_CLASSIFY_TEXT_LENGTH + 1) }],
     ['an empty strategy list', { text: 'hi', strategies: [] }],
     ['an unknown strategy', { text: 'hi', strategies: ['keyword'] }],
-    ['too many strategies', { text: 'hi', strategies: ['vector', 'decision', 'llm', 'vector'] }],
+    ['too many strategies', { text: 'hi', strategies: ['vector', 'llm', 'vector'] }],
   ])('rejects %s', (_label, input) => {
     expect(body.safeParse(input).success).toBe(false);
   });

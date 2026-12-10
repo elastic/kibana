@@ -10,7 +10,6 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import type { NightshiftInvestigationsConfig } from '../../config';
 import { classifyIntent } from './classify_intent';
-import { createDecisionAvailability, createDecisionDecider } from './deciders/decision';
 import { createLlmDecider } from './deciders/llm';
 import type { Decider, DeciderId, IntentDecision } from './deciders/types';
 import { createVectorDecider } from './deciders/vector';
@@ -56,7 +55,6 @@ export const createIntentRouter = ({
     inferenceId: config.vector.inference_id,
     logger,
   });
-  const decisionAvailability = createDecisionAvailability();
 
   return {
     classify: ({ request, text, strategies = config.strategies, connectorId, abortSignal }) => {
@@ -65,14 +63,8 @@ export const createIntentRouter = ({
         vector: createVectorDecider({ esClient, examplesIndex, config: config.vector }),
       };
       if (inference) {
-        const inferenceClient = inference.getClient({ request });
-        deciders.decision = createDecisionDecider({
-          inferenceClient,
-          availability: decisionAvailability,
-          config: config.decision,
-        });
         deciders.llm = createLlmDecider({
-          inferenceClient,
+          inferenceClient: inference.getClient({ request }),
           resolveConnectorId: () =>
             resolveNightshiftModelForRequest({
               request,

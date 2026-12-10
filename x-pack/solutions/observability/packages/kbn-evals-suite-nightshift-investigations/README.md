@@ -765,8 +765,8 @@ NIGHTSHIFT_DATASETS=intent-routing \
   --model eis-openai-gpt-6-luna --judge eis-anthropic-claude-4-6-sonnet
 ```
 
-The test runs one experiment per strategy variant: each decider alone (`vector`, `decision`, `llm`),
-each pair, and all three in order. `NIGHTSHIFT_INTENT_STRATEGIES` narrows it, with variants separated
+The test runs one experiment per strategy variant: each decider alone (`vector`, `llm`), and
+`vector` falling back to `llm`. `NIGHTSHIFT_INTENT_STRATEGIES` narrows it, with variants separated
 by `;` and deciders by `,`, for example `vector;vector,llm`. The `llm` decider uses the project's
 model, so comparing projects compares models. At the end the test logs one summary line per variant
 with accuracy, investigation precision and recall, the fallback rate, p50 and p95 latency, and the
@@ -783,9 +783,9 @@ by finding itself.
 | `intent_accuracy`       | CODE | The routed intent matches the label.                                                         |
 | `investigate_recall`    | CODE | On investigation requests only: routed to an investigation.                                  |
 | `investigate_precision` | CODE | On mentions routed to an investigation only: labeled an investigation.                      |
-| `decided_by_<stage>`    | CODE | Which stage decided, `vector`, `decision`, `llm` or `fallback`.                             |
+| `decided_by_<stage>`    | CODE | Which stage decided, `vector`, `llm` or `fallback`.                                         |
 | `routing_latency_ms`    | CODE | The router's time for the mention.                                                           |
-| `routing_llm_cost_usd`  | CODE | List price of the chat-model tokens; decision and embedding calls are counted in metadata.  |
+| `routing_llm_cost_usd`  | CODE | List price of the chat-model tokens; embedding calls are counted in metadata.               |
 
 ## Writeup
 
@@ -1081,7 +1081,7 @@ Follow [`evals/connector_probe/`](evals/connector_probe) for a quick agent call,
 | `NIGHTSHIFT_KNOWLEDGE`           | Comma-separated knowledge systems (`memory`, `wiki`, `decision-trees`) to turn on and restore before the first example. Unset turns them all off. See [knowledge switches](#knowledge-switches).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `NIGHTSHIFT_PROBE_EXAMPLES_FILE` | Examples file for `connector-probe`; required when it is selected. See [connector probes](#connector-probes).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `NIGHTSHIFT_WIKI_REPLAY_FILE` | Replay file for `wiki-optimize`; the bundled synthetic examples when unset. Same `nightshift/` dataset-file format as the investigation examples, with the round and expectation fields in [Wiki optimizer replay](#wiki-optimizer-replay). |
-| `NIGHTSHIFT_INTENT_STRATEGIES` | Strategy variants for `intent-routing`, separated by `;` with deciders separated by `,`; every single, pair and triple variant when unset. |
+| `NIGHTSHIFT_INTENT_STRATEGIES` | Strategy variants for `intent-routing`, separated by `;` with deciders separated by `,`; `vector`, `llm` and `vector,llm` when unset. |
 | `NIGHTSHIFT_INTENT_ROUTING_SPLIT` | `train` or `heldout` (default) for `intent-routing`. |
 | `NIGHTSHIFT_INTENT_ROUTING_FILE` | Labeled mentions for `intent-routing`; the bundled synthetic file when unset. |
 | `NIGHTSHIFT_PROBE_TIME_BUDGET_S` | Seconds a probe may take before `within_time_budget` scores 0 (default 30).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

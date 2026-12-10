@@ -7,7 +7,7 @@
 
 import type { Intent } from './deciders/types';
 
-/** The definitions the decision and LLM deciders both classify against. */
+/** The definitions the LLM decider classifies against. */
 export const INTENT_DESCRIPTIONS: Record<Intent, string> = {
   ask: 'A direct question or request that can be answered now in one reply: how something works, where to find something, what a term or metric means, a quick lookup, or help with a query or a setting.',
   investigate:

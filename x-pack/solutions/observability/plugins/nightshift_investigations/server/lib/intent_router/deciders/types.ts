@@ -8,7 +8,7 @@
 export const INTENTS = ['ask', 'investigate'] as const;
 export type Intent = (typeof INTENTS)[number];
 
-export const DECIDER_IDS = ['vector', 'decision', 'llm'] as const;
+export const DECIDER_IDS = ['vector', 'llm'] as const;
 export type DeciderId = (typeof DECIDER_IDS)[number];
 
 export const isIntent = (value: unknown): value is Intent =>

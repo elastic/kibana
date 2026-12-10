@@ -17,7 +17,7 @@ const decides = (output: DeciderOutput): jest.MockedFunction<Decider> =>
 const classify = (params: Partial<Parameters<typeof classifyIntent>[0]>) =>
   classifyIntent({
     text: 'checkout is down, look into it',
-    strategies: ['vector', 'decision', 'llm'],
+    strategies: ['vector', 'llm'],
     deciders: {},
     timeoutMs: 1000,
     logger,
@@ -29,20 +29,18 @@ describe('classifyIntent', () => {
     const llm = decides({ intent: 'ask', confidence: 1, confident: true });
     const decision = await classify({
       deciders: {
-        vector: decides({ intent: 'ask', confidence: 0.6, confident: false }),
-        decision: decides({ intent: 'investigate', confidence: 0.9, confident: true }),
+        vector: decides({ intent: 'investigate', confidence: 0.9, confident: true }),
         llm,
       },
     });
 
-    expect(decision).toMatchObject({ intent: 'investigate', decidedBy: 'decision' });
-    expect(decision.stages.map(({ decider }) => decider)).toEqual(['vector', 'decision']);
+    expect(decision).toMatchObject({ intent: 'investigate', decidedBy: 'vector' });
+    expect(decision.stages.map(({ decider }) => decider)).toEqual(['vector']);
     expect(llm).not.toHaveBeenCalled();
   });
 
   it('lets the last decider decide without being confident', async () => {
     const decision = await classify({
-      strategies: ['vector', 'llm'],
       deciders: {
         vector: decides({ intent: 'ask', confidence: 0.55, confident: false }),
         llm: decides({ intent: 'investigate', confidence: 0.6, confident: false }),
@@ -58,7 +56,6 @@ describe('classifyIntent', () => {
     ];
     const llm = decides({ intent: 'investigate', confidence: 0.9, confident: true });
     const decision = await classify({
-      strategies: ['vector', 'llm'],
       deciders: {
         vector: decides({ intent: 'investigate', confidence: 0.6, confident: false, examples }),
         llm,
@@ -69,7 +66,7 @@ describe('classifyIntent', () => {
     expect(decision.stages[0]).not.toHaveProperty('examples');
   });
 
-  it('records a failing or missing decider and moves on', async () => {
+  it('records a failing decider and moves on', async () => {
     const decision = await classify({
       deciders: {
         vector: jest.fn().mockRejectedValue(new Error('search failed')),
@@ -80,18 +77,20 @@ describe('classifyIntent', () => {
     expect(decision.decidedBy).toBe('llm');
     expect(decision.stages.map(({ decider, error }) => [decider, error])).toEqual([
       ['vector', 'search failed'],
-      ['decision', 'unavailable'],
       ['llm', undefined],
     ]);
   });
 
-  it('falls back to ask when every decider abstains', async () => {
+  it('falls back to ask when every decider abstains or is missing', async () => {
     const decision = await classify({
-      strategies: ['decision'],
-      deciders: { decision: decides({ confidence: 0, confident: false, error: 'unavailable' }) },
+      deciders: { vector: decides({ confidence: 0, confident: false, error: 'unavailable' }) },
     });
 
     expect(decision).toMatchObject({ intent: 'ask', decidedBy: 'fallback' });
+    expect(decision.stages.map(({ decider, error }) => [decider, error])).toEqual([
+      ['vector', 'unavailable'],
+      ['llm', 'unavailable'],
+    ]);
   });
 
   it('falls back to ask without calling a decider when nothing is left after normalization', async () => {

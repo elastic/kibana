@@ -47,15 +47,11 @@ const findingsRecorderConfigSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
 });
 
-type IntentRouterStrategy = 'vector' | 'decision' | 'llm';
+type IntentRouterStrategy = 'vector' | 'llm';
 
-const intentRouterStrategySchema = schema.oneOf([
-  schema.literal('vector'),
-  schema.literal('decision'),
-  schema.literal('llm'),
-]);
+const intentRouterStrategySchema = schema.oneOf([schema.literal('vector'), schema.literal('llm')]);
 
-const DEFAULT_INTENT_ROUTER_STRATEGIES: IntentRouterStrategy[] = ['vector', 'decision', 'llm'];
+const DEFAULT_INTENT_ROUTER_STRATEGIES: IntentRouterStrategy[] = ['vector', 'llm'];
 
 const intentRouterConfigSchema = schema.object({
   // The deciders the Slack intent router tries, in order. The first confident one wins and the
@@ -63,7 +59,7 @@ const intentRouterConfigSchema = schema.object({
   // set them.
   strategies: schema.arrayOf(intentRouterStrategySchema, {
     minSize: 1,
-    maxSize: 3,
+    maxSize: 2,
     defaultValue: DEFAULT_INTENT_ROUTER_STRATEGIES,
   }),
   timeout_ms: schema.number({ defaultValue: 2000, min: 100, max: 30000 }),
@@ -72,10 +68,6 @@ const intentRouterConfigSchema = schema.object({
     k: schema.number({ defaultValue: 10, min: 1, max: 50 }),
     min_score: schema.number({ defaultValue: 0.75, min: 0, max: 1 }),
     min_margin: schema.number({ defaultValue: 0.2, min: 0, max: 1 }),
-  }),
-  decision: schema.object({
-    inference_id: schema.string({ defaultValue: '.jev-decision' }),
-    min_confidence: schema.number({ defaultValue: 0.8, min: 0, max: 1 }),
   }),
   // The model comes from the `intentRouting` Nightshift model step. Its threshold only applies
   // when another decider follows it.

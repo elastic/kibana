@@ -23,15 +23,11 @@ const intentRoutingFileSchema = lazySchema(() =>
   })
 );
 
-/** Every strategy alone, each pair, and all three. */
+/** Each strategy alone, and vector falling back to the LLM. */
 export const DEFAULT_STRATEGY_VARIANTS: readonly DeciderId[][] = [
   ['vector'],
-  ['decision'],
   ['llm'],
-  ['vector', 'decision'],
   ['vector', 'llm'],
-  ['decision', 'llm'],
-  ['vector', 'decision', 'llm'],
 ];
 
 /**

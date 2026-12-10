@@ -48,7 +48,7 @@ describe('readIntentRoutingDataset', () => {
 
 describe('readStrategyVariants', () => {
   it('parses variants separated by semicolons', () => {
-    expect(readStrategyVariants('vector; decision,llm')).toEqual([['vector'], ['decision', 'llm']]);
+    expect(readStrategyVariants('vector; vector,llm')).toEqual([['vector'], ['vector', 'llm']]);
   });
 
   it('rejects an unknown decider', () => {

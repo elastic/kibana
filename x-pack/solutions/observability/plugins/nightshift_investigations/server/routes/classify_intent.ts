@@ -22,7 +22,7 @@ export const classifyIntentRoute = createNightshiftInvestigationsServerRoute({
       "router's deciders, and returns each decider's result. Used by the intent routing evals.",
   },
   security: {
-    // Like starting an investigation: every call spends model and decision inference, and
+    // Like starting an investigation: every call spends embedding and model inference, and
     // agentBuilder:write is the signal that a user may consume AI resources in this deployment.
     authz: {
       requiredPrivileges: ['agentBuilder:write'],
