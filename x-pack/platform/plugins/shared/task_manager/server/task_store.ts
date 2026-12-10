@@ -1752,6 +1752,12 @@ export class TaskStore {
   }
 
   private async _msearch(opts: SearchOpts[] = []): Promise<ClaimCandidateFetchResult> {
+    // An _msearch request without any searches has no body, which Elasticsearch rejects with a
+    // parse_exception (e.g. when every task type is excluded), so there is nothing to fetch.
+    if (opts.length === 0) {
+      return { docs: [], versionMap: this.createVersionMap([]) };
+    }
+
     const queries = opts.map(({ sort = [{ 'task.runAt': 'asc' }], ...opt }) => ({
       ...ensureQueryOnlyReturnsTaskObjects({ sort, ...opt }),
       _source: { excludes: CLAIM_CANDIDATE_SOURCE_EXCLUDES },
