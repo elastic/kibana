@@ -857,6 +857,7 @@ describe('SignificantSecurityEventInlineContent', () => {
           executed: boolean;
           row_count: number;
           hit: boolean;
+          row_limit_reached?: boolean;
           inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed';
         };
       } = {}

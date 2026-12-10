@@ -1864,7 +1864,9 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
     expect(summary('retired_incomplete', [unlinked])).toBe(
       'No confirmed hits, so packaging closed this Investigation as other rather than benign, because some queries matched events that could not be tied to the report; the Investigation summary names them; recorded 3 coverage knowledge items for Detection Watch.'
     );
-    expect(summary('retired_incomplete', [unlinked, { reason: 'input_truncated', detail: 'x' }])).toBe(
+    expect(
+      summary('retired_incomplete', [unlinked, { reason: 'input_truncated', detail: 'x' }])
+    ).toBe(
       'No confirmed hits, so packaging closed this Investigation as other rather than benign, because part of the report could not be searched, some queries matched events that could not be tied to the report, and the report is retired without a full search; the Investigation summary names both; recorded 3 coverage knowledge items for Detection Watch.'
     );
   });

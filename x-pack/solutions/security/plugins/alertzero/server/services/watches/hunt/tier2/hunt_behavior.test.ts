@@ -698,9 +698,7 @@ describe('huntBehavior', () => {
         { ...executeParams, pending_technique_ids: ['T1078.004', 'T1566'] },
         esClient
       );
-      expect(result.incomplete).toEqual([
-        expect.objectContaining({ technique_id: 'T1078.004' }),
-      ]);
+      expect(result.incomplete).toEqual([expect.objectContaining({ technique_id: 'T1078.004' })]);
     });
 
     it('counts the hit when the query filters on an extracted IOC', async () => {
@@ -868,7 +866,9 @@ describe('huntBehavior', () => {
                       bool: {
                         must_not: [{ exists: { field: 'host.name' } }],
                         should: [
-                          { term: { 'user.name': { value: 'svc-deploy', case_insensitive: true } } },
+                          {
+                            term: { 'user.name': { value: 'svc-deploy', case_insensitive: true } },
+                          },
                         ],
                         minimum_should_match: 1,
                       },
