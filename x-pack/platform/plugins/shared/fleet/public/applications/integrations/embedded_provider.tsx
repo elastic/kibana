@@ -14,9 +14,10 @@ import { QueryClientProvider } from '@kbn/react-query';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 
+import type { FleetConfigType, FleetStartServices } from '../../plugin';
+import type { UIExtensionsStorage } from '../../types';
 import { ConfigContext, FleetStatusProvider, KibanaVersionContext } from '../../hooks';
 import { SpaceSettingsContextProvider } from '../../hooks/use_space_settings_context';
-import { getFleetAppServices } from '../../services/fleet_app_services';
 import { PermissionsError } from '../../layouts/error';
 
 import {
@@ -43,7 +44,20 @@ const createEmbeddedChrome = (chrome: ChromeStart): ChromeStart => ({
   docTitle: { ...chrome.docTitle, change: () => {}, reset: () => {} },
 });
 
+/** Fleet's own start services, config and UI extensions, which Fleet passes to embedded UI. */
+export interface FleetAppServices {
+  readonly startServices: FleetStartServices;
+  readonly config: FleetConfigType;
+  readonly kibanaVersion: string;
+  readonly extensions: UIExtensionsStorage;
+}
+
 export interface EmbeddedIntegrationsProviderProps {
+  /**
+   * Fleet's services. Fleet passes its own from its start contract, so a host never has to
+   * assemble them or declare Fleet's start dependencies.
+   */
+  services: FleetAppServices;
   /**
    * Router path the embedded UI starts on. Defaults to `/`. Read once on mount: changing it
    * afterwards has no effect, so remount the provider (for example with a new `key`) to start
@@ -63,25 +77,27 @@ export interface EmbeddedIntegrationsProviderProps {
  *
  * Components that navigate through the `application` service or follow an absolute app link
  * (for example the current package card) still leave the host; embedding surfaces must avoid or
- * override those. Fleet's start services are read from Fleet itself, so a host does not need to
- * declare Fleet's start dependencies.
+ * override those.
  *
  * Users the Integrations app would block get the same permission error here instead of
  * `children`, and none of Fleet's data providers mount for them.
  */
 export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProviderProps> = memo(
-  ({ initialPath = '/', children }) => {
-    const { startServices, config, kibanaVersion, extensions } = getFleetAppServices();
+  ({
+    services: { startServices, config, kibanaVersion, extensions },
+    initialPath = '/',
+    children,
+  }) => {
     const [history] = useState(() => createMemoryHistory({ initialEntries: [initialPath] }));
     const { darkMode } = useObservable(startServices.theme.theme$, startServices.theme.getTheme());
     const CloudContext = startServices.cloud?.CloudContextProvider ?? PassThroughContext;
-    const services = useMemo(
+    const embeddedServices = useMemo(
       () => ({ ...startServices, chrome: createEmbeddedChrome(startServices.chrome) }),
       [startServices]
     );
 
     return (
-      <KibanaContextProvider services={services}>
+      <KibanaContextProvider services={embeddedServices}>
         <ConfigContext.Provider value={config}>
           <KibanaVersionContext.Provider value={kibanaVersion}>
             {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
@@ -96,7 +112,7 @@ export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProvider
                             <Router history={history}>
                               <ReadOnlyContextProvider>
                                 <AgentPolicyContextProvider>
-                                  <PackageInstallProvider startServices={services}>
+                                  <PackageInstallProvider startServices={embeddedServices}>
                                     <FlyoutContextProvider>{children}</FlyoutContextProvider>
                                   </PackageInstallProvider>
                                 </AgentPolicyContextProvider>

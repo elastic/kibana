@@ -58,6 +58,7 @@ import { initializeViewModeManager } from './view_mode_manager';
 
 export function getDashboardApi({
   creationOptions,
+  skipReplay = false,
   panelFlyoutType,
   incomingEmbeddables,
   initialState,
@@ -70,6 +71,8 @@ export function getDashboardApi({
   initiallyAwaitingFilters = false,
 }: {
   creationOptions?: DashboardCreationOptions;
+  /** Skip replay when navigation changes the restored dashboard search. */
+  skipReplay?: boolean;
   panelFlyoutType?: EuiFlyoutProps['type'];
   incomingEmbeddables: EmbeddablePackageState[] | undefined;
   initialState: DashboardState;
@@ -445,7 +448,7 @@ export function getDashboardApi({
     accessControl$: accessControlManager.api.accessControl$,
     changeAccessMode: accessControlManager.api.changeAccessMode,
     isAccessControlEnabled: Boolean(isAccessControlEnabled),
-  } as Omit<DashboardApi, 'searchSessionId$'>;
+  } as Omit<DashboardApi, 'searchSessionId$' | 'resolvedTimeRange$' | 'resolveTimeRange'>;
 
   const internalApi: DashboardInternalApi = {
     ...historyManager.internalApi,
@@ -453,6 +456,7 @@ export function getDashboardApi({
     ...unifiedSearchManager.internalApi,
     ...unsavedChangesManager.internalApi,
     ...esqlVariablesManager.api,
+    replayCacheLastFetched$: new BehaviorSubject<string | undefined>(undefined),
     requiredChildIds$: filtersManager.internalApi.requiredChildIds$,
     dashboardContainerRef$,
     setDashboardContainerRef: (ref: HTMLElement | null) => dashboardContainerRef$.next(ref),
@@ -462,13 +466,18 @@ export function getDashboardApi({
     creationOptions?.searchSessionSettings,
     incomingEmbeddables,
     dashboardApi,
-    internalApi
+    internalApi,
+    skipReplay
   );
 
   return {
     api: {
       ...dashboardApi,
       ...searchSessionManager.api,
+      cancelAllRequests: () => {
+        searchSessionManager.internalApi.clearReplayCache(); // don't save any partial results
+        dataLoadingManager.api.cancelAllRequests();
+      },
     } as DashboardApi,
     internalApi,
     cleanup: () => {

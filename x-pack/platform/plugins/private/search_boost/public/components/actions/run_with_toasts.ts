@@ -37,6 +37,7 @@ const toError = (error: unknown): Error =>
 // The lists reload in the background, so the modal closes without waiting for them.
 const refreshLists = ({ queryClient }: ActionContext) => {
   queryClient.invalidateQueries({ queryKey: BOOST_QUERY_KEYS.lists });
+  queryClient.invalidateQueries({ queryKey: BOOST_QUERY_KEYS.simulations });
 };
 
 /** Runs an action, reporting the result in a toast whose details can try again. */

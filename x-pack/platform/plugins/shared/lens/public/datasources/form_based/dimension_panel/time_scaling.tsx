@@ -12,7 +12,7 @@ import type { GenericIndexPatternColumn, TimeScaleUnit, FormBasedLayer } from '@
 import { adjustTimeScaleLabelSuffix, unitSuffixesLong } from '@kbn/lens-common';
 import { operationDefinitionMap } from '../operations';
 
-export function setTimeScaling(
+function setTimeScaling(
   columnId: string,
   layer: FormBasedLayer,
   timeScale: TimeScaleUnit | undefined
