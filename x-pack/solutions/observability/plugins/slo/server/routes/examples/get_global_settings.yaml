@@ -41,7 +41,7 @@ responses:
               sliIndexRounding:
                 rounding: weekly
                 source: settings
-                updatedAt: '2026-11-21T10:00:00.000Z'
+                updatedAt: '2027-01-21T10:00:00.000Z'
                 schedule:
                   - from: null
                     rounding: legacy

@@ -128,7 +128,8 @@ export const measureSliVolume = async ({
   const documents = datedIndices.reduce((sum, { version, start, stats }) => {
     const from = start.getTime();
     const to = getPeriodEnd(start, getLegacySliRounding(version));
-    const elapsedDays = Math.max(1, overlapDays(from, to, from, today));
+    // The count includes the documents written today: spread it up to now, not to the start of today.
+    const elapsedDays = Math.max(1, overlapDays(from, to, from, now.getTime()));
     const docsPerDay = (stats.primaries?.docs?.count ?? 0) / elapsedDays;
     return sum + docsPerDay * overlapDays(from, to, windowFrom, today);
   }, 0);
