@@ -18,7 +18,7 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { SourceNodeStats } from './source_node_stats';
 
 const mockUseSourceStats = jest.fn();
@@ -68,7 +68,10 @@ describe('SourceNodeStats', () => {
     renderFooter(undefined);
 
     expect(mockUseSourceStats).toHaveBeenCalledWith('otlp-input');
-    expect(mockUseIsNewComponent).toHaveBeenCalledWith(NEW_COMPONENT_KIND.source, 'otlp-input');
+    expect(mockUseIsNewComponent).toHaveBeenCalledWith(
+      COMPONENT_WITH_ACTIVITY_KIND.source,
+      'otlp-input'
+    );
   });
 
   describe('running: a source that accepts items', () => {

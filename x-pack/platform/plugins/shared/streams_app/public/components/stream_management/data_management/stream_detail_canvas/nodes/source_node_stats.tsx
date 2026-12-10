@@ -11,16 +11,11 @@ import { EuiText, useEuiTheme } from '@elastic/eui';
 import { formatEventsRate } from '../../../../../services/unit_stats_client/format_stats';
 import { STATS_STATUS } from '../../../../../services/unit_stats_client/types';
 import { useSourceStats } from '../../../../unit_stats/state_management/use_stats_manager';
-import { useUnitHealth } from '../../../../unit_stats/unit_health/unit_health_provider';
-import {
-  ACTIVITY_NODE_KIND,
-  ACTIVITY_STATUS,
-  deriveActivityStatus,
-} from '../activity/activity_status';
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
-import { NODE_ACTIVITY_STATE, readEntryActivity } from '../activity/node_activity_state';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
-import { useIsNewComponent } from '../activity/use_is_new_component';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
+import { NoDataRate } from '../activity/no_data_rate';
+import { readEntryActivity } from '../activity/node_activity_state';
+import { useNodeActivity } from '../activity/use_node_activity';
 import { getStatNumberStyles } from './node_card_styles';
 import { StatsProblemIcon } from './stats_problem_icon';
 
@@ -38,17 +33,11 @@ interface SourceNodeStatsProps {
 export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
   const entry = useSourceStats(sourceId);
-  const health = useUnitHealth();
-  const isNew = useIsNewComponent(NEW_COMPONENT_KIND.source, sourceId);
-  const activity = readEntryActivity(entry, ({ acceptedRate }) => acceptedRate);
-  const status = deriveActivityStatus({
-    nodeKind: ACTIVITY_NODE_KIND.source,
-    health,
-    activity,
-    isNew,
+  const { status, error, isRunning, isNoData } = useNodeActivity({
+    componentKind: COMPONENT_WITH_ACTIVITY_KIND.source,
+    id: sourceId,
+    activity: readEntryActivity(entry, ({ acceptedRate }) => acceptedRate),
   });
-  const isRunning = status === ACTIVITY_STATUS.running;
-  const showsRate = isRunning || status === ACTIVITY_STATUS.noData;
 
   return (
     <div
@@ -62,23 +51,23 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
         min-height: ${euiTheme.size.l};
       `}
     >
-      {showsRate ? (
+      {isRunning && (
         <EuiText
           size="xs"
-          color={isRunning ? 'default' : 'subdued'}
           css={getStatNumberStyles(euiTheme)}
           data-test-subj="streamsCanvasSourceRate"
         >
-          {formatEventsRate(isRunning ? (entry?.stats?.acceptedRate ?? null) : 0)}
+          {formatEventsRate(entry?.stats?.acceptedRate ?? null)}
         </EuiText>
-      ) : (
-        <ActivityStatusLine
-          status={status}
-          variant={ACTIVITY_LINE_VARIANT.dot}
-          error={activity.state === NODE_ACTIVITY_STATE.error ? activity : undefined}
-          dataTestSubj="streamsCanvasSourceStatus"
-        />
       )}
+      {isNoData && <NoDataRate dataTestSubj="streamsCanvasSourceRate" emphasized />}
+      <ActivityStatusLine
+        status={status}
+        variant={ACTIVITY_LINE_VARIANT.dot}
+        error={error}
+        dataTestSubj="streamsCanvasSourceStatus"
+      />
+
       {entry?.status === STATS_STATUS.stale && (
         <StatsProblemIcon problem="stale" dataTestSubj="streamsCanvasSourceStale" />
       )}

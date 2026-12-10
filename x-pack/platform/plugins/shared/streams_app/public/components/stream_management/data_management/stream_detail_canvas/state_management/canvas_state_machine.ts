@@ -48,7 +48,7 @@ import {
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { applySourceCreate } from '../../../../../services/unit_component_save';
-import { getAddedComponents, recordNewComponents } from '../activity/new_components';
+import { getNewComponents, recordNewComponents } from '../activity/new_components';
 import {
   UNCONNECTED_PIPELINE_REASON,
   getUnconnectedPipelines,
@@ -336,7 +336,7 @@ export const canvasStateMachine = setup({
       return {
         newComponents: recordNewComponents(
           context.newComponents,
-          getAddedComponents(context.unit, saved),
+          getNewComponents(context.unit, saved),
           Date.now()
         ),
       };

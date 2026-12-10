@@ -15,20 +15,11 @@ import {
 import { STATS_STATUS } from '../../../../../services/unit_stats_client/types';
 import { hasDestinationFailures } from '../../../../streams_layout/destinations/destination_failures';
 import { useDestinationStats } from '../../../../unit_stats/state_management/use_stats_manager';
-import { useUnitHealth } from '../../../../unit_stats/unit_health/unit_health_provider';
-import {
-  ACTIVITY_NODE_KIND,
-  ACTIVITY_STATUS,
-  deriveActivityStatus,
-} from '../activity/activity_status';
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
-import {
-  NODE_ACTIVITY_NONE,
-  NODE_ACTIVITY_STATE,
-  readEntryActivity,
-} from '../activity/node_activity_state';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
-import { useIsNewComponent } from '../activity/use_is_new_component';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
+import { NoDataRate } from '../activity/no_data_rate';
+import { NODE_ACTIVITY_NONE, readEntryActivity } from '../activity/node_activity_state';
+import { useNodeActivity } from '../activity/use_node_activity';
 import { DestinationFailureIcon } from './destination_failure_icon';
 import { getStatNumberStyles } from './node_card_styles';
 import { StatsProblemIcon } from './stats_problem_icon';
@@ -54,22 +45,15 @@ interface DestinationNodeStatsProps {
  */
 export function DestinationNodeStats({ destinationId, hasSavedSource }: DestinationNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
-  const health = useUnitHealth();
-  const isNewComponent = useIsNewComponent(NEW_COMPONENT_KIND.destination, destinationId);
   // No id registers nothing and reads nothing, so a destination with no saved source is not requested.
   const entry = useDestinationStats(hasSavedSource ? destinationId : undefined);
-  const activity = hasSavedSource
-    ? readEntryActivity(entry, ({ eventsRate }) => eventsRate)
-    : NODE_ACTIVITY_NONE;
-  const status = deriveActivityStatus({
-    nodeKind: ACTIVITY_NODE_KIND.unitComponent,
-    health,
-    activity,
-    // A destination with no saved source was not added by a save that fed it, so it never waits.
-    isNew: hasSavedSource && isNewComponent,
+  const { status, error, isRunning, isNoData } = useNodeActivity({
+    componentKind: COMPONENT_WITH_ACTIVITY_KIND.destination,
+    id: destinationId,
+    activity: hasSavedSource
+      ? readEntryActivity(entry, ({ eventsRate }) => eventsRate)
+      : NODE_ACTIVITY_NONE,
   });
-  const isRunning = status === ACTIVITY_STATUS.running;
-  const isNoData = status === ACTIVITY_STATUS.noData;
   const failed = entry?.stats?.failed;
   const hasFailures =
     (isRunning || isNoData) && failed !== undefined && hasDestinationFailures(failed);
@@ -107,24 +91,13 @@ export function DestinationNodeStats({ destinationId, hasSavedSource }: Destinat
           </EuiText>
         </>
       )}
-      {isNoData && (
-        <EuiText
-          size="xs"
-          color="subdued"
-          css={getStatNumberStyles(euiTheme)}
-          data-test-subj="streamsCanvasDestinationRate"
-        >
-          {formatEventsRate(0)}
-        </EuiText>
-      )}
-      {!isRunning && !isNoData && (
-        <ActivityStatusLine
-          status={status}
-          variant={ACTIVITY_LINE_VARIANT.dot}
-          error={activity.state === NODE_ACTIVITY_STATE.error ? activity : undefined}
-          dataTestSubj="streamsCanvasDestinationStatus"
-        />
-      )}
+      {isNoData && <NoDataRate dataTestSubj="streamsCanvasDestinationRate" emphasized />}
+      <ActivityStatusLine
+        status={status}
+        variant={ACTIVITY_LINE_VARIANT.dot}
+        error={error}
+        dataTestSubj="streamsCanvasDestinationStatus"
+      />
       {hasFailures && failed && (
         <DestinationFailureIcon
           destinationId={destinationId}

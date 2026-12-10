@@ -1835,7 +1835,7 @@ describe('canvas new components', () => {
     canvas.stop();
   });
 
-  it('records the destination that a save adds, with the save time', async () => {
+  it('records a destination that a save adds and feeds, with the save time', async () => {
     const saved = loadedUnit();
     const { canvas } = startCanvas(async (unit) => unit, saved);
     await waitForUnitReady(canvas);
@@ -1847,17 +1847,33 @@ describe('canvas new components', () => {
     expect(canvas.getSnapshot().context.newComponents).toEqual({
       source: {},
       destination: { archive: SAVED_AT },
-      slot: {},
+      processing: {},
     });
     canvas.stop();
   });
 
-  it('records nothing for a destination that was saved already', async () => {
+  it('records a destination that was saved with no source, once a save feeds it', async () => {
     const saved = unitWithArchive();
     const { canvas } = startCanvas(async (unit) => unit, saved);
     await waitForUnitReady(canvas);
 
     canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(saved) });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.newComponents?.destination).toEqual({
+      archive: SAVED_AT,
+    });
+    canvas.stop();
+  });
+
+  it('records nothing for a destination that a save adds with no source', async () => {
+    const saved = loadedUnit();
+    const { canvas } = startCanvas(async (unit) => unit, saved);
+    await waitForUnitReady(canvas);
+    const withUnfedArchive = withUnitDestinations(saved, [...getUnitDestinations(saved), archive]);
+
+    canvas.send({ type: 'unit.stage', unitDefinition: withUnfedArchive });
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
@@ -1876,7 +1892,7 @@ describe('canvas new components', () => {
     expect(canvas.getSnapshot().context.newComponents).toEqual({
       source: {},
       destination: {},
-      slot: { 'processing-pipeline-p-src': SAVED_AT },
+      processing: { 'processing-pipeline-p-src': SAVED_AT },
     });
     canvas.stop();
   });
@@ -1889,7 +1905,7 @@ describe('canvas new components', () => {
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(canvas.getSnapshot().context.newComponents?.slot).toEqual({});
+    expect(canvas.getSnapshot().context.newComponents?.processing).toEqual({});
     canvas.stop();
   });
 
@@ -1952,7 +1968,7 @@ describe('canvas new components', () => {
     expect(canvas.getSnapshot().context.newComponents).toEqual({
       source: {},
       destination: { archive: SAVED_AT + laterBy },
-      slot: expectedSlots,
+      processing: expectedSlots,
     });
     canvas.stop();
   });

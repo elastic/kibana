@@ -20,7 +20,7 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { DestinationNodeStats } from './destination_node_stats';
 
 // The sparklines are charts, which need the services of the page, and have tests of their own.
@@ -92,7 +92,10 @@ describe('DestinationNodeStats', () => {
     renderFooter(undefined);
 
     expect(mockUseDestinationStats).toHaveBeenCalledWith('es-prod');
-    expect(mockUseIsNewComponent).toHaveBeenCalledWith(NEW_COMPONENT_KIND.destination, 'es-prod');
+    expect(mockUseIsNewComponent).toHaveBeenCalledWith(
+      COMPONENT_WITH_ACTIVITY_KIND.destination,
+      'es-prod'
+    );
   });
 
   describe('running: a destination that receives items', () => {
@@ -184,13 +187,6 @@ describe('DestinationNodeStats', () => {
 
       expect(text('streamsCanvasDestinationRate')).toBe('0/s');
       expect(isShown('streamsCanvasDestinationLatency')).toBe(false);
-    });
-
-    it('does not wait, even when it is new', () => {
-      renderFooter(undefined, { hasSavedSource: false, isNew: true });
-
-      expect(text('streamsCanvasDestinationRate')).toBe('0/s');
-      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
     });
 
     it('reads the stats again once a source feeds it', () => {

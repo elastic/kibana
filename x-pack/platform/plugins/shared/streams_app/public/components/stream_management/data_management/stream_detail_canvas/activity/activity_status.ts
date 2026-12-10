@@ -10,6 +10,10 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
+import {
+  COMPONENT_WITH_ACTIVITY_KIND,
+  type ComponentWithActivityKind,
+} from './component_with_activity_kind';
 import { NODE_ACTIVITY_STATE, type NodeActivityState } from './node_activity_state';
 
 /** What a node shows about its activity. */
@@ -24,21 +28,11 @@ export const ACTIVITY_STATUS = {
 export type ActivityStatus = (typeof ACTIVITY_STATUS)[keyof typeof ACTIVITY_STATUS];
 
 /**
- * - `unitComponent`: a processing node or a destination. It runs in the unit collector, so the
- *   health of the unit applies to it.
- * - `source`: counted by the ingest collector, apart from the unit, so the health of the unit does
- *   not change what it says.
- */
-export const ACTIVITY_NODE_KIND = {
-  unitComponent: 'unitComponent',
-  source: 'source',
-} as const;
-
-export type ActivityNodeKind = (typeof ACTIVITY_NODE_KIND)[keyof typeof ACTIVITY_NODE_KIND];
-
-/**
  * The status of a node, from the health of the unit, the activity the stats show, and whether a
- * save in this session just added the node. Exactly one status matches any input.
+ * save in this session just made the node new. Exactly one status matches any input.
+ *
+ * A source is counted by the ingest collector, apart from the unit, so the health of the unit does
+ * not change what it says. Destinations and processing nodes run in the unit collector, so it does.
  *
  * - A down unit and a failed measurement are red. A down unit overrides the data, because the
  *   window still holds rows for a while after the unit stops.
@@ -47,17 +41,17 @@ export type ActivityNodeKind = (typeof ACTIVITY_NODE_KIND)[keyof typeof ACTIVITY
  *   `up`, `no_heartbeat`, `failed` and `notFound` read the same: Waiting for a new node, else No data.
  */
 export const deriveActivityStatus = ({
-  nodeKind,
+  componentKind,
   health,
   activity,
   isNew,
 }: {
-  nodeKind: ActivityNodeKind;
+  componentKind: ComponentWithActivityKind;
   health: UnitHealth;
   activity: NodeActivityState;
   isNew: boolean;
 }): ActivityStatus => {
-  const isUnitComponent = nodeKind === ACTIVITY_NODE_KIND.unitComponent;
+  const isUnitComponent = componentKind !== COMPONENT_WITH_ACTIVITY_KIND.source;
   const isUnitDown = isUnitComponent && health === LIVENESS_STATE.down;
 
   if (isUnitDown || activity.state === NODE_ACTIVITY_STATE.error) {

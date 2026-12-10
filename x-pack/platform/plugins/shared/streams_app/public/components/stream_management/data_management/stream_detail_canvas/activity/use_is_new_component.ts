@@ -7,17 +7,16 @@
 
 import { useEffect, useReducer } from 'react';
 import { useCanvasNewComponentSavedAt } from '../state_management';
-import { getNewComponentRemainingMs, type NewComponentKind } from './new_components';
-
-export { NEW_COMPONENT_KIND, type NewComponentKind } from './new_components';
+import type { ComponentWithActivityKind } from './component_with_activity_kind';
+import { getNewComponentRemainingMs } from './new_components';
 
 /**
- * Whether a save in this session just added the component, so that it may still be coming up. It
- * is the single place the nodes ask. `key` is the id of a source or destination, or the node id
- * of a processing slot. It turns false on its own when the period ends.
+ * Whether a save in this session just made the component new, so that it may still be coming up.
+ * It is the single place the nodes ask. `id` is the id of a source or destination, or the node
+ * id of a processing slot. It turns false on its own when the period ends.
  */
-export const useIsNewComponent = (kind: NewComponentKind, key: string): boolean => {
-  const savedAt = useCanvasNewComponentSavedAt(kind, key);
+export const useIsNewComponent = (kind: ComponentWithActivityKind, id: string): boolean => {
+  const savedAt = useCanvasNewComponentSavedAt(kind, id);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {

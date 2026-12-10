@@ -11,12 +11,14 @@ import {
   NO_NEW_COMPONENTS,
   getAddedComponents,
   getNewComponentRemainingMs,
+  getNewComponents,
+  getNewlyFedDestinationIds,
   recordNewComponents,
-  type AddedComponents,
+  type ComponentIds,
   type NewComponents,
 } from './new_components';
 
-const NOTHING_ADDED: AddedComponents = { sourceIds: [], destinationIds: [], slotKeys: [] };
+const NOTHING_NEW: ComponentIds = { source: [], destination: [], processing: [] };
 
 type Pipeline = Unit['unit']['pipelines'][number];
 
@@ -58,40 +60,56 @@ const wiring = (processors: string[] = []): Pipeline['config'] => {
   return config;
 };
 
+/** A unit where the source `in` feeds the destinations `fed`, and `unfed` have no source. */
+const feeding = (fed: string[], unfed: string[] = []): Unit =>
+  unitWith({
+    sourceIds: ['in'],
+    destinationIds: [...fed, ...unfed],
+    pipelines:
+      fed.length > 0
+        ? [
+            pipeline([
+              { name: 'sources', value: ['in'] },
+              { name: 'destinations', value: fed },
+            ]),
+          ]
+        : [],
+  });
+
 describe('getAddedComponents', () => {
-  it.each<[string, Unit, Unit, AddedComponents]>([
+  it.each<[string, Unit, Unit, string[]]>([
     [
       'a source that was not saved before',
       unitWith({ sourceIds: ['a'] }),
       unitWith({ sourceIds: ['a', 'b'] }),
-      { ...NOTHING_ADDED, sourceIds: ['b'] },
+      ['b'],
     ],
     [
-      'a destination that was not saved before',
-      unitWith({ destinationIds: ['a'] }),
-      unitWith({ destinationIds: ['a', 'b'] }),
-      { ...NOTHING_ADDED, destinationIds: ['b'] },
-    ],
-    [
-      'several components at once',
+      'several sources at once',
       unitWith({}),
       unitWith({ sourceIds: ['a', 'b'], destinationIds: ['c'] }),
-      { ...NOTHING_ADDED, sourceIds: ['a', 'b'], destinationIds: ['c'] },
+      ['a', 'b'],
     ],
     [
-      'nothing, when the unit did not change',
-      unitWith({ sourceIds: ['a'], destinationIds: ['b'] }),
-      unitWith({ sourceIds: ['a'], destinationIds: ['b'] }),
-      NOTHING_ADDED,
-    ],
-    [
-      'nothing, when components were removed',
-      unitWith({ sourceIds: ['a', 'b'], destinationIds: ['c'] }),
+      'no source, when the unit did not change',
       unitWith({ sourceIds: ['a'] }),
-      NOTHING_ADDED,
+      unitWith({ sourceIds: ['a'] }),
+      [],
+    ],
+    [
+      'no source, when sources were removed',
+      unitWith({ sourceIds: ['a', 'b'] }),
+      unitWith({ sourceIds: ['a'] }),
+      [],
     ],
   ])('finds %s', (_description, previous, saved, expected) => {
-    expect(getAddedComponents(previous, saved)).toEqual(expected);
+    expect(getAddedComponents(previous, saved).source).toEqual(expected);
+  });
+
+  it('says nothing about destinations', () => {
+    expect(
+      Object.keys(getAddedComponents(unitWith({}), unitWith({ destinationIds: ['a'] })))
+    ).toEqual(['source', 'processing']);
   });
 
   describe('processing slots', () => {
@@ -129,8 +147,8 @@ describe('getAddedComponents', () => {
         withPipeline(wiring()),
         [],
       ],
-    ])('finds %s', (_description, previous, saved, expectedSlotKeys) => {
-      expect(getAddedComponents(previous, saved).slotKeys).toEqual(expectedSlotKeys);
+    ])('finds %s', (_description, previous, saved, expected) => {
+      expect(getAddedComponents(previous, saved).processing).toEqual(expected);
     });
 
     it('finds a route slot that got its first processors, by its position', () => {
@@ -140,44 +158,89 @@ describe('getAddedComponents', () => {
           { name: 'routes', value: [{ when: 'a', processors, destinations: ['out'] }] },
         ]);
 
-      expect(getAddedComponents(withRoute([]), withRoute(['tag'])).slotKeys).toEqual([
+      expect(getAddedComponents(withRoute([]), withRoute(['tag'])).processing).toEqual([
         'processing-route-main-0',
       ]);
     });
   });
 });
 
+describe('getNewlyFedDestinationIds', () => {
+  it.each<[string, Unit, Unit, string[]]>([
+    ['a destination added and fed by the same save', feeding([]), feeding(['a']), ['a']],
+    [
+      'a destination that was saved with no source, and got one',
+      feeding([], ['a']),
+      feeding(['a']),
+      ['a'],
+    ],
+    ['only the destination that got its source', feeding(['a'], ['b']), feeding(['a', 'b']), ['b']],
+    [
+      'nothing, for a destination that is added with no source',
+      feeding([]),
+      feeding([], ['a']),
+      [],
+    ],
+    ['nothing, for a destination that was fed already', feeding(['a']), feeding(['a']), []],
+    ['nothing, when a destination lost its source', feeding(['a']), feeding([], ['a']), []],
+  ])('finds %s', (_description, previous, saved, expected) => {
+    expect(getNewlyFedDestinationIds(previous, saved)).toEqual(expected);
+  });
+});
+
+describe('getNewComponents', () => {
+  it('merges what a save added with the destinations it newly fed', () => {
+    const previous = unitWith({ sourceIds: ['in'], destinationIds: ['out'] });
+    const saved = unitWith({
+      sourceIds: ['in', 'extra'],
+      destinationIds: ['out'],
+      pipelines: [pipeline(wiring(['parse']))],
+    });
+
+    expect(getNewComponents(previous, saved)).toEqual({
+      source: ['extra'],
+      destination: ['out'],
+      processing: ['processing-pipeline-main'],
+    });
+  });
+
+  it('is empty when nothing changed', () => {
+    expect(getNewComponents(feeding(['a']), feeding(['a']))).toEqual(NOTHING_NEW);
+  });
+});
+
 describe('recordNewComponents', () => {
   const NOW = 1_000_000;
 
-  it('stamps what a save added with the save time', () => {
+  it('stamps what a save made new with the save time', () => {
     expect(
       recordNewComponents(
         undefined,
-        { sourceIds: ['a'], destinationIds: ['b'], slotKeys: ['processing-pipeline-main'] },
+        { source: ['a'], destination: ['b'], processing: ['processing-pipeline-main'] },
         NOW
       )
     ).toEqual({
       source: { a: NOW },
       destination: { b: NOW },
-      slot: { 'processing-pipeline-main': NOW },
+      processing: { 'processing-pipeline-main': NOW },
     });
   });
 
-  it('keeps what an earlier save added, while it is still new', () => {
+  it('keeps what an earlier save made new, while it is still new', () => {
     const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
 
-    expect(
-      recordNewComponents(current, { ...NOTHING_ADDED, sourceIds: ['b'] }, NOW).source
-    ).toEqual({ a: NOW - 1000, b: NOW });
+    expect(recordNewComponents(current, { ...NOTHING_NEW, source: ['b'] }, NOW).source).toEqual({
+      a: NOW - 1000,
+      b: NOW,
+    });
   });
 
-  it('stamps a component again when a later save adds it again', () => {
+  it('stamps a component again when a later save makes it new again', () => {
     const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
 
-    expect(
-      recordNewComponents(current, { ...NOTHING_ADDED, sourceIds: ['a'] }, NOW).source
-    ).toEqual({ a: NOW });
+    expect(recordNewComponents(current, { ...NOTHING_NEW, source: ['a'] }, NOW).source).toEqual({
+      a: NOW,
+    });
   });
 
   it('drops what is no longer new, of every kind', () => {
@@ -185,10 +248,10 @@ describe('recordNewComponents', () => {
     const current: NewComponents = {
       source: { old: expiredAt },
       destination: { old: expiredAt },
-      slot: { old: expiredAt },
+      processing: { old: expiredAt },
     };
 
-    expect(recordNewComponents(current, NOTHING_ADDED, NOW)).toEqual(NO_NEW_COMPONENTS);
+    expect(recordNewComponents(current, NOTHING_NEW, NOW)).toEqual(NO_NEW_COMPONENTS);
   });
 
   it('keeps a component that is just inside the period', () => {
@@ -197,7 +260,7 @@ describe('recordNewComponents', () => {
       source: { a: NOW - NEW_COMPONENT_PERIOD_MS + 1 },
     };
 
-    expect(recordNewComponents(current, NOTHING_ADDED, NOW).source).toEqual({
+    expect(recordNewComponents(current, NOTHING_NEW, NOW).source).toEqual({
       a: NOW - NEW_COMPONENT_PERIOD_MS + 1,
     });
   });
@@ -205,7 +268,7 @@ describe('recordNewComponents', () => {
   it('does not change the record it was given', () => {
     const current: NewComponents = { ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } };
 
-    recordNewComponents(current, { ...NOTHING_ADDED, sourceIds: ['b'] }, NOW);
+    recordNewComponents(current, { ...NOTHING_NEW, source: ['b'] }, NOW);
 
     expect(current).toEqual({ ...NO_NEW_COMPONENTS, source: { a: NOW - 1000 } });
   });
