@@ -19,6 +19,19 @@ describe('service_groups common utils', () => {
         expect(isSupportedField(field)).toBe(true);
       });
     });
+    it('should allow OpenTelemetry resource attributes', () => {
+      [
+        'resource.attributes.service.namespace',
+        'resource.attributes.k8s.namespace.name',
+      ].forEach((field) => {
+        expect(isSupportedField(field)).toBe(true);
+      });
+    });
+    it('should reject fields that only resemble OpenTelemetry attributes', () => {
+      ['attributes.http.request.method', 'resource.attributesfoo.bar', 'resource.other.foo'].forEach((field) => {
+        expect(isSupportedField(field)).toBe(false);
+      });
+    });
     it('should reject unsupported fields', () => {
       const unsupportedFields = [TRANSACTION_TYPE, TRANSACTION_DURATION, SERVICE_FRAMEWORK_VERSION];
       unsupportedFields.map((field) => {
@@ -32,6 +45,13 @@ describe('service_groups common utils', () => {
       expect(result).toHaveProperty('isValidFields', true);
       expect(result).toHaveProperty('isValidSyntax', true);
       expect(result).not.toHaveProperty('message');
+    });
+    it('should validate KQL filter using OpenTelemetry attributes', () => {
+      const result = validateServiceGroupKuery(
+        `resource.attributes.service.namespace: "shop" and resource.attributes.k8s.namespace.name: "prod"`
+      );
+      expect(result).toHaveProperty('isValidFields', true);
+      expect(result).toHaveProperty('isValidSyntax', true);
     });
     it('should return validation error when unsupported fields are used', () => {
       const result = validateServiceGroupKuery(
