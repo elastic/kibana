@@ -106,6 +106,7 @@ toc:
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
+          - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
