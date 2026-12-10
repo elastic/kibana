@@ -17,6 +17,7 @@ import type { Observable } from '../../../common/types/domain';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { ObservableBulkCreateError, type ObservableKey } from '../../services/observables';
 import type { CasesClientArgs } from '../types';
+import { getSkippedObservables, type SkippedObservables } from './skipped_observables';
 import { emitObservablesAddedEvent } from './trigger_utils';
 
 interface AddObservablesToTypeArgs {
@@ -34,15 +35,16 @@ export type AddObservablesToTypeResult =
       status: 'added';
       caseWithPatch: CaseSavedObjectTransformed;
       newlyAddedObservables: Observable[];
+      skipped: SkippedObservables;
     }
-  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' };
+  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached'; skipped: SkippedObservables };
 
 const keyOf = ({ typeKey, value }: ObservableKey): string => getObservableDedupeKey(typeKey, value);
 
 /**
  * Saves new observables as `cases-observables` objects, 1,000 at a time, and leaves the case field
  * as it is. Each batch skips values the request already had or either store holds, and the ones
- * over the limit, which counts both stores. When a batch, the case update or the user action fails,
+ * over the limit, which counts both stores; the result lists them. When a batch, the case update or the user action fails,
  * the observables already saved still update the case, get a user action and reach workflows: a
  * retry skips them as repeats. A failed batch keeps its error, which a retry can act on for the
  * rest; a failed case update or user action fails the request with an error that says the
@@ -67,6 +69,8 @@ export const addObservablesToType = async ({
   const log = logger.get('observables');
   const added: Observable[] = [];
   const seen = new Set<string>();
+  // Values either store held when a batch was checked, to tell repeats from observables over the limit.
+  const held = new Set<string>();
   const startedAt = Date.now();
   let skippedOverLimit = 0;
 
@@ -74,6 +78,7 @@ export const addObservablesToType = async ({
     const currentCase = await caseService.getCase({ id: caseId });
     const fieldObservables = currentCase.attributes.observables ?? [];
     const inField = new Set(fieldObservables.map(keyOf));
+    inField.forEach((key) => held.add(key));
     const candidates = batch.filter((observable) => {
       const key = keyOf(observable);
       if (inField.has(key) || seen.has(key)) {
@@ -92,6 +97,7 @@ export const addObservablesToType = async ({
       observableService.getter.countForCase(caseId),
     ]);
     const inTypeKeys = new Set(inType.map(keyOf));
+    inTypeKeys.forEach((key) => held.add(key));
     const newObservables = candidates.filter((observable) => !inTypeKeys.has(keyOf(observable)));
     const room = Math.max(0, MAX_STORED_OBSERVABLES_PER_CASE - fieldObservables.length - typeCount);
     skippedOverLimit += Math.max(0, newObservables.length - room);
@@ -143,7 +149,11 @@ export const addObservablesToType = async ({
     if (failure) {
       throw failure;
     }
-    return { status: 'skipped', reason: skippedOverLimit > 0 ? 'limit_reached' : 'nothing_new' };
+    return {
+      status: 'skipped',
+      reason: skippedOverLimit > 0 ? 'limit_reached' : 'nothing_new',
+      skipped: getSkippedObservables(observables, { saved: new Set(), held }),
+    };
   }
 
   // A retry skips the saved observables as repeats, so each step runs for them even after an
@@ -172,7 +182,12 @@ export const addObservablesToType = async ({
   await runStep('record the user action', () => recordActivity(added.length));
 
   if (caseWithPatch !== undefined && errors.length === 0) {
-    return { status: 'added', caseWithPatch, newlyAddedObservables: added };
+    return {
+      status: 'added',
+      caseWithPatch,
+      newlyAddedObservables: added,
+      skipped: getSkippedObservables(observables, { saved: new Set(added.map(keyOf)), held }),
+    };
   }
 
   // Callers announce only a successful add, so announce what this failed request saved here.
