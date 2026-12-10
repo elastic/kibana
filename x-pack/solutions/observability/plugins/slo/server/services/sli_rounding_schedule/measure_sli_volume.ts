@@ -32,7 +32,7 @@ export interface SliVolume {
 }
 
 /** Returns the largest rounding whose indices stay within a shard for the documents written per day. */
-export const chooseAutomaticRounding = (docsPerDay: number): DatedSliIndexRounding => {
+export const chooseDefaultRounding = (docsPerDay: number): DatedSliIndexRounding => {
   if (docsPerDay < MAX_DOCS_PER_DAY_MONTHLY) {
     return 'M';
   }

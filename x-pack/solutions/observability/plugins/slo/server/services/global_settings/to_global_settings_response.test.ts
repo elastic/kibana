@@ -80,23 +80,23 @@ describe('toGlobalSettingsResponse', () => {
     });
   });
 
-  it('returns the rounding the schedule ends with as the default when nothing is stored', () => {
+  it('returns the default rounding computed by the installer when nothing is stored', () => {
     expect(
       toGlobalSettingsResponse({
         stored: {},
-        schedule: [
-          { from: null, rounding: 'legacy' },
-          { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
-        ],
+        defaultRounding: 'd',
+        schedule: [{ from: null, rounding: 'legacy' }],
       }).sliIndexRounding
     ).toMatchObject({ rounding: 'daily', source: 'default', updatedAt: null });
   });
 
-  it('returns the monthly default when the schedule is still legacy', () => {
+  it('returns the stored rounding over the default rounding computed by the installer', () => {
     expect(
-      toGlobalSettingsResponse({ stored: {}, schedule: [{ from: null, rounding: 'legacy' }] })
-        .sliIndexRounding
-    ).toMatchObject({ rounding: 'monthly', source: 'default' });
+      toGlobalSettingsResponse({
+        stored: { sliIndexRounding: { rounding: 'weekly', updatedAt: new Date(SAVED_AT) } },
+        defaultRounding: 'd',
+      }).sliIndexRounding
+    ).toMatchObject({ rounding: 'weekly', source: 'settings', updatedAt: SAVED_AT });
   });
 
   it('returns the stored SLI index rounding', () => {

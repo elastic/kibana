@@ -21,7 +21,7 @@ describe('updateGlobalSettings', () => {
   beforeEach(() => {
     repository = {
       get: jest.fn().mockResolvedValue({}),
-      getRoundingSchedule: jest.fn().mockResolvedValue(undefined),
+      getInstalledRounding: jest.fn().mockResolvedValue({}),
       save: jest.fn(),
     };
     taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };

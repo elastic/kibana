@@ -8,11 +8,11 @@
 import { errors } from '@elastic/elasticsearch';
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { chooseAutomaticRounding, measureSliVolume } from './measure_sli_volume';
+import { chooseDefaultRounding, measureSliVolume } from './measure_sli_volume';
 
 const NOW = new Date('2026-12-10T10:00:00.000Z');
 
-describe('chooseAutomaticRounding', () => {
+describe('chooseDefaultRounding', () => {
   it.each([
     [0, 'M'],
     [5_999_999, 'M'],
@@ -20,7 +20,7 @@ describe('chooseAutomaticRounding', () => {
     [26_999_999, 'w'],
     [27_000_000, 'd'],
   ] as const)('picks %s documents per day as %s', (docsPerDay, rounding) => {
-    expect(chooseAutomaticRounding(docsPerDay)).toBe(rounding);
+    expect(chooseDefaultRounding(docsPerDay)).toBe(rounding);
   });
 });
 
