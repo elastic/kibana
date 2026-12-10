@@ -113,6 +113,7 @@ export interface ListEntityRiskInputsResult {
    */
   entities: EntityRiskInput[];
   nextSearchAfter?: SortResults;
+  took: number;
 }
 
 export type ListEntitiesBatchParams = SearchEntitiesV2Params;
@@ -801,7 +802,7 @@ export class CRUDClient {
       }
     }
 
-    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort, took: resp.took };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N
