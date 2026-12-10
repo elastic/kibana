@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { setTimeout as delay } from 'node:timers/promises';
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
@@ -27,6 +28,8 @@ import {
   savedObject,
 } from '../test_utils';
 import { ObservableGetter } from './get';
+
+jest.mock('node:timers/promises', () => ({ setTimeout: jest.fn().mockResolvedValue(undefined) }));
 
 const caseReferenceQuery = (caseIds: string[]) => ({
   nested: {
@@ -233,6 +236,58 @@ describe('ObservableGetter', () => {
         track_total_hits: true,
         query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
       });
+    });
+  });
+
+  describe('waitUntilSearchable', () => {
+    beforeEach(() => {
+      savedObjectsSerializer.generateRawId.mockImplementation(
+        (_namespace, type, id) => `${type}:${id}`
+      );
+    });
+
+    afterEach(() => {
+      unsecuredSavedObjectsClient.search.mockReset();
+    });
+
+    it('does not search for no ids', async () => {
+      await expect(getter.waitUntilSearchable([])).resolves.toBe(true);
+      expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+    });
+
+    it("searches the request's space by raw id, 200 ms apart, until it returns every object", async () => {
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(searchResponse({ total: 1 }))
+        .mockResolvedValueOnce(searchResponse({ total: 2 }));
+
+      await expect(getter.waitUntilSearchable(['observable-1', 'observable-2'])).resolves.toBe(
+        true
+      );
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(2);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: 0,
+        track_total_hits: true,
+        query: {
+          ids: {
+            values: [
+              `${CASE_OBSERVABLE_SAVED_OBJECT}:observable-1`,
+              `${CASE_OBSERVABLE_SAVED_OBJECT}:observable-2`,
+            ],
+          },
+        },
+      });
+      expect(delay).toHaveBeenCalledTimes(1);
+      expect(delay).toHaveBeenCalledWith(200);
+    });
+
+    it('gives up after 15 searches that miss an object', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValue(searchResponse({ total: 0 }));
+
+      await expect(getter.waitUntilSearchable(['observable-1'])).resolves.toBe(false);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(15);
+      expect(delay).toHaveBeenCalledTimes(14);
     });
   });
 

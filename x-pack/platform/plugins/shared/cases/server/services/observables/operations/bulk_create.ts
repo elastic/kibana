@@ -36,17 +36,16 @@ type Failures = Map<string, { message: string }>;
 
 /**
  * Creates the documents under their caller-assigned ids, writing the ones that failed again, up to
- * three attempts in all, and returns the failures left after the last attempt. A failed attempt, or
- * the Elasticsearch client's own retry of one, can still have saved some documents, and a 409 for
- * them returns before they are searchable, so the counts that follow would miss them. A 409 is
- * therefore a failure, and a retry overwrites: the ids are new, so only an earlier attempt can have
- * written them.
+ * three attempts in all. Returns the failures left after the last attempt, and the ids that got a
+ * 409: an earlier attempt, or the Elasticsearch client's own retry of one, already created those,
+ * so they count as created, but their write returned without waiting for them to be searchable.
  */
 export const createWithRetry = async (
   client: SavedObjectsClientContract,
   documents: Array<SavedObject<ObservablePersistedAttributes>>
-): Promise<Failures> => {
+): Promise<{ failures: Failures; conflicts: string[] }> => {
   const failures: Failures = new Map();
+  const conflicts = new Set<string>();
   const retryDelay = backoff.create();
   let pending = documents;
 
@@ -58,11 +57,13 @@ export const createWithRetry = async (
     try {
       const { saved_objects: results } = await client.bulkCreate<ObservablePersistedAttributes>(
         pending,
-        { refresh: 'wait_for', overwrite: attempt > 1 }
+        { refresh: 'wait_for' }
       );
       const failed: Failures = new Map();
-      for (const result of results) {
-        if (isSavedObjectErrorResult(result)) {
+      for (const result of results.filter(isSavedObjectErrorResult)) {
+        if (result.error.statusCode === 409) {
+          conflicts.add(result.id);
+        } else {
           failed.set(result.id, result.error);
         }
       }
@@ -84,7 +85,7 @@ export const createWithRetry = async (
     }
   }
 
-  return failures;
+  return { failures, conflicts: [...conflicts] };
 };
 
 /** Keeps a rejected request's error, or lists up to 10 of the individual failures. */
