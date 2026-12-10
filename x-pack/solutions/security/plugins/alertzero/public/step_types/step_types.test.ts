@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { ReportWorkerOutcomeStepId } from '../../common/step_types';
 import {
   TRIAGE_GROUP_FP_CANDIDATES_STEP_ID,
@@ -25,30 +25,30 @@ import { SUMMARIZE_INVESTIGATION_STEP_ID } from '../../common/step_types/summari
 import { AlertZeroStepIcon } from './alertzero_step_icon';
 import { registerAlertZeroPublicStepDefinitions } from '.';
 
-type Loader = () => Promise<{ icon?: unknown; id: string; exposure?: string } | undefined>;
-
 const register = () => {
-  const registerStepDefinition = jest.fn();
-  registerAlertZeroPublicStepDefinitions({
-    registerStepDefinition,
-  } as unknown as WorkflowsExtensionsPublicPluginSetup);
+  const workflowsExtensions = workflowsExtensionsMock.createSetup();
+  registerAlertZeroPublicStepDefinitions(workflowsExtensions);
+  return workflowsExtensions;
+};
 
-  return registerStepDefinition.mock.calls.map(([definition]) => definition as Loader);
+const loadDefinitions = () => {
+  const [[load]] = register().registerStepDefinitions.mock.calls;
+  return load();
 };
 
 describe('AlertZero public step definitions', () => {
-  it('registers every step as a loader, so none reaches the page-load bundle', () => {
-    const registered = register();
+  it('registers every step with one loader, so none reaches the page-load bundle', () => {
+    const workflowsExtensions = register();
 
-    expect(registered).toHaveLength(14);
-    registered.forEach((definition) => expect(typeof definition).toBe('function'));
+    expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
+    expect(workflowsExtensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
   });
 
   // The workflow editor rejects a step type that the server registers but the client does not.
   it('resolves to every AlertZero step that a managed workflow uses in the editor', async () => {
-    const resolved = await Promise.all(register().map((load) => load()));
+    const resolved = await loadDefinitions();
 
-    expect(resolved.map((definition) => definition?.id)).toEqual([
+    expect(resolved.map(({ id }) => id)).toEqual([
       ReportWorkerOutcomeStepId,
       TRIAGE_STORE_FP_DECISIONS_STEP_ID,
       TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
@@ -67,13 +67,13 @@ describe('AlertZero public step definitions', () => {
   });
 
   it('gives every step the AlertZero icon', async () => {
-    const resolved = await Promise.all(register().map((load) => load()));
+    const resolved = await loadDefinitions();
 
     resolved.forEach((definition) => expect(definition).toHaveProperty('icon', AlertZeroStepIcon));
   });
 
   it('marks every step internal, since they only exist for the AlertZero managed workflows', async () => {
-    const resolved = await Promise.all(register().map((load) => load()));
+    const resolved = await loadDefinitions();
 
     resolved.forEach((definition) => expect(definition).toHaveProperty('exposure', 'internal'));
   });
