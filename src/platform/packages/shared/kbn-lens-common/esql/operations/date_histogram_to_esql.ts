@@ -10,9 +10,15 @@
 import { esql } from '@elastic/esql';
 import moment from 'moment-timezone';
 import { TIME_SYSTEM_PARAMS } from '@kbn/esql-language';
-import { getCalculateAutoTimeExpression } from '@kbn/data-plugin/common';
+import {
+  UI_SETTINGS,
+  getDateHistogramMaxBuckets,
+  getCalculateAutoTimeExpression,
+  toAbsoluteDates,
+} from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
+import type { DateRange } from '../../types';
 import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
-import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
 import { convertToAbsoluteDateRange } from '../date_range';
 import {
   AUTO_INTERVAL,
@@ -21,7 +27,26 @@ import {
   hasDateRange,
   mapToEsqlInterval,
 } from './date_histogram_helpers';
-import type { GetSerializedFormatFn, ToEsqlFn } from './types';
+import type { GetSerializedFormatFn, ToEsqlFn, UiSettingsReader } from './types';
+
+/** Width of the interval `BUCKET(field, N, ?_tstart, ?_tend)` picks for an auto date histogram. */
+const pickAutoIntervalMs = (
+  { fromDate, toDate }: DateRange,
+  uiSettings: UiSettingsReader
+): number | undefined => {
+  const dates = toAbsoluteDates({ from: fromDate, to: toDate });
+  if (!dates || dates.from >= dates.to) {
+    return;
+  }
+  return pickDateRounding(
+    getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
+    {
+      from: dates.from.valueOf(),
+      to: dates.to.valueOf(),
+      timeZone: ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ)),
+    }
+  ).nominalMs;
+};
 
 export const getDateHistogramSerializedFormat: GetSerializedFormatFn<
   DateHistogramIndexPatternColumn
@@ -33,11 +58,13 @@ export const getDateHistogramSerializedFormat: GetSerializedFormatFn<
   const { interval } = getTimeZoneAndInterval(column, indexPattern);
   const calcAutoInterval = getCalculateAutoTimeExpression((key) => uiSettings.get(key));
   const usedInterval =
-    calcAutoInterval(
-      { from: dateRange.fromDate, to: dateRange.toDate },
-      interval,
-      false
-    )?.asMilliseconds() || 3600000;
+    (interval === AUTO_INTERVAL
+      ? pickAutoIntervalMs(dateRange, uiSettings)
+      : calcAutoInterval(
+          { from: dateRange.fromDate, to: dateRange.toDate },
+          interval,
+          false
+        )?.asMilliseconds()) || 3600000;
   const rules = uiSettings?.get<Array<[string, string]>>('dateFormat:scaled');
   let pattern: string = uiSettings?.get('dateFormat');
   for (let i = rules.length - 1; i >= 0; i--) {
@@ -68,7 +95,7 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   _columnId,
   indexPattern,
   _layer,
-  _uiSettings,
+  uiSettings,
   dateRange
 ) => {
   if (column.params?.includeEmptyRows) return;
@@ -78,8 +105,9 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   if (interval === AUTO_INTERVAL) {
     if (hasDateRange(dateRange)) {
       const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
+      const maxBuckets = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
       return {
-        template: `BUCKET(${esqlColumnNode}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END})`,
+        template: `BUCKET(${esqlColumnNode}, ${maxBuckets}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END})`,
       };
     }
     // Fall back to default 1h when date range is missing

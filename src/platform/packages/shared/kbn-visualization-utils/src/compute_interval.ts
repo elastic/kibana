@@ -7,55 +7,50 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IUiSettingsClient } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import { getDateHistogramMaxBuckets, UI_SETTINGS } from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import type { TimeRange } from '@kbn/es-query';
 
-// follows the same logic with vega auto_date function
-const barTarget = 100;
-const ONE_MINUTE_MS = 60_000;
-
-const roundInterval = (interval: number) => {
-  {
-    switch (true) {
-      case interval <= 15000: // <= 15s (floor)
-        return '15 second';
-      case interval <= 45000: // <= 45s
-        return '30 second';
-      case interval <= 180000: // <= 3m
-        return '1 minute';
-      case interval <= 450000: // <= 9m
-        return '5 minute';
-      case interval <= 1200000: // <= 20m
-        return '10 minute';
-      case interval <= 2700000: // <= 45m
-        return '30 minute';
-      case interval <= 7200000: // <= 2h
-        return '1 hour';
-      case interval <= 21600000: // <= 6h
-        return '3 hour';
-      case interval <= 86400000: // <= 24h
-        return '12 hour';
-      case interval <= 604800000: // <= 1w
-        return '24 hour';
-      case interval <= 1814400000: // <= 3w
-        return '1 week';
-      case interval < 3628800000: // <  2y
-        return '30 day';
-      default:
-        return '1 year';
-    }
-  }
+const ESQL_UNITS: Readonly<Record<string, string>> = {
+  ms: 'millisecond',
+  s: 'second',
+  m: 'minute',
+  h: 'hour',
+  d: 'day',
+  w: 'week',
+  M: 'month',
+  y: 'year',
 };
 
-export const computeInterval = (timeRange: TimeRange, data: DataPublicPluginStart): string => {
-  const bounds = data.query.timefilter.timefilter.calculateBounds(timeRange!);
-  const min = bounds.min!.valueOf();
-  const max = bounds.max!.valueOf();
-  const rangeMs = max - min;
-  // Keep a 15s floor for typical ranges; last ≤1m would otherwise be only a few 15s bars.
-  if (rangeMs <= ONE_MINUTE_MS) {
-    return '1 second';
+const FALLBACK_INTERVAL = '1 second';
+
+/**
+ * Bucket span for an ES|QL `BUCKET` over `timeRange`, such as `3 hour` or `1 week`: the finest
+ * interval with at most `max(100, histogram:barTarget)` buckets in `dateFormat:tz`, the same one an
+ * auto date histogram in Lens picks. ES|QL builds the same rounding from the span: `1 day` and
+ * `1 week` are calendar units, hours and below are fixed widths.
+ */
+export const computeInterval = (
+  timeRange: TimeRange,
+  data: DataPublicPluginStart,
+  uiSettings: IUiSettingsClient
+): string => {
+  const bounds = data.query.timefilter.timefilter.calculateBounds(timeRange);
+  const from = bounds.min?.valueOf();
+  const to = bounds.max?.valueOf();
+  if (from === undefined || to === undefined || !(from < to)) {
+    return FALLBACK_INTERVAL;
   }
-  const interval = rangeMs / barTarget;
-  return roundInterval(interval);
+  const { expression } = pickDateRounding(
+    getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
+    {
+      from,
+      to,
+      timeZone: ianaTimeZoneOrUtc(uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)),
+    }
+  );
+  const [, value, unit] = /^(\d+)(ms|s|m|h|d|w|M|y)$/.exec(expression) ?? [];
+  return value && unit ? `${value} ${ESQL_UNITS[unit]}` : FALLBACK_INTERVAL;
 };

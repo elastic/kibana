@@ -63,7 +63,7 @@ export function useWorkflowEsqlCallbacks({
         });
       },
       getPolicies: () => getEsqlPolicies(http),
-      getPreferences: async () => ({ histogramBarTarget: 50 }),
+      getPreferences: async () => ({ dateHistogramMaxBuckets: 50 }),
       getLicense,
     } satisfies ESQLCallbacks;
   }, [http, application, data]);

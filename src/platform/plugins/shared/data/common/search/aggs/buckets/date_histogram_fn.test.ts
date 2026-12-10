@@ -23,6 +23,7 @@ describe('agg_expression_functions', () => {
             "enabled": true,
             "id": undefined,
             "params": Object {
+              "auto_max_buckets": undefined,
               "customLabel": undefined,
               "drop_partials": undefined,
               "extendToTimeRange": undefined,
@@ -71,6 +72,7 @@ describe('agg_expression_functions', () => {
           "enabled": true,
           "id": undefined,
           "params": Object {
+            "auto_max_buckets": undefined,
             "customLabel": undefined,
             "drop_partials": false,
             "extendToTimeRange": undefined,

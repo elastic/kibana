@@ -15,6 +15,8 @@ describe('time_shift_utils', () => {
     // shift by 2 days + 2500 s (to get a shift which is not a multiple of the given interval)
     const shiftedDate = moment(dateString).subtract(175300, 's').toISOString();
 
+    const utc = { targetBars: 100, timeZone: 'UTC' };
+
     function getDateRange(val = dateString) {
       return {
         fromDate: moment(val).subtract('1', 'd').toISOString(),
@@ -24,12 +26,12 @@ describe('time_shift_utils', () => {
 
     it('should not change a relative time shift', () => {
       for (const val of ['1d', 'previous']) {
-        expect(resolveTimeShift(val, getDateRange(), 100)).toBe(val);
+        expect(resolveTimeShift(val, getDateRange(), utc)).toBe(val);
       }
     });
 
     it('should change absolute values to relative in seconds (rounded) with start anchor', () => {
-      expect(resolveTimeShift(`startAt(${shiftedDate})`, getDateRange(), 100))
+      expect(resolveTimeShift(`startAt(${shiftedDate})`, getDateRange(), utc))
         // the raw value is 88900s, but that's not a multiple of the range interval
         // so it will be rounded to the next interval multiple, then decremented by 1 interval unit (1800s)
         // in order to include the provided date
@@ -37,20 +39,37 @@ describe('time_shift_utils', () => {
     });
 
     it('should change absolute values to relative in seconds (rounded) with end anchor', () => {
-      expect(resolveTimeShift(`endAt(${shiftedDate})`, getDateRange(), 100))
+      expect(resolveTimeShift(`endAt(${shiftedDate})`, getDateRange(), utc))
         // the raw value is 261700s, but that's not a multiple of the range interval
         // so it will be rounded to the next interval multiple
         .toBe('261000s');
     });
 
     it('should convert previous relative time shift to seconds (rounded) when a date histogram is present', () => {
-      expect(resolveTimeShift(`previous`, getDateRange(), 100, true)).toBe('171000s');
+      expect(resolveTimeShift(`previous`, getDateRange(), { ...utc, hasDateHistogram: true })).toBe(
+        '171000s'
+      );
+    });
+
+    it('should round to the buckets of the time zone the histogram aligns in', () => {
+      // 100 hours minus 1 ms from a UTC hour: 1h buckets in UTC, but 3h in Asia/Kolkata, where
+      // hours start at half past the UTC hour and add a 101st bucket.
+      const dateRange = {
+        fromDate: '2024-01-01T00:00:00.000Z',
+        toDate: '2024-01-05T03:59:59.999Z',
+      };
+      const shift = 'startAt(2023-12-31T23:00:00.000Z)';
+
+      expect(resolveTimeShift(shift, dateRange, utc)).toBe('3600s');
+      expect(
+        resolveTimeShift(shift, dateRange, { targetBars: 100, timeZone: 'Asia/Kolkata' })
+      ).toBe('10800s');
     });
 
     it('should always include the passed date in the computed interval', () => {
       const dateRange = getDateRange();
       for (const anchor of ['startAt', 'endAt']) {
-        const [shift] = resolveTimeShift(`${anchor}(${shiftedDate})`, dateRange, 100)!.split('s');
+        const [shift] = resolveTimeShift(`${anchor}(${shiftedDate})`, dateRange, utc)!.split('s');
         expect(
           moment(shiftedDate).isBetween(
             moment(dateRange.fromDate).subtract(Number(shift), 's'),

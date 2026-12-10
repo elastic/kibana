@@ -210,6 +210,7 @@ export function UnifiedHistogramChart({
       if (response) {
         const newBucketInterval = buildBucketInterval({
           data: services.data,
+          uiSettings: services.uiSettings,
           dataSource,
           timeInterval: chart?.timeInterval,
           timeRange,

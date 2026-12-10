@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IUiSettingsClient } from '@kbn/core/public';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { DataViewSource } from '@kbn/data-source';
 import { dataViewWithTimefieldMock } from '../../../__mocks__/data_view_with_timefield';
@@ -71,6 +72,7 @@ describe('buildBucketInterval', () => {
     };
     return {
       data: dataMock,
+      uiSettings: { get: jest.fn() } as unknown as IUiSettingsClient,
       dataSource,
       timeInterval: 'auto',
       response,
@@ -102,4 +104,30 @@ describe('buildBucketInterval', () => {
       })
     ).toEqual({});
   });
+
+  it.each([
+    [undefined, 100],
+    [200, 200],
+  ])(
+    'builds the date histogram with the bucket cap of the Lens chart (histogram:barTarget %s)',
+    (barTarget, autoMaxBuckets) => {
+      const options = getOptions();
+      buildBucketInterval({
+        ...options,
+        uiSettings: {
+          get: (key: string) => (key === 'histogram:barTarget' ? barTarget : undefined),
+        } as unknown as IUiSettingsClient,
+      });
+
+      expect(options.data.search.aggs.createAggConfigs).toHaveBeenCalledWith(
+        dataViewWithTimefieldMock,
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'date_histogram',
+            params: expect.objectContaining({ interval: 'auto', auto_max_buckets: autoMaxBuckets }),
+          }),
+        ])
+      );
+    }
+  );
 });

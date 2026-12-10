@@ -51,6 +51,15 @@ Daylight saving changes follow Elasticsearch:
 
 The rounding functions take a branded `IanaTimeZone`. Use `ianaTimeZoneOrUtc` for untrusted input such as `dateFormat:tz`: it maps Kibana's `Browser` value to the browser's zone, and empty or unknown ids to UTC. `ianaTimeZone` throws instead.
 
+`bucketEnd` returns the exclusive upper bound of the bucket containing a timestamp. Use it, rather than adding the interval to the bucket key, when a filter or range has to stop where Elasticsearch ends the bucket.
+
+## Picking an interval
+
+`pickDateRounding(maxBuckets, { from, to, timeZone })` picks the finest interval that gives at most `maxBuckets` buckets over `[from, to)`, like `DateRoundingPicker` behind ES|QL `BUCKET(field, maxBuckets, from, to)` and `TBUCKET(maxBuckets)`. The same range and target give the same interval in DSL and ES|QL. `fitsInBuckets` checks a given interval, such as a manual one, against the same count.
+
 ## Tests
 
-Unit tests live next to the source. The Scout API spec `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts` compares the bucket keys with real ES|QL `BUCKET` results across DST changes, so run it after changing the rounding rules.
+Unit tests live next to the source. Two Scout API specs compare the package with real Elasticsearch across DST changes, so run them after changing the rounding or picking rules:
+
+- `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts` compares the bucket keys with ES|QL `BUCKET`, reading the rounding from the column metadata.
+- `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts` compares the keys and counts with `date_histogram`, and the picked interval with ES|QL `BUCKET`.

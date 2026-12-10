@@ -98,7 +98,8 @@ export const toExpression = (
   datasourceLayers: DatasourceLayers,
   paletteService: PaletteRegistry,
   datasourceExpressionsByLayers: Record<string, Ast>,
-  eventAnnotationService: EventAnnotationServiceType
+  eventAnnotationService: EventAnnotationServiceType,
+  autoMaxBuckets?: number
 ): Ast | null => {
   if (!state || !state.layers.length) {
     return null;
@@ -123,7 +124,8 @@ export const toExpression = (
     datasourceLayers,
     paletteService,
     datasourceExpressionsByLayers,
-    eventAnnotationService
+    eventAnnotationService,
+    autoMaxBuckets
   );
 };
 
@@ -150,7 +152,8 @@ export function toPreviewExpression(
   datasourceLayers: DatasourceLayers,
   paletteService: PaletteRegistry,
   datasourceExpressionsByLayers: Record<string, Ast>,
-  eventAnnotationService: EventAnnotationServiceType
+  eventAnnotationService: EventAnnotationServiceType,
+  autoMaxBuckets?: number
 ) {
   return toExpression(
     {
@@ -166,7 +169,8 @@ export function toPreviewExpression(
     datasourceLayers,
     paletteService,
     datasourceExpressionsByLayers,
-    eventAnnotationService
+    eventAnnotationService,
+    autoMaxBuckets
   );
 }
 
@@ -202,7 +206,8 @@ const buildXYExpression = (
   datasourceLayers: DatasourceLayers,
   paletteService: PaletteRegistry,
   datasourceExpressionsByLayers: Record<string, Ast>,
-  eventAnnotationService: EventAnnotationServiceType
+  eventAnnotationService: EventAnnotationServiceType,
+  autoMaxBuckets?: number
 ): Ast | null => {
   const validDataLayers: ValidXYDataLayerConfig[] = getDataLayers(state.layers)
     .filter<ValidXYDataLayerConfig>((layer): layer is ValidXYDataLayerConfig =>
@@ -402,6 +407,7 @@ const buildXYExpression = (
                       metadata[validDataLayers[0]?.layerId]?.[validDataLayers[0]?.xAccessor]
                         ?.interval) ||
                     'auto',
+                  autoMaxBuckets,
                   groups: validAnnotationsLayers.map((layer) => ({
                     ignoreGlobalFilters: layer.ignoreGlobalFilters,
                     indexPatternId: layer.indexPatternId,

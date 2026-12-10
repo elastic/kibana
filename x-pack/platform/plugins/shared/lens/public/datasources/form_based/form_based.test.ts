@@ -725,6 +725,67 @@ describe('IndexPattern Data Source', () => {
       expect((ast.chain[1].arguments.aggs[1] as Ast).chain[0].arguments.timeShift).toEqual(['1d']);
     });
 
+    it('should round a previous time shift with a decimal bucket target like the date histogram', async () => {
+      const core = coreMock.createStart();
+      core.uiSettings.get.mockImplementation((key: string) =>
+        key === 'histogram:barTarget' ? 50.5 : undefined
+      );
+      const datasource = getFormBasedDatasource({
+        unifiedSearch: unifiedSearchPluginMock.createStartContract(),
+        kql: kqlPluginMock.createStartContract(),
+        storage: {} as IStorageWrapper,
+        core,
+        data: dataPluginMock.createStartContract(),
+        dataViews: dataViewPluginMocks.createStartContract(),
+        fieldFormats: fieldFormatsServiceMock.createStartContract(),
+        charts: chartPluginMock.createSetupContract(),
+        dataViewFieldEditor: indexPatternFieldEditorPluginMock.createStartContract(),
+        uiActions: uiActionsPluginMock.createStartContract(),
+      });
+      const state: FormBasedPrivateState = {
+        currentIndexPatternId: '1',
+        layers: {
+          first: {
+            indexPatternId: '1',
+            columnOrder: ['col2', 'col1'],
+            columns: {
+              col1: {
+                label: 'Count of records',
+                dataType: 'number',
+                isBucketed: false,
+                sourceField: '___records___',
+                operationType: 'count',
+                timeShift: 'previous',
+              },
+              col2: {
+                label: 'Date',
+                dataType: 'date',
+                isBucketed: true,
+                operationType: 'date_histogram',
+                sourceField: 'timestamp',
+                params: { interval: 'auto' },
+              } as DateHistogramIndexPatternColumn,
+            },
+          },
+        },
+      };
+
+      const ast = datasource.toExpression(
+        state,
+        'first',
+        indexPatterns,
+        { fromDate: '2024-01-01T00:00:00.000Z', toDate: '2024-01-02T00:00:00.000Z' },
+        nowInstant,
+        'testing-seed'
+      ) as Ast;
+
+      // The target falls back to 100, which picks 30m buckets over one day. `previous` ends at the
+      // range start, so the shift is one day minus one 30m bucket.
+      expect((ast.chain[1].arguments.aggs[1] as Ast).chain[0].arguments.timeShift).toEqual([
+        '84600s',
+      ]);
+    });
+
     it('should pass time shift and filter parameter to all children metric agg functions but respect local values, too', async () => {
       /*
        structure of this formula:

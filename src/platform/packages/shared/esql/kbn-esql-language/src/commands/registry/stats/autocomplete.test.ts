@@ -1021,8 +1021,8 @@ describe('STATS Autocomplete', () => {
       });
 
       describe('date histogram snippet', () => {
-        test('uses histogramBarTarget preference when available', async () => {
-          const expectedCompletionItem = getDateHistogramCompletionItem(50);
+        test('uses dateHistogramMaxBuckets preference when available', async () => {
+          const expectedCompletionItem = getDateHistogramCompletionItem(100);
 
           const suggestions = await suggest('FROM a | STATS BY ');
 
@@ -1030,13 +1030,13 @@ describe('STATS Autocomplete', () => {
         });
 
         test('suggests TBUCKET for TS source command', async () => {
-          const expectedCompletionItem = getTimeseriesDateHistogramCompletionItem(50);
+          const expectedCompletionItem = getTimeseriesDateHistogramCompletionItem(100);
 
           const suggestions = await suggest('TS a | STATS BY ', timeseriesContext);
 
           expect(suggestions).toContainEqual(expect.objectContaining(expectedCompletionItem));
           expect(suggestions).not.toContainEqual(
-            expect.objectContaining(getDateHistogramCompletionItem(50))
+            expect.objectContaining(getDateHistogramCompletionItem(100))
           );
         });
 

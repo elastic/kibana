@@ -693,14 +693,14 @@ export const getCommandAutocompleteDefinitions = (commands: string[]): ISuggesti
   return suggestions;
 };
 
-export const getDateHistogramCompletionItem: (histogramBarTarget?: number) => ISuggestionItem = (
-  histogramBarTarget: number = 50
-) =>
+export const getDateHistogramCompletionItem: (
+  dateHistogramMaxBuckets?: number
+) => ISuggestionItem = (dateHistogramMaxBuckets: number = 100) =>
   withAutoSuggest({
     label: i18n.translate('esqlLanguage.esql.autocomplete.addDateHistogram', {
       defaultMessage: 'Add date histogram',
     }),
-    text: `BUCKET($0, ${histogramBarTarget}, ${TIME_SYSTEM_PARAMS.join(', ')})`,
+    text: `BUCKET($0, ${dateHistogramMaxBuckets}, ${TIME_SYSTEM_PARAMS.join(', ')})`,
     asSnippet: true,
     kind: 'Issue',
     detail: i18n.translate('esqlLanguage.esql.autocomplete.addDateHistogramDetail', {
@@ -710,13 +710,13 @@ export const getDateHistogramCompletionItem: (histogramBarTarget?: number) => IS
   });
 
 export const getTimeseriesDateHistogramCompletionItem: (
-  histogramBarTarget?: number
-) => ISuggestionItem = (histogramBarTarget: number = 50) =>
+  dateHistogramMaxBuckets?: number
+) => ISuggestionItem = (dateHistogramMaxBuckets: number = 100) =>
   withAutoSuggest({
     label: i18n.translate('esqlLanguage.esql.autocomplete.addTimeseriesDateHistogram', {
       defaultMessage: 'Add date histogram',
     }),
-    text: `TBUCKET(${histogramBarTarget})`,
+    text: `TBUCKET(${dateHistogramMaxBuckets})`,
     kind: 'Issue',
     detail: i18n.translate('esqlLanguage.esql.autocomplete.addTimeseriesDateHistogramDetail', {
       defaultMessage: 'Add date histogram using tbucket()',

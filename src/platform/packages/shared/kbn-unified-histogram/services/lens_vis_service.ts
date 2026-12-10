@@ -45,6 +45,7 @@ import type {
   XYVisualizationState as XYConfiguration,
 } from '@kbn/lens-common';
 import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/common';
+import type { IUiSettingsClient } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { fieldSupportsBreakdown } from '@kbn/field-utils';
 import { getRegisteredEsqlDataView, type DataSource } from '@kbn/data-source';
@@ -88,6 +89,7 @@ function resolveLensDataView(dataSource: DataSource): DataView | undefined {
 
 interface Services {
   data: DataPublicPluginStart;
+  uiSettings: IUiSettingsClient;
 }
 
 interface LensVisServiceParams {
@@ -566,7 +568,7 @@ export class LensVisService {
       isOfAggregateQueryType(query) &&
       !hasTransformationalCommand(query.esql)
     ) {
-      const interval = computeInterval(timeRange, this.services.data);
+      const interval = computeInterval(timeRange, this.services.data, this.services.uiSettings);
       const esqlQuery = this.getESQLHistogramQuery({
         timeFieldName,
         query,
@@ -670,7 +672,8 @@ export class LensVisService {
     interval?: string;
     breakdownColumn?: DatatableColumn;
   }): string => {
-    const queryInterval = interval ?? computeInterval(timeRange, this.services.data);
+    const queryInterval =
+      interval ?? computeInterval(timeRange, this.services.data, this.services.uiSettings);
     const language = getAggregateQueryMode(query);
     const safeQuery = removeDropCommandsFromESQLQuery(query[language]);
     const normalizedQuery = convertTimeseriesCommandToFrom(safeQuery);

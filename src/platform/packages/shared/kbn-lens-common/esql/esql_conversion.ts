@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IanaTimeZone } from '@kbn/es-date-rounding';
 import type { DateRange, IndexPattern, OriginalColumn } from '../types';
 import type { FormBasedLayer } from '../datasources/types';
 import type { convertToAbsoluteDateRange } from './date_range';
@@ -51,7 +52,8 @@ export interface ConversionContext {
   uiSettings: UiSettingsReader;
   dateRange: DateRange;
   absDateRange: ReturnType<typeof convertToAbsoluteDateRange>;
-  histogramBarsTarget: number;
+  timeZone: IanaTimeZone;
+  autoMaxBuckets: number;
   hasDateHistogram: boolean;
 }
 
