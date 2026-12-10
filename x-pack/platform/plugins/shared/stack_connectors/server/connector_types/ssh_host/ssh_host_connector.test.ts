@@ -327,7 +327,8 @@ describe('SshHostConnector', () => {
           host: overrides.host ?? 'example.com',
           authType: overrides.authType ?? AUTH_TYPE.PrivateKey,
           skipHostKeyVerification: overrides.skipHostKeyVerification ?? false,
-          hostKey: overrides.hostKey === undefined ? pinnedHostKey : overrides.hostKey ?? undefined,
+          hostKey:
+            overrides.hostKey === undefined ? pinnedHostKey : (overrides.hostKey ?? undefined),
         },
         connector: { id: overrides.id ?? '1', type: CONNECTOR_ID },
         secrets: {
