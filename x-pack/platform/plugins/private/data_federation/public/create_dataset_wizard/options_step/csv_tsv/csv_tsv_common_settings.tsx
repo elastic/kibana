@@ -21,8 +21,6 @@ import {
   type CreateDatasetFormValues,
   type DatasetFormatFormValue,
 } from '../../create_dataset_form_state';
-import { DatetimeFormatSelect } from '../../components/fields/datetime_format_select';
-import { DatetimeFormatHelpText } from '../../components/datetime_format_help_text';
 import { DelimiterSelect } from './fields/delimiter_select';
 import { getCsvTsvFieldDefinitions } from './csv_tsv_field_definitions';
 import { FieldDefinitions } from './fields/field_definitions';
@@ -141,18 +139,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
         />
       </EuiFormRow>
       <SkipRowsField control={control} />
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsDatetimeFormatLabel}
-            infoText={createDatasetWizardStrings.settingsDatetimeFormatDescription}
-          />
-        }
-        helpText={<DatetimeFormatHelpText />}
-        fullWidth
-      >
-        <DatetimeFormatSelect control={control} />
-      </EuiFormRow>
       <FieldDefinitions definitions={fieldDefinitions} />
     </div>
   );

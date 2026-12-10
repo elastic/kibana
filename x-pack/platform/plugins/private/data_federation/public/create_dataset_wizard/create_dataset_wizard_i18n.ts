@@ -908,13 +908,6 @@ export const createDatasetWizardStrings = {
         'Number of leading rows to skip before reading data. Blank and comment lines do not count.',
     }
   ),
-  settingsDatetimeFormatDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormat.description',
-    {
-      defaultMessage:
-        'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
-    }
-  ),
   settingsDatetimeFormatNdjsonDescription: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormatNdjson.description',
     {

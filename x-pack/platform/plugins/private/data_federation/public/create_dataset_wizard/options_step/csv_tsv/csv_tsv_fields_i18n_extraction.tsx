@@ -15,6 +15,30 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const datetimeFormatFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.datetime_format.label', {
+    defaultMessage: 'Date and time format',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.datetime_format.helpText"
+      defaultMessage="{defaultValue} by default (ISO-8601)"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.datetime_format.infoText',
+    {
+      defaultMessage:
+        'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
+    }
+  ),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.datetime_format.placeholder',
+    { defaultMessage: 'Select or enter a datetime format' }
+  ),
+};
+
 export const nullValueFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.null_value.label', {
     defaultMessage: 'Null value',
