@@ -6,7 +6,9 @@
  */
 
 import type { AnalyticsServiceSetup, AnalyticsServiceStart, Logger } from '@kbn/core/server';
+import { dismissReasonSchema } from '@kbn/proposals-common';
 import type {
+  DismissReason,
   Proposal,
   ProposalConfidence,
   ProposalDecision,
@@ -30,6 +32,8 @@ interface ProposalDecidedEventProps {
   conversation_id: string;
   confidence?: ProposalConfidence;
   impact?: ProposalImpact;
+  dismiss_reason?: DismissReason;
+  revision?: number;
 }
 
 interface ProposalReopenedEventProps {
@@ -118,14 +122,31 @@ export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): vo
         type: 'keyword',
         _meta: { description: 'Impact the proposer gave the proposal.', optional: true },
       },
+      dismiss_reason: {
+        type: 'keyword',
+        _meta: {
+          description: `Reason picked from a fixed list when dismissing: ${dismissReasonSchema.options.join(
+            ', '
+          )}. Absent unless the decision is dismissed.`,
+          optional: true,
+        },
+      },
+      revision: {
+        type: 'long',
+        _meta: {
+          description:
+            'Revision of the decided proposal, 1 for the first. Only for Detection Watch proposals does a value above 1 mean an edit in chat, because Alert Triage grouping, Hunt dedup and Nightshift also revise proposals automatically.',
+          optional: true,
+        },
+      },
     },
   });
 };
 
 /**
- * Reports a decision the service has just written. The dismiss reason, the decision rationale and
- * the free-form category can carry text users have not agreed to share, and are never reported. Telemetry must not fail a decision
- * that already landed, so a throwing reporter is logged and swallowed.
+ * Reports a decision the service has just written. The decision rationale and the free-form
+ * category can carry text users have not agreed to share, and are never reported. Telemetry must
+ * not fail a decision that already landed, so a throwing reporter is logged and swallowed.
  */
 export const reportProposalDecided = (
   analytics: AnalyticsServiceStart,
@@ -141,6 +162,8 @@ export const reportProposalDecided = (
     | 'conversationId'
     | 'confidence'
     | 'impact'
+    | 'dismissReason'
+    | 'revision'
   >
 ): void => {
   if (proposal.decision === undefined) return;
@@ -155,6 +178,8 @@ export const reportProposalDecided = (
       conversation_id: proposal.conversationId,
       confidence: proposal.confidence,
       impact: proposal.impact,
+      dismiss_reason: proposal.decision === 'dismissed' ? proposal.dismissReason : undefined,
+      revision: proposal.revision,
     });
   } catch (error) {
     logger.debug(
