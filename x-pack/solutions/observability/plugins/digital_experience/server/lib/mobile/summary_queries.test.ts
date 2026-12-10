@@ -21,6 +21,7 @@ import {
   mobileCrashRateSeriesQuery,
   mobileEnvironmentsQuery,
   mobileKpiQuery,
+  mobileLatestCrashGroupSummaryQuery,
   mobileOsNamesQuery,
   mobileReleasesQuery,
   mobileSessionSummaries,
@@ -207,6 +208,18 @@ describe('mobile summaries queries', () => {
     expect(mobileCrashGroupsQuery(LOCAL_INDICES, { start, end }).toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}\\b`)
     );
+  });
+
+  it("keeps the index of the latest crash group summary through the crashes' grouping", () => {
+    const { query } = mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'fp', {
+      start,
+      end,
+    }).toRequest();
+
+    // The grouping drops any column it does not carry, and the KEEP after it needs `_index`
+    expect(query).toMatch(/FROM [^|]+ METADATA _index/);
+    expect(query).toContain('_index = LAST(_index, times)');
+    expect(query.indexOf('_index = LAST(_index, times)')).toBeLessThan(query.indexOf('KEEP'));
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {

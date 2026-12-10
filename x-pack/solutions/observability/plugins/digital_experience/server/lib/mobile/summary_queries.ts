@@ -280,9 +280,14 @@ const CARRIED_FIELDS = [
  * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
  * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
  * Only the summaries the range cuts through are expanded; the others keep their stored count, which
- * also counts crashes of the same millisecond that `times` holds once.
+ * also counts crashes of the same millisecond that `times` holds once. The `metadataFields` of the
+ * source that the rows keep, as the latest summary's own, since the grouping would drop them.
  */
-const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery =>
+const withCrashesIn = (
+  source: ComposerQuery,
+  { start, end }: CrashRange,
+  metadataFields: readonly string[] = []
+): ComposerQuery =>
   source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
     crashes_from: new Date(start).toISOString(),
   }}) AND last_time < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`
@@ -297,7 +302,9 @@ const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): Compo
         'first_time = MIN(times)',
         'range_last = MAX(times)',
         'stored_last = MAX(last_time)',
-        ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
+        ...[...CARRIED_FIELDS, ...metadataFields].map(
+          (field) => `${field} = LAST(${field}, times)`
+        ),
       ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
     )
     .pipe(
@@ -373,7 +380,8 @@ const withFingerprint = (
   withCrashesIn(
     mobileCrashGroupSummaries(indices, metadataFields)
       .pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`,
-    range
+    range,
+    metadataFields
   );
 
 /**
