@@ -6,7 +6,7 @@
  */
 
 import {
-  EuiAccordion,
+  EuiButtonEmpty,
   EuiBadge,
   EuiCodeBlock,
   EuiFlexGroup,
@@ -15,6 +15,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
@@ -22,7 +23,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { ExecutionStatus } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
-import React from 'react';
+import React, { useState } from 'react';
 import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -45,33 +46,41 @@ const summaryOf = (message: string): string => {
     : firstLine;
 };
 
-/** Shows the summary of a failure, and the rest of it only when asked for. */
-const FailureDetail = ({ message }: { message: string }) => {
+/** The summary of a failure, with the control that shows the rest of it below the callout. */
+const FailureSummary = ({
+  message,
+  isOpen,
+  detailId,
+  onToggle,
+}: {
+  message: string;
+  isOpen: boolean;
+  detailId: string;
+  onToggle: () => void;
+}) => {
   const summary = summaryOf(message);
   const hasMore = summary !== message.trim();
   return (
     <>
       <p data-test-subj="contextAiIndexDreamingFailedSummary">{summary}</p>
       {hasMore && (
-        <EuiAccordion
-          id="contextAiIndexDreamingFailedDetail"
-          buttonContent={i18n.translate(
-            'xpack.contextEngine.aiIndexDetail.dreaming.failedDetailToggle',
-            { defaultMessage: 'Show the full error' }
-          )}
-          paddingSize="s"
-          buttonProps={{ 'data-test-subj': 'contextAiIndexDreamingFailedDetailToggle' }}
+        <EuiButtonEmpty
+          size="xs"
+          flush="left"
+          iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+          aria-expanded={isOpen}
+          aria-controls={detailId}
+          onClick={onToggle}
+          data-test-subj="contextAiIndexDreamingFailedDetailToggle"
         >
-          <EuiCodeBlock
-            fontSize="s"
-            paddingSize="s"
-            overflowHeight={200}
-            isCopyable
-            data-test-subj="contextAiIndexDreamingFailedDetail"
-          >
-            {message}
-          </EuiCodeBlock>
-        </EuiAccordion>
+          {isOpen
+            ? i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.failedDetailHide', {
+                defaultMessage: 'Hide the full error',
+              })
+            : i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.failedDetailToggle', {
+                defaultMessage: 'Show the full error',
+              })}
+        </EuiButtonEmpty>
       )}
     </>
   );
@@ -141,6 +150,8 @@ export const DreamingStatusHeader = ({
   const {
     services: { application },
   } = useKibana();
+  const [isFailureOpen, setIsFailureOpen] = useState(false);
+  const failureDetailId = useGeneratedHtmlId({ prefix: 'contextAiIndexDreamingFailedDetail' });
   const { canReadWorkflow, canReadWorkflowExecution, canReadManagedWorkflowExecution } =
     useWorkflowsCapabilities();
   const canReadRuns =
@@ -347,7 +358,14 @@ export const DreamingStatusHeader = ({
             })}
             data-test-subj="contextAiIndexDreamingFailedCallout"
             {...(failedRun.execution.error?.message && {
-              text: <FailureDetail message={failedRun.execution.error.message} />,
+              text: (
+                <FailureSummary
+                  message={failedRun.execution.error.message}
+                  isOpen={isFailureOpen}
+                  detailId={failureDetailId}
+                  onToggle={() => setIsFailureOpen((open) => !open)}
+                />
+              ),
             })}
             actionProps={{
               primary: {
@@ -359,6 +377,24 @@ export const DreamingStatusHeader = ({
               },
             }}
           />
+          <div id={failureDetailId}>
+            {isFailureOpen && failedRun.execution.error?.message && (
+              <>
+                <EuiSpacer size="s" />
+                <EuiCodeBlock
+                  language="text"
+                  fontSize="s"
+                  paddingSize="s"
+                  whiteSpace="pre-wrap"
+                  overflowHeight={200}
+                  isCopyable
+                  data-test-subj="contextAiIndexDreamingFailedDetail"
+                >
+                  {failedRun.execution.error.message}
+                </EuiCodeBlock>
+              </>
+            )}
+          </div>
         </>
       )}
       {state === 'paused' && (

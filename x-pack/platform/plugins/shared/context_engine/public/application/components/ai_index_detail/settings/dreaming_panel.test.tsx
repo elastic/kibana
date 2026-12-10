@@ -313,9 +313,23 @@ describe('DreamingPanel', () => {
         'The last dreaming run failed'
       );
 
-      await userEvent.click(screen.getByTestId('contextAiIndexDreamingFailedDetailToggle'));
+      expect(screen.queryByTestId('contextAiIndexDreamingFailedDetail')).not.toBeInTheDocument();
+      const toggle = screen.getByTestId('contextAiIndexDreamingFailedDetailToggle');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveTextContent('Show the full error');
 
+      await userEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(toggle).toHaveTextContent('Hide the full error');
+      expect(document.getElementById(toggle.getAttribute('aria-controls') ?? '')).toContainElement(
+        screen.getByTestId('contextAiIndexDreamingFailedDetail')
+      );
       expect(screen.getByTestId('contextAiIndexDreamingFailedDetail')).toHaveTextContent('at next');
+
+      await userEvent.click(toggle);
+
+      expect(screen.queryByTestId('contextAiIndexDreamingFailedDetail')).not.toBeInTheDocument();
     });
 
     it('offers no detail toggle for a one-line error', () => {
