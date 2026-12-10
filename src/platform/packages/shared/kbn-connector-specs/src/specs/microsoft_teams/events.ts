@@ -32,6 +32,7 @@ import {
   MICROSOFT_TEAMS_CHAT_MESSAGE_EVENT_KEY,
   MICROSOFT_TEAMS_TEAM_MEMBER_ADDED_EVENT_KEY,
 } from './constants';
+import { isRecord } from '../../lib/is_record';
 
 const ENTRA_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GRAPH_RESOURCE_PREFIX = /^https:\/\/graph\.microsoft\.com\/v1\.0\//i;
@@ -51,9 +52,6 @@ interface NamedTeamsEvent {
   readonly eventId: string;
   readonly payload: Record<string, string>;
 }
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const readBoundedString = (value: unknown, maxLength: number): string | undefined => {
   if (typeof value !== 'string' || value.length === 0 || value.length > maxLength) {
@@ -184,7 +182,7 @@ const classifyNotification = (item: Record<string, unknown>): NamedTeamsEvent | 
   if (typeof changeType !== 'string' || changeType.toLowerCase() !== 'created') {
     return undefined;
   }
-  if (!isPlainObject(item.resourceData)) {
+  if (!isRecord(item.resourceData)) {
     return undefined;
   }
   const typeName = odataTypeName(item.resourceData);
@@ -263,14 +261,14 @@ const validationToken = (ctx: ConnectorIngressContext): string | undefined => {
 };
 
 const notificationItems = (rawBody: unknown): unknown[] | undefined => {
-  if (!isPlainObject(rawBody) || !Array.isArray(rawBody.value)) {
+  if (!isRecord(rawBody) || !Array.isArray(rawBody.value)) {
     return undefined;
   }
   return rawBody.value;
 };
 
 const isLifecycleItem = (item: unknown): boolean =>
-  isPlainObject(item) && typeof item.lifecycleEvent === 'string' && item.lifecycleEvent.length > 0;
+  isRecord(item) && typeof item.lifecycleEvent === 'string' && item.lifecycleEvent.length > 0;
 
 const correlationKeyFor = (item: Record<string, unknown>): string => {
   const notificationId = readBoundedString(item.id, MAX_HANDLE_EVENTS_CORRELATION_KEY_LENGTH);
@@ -306,7 +304,7 @@ const handleMicrosoftTeamsEvents = async (
 
   const events: EventPayload[] = [];
   for (const item of changeItems) {
-    if (!isPlainObject(item)) {
+    if (!isRecord(item)) {
       continue;
     }
     const named = classifyNotification(item);
