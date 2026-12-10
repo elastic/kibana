@@ -8,7 +8,6 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
-import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 describe('register_response_action_steps (server)', () => {
@@ -17,7 +16,6 @@ describe('register_response_action_steps (server)', () => {
       extensions: workflowsExtensionsMock.createSetup(),
       deps: {
         experimentalFeatures: { responseActionsWorkflowStepsEnabled: true },
-        endpointAppContextService: createMockEndpointAppContextService(),
         productFeaturesService: { isEnabled: jest.fn().mockReturnValue(true) },
         getStartServices: jest.fn().mockResolvedValue(undefined),
         logger: loggingSystemMock.createLogger(),
@@ -93,7 +91,6 @@ describe('register_response_action_steps (server)', () => {
       );
       expect(definitions[0]).toBeUndefined();
       expect(definitions[1]).toMatchObject({ id: 'security.releaseHost' });
-      expect(deps.endpointAppContextService.getEndpointAuthz).not.toHaveBeenCalled();
     });
   });
 });

@@ -44,7 +44,6 @@ export const RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES = [
   'DISPATCH_UNCONFIRMED',
   'ACTION_NOT_VISIBLE',
   'STATUS_UNREADABLE_FORBIDDEN',
-  'STATUS_UNREADABLE_LICENSE',
 ] as const;
 export type ResponseActionStepOutputErrorCode =
   (typeof RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES)[number];
@@ -60,8 +59,6 @@ export const RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES = [
   'UNSUPPORTED_AGENT_TYPE_COMMAND',
   'AGENTS_NOT_IN_SPACE',
   'MISSING_PRIVILEGE',
-  'LICENSE_INSUFFICIENT',
-  'TIER_UNAVAILABLE',
 ] as const;
 export type ResponseActionStepExecutionErrorCode =
   (typeof RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES)[number];
@@ -69,8 +66,6 @@ export type ResponseActionStepExecutionErrorCode =
 /** Execution error codes raised as `PermissionError`; every other execution code is a `ValidationError`. */
 export const RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES = [
   'MISSING_PRIVILEGE',
-  'LICENSE_INSUFFICIENT',
-  'TIER_UNAVAILABLE',
 ] as const satisfies readonly ResponseActionStepExecutionErrorCode[];
 
 export const RESPONSE_ACTION_STEP_SUPPORTED_AGENT_TYPES = ['endpoint'] as const;

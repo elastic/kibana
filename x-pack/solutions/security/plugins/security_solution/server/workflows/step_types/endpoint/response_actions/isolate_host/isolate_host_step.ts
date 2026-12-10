@@ -9,36 +9,19 @@ import type { z } from '@kbn/zod/v4';
 import type { ServerPollStepDefinition } from '@kbn/workflows-extensions/server';
 import { ExecutionError } from '@kbn/workflows/server';
 import { createPollServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { ISOLATE_HOST_ROUTE_V2 } from '../../../../../../common/endpoint/constants';
 import { isolateHostStepCommonDefinition } from '../../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
-import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
 import type { ValidatedResponseActionInput } from '../shared/validate_input';
 import { validateResponseActionInput } from '../shared/validate_input';
-import { runResponseActionPreflight } from '../shared/preflight';
 import { dispatchResponseAction, responseActionStepStateSchema } from '../shared/dispatch';
 import { firstPollDelayMs, pollResponseAction } from '../shared/poll';
 
 const ISOLATE_STEP_KIND = 'confirm';
-const ISOLATE_REQUIREMENTS = {
-  license: 'platinum',
-  privileges: [
-    'canReadSecuritySolution',
-    'canIsolateHost',
-    'canAccessEndpointActionsLogManagement',
-  ],
-  productFeatures: [ProductFeatureSecurityKey.endpointResponseActions],
-} as const;
-
-export const createIsolateHostStepDefinition = ({
-  endpointAppContextService,
-}: {
-  endpointAppContextService: EndpointAppContextService;
-}): ServerPollStepDefinition<
+export const createIsolateHostStepDefinition = (): ServerPollStepDefinition<
   typeof isolateHostStepCommonDefinition.inputSchema,
   typeof isolateHostStepCommonDefinition.outputSchema,
   z.ZodObject,
@@ -58,21 +41,16 @@ export const createIsolateHostStepDefinition = ({
           stepId: isolateHostStepCommonDefinition.id,
         });
         if (input instanceof ExecutionError) return { error: input };
-        const preflight = await runResponseActionPreflight(
-          endpointAppContextService,
-          context.contextManager.getFakeRequest(),
-          ISOLATE_REQUIREMENTS
-        );
-        if (preflight.kind === 'refused') return { error: preflight.error };
       } catch (error) {
-        // Deliberately uncoded and retryable (design D5): it happens before dispatch, so a retry cannot
-        // create a second action, unlike the coded pre-flight refusals above.
+        // A retry is safe here because no action has been dispatched.
         return {
           error: ExecutionError.fromError(
-            error instanceof Error ? error : new Error('Response action pre-flight failed')
+            error instanceof Error ? error : new Error('Response action input validation failed')
           ),
         };
       }
+      // No privilege or license check here: the route enforces both as the run's user, and a 401/403
+      // from the POST is mapped to `MISSING_PRIVILEGE`.
       const outcome = await dispatchResponseAction(context, {
         path: ISOLATE_HOST_ROUTE_V2,
         stepId: isolateHostStepCommonDefinition.id,

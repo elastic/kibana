@@ -57,13 +57,11 @@ describe('release_host_step_common', () => {
       expect(details).toContain('waitForApproval');
       expect(details).toContain('approver');
       expect(details).toContain('STATUS_UNREADABLE_FORBIDDEN');
-      expect(details).toContain('STATUS_UNREADABLE_LICENSE');
       expect(details).toContain('adds no license check of its own');
       expect(details).toContain('Workflows requires Enterprise');
       expect(details).not.toContain('any license');
       expect(details).toContain('release is still sent');
-      expect(details).toContain('license below Platinum');
-      expect(details).toContain('privilege missing or not included in the product tier');
+      expect(details).toContain('MISSING_PRIVILEGE');
       expect(details).toContain('AGENTS_NOT_IN_SPACE');
       expect(details).toContain('dropped_endpoint_ids');
       expect(details).toContain('DISPATCH_UNCONFIRMED');

@@ -9,7 +9,6 @@ import type { Logger } from '@kbn/core/server';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
-import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import type { ProductFeaturesService } from '../../../../lib/product_features_service/product_features_service';
 import { IsolateHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 import { ReleaseHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
@@ -31,7 +30,6 @@ const RESPONSE_ACTION_STEPS = [
 
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;
-  endpointAppContextService: EndpointAppContextService;
   productFeaturesService: Pick<ProductFeaturesService, 'isEnabled'>;
   getStartServices: () => Promise<unknown>;
   logger: Logger;
@@ -41,13 +39,7 @@ export const registerResponseActionWorkflowSteps = (
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup,
   deps: RegisterResponseActionWorkflowStepsDeps
 ): void => {
-  const {
-    experimentalFeatures,
-    endpointAppContextService,
-    productFeaturesService,
-    getStartServices,
-    logger,
-  } = deps;
+  const { experimentalFeatures, productFeaturesService, getStartServices, logger } = deps;
   if (!experimentalFeatures.responseActionsWorkflowStepsEnabled) return;
 
   for (const { id, productFeature, create } of RESPONSE_ACTION_STEPS) {
@@ -64,7 +56,7 @@ export const registerResponseActionWorkflowSteps = (
         return undefined;
       }
 
-      return create({ endpointAppContextService });
+      return create();
     });
   }
 };

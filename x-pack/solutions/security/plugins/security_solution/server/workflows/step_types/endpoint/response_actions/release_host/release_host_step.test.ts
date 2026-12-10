@@ -7,23 +7,19 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import type { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
-import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
 import { responseActionStepOutputSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type {
   ReleaseHostInput,
   releaseHostInputSchema,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
-import { createMockEndpointAppContextService } from '../../../../../endpoint/mocks';
 import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
 import { createReleaseHostStepDefinition } from './release_host_step';
 import type { ResponseActionStepState } from '../shared/dispatch';
-import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 
 const apiError = (status: number, message = 'refused', attributes?: object) =>
   new KibanaApiCallError({ status, body: { message, attributes }, headers: {}, message });
@@ -31,7 +27,6 @@ const reply = (data: object) => ({ status: 200, headers: {}, body: { data } });
 
 describe('release host step', () => {
   describe('createReleaseHostStepDefinition', () => {
-    let service: ReturnType<typeof createMockEndpointAppContextService>;
     let definition: ReturnType<typeof createReleaseHostStepDefinition>;
     let context: StepHandlerContext<typeof releaseHostInputSchema>;
     const callKibanaApi = jest.fn();
@@ -66,11 +61,7 @@ describe('release host step', () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date(state.started_at));
       callKibanaApi.mockReset();
-      service = createMockEndpointAppContextService();
-      jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(true);
-      jest.spyOn(service.getProductFeaturesService(), 'isEnabled').mockReturnValue(true);
-      service.getEndpointAuthz.mockResolvedValue(getEndpointAuthzInitialStateMock());
-      definition = createReleaseHostStepDefinition({ endpointAppContextService: service });
+      definition = createReleaseHostStepDefinition();
       context = {
         input: initialInput,
         rawInput: initialInput,
@@ -156,86 +147,29 @@ describe('release host step', () => {
       }
     );
 
-    it.each(['canReadSecuritySolution', 'canUnIsolateHost'] as const)(
-      'should reject missing %s before dispatch',
-      async (privilege) => {
-        service.getEndpointAuthz.mockResolvedValue(
-          getEndpointAuthzInitialStateMock({ [privilege]: false })
-        );
-        expect(await start()).toMatchObject({
-          error: {
-            type: 'PermissionError',
-            details: { code: 'MISSING_PRIVILEGE', privilege },
-            ...(privilege === 'canUnIsolateHost'
-              ? { message: expect.stringContaining('Host Isolation (All)') }
-              : {}),
-          },
-        });
-        expect(callKibanaApi).not.toHaveBeenCalled();
-      }
-    );
-
-    it.each([
-      [false, false, 'STATUS_UNREADABLE_LICENSE'],
-      [true, false, 'STATUS_UNREADABLE_FORBIDDEN'],
-    ] as const)(
-      'should dispatch with Platinum=%s and history=%s, then report %s without a GET',
-      async (platinum, history, errorCode) => {
-        jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(platinum);
-        service.getEndpointAuthz.mockResolvedValue(
-          getEndpointAuthzInitialStateMock({
-            canAccessEndpointActionsLogManagement: history,
-            canIsolateHost: false,
-          })
-        );
-        callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a'] }));
-        const result = await start();
-        expect(result).toEqual({
-          output: {
-            status: 'timed_out',
-            error_code: errorCode,
-            action_ids: ['action-1'],
-            started_at: state.started_at,
-            dropped_endpoint_ids: ['b'],
-            results: [
-              { endpoint_id: 'a', agent_type: 'endpoint', status: 'pending' },
-              { endpoint_id: 'b', agent_type: 'endpoint', status: 'dropped' },
-            ],
-          },
-        });
-        expect(callKibanaApi).toHaveBeenCalledTimes(1);
-        expect(callKibanaApi).toHaveBeenCalledWith(
-          expect.objectContaining({ method: 'POST', path: '/api/endpoint/action/unisolate' })
-        );
-      }
-    );
-
-    it('should check only endpointHostIsolation and refuse when disabled', async () => {
-      jest.mocked(service.getProductFeaturesService().isEnabled).mockReturnValue(false);
-      expect(await start()).toMatchObject({ error: { details: { code: 'TIER_UNAVAILABLE' } } });
-      expect(service.getProductFeaturesService().isEnabled).toHaveBeenCalledTimes(1);
-      expect(service.getProductFeaturesService().isEnabled).toHaveBeenCalledWith(
-        ProductFeatureSecurityKey.endpointHostIsolation
-      );
-      expect(callKibanaApi).not.toHaveBeenCalled();
+    it('should not check privileges or the license itself before dispatch', async () => {
+      callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a'] }));
+      await start();
+      expect(context.contextManager.getFakeRequest).not.toHaveBeenCalled();
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['tier', 'authz'])(
-      'should return an uncoded retryable error when %s throws',
-      async (source) => {
-        if (source === 'tier') {
-          jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
-            throw new Error('unavailable');
-          });
-        } else {
-          service.getEndpointAuthz.mockRejectedValue(new Error('unavailable'));
-        }
-        const result = await start();
-        expect(result).toMatchObject({ error: { message: 'unavailable' } });
-        const { error } = result as { error: ExecutionError };
-        expect(error.details).toBeUndefined();
-        expect(error.retryable).not.toBe(false);
-        expect(callKibanaApi).not.toHaveBeenCalled();
+    it.each([401, 403])(
+      'should report STATUS_UNREADABLE_FORBIDDEN when the status GET returns HTTP %s',
+      async (status) => {
+        callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a'] }));
+        const started = await start();
+        if (!started || !('state' in started) || !started.state) throw new Error('Missing state');
+        callKibanaApi.mockRejectedValueOnce(apiError(status));
+        expect(await poll(started.state)).toMatchObject({
+          output: {
+            status: 'failed',
+            error_code: 'STATUS_UNREADABLE_FORBIDDEN',
+            action_ids: ['action-1'],
+            dropped_endpoint_ids: ['b'],
+          },
+        });
+        expect(callKibanaApi).toHaveBeenCalledTimes(2);
       }
     );
 
@@ -248,7 +182,6 @@ describe('release host step', () => {
         error: { details: { code } },
       });
       expect(callKibanaApi).not.toHaveBeenCalled();
-      expect(service.getEndpointAuthz).not.toHaveBeenCalled();
     });
 
     it('should use the shared confirm polling settings', () => {

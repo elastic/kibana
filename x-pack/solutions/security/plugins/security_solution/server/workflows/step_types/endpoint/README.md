@@ -70,7 +70,7 @@ endpoint/
 ├── response_actions/       # response action steps (security.isolateHost, security.releaseHost), registered on their own flag
 │   ├── isolate_host/       # security.isolateHost handler
 │   ├── release_host/       # security.releaseHost handler
-│   ├── shared/             # shared validation, pre-flight, dispatch, polling and outputs
+│   ├── shared/             # shared validation, dispatch, polling and outputs
 │   ├── poll_settings.ts    # poll policy and attempt ceilings shared by response action steps
 │   └── register_response_action_steps.ts
 └── register_workflow_steps.ts
