@@ -181,7 +181,6 @@ outputs:
           - rationale
           - contributing_factors
           - host_name
-          - host_entity_key
           - user_name
         properties:
           alert_id:
@@ -209,9 +208,6 @@ outputs:
           host_name:
             type: string
             maxLength: 512
-          host_entity_key:
-            type: string
-            maxLength: 512
           user_name:
             type: string
             maxLength: 512
@@ -231,7 +227,6 @@ outputs:
         type: object
         required:
           - id
-          - name
           - type
         properties:
           id:
@@ -470,7 +465,7 @@ steps:
       # First successful batch connector id (first-non-empty-wins in collect_batch_verdicts).
       # Empty on the skip path = no LLM call was made.
       resolved_connector_id: ""
-      # Host/user entities for investigations.attachImpact (Worker path only).
+      # Host/user entities, as Entity Store ids, for investigations.attachImpact (Worker path only).
       impacted_entities: []
       # Alert ids with no agent verdict (apply_verdicts no-match branch).
       missing_alert_ids: []
@@ -1893,12 +1888,6 @@ steps:
                                 # workflow.output / Zod maxLength (512) so a long caller-supplied name
                                 # cannot fail emit after tags/notes are already written.
                                 host_name: "{{ foreach.item.host.name | default: '__missing__' | truncate: 512, '' }}"
-                                # The value after `host:` in the Entity Store id (EUID): host.id when the
-                                # alert has one, else host.name. Two alerts for the same host that report
-                                # different identity fields are two Entity Store entities, so they are two
-                                # impact entities here too. host.hostname, the Entity Store's third
-                                # fallback, is not read.
-                                host_entity_key: "{{ foreach.item.host.id | default: foreach.item.host.name | default: '__missing__' | truncate: 512, '' }}"
                                 user_name: "{{ foreach.item.user.name | default: '__missing__' | truncate: 512, '' }}"
 
                           - name: accumulate_output_verdict
@@ -2239,57 +2228,26 @@ steps:
             with:
               generated_summary: "{{ variables.batch_summaries | compact | join: ' ' | truncate: 2000, ' [truncated]' }}"
 
-          # Build one impact entity per unique host, then per unique user. The Worker passes
-          # these to the shared `investigations.attachImpact` step, so each row is
-          # { id, name, type } with a type-prefixed id (a host and a user can share a name).
-          # Alerts without the field carry `__missing__` and are skipped. A host's id uses the
-          # Entity Store's own key (`host_entity_key`: host.id, else host.name) so it matches the
-          # Entity Store id for that host; users still use the name.
-          # The id is cut to 251 characters so the prefixed value fits the shared 256-character
-          # entity id limit; an over-long id would fail the whole attachImpact call and the output
-          # validation below. `name` keeps the full value. Two names that share their first 251
-          # characters therefore share an id and merge into one entity; hostnames cap at 253
-          # characters, so this is accepted rather than dropping the entity.
-          #
-          # Hosts and users are each capped at 50, so the list never exceeds the shared
-          # MAX_ENTITY_IDS (100).
-          - name: collect_unique_entity_names
-            type: data.set
+          # The host and user entities the analyzed alerts are about, for the shared
+          # `investigations.attachImpact` step. Each row is { id, name, type }, with the Entity Store
+          # id (EUID) that rule-time enrichment stamped on the alert, or computed with the same
+          # identity rules when the alert has no stamp. Hosts and users share the 100 entity cap.
+          # A failed lookup leaves the list empty rather than failing the run.
+          - name: resolve_impacted_entities
+            type: security.getAlertEntities
+            timeout: "60s"
+            if: "${{ variables.output_verdicts.size > 0 }}"
+            on-failure:
+              continue: true
             with:
-              host_keys_for_entities: "${{ variables.output_verdicts | reject: 'host_entity_key', '__missing__' | map: 'host_entity_key' | uniq | slice: 0, 50 }}"
-              user_names_for_entities: "${{ variables.output_verdicts | reject: 'user_name', '__missing__' | map: 'user_name' | uniq | slice: 0, 50 }}"
+              alert_ids: "${{ variables.output_verdicts | map: 'alert_id' | slice: 0, 1000 }}"
+              max_entities: 100
 
-          - name: build_host_entities
-            type: foreach
-            foreach: "${{ variables.host_keys_for_entities }}"
-            steps:
-              - name: build_host_entity
-                type: data.set
-                with:
-                  current_entity:
-                    id: "host:{{ foreach.item | truncate: 251, '' }}"
-                    name: "{% assign verdict = variables.output_verdicts | where: 'host_entity_key', foreach.item | first %}{% if verdict.host_name == '__missing__' %}{{ foreach.item }}{% else %}{{ verdict.host_name }}{% endif %}"
-                    type: host
-              - name: push_host_entity
-                type: data.set
-                with:
-                  impacted_entities: "${{ variables.impacted_entities | push: variables.current_entity }}"
-
-          - name: build_user_entities
-            type: foreach
-            foreach: "${{ variables.user_names_for_entities }}"
-            steps:
-              - name: build_user_entity
-                type: data.set
-                with:
-                  current_entity:
-                    id: "user:{{ foreach.item | truncate: 251, '' }}"
-                    name: "{{ foreach.item }}"
-                    type: user
-              - name: push_user_entity
-                type: data.set
-                with:
-                  impacted_entities: "${{ variables.impacted_entities | push: variables.current_entity }}"
+          - name: set_impacted_entities
+            type: data.set
+            if: "${{ steps.resolve_impacted_entities.output.entities != blank }}"
+            with:
+              impacted_entities: "${{ steps.resolve_impacted_entities.output.entities }}"
 
       # -----------------------------------------------------------------------
       # Auto-close: close every alert that meets the FP thresholds, in bulk

@@ -107,7 +107,6 @@ export const AlertAnalysisVerdict = lazySchema(() =>
     // in YAML when the alert document has no host/user name (avoids colliding with a real
     // ECS name "unknown").
     host_name: z.string().max(512),
-    host_entity_key: z.string().max(512),
     user_name: z.string().max(512),
   })
 );
@@ -116,7 +115,7 @@ export type AlertAnalysisVerdict = z.infer<typeof AlertAnalysisVerdict>;
 export const AlertAnalysisImpactedEntity = lazySchema(() =>
   z.object({
     id: z.string().max(MAX_ENTITY_ID_LENGTH),
-    name: z.string().max(MAX_ENTITY_NAME_LENGTH),
+    name: z.string().max(MAX_ENTITY_NAME_LENGTH).optional(),
     type: EntityType.extract(['host', 'user']),
   })
 );

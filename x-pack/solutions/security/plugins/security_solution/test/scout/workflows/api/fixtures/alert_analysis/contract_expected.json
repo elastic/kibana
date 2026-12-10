@@ -1431,7 +1431,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-done",
           "host_name": "host-done",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1443,7 +1442,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-new",
           "host_name": "host-new",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1502,7 +1500,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1581,7 +1578,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-inside",
           "host_name": "host-inside",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1593,7 +1589,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-over-max",
           "host_name": "host-over-max",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1694,7 +1689,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-below",
           "host_name": "host-below",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1706,7 +1700,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-at-min",
           "host_name": "host-at-min",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1718,7 +1711,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-above",
           "host_name": "host-above",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1730,7 +1722,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-tp",
           "host_name": "host-tp",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1809,7 +1800,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1821,7 +1811,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a2",
           "host_name": "host-a2",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1891,7 +1880,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1903,7 +1891,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a2",
           "host_name": "host-a2",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1973,7 +1960,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -1985,7 +1971,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a2",
           "host_name": "host-a2",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2542,7 +2527,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a00",
           "host_name": "host-a00",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2554,7 +2538,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a01",
           "host_name": "host-a01",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2566,7 +2549,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a02",
           "host_name": "host-a02",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2578,7 +2560,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a03",
           "host_name": "host-a03",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2590,7 +2571,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a04",
           "host_name": "host-a04",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2602,7 +2582,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a05",
           "host_name": "host-a05",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2614,7 +2593,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a06",
           "host_name": "host-a06",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2626,7 +2604,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a07",
           "host_name": "host-a07",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2638,7 +2615,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a08",
           "host_name": "host-a08",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2650,7 +2626,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a09",
           "host_name": "host-a09",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2662,7 +2637,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a10",
           "host_name": "host-a10",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2674,7 +2648,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a11",
           "host_name": "host-a11",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2686,7 +2659,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a12",
           "host_name": "host-a12",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2698,7 +2670,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a13",
           "host_name": "host-a13",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2710,7 +2681,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a14",
           "host_name": "host-a14",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2722,7 +2692,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a15",
           "host_name": "host-a15",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2734,7 +2703,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a16",
           "host_name": "host-a16",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2746,7 +2714,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a17",
           "host_name": "host-a17",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2758,7 +2725,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a18",
           "host_name": "host-a18",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2770,7 +2736,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a19",
           "host_name": "host-a19",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2782,7 +2747,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a20",
           "host_name": "host-a20",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2794,7 +2758,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a21",
           "host_name": "host-a21",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2806,7 +2769,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a22",
           "host_name": "host-a22",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2818,7 +2780,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a23",
           "host_name": "host-a23",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2830,7 +2791,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a24",
           "host_name": "host-a24",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2842,7 +2802,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a25",
           "host_name": "host-a25",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2854,7 +2813,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a26",
           "host_name": "host-a26",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2866,7 +2824,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a27",
           "host_name": "host-a27",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2878,7 +2835,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a28",
           "host_name": "host-a28",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2890,7 +2846,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a29",
           "host_name": "host-a29",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2902,7 +2857,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a30",
           "host_name": "host-a30",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2914,7 +2868,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a31",
           "host_name": "host-a31",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2926,7 +2879,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a32",
           "host_name": "host-a32",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2938,7 +2890,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a33",
           "host_name": "host-a33",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2950,7 +2901,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a34",
           "host_name": "host-a34",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2962,7 +2912,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a35",
           "host_name": "host-a35",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2974,7 +2923,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a36",
           "host_name": "host-a36",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2986,7 +2934,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a37",
           "host_name": "host-a37",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -2998,7 +2945,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a38",
           "host_name": "host-a38",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3010,7 +2956,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a39",
           "host_name": "host-a39",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3022,7 +2967,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a40",
           "host_name": "host-a40",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3034,7 +2978,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a41",
           "host_name": "host-a41",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3046,7 +2989,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a42",
           "host_name": "host-a42",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3058,7 +3000,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a43",
           "host_name": "host-a43",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3070,7 +3011,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a44",
           "host_name": "host-a44",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3082,7 +3022,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a45",
           "host_name": "host-a45",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3094,7 +3033,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a46",
           "host_name": "host-a46",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3106,7 +3044,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a47",
           "host_name": "host-a47",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3118,7 +3055,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a48",
           "host_name": "host-a48",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3130,7 +3066,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a49",
           "host_name": "host-a49",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3142,7 +3077,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a50",
           "host_name": "host-a50",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3209,7 +3143,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3290,7 +3223,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-tp",
           "host_name": "host-tp",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3302,7 +3234,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-fp",
           "host_name": "host-fp",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3314,7 +3245,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-inc",
           "host_name": "host-inc",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3440,7 +3370,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3540,7 +3469,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3552,7 +3480,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a2",
           "host_name": "host-a2",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3622,7 +3549,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a1",
           "host_name": "host-a1",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
@@ -3634,7 +3560,6 @@
           "contributing_factors": [
             "mocked factor"
           ],
-          "host_entity_key": "host-a2",
           "host_name": "host-a2",
           "rationale": "mocked rationale",
           "user_name": "contract-user"
