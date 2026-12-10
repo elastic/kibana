@@ -34,7 +34,7 @@ describe('isFittable', () => {
     {
       isVisible: true,
       fitToBounds: true,
-      include_in_fit_to_bounds: false,
+      includeInFitToBounds: false,
       canFit: false,
     },
   ].forEach((test) => {
@@ -44,7 +44,7 @@ describe('isFittable', () => {
       const layer = new AbstractLayer({
         layerDescriptor: {
           visible: test.isVisible,
-          include_in_fit_to_bounds: test.include_in_fit_to_bounds,
+          include_in_fit_to_bounds: test.includeInFitToBounds,
         },
         source: {
           supportsFitToBounds: () => test.fitToBounds,
