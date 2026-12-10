@@ -7,7 +7,12 @@
 
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
-import { getFlyoutFieldFormat, getRawFieldValue } from './get_flyout_field_format';
+import type { FlyoutFieldFormat } from './get_flyout_field_format';
+import {
+  getFlyoutFieldFormat,
+  getRawFieldValue,
+  isUrlFieldFormat,
+} from './get_flyout_field_format';
 
 const createFormatter = (id: string, params: Record<string, unknown> = {}) =>
   ({
@@ -57,19 +62,12 @@ describe('getFlyoutFieldFormat', () => {
     });
   });
 
-  it.each(['user.name', 'host.name', 'source.ip'])(
-    'should ignore a url formatter on %s, which opens a flyout',
-    (field) => {
-      const formatter = createFormatter('url', { type: 'a' });
-      expect(getFlyoutFieldFormat(createDataView(formatter), field)).toBeUndefined();
-    }
-  );
-
-  it('should apply a url formatter when the caller says the field does not open a flyout', () => {
+  it('should apply a url formatter on a field that opens a flyout', () => {
     const formatter = createFormatter('url', { type: 'a' });
-    expect(
-      getFlyoutFieldFormat(createDataView(formatter), 'kibana.alert.rule.name', false)
-    ).toEqual({ kind: 'text', formatter });
+    expect(getFlyoutFieldFormat(createDataView(formatter), 'user.name')).toEqual({
+      kind: 'text',
+      formatter,
+    });
   });
 
   it('should apply a text formatter on a field that opens a flyout', () => {
@@ -170,6 +168,23 @@ describe('getFlyoutFieldFormat', () => {
       kind: 'text',
       formatter,
     });
+  });
+});
+
+describe('isUrlFieldFormat', () => {
+  it.each([
+    ['trusted link', { kind: 'trustedLink' }],
+    ['image', { kind: 'image', mimeType: 'image/png' }],
+    ['url text', { kind: 'text', formatter: createFormatter('url') }],
+  ] as Array<[string, FlyoutFieldFormat]>)('should return true for a %s', (_, format) => {
+    expect(isUrlFieldFormat(format)).toBe(true);
+  });
+
+  it.each([
+    ['text', { kind: 'text', formatter: createFormatter('bytes') }],
+    ['blocked', { kind: 'blocked', formatId: 'custom' }],
+  ] as Array<[string, FlyoutFieldFormat]>)('should return false for a %s format', (_, format) => {
+    expect(isUrlFieldFormat(format)).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@
 import type { FC, ReactNode } from 'react';
 import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiIconTip, EuiLink, useEuiTheme } from '@elastic/eui';
+import { EuiIconTip, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
@@ -26,6 +26,7 @@ import {
   CUSTOM_YARA_SIGNATURE_ENTRY_NAME_FIELD_NAME,
   CUSTOM_YARA_SIGNATURE_RULE_IDENTIFIER_FIELD_NAME,
 } from '../../../../timelines/components/timeline/body/renderers/constants';
+import { FlyoutFieldLink } from '../../../shared/components/flyout_field_link';
 import {
   HIGHLIGHTED_FIELDS_CUSTOM_YARA_SIGNATURE_NOT_FOUND_TEST_ID,
   HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID,
@@ -160,12 +161,12 @@ const CustomYaraSignatureHighlightedFieldLinkContent: FC<
   }
 
   return (
-    <EuiLink
+    <FlyoutFieldLink
       href={toRouteUrl}
       target="_blank"
       data-test-subj={HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID}
     >
       {children}
-    </EuiLink>
+    </FlyoutFieldLink>
   );
 };

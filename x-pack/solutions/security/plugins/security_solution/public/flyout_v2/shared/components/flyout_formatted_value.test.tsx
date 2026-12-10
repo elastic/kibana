@@ -18,6 +18,7 @@ import {
   FlyoutFormattedValue,
   MAX_IMAGE_BASE64_LENGTH,
 } from './flyout_formatted_value';
+import { FlyoutFieldLink } from './flyout_field_link';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
 
 const hit = { id: '1', raw: {}, flattened: {} } as unknown as DataTableRecord;
@@ -162,6 +163,43 @@ describe('FlyoutFormattedValue', () => {
       renderValue({ kind: 'blocked', formatId: 'custom' }, 'open');
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+    });
+  });
+
+  describe('inside a flyout field link', () => {
+    const renderInLink = (format: FlyoutFieldFormat, value: unknown) =>
+      render(
+        <TestProviders>
+          <FlyoutFieldLink onClick={jest.fn()}>
+            <FlyoutFormattedValue
+              fieldName="user.name"
+              format={format}
+              value={value}
+              hit={hit}
+              fallback={fallback}
+            />
+          </FlyoutFieldLink>
+        </TestProviders>
+      );
+
+    it.each([
+      ['url text', { kind: 'text', formatter: new UrlFormat({}) }, 'https://example.com'],
+      ['trusted link', { kind: 'trustedLink' }, 'https://example.com'],
+      ['image', { kind: 'image', mimeType: 'image/png' }, PNG_BASE64],
+    ] as Array<[string, FlyoutFieldFormat, string]>)(
+      'should render the fallback for a %s format',
+      (_, format, value) => {
+        renderInLink(format, value);
+
+        expect(screen.queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+        expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      }
+    );
+
+    it('should apply a text formatter', () => {
+      renderInLink(createTextFormat(jest.fn().mockReturnValue('alice')), 'Alice');
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
     });
   });
 });

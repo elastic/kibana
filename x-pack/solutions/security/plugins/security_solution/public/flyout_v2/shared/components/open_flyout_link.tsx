@@ -7,11 +7,11 @@
 
 import type { FC, ReactNode } from 'react';
 import React, { useCallback, useMemo } from 'react';
-import { EuiLink } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { useDefaultDocumentFlyoutProperties } from '../hooks/use_default_flyout_properties';
 import { useOpenFlyout } from '../hooks/use_open_flyout';
 import { OPEN_FLYOUT_LINK_TEST_ID } from './test_ids';
+import { FlyoutFieldLink } from './flyout_field_link';
 import {
   buildFlyoutContent,
   getFlyoutTypeForField,
@@ -159,8 +159,8 @@ export const OpenFlyoutLink: FC<OpenFlyoutLinkProps> = ({
   }
 
   return (
-    <EuiLink onClick={onClick} data-test-subj={dataTestSubj}>
+    <FlyoutFieldLink onClick={onClick} data-test-subj={dataTestSubj}>
       {children ?? titleValue}
-    </EuiLink>
+    </FlyoutFieldLink>
   );
 };

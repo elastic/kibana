@@ -6,7 +6,6 @@
  */
 
 import React, { memo, useCallback, useMemo } from 'react';
-import { EuiLink } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { isNonLocalIndexName } from '@kbn/es-query';
@@ -25,6 +24,7 @@ import { EVENT_SOURCE_FIELD_DESCRIPTOR } from '../../../../common/components/eve
 import { useRuleWithFallback } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 import type { OpenFlyoutLinkProps } from '../../../shared/components/open_flyout_link';
 import { OpenFlyoutLink } from '../../../shared/components/open_flyout_link';
+import { FlyoutFieldLink } from '../../../shared/components/flyout_field_link';
 import {
   LEGACY_SIGNAL_RULE_NAME_FIELD_NAME,
   SIGNAL_RULE_NAME_FIELD_NAME,
@@ -132,7 +132,7 @@ export const InvestigationSection = memo(
             return <>{props.children}</>;
           }
           return (
-            <EuiLink
+            <FlyoutFieldLink
               onClick={() =>
                 openDocumentFlyoutFromPattern({
                   documentId: props.value,
@@ -143,7 +143,7 @@ export const InvestigationSection = memo(
               data-test-subj={HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID}
             >
               {props.children}
-            </EuiLink>
+            </FlyoutFieldLink>
           );
         }
         // Rule name fields: substitute the rule UUID as the link target (the flyout is keyed by

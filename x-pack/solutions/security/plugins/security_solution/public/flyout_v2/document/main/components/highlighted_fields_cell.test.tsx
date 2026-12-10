@@ -270,7 +270,7 @@ describe('<HighlightedFieldsCell />', () => {
       expect(getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
     });
 
-    it('should ignore a url formatter on a field that opens a flyout', () => {
+    it('should ignore a url formatter inside a flyout link', () => {
       const formatDataView = {
         getFormatterForFieldNoDefault: () => ({
           type: { id: 'url' },
@@ -285,12 +285,13 @@ describe('<HighlightedFieldsCell />', () => {
             field="user.name"
             hit={hit}
             formatDataView={formatDataView}
+            renderFlyoutLink={OpenFlyoutLink}
           />
         </TestProviders>
       );
 
       expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
-      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('Alice');
+      expect(getByTestId('securitySolutionFlyoutOpenFlyoutLink')).toHaveTextContent('Alice');
     });
 
     it('should render a basic cell when the formatter is blocked', () => {

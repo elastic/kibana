@@ -8,7 +8,6 @@
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import { FIELD_FORMAT_IDS } from '@kbn/field-formats-plugin/common';
-import { isFlyoutLinkField } from './link_utils';
 
 /**
  * ECS fields whose plain URL formatter of link type renders as a flyout link, with an http or https check.
@@ -74,15 +73,20 @@ const getExplicitFormatter = (
 };
 
 /**
+ * Returns true when the format comes from a URL formatter, which renders its own link or image.
+ */
+export const isUrlFieldFormat = (format: FlyoutFieldFormat): boolean =>
+  format.kind === 'trustedLink' ||
+  format.kind === 'image' ||
+  (format.kind === 'text' && format.formatter.type?.id === FIELD_FORMAT_IDS.URL);
+
+/**
  * Returns how the flyout renders a field value, based on the explicit formatter set on the data view.
  * Returns undefined when the field has no explicit formatter, so the existing rendering applies.
- * URL formatters are ignored on fields that open a flyout, so their link stays the only link.
- * Callers that know whether the field renders a flyout link (rule id, scope) should pass opensFlyout.
  */
 export const getFlyoutFieldFormat = (
   dataView: DataView | undefined,
-  fieldName: string,
-  opensFlyout: boolean = isFlyoutLinkField(fieldName)
+  fieldName: string
 ): FlyoutFieldFormat | undefined => {
   const formatter = getExplicitFormatter(dataView, fieldName);
   const formatId = formatter?.type?.id;
@@ -91,9 +95,6 @@ export const getFlyoutFieldFormat = (
   }
 
   if (formatId === FIELD_FORMAT_IDS.URL) {
-    if (opensFlyout) {
-      return undefined;
-    }
     const urlType = formatter.param('type');
     const imageTemplateMatch =
       urlType === URL_TYPE_IMAGE

@@ -10,7 +10,6 @@ import {
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
-  EuiLink,
   EuiSpacer,
   EuiTab,
   EuiTabs,
@@ -35,6 +34,7 @@ import { useTabs } from '../../shared/hooks/use_tabs';
 import { useFlyoutApi } from '../../use_flyout_api';
 import type { OpenFlyoutLinkProps } from '../../shared/components/open_flyout_link';
 import { OpenFlyoutLink } from '../../shared/components/open_flyout_link';
+import { FlyoutFieldLink } from '../../shared/components/flyout_field_link';
 import { useIsInSecurityApp } from '../../../common/hooks/is_in_security_app';
 import {
   EVENT_SOURCE_FIELD_NAME,
@@ -167,7 +167,7 @@ export const DocumentFlyout = memo(
             return <>{props.children}</>;
           }
           return (
-            <EuiLink
+            <FlyoutFieldLink
               onClick={() =>
                 openDocumentFlyoutFromPattern({
                   documentId: props.value,
@@ -178,7 +178,7 @@ export const DocumentFlyout = memo(
               data-test-subj={TABLE_TAB_SOURCE_EVENT_LINK_TEST_ID}
             >
               {props.children}
-            </EuiLink>
+            </FlyoutFieldLink>
           );
         }
         // Rule name fields: substitute the rule UUID as the link target (the flyout is keyed by
