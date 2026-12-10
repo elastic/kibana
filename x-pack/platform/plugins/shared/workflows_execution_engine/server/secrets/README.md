@@ -24,7 +24,7 @@ Every value of the run is removed, by value and not by where it came from, from:
 | Place | How |
 | --- | --- |
 | Step input, output | `StepExecutionRuntime` |
-| Step error, step `state`, execution error | `WorkflowExecutionState` |
+| Step error, step `state`, execution error, cancellation reason, execution output | `WorkflowExecutionState` |
 | Log events (index and console) | `WorkflowEventLogger` |
 
 The forms found are listed in `secret_forms.ts`: raw, other Unicode normal forms, URL, form data,
@@ -55,11 +55,12 @@ starts to find one.
    server reaches, including a Kibana API that stores it, or to a service that returns it changed
    (1). Any workflow editor of a space can use every secret of the space. Who may use which secret
    is open.
-3. **Records made outside the engine.** The Actions plugin stores the errors of a connector in its
-   own event log (#21063), and an error can repeat the URL. APM records the URL of outgoing requests,
-   with its query string. Keep a secret in a header or the body, not in the URL. The HTTP connector
-   also writes the message of an error response to the Kibana log before the engine sees it, so a
-   service that repeats the value in its error puts it there, wherever the secret was sent.
+3. **Records made outside the engine.** The Actions plugin stores connector execution errors in both
+   its own event log (#21063, `.kibana-event-log-ds`) and the Kibana log before the engine sees them,
+   and an error can repeat the URL or the message of an error response. APM records the URL of
+   outgoing requests, with its query string. Keep a secret in a header or the body, not in the URL;
+   a service that repeats the value in an error response still puts it in those logs, wherever the
+   secret was sent.
 4. **What a value reveals without being shown.** The length of a response, its status, or how long it
    takes can tell something about a secret that was sent. Nothing hides that.
 5. **Forms shorter than the minimum length of a secret** are not searched, because they would match

@@ -162,7 +162,8 @@ export class WorkflowExecutionState {
 
   /**
    * The error of a step or of the execution, without the secret values of the run. When it cannot
-   * be checked, its type is kept and its message is replaced by the reason.
+   * be checked, its scrubbed type is kept (falling back to `'Error'`) and its message is replaced
+   * by the reason.
    */
   private scrubError(error: SerializedError): SerializedError {
     if (!this.secretScrubber) {
@@ -174,7 +175,21 @@ export class WorkflowExecutionState {
       if (!(scrubbingError instanceof SecretScrubbingError)) {
         throw scrubbingError;
       }
-      return { type: error.type, message: scrubbingError.message };
+      return {
+        type: this.scrubErrorType(error.type),
+        message: scrubbingError.message,
+      };
+    }
+  }
+
+  private scrubErrorType(type: string): string {
+    try {
+      return this.secretScrubber ? this.secretScrubber.scrubText(type) : type;
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return 'Error';
     }
   }
 

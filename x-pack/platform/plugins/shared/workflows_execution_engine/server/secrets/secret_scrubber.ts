@@ -194,7 +194,7 @@ export const createSecretScrubber = (): SecretScrubber => {
     scrub: (value) => scrubValue(value, []),
     scrubRecord: (record) => scrubRecord(record, [record]),
     scrubError: ({ type, message, details, retryable }) => ({
-      type,
+      type: scrubText(type),
       message: scrubText(message),
       ...(details ? { details: scrubRecord(details, [details]) } : {}),
       ...(retryable === undefined ? {} : { retryable }),

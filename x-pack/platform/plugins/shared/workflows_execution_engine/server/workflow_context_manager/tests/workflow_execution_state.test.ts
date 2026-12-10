@@ -973,13 +973,13 @@ describe('WorkflowExecutionState', () => {
       );
     });
 
-    it('keeps the type, and drops the rest, of an error that cannot be checked', () => {
+    it('keeps the scrubbed type, and drops the rest, of an error that cannot be checked', () => {
       state.updateWorkflowExecution({
-        error: { type: 'T', message: KEY, details: { data: Buffer.from(KEY) } },
+        error: { type: `Err_${KEY}`, message: KEY, details: { data: Buffer.from(KEY) } },
       });
 
       const { error } = state.getWorkflowExecution();
-      expect(error?.type).toBe('T');
+      expect(error?.type).toBe('Err_[secrets.api_key]');
       expect(error?.message).toContain('could not be checked for secrets');
       expect(error?.details).toBeUndefined();
       expect(JSON.stringify(error)).not.toContain(KEY);

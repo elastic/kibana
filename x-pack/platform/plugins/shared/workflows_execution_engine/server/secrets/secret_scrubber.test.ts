@@ -171,16 +171,16 @@ describe('createSecretScrubber', () => {
   });
 
   describe('scrubError', () => {
-    it('scrubs the message and the details, and keeps the rest', () => {
+    it('scrubs the type, message and details, and keeps the rest', () => {
       const error = createScrubber().scrubError({
-        type: 'RequestError',
+        type: `RequestError_${KEY}`,
         message: `bad ${KEY}`,
         details: { request: { key: KEY } },
         retryable: false,
       });
 
       expect(error).toEqual({
-        type: 'RequestError',
+        type: 'RequestError_[secrets.api_key]',
         message: 'bad [secrets.api_key]',
         details: { request: { key: '[secrets.api_key]' } },
         retryable: false,
