@@ -37,9 +37,9 @@ const REQUESTED_TO_DATED_ROUNDING: Readonly<
 
 export const toDatedSliIndexRounding = (
   requested: SliIndexRounding['rounding'] | undefined,
-  automatic: DatedSliIndexRounding
+  defaultRounding: DatedSliIndexRounding
 ): DatedSliIndexRounding =>
-  requested === undefined ? automatic : REQUESTED_TO_DATED_ROUNDING[requested];
+  requested === undefined ? defaultRounding : REQUESTED_TO_DATED_ROUNDING[requested];
 
 const startOfUtcMonth = (now: Date, monthOffset: number): number =>
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, 1);

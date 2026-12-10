@@ -13,7 +13,7 @@ import { z, lazySchema } from '@kbn/zod';
 import type { SliIndexRounding } from '../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../saved_objects';
 import type { SliVolume } from './measure_sli_volume';
-import { chooseAutomaticRounding } from './measure_sli_volume';
+import { chooseDefaultRounding } from './measure_sli_volume';
 import type { RoundingSchedule } from './rounding_schedule';
 import {
   convergeRoundingSchedule,
@@ -24,7 +24,7 @@ import {
 
 const MAX_WRITE_ATTEMPTS = 3;
 
-const datedSliIndexRoundingSchema = lazySchema(() => z.enum(['M', 'w', 'd']));
+export const datedSliIndexRoundingSchema = lazySchema(() => z.enum(['M', 'w', 'd']));
 
 export const roundingScheduleSchema = lazySchema(() =>
   z.array(
@@ -37,17 +37,14 @@ export const roundingScheduleSchema = lazySchema(() =>
 
 const internalStateSchema = lazySchema(() =>
   z.object({
-    automaticRounding: datedSliIndexRoundingSchema.optional(),
+    defaultRounding: datedSliIndexRoundingSchema.optional(),
     roundingSchedule: roundingScheduleSchema.optional(),
   })
 );
 
 const storedStateSchema = lazySchema(() =>
   z.object({
-    sliIndexRounding: z
-      .object({ rounding: z.enum(SLI_INDEX_ROUNDINGS) })
-      .nullable()
-      .optional(),
+    sliIndexRounding: z.object({ rounding: z.enum(SLI_INDEX_ROUNDINGS) }).optional(),
     internal: internalStateSchema.optional(),
   })
 );
@@ -56,7 +53,7 @@ type InternalState = z.output<typeof internalStateSchema>;
 type StoredState = z.input<typeof storedStateSchema>;
 
 export interface RoundingScheduleState {
-  // undefined when no rounding is saved: the automatic rounding applies.
+  // undefined when no rounding is saved: the default rounding applies.
   requested: SliIndexRounding['rounding'] | undefined;
   internal: InternalState;
   // The saved object version, undefined when the saved object does not exist.
@@ -134,9 +131,9 @@ export class RoundingScheduleStore {
     measure: () => Promise<SliVolume>,
     now: Date
   ): Promise<(InternalState & { roundingSchedule: RoundingSchedule }) | undefined> {
-    const { automaticRounding, roundingSchedule } = internal;
+    const { defaultRounding, roundingSchedule } = internal;
     if (roundingSchedule !== undefined) {
-      const target = toDatedSliIndexRounding(requested, automaticRounding ?? 'M');
+      const target = toDatedSliIndexRounding(requested, defaultRounding ?? 'M');
       const converged = convergeRoundingSchedule(roundingSchedule, target, now);
       if (converged === roundingSchedule) {
         if (roundingSchedule[roundingSchedule.length - 1].rounding !== target) {
@@ -150,10 +147,10 @@ export class RoundingScheduleStore {
     }
 
     const { hasDatedIndices, docsPerDay } = await measure();
-    const automatic = docsPerDay === undefined ? 'M' : chooseAutomaticRounding(docsPerDay);
-    const chosen = toDatedSliIndexRounding(requested, automatic);
+    const measured = docsPerDay === undefined ? 'M' : chooseDefaultRounding(docsPerDay);
+    const chosen = toDatedSliIndexRounding(requested, measured);
     return {
-      automaticRounding: automatic,
+      defaultRounding: measured,
       roundingSchedule: [...createRoundingSchedule({ chosen, hasDatedIndices, now })],
     };
   }

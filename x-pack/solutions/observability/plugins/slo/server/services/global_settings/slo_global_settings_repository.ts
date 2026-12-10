@@ -15,18 +15,28 @@ import type {
   StoredSLOGlobalSettings,
 } from '../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../saved_objects';
+import type { DatedSliIndexRounding } from '../../../common/constants';
 import type { RoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
 import { isValidRoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
-import { roundingScheduleSchema } from '../sli_rounding_schedule/rounding_schedule_store';
+import {
+  datedSliIndexRoundingSchema,
+  roundingScheduleSchema,
+} from '../sli_rounding_schedule/rounding_schedule_store';
 
 // The installer-owned `internal` block is read apart from the settings blocks.
 type StoredAttributes = StoredSLOGlobalSettings & {
-  internal?: { roundingSchedule?: RoundingSchedule };
+  internal?: { defaultRounding?: DatedSliIndexRounding; roundingSchedule?: RoundingSchedule };
 };
+
+// What the resource installer wrote: each value is undefined until it is computed, or when it is invalid.
+export interface InstalledRounding {
+  defaultRounding?: DatedSliIndexRounding;
+  schedule?: RoundingSchedule;
+}
 
 export interface SLOGlobalSettingsRepository {
   get(): Promise<SLOGlobalSettings>;
-  getRoundingSchedule(): Promise<RoundingSchedule | undefined>;
+  getInstalledRounding(): Promise<InstalledRounding>;
   save(update: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings>;
 }
 
@@ -52,19 +62,31 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     return result.data;
   }
 
-  /** Returns the SLI index rounding schedule written by the resource installer, or none when it is missing or invalid. */
-  async getRoundingSchedule(): Promise<RoundingSchedule | undefined> {
+  /** Returns the default rounding and the rounding schedule written by the resource installer. */
+  async getInstalledRounding(): Promise<InstalledRounding> {
     const stored = await this.findStored();
     if (!stored?.internal) {
-      return undefined;
+      return {};
+    }
+    const { defaultRounding, roundingSchedule } = stored.internal;
+
+    const defaultResult = datedSliIndexRoundingSchema.optional().safeParse(defaultRounding);
+    if (!defaultResult.success) {
+      this.logger.warn('Invalid stored default SLI index rounding');
     }
 
-    const result = roundingScheduleSchema.optional().safeParse(stored.internal.roundingSchedule);
-    if (!result.success || (result.data && !isValidRoundingSchedule(result.data))) {
+    const scheduleResult = roundingScheduleSchema.optional().safeParse(roundingSchedule);
+    const isValidSchedule =
+      scheduleResult.success &&
+      (scheduleResult.data === undefined || isValidRoundingSchedule(scheduleResult.data));
+    if (!isValidSchedule) {
       this.logger.warn('Invalid stored SLI index rounding schedule');
-      return undefined;
     }
-    return result.data;
+
+    return {
+      defaultRounding: defaultResult.success ? defaultResult.data : undefined,
+      schedule: isValidSchedule ? scheduleResult.data : undefined,
+    };
   }
 
   /** Writes the given setting blocks stamped with the current date, leaving the other stored blocks untouched. */

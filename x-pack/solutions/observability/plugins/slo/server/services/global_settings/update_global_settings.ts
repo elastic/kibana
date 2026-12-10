@@ -51,7 +51,6 @@ export const updateGlobalSettings = async ({
   settings,
 }: Params): Promise<PutSLOGlobalSettingsResponse> => {
   const [current, saved] = await Promise.all([repository.get(), repository.save(settings)]);
-  // A null rounding changes the target too: the schedule converges back to the automatic rounding.
   if (settings.sliIndexRounding !== undefined) {
     await requestRoundingScheduleUpdate({ taskManager, logger });
   }
@@ -59,6 +58,6 @@ export const updateGlobalSettings = async ({
   return toGlobalSettingsResponse({
     stored: { ...current, ...saved },
     override,
-    schedule: await repository.getRoundingSchedule(),
+    ...(await repository.getInstalledRounding()),
   });
 };

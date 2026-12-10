@@ -52,19 +52,9 @@ describe('RoundingScheduleStore', () => {
       });
     });
 
-    it('returns no requested rounding when the saved rounding was reset', async () => {
-      soClient.get.mockResolvedValueOnce(aSavedObject({ sliIndexRounding: null }, 'v8'));
-
-      await expect(store.read()).resolves.toEqual({
-        requested: undefined,
-        internal: {},
-        version: 'v8',
-      });
-    });
-
     it('returns the stored rounding, schedule and saved object version', async () => {
       const internal = {
-        automaticRounding: 'M',
+        defaultRounding: 'M',
         roundingSchedule: [{ from: null, rounding: 'M' }],
       };
       soClient.get.mockResolvedValueOnce(
@@ -100,7 +90,7 @@ describe('RoundingScheduleStore', () => {
         TYPE,
         {
           internal: {
-            automaticRounding: 'w',
+            defaultRounding: 'w',
             roundingSchedule: [
               { from: null, rounding: 'legacy' },
               { from: '2027-01-01T00:00:00.000Z', rounding: 'w' },
@@ -121,7 +111,7 @@ describe('RoundingScheduleStore', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         TYPE,
         ID,
-        { internal: { automaticRounding: 'M', roundingSchedule: [{ from: null, rounding: 'd' }] } },
+        { internal: { defaultRounding: 'M', roundingSchedule: [{ from: null, rounding: 'd' }] } },
         { version: 'v2' }
       );
     });
@@ -129,7 +119,7 @@ describe('RoundingScheduleStore', () => {
     it('does not write when the schedule already applies the requested rounding', async () => {
       soClient.get.mockResolvedValueOnce(
         aSavedObject({
-          internal: { automaticRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] },
+          internal: { defaultRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] },
         })
       );
 
@@ -161,7 +151,7 @@ describe('RoundingScheduleStore', () => {
         aSavedObject(
           {
             sliIndexRounding: { rounding: 'weekly', updatedAt: 'x' },
-            internal: { automaticRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] },
+            internal: { defaultRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] },
           },
           'v3'
         )
@@ -176,7 +166,7 @@ describe('RoundingScheduleStore', () => {
         ID,
         {
           internal: {
-            automaticRounding: 'M',
+            defaultRounding: 'M',
             roundingSchedule: [
               { from: null, rounding: 'M' },
               { from: '2026-12-11T00:00:00.000Z', rounding: 'w' },

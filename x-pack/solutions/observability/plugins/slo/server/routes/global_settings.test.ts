@@ -16,7 +16,9 @@ describe('global SLO settings routes', () => {
   const createResources = () => {
     const globalSettingsRepository = {
       get: jest.fn().mockResolvedValue({}),
-      getRoundingSchedule: jest.fn().mockResolvedValue([{ from: null, rounding: 'M' }]),
+      getInstalledRounding: jest
+        .fn()
+        .mockResolvedValue({ defaultRounding: 'w', schedule: [{ from: null, rounding: 'M' }] }),
       save: jest.fn(),
     };
     const taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
@@ -51,7 +53,7 @@ describe('global SLO settings routes', () => {
           effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
         }),
         sliIndexRounding: {
-          rounding: 'monthly',
+          rounding: 'weekly',
           source: 'default',
           updatedAt: null,
           schedule: [{ from: null, rounding: 'monthly' }],

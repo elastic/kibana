@@ -8,33 +8,24 @@
 import type { GetSLOGlobalSettingsResponse } from '@kbn/slo-schema';
 import { getSLOGlobalSettingsResponseSchema } from '@kbn/slo-schema';
 import type { SLOGlobalSettings, SliIndexRounding, SliRetention } from '../../domain/models';
-import type {
-  RoundingSchedule,
-  ScheduleRounding,
-} from '../sli_rounding_schedule/rounding_schedule';
+import type { DatedSliIndexRounding } from '../../../common/constants';
+import type { RoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
 import { DEFAULT_SLI_RETENTION, getEffectiveSliRetention } from './get_effective_sli_retention';
 
+// The default rounding until the resource installer computes it.
 export const DEFAULT_SLI_INDEX_ROUNDING: Readonly<SliIndexRounding> = { rounding: 'monthly' };
 
-const DATED_ROUNDING_NAMES: Readonly<
-  Record<Exclude<ScheduleRounding, 'legacy'>, SliIndexRounding['rounding']>
-> = {
-  M: 'monthly',
-  w: 'weekly',
-  d: 'daily',
-};
-
-/** The rounding Elastic applies when none is saved: the one the schedule currently ends with. */
-const getAutomaticRounding = (schedule?: RoundingSchedule): SliIndexRounding => {
-  const last = schedule?.[schedule.length - 1]?.rounding;
-  return last && last !== 'legacy'
-    ? { rounding: DATED_ROUNDING_NAMES[last] }
-    : DEFAULT_SLI_INDEX_ROUNDING;
-};
+const DATED_ROUNDING_NAMES: Readonly<Record<DatedSliIndexRounding, SliIndexRounding['rounding']>> =
+  {
+    M: 'monthly',
+    w: 'weekly',
+    d: 'daily',
+  };
 
 interface Params {
   stored: SLOGlobalSettings;
   override?: SliRetention;
+  defaultRounding?: DatedSliIndexRounding;
   schedule?: RoundingSchedule;
 }
 
@@ -42,6 +33,7 @@ interface Params {
 export const toGlobalSettingsResponse = ({
   stored,
   override,
+  defaultRounding,
   schedule,
 }: Params): GetSLOGlobalSettingsResponse => {
   const { sliRetention, sliIndexRounding } = stored;
@@ -61,7 +53,13 @@ export const toGlobalSettingsResponse = ({
             source: 'settings' as const,
             updatedAt: sliIndexRounding.updatedAt,
           }
-        : { ...getAutomaticRounding(schedule), source: 'default' as const, updatedAt: null }),
+        : {
+            rounding: defaultRounding
+              ? DATED_ROUNDING_NAMES[defaultRounding]
+              : DEFAULT_SLI_INDEX_ROUNDING.rounding,
+            source: 'default' as const,
+            updatedAt: null,
+          }),
       schedule:
         schedule?.map((segment) => ({
           from: segment.from === null ? null : new Date(segment.from),
