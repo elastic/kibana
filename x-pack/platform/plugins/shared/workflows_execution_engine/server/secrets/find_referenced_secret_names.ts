@@ -10,7 +10,9 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 const SECRETS_ROOT = 'secrets';
 // Not after a `.` or a word character: `inputs.secrets.token` and `my_secrets.token` are not secrets.
 const SECRET_REFERENCE = /(?<![\w.])secrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
-const SECRETS_VARIABLE = /(?<![\w.])secrets\b/;
+// Any word `secrets`, even after a `.`: only the templating engine can tell `inputs.secrets.token`
+// from `(0..secrets.token)`, so this quick check must find at least what the engine finds.
+const SECRETS_VARIABLE = /\bsecrets\b/;
 const TAG_START = '{%';
 const WHOLE_SECRET_OUTPUTS = /\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}/g;
 

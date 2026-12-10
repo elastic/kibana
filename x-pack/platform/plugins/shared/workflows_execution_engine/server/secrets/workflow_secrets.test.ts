@@ -31,10 +31,7 @@ const resolverOf = (result: Partial<Awaited<ReturnType<SecretsResolver['resolve'
   })),
 });
 
-const prepare = (
-  resolver: SecretsResolver | undefined,
-  { names = ['token'], isGlobalWorkflow = false } = {}
-) =>
+const prepare = (resolver: SecretsResolver, { names = ['token'], isGlobalWorkflow = false } = {}) =>
   prepareWorkflowSecrets({
     names,
     resolver,
@@ -61,12 +58,6 @@ describe('prepareWorkflowSecrets', () => {
     expect(resolver.resolve).toHaveBeenCalledWith({ names: ['token'] });
     expect(secrets?.values.get('token')).toBe(VALUE);
     expect(secrets?.scrubber.scrubText(`x ${VALUE}`)).toBe('x [secrets.token]');
-  });
-
-  it('fails when secrets are not enabled', async () => {
-    await expect(prepare(undefined, { names: ['a', 'b'] })).rejects.toThrow(
-      'This workflow uses secrets ("a", "b"), but secrets are not enabled.'
-    );
   });
 
   it('refuses a workflow shared across all spaces', async () => {

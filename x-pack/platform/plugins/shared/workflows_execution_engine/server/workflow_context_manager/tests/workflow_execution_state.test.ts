@@ -929,10 +929,9 @@ describe('WorkflowExecutionState', () => {
           status: ExecutionStatus.RUNNING,
         } as EsWorkflowExecution,
         workflowExecutionRepository,
-        stepExecutionRepository,
-        undefined,
-        scrubber
+        stepExecutionRepository
       );
+      state.setSecretScrubber(scrubber);
     });
 
     it('removes the values from the error of the execution, details included', () => {

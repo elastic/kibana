@@ -105,18 +105,12 @@ export const prepareWorkflowSecrets = async ({
   isGlobalWorkflow,
 }: {
   names: readonly string[];
-  /** Undefined when the secrets plugin is not enabled. */
-  resolver: SecretsResolver | undefined;
+  resolver: SecretsResolver;
   /** Only called when there are names. */
   isGlobalWorkflow: () => Promise<boolean>;
 }): Promise<WorkflowSecrets | undefined> => {
   if (names.length === 0) {
     return undefined;
-  }
-  if (!resolver) {
-    throw new WorkflowSecretsError(
-      `This workflow uses secrets (${quote(names)}), but secrets are not enabled.`
-    );
   }
   // A secret belongs to one space, and a global workflow runs in whichever space invokes it.
   if (await isGlobalWorkflow()) {

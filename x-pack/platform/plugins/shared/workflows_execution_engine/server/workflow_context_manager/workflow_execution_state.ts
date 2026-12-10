@@ -69,12 +69,13 @@ export class WorkflowExecutionState {
   /** Execution IDs of `data.set` steps in creation order. Avoids scanning every execution. */
   private dataSetExecutionIds = new Set<string>();
 
+  private secretScrubber: SecretScrubber | undefined;
+
   constructor(
     initialWorkflowExecution: EsWorkflowExecution,
     private workflowExecutionRepository: WorkflowExecutionRepository,
     private stepExecutionRepository: StepExecutionRepository,
-    private logger?: Logger,
-    private secretScrubber?: SecretScrubber
+    private logger?: Logger
   ) {
     this.workflowExecution = initialWorkflowExecution;
   }

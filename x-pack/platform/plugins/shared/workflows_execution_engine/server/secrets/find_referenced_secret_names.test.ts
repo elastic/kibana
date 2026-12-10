@@ -7,6 +7,7 @@
 
 import {
   findReferencedSecretNames,
+  mentionsSecrets,
   usesSecrets,
   usesSecretsAsTheyAre,
 } from './find_referenced_secret_names';
@@ -76,6 +77,34 @@ describe('findReferencedSecretNames', () => {
       true
     );
     expect(usesSecrets({ template: '{{ secrets[consts.name] }}', templatingEngine })).toBe(true);
+  });
+});
+
+describe('a use of secrets right after a dot', () => {
+  const templatingEngine = new WorkflowTemplatingEngine();
+
+  // The templating engine reads `secrets` in each of these, after the `.` of a range or of a space.
+  it.each([
+    '{{ (0..secrets.token) | size }}',
+    '{{ (1 ..secrets.token) | size }}',
+    '{{ (0...secrets.token) | size }}',
+    '{% for i in (0..secrets.token) %}{{ i }}{% endfor %}',
+    '{{ inputs .secrets.token }}',
+    '{{ secrets.token }} {{ (0..secrets.token) | size }}',
+  ])('is found and refused in %s', (text) => {
+    const template = { a: text };
+
+    expect(mentionsSecrets(template)).toBe(true);
+    expect(usesSecrets({ template, templatingEngine })).toBe(true);
+    expect(usesSecretsAsTheyAre({ template, templatingEngine })).toBe(false);
+  });
+
+  it('is not taken for a property named secrets', () => {
+    const template = { a: '{{ inputs.secrets.token }}' };
+
+    expect(mentionsSecrets(template)).toBe(true);
+    expect(usesSecrets({ template, templatingEngine })).toBe(false);
+    expect(findNames(template)).toEqual([]);
   });
 });
 

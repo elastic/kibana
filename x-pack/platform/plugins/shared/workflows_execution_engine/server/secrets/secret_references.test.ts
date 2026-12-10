@@ -143,6 +143,22 @@ describe('findSecretReferences', () => {
     });
   });
 
+  it('refuses a range that reads a secret', () => {
+    const range = '{{ (0..secrets.token) | size }}';
+    const log = { name: 'log', type: 'console', with: { message: range } };
+
+    expect(find([http({ url: 'https://x/{{ secrets.token }}', body: range })])).toEqual({
+      names: [],
+      misplaced: [],
+      transformed: ['step "call"'],
+    });
+    expect(find([log])).toEqual({
+      names: [],
+      misplaced: ['step "log" (console)'],
+      transformed: [],
+    });
+  });
+
   it('does not look inside the steps of a container as part of the container', () => {
     const inner = http({ url: '{{ secrets.token }}' });
     const outer = { name: 'outer', type: 'foreach', foreach: '["a"]', steps: [inner] };
