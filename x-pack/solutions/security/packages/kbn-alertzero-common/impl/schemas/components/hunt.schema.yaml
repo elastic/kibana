@@ -67,9 +67,9 @@ components:
         found, or closed), so the index was never searched; the same data view
         reproduces it. `hunt_unfinished` is in neither group because the
         coordinator never reports it: the hunt workflow adds it when the
-        coordinator run it started did not finish (the workflow stopped polling,
-        or the run failed), so no result was recorded and it is unknown whether
-        the environment has a hit.
+        coordinator run it started did not finish (the workflow stopped polling
+        while the run was still going), so no result was recorded and it is
+        unknown whether the environment has a hit.
 
     HuntIncompleteness:
       type: object
