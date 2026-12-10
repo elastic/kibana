@@ -80,6 +80,40 @@ describe('useMessageEditor handleCommandSelect', () => {
   });
 });
 
+describe('useMessageEditor handleCommandReplaceText', () => {
+  let div: HTMLDivElement;
+
+  beforeEach(() => {
+    div = document.createElement('div');
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+  });
+
+  afterEach(() => {
+    document.body.removeChild(div);
+  });
+
+  it('replaces the text after the trigger and keeps the menu active on it', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    div.textContent = 'see #dash';
+    setCursorAtEnd(div);
+    act(() => {
+      result.current.messageEditor.onChange();
+    });
+    expect(result.current.messageEditor.commandMatch.activeCommand?.query).toBe('dash');
+
+    act(() => {
+      result.current.messageEditor.handleCommandReplaceText('dashboard/');
+    });
+
+    expect(stripZeroWidthSpaces(div.textContent ?? '')).toBe('see #dashboard/');
+    expect(div.querySelector('[data-command-badge]')).toBeNull();
+    expect(result.current.messageEditor.commandMatch.activeCommand?.query).toBe('dashboard/');
+  });
+});
+
 describe('useMessageEditor setContent', () => {
   let div: HTMLDivElement;
 
@@ -308,5 +342,62 @@ describe('useMessageEditor insertText', () => {
     });
 
     expect(result.current.controller).toBe(controller);
+  });
+});
+
+describe('useMessageEditor insertImagePlaceholder', () => {
+  let div: HTMLDivElement;
+
+  beforeEach(() => {
+    div = document.createElement('div');
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+  });
+
+  afterEach(() => {
+    document.body.removeChild(div);
+  });
+
+  it('inserts the chip and updates the empty state', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.insertImagePlaceholder('shot.png');
+    });
+
+    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(result.current.controller.isEmpty).toBe(false);
+  });
+
+  it('puts the chip at the end when the caret is outside the editor', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+    div.textContent = 'hello';
+    const outside = document.createElement('p');
+    outside.textContent = 'elsewhere';
+    document.body.appendChild(outside);
+    setCursorAtEnd(outside);
+
+    act(() => {
+      result.current.controller.insertImagePlaceholder('shot.png');
+    });
+
+    expect(div.firstChild?.textContent).toBe('hello');
+    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(outside.textContent).toBe('elsewhere');
+    document.body.removeChild(outside);
+  });
+
+  it('keeps the chips of several files in the order they were inserted', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.insertImagePlaceholder('a.png');
+      result.current.controller.insertImagePlaceholder('b.png');
+    });
+
+    expect(result.current.controller.getPlaceholderNames()).toEqual(['a.png', 'b.png']);
   });
 });

@@ -25,6 +25,8 @@ export type {
   Attribution,
   StoredEMSVectorTileLayer,
   StoredHeatmapLayer,
+  StoredJoin,
+  StoredLayer,
   StoredLayerGroup,
   StoredRasterLayer,
   StoredVectorLayer,
@@ -55,6 +57,7 @@ export type {
   TiledSingleLayerVectorSourceDescriptor,
   JoinSourceDescriptor,
   SourceDescriptor,
+  DiscriminatedSourceDescriptor,
 
   //
   // Style types
@@ -82,6 +85,7 @@ export type {
   LabelStylePropertyDescriptor,
   LabelZoomRangeStylePropertyDescriptor,
   OrdinalColorStop,
+  StopValue,
   OrientationDynamicOptions,
   OrientationStaticOptions,
   OrientationStylePropertyDescriptor,
@@ -98,7 +102,8 @@ export type {
   RangeFieldMeta,
   VectorStyleDescriptor,
   VectorStylePropertiesDescriptor,
-} from './content_management';
+} from './api';
+
 export { MapsStorage } from './content_management';
 
 export const config: PluginConfigDescriptor<MapsXPackConfig> = {

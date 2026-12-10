@@ -14,7 +14,6 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiMarkdownFormat,
   EuiText,
   useEuiTheme,
 } from '@elastic/eui';
@@ -22,11 +21,14 @@ import type { IconType } from '@elastic/eui';
 import {
   GroupedAttachmentList,
   GroupedAttachmentRow,
-  impactEntityFlyoutType,
   ShowMoreFooter,
   type GroupedAttachmentRowAction,
-  type ImpactEntityTarget,
+  TimeAwareMarkdown,
 } from '@kbn/agentic-investigations-common';
+import {
+  impactEntityFlyoutType,
+  type ImpactEntityTarget,
+} from '@kbn/agentic-investigations-impact';
 import type { Impact } from '../../../common/impact/impact';
 import { unionEntities } from '../../../common/impact/union_entities';
 import type { InvestigationEvidence } from '../../../common/evidence';
@@ -107,7 +109,7 @@ const ImpactEntityRow = ({
       {entity.evidence && isExpanded && (
         <div
           css={css`
-            padding: 0 ${euiTheme.size.base} 12px;
+            padding: ${euiTheme.size.m} ${euiTheme.size.xl};
           `}
           data-test-subj="investigationImpactEntityEvidence"
         >
@@ -189,7 +191,7 @@ const ImpactSummary = ({ summary }: { summary: string }) => {
 
   return (
     <div data-test-subj="investigationImpactSummary">
-      <EuiMarkdownFormat textSize="s">{shown}</EuiMarkdownFormat>
+      <TimeAwareMarkdown textSize="s">{shown}</TimeAwareMarkdown>
       {isLong && (
         <EuiButtonEmpty
           size="xs"

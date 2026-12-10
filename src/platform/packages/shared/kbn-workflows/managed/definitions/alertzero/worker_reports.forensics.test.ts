@@ -25,7 +25,7 @@ import {
 
 /**
  * The Endpoint Analysis Worker's reports (`alertzero.reportWorkerOutcome`), rendered the way the
- * engine renders them. The plugin's `shipped_yaml_contract.forensics.test.ts` validates the same
+ * engine renders them. The plugin's `server/workers/endpoint_analysis/shipped_yaml_contract.test.ts` validates the same
  * `with` blocks against the step's real input schema; these tests pin the values each scenario
  * renders.
  */
@@ -432,27 +432,5 @@ describe('Endpoint Analysis outcome reports', () => {
         /\{\{ steps\.resolve_host\.output\.host_name \}\}|rationale|actionId|actionInput|investigation_id/
       );
     });
-  });
-});
-
-describe('Endpoint Analysis managed versions', () => {
-  it.each([
-    [
-      ALERTZERO_WORKER_FORENSICS_ENDPOINT_ANALYSIS_WORKFLOW.id,
-      ALERTZERO_WORKER_FORENSICS_ENDPOINT_ANALYSIS_WORKFLOW.version,
-      7,
-    ],
-    [
-      ALERTZERO_FORENSICS_RUN_ENDPOINT_ANALYSIS_WORKFLOW.id,
-      ALERTZERO_FORENSICS_RUN_ENDPOINT_ANALYSIS_WORKFLOW.version,
-      17,
-    ],
-    [
-      ALERTZERO_FORENSICS_PROPOSAL_GATE_WORKFLOW.id,
-      ALERTZERO_FORENSICS_PROPOSAL_GATE_WORKFLOW.version,
-      5,
-    ],
-  ])('bumps %s to the version that carries its reports', (_id, version, expected) => {
-    expect(version).toBe(expected);
   });
 });

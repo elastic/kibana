@@ -20,7 +20,7 @@ import React, {
 import classnames from 'classnames';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { Global, css } from '@emotion/react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type {
   EuiDataGridSorting,
   EuiDataGridRefProps,
@@ -66,6 +66,8 @@ import { type DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import {
   type InTableSearchRestorableState,
+  type InTableSearchScrollToCell,
+  type UseDataGridInTableSearchProps,
   useDataGridInTableSearch,
 } from '@kbn/data-grid-in-table-search';
 import { useThrottleFn } from '@kbn/react-hooks';
@@ -274,10 +276,6 @@ interface InternalUnifiedDataTableProps {
    */
   showKeyboardShortcuts?: boolean;
   /**
-   * Determines whether the display options button should be displayed
-   */
-  showDisplaySelector?: boolean;
-  /**
    * Determines whether the toolbar Sort control should be displayed.
    * Defaults to `isSortEnabled` and cannot enable sorting when it is disabled.
    * Column-header sorting still follows `isSortEnabled`.
@@ -287,10 +285,6 @@ interface InternalUnifiedDataTableProps {
    * Manage user sorting control
    */
   isSortEnabled?: boolean;
-  /**
-   * Determines whether the columns can be resized or not
-   */
-  isResizable?: boolean;
   /**
    * Manage column selector control
    */
@@ -342,10 +336,6 @@ interface InternalUnifiedDataTableProps {
    * Callback when the data grid density configuration is modified
    */
   onUpdateDataGridDensity?: (dataGridDensity: DataGridDensity) => void;
-  /**
-   * Is text base lang mode enabled
-   */
-  isPlainRecord?: boolean;
   /**
    * Current state value for rowsPerPage
    */
@@ -483,10 +473,6 @@ interface InternalUnifiedDataTableProps {
    */
   visibleRowLeadingControls?: number;
   /**
-   * Disable cell actions for the table.
-   */
-  disableCellActions?: boolean;
-  /**
    * Render mode of the grid
    */
   renderMode?: DataGridRenderMode;
@@ -502,10 +488,6 @@ interface InternalUnifiedDataTableProps {
    * Name of the UnifiedDataTable consumer component or application
    */
   consumer?: string;
-  /**
-   * Optional key/value pairs to set guided onboarding steps ids for a data table components included to guided tour.
-   */
-  componentsTourSteps?: Record<string, string>;
   /**
    * Optional gridStyle override.
    */
@@ -523,9 +505,14 @@ interface InternalUnifiedDataTableProps {
    */
   enableInTableSearch?: boolean;
   /**
-   * Optional extra props passed to the renderCellValue function/component.
+   * Additional hosts containing table controls rendered outside the grid wrapper.
    */
-  cellContext?: EuiDataGridProps['cellContext'];
+  additionalSearchScopeElements?: UseDataGridInTableSearchProps['additionalSearchScopeElements'];
+  /**
+   * Overrides how the grid scrolls to the active in-table search match. Provide this together with
+   * `renderCustomGridBody`, since EUI's built-in `scrollToItem` only works with its own virtualized body.
+   */
+  scrollToCell?: InTableSearchScrollToCell;
   /**
    *
    * Custom cell Popover Render Component.
@@ -533,10 +520,6 @@ interface InternalUnifiedDataTableProps {
    */
   renderCellPopover?: EuiDataGridProps['renderCellPopover'];
 
-  /**
-   * Disables the cell popover for the grid.
-   */
-  disableCellPopover?: boolean;
   /**
    * When specified, this function will be called to determine the color of the row indicator.
    * @param row
@@ -601,7 +584,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       ariaLabelledBy,
       columns,
       dataSource,
-      isPlainRecord,
       showColumnTokens,
       canDragAndDropColumns,
       configHeaderRowHeight,
@@ -626,10 +608,8 @@ const InternalUnifiedDataTable = React.forwardRef<
       showKeyboardShortcuts = true,
       showSortSelector = true,
       showFullScreenButton = true,
-      showDisplaySelector: showDisplaySelectorProp = true,
       sort,
       isSortEnabled = true,
-      isResizable = true,
       isColumnSelectorEnabled = true,
       isInMemorySortEnabled = true,
       isPaginationEnabled = true,
@@ -665,20 +645,18 @@ const InternalUnifiedDataTable = React.forwardRef<
       rowsPerPageOptions,
       externalCustomRenderers,
       consumer = 'discover',
-      componentsTourSteps,
       gridStyleOverride,
       rowLineHeightOverride,
       customGridColumnsConfiguration,
       enableComparisonMode,
       enableInTableSearch = false,
-      cellContext,
+      additionalSearchScopeElements,
+      scrollToCell,
       renderCellPopover,
       getRowIndicator,
       dataGridDensityState,
       onUpdateDataGridDensity,
       onUpdatePageIndex,
-      disableCellActions = false,
-      disableCellPopover = false,
       renderMode = 'interactive',
       customBulkActions,
       hideDefaultBulkActions,
@@ -919,7 +897,7 @@ const InternalUnifiedDataTable = React.forwardRef<
             pageIndex: currentPageIndex,
             pageSize: currentPageSize,
             pageSizeOptions: isInteractive
-              ? rowsPerPageOptions ?? getRowsPerPageOptions(currentPageSize)
+              ? (rowsPerPageOptions ?? getRowsPerPageOptions(currentPageSize))
               : [],
           }
         : undefined;
@@ -979,14 +957,12 @@ const InternalUnifiedDataTable = React.forwardRef<
         dataView,
         selectedDocsState,
         valueToStringConverter,
-        componentsTourSteps,
         dataSource,
         documentsDisplayMode,
         pageIndex: isPaginationEnabled ? paginationObj?.pageIndex : 0,
         pageSize: isPaginationEnabled ? paginationObj?.pageSize : displayedRows.length,
       }),
       [
-        componentsTourSteps,
         dataView,
         dataSource,
         documentsDisplayMode,
@@ -1069,6 +1045,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       onChangePageIndex: changeCurrentPageIndex,
       dataGridRef,
       dataGridWrapper,
+      scrollToCell,
     });
 
     const inTableSearchLatestStateRef = useRestorableRef('inTableSearch', undefined);
@@ -1088,23 +1065,23 @@ const InternalUnifiedDataTable = React.forwardRef<
       renderCellValueWithInTableSearchSupport,
     } = useDataGridInTableSearch({
       enableInTableSearch: enableInTableSearch && isInteractive,
+      additionalSearchScopeElements,
       dataGridWrapper,
       dataGridRef,
+      scrollToCell,
       visibleColumns,
       rows: displayedRows,
       renderCellValue,
-      cellContext,
-      pagination: paginationObj,
+      cellContext: undefined,
+      pagination: paginationMode === 'multiPage' ? paginationObj : undefined,
       initialState: inTableSearchLatestStateRef.current,
       onInitialStateChange: onInTableSearchInitialStateChange,
     });
 
-    const renderCustomPopover = useMemo(() => {
-      if (disableCellPopover) {
-        return;
-      }
-      return renderCellPopover ?? getCustomCellPopoverRenderer();
-    }, [renderCellPopover, disableCellPopover]);
+    const renderCustomPopover = useMemo(
+      () => renderCellPopover ?? getCustomCellPopoverRenderer(),
+      [renderCellPopover]
+    );
 
     /**
      * Render variables
@@ -1190,7 +1167,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       triggerId: cellActionsTriggerId,
       dataGridRef,
       metadata: allCellActionsMetadata,
-      disableCellActions: disableCellActions || !isInteractive,
+      disableCellActions: !isInteractive,
     });
 
     const {
@@ -1245,8 +1222,6 @@ const InternalUnifiedDataTable = React.forwardRef<
           dataView,
           isSummaryOnlyColumn,
           isSortEnabled,
-          isResizable,
-          isPlainRecord,
           services: {
             uiSettings,
             toastNotifications,
@@ -1264,7 +1239,6 @@ const InternalUnifiedDataTable = React.forwardRef<
           customGridColumnsConfiguration,
           onResize,
           sortedColumns,
-          disableCellActions,
           dataGridRef,
           hideFilteringOnComputedColumns,
           documentsDisplayMode,
@@ -1282,7 +1256,6 @@ const InternalUnifiedDataTable = React.forwardRef<
         editField,
         headerRowHeightLines,
         isSortEnabled,
-        isResizable,
         isInteractive,
         onFilter,
         onResize,
@@ -1294,11 +1267,9 @@ const InternalUnifiedDataTable = React.forwardRef<
         visibleCellActions,
         visibleColumns,
         sortedColumns,
-        disableCellActions,
         uiActions,
         hideFilteringOnComputedColumns,
         documentsDisplayMode,
-        isPlainRecord,
       ]
     );
 
@@ -1490,7 +1461,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       | undefined => {
       if (
         !isInteractive ||
-        !showDisplaySelectorProp ||
         (!onUpdateDataGridDensity &&
           !onUpdateRowHeight &&
           !onUpdateHeaderRowHeight &&
@@ -1529,7 +1499,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       };
     }, [
       isInteractive,
-      showDisplaySelectorProp,
       headerRowHeight,
       maxAllowedSampleSize,
       onChangeHeaderRowHeight,

@@ -113,6 +113,8 @@ export function useEdgeHighlighting(): UseEdgeHighlightingResult {
 
         return {
           ...edge,
+          // The calls inside an open group are faint, unless they are highlighted.
+          ...(edge.data?.isIntraGroup ? { data: { ...edge.data, isHighlighted } } : {}),
           style: {
             ...edge.style,
             stroke: isHighlighted ? primaryColor : defaultEdgeColor,

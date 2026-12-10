@@ -208,7 +208,7 @@ export class NotificationRoutingClient {
 
   async selectTerminalPhase(
     executionId: string,
-    phase: 'completed' | 'failed'
+    phase: 'completed' | 'failed' | 'timed_out'
   ): Promise<NotificationRouting> {
     return this.write((current) => {
       const execution = current.executions.find(({ id }) => id === executionId);
@@ -227,12 +227,31 @@ export class NotificationRoutingClient {
     });
   }
 
+  /** Claims terminal lifecycle emission once, independently of Slack delivery receipts. */
+  async claimTerminalLifecycle(
+    executionId: string,
+    phase: Exclude<NotificationPhase, 'started'>,
+    claimId: string
+  ): Promise<boolean> {
+    const routing = await this.write((current) => ({
+      ...current,
+      executions: current.executions.map((entry) =>
+        entry.id === executionId && entry.terminal_phase === phase && !entry.lifecycle_claim_id
+          ? { ...entry, lifecycle_claim_id: claimId }
+          : entry
+      ),
+    }));
+    return routing.executions.find(({ id }) => id === executionId)?.lifecycle_claim_id === claimId;
+  }
+
+  /** Reserves a delivery attempt or records a known failure when delivery cannot begin. */
   async claim(
     executionId: string,
     destinationId: string,
     phase: NotificationPhase,
     attemptId: string,
-    createsRoot: boolean
+    createsRoot: boolean,
+    preflightFailure?: string
   ): Promise<NotificationAttempt | undefined> {
     const routing = await this.write((current) => {
       const execution = current.executions.find(({ id }) => id === executionId);
@@ -261,7 +280,9 @@ export class NotificationRoutingClient {
             destination_id: destinationId,
             phase,
             attempt_id: attemptId,
-            status: 'unconfirmed',
+            ...(preflightFailure === undefined
+              ? { status: 'unconfirmed' }
+              : { status: 'failed', error: preflightFailure }),
             attempted_at: new Date().toISOString(),
             creates_root: createsRoot,
           },
@@ -295,7 +316,7 @@ export class NotificationRoutingClient {
         if (!threadTs || !channel) {
           throw new Error('Confirmed notification has no thread reference');
         }
-        return { ...destination, thread: { channel, thread_ts: threadTs } };
+        return { ...destination, thread: { ...destination.thread, channel, thread_ts: threadTs } };
       });
       return {
         ...current,
@@ -307,6 +328,7 @@ export class NotificationRoutingClient {
                 error: undefined,
                 message_ts: undefined,
                 external_conversation_id: undefined,
+                workspace: undefined,
                 sent_at: undefined,
                 ...result,
               }

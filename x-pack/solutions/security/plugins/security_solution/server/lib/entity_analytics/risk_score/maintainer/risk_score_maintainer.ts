@@ -28,16 +28,13 @@ import {
   initSavedObjects,
   getConfiguration,
   getDefaultRiskEngineConfiguration,
-} from '../../risk_engine/utils/saved_object_configuration';
-import {
-  buildScopedInternalSavedObjectsClientUnsafe,
-  buildInternalSavedObjectsClientUnsafe,
-} from '../tasks/helpers';
-import { getIsIdBasedRiskScoringEnabled } from '../is_id_based_risk_scoring_enabled';
+} from '../configuration/saved_object_configuration';
+import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import { getIndexPatternDataStream } from '../configurations';
 import { resetToZero } from './steps/reset_to_zero';
 import { buildAlertFilters } from './steps/build_alert_filters';
 import { scoreBaseEntities } from './steps/score_base_entities';
+import type { AlertSourceCounts } from './steps/tally_alert_sources';
 import type { MaintainerErrorKind } from './telemetry_reporter';
 import { createRiskScoreMaintainerTelemetryReporter } from './telemetry_reporter';
 import {
@@ -47,20 +44,16 @@ import {
 import { fetchWatchlistConfigs } from './utils/fetch_watchlist_configs';
 import { riskScoreLogMeta } from './instrumentation/risk_score_log_meta';
 import { withLogContext } from './utils/with_log_context';
-import { ensureLookupIndex, getLookupIndexName } from './lookup/lookup_index';
-import { pruneLookupIndex } from './lookup/prune_lookup_index';
 import { runResolutionScoringStep } from './steps/run_resolution_scoring_step';
 import { createRunMetricsTracker } from './instrumentation/run_metrics_tracker';
 import { createRunHealthTracker } from './instrumentation/run_health';
 import { createRunInstrumentation } from './instrumentation/reporting';
 import type { RunInstrumentation } from './instrumentation/reporting';
 import { ESQL_PROFILE_PAGE_INTERVAL } from './instrumentation/esql_page_profile';
-import { buildLookupIndex } from './steps/build_lookup_index';
 import { DEFAULT_ALERT_SAMPLE_SIZE } from '../constants';
 import { ENTITY_ANALYTICS_SPAN_NAMES, runWithSpan, wrapTaskRun } from '../../telemetry/traces';
 import {
   buildRiskScoreEntityMaintainerRunSummary,
-  buildRiskScorePhase0EntityMaintainerRunSummary,
   buildRiskScoreSkipEntityMaintainerRunSummary,
   type RiskScoreFrameworkStageSummary,
 } from './entity_maintainer_run_summary';
@@ -83,33 +76,19 @@ type PluginsStart = StartServices[1];
 type RunMetricsTracker = ReturnType<typeof createRunMetricsTracker>;
 type TelemetryReporter = ReturnType<typeof createRiskScoreMaintainerTelemetryReporter>;
 
-type LookupIndexReadinessStatus = 'ready' | 'mapping_upgrade_failed';
-
-interface LookupIndexReadiness {
-  lookupIndex: string;
-  status: LookupIndexReadinessStatus;
-}
-
 interface InitializedRunContext {
   namespace: string;
   coreStart: CoreStart;
   pluginsStart: PluginsStart;
   esClient: CoreStart['elasticsearch']['client']['asInternalUser'];
-  soClient: ReturnType<typeof buildScopedInternalSavedObjectsClientUnsafe>;
-  internalSoClient: ReturnType<typeof buildInternalSavedObjectsClientUnsafe>;
+  namespacedSoClient: ReturnType<typeof buildNamespacedInternalSavedObjectsClientUnsafe>;
   riskScoreDataClient: RiskScoreDataClient;
-  lookupIndex: string;
 }
 
 interface LoadedRunConfig {
   configuration: RiskEngineConfiguration;
   alertsIndex: string;
-  idBasedRiskScoringEnabled: boolean;
-  /**
-   * Gates the risk score maintainer's create-if-missing path (Phase 1 base scoring only).
-   * Requires both `idBasedRiskScoringEnabled` and the `riskScoreCreateMissingEntitiesEnabled`
-   * experimental feature flag, so creation can be enabled independently of dual-write.
-   */
+  /** Gates the risk score maintainer's create-if-missing path (Phase 1 base scoring only). */
   createMissingEntitiesEnabled: boolean;
   watchlistConfigs: Awaited<ReturnType<typeof fetchWatchlistConfigs>>;
   writer: Awaited<ReturnType<RiskScoreDataClient['getWriter']>>;
@@ -140,26 +119,23 @@ export const createRiskScoreMaintainer = ({
       const namespace = status.metadata.namespace;
       const [coreStart] = await getStartServices();
       const esClient = coreStart.elasticsearch.client.asInternalUser;
-      const soClient = buildScopedInternalSavedObjectsClientUnsafe({ coreStart, namespace });
+      const namespacedSoClient = buildNamespacedInternalSavedObjectsClientUnsafe({
+        coreStart,
+        namespace,
+      });
 
       const riskScoreDataClient = new RiskScoreDataClient({
         logger,
         kibanaVersion,
         esClient,
         namespace,
-        soClient,
+        soClient: namespacedSoClient,
         auditLogger,
       });
 
       logger.debug(`Ensuring risk score resources exist for namespace "${namespace}"`);
-      await initSavedObjects({ savedObjectsClient: soClient, logger, namespace });
+      await initSavedObjects({ savedObjectsClient: namespacedSoClient, logger, namespace });
       await riskScoreDataClient.init();
-      await ensureLookupIndexReady({
-        esClient,
-        namespace,
-        logger,
-        lifecycle: 'setup',
-      });
       logger.info(`Risk score maintainer setup completed for namespace "${namespace}"`);
       return status.state;
     },
@@ -194,9 +170,7 @@ export const createRiskScoreMaintainer = ({
           }
 
           const runConfig = await loadRunConfiguration({
-            coreStart: runContext.coreStart,
-            soClient: runContext.soClient,
-            internalSoClient: runContext.internalSoClient,
+            namespacedSoClient: runContext.namespacedSoClient,
             esClient: runContext.esClient,
             riskScoreDataClient: runContext.riskScoreDataClient,
             namespace: runContext.namespace,
@@ -228,71 +202,11 @@ export const createRiskScoreMaintainer = ({
               entityTypes: runConfig.entityTypes,
               esqlProfiling: runConfig.esqlProfiling,
               esqlProfilingInterval: runConfig.esqlProfilingInterval,
-              idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
+              idBasedRiskScoringEnabled: true,
             })
           );
           try {
-            let stage0Ms: number | undefined;
             telemetryReporter.clearGlobalSkipReason();
-            const phase0LookupStage = telemetryReporter.startPhase0LookupBuildStage({
-              namespace: runContext.namespace,
-              idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
-            });
-            const phase0StartedAtMs = Date.now();
-            try {
-              const phase0Summary = await runWithSpan({
-                name: ENTITY_ANALYTICS_SPAN_NAMES.phase0LookupBuild,
-                namespace: runContext.namespace,
-                cb: () =>
-                  buildLookupIndex({
-                    esClient: runContext.esClient,
-                    crudClient,
-                    logger,
-                    lookupIndex: runContext.lookupIndex,
-                    entityTypes: runConfig.entityTypes,
-                    calculationRunId,
-                    now: runNow,
-                    abortSignal: signal,
-                  }),
-              });
-              stage0Ms = Date.now() - phase0StartedAtMs;
-              runHealth.mark('stage0');
-              instrumentation.reportStage({
-                stage: 'phase0_lookup_build',
-                status: 'success',
-                durationMs: stage0Ms,
-              });
-              phase0LookupStage.success({
-                lookupRowsWritten: phase0Summary.lookupRowsWritten,
-                entitiesIterated: phase0Summary.entitiesIterated,
-                pagesProcessed: phase0Summary.pagesProcessed,
-                bulkBatches: phase0Summary.bulkBatches,
-                lookupRowsFailed: phase0Summary.lookupRowsFailed,
-              });
-              frameworkTelemetry.report(
-                buildRiskScorePhase0EntityMaintainerRunSummary({
-                  status: 'success',
-                  durationMs: stage0Ms,
-                  summary: phase0Summary,
-                })
-              );
-            } catch (error) {
-              instrumentation.reportStage({
-                stage: 'phase0_lookup_build',
-                status: 'error',
-                durationMs: Date.now() - phase0StartedAtMs,
-              });
-              phase0LookupStage.error({ errorKind: 'unexpected' });
-              frameworkTelemetry.report(
-                buildRiskScorePhase0EntityMaintainerRunSummary({
-                  status: 'error',
-                  durationMs: Date.now() - phase0StartedAtMs,
-                  errorKind: 'unexpected',
-                })
-              );
-              outcome = 'error';
-              throw error;
-            }
             // Entity types are scored in parallel: each run reads alerts independently
             // and writes to the same risk-score data stream and entity store, with no
             // shared per-run state in this maintainer. A failure in one entity type
@@ -344,9 +258,8 @@ export const createRiskScoreMaintainer = ({
             const maintainerTotals = metricsTracker.toAggregateSummary({
               namespace: runContext.namespace,
               durationMs: maintainerRunDurationMs,
-              stage0Ms,
               entityTypesProcessed: runConfig.entityTypes.length,
-              idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
+              idBasedRiskScoringEnabled: true,
             });
             logger.info(
               'Risk score maintainer totals',
@@ -382,67 +295,31 @@ const initializeRunContext = async ({
 }): Promise<InitializedRunContext> => {
   const [coreStart, pluginsStart] = await getStartServices();
   const esClient = coreStart.elasticsearch.client.asInternalUser;
-  const soClient = buildScopedInternalSavedObjectsClientUnsafe({ coreStart, namespace });
-  const internalSoClient = buildInternalSavedObjectsClientUnsafe({ coreStart });
+  const namespacedSoClient = buildNamespacedInternalSavedObjectsClientUnsafe({
+    coreStart,
+    namespace,
+  });
   const riskScoreDataClient = new RiskScoreDataClient({
     logger,
     kibanaVersion,
     esClient,
     namespace,
-    soClient,
+    soClient: namespacedSoClient,
     auditLogger,
   });
 
   logger.debug(`Ensuring risk score resources exist for namespace "${namespace}"`);
-  await initSavedObjects({ savedObjectsClient: soClient, logger, namespace });
+  await initSavedObjects({ savedObjectsClient: namespacedSoClient, logger, namespace });
   await riskScoreDataClient.init();
-  const { lookupIndex } = await ensureLookupIndexReady({
-    esClient,
-    namespace,
-    logger,
-    lifecycle: 'run',
-  });
 
   return {
     namespace,
     coreStart,
     pluginsStart,
     esClient,
-    soClient,
-    internalSoClient,
+    namespacedSoClient,
     riskScoreDataClient,
-    lookupIndex,
   };
-};
-
-const ensureLookupIndexReady = async ({
-  esClient,
-  namespace,
-  logger,
-  lifecycle,
-}: {
-  esClient: CoreStart['elasticsearch']['client']['asInternalUser'];
-  namespace: string;
-  logger: Logger;
-  lifecycle: 'setup' | 'run';
-}): Promise<LookupIndexReadiness> => {
-  try {
-    return {
-      lookupIndex: await ensureLookupIndex({ esClient, namespace }),
-      status: 'ready',
-    };
-  } catch (error) {
-    logger.error(
-      `There was an error upgrading the lookup index mapping. Continuing with maintainer ${lifecycle}. ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-
-    return {
-      lookupIndex: getLookupIndexName(namespace),
-      status: 'mapping_upgrade_failed',
-    };
-  }
 };
 
 const checkRunPrerequisites = async ({
@@ -475,7 +352,7 @@ const checkRunPrerequisites = async ({
   telemetryReporter.reportGlobalSkipIfChanged({
     namespace,
     skipReason,
-    idBasedRiskScoringEnabled: false,
+    idBasedRiskScoringEnabled: true,
   });
   frameworkTelemetry.report(buildRiskScoreSkipEntityMaintainerRunSummary({ skipReason }));
   logger.debug('Risk score maintainer run skipped due to insufficient license or feature disabled');
@@ -483,9 +360,7 @@ const checkRunPrerequisites = async ({
 };
 
 const loadRunConfiguration = async ({
-  coreStart,
-  soClient,
-  internalSoClient,
+  namespacedSoClient,
   esClient,
   riskScoreDataClient,
   namespace,
@@ -493,9 +368,7 @@ const loadRunConfiguration = async ({
   entityAnalyticsConfig,
   experimentalFeatures,
 }: {
-  coreStart: CoreStart;
-  soClient: ReturnType<typeof buildScopedInternalSavedObjectsClientUnsafe>;
-  internalSoClient: ReturnType<typeof buildInternalSavedObjectsClientUnsafe>;
+  namespacedSoClient: ReturnType<typeof buildNamespacedInternalSavedObjectsClientUnsafe>;
   esClient: CoreStart['elasticsearch']['client']['asInternalUser'];
   riskScoreDataClient: RiskScoreDataClient;
   namespace: string;
@@ -504,16 +377,13 @@ const loadRunConfiguration = async ({
   experimentalFeatures: ExperimentalFeatures;
 }): Promise<LoadedRunConfig> => {
   const configuration: RiskEngineConfiguration =
-    (await getConfiguration({ savedObjectsClient: soClient, logger, namespace })) ??
+    (await getConfiguration({ savedObjectsClient: namespacedSoClient, logger, namespace })) ??
     getDefaultRiskEngineConfiguration({ namespace });
   const dataViewId = configuration.dataViewId ?? getAlertsIndex(namespace);
   const { index: alertsIndex } = await riskScoreDataClient.getRiskInputsIndex({ dataViewId });
-  const uiSettingsClient = coreStart.uiSettings.asScopedToClient(soClient);
-  const idBasedRiskScoringEnabled = await getIsIdBasedRiskScoringEnabled(uiSettingsClient);
-  const createMissingEntitiesEnabled =
-    idBasedRiskScoringEnabled && experimentalFeatures.riskScoreCreateMissingEntitiesEnabled;
+  const createMissingEntitiesEnabled = experimentalFeatures.riskScoreCreateMissingEntitiesEnabled;
   const watchlistConfigs = await fetchWatchlistConfigs({
-    soClient: internalSoClient,
+    soClient: namespacedSoClient,
     esClient,
     namespace,
     logger,
@@ -531,7 +401,6 @@ const loadRunConfiguration = async ({
   return {
     configuration,
     alertsIndex,
-    idBasedRiskScoringEnabled,
     createMissingEntitiesEnabled,
     watchlistConfigs,
     writer,
@@ -592,7 +461,7 @@ const executeEntityTypeRun = async ({
   const runTelemetry = telemetryReporter.forRun({
     namespace: runContext.namespace,
     entityType,
-    idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
+    idBasedRiskScoringEnabled: true,
   });
   let skipRemainingStages = false;
   const checkAbortBetweenStages = () => {
@@ -616,7 +485,7 @@ const executeEntityTypeRun = async ({
   }
 
   runLogger.debug('starting base scoring/reset pass');
-  // Stage 1: score base entity risk and update lookup docs.
+  // Stage 1: score base entity risk.
   const alertFilters = buildAlertFilters(runConfig.configuration, entityType, runLogger);
   const baseStage = runTelemetry.startBaseStage();
   const baseStartedAtMs = Date.now();
@@ -626,6 +495,7 @@ const executeEntityTypeRun = async ({
   };
   const basePageTimings = instrumentation.createPageTimings(entityType, 'base', profiling);
 
+  let alertSources: AlertSourceCounts = {};
   try {
     const baseSummary = await runWithSpan({
       name: ENTITY_ANALYTICS_SPAN_NAMES.stageBase,
@@ -645,7 +515,6 @@ const executeEntityTypeRun = async ({
           sampleSize: runConfig.sampleSize,
           watchlistConfigs: runConfig.watchlistConfigs,
           abortSignal,
-          idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
           createMissingEntities: runConfig.createMissingEntitiesEnabled,
           writer: runConfig.writer,
           // The run never reads these writes back; one refresh before reset-to-zero covers them.
@@ -655,6 +524,7 @@ const executeEntityTypeRun = async ({
     });
     runLogger.debug('completed base scoring pass');
     metricsTracker.recordBase(runMetrics, baseSummary);
+    alertSources = baseSummary.alertSources;
     baseStage.success({
       pagesProcessed: baseSummary.pagesProcessed,
       scoresWritten: baseSummary.scoresWrittenRiskIndex,
@@ -708,6 +578,7 @@ const executeEntityTypeRun = async ({
 
   checkAbortBetweenStages();
 
+  let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
   if (!skipRemainingStages) {
     // Stage 2: score resolution targets (group scores).
     const resolutionStage = runTelemetry.startResolutionStage();
@@ -717,7 +588,6 @@ const executeEntityTypeRun = async ({
       'resolution',
       profiling
     );
-    let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
     try {
       const resolutionResult = await runWithSpan({
         name: ENTITY_ANALYTICS_SPAN_NAMES.stageResolution,
@@ -730,14 +600,12 @@ const executeEntityTypeRun = async ({
             logger: runLogger,
             entityType,
             alertsIndex: runConfig.alertsIndex,
-            lookupIndex: runContext.lookupIndex,
             pageSize: runConfig.pageSize,
             sampleSize: runConfig.sampleSize,
             now: runNow,
             calculationRunId,
             watchlistConfigs: runConfig.watchlistConfigs,
             abortSignal,
-            idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
             writer: runConfig.writer,
             alertFilters,
             entityStoreRefresh: false,
@@ -806,7 +674,6 @@ const executeEntityTypeRun = async ({
   let baseScoreDistribution: Awaited<ReturnType<typeof getRiskScoreBaseDistribution>>;
   let resolutionScoreDistribution: Awaited<ReturnType<typeof getRiskScoreResolutionDistribution>>;
   let scoreDistributionsMs: number | undefined;
-  let pruneMs: number | undefined;
 
   if (!skipRemainingStages) {
     // Refresh the risk score data stream so reset-to-zero can see scores written in phases 1 & 2.
@@ -843,11 +710,11 @@ const executeEntityTypeRun = async ({
               spaceId: runContext.namespace,
               entityType,
               logger: runLogger,
-              idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
               crudClient,
               watchlistConfigs: runConfig.watchlistConfigs,
               calculationRunId,
               now: runNow,
+              skipResolution: resolutionStatus === 'error',
             }),
         });
         metricsTracker.recordResetToZero(runMetrics, resetResult);
@@ -935,38 +802,6 @@ const executeEntityTypeRun = async ({
 
   checkAbortBetweenStages();
 
-  if (!skipRemainingStages) {
-    // Final cleanup: remove old lookup docs outside the current risk window.
-    const riskWindowStart = runConfig.configuration.range?.start ?? 'now-30d';
-    const pruneStartedAtMs = Date.now();
-    let pruneFailed = false;
-    try {
-      const prunedDocs = await pruneLookupIndex({
-        esClient: runContext.esClient,
-        index: runContext.lookupIndex,
-        riskWindowStart,
-        calculationRunId,
-      });
-      metricsTracker.recordPrune(runMetrics, prunedDocs);
-      if (prunedDocs > 0) {
-        runLogger.debug(`pruned ${prunedDocs} stale lookup documents`);
-      }
-    } catch (error) {
-      markRunError();
-      runErrorKind = 'unexpected';
-      pruneFailed = true;
-      runLogger.error(`error pruning lookup index: ${telemetryReporter.getErrorMessage(error)}`);
-    } finally {
-      pruneMs = Date.now() - pruneStartedAtMs;
-      markStage('prune');
-      frameworkTelemetryStages.push({
-        name: 'prune',
-        status: pruneFailed ? 'error' : 'success',
-        durationMs: pruneMs,
-      });
-    }
-  }
-
   runTelemetry.completionSummary({
     runStatus,
     runErrorKind,
@@ -984,11 +819,12 @@ const executeEntityTypeRun = async ({
       entityType,
       metrics: runMetrics,
       stages: frameworkTelemetryStages,
+      alertSources,
     })
   );
 
   frameworkTelemetryStages
-    .filter(({ name }) => ['reset_to_zero', 'score_distributions', 'prune'].includes(name))
+    .filter(({ name }) => ['reset_to_zero', 'score_distributions'].includes(name))
     .forEach(({ name, status: stageStatus, durationMs }) => {
       instrumentation.reportStage({ entityType, stage: name, status: stageStatus, durationMs });
     });
@@ -1006,9 +842,8 @@ const executeEntityTypeRun = async ({
       resolution: stageDurationMs('resolution'),
       resetToZero: stageDurationMs('reset_to_zero'),
       scoreDistributions: scoreDistributionsMs,
-      prune: pruneMs,
     },
-    idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
+    idBasedRiskScoringEnabled: true,
     namespace: runContext.namespace,
   });
   runLogger.info(

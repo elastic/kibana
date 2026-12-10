@@ -144,7 +144,7 @@ describe('AwsEks', () => {
       expect(AwsEks.metadata.displayName).toBe('Amazon EKS');
       expect(AwsEks.metadata.minimumLicense).toBe('enterprise');
       expect(AwsEks.metadata.isTechnicalPreview).toBe(true);
-      expect(AwsEks.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(AwsEks.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
       expect(AwsEks.auth?.types).toEqual(['aws_credentials']);
       expect(AwsEks.test?.enabled).toBe(true);
     });
@@ -1016,6 +1016,14 @@ describe('AwsEks', () => {
       ['associateAccessPolicy', namespaceScope(1001), false],
     ] as const)('%s at the boundary: %#', (action, input, expected) => {
       expect(isValid(action, input)).toBe(expected);
+    });
+
+    it.each([
+      ['left out', {}, true],
+      ['with one tag', { tags: { team: 'platform' } }, true],
+      ['empty', { tags: {} }, false],
+    ] as const)('createAccessEntry tags: %s', (_name, input, expected) => {
+      expect(isValid('createAccessEntry', input)).toBe(expected);
     });
   });
 });

@@ -8,12 +8,15 @@
 import React from 'react';
 import type { IBasePath } from '@kbn/core-http-browser';
 import moment from 'moment';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import userEventLib from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ApprovalContent, type ApprovalContentProps } from './approval_content';
 import { DATE_TIME_FORMAT } from './proposal_helpers';
 import type { ApprovalProposal } from './types';
+
+const userEvent = userEventLib.setup();
 
 const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <I18nProvider>
@@ -310,6 +313,66 @@ describe('ApprovalContent', () => {
     );
   });
 
+  describe('action details', () => {
+    const basePath = {
+      serverBasePath: '/kbn',
+      prepend: (path: string) => `/kbn/s/ops${path}`,
+    } as unknown as IBasePath;
+    const actionProposal: ApprovalProposal = {
+      ...baseProposal,
+      actionWorkflowId: 'open-a-follow-up-case',
+      action: { name: 'Open a follow-up case' } as ApprovalProposal['action'],
+      actionInput: { title: 'Checkout faults', severity: 'high' },
+    };
+
+    it('links the workflow it runs, by name, in the current space', () => {
+      renderContent({ proposal: actionProposal, basePath, 'data-test-subj': 'card' });
+      const link = screen.getByTestId('card-workflowLink');
+      expect(link).toHaveTextContent('Open a follow-up case');
+      expect(link).toHaveAttribute('href', '/kbn/s/ops/app/workflows/open-a-follow-up-case');
+      expect(screen.queryByTestId('card-executionLink')).not.toBeInTheDocument();
+    });
+
+    it('falls back to the workflow id when the action has no name', () => {
+      renderContent({
+        proposal: { ...actionProposal, action: undefined },
+        'data-test-subj': 'card',
+      });
+      expect(screen.getByTestId('card-workflowLink')).toHaveTextContent('open-a-follow-up-case');
+    });
+
+    it('shows the raw input it will be called with, collapsed', () => {
+      renderContent({ proposal: actionProposal, 'data-test-subj': 'card' });
+      const toggle = screen.getByRole('button', { name: 'Input parameters' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('card-actionInputCode')).toHaveTextContent('"severity": "high"');
+    });
+
+    it('links the execution once the action has run', () => {
+      renderContent({
+        proposal: {
+          ...actionProposal,
+          status: 'succeeded',
+          decision: 'approved',
+          actionExecutionId: 'exec-42',
+        },
+        basePath,
+        'data-test-subj': 'card',
+      });
+      expect(screen.getByTestId('card-executionLink')).toHaveAttribute(
+        'href',
+        '/kbn/s/ops/app/workflows/open-a-follow-up-case?tab=executions&executionId=exec-42'
+      );
+    });
+
+    it('renders nothing for a proposal with no action', () => {
+      renderContent({ 'data-test-subj': 'card' });
+      expect(screen.queryByTestId('card-actionDetails')).not.toBeInTheDocument();
+    });
+  });
+
   it('renders a GFM table in the comment, which is how a proposal lists what it touches', () => {
     const { container } = renderContent({
       proposal: {
@@ -344,12 +407,12 @@ describe('ApprovalContent', () => {
   });
 
   describe('to-do proposal', () => {
-    it("offers a single I've applied button instead of Approve and Decline", () => {
+    it('offers Mark as applied and Decline instead of Approve', () => {
       renderContent({ proposal: todoProposal, secondaryActions: undefined, onDismiss: jest.fn() });
 
-      expect(screen.getByTestId('approvalContent-confirm')).toHaveTextContent("I've applied");
+      expect(screen.getByTestId('approvalContent-confirm')).toHaveTextContent('Mark as applied');
       expect(screen.queryByText('Approve')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('approvalContent-dismiss')).not.toBeInTheDocument();
+      expect(screen.getByTestId('approvalContent-dismiss')).toBeInTheDocument();
     });
 
     const appliedTodo: ApprovalProposal = {
@@ -392,13 +455,40 @@ describe('ApprovalContent', () => {
       expect(screen.queryByTestId('approvalContent-reopen')).not.toBeInTheDocument();
     });
 
-    it('disables Mark as not applied when read-only', () => {
+    it('disables Mark as not applied when read-only', async () => {
       renderContent({ proposal: appliedTodo, onReopen: jest.fn(), readOnly: true });
 
-      expect(screen.getByTestId('approvalContent-reopen')).toBeDisabled();
+      const reopen = screen.getByTestId('approvalContent-reopen');
+      expect(reopen).toHaveAttribute('aria-disabled', 'true');
+      act(() => reopen.focus());
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        "You don't have the required privileges to apply or decline proposals."
+      );
     });
 
-    it("records the application through onApprove when I've applied is clicked", async () => {
+    it('explains read-only Mark as applied and Decline with a shared tooltip', async () => {
+      renderContent({
+        proposal: todoProposal,
+        readOnly: true,
+        onDismiss: jest.fn(),
+      });
+
+      const confirm = screen.getByTestId('approvalContent-confirm');
+      const dismiss = screen.getByTestId('approvalContent-dismiss');
+      expect(confirm).toHaveAttribute('aria-disabled', 'true');
+      expect(dismiss).toHaveAttribute('aria-disabled', 'true');
+
+      act(() => dismiss.focus());
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        "You don't have the required privileges to apply or decline proposals."
+      );
+      act(() => confirm.focus());
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        "You don't have the required privileges to apply or decline proposals."
+      );
+    });
+
+    it('records the application through onApprove when Mark as applied is clicked', async () => {
       const onApprove = jest.fn();
       renderContent({ proposal: todoProposal, onApprove });
 
@@ -407,10 +497,10 @@ describe('ApprovalContent', () => {
       await waitFor(() => expect(onApprove).toHaveBeenCalledTimes(1));
     });
 
-    it('reads its category as "To do" in the caption', () => {
+    it('reads its category as "Apply manually" in the caption', () => {
       renderContent({ proposal: todoProposal });
 
-      expect(screen.getByText(/^To do/)).toBeInTheDocument();
+      expect(screen.getByText(/Apply manually • .+ impact/)).toBeInTheDocument();
     });
 
     it('keeps Approve and Decline for a proposal without an action in another category', () => {
@@ -846,7 +936,114 @@ describe('ApprovalContent', () => {
         />
       );
       expect(screen.queryByTestId('card-decline-form')).not.toBeInTheDocument();
+      expect(screen.getByTestId('card-comment')).toHaveTextContent(baseProposal.comment ?? '');
       expect(screen.getByTestId('card-outcome')).toHaveTextContent(/^Declining • You$/);
+    });
+
+    describe('keyboard and screen reader access', () => {
+      it('names the reasons as a radio group', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        const group = screen.getByRole('radiogroup', { name: 'Decline reason' });
+        expect(within(group).getAllByRole('radio')).toHaveLength(6);
+        within(group)
+          .getAllByRole('radio')
+          .forEach((radio) => expect(radio).toHaveAccessibleName());
+      });
+
+      it('moves focus to the checked reason when Decline is clicked', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        expect(screen.getByRole('radio', { name: 'Decline without a reason' })).toHaveFocus();
+      });
+
+      it('changes the reason with the arrow keys, then Tab reaches the detail, Cancel and Decline', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        await userEvent.keyboard('{ArrowDown}');
+        expect(
+          screen.getByRole('radio', { name: 'Already reported elsewhere (duplicate)' })
+        ).toBeChecked();
+        await userEvent.keyboard('{ArrowUp}');
+        expect(screen.getByRole('radio', { name: 'Decline without a reason' })).toBeChecked();
+
+        await userEvent.tab();
+        expect(screen.getByTestId('card-decline-form-rationale')).toHaveFocus();
+        await userEvent.tab();
+        expect(screen.getByTestId('card-cancel-decline')).toHaveFocus();
+        await userEvent.tab();
+        expect(screen.getByTestId('card-confirm-decline')).toHaveFocus();
+      });
+
+      it('keeps focus inside the content after Cancel', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+        await userEvent.click(screen.getByTestId('card-cancel-decline'));
+
+        expect(screen.getByTestId('card-dismiss')).toBeInTheDocument();
+        expect(document.body).not.toHaveFocus();
+      });
+
+      it('moves focus to the outcome banner when the focused footer button goes away', async () => {
+        // Pending until the host reports the decline as in flight.
+        const onDismiss = jest.fn(() => new Promise<void>(() => {}));
+        const { rerender } = renderContent({ onDismiss, 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+        await userEvent.click(screen.getByTestId('card-confirm-decline'));
+        expect(screen.getByTestId('card-confirm-decline')).toHaveFocus();
+
+        rerender(
+          <ApprovalContent
+            {...baseProps}
+            onDismiss={onDismiss}
+            isSubmitting="declining"
+            data-test-subj="card"
+          />
+        );
+
+        expect(screen.queryByTestId('card-confirm-decline')).not.toBeInTheDocument();
+        expect(screen.getByTestId('card-outcome').parentElement).toHaveFocus();
+      });
+
+      it('leaves focus alone when it is somewhere else, as in the chat card', async () => {
+        const onDismiss = jest.fn();
+        const { rerender } = render(
+          <>
+            <input data-test-subj="chatInput" aria-label="Chat input" />
+            <ApprovalContent {...baseProps} onDismiss={onDismiss} data-test-subj="card" />
+          </>,
+          { wrapper }
+        );
+        await userEvent.click(screen.getByRole('textbox', { name: 'Chat input' }));
+
+        rerender(
+          <>
+            <input data-test-subj="chatInput" aria-label="Chat input" />
+            <ApprovalContent
+              {...baseProps}
+              onDismiss={onDismiss}
+              isSubmitting="applying"
+              data-test-subj="card"
+            />
+          </>
+        );
+
+        expect(screen.getByTestId('card-outcome')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Chat input' })).toHaveFocus();
+      });
+
+      it('does not take focus when it mounts already decided', () => {
+        renderContent({
+          onDismiss: jest.fn(),
+          proposal: { ...baseProposal, status: 'expired' },
+          'data-test-subj': 'card',
+        });
+
+        expect(document.body).toHaveFocus();
+      });
     });
   });
 });

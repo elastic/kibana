@@ -6,12 +6,13 @@
  */
 
 import { omit } from 'lodash';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_ID_LENGTH,
   KIsOnboardingStep,
   SignificantEventsWorkflowStatus,
   type KIsOnboardingStatusResult,
+  type OnboardingBlocker,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
 
@@ -28,6 +29,7 @@ import {
   MAX_SOURCES_PER_QUERY,
   type SignificantEventsKIsOnboardingInputs,
 } from '../../../../lib/workflows/onboarding_workflow_client';
+import { canOnboard } from '../extraction/select_supported_candidates';
 
 const timestampFromString = z
   .string()
@@ -41,12 +43,21 @@ const mapStepsToSkipFlags = (
   skipQueries: !steps.includes(KIsOnboardingStep.QueriesGeneration),
 });
 
+const withoutCancellationReason = <T extends SignificantEventsWorkflowStatusResult>(
+  status: T
+): T =>
+  status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation
+    ? { ...status, cancellation: { code: status.cancellation.code } }
+    : status;
+
 /**
  * The features, queries and keep-alive output of a completed run are stored knowledge, read as the
  * internal user. A caller who cannot read the source's data gets the status without them.
  */
 const withoutStoredOutput = (status: KIsOnboardingStatusResult): KIsOnboardingStatusResult =>
-  omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult;
+  withoutCancellationReason(
+    omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult
+  );
 
 const onboardingExecuteRoute = createServerRoute({
   endpoint: 'POST /internal/streams/{sourceId}/onboarding/_execute',
@@ -242,6 +253,37 @@ const onboardingStatusRoute = createServerRoute({
   },
 });
 
+const canOnboardRoute = createServerRoute({
+  endpoint: 'GET /internal/streams/{sourceId}/onboarding/_can_onboard',
+  options: {
+    access: 'internal',
+    summary: 'Check whether a source can be onboarded',
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+    })
+  ),
+  handler: async ({
+    params,
+    request,
+    getScopedClients,
+    server,
+    logger,
+  }): Promise<{ canOnboard: true } | ({ canOnboard: false } & OnboardingBlocker)> => {
+    const { licensing, sourcesClient, streamDataEsClient } = await getScopedClients({ request });
+    await assertSignificantEventsAccess({ server, licensing });
+
+    const { source } = await sourcesClient.get(params.path.sourceId);
+    return canOnboard({ index: source.view_name, esClient: streamDataEsClient, logger });
+  },
+});
+
 const onboardingBulkStatusRoute = createServerRoute({
   endpoint: 'POST /internal/streams/onboarding/_bulk_status',
   options: {
@@ -289,12 +331,20 @@ const onboardingBulkStatusRoute = createServerRoute({
       request,
     });
 
+    const idsWithReason = Object.entries(knownStatuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation?.reason
+        ? [sourceId]
+        : []
+    );
+    const readableIds = new Set(await filterReadableSourceIds(idsWithReason, sourcesClient));
+
     const statuses: Record<string, SignificantEventsWorkflowStatusResult> = {};
     for (const sourceId of sourceIds) {
-      statuses[sourceId] = knownStatuses[sourceId] ?? {
+      const status = knownStatuses[sourceId] ?? {
         status: SignificantEventsWorkflowStatus.NotStarted,
         executionId: null,
       };
+      statuses[sourceId] = readableIds.has(sourceId) ? status : withoutCancellationReason(status);
     }
     return statuses;
   },
@@ -303,5 +353,6 @@ const onboardingBulkStatusRoute = createServerRoute({
 export const internalKIOnboardingRoutes = {
   ...onboardingExecuteRoute,
   ...onboardingStatusRoute,
+  ...canOnboardRoute,
   ...onboardingBulkStatusRoute,
 };

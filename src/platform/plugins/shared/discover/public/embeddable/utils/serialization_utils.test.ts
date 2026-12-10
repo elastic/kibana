@@ -11,13 +11,20 @@ import {
   AS_CODE_DATA_VIEW_REFERENCE_TYPE,
   AS_CODE_ESQL_DATA_SOURCE_TYPE,
 } from '@kbn/as-code-data-views-schema';
-import type { DiscoverSessionApiEmbeddableTab } from '@kbn/as-code-discover-schema';
-import { createSearchSourceMock } from '@kbn/data-plugin/public/mocks';
+import {
+  discoverSessionApiEmbeddableByValueConfigSchema,
+  type DiscoverSessionApiEmbeddableOverrides,
+  type DiscoverSessionApiEmbeddableTab,
+} from '@kbn/as-code-discover-schema';
+import { FilterStateStore, type Filter } from '@kbn/es-query';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { discoverServiceMock } from '../../__mocks__/services';
 import { getPersistedTabMock } from '../../application/main/state_management/redux/__mocks__/internal_state.mocks';
 import { deserializeState, serializeState } from './serialization_utils';
-import type { SortOrder } from '@kbn/saved-search-plugin/public';
+import { applyTableSettingOverrides, toPanelTabAttributes } from './panel_tab';
+import type { SearchEmbeddablePanelTab, SearchEmbeddableRuntimeState } from '../types';
+import { toDiscoverSessionApiData } from '../../session/session_conversions';
+import { discoverSessionInternalDataSchema } from '../../../server/api/internal_schema';
 import type {
   DiscoverSessionTab,
   DiscoverSessionTabTypeState,
@@ -28,13 +35,12 @@ import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
+  DiscoverSessionEmbeddableState,
   SearchEmbeddableByReferenceState,
   SearchEmbeddableByValueState,
 } from '../../../common/embeddable/types';
 
 describe('Serialization utils', () => {
-  const uuid = 'mySearchEmbeddable';
-
   const dataViewId = dataViewMock.id ?? 'test-id';
 
   const mockedSavedSearchAttributes: SearchEmbeddableByValueState['attributes'] = {
@@ -74,6 +80,7 @@ describe('Serialization utils', () => {
   const apiStateByValue: DiscoverSessionEmbeddableByValueState = {
     title: 'test panel title',
     description: 'description',
+    hide_border: true,
     tabs: [
       {
         type: DiscoverTabType.Default,
@@ -134,13 +141,24 @@ describe('Serialization utils', () => {
     label,
   });
 
-  const mockDiscoverSession = (sessionTabs: DiscoverSessionTab[]) =>
-    createDiscoverSessionMock({
+  const mockSessionResponse = (sessionTabs: DiscoverSessionTab[]) => {
+    const session = createDiscoverSessionMock({
       id: 'savedSearch',
       title: 'test1',
       description: 'description',
       tabs: sessionTabs,
     });
+    jest.mocked(discoverServiceMock.discoverSessionClient.get).mockResolvedValue({
+      id: session.id,
+      data: discoverSessionInternalDataSchema.parse(toDiscoverSessionApiData(session)),
+      meta: { managed: false },
+      warnings: [],
+      resolve: { outcome: 'exactMatch' },
+    });
+  };
+
+  const getAttributes = ({ panelTab }: SearchEmbeddableRuntimeState) =>
+    toPanelTabAttributes(panelTab);
 
   const getSessionTabsWithMetrics = (): DiscoverSessionTab[] => [
     {
@@ -161,37 +179,14 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(discoverServiceMock.savedSearch.byValueToSavedSearch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          attributes: expect.objectContaining({
-            title: 'test panel title',
-            description: 'description',
-            columns: ['_source'],
-            sort: [['order_date', 'desc']],
-            kibanaSavedObjectMeta: expect.objectContaining({
-              searchSourceJSON: expect.any(String),
-            }),
-          }),
-        }),
-        true
-      );
-      const byValueCall = discoverServiceMock.savedSearch.byValueToSavedSearch as jest.Mock;
-      const [firstArg] = byValueCall.mock.calls[0];
-      expect(firstArg.attributes.references).toBeDefined();
-      expect(Array.isArray(firstArg.attributes.references)).toBe(true);
-
-      expect(Object.keys(deserializedState)).toContain('serializedSearchSource');
-      expect(deserializedState.title).toEqual('test panel title');
+      expect(deserializedState).toMatchObject({
+        title: 'test panel title',
+        hide_border: true,
+        panelTab: { tab: apiStateByValue.tabs[0] },
+      });
     });
 
-    test('by value restores Metrics profile state from the saved search', async () => {
-      jest.mocked(discoverServiceMock.savedSearch.byValueToSavedSearch).mockResolvedValueOnce({
-        title: 'Metrics panel',
-        serializedSearchSource: { query: { esql: 'TS metrics-*' } },
-        tabTypeState: metricsTabTypeState,
-        managed: false,
-      });
-
+    test('by value restores Metrics profile state from the tab', async () => {
       const deserializedState = await deserializeState({
         serializedState: {
           title: 'Metrics panel',
@@ -200,7 +195,7 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(deserializedState.tabTypeState).toEqual(metricsTabTypeState);
+      expect(getAttributes(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
     });
 
     test('by reference - default tab (no selectedTabId)', async () => {
@@ -211,9 +206,7 @@ describe('Serialization utils', () => {
           sort: [['timestamp', 'asc']],
         }),
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const apiStateByRef: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -221,6 +214,7 @@ describe('Serialization utils', () => {
         ref_id: 'savedSearch',
         selected_tab_id: undefined,
         overrides: {},
+        hide_border: true,
       };
 
       const deserializedState = await deserializeState({
@@ -228,17 +222,16 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(Object.keys(deserializedState)).toContain('serializedSearchSource');
+      expect(deserializedState.panelTab.tab).toBeDefined();
       expect(Object.keys(deserializedState)).toContain('savedObjectId');
       expect(deserializedState.savedObjectId).toBe('savedSearch');
       expect(deserializedState.title).toEqual('test panel title');
+      expect(deserializedState.hide_border).toBe(true);
     });
 
     test('by reference with panel overwrites', async () => {
       const sessionTabs = [mockTab('tab-1', 'Tab 1')];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const apiStateByRef: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -255,10 +248,16 @@ describe('Serialization utils', () => {
 
       expect(deserializedState.title).toEqual('test panel title');
       // For a valid/default tab, dashboard overrides win on top of resolved tab attributes
-      expect(deserializedState.sort).toEqual([['order_date', 'asc']]);
-      expect(deserializedState.columns).toEqual(['_source']); // from tab-1
+      expect(getAttributes(deserializedState).sort).toEqual([['order_date', 'asc']]);
+      expect(getAttributes(deserializedState).columns).toEqual(['_source']); // from tab-1
       expect(deserializedState.selectedTabId).toEqual('tab-1');
-      expect(deserializedState.tabs).toEqual(sessionTabs);
+      expect(deserializedState.tabs).toEqual([
+        {
+          id: 'tab-1',
+          label: 'Tab 1',
+          tab: expect.objectContaining({ column_order: ['_source'] }),
+        },
+      ]);
     });
 
     test('by reference - valid selectedTabId', async () => {
@@ -274,9 +273,7 @@ describe('Serialization utils', () => {
           tabTypeState: metricsTabTypeState,
         },
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const serializedState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -292,10 +289,11 @@ describe('Serialization utils', () => {
       expect(deserializedState.savedObjectId).toEqual('savedSearch');
       expect(deserializedState.selectedTabId).toEqual('tab-2');
       // Attributes should come from tab-2
-      expect(deserializedState.columns).toEqual(['col-a', 'col-b']);
-      expect(deserializedState.sort).toEqual([['timestamp', 'asc']]);
-      expect(deserializedState.sampleSize).toEqual(200);
-      expect(deserializedState.tabTypeState).toEqual(metricsTabTypeState);
+      expect(getAttributes(deserializedState).columns).toEqual(['col-a', 'col-b']);
+      expect(getAttributes(deserializedState).sort).toEqual([['timestamp', 'asc']]);
+      // Like the session API, an ES|QL tab of a session has no sample size
+      expect(getAttributes(deserializedState).sampleSize).toBeUndefined();
+      expect(getAttributes(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
     });
 
     test('by reference - deleted selectedTabId discards stale dashboard overrides', async () => {
@@ -305,9 +303,7 @@ describe('Serialization utils', () => {
           sort: [['fallback_field', 'desc']],
         }),
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const serializedState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -325,8 +321,8 @@ describe('Serialization utils', () => {
       });
       expect(deserializedState.selectedTabId).toEqual('deleted-tab-id');
       // Stale overrides from the deleted tab should not carry over
-      expect(deserializedState.columns).toBeUndefined();
-      expect(deserializedState.sort).toBeUndefined();
+      expect(getAttributes(deserializedState).columns).toBeUndefined();
+      expect(getAttributes(deserializedState).sort).toBeUndefined();
     });
 
     test('by reference - valid selectedTabId with dashboard overrides', async () => {
@@ -337,9 +333,7 @@ describe('Serialization utils', () => {
           sort: [['timestamp', 'asc']],
         }),
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const serializedState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -353,17 +347,15 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
       // For a valid tab, dashboard overrides should win on top of tab-2 attributes
-      expect(deserializedState.columns).toEqual(['custom-col']);
-      expect(deserializedState.sort).toEqual([['timestamp', 'asc']]);
+      expect(getAttributes(deserializedState).columns).toEqual(['custom-col']);
+      expect(getAttributes(deserializedState).sort).toEqual([['timestamp', 'asc']]);
     });
 
     test('by reference - partial jsonModeSettings override deep-merges with the source', async () => {
       const sessionTabs = [
         mockTab('tab-1', 'Tab 1', { jsonModeSettings: { hideNulls: true, wrapLines: true } }),
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const serializedState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -379,7 +371,10 @@ describe('Serialization utils', () => {
 
       // jsonModeSettings partial-merges: wrap_lines is overridden while hide_nulls is preserved
       // from the source (a shallow replace dropped it).
-      expect(deserializedState.jsonModeSettings).toEqual({ hideNulls: true, wrapLines: false });
+      expect(getAttributes(deserializedState).jsonModeSettings).toEqual({
+        hideNulls: true,
+        wrapLines: false,
+      });
     });
 
     test('by reference - grid override replaces wholesale so removed columns are not resurrected', async () => {
@@ -388,9 +383,7 @@ describe('Serialization utils', () => {
           grid: { columns: { A: { width: 100 }, B: { width: 200 } } },
         }),
       ];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const serializedState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'test panel title',
@@ -406,191 +399,108 @@ describe('Serialization utils', () => {
       });
 
       // Unlike jsonModeSettings, grid must replace wholesale: B stays dropped, not merged back in.
-      expect(deserializedState.grid).toEqual({ columns: { A: { width: 100 } } });
+      expect(getAttributes(deserializedState).grid).toEqual({ columns: { A: { width: 100 } } });
+    });
+
+    test('by reference - empty column settings override keeps the session widths', async () => {
+      const grid = { columns: { A: { width: 100 } } };
+      mockSessionResponse([mockTab('tab-1', 'Tab 1', { grid })]);
+
+      const deserializedState = await deserializeState({
+        serializedState: { ref_id: 'savedSearch', overrides: { column_settings: {} } },
+        discoverServices: discoverServiceMock,
+      });
+
+      expect(getAttributes(deserializedState).grid).toEqual(grid);
     });
   });
 
   describe('serialize state', () => {
-    test('by value', () => {
-      const sort: SortOrder[] = [['order_date', 'desc']];
-      const searchSource = createSearchSourceMock({
-        index: dataViewMock,
-      });
-      const savedSearch = {
-        title: 'test1',
-        description: 'description',
-        columns: ['_source'],
-        sort,
-        grid: {},
-        hideChart: false,
-        sampleSize: 100,
-        isTextBasedQuery: false,
-        managed: false,
-        searchSource,
-      };
-
-      const serializedState = serializeState({
-        uuid,
-        initialState: {
-          ...mockedSavedSearchAttributes,
-          tabs: [],
-          serializedSearchSource: {},
-        },
-        savedSearch,
-        serializeTitles: jest.fn().mockReturnValue({ title: 'test1', description: 'description' }),
-        serializeTimeRange: jest.fn(),
-        serializeDynamicActions: jest.fn(),
-      });
-
-      expect(serializedState).toMatchObject({
-        title: 'test1',
-        description: 'description',
-        tabs: [
-          expect.objectContaining({
-            column_order: ['_source'],
-            sort: [{ name: 'order_date', direction: 'desc' }],
-            view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-            data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: dataViewId },
-          }),
-        ],
-      });
-      expect(serializedState).not.toHaveProperty('attributes');
-    });
+    const serializers = {
+      serializeTitles: jest.fn().mockReturnValue({}),
+      serializeTimeRange: jest.fn().mockReturnValue({}),
+      serializeDynamicActions: jest.fn().mockReturnValue({}),
+    };
 
     test.each([
-      {
-        name: 'a by-value panel with updated Metrics settings',
-        initialState: {
-          tabTypeState: { ...metricsTabTypeState, dimensions: ['initial.dimension'] },
-          serializedSearchSource: { query: { esql: 'TS metrics-*' } },
-        },
-        tabTypeState: metricsTabTypeState,
-        selectedTabId: undefined,
-        expectedTab: metricsByValueTab,
-      },
-      {
-        name: 'a panel converted to by-value after switching from Metrics to Default',
-        initialState: {
-          tabs: getSessionTabsWithMetrics(),
-          tabTypeState: metricsTabTypeState,
-          serializedSearchSource: { query: { esql: 'TS metrics-*' } },
-        },
-        tabTypeState: undefined,
-        selectedTabId: 'default-tab',
-        expectedTab: {
-          type: DiscoverTabType.Default,
-          sort: [],
-          data_source: {
-            type: AS_CODE_ESQL_DATA_SOURCE_TYPE,
-            query: 'FROM logs-*',
-          },
-        },
-      },
-      {
-        name: 'a panel converted to by-value after switching from Default to Metrics',
-        initialState: {
-          tabs: getSessionTabsWithMetrics(),
-          serializedSearchSource: { query: { esql: 'FROM logs-*' } },
-        },
-        tabTypeState: metricsTabTypeState,
-        selectedTabId: 'metrics-tab',
-        expectedTab: metricsByValueTab,
-      },
-    ])(
-      'serializes the current profile state for $name',
-      ({ initialState, tabTypeState, selectedTabId, expectedTab }) => {
-        const searchSource = createSearchSourceMock({
-          query: { esql: expectedTab.data_source.query },
-        });
+      ['Classic', apiStateByValue],
+      ['ES|QL', { title: 'Metrics panel', tabs: [metricsByValueTab] }],
+    ])('round-trips an unchanged %s by-value panel', async (_, serializedState) => {
+      const runtimeState = await deserializeState({
+        serializedState,
+        discoverServices: discoverServiceMock,
+      });
 
-        const serializedState = serializeState({
-          uuid,
-          initialState,
-          savedSearch: {
-            title: 'Test panel',
-            tabTypeState,
-            description: '',
-            columns: [],
-            sort: [],
-            grid: {},
-            hideChart: false,
-            isTextBasedQuery: true,
-            managed: false,
-            searchSource,
-          },
-          serializeTitles: jest.fn().mockReturnValue({ title: 'Test panel' }),
-          serializeTimeRange: jest.fn(),
-          serializeDynamicActions: jest.fn(),
-          selectedTabId,
-        });
-
-        expect(serializedState).toEqual(
-          expect.objectContaining({ tabs: [{ column_order: [], ...expectedTab }] })
-        );
-      }
-    );
+      expect(
+        serializeState({
+          ...serializers,
+          serializeTitles: () => ({
+            title: runtimeState.title,
+            description: runtimeState.description,
+            hide_border: runtimeState.hide_border,
+          }),
+          runtimeState,
+          panelTab: runtimeState.panelTab,
+        })
+      ).toEqual(serializedState);
+    });
 
     describe('by reference', () => {
-      const sort: SortOrder[] = [['order_date', 'desc']];
-      const searchSource = createSearchSourceMock({
-        index: dataViewMock,
-      });
-      const savedSearch = {
-        title: 'test1',
-        description: 'description',
-        columns: ['_source'],
-        sort,
-        grid: {},
-        hideChart: false,
-        sampleSize: 100,
-        isTextBasedQuery: false,
-        managed: false,
-        searchSource,
+      const getRuntimeState = async (
+        sessionTabs: DiscoverSessionTab[],
+        serializedState: DiscoverSessionEmbeddableState = { ref_id: 'savedSearch', overrides: {} }
+      ) => {
+        mockSessionResponse(sessionTabs);
+
+        return deserializeState({ serializedState, discoverServices: discoverServiceMock });
       };
-
-      test('equal state', () => {
-        const serializedState = serializeState({
-          uuid,
-          initialState: {
-            tabs: [mockTab('tab-1', 'Tab 1')],
-          },
-          savedSearch: savedSearch as Parameters<typeof serializeState>[0]['savedSearch'],
-          serializeTitles: jest.fn(),
-          serializeTimeRange: jest.fn(),
-          serializeDynamicActions: jest.fn(),
-          savedObjectId: 'test-id',
-        });
-
-        expect(serializedState).toMatchObject({
-          ref_id: 'test-id',
-        });
-        expect(serializedState).not.toHaveProperty('savedObjectId');
+      const getTabs = (state: DiscoverSessionEmbeddableState) =>
+        'tabs' in state ? state.tabs : [];
+      const editTable = (
+        { tab, inlineDataViewId }: SearchEmbeddablePanelTab,
+        tableSettings: DiscoverSessionApiEmbeddableOverrides
+      ): SearchEmbeddablePanelTab => ({
+        tab: tab && applyTableSettingOverrides(tab, tableSettings),
+        inlineDataViewId,
       });
 
-      test('overwrite state', () => {
-        const sortOverride: SortOrder[] = [['order_date', 'asc']];
+      test('equal state', async () => {
+        const runtimeState = await getRuntimeState([mockTab('tab-1', 'Tab 1')]);
+
         const serializedState = serializeState({
-          uuid,
-          initialState: {
-            tabs: [mockTab('tab-1', 'Tab 1')],
-          },
-          savedSearch: {
-            ...savedSearch,
-            grid: { columns: { _source: { width: 250 } } },
-            sampleSize: 500,
-            sort: sortOverride,
-          } as Parameters<typeof serializeState>[0]['savedSearch'],
-          serializeTitles: jest.fn(),
-          serializeTimeRange: jest.fn(),
-          serializeDynamicActions: jest.fn(),
-          savedObjectId: 'test-id',
+          ...serializers,
+          runtimeState,
+          panelTab: runtimeState.panelTab,
+          savedObjectId: 'savedSearch',
+          selectedTabId: runtimeState.selectedTabId,
+        });
+
+        expect(serializedState).toEqual({
+          ref_id: 'savedSearch',
+          selected_tab_id: 'tab-1',
+          overrides: {},
+        });
+      });
+
+      test('overwrite state', async () => {
+        const runtimeState = await getRuntimeState([mockTab('tab-1', 'Tab 1')]);
+
+        const serializedState = serializeState({
+          ...serializers,
+          runtimeState,
+          panelTab: editTable(runtimeState.panelTab, {
+            column_settings: { _source: { width: 250 } },
+            sample_size: 500,
+            sort: [{ name: 'order_date', direction: 'asc' }],
+          }),
+          savedObjectId: 'savedSearch',
           selectedTabId: 'tab-1',
         });
 
-        // By-reference API shape keeps ref_id; grid, sampleSize and sort edited on the panel
-        // are serialized as overrides
-        expect(serializedState).toMatchObject({
-          ref_id: 'test-id',
+        // Only the table settings edited on the panel are stored as overrides
+        expect(serializedState).toEqual({
+          ref_id: 'savedSearch',
+          selected_tab_id: 'tab-1',
           overrides: {
             column_settings: { _source: { width: 250 } },
             sample_size: 500,
@@ -599,43 +509,130 @@ describe('Serialization utils', () => {
         });
       });
 
-      test('includes selectedTabId when provided', () => {
-        const serializedState = serializeState({
-          uuid,
-          initialState: {
-            tabs: [mockTab('tab-1', 'Tab 1'), mockTab('tab-2', 'Tab 2')],
+      test('keeps the inline Data View of the session tab after reordering columns and reloading', async () => {
+        const inlineDataViewId = 'inline-data-view';
+        const pinnedHostFilter: Filter = {
+          meta: {
+            index: inlineDataViewId,
+            type: 'phrase',
+            key: 'host.name',
+            params: { query: 'web-1' },
           },
-          savedSearch: savedSearch as Parameters<typeof serializeState>[0]['savedSearch'],
-          serializeTitles: jest.fn(),
-          serializeTimeRange: jest.fn(),
-          serializeDynamicActions: jest.fn(),
-          savedObjectId: 'test-id',
-          selectedTabId: 'tab-2',
-        });
+          query: { match_phrase: { 'host.name': 'web-1' } },
+          $state: { store: FilterStateStore.GLOBAL_STATE },
+        };
+        const sessionTab: DiscoverSessionTab = {
+          ...mockTab('tab-1', 'Tab 1', { columns: ['host.name', 'message'] }),
+          serializedSearchSource: {
+            index: { id: inlineDataViewId, title: 'logs-*', timeFieldName: '@timestamp' },
+            query: { query: '', language: 'kuery' },
+            filter: [pinnedHostFilter],
+          },
+        };
+        const runtimeState = await getRuntimeState([sessionTab]);
 
-        expect(serializedState).toMatchObject({
-          ref_id: 'test-id',
-          selected_tab_id: 'tab-2',
+        const serializedState = serializeState({
+          ...serializers,
+          runtimeState,
+          panelTab: editTable(runtimeState.panelTab, { column_order: ['message', 'host.name'] }),
+          savedObjectId: 'savedSearch',
+          selectedTabId: runtimeState.selectedTabId,
+        });
+        const reloadedState = await getRuntimeState([sessionTab], serializedState);
+
+        expect(serializedState).toEqual(
+          expect.objectContaining({ overrides: { column_order: ['message', 'host.name'] } })
+        );
+        expect(getAttributes(reloadedState).columns).toEqual(['message', 'host.name']);
+        expect(getAttributes(reloadedState).serializedSearchSource).toMatchObject({
+          index: { id: inlineDataViewId },
+          filter: [
+            {
+              meta: { index: inlineDataViewId, key: 'host.name' },
+              query: { match_phrase: { 'host.name': 'web-1' } },
+            },
+          ],
         });
       });
 
-      test('does not include selectedTabId when undefined', () => {
-        const serializedState = serializeState({
-          uuid,
-          initialState: {
-            tabs: [mockTab('tab-1', 'Tab 1')],
-          },
-          savedSearch: savedSearch as Parameters<typeof serializeState>[0]['savedSearch'],
-          serializeTitles: jest.fn(),
-          serializeTimeRange: jest.fn(),
-          serializeDynamicActions: jest.fn(),
-          savedObjectId: 'test-id',
-          selectedTabId: undefined,
+      test('keeps the overrides while the selected tab is deleted', async () => {
+        const overrides = { column_order: ['stale-col'] };
+        const runtimeState = await getRuntimeState([mockTab('tab-1', 'Tab 1')], {
+          ref_id: 'savedSearch',
+          selected_tab_id: 'deleted-tab',
+          overrides,
         });
 
-        expect(serializedState).toMatchObject({
-          ref_id: 'test-id',
-        });
+        expect(
+          serializeState({
+            ...serializers,
+            runtimeState,
+            panelTab: runtimeState.panelTab,
+            savedObjectId: 'savedSearch',
+            selectedTabId: runtimeState.selectedTabId,
+          })
+        ).toEqual({ ref_id: 'savedSearch', selected_tab_id: 'deleted-tab', overrides });
+      });
+
+      test('unlinks the selected session tab as a public by-value tab with the panel overrides', async () => {
+        const inlineDataViewId = 'inline-data-view';
+        const sessionTabs: DiscoverSessionTab[] = [
+          {
+            ...mockTab('tab-1', 'Tab 1'),
+            serializedSearchSource: {
+              index: { id: inlineDataViewId, title: 'logs-*', timeFieldName: '@timestamp' },
+              filter: [
+                {
+                  meta: {
+                    index: inlineDataViewId,
+                    type: 'phrase',
+                    key: 'host.name',
+                    params: { query: 'web-1' },
+                  },
+                  query: { match_phrase: { 'host.name': 'web-1' } },
+                },
+              ],
+            },
+          },
+          ...getSessionTabsWithMetrics(),
+        ];
+        const unlink = async (
+          selectedTabId: string,
+          overrides: DiscoverSessionApiEmbeddableOverrides = {}
+        ) => {
+          const runtimeState = await getRuntimeState(sessionTabs, {
+            ref_id: 'savedSearch',
+            selected_tab_id: selectedTabId,
+            overrides: { column_order: ['message'], ...overrides },
+          });
+          return getTabs(
+            serializeState({
+              ...serializers,
+              runtimeState,
+              panelTab: runtimeState.panelTab,
+              selectedTabId,
+            })
+          );
+        };
+
+        const classicTabs = await unlink('tab-1');
+        const esqlTabs = await unlink('metrics-tab');
+        const [esqlTabWithSampleSize] = await unlink('metrics-tab', { sample_size: 100 });
+
+        expect(() =>
+          discoverSessionApiEmbeddableByValueConfigSchema.parse({ tabs: classicTabs })
+        ).not.toThrow();
+        expect(classicTabs).toEqual([expect.objectContaining({ column_order: ['message'] })]);
+        expect(JSON.stringify(classicTabs)).not.toContain(inlineDataViewId);
+        expect(() =>
+          discoverSessionApiEmbeddableByValueConfigSchema.parse({ tabs: esqlTabs })
+        ).not.toThrow();
+        expect(esqlTabs).toEqual([
+          expect.objectContaining({ type: DiscoverTabType.Metrics, column_order: ['message'] }),
+        ]);
+        // The ES|QL session tab has a sample size of 100, but only the panel's own one is kept
+        expect(esqlTabs[0]).not.toHaveProperty('sample_size');
+        expect(esqlTabWithSampleSize).toMatchObject({ sample_size: 100 });
       });
     });
   });
@@ -643,9 +640,7 @@ describe('Serialization utils', () => {
   describe('legacy panel state (BWC)', () => {
     test('deserialize by-ref uses savedObjectId', async () => {
       const sessionTabs = [mockTab('tab-1', 'Tab 1')];
-      discoverServiceMock.savedSearch.getDiscoverSession = jest
-        .fn()
-        .mockResolvedValue(mockDiscoverSession(sessionTabs));
+      mockSessionResponse(sessionTabs);
 
       const legacyByRef: SearchEmbeddableByReferenceState = {
         title: 'Panel title',
@@ -658,9 +653,98 @@ describe('Serialization utils', () => {
       });
 
       expect(deserialized.savedObjectId).toBe('legacy-session-id');
-      expect(discoverServiceMock.savedSearch.getDiscoverSession).toHaveBeenCalledWith(
+      expect(discoverServiceMock.discoverSessionClient.get).toHaveBeenCalledWith(
         'legacy-session-id'
       );
+    });
+
+    describe('by-value title and description', () => {
+      const legacyAttributes = {
+        ...mockedSavedSearchAttributes,
+        references: [
+          {
+            name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
+            type: 'index-pattern',
+            id: dataViewId,
+          },
+        ],
+      };
+
+      test.each([
+        [
+          'a legacy panel that has them only in its attributes',
+          { attributes: legacyAttributes },
+          { title: 'test1', description: 'description' },
+        ],
+        [
+          'a legacy panel whose own title and description are empty',
+          { title: '', description: '', attributes: legacyAttributes },
+          { title: '', description: '' },
+        ],
+        [
+          'a tab returned from Discover over a legacy draft that has them only in its attributes',
+          { attributes: legacyAttributes, tabs: apiStateByValue.tabs },
+          { title: 'test1', description: 'description' },
+        ],
+      ])('come from %s and are saved', async (_, serializedState, expected) => {
+        const deserialized = await deserializeState({
+          serializedState,
+          discoverServices: discoverServiceMock,
+        });
+        const serialized = serializeState({
+          runtimeState: deserialized,
+          panelTab: deserialized.panelTab,
+          serializeTitles: () => ({
+            title: deserialized.title,
+            description: deserialized.description,
+          }),
+          serializeTimeRange: () => ({}),
+          serializeDynamicActions: () => ({}),
+        });
+
+        expect(deserialized).toMatchObject(expected);
+        expect(serialized).toMatchObject(expected);
+      });
+    });
+
+    test('deserialize by-value uses the declarative tab merged over a legacy draft', async () => {
+      const legacyDraft: SearchEmbeddableByValueState = {
+        title: 'Custom panel title',
+        attributes: mockedSavedSearchAttributes,
+      };
+      const incomingPackage: DiscoverSessionEmbeddableByValueState = {
+        tabs: [{ ...apiStateByValue.tabs[0], column_order: ['message'] }],
+      };
+
+      // Dashboard merges the package from Discover over the panel state it restored
+      const deserialized = await deserializeState({
+        serializedState: { ...legacyDraft, ...incomingPackage },
+        discoverServices: discoverServiceMock,
+      });
+
+      expect(getAttributes(deserialized).columns).toEqual(['message']);
+      expect(deserialized.title).toBe('Custom panel title');
+    });
+
+    test('deserialize by-ref uses ref_id merged over a legacy draft', async () => {
+      mockSessionResponse([mockTab('tab-1', 'Tab 1')]);
+      const legacyDraft: SearchEmbeddableByReferenceState = {
+        title: 'Panel title',
+        savedObjectId: 'legacy-session-id',
+      };
+      const incomingPackage: DiscoverSessionEmbeddableByReferenceState = {
+        ref_id: 'new-session-id',
+        overrides: {},
+      };
+
+      const deserialized = await deserializeState({
+        serializedState: { ...legacyDraft, ...incomingPackage },
+        discoverServices: discoverServiceMock,
+      });
+
+      expect(discoverServiceMock.discoverSessionClient.get).toHaveBeenCalledWith('new-session-id');
+      expect(deserialized.savedObjectId).toBe('new-session-id');
+      expect(deserialized.title).toBe('Panel title');
     });
   });
 });

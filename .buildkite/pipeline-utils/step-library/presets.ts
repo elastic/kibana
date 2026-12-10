@@ -35,6 +35,7 @@ export type Zone =
 
 // Add a machine type here when a ported step first uses it.
 export type MachineType =
+  | 'c4d-standard-2'
   | 'c4d-standard-16'
   | 'n2-highcpu-8'
   | 'n2-highmem-4'
@@ -43,7 +44,7 @@ export type MachineType =
   | 'n2-standard-8'
   | 'n2-standard-16'
   | 'n2d-custom-16-32768'
-  | 'n2d-standard-2'
+  | 'n2d-highcpu-8'
   | 'n2d-standard-8'
   | 'n4-highcpu-32'
   | 'n4-standard-16'
@@ -63,20 +64,19 @@ export const usZones = [
 ] as const satisfies readonly Zone[];
 
 export const spotZones = {
-  centralFCA: ['us-central1-f', 'us-central1-c', 'us-central1-a'],
-  centralFCBA: ['us-central1-f', 'us-central1-c', 'us-central1-b', 'us-central1-a'],
   allUS: usZones,
-  // Zones aligned with the preemptible N2D CPU quota, which is separate from the standard quota.
-  n2dPreemptible: [
+  n2: [
     'asia-south2-a',
     'asia-south2-b',
     'asia-south2-c',
-    'europe-west2-a',
-    'europe-west2-b',
-    'europe-west2-c',
     'northamerica-northeast2-a',
     'northamerica-northeast2-b',
     'northamerica-northeast2-c',
+  ],
+  n4: [
+    'asia-south2-a',
+    'asia-south2-b',
+    'asia-south2-c',
     'southamerica-east1-a',
     'southamerica-east1-b',
     'southamerica-east1-c',
@@ -88,6 +88,9 @@ export const spotZones = {
 // NOTE: This *cannot* be `as const`, which would infer the arrays as `readonly`.
 // The SDK type expects mutable arrays.
 export const retry = {
+  none: {
+    automatic: false,
+  },
   agentLoss: {
     automatic: [{ exit_status: -1, limit: 3 }],
   },
@@ -102,12 +105,26 @@ export const retry = {
   },
 } satisfies Record<string, Retry>;
 
-export const hyperdiskBalanced = { diskType: 'hyperdisk-balanced' } as const;
+export const withHyperdisk = (agent: AgentConfig): AgentConfig => ({
+  ...agent,
+  diskType: 'hyperdisk-balanced',
+});
+
+export const pdBalanced = { diskType: 'pd-balanced' } as const;
 
 export const k8sMinimalAgent = (): AgentConfig => ({
   provider: 'k8s',
   image: 'docker.elastic.co/ci-agent-images/kibana/ci-minimal',
   imageUID: 1000,
+});
+
+// Add a family here when a ported step first uses it.
+export type ImageFamily = 'kibana-minimal-ubuntu-2604' | 'kibana-ubuntu-2404';
+
+export const gcpImageAgent = (family: ImageFamily): AgentConfig => ({
+  provider: 'gcp',
+  image: `family/${family}`,
+  imageProject: 'elastic-images-prod',
 });
 
 export const onDemandAgent = (machineType: MachineType): AgentConfig => ({ machineType });
@@ -129,14 +146,15 @@ export const spotAgent = (machineType: MachineType, zones: readonly Zone[]): Age
 
 export const mainTargetBranchOnly = "build.env('GITHUB_PR_TARGET_BRANCH') == 'main'";
 
-export const securitySolutionCypressDefaults = {
-  agents: spotAgent('n2-standard-4', spotZones.centralFCA),
+// A sharded or single-script test step on a preemptible agent; set `command`, `label` and `key`.
+export const testDefaults = {
+  agents: { ...spotAgent('n2-standard-4', spotZones.n2), ...pdBalanced },
   depends_on: ['build'],
   timeout_in_minutes: 60,
   retry: retry.agentLossOrAnyOnce,
 };
 
-export const securitySolutionHighMemoryCypressDefaults = {
-  ...securitySolutionCypressDefaults,
-  agents: spotAgent('n2-highmem-4', spotZones.centralFCA),
+export const highMemoryTestDefaults = {
+  ...testDefaults,
+  agents: { ...spotAgent('n2-highmem-4', spotZones.n2), ...pdBalanced },
 };

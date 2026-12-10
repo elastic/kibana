@@ -51,13 +51,9 @@ export interface NetworkFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) network flyout, in the same mindset as
- * `useExpandableFlyoutApi`, `useAttackFlyoutApi`, `useRuleFlyoutApi`, etc. It encapsulates the
+ * `useDocumentFlyoutApi`, `useAttackFlyoutApi`, `useRuleFlyoutApi`, etc. It encapsulates the
  * provider wiring (`flyoutProviders` + `overlays.openSystemFlyout`) and the flyout properties so
  * call sites don't repeat them.
- *
- * This API only ever opens the NEW flyout. It does not know about the legacy expandable flyout:
- * callers remain responsible for gating on `useIsNewFlyoutEnabled()` and falling back to the
- * legacy flyout when it is off.
  *
  * Must be used within the Security Solution app shell (Redux store + router + Kibana services).
  */

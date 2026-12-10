@@ -24,7 +24,9 @@ const USES_ELASTIC_APM_AGENT = [
   /kbn-cli-dev-mode[\/\\]/,
   /kbn-docs-utils[\/\\]/,
   /src[\/\\]platform[\/\\]test[\/\\]/,
+  /src[\/\\]platform[\/\\]test_plugins[\/\\]/,
   /x-pack[\/\\]platform[\/\\]test[\/\\]/,
+  /x-pack[\/\\]platform[\/\\]test_plugins[\/\\]/,
 
   // Shared packages with APM tracing
   /kbn-langchain[\/\\]server[\/\\]tracers[\/\\]/,
@@ -144,7 +146,7 @@ export const moduleMigrationRule: DummyRule = [
     },
     {
       from: '@kbn/kibana-utils-plugin',
-      to: '@kbn/kibana-utils-plugin/common',
+      to: '@kbn/kibana-utils-common',
       exact: true,
     },
     {
@@ -176,6 +178,15 @@ export const moduleMigrationRule: DummyRule = [
       to: false,
       disallowedMessage:
         "Use the `yaml` package instead of js-yaml (e.g. `import yaml from 'yaml'`).",
+    },
+    // EUI will drop CommonJS in the future: https://github.com/elastic/eui/pull/9751
+    {
+      from: '@elastic/eui/lib',
+      to: '@elastic/eui/es',
+    },
+    {
+      from: '@elastic/eui/optimize/lib',
+      to: '@elastic/eui/es',
     },
   ],
 ];

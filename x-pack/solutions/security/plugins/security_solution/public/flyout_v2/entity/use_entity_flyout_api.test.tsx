@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { isValidElement, type ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
 import { DOC_VIEWER_FLYOUT_HISTORY_KEY } from '@kbn/unified-doc-viewer';
 import { EntityType } from '../../../common/entity_analytics/types';
-import { RiskScoreLeftPanelSubTab } from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
-import { useEntityFlyoutApi } from './use_entity_flyout_api';
+import { RiskScoreLeftPanelSubTab } from '../shared/components/left_panel_header';
+import { useEntityFlyoutApi, type EntityFlyoutApi } from './use_entity_flyout_api';
 import { useKibana } from '../../common/lib/kibana';
 import { useIsInSecurityApp } from '../../common/hooks/is_in_security_app';
 import { flyoutProviders } from '../shared/components/flyout_provider';
@@ -59,6 +60,17 @@ jest.mock('../shared/url_state/flyout_v2_url_writer', () => ({
 
 const mockOpenSystemFlyout = jest.fn();
 const mockReportEvent = jest.fn();
+
+const unwrapChildren = (node: ReactNode): ReactNode =>
+  isValidElement<{ children?: ReactNode }>(node) ? node.props.children : undefined;
+
+/** Props of the content handed to the system flyout: session provider > suspense > the lazy content. */
+const getOpenedContentProps = (): { entryPoint?: string } => {
+  const content = unwrapChildren(
+    unwrapChildren(jest.mocked(flyoutProviders).mock.calls[0][0].children)
+  );
+  return isValidElement<{ entryPoint?: string }>(content) ? content.props : {};
+};
 
 const managedUser = { _id: 'managed-user-id', _index: 'managed-user-index' };
 
@@ -286,6 +298,42 @@ describe('useEntityFlyoutApi', () => {
       scopeId: undefined,
     });
     expect(mockBuildOnClose).toHaveBeenCalledWith(null);
+  });
+
+  it.each([
+    ['openHostFlyout', (api: EntityFlyoutApi) => api.openHostFlyout],
+    ['openHostFlyoutAsChild', (api: EntityFlyoutApi) => api.openHostFlyoutAsChild],
+  ])('%s hands the graph entry point to the host flyout it renders', (_, getOpener) => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    getOpener(result.current)({ hostName: 'host-1', graphEntryPoint: 'ai_chat_attachment' });
+
+    expect(getOpenedContentProps()).toEqual(
+      expect.objectContaining({ graphEntryPoint: 'ai_chat_attachment' })
+    );
+  });
+
+  it.each([
+    ['openUserFlyout', (api: EntityFlyoutApi) => api.openUserFlyout],
+    ['openUserFlyoutAsChild', (api: EntityFlyoutApi) => api.openUserFlyoutAsChild],
+  ])('%s hands the graph entry point to the user flyout it renders', (_, getOpener) => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    getOpener(result.current)({ userName: 'user-1', graphEntryPoint: 'ai_chat_attachment' });
+
+    expect(getOpenedContentProps()).toEqual(
+      expect.objectContaining({ graphEntryPoint: 'ai_chat_attachment' })
+    );
+  });
+
+  it.each([
+    ['openServiceFlyout', (api: EntityFlyoutApi) => api.openServiceFlyout],
+    ['openServiceFlyoutAsChild', (api: EntityFlyoutApi) => api.openServiceFlyoutAsChild],
+  ])('%s hands the graph entry point to the service flyout it renders', (_, getOpener) => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    getOpener(result.current)({ serviceName: 'svc-1', graphEntryPoint: 'ai_chat_attachment' });
+
+    expect(getOpenedContentProps()).toEqual(
+      expect.objectContaining({ graphEntryPoint: 'ai_chat_attachment' })
+    );
   });
 
   it('openGenericEntityFlyout writes a genericEntity descriptor to the URL', () => {
@@ -594,6 +642,7 @@ describe('useEntityFlyoutApi', () => {
       scopeId: 'scope-1',
       entityName: 'entity-name',
       onShowEntity: jest.fn(),
+      entryPoint: 'entity_flyout',
     });
 
     expect(mockWriteOnOpen).toHaveBeenCalledWith({
@@ -603,6 +652,36 @@ describe('useEntityFlyoutApi', () => {
       entityName: 'entity-name',
     });
     expect(mockBuildOnClose).toHaveBeenCalledWith(null);
+  });
+
+  it('openEntityGraphView hands the entry point to the graph view it renders', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityGraphView({
+      entityId: 'entity-1',
+      scopeId: 'scope-1',
+      entityName: 'entity-name',
+      onShowEntity: jest.fn(),
+      entryPoint: 'entity_data_grid',
+    });
+
+    expect(getOpenedContentProps()).toEqual(
+      expect.objectContaining({ entityId: 'entity-1', entryPoint: 'entity_data_grid' })
+    );
+  });
+
+  it('openEntityGraphView hands an undefined entry point to the graph view it renders as is', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityGraphView({
+      entityId: 'entity-1',
+      scopeId: 'scope-1',
+      entityName: 'entity-name',
+      onShowEntity: jest.fn(),
+      entryPoint: undefined,
+    });
+
+    const props = getOpenedContentProps();
+    expect(props).toEqual(expect.objectContaining({ entityId: 'entity-1' }));
+    expect(props).toHaveProperty('entryPoint', undefined);
   });
 
   it('openEntityResolution writes an entityResolution descriptor and clears the param on close', () => {
@@ -678,6 +757,198 @@ describe('useEntityFlyoutApi', () => {
 
     expect(mockWriteOnOpen).not.toHaveBeenCalled();
     expect(mockBuildOnClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['host', { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'name-1' }, 'Host: name-1', 'host'],
+    ['user', { kind: FLYOUT_DESCRIPTOR_KIND.user, userName: 'name-1' }, 'User: name-1', 'user'],
+    [
+      'service',
+      { kind: FLYOUT_DESCRIPTOR_KIND.service, serviceName: 'name-1' },
+      'Service: name-1',
+      'service',
+    ],
+    ['unknown', { kind: FLYOUT_DESCRIPTOR_KIND.genericEntity }, 'Entity', FLYOUT_TYPE.GENERIC],
+    [undefined, { kind: FLYOUT_DESCRIPTOR_KIND.genericEntity }, 'Entity', FLYOUT_TYPE.GENERIC],
+  ] as const)(
+    'openEntityFlyout maps engineType %s to its descriptor, default title and telemetry type',
+    (engineType, expectedDescriptor, expectedTitle, expectedFlyoutType) => {
+      const { result } = renderHook(() => useEntityFlyoutApi());
+      result.current.openEntityFlyout({
+        engineType,
+        entityId: 'entity-1',
+        entityName: 'name-1',
+        scopeId: 'scope-1',
+      });
+
+      expect(mockWriteOnOpen).toHaveBeenCalledWith({
+        ...expectedDescriptor,
+        entityId: 'entity-1',
+        scopeId: 'scope-1',
+      });
+      expect(mockBuildOnClose).toHaveBeenCalledWith(null);
+      expect(mockOpenSystemFlyout.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ title: expectedTitle, session: 'start' })
+      );
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FlyoutOpened,
+        expect.objectContaining({ flyoutType: expectedFlyoutType })
+      );
+    }
+  );
+
+  it.each([
+    ['host', 'hostName', 'Host'],
+    ['user', 'userName', 'User'],
+    ['service', 'serviceName', 'Service'],
+  ] as const)(
+    'openEntityFlyout writes an empty %s name and a bare title when entityName is absent',
+    (engineType, nameKey, expectedTitle) => {
+      const { result } = renderHook(() => useEntityFlyoutApi());
+      result.current.openEntityFlyout({
+        engineType,
+        entityId: 'entity-1',
+        entityName: undefined,
+        scopeId: 'scope-1',
+      });
+
+      expect(mockWriteOnOpen.mock.calls[0][0][nameKey]).toBe('');
+      expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe(expectedTitle);
+    }
+  );
+
+  it('openEntityFlyout uses the provided title over the type-specific default', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityFlyout({
+      engineType: 'service',
+      entityId: 'entity-1',
+      entityName: 'svc-1',
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Custom');
+  });
+
+  it('openEntityDetailsAsChild reports the entity type for known engines and generic otherwise', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityDetailsAsChild({
+      engineType: 'service',
+      entityId: 'entity-1',
+      entityName: 'svc-1',
+      scopeId: 'scope-1',
+    });
+    result.current.openEntityDetailsAsChild({
+      engineType: 'other',
+      entityId: 'entity-2',
+      entityName: 'x',
+      scopeId: 'scope-1',
+    });
+
+    expect(mockReportEvent).toHaveBeenNthCalledWith(
+      1,
+      FlyoutV2EventTypes.FlyoutOpened,
+      expect.objectContaining({
+        flyoutType: FLYOUT_TYPE.SERVICE,
+        session: FLYOUT_SESSION_KIND.INHERIT,
+      })
+    );
+    expect(mockReportEvent).toHaveBeenNthCalledWith(
+      2,
+      FlyoutV2EventTypes.FlyoutOpened,
+      expect.objectContaining({ flyoutType: FLYOUT_TYPE.GENERIC })
+    );
+  });
+
+  it('openEntityDetailsAsChild uses the provided title and restores the parent descriptor on close', () => {
+    const parentDescriptor = { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'parent' };
+    mockReadRootDescriptor.mockReturnValueOnce(parentDescriptor);
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityDetailsAsChild({
+      engineType: 'user',
+      entityId: 'entity-1',
+      entityName: undefined,
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(buildFlyoutNavTitle).toHaveBeenCalledWith('Custom');
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: FLYOUT_DESCRIPTOR_KIND.user, userName: '' }),
+      'inherit'
+    );
+    expect(mockBuildOnClose).toHaveBeenCalledWith(parentDescriptor);
+  });
+
+  it('openServiceFlyout falls back to "Service: <serviceName>" and honours a provided title', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openServiceFlyout({ serviceName: 'svc-1' });
+    result.current.openServiceFlyout({ serviceName: 'svc-1', title: 'Custom' });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Service: svc-1');
+    expect(mockOpenSystemFlyout.mock.calls[1][1].title).toBe('Custom');
+  });
+
+  it('openServiceFlyoutAsChild writes a service descriptor in inherit mode with a nav title', () => {
+    const parentDescriptor = { kind: FLYOUT_DESCRIPTOR_KIND.host, hostName: 'parent' };
+    mockReadRootDescriptor.mockReturnValueOnce(parentDescriptor);
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openServiceFlyoutAsChild({
+      serviceName: 'svc-1',
+      entityId: 'entity-3',
+      scopeId: 'scope-1',
+      mode: 'resolved',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      {
+        kind: FLYOUT_DESCRIPTOR_KIND.service,
+        serviceName: 'svc-1',
+        entityId: 'entity-3',
+        scopeId: 'scope-1',
+        mode: 'resolved',
+      },
+      'inherit'
+    );
+    expect(mockBuildOnClose).toHaveBeenCalledWith(parentDescriptor);
+    expect(buildFlyoutNavTitle).toHaveBeenCalledWith('Service: svc-1');
+    expect(mockOpenSystemFlyout.mock.calls[0][1].session).toBe('inherit');
+  });
+
+  it('openGenericEntityFlyout defaults the title to "Entity" and forwards entityDocId', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openGenericEntityFlyout({ entityDocId: 'doc-1', scopeId: 'scope-1' });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith({
+      kind: FLYOUT_DESCRIPTOR_KIND.genericEntity,
+      scopeId: 'scope-1',
+      entityId: undefined,
+      entityDocId: 'doc-1',
+    });
+    expect(mockOpenSystemFlyout.mock.calls[0][1].title).toBe('Entity');
+  });
+
+  it('openGenericEntityFlyoutAsChild writes a genericEntity descriptor in inherit mode', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openGenericEntityFlyoutAsChild({ entityId: 'generic-1', scopeId: 'scope-1' });
+    result.current.openGenericEntityFlyoutAsChild({
+      entityId: 'generic-1',
+      scopeId: 'scope-1',
+      title: 'Custom',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      {
+        kind: FLYOUT_DESCRIPTOR_KIND.genericEntity,
+        scopeId: 'scope-1',
+        entityId: 'generic-1',
+        entityDocId: undefined,
+      },
+      'inherit'
+    );
+    expect(buildFlyoutNavTitle).toHaveBeenNthCalledWith(1, 'Entity');
+    expect(buildFlyoutNavTitle).toHaveBeenNthCalledWith(2, 'Custom');
+    expect(mockOpenSystemFlyout.mock.calls[0][1].session).toBe('inherit');
   });
 
   it('uses the doc-viewer history key when outside the security app', () => {

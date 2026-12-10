@@ -16,7 +16,7 @@ All APIs accept an optional `resourceType` parameter. When omitted, it defaults 
 | Resource Type   | Description                   | Versioning                    |
 | --------------- | ----------------------------- | ----------------------------- |
 | `product_doc`   | Elastic product documentation | Kibana version (e.g., 8.18)   |
-| `security_labs` | Elastic Security Labs content | UTC timestamp (`YYYY.MM.DD-HHMMSS`; legacy `YYYY.MM.DD` still accepted for 9.3/9.4 BWC) |
+| `security_labs` | Elastic Security Labs content | UTC timestamp (`YYYY.MM.DD-HHMMSS`; legacy `YYYY.MM.DD` still accepted for 9.3–9.5 BWC) |
 | `openapi_spec`  | Elastic open api spec         |                               |
 
 ### To install
@@ -118,10 +118,24 @@ Both product documentation and Security Labs artifacts are hosted on the same CD
 xpack.productDocBase.artifactRepositoryUrl: 'https://kibana-knowledge-base-artifacts.elastic.co'
 ```
 
+### Serverless: bundled artifacts
+
+Serverless distributions ship the `latest` product documentation artifacts for every product (plus the newest Security Labs artifact), for both inference IDs serverless resolves the default to (`.jina-embeddings-v5-text-small` and EIS ELSER, i.e. the unsuffixed artifacts), inside the image, under `target/bundled_artifacts` in this plugin, together with an `index.xml` in the same `ListBucketResult` format as the remote repository. The build task `BundleProductDocArtifacts` (`src/dev/build/tasks/product_docs`) downloads them from the storage bucket for serverless platforms only; stateful distributions are unaffected.
+
+On serverless the plugin uses that directory as a `file://` artifact repository and never contacts the remote repository; documentation is refreshed when a new image is rolled out. The repository in use is logged at startup. Without a bundle (local serverless development) the plugin falls back to the remote repository. A non-default `xpack.productDocBase.artifactRepositoryUrl` always takes precedence over the bundle; to force the default remote repository instead of the bundle, set:
+
+```yaml
+xpack.productDocBase.useBundledArtifacts: false
+```
+A `file://` URL pointing at a directory with a bucket `index.xml` and the zips is also accepted. Scout and FTR test
+servers default to the tiny stub repository shipped in `@kbn/test-kibana-server` (`PRODUCT_DOC_STUB_REPOSITORY_URL`)
+so that CI never downloads the real artifacts; a suite that needs the real documentation must set the CDN URL in its
+own config.
+
 Artifact naming conventions:
 
 - Product docs: `kb-product-doc-{product}-{version}.zip`
-- Security Labs: `security-labs-{YYYY.MM.DD-HHMMSS}.zip`. Publishes also write a same-bytes ELSER alias `security-labs-{YYYY.MM.DD}.zip` for Kibana **9.3 / 9.4** BWC — those releases only parse date-only names from the original Security Labs ship ([#246099](https://github.com/elastic/kibana/pull/246099)). The alias can be dropped once 9.3/9.4 are out of support.
+- Security Labs: `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip`, with plaintext `security-labs-{YYYY.MM.DD-HHMMSS}.zip` twins. The installer prefers the encrypted artifact of the selected version, whose `content/content-N.ndjson.enc` entries it decrypts before indexing, and falls back to plaintext. The encryption keeps antivirus software from flagging the malware research in the articles; it is not a security boundary. Publishes also write same-bytes ELSER aliases `security-labs-{YYYY.MM.DD}.zip` and `security-labs-encrypted-{YYYY.MM.DD}.zip` for Kibana **9.3–9.5** BWC — those releases only parse date-only names from the original Security Labs ship ([#246099](https://github.com/elastic/kibana/pull/246099)). The alias can be dropped once 9.3–9.5 are out of support.
 
 ## Run tests
 

@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type { Class } from 'utility-types';
-
 import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 import { getLensFeatureFlags } from './get_feature_flags';
 import type { LensFeatureFlags } from '../common';
@@ -30,23 +28,11 @@ export function getLensBuilder(): LensConfigBuilder | null {
   return builder;
 }
 
-let resultPromise: Promise<{
-  LensConfigBuilder: Class<LensConfigBuilder>;
-}> | null = null;
-
 export async function setLensBuilder(
   useApiFormat: LensFeatureFlags['apiFormat']
 ): Promise<LensConfigBuilder | null> {
-  resultPromise = import('@kbn/lens-embeddable-utils');
-  const { LensConfigBuilder } = await resultPromise;
+  const { LensConfigBuilder } = await import('@kbn/lens-embeddable-utils');
   const builder = new LensConfigBuilder(undefined, useApiFormat);
   setBuilder(builder);
-  resultPromise = null;
   return builder;
-}
-
-export async function ensureBuilderIsInitialized(): Promise<void> {
-  if (resultPromise) {
-    await resultPromise;
-  }
 }

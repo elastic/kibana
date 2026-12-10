@@ -16,7 +16,11 @@
     "@kbn/human-readable-id",
     "@kbn/std",
     "@kbn/core-user-profile-common",
-    "@kbn/core-user-settings-types"
+    "@kbn/core-user-settings-types",
+    "@kbn/picomatcher",
+    "@kbn/repo-packages",
+    "@kbn/crypto",
+    "@kbn/oxfmt"
   ],
   "exclude": ["target/**/*"]
 }
