@@ -50,6 +50,7 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   spaceTest.setTimeout(TEST_TIMEOUT_MS);
 
   spaceTest.beforeEach(async ({ apiServices, scoutSpace, kbnClient, esClient }) => {
+    alertIds = [];
     ruleName = `${CUSTOM_QUERY_RULE.name}_${scoutSpace.id}_${Date.now()}`;
     sourceIndex = `${SOURCE_INDEX_PREFIX}-${scoutSpace.id}`;
 
@@ -96,18 +97,22 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   };
 
   spaceTest.afterEach(async ({ apiServices, esClient, kbnClient, scoutSpace }) => {
-    const { notes } = await findNotes(kbnClient, scoutSpace.id);
-    if (notes.length > 0) {
-      await kbnClient.request({
-        method: 'DELETE',
-        path: `/s/${scoutSpace.id}/api/note`,
-        headers: NOTES_API_HEADERS,
-        body: { noteIds: notes.map(({ noteId }) => noteId) },
-      });
+    try {
+      const { notes } =
+        alertIds.length > 0 ? await findNotes(kbnClient, scoutSpace.id) : { notes: [] };
+      if (notes.length > 0) {
+        await kbnClient.request({
+          method: 'DELETE',
+          path: `/s/${scoutSpace.id}/api/note`,
+          headers: NOTES_API_HEADERS,
+          body: { noteIds: notes.map(({ noteId }) => noteId) },
+        });
+      }
+    } finally {
+      await apiServices.detectionRule.deleteAll();
+      await apiServices.detectionAlerts.deleteAll();
+      await esClient.indices.delete({ index: sourceIndex, ignore_unavailable: true });
     }
-    await apiServices.detectionRule.deleteAll();
-    await apiServices.detectionAlerts.deleteAll();
-    await esClient.indices.delete({ index: sourceIndex, ignore_unavailable: true });
   });
 
   spaceTest(
