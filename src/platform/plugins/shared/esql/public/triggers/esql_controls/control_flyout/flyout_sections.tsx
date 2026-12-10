@@ -268,7 +268,7 @@ export function Header({
             <p>
               {i18n.translate('esql.flyout.intro', {
                 defaultMessage:
-                  'Create a variable that you can insert in your ES|QL queries. Once inserted, it appears as a control on your dashboard or in Discover.',
+                  'Create a variable that you can insert in your ES|QL queries. When used, it appears as a control on your dashboard or in Discover.',
               })}
             </p>
           </EuiText>
