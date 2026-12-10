@@ -284,7 +284,10 @@ describe('bulkCreate', () => {
     expect(extractAndAddObservablesMock).toHaveBeenCalledWith(
       caseId,
       expect.anything(),
-      expect.objectContaining({ owner: theCase.attributes.owner }),
+      expect.objectContaining({
+        id: theCase.id,
+        attributes: expect.objectContaining({ owner: theCase.attributes.owner }),
+      }),
       clientArgs
     );
   });

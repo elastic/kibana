@@ -75,7 +75,7 @@ const createAttachment = async (
     }
 
     const {
-      attributes: { owner, settings },
+      attributes: { owner },
     } = model.savedObject;
 
     emitAttachmentsAddedEvent(
@@ -88,7 +88,7 @@ const createAttachment = async (
     const caseWithObservables = await extractAndAddObservables(
       caseId,
       [query],
-      { settings, owner },
+      updatedModel.savedObject,
       clientArgs
     );
 

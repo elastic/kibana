@@ -12,7 +12,6 @@ import {
   CASE_CONFIGURE_SAVED_OBJECT,
 } from '../../../common/constants';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
-import type { Case } from '../../../common/types/domain';
 import type { AlertInfo } from '../../common/types';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
@@ -102,6 +101,10 @@ const getObservableTypesForOwner = async (
  * - Never throws — a failure here must not abort the attachment creation.
  * - Returns the patched case when new observables were saved, otherwise `undefined`.
  *
+ * `theCase` is the case the attachments were authorized against, as of their write. The add starts
+ * from it, so a case that an import gave another owner since then fails the add, rather than be
+ * returned to a caller authorized only for this owner.
+ *
  * Authorization note: the resulting write to `observables` / `total_observables`
  * is a side effect of an already-authorized bulkCreateAttachments operation and
  * intentionally does NOT re-check ensureAuthorized(updateCase). This mirrors the
@@ -111,9 +114,13 @@ const getObservableTypesForOwner = async (
 export const extractAndAddObservables = async (
   caseId: string,
   attachments: UnifiedAttachmentPayload[],
-  { settings, owner }: Pick<Case, 'settings' | 'owner'>,
+  theCase: CaseSavedObjectTransformed,
   clientArgs: CasesClientArgs
 ): Promise<CaseSavedObjectTransformed | undefined> => {
+  const {
+    attributes: { settings, owner },
+  } = theCase;
+
   if (!settings?.extractObservables) {
     return;
   }
@@ -189,7 +196,12 @@ export const extractAndAddObservables = async (
       return;
     }
 
-    const result = await applyObservablesToCase(caseId, observablesWithinBounds, clientArgs);
+    const result = await applyObservablesToCase(
+      caseId,
+      observablesWithinBounds,
+      clientArgs,
+      theCase
+    );
     if (result.status === 'skipped') {
       logger.debug(
         `[extractAndAddObservables] No new observables added to case ${caseId} (${result.reason})`
