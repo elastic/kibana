@@ -684,7 +684,8 @@ export const assertEsqlGroundedInReport = (
         return true;
       }
       if (wholeIocsOnly) {
-        return false;
+        // Fixed text around a whole indicator only narrows the rows further.
+        return [...groundingIocs].some((ioc) => appearsAsTerm(value, ioc));
       }
       // Blanking only term occurrences leaves a rejected value readable inside a longer token
       // (`192.0.2.3` inside an eligible `192.0.2.30`), so the exact value is refused outright
