@@ -19,7 +19,7 @@ import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionEventsService } from '../session_events/types';
-import type { SessionMemoryService } from '../session_memory/types';
+import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
 import type { SessionMemoryClientDeps } from './client';
 import { createSessionMemoryClient } from './client';
 import {
@@ -179,6 +179,7 @@ describe('session memory client', () => {
       reportRemember: jest.fn(),
       reportSaveEvent: jest.fn(),
       reportForget: jest.fn(),
+      reportListMemories: jest.fn(),
     };
   });
 
@@ -1213,6 +1214,87 @@ describe('session memory client', () => {
       await expect(createClient().listMemories()).rejects.toThrow(MemoryDisabledError);
       expect(sessionMemory.list).not.toHaveBeenCalled();
       expect(auditLog).not.toHaveBeenCalled();
+    });
+
+    describe('telemetry', () => {
+      const memory = (id: string) => ({ id }) as SessionMemory;
+
+      it('reports how many memories a list returned, and never the session it was for', async () => {
+        sessionMemory.list.mockResolvedValueOnce([memory('a'), memory('b')]);
+
+        await createClient().listMemories({ sessionId: 's-1' });
+
+        expect(analyticsService.reportListMemories.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              sessionScoped: true,
+              memoriesReturned: 2,
+              limitReached: false,
+            },
+          ],
+        ]);
+      });
+
+      it('reports a list that returned as many memories as one list can', async () => {
+        sessionMemory.list.mockResolvedValueOnce(
+          Array.from({ length: MAX_SESSION_MEMORY_LIST_SIZE }, (_, i) => memory(`m-${i}`))
+        );
+
+        await createClient().listMemories();
+
+        expect(analyticsService.reportListMemories.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              sessionScoped: false,
+              memoriesReturned: MAX_SESSION_MEMORY_LIST_SIZE,
+              limitReached: true,
+            },
+          ],
+        ]);
+      });
+
+      it('reports a refused or failed list with the error type', async () => {
+        await expect(createClient().listMemories({ userId: 'u_other' })).rejects.toThrow(
+          apiPrivileges.manageMemory
+        );
+        sessionMemory.list.mockRejectedValueOnce(new Error('shard [3] of a hidden index failed'));
+        await expect(createClient().listMemories({ sessionId: 's-1' })).rejects.toThrow(
+          'shard [3]'
+        );
+
+        expect(analyticsService.reportListMemories.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              sessionScoped: false,
+              errorType: 'Forbidden',
+            },
+          ],
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              sessionScoped: true,
+              errorType: 'Error',
+            },
+          ],
+        ]);
+      });
+
+      it('reports nothing while Context Engine or memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+        await expect(createClient().listMemories()).rejects.toThrow(MemoryDisabledError);
+
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+        await expect(createClient().listMemories()).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportListMemories).not.toHaveBeenCalled();
+      });
     });
   });
 

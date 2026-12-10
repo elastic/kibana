@@ -1,5 +1,5 @@
 {
-  "sha1": "35317fffffd7d5d0121d51a67b7656fbbe42902e",
+  "sha1": "336c09e284b084d5fee1d1b29d47a1f2210804e1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1444,8 +1444,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 35,
-        "column": 40
+        "line": 44,
+        "column": 47
       }
     },
     {
@@ -1458,8 +1458,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 56,
-        "column": 61
+        "line": 72,
+        "column": 47
       }
     },
     {
@@ -1472,8 +1472,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/network.spec.ts",
-        "line": 77,
-        "column": 25
+        "line": 90,
+        "column": 8
       }
     },
     {

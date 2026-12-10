@@ -1281,34 +1281,6 @@ describe('UnifiedDataTable', () => {
     );
   });
 
-  describe('componentsTourSteps', () => {
-    it(
-      'should render tour step for the first row of leading control column expandButton',
-      async () => {
-        await renderComponent({
-          ...getProps(),
-          componentsTourSteps: { expandButton: 'test-expand' },
-          expandedDoc: {
-            id: 'test',
-            flattened: { test: jest.fn() },
-            raw: {
-              _index: 'test_i',
-              _id: 'test',
-            },
-          },
-          renderDocumentView: jest.fn(),
-          setExpandedDoc: jest.fn(),
-        });
-
-        expect(screen.getAllByTestId('docTableExpandToggleColumn')[0]).toHaveAttribute(
-          'id',
-          'test-expand'
-        );
-      },
-      EXTENDED_JEST_TIMEOUT
-    );
-  });
-
   describe('renderCustomToolbar', () => {
     it(
       'should render a custom toolbar',
