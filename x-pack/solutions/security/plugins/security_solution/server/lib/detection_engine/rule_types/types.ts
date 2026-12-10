@@ -370,13 +370,6 @@ export interface SearchAfterAndBulkCreateReturnType {
   createdSignalsCount: number;
   createdSignals: unknown[];
   errors: string[];
-  /**
-   * The subset of `errors` that do not leave the window uncovered: shard failures reported in a
-   * search response (the search returned, with partial results) and failures while indexing or
-   * enriching alerts (the events were found). The rule type wrapper records a gap only for the
-   * errors outside this subset, i.e. a search request that failed outright.
-   */
-  nonGapErrors?: string[];
   userError?: boolean;
   warningMessages: string[];
   totalEventsFound?: number;

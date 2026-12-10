@@ -28,7 +28,6 @@ import {
   addToSearchAfterReturn,
   createSearchAfterReturnType,
   getUnprocessedExceptionsWarnings,
-  addShardFailures,
 } from '../utils/utils';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
 import { buildThresholdSignalHistory } from './build_signal_history';
@@ -167,7 +166,8 @@ export const thresholdExecutor = async ({
       });
     }
 
-    addShardFailures(result, [...previousSearchErrors, ...searchErrors]);
+    result.errors.push(...previousSearchErrors);
+    result.errors.push(...searchErrors);
     result.warningMessages.push(...warnings);
     result.searchAfterTimes = searchDurations;
     scheduleNotificationResponseActionsService({

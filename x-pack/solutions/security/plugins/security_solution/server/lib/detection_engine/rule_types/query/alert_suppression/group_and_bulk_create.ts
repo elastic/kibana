@@ -22,7 +22,6 @@ import {
   getMaxSignalsWarning,
   getTotalHitsValue,
   mergeReturns,
-  addShardFailures,
 } from '../../utils/utils';
 import type { SuppressionBucket } from './wrap_suppressed_alerts';
 import { wrapSuppressedAlerts } from './wrap_suppressed_alerts';
@@ -219,7 +218,7 @@ export const groupAndBulkCreate = async ({
         toReturn.loggedRequests = loggedRequests;
       }
       toReturn.searchAfterTimes.push(searchDuration);
-      addShardFailures(toReturn, searchErrors);
+      toReturn.errors.push(...searchErrors);
       toReturn.warningMessages.push(...searchWarnings);
       toReturn.totalEventsFound = getTotalHitsValue(searchResult.hits.total);
 

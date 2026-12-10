@@ -154,7 +154,6 @@ export const searchAfterAndBulkCreateFactory = async ({
           createSearchAfterReturnType({
             searchAfterTimes: [searchDuration],
             errors: searchErrors,
-            nonGapErrors: searchErrors,
             warningMessages: searchWarnings,
           }),
         ]);

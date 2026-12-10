@@ -27,7 +27,6 @@ import {
   getMaxSignalsWarning,
   getSuppressionMaxSignalsWarning,
   stringifyAfterKey,
-  addShardFailures,
 } from '../utils/utils';
 import type { GenericBulkCreateResponse } from '../utils/bulk_create_with_suppression';
 import { buildEventsSearchQuery } from '../utils/build_events_query';
@@ -193,7 +192,7 @@ export const multiTermsComposite = async ({
     });
 
     result.searchAfterTimes.push(pageSearchDuration);
-    addShardFailures(result, pageSearchErrors);
+    result.errors.push(...pageSearchErrors);
     result.warningMessages.push(...pageSearchWarnings);
     loggedRequests.push(...pageSearchLoggedRequests);
     logger.debug(`Time spent on phase 2 terms agg: ${pageSearchDuration}`);
@@ -257,7 +256,7 @@ export const multiTermsComposite = async ({
           : undefined,
       });
       result.searchAfterTimes.push(docFetchSearchDuration);
-      addShardFailures(result, docFetchSearchErrors);
+      result.errors.push(...docFetchSearchErrors);
       result.warningMessages.push(...docFetchSearchWarnings);
       loggedRequests.push(...docFetchLoggedRequests);
 

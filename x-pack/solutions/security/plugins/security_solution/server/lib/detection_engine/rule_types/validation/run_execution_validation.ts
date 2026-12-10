@@ -43,44 +43,6 @@ export interface RunExecutionValidationResult {
  * threat index validation (for indicator match rules), timestamp field checks,
  * and frozen indices detection. Returns warnings and whether execution should be skipped.
  */
-/**
- * Whether any index, alias or data stream matches the (non-excluding) input patterns, regardless
- * of whether it can be read. Resolving fails (and resolves to `false`) when the user lacks
- * `view_index_metadata`, in which case the run is skipped as before.
- */
-const indexNamesResolve = async ({
-  scopedClusterClient,
-  inputIndex,
-  ruleExecutionLogger,
-}: {
-  scopedClusterClient: IScopedClusterClient;
-  inputIndex: string[];
-  ruleExecutionLogger: IRuleExecutionLogForExecutors;
-}): Promise<boolean> => {
-  const names = inputIndex.filter((pattern) => !pattern.startsWith('-'));
-  if (names.length === 0) {
-    return false;
-  }
-  try {
-    const resolved = await withSecuritySpan('resolveIndex', () =>
-      scopedClusterClient.asCurrentUser.indices.resolveIndex({
-        name: names,
-        expand_wildcards: 'open',
-        allow_no_indices: true,
-        ignore_unavailable: true,
-      })
-    );
-    return (
-      resolved.indices.length > 0 ||
-      resolved.aliases.length > 0 ||
-      resolved.data_streams.length > 0
-    );
-  } catch (exc) {
-    ruleExecutionLogger.debug(`Resolving index names ${JSON.stringify(names)} failed: ${exc}`);
-    return false;
-  }
-};
-
 export const runExecutionValidation = async (
   options: RunExecutionValidationParams
 ): Promise<RunExecutionValidationResult> => {
@@ -125,23 +87,10 @@ export const runExecutionValidation = async (
     ruleExecutionLogger.logMetric('matched_indices_count', matchedIndices?.length);
 
     if (matchedIndexPatterns.length === 0) {
-      // Field capabilities match nothing both when no index exists and when the indices exist
-      // but cannot be read (a read block, no available shard): the fetcher reports an error as
-      // an empty match. Resolving the names tells the two apart, so that a rule over an unreadable
-      // index runs, fails its search with the real error and records a gap for the window instead
-      // of being skipped as if the index did not exist.
-      if (await indexNamesResolve({ scopedClusterClient, inputIndex, ruleExecutionLogger })) {
-        ruleExecutionLogger.debug(
-          `No field capabilities for the indices matching ${JSON.stringify(
-            inputIndex
-          )} although they resolve; running the rule so that the search reports the failure.`
-        );
-      } else {
-        warnings.push(
-          `Unable to find matching indices for rule ${ruleName}. This warning will persist until one of the following occurs: a matching index is created or the rule is disabled.`
-        );
-        skipExecution = true;
-      }
+      warnings.push(
+        `Unable to find matching indices for rule ${ruleName}. This warning will persist until one of the following occurs: a matching index is created or the rule is disabled.`
+      );
+      skipExecution = true;
     }
   } catch (exc) {
     warnings.push(`Encountered an error validating index patterns: ${exc}`);
@@ -153,26 +102,10 @@ export const runExecutionValidation = async (
         await indexPatterns.getIndexPatternMatches(params.threatIndex);
 
       if (matchedThreatIndexPatterns.length === 0) {
-        // Same distinction as for the source indices above: an unreadable threat index runs and
-        // fails its search, a missing one skips the run.
-        if (
-          await indexNamesResolve({
-            scopedClusterClient,
-            inputIndex: params.threatIndex,
-            ruleExecutionLogger,
-          })
-        ) {
-          ruleExecutionLogger.debug(
-            `No field capabilities for the threat indices matching ${JSON.stringify(
-              params.threatIndex
-            )} although they resolve; running the rule so that the search reports the failure.`
-          );
-        } else {
-          warnings.push(
-            `Unable to find matching threat indicator indices for rule ${ruleName}. This warning will persist until one of the following occurs: a matching threat index is created or the rule is disabled.`
-          );
-          skipExecution = true;
-        }
+        warnings.push(
+          `Unable to find matching threat indicator indices for rule ${ruleName}. This warning will persist until one of the following occurs: a matching threat index is created or the rule is disabled.`
+        );
+        skipExecution = true;
       }
     } catch (exc) {
       warnings.push(`Encountered an error validating threat index patterns: ${exc}`);

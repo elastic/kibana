@@ -38,7 +38,6 @@ import {
   getMaxSignalsWarning,
   getSuppressionMaxSignalsWarning,
   stringifyAfterKey,
-  addShardFailures,
 } from '../utils/utils';
 import {
   alertSuppressionTypeGuard,
@@ -224,7 +223,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
         logger.debug(`Time spent on composite agg: ${searchDuration}`);
 
         result.searchAfterTimes.push(searchDuration);
-        addShardFailures(result, searchErrors);
+        result.errors.push(...searchErrors);
         result.warningMessages.push(...searchWarnings);
 
         if (!searchResult.aggregations) {
@@ -379,7 +378,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
               : undefined,
           });
           result.searchAfterTimes.push(pageSearchDuration);
-          addShardFailures(result, pageSearchErrors);
+          result.errors.push(...pageSearchErrors);
           result.warningMessages.push(...pageSearchWarnings);
           loggedRequests.push(...pageSearchLoggedRequests);
 
@@ -459,7 +458,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
                     : undefined,
                 });
                 result.searchAfterTimes.push(docFetchSearchDuration);
-                addShardFailures(result, docFetchSearchErrors);
+                result.errors.push(...docFetchSearchErrors);
                 result.warningMessages.push(...docFetchSearchWarnings);
                 loggedRequests.push(...docFetchLoggedRequests);
 

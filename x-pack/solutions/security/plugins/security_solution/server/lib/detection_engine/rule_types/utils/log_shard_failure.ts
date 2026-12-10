@@ -9,7 +9,6 @@ import type { ShardFailure } from '@elastic/elasticsearch/lib/api/types';
 import type { IRuleExecutionLogForExecutors } from '../../rule_monitoring';
 import type { SearchAfterAndBulkCreateReturnType } from '../types';
 import * as i18n from '../translations';
-import { addShardFailures } from './utils';
 
 export const logShardFailures = (
   isSequenceQuery: boolean,
@@ -25,8 +24,7 @@ export const logShardFailures = (
     consoleLogLevel: 'error',
   });
   if (isSequenceQuery) {
-    // A sequence over a partial response fails the run, but the window was searched: not a gap.
-    addShardFailures(result, [shardFailureMessage]);
+    result.errors.push(shardFailureMessage);
   } else {
     result.warningMessages.push(shardFailureMessage);
   }

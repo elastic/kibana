@@ -39,7 +39,6 @@ import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import type { SanitizedRuleAction, GapReason } from '@kbn/alerting-plugin/common';
 import { gapReasonType } from '@kbn/alerting-plugin/common';
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
-import { checkErrorDetails } from './check_error_details';
 import type { TimestampOverride } from '../../../../../common/api/detection_engine/model/rule_schema';
 import type { Privilege } from '../../../../../common/api/detection_engine';
 import type {
@@ -480,90 +479,6 @@ export const getRuleRangeTuples = async ({
   };
 };
 
-export interface GapRange {
-  gte: string;
-  lte: string;
-}
-
-export interface UncoveredGap {
-  range: GapRange;
-  reason: GapReason | undefined;
-}
-
-/**
- * Builds the single gap to record for this run: the execution slices of the tuples whose search
- * failed, merged with the drift gap detected between runs.
- *
- * Gap fill replays a gap by running the rule at `gap.gte + n * interval` until it passes
- * `gap.lte`, with each replay deriving its query window from its own run time. So a failed
- * tuple is recorded as the interval that ended when it was executed, and the merged range is
- * aligned to that schedule, so that every replay searches the same window the failed run did.
- */
-export const getUncoveredGap = ({
-  driftGap,
-  driftGapReason,
-  uncoveredTuples,
-  intervalDuration,
-  startedAt,
-  originalTo,
-}: {
-  driftGap: GapRange | undefined;
-  driftGapReason: GapReason | undefined;
-  uncoveredTuples: RuleRangeTuple[];
-  intervalDuration: moment.Duration | null;
-  startedAt: Date;
-  originalTo: moment.Moment;
-}): UncoveredGap | undefined => {
-  // Every search completed: the drift gap, if any, is the only gap of this run.
-  if (uncoveredTuples.length === 0) {
-    return driftGap ? { range: driftGap, reason: driftGapReason } : undefined;
-  }
-
-  // Step 1: find when each failed tuple was executed. A tuple's `to` is its execution time minus
-  // the rule's `to` offset (`to: now-2m` searches up to two minutes before the run), and the
-  // offset is the same for every tuple of this run, so adding it back gives the execution time.
-  // For the first tuple that is `startedAt`; catch-up tuples ran one interval apart before it.
-  const toOffsetMs = startedAt.getTime() - originalTo.valueOf();
-
-  // Step 2: each failed tuple becomes the interval ending at its execution time. The slice is a
-  // whole interval, not the query window: the replay is scheduled one interval after the gap
-  // start, so a shorter slice would run it late. An unparsable interval (which gap fill cannot
-  // schedule anyway) falls back to the length of the query window.
-  const intervalMs =
-    intervalDuration != null && intervalDuration.asMilliseconds() > 0
-      ? intervalDuration.asMilliseconds()
-      : undefined;
-  const slices = uncoveredTuples.map((tuple) => {
-    const executedAt = tuple.to.valueOf() + toOffsetMs;
-    return { gte: executedAt - (intervalMs ?? tuple.to.diff(tuple.from)), lte: executedAt };
-  });
-
-  // Step 3: merge the slices with the drift gap into one bounding range, since the framework
-  // records one gap per run. A `rule_disabled` drift gap is merged too and keeps its reason, so
-  // the disabled period is not lost; auto fill skips that reason, so the failed slices in that
-  // case wait for a manual fill.
-  const ranges = [
-    ...slices,
-    ...(driftGap != null ? [{ gte: Date.parse(driftGap.gte), lte: Date.parse(driftGap.lte) }] : []),
-  ];
-  let gte = Math.min(...ranges.map((range) => range.gte));
-  const lte = Math.max(...ranges.map((range) => range.lte));
-
-  // Step 4: the drift gap starts at `previousStartedAt`, which is off the failed tuples' schedule
-  // by however much the rule drifted. Replays run at `gte + n * interval`, so move the start
-  // back to the nearest point on that schedule (less than one interval, over time the previous
-  // run already searched) so that the replays land on the failed tuples' execution times.
-  const latestSliceEnd = Math.max(...slices.map((slice) => slice.lte));
-  if (driftGap != null && intervalMs != null) {
-    gte = latestSliceEnd - Math.ceil((latestSliceEnd - gte) / intervalMs) * intervalMs;
-  }
-
-  return {
-    range: { gte: new Date(gte).toISOString(), lte: new Date(lte).toISOString() },
-    reason: driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN },
-  };
-};
-
 /**
  * Creates rule range tuples needed to cover gaps since the last rule run.
  * @param to moment.Moment representing the rules 'to' property
@@ -768,7 +683,6 @@ export const createSearchAfterReturnType = ({
   warningMessages,
   suppressedAlertsCount,
   totalEventsFound,
-  nonGapErrors,
 }: {
   success?: boolean | undefined;
   warning?: boolean;
@@ -782,7 +696,6 @@ export const createSearchAfterReturnType = ({
   warningMessages?: string[] | undefined;
   suppressedAlertsCount?: number | undefined;
   totalEventsFound?: number | undefined;
-  nonGapErrors?: string[] | undefined;
 } = {}): SearchAfterAndBulkCreateReturnType => {
   return {
     success: success ?? true,
@@ -796,7 +709,6 @@ export const createSearchAfterReturnType = ({
     errors: errors ?? [],
     warningMessages: warningMessages ?? [],
     suppressedAlertsCount: suppressedAlertsCount ?? 0,
-    ...(nonGapErrors != null && nonGapErrors.length > 0 ? { nonGapErrors } : {}),
   };
 };
 
@@ -816,9 +728,6 @@ export const addToSearchAfterReturn = ({
   current.bulkCreateTimes.push(next.bulkCreateDuration);
   current.enrichmentTimes.push(next.enrichmentDuration);
   current.errors = [...new Set([...current.errors, ...next.errors])];
-  if (next.errors.length > 0) {
-    current.nonGapErrors = [...new Set([...(current.nonGapErrors ?? []), ...next.errors])];
-  }
   if (next.suppressedItemsCount != null) {
     current.suppressedAlertsCount =
       (current.suppressedAlertsCount ?? 0) + next.suppressedItemsCount;
@@ -839,7 +748,6 @@ export const mergeReturns = (
       createdSignalsCount: existingCreatedSignalsCount,
       createdSignals: existingCreatedSignals,
       errors: existingErrors,
-      nonGapErrors: existingNonGapErrors,
       warningMessages: existingWarningMessages,
       suppressedAlertsCount: existingSuppressedAlertsCount,
       totalEventsFound: existingTotalEventsFound,
@@ -855,7 +763,6 @@ export const mergeReturns = (
       createdSignalsCount: newCreatedSignalsCount,
       createdSignals: newCreatedSignals,
       errors: newErrors,
-      nonGapErrors: newNonGapErrors,
       warningMessages: newWarningMessages,
       suppressedAlertsCount: newSuppressedAlertsCount,
       totalEventsFound: newTotalEventsFound,
@@ -871,72 +778,11 @@ export const mergeReturns = (
       createdSignalsCount: existingCreatedSignalsCount + newCreatedSignalsCount,
       createdSignals: [...existingCreatedSignals, ...newCreatedSignals],
       errors: [...new Set([...existingErrors, ...newErrors])],
-      ...(existingNonGapErrors != null || newNonGapErrors != null
-        ? {
-            nonGapErrors: [
-              ...new Set([...(existingNonGapErrors ?? []), ...(newNonGapErrors ?? [])]),
-            ],
-          }
-        : {}),
       warningMessages: [...existingWarningMessages, ...newWarningMessages],
       suppressedAlertsCount: (existingSuppressedAlertsCount ?? 0) + (newSuppressedAlertsCount ?? 0),
       totalEventsFound: (existingTotalEventsFound ?? 0) + (newTotalEventsFound ?? 0),
     };
   });
-};
-
-/**
- * Whether every failure of a range tuple is a user (configuration) error: an invalid query, a
- * missing index or field, insufficient privileges. Such a search fails identically on every run
- * and on every gap fill attempt, so recording a gap for it only adds noise and backfill churn.
- */
-export const hasOnlyUserErrors = (result: SearchAfterAndBulkCreateReturnType): boolean => {
-  if (result.userError) {
-    return true;
-  }
-  const gapErrors = getGapErrors(result);
-  return gapErrors.length > 0 && gapErrors.every((error) => checkErrorDetails(error).isUserError);
-};
-
-/**
- * The errors of a result that leave its window uncovered: everything in `errors` except the
- * `nonGapErrors` (shard failures of a response that did return, and alert write failures).
- */
-const getGapErrors = (result: SearchAfterAndBulkCreateReturnType): string[] => {
-  const nonGapErrors = new Set(result.nonGapErrors ?? []);
-  return result.errors.filter((error) => !nonGapErrors.has(error));
-};
-
-/**
- * Whether the search for a range tuple completed, i.e. every search request for the window
- * returned a response. A response with failed shards and a response whose alerts could not all be
- * written both count as completed: the window was searched (partially, in the first case, which
- * the execution status reports), and replaying it would not recover anything that a repeated
- * search is expected to find, while it could duplicate alerts that were written.
- */
-export const didSearchComplete = (result: SearchAfterAndBulkCreateReturnType): boolean => {
-  if (getGapErrors(result).length > 0) {
-    return false;
-  }
-  // `success` is also false when only non-gap errors occurred; any other failure (an exception
-  // thrown while searching, or a rule type that reported failure without an error message) means
-  // the window was not searched.
-  return result.success || (result.nonGapErrors ?? []).length > 0;
-};
-
-/**
- * Adds shard failures reported by a search response to a result. They are errors (the execution
- * status reports them) but not gap errors: the search returned, so the window is not replayed.
- */
-export const addShardFailures = (
-  result: SearchAfterAndBulkCreateReturnType,
-  shardFailures: string[]
-) => {
-  if (shardFailures.length === 0) {
-    return;
-  }
-  result.errors.push(...shardFailures);
-  result.nonGapErrors = [...new Set([...(result.nonGapErrors ?? []), ...shardFailures])];
 };
 
 export const getTotalHitsValue = (totalHits: number | { value: number } | undefined): number =>
