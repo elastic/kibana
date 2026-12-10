@@ -476,6 +476,40 @@ describe('actionTypeRegistry', () => {
       expect(actionTypeRegistry.get('catalog-type', '1.4').spec?.metadata.displayName).toBe('v1.4');
     });
 
+    test('markUnbuildableVersion throws cannot_build even when no version of the type was built', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.markUnbuildableVersion('all-unbuildable', '1.4');
+
+      expect(() => actionTypeRegistry.get('all-unbuildable', '1.4')).toThrow(
+        SpecVersionUnavailableError
+      );
+      try {
+        actionTypeRegistry.get('all-unbuildable', '1.4');
+      } catch (err) {
+        expect(err).toMatchObject({
+          reason: 'cannot_build',
+          actionTypeId: 'all-unbuildable',
+          specVersion: '1.4',
+        });
+      }
+    });
+
+    test('picks the highest version for the summary entry regardless of registration order when no 1.y exists', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-v2', '2.1', { globalAuthHeaders: { 'x-version': '2.1' } }),
+        '2.1'
+      );
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-v2', '2.0', { globalAuthHeaders: { 'x-version': '2.0' } }),
+        '2.0'
+      );
+
+      expect(actionTypeRegistry.get('catalog-v2').globalAuthHeaders).toEqual({
+        'x-version': '2.1',
+      });
+    });
+
     test('ignores duplicate version and keeps initial metadata fixed', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       actionTypeRegistry.registerNewVersion(

@@ -29,10 +29,34 @@ import {
   DEFAULT_CONNECTOR_SPEC_VERSION,
   findSpecVersion,
   isExactSpecVersion,
+  parseSpecVersion,
 } from './lib/resolve_connector_spec_version';
 import { SpecVersionUnavailableError } from './lib/errors';
 import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
 import { isSandboxCapableConnectorType } from './application/connector/lib/is_sandbox_capable_connector';
+
+const findDefaultSpecVersion = (specs: Map<string, ConnectorSpec>): string | undefined => {
+  const latestV1 = findSpecVersion(specs, DEFAULT_CONNECTOR_SPEC_VERSION);
+  if (latestV1) {
+    return latestV1;
+  }
+
+  let highest: { version: string; major: number; minor: number } | undefined;
+  for (const version of specs.keys()) {
+    const parsed = parseSpecVersion(version);
+    if (parsed?.minor === undefined) {
+      continue;
+    }
+    if (
+      !highest ||
+      parsed.major > highest.major ||
+      (parsed.major === highest.major && parsed.minor > highest.minor)
+    ) {
+      highest = { version, major: parsed.major, minor: parsed.minor };
+    }
+  }
+  return highest?.version;
+};
 
 export interface ActionTypeRegistryOpts {
   licensing: LicensingPluginSetup;
@@ -306,7 +330,7 @@ export class ActionTypeRegistry {
     specs.set(version, actionType.spec);
     existingVersions.set(version, { ...typedActionType, specs });
 
-    const defaultVersion = findSpecVersion(specs, DEFAULT_CONNECTOR_SPEC_VERSION) ?? version;
+    const defaultVersion = findDefaultSpecVersion(specs) ?? version;
     const defaultType = existingVersions.get(defaultVersion)!;
     this.actionTypes.set(id, {
       ...defaultType,
@@ -349,6 +373,13 @@ export class ActionTypeRegistry {
     options?: { requireMajorOne?: boolean }
   ): ActionType<Config, Secrets, Params, ExecutorResultData> {
     if (!this.has(id)) {
+      if (version !== undefined && this.unbuildableSpecVersions.get(id)?.has(version)) {
+        throw new SpecVersionUnavailableError({
+          reason: 'cannot_build',
+          actionTypeId: id,
+          specVersion: version,
+        });
+      }
       throw Boom.badRequest(
         i18n.translate('xpack.actions.actionTypeRegistry.get.missingActionTypeErrorMessage', {
           defaultMessage: 'Action type "{id}" is not registered.',

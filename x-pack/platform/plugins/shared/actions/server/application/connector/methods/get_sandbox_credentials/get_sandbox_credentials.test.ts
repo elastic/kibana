@@ -440,6 +440,69 @@ describe('getSandboxCredentials()', () => {
     });
   });
 
+  it('checks sandbox auth eligibility against the pinned spec version instead of the latest version', async () => {
+    const versionedId = '.versioned-sandbox-auth';
+    actionTypeRegistry.registerNewVersion(
+      getConnectorType({
+        id: versionedId,
+        spec: { metadata: { id: versionedId } } as unknown as ConnectorSpec,
+        getSandboxHosts: getTestSandboxHosts,
+        sandboxSupportedAuthTypes: [],
+        validate: {
+          config: { schema: z.object({ apiUrl: z.string().optional() }).passthrough() },
+          secrets: secretsSchema,
+        },
+        executor: undefined,
+      }),
+      '1.0'
+    );
+    actionTypeRegistry.registerNewVersion(
+      getConnectorType({
+        id: versionedId,
+        spec: { metadata: { id: versionedId } } as unknown as ConnectorSpec,
+        getSandboxHosts: getTestSandboxHosts,
+        sandboxSupportedAuthTypes: ['basic'],
+        validate: {
+          config: { schema: z.object({ apiUrl: z.string().optional() }).passthrough() },
+          secrets: secretsSchema,
+        },
+        executor: undefined,
+      }),
+      '1.1'
+    );
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: {
+        actionTypeId: versionedId,
+        name: 'pinned-v1.0',
+        specVersion: '1.0',
+        config: { apiUrl: 'https://example.com' },
+        secrets: {},
+        isMissingSecrets: false,
+      },
+    });
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: {
+        actionTypeId: versionedId,
+        name: 'pinned-v1.0',
+        specVersion: '1.0',
+        config: { apiUrl: 'https://example.com' },
+        secrets: { authType: 'basic', username: 'u', password: 'p' },
+        isMissingSecrets: false,
+      },
+    });
+
+    await expect(actionsClient.getSandboxCredentials({ id: defaultConnectorId })).rejects.toThrow(
+      `Unable to get sandbox credentials for ${versionedId}: auth type "basic" does not support sandbox`
+    );
+  });
+
   describe('authorization', () => {
     it('ensures the caller can execute the connector', async () => {
       unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());

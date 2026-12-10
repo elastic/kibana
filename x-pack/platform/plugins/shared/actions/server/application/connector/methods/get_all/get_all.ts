@@ -144,6 +144,7 @@ async function getAllHelper({
       sandboxCapableOnly
         ? isSandboxCapableConnector({
             actionTypeId: connector.actionTypeId,
+            specVersion: connector.specVersion,
             connectorId: connector.id,
             config: connector.config,
             actionTypeRegistry: connectorTypeRegistry,
