@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PrSkipRules } from '#pipeline-utils';
 import { runPreBuild } from './pre_build.ts';
 import { postFrequentCancellationsTip } from './frequent_cancellations_tip.ts';
 import { getEvalTriggerStep } from '../../../pipelines/evals/eval_pipeline.ts';
+import type { PrSkipRules } from '#pipeline-utils';
 import {
   areChangesSkippable,
   doAnyChangesMatch,
