@@ -344,6 +344,26 @@ apiTest.describe(
       expect(tooBig).toHaveStatusCode(400);
     });
 
+    apiTest(
+      'rejects more than 100 values in a filter or in the selected values with 400',
+      async ({ apiClient }) => {
+        const tooMany = Array.from({ length: 101 }, (_, index) => `value-${index}`);
+        const inFilter = await postValues(apiClient, {
+          ...BASE,
+          attribute: CLUSTER,
+          filters: { [NAMESPACE]: tooMany },
+        });
+        const inSelected = await postValues(apiClient, {
+          ...BASE,
+          attribute: CLUSTER,
+          selected: tooMany,
+        });
+
+        expect(inFilter).toHaveStatusCode(400);
+        expect(inSelected).toHaveStatusCode(400);
+      }
+    );
+
     apiTest('rejects documentFilter in the body with 400', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
         ...BASE,
