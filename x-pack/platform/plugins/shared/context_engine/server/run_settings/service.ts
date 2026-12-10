@@ -29,12 +29,14 @@ import { RunSettingsValidationError, RunSettingsWorkflowNotFoundError } from './
 import { managedKindOfWorkflowId } from './managed_automations';
 import type { RecordCreatedWhilePaused } from './paused_snapshot';
 import { overwritesOf, planRunSettings, type RunSettingsPlan } from './translate';
-import { observeWorkflows, type WorkflowObservation } from './workflow_state';
+import { observeWorkflows, type WorkflowObservation, type WorkflowsAccess } from './workflow_state';
 
 interface CallParams {
   aiIndexId: string;
   spaceId: string;
   request: KibanaRequest;
+  /** What the caller may read of the workflows. Missing: everything. */
+  access?: WorkflowsAccess;
 }
 
 export interface RunSettingsService {
@@ -79,7 +81,7 @@ export interface RunSettingsServiceDeps {
 }
 
 /** Sets the interval of the scheduled trigger of a workflow's YAML, or `undefined` when it has none. */
-const withScheduledInterval = (yaml: string, minutes: number): string | undefined => {
+const withScheduledInterval = (yaml: string, interval: string): string | undefined => {
   const document = parseDocument(yaml);
   const triggers = document.get('triggers');
   if (!isSeq(triggers)) {
@@ -91,7 +93,7 @@ const withScheduledInterval = (yaml: string, minutes: number): string | undefine
     }
     const options = trigger.get('with');
     if (isMap(options) && options.has('every')) {
-      options.set('every', `${minutes}m`);
+      options.set('every', interval);
       return document.toString();
     }
   }
@@ -118,12 +120,14 @@ export const createRunSettingsService = ({
   const observe = async (
     aiIndex: AiIndexItem,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    access?: WorkflowsAccess
   ): Promise<WorkflowObservation[]> =>
     observeWorkflows({
       aiIndex,
       spaceId,
       request,
+      ...(access && { access }),
       client: await getManagedWorkflowsClient(),
       workflowsManagement: await getWorkflowsManagement(),
     });
@@ -133,9 +137,10 @@ export const createRunSettingsService = ({
     spaceId,
     request,
     memoryEnabled,
+    access,
   }: CallParams & { memoryEnabled: boolean }) => {
     const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
-    const observations = await observe(aiIndex, spaceId, request);
+    const observations = await observe(aiIndex, spaceId, request, access);
     return {
       aiIndex,
       observations,
@@ -429,7 +434,7 @@ export const createRunSettingsService = ({
         if (!workflowsManagement || !detail?.yaml) {
           throw new RunSettingsWorkflowNotFoundError(workflowId);
         }
-        const yaml = withScheduledInterval(detail.yaml, minutes);
+        const yaml = withScheduledInterval(detail.yaml, interval);
         if (yaml === undefined) {
           throw new RunSettingsValidationError('This automation does not run on a schedule.');
         }

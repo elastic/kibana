@@ -315,6 +315,50 @@ describe('dreaming schedule and run settings', () => {
     expect(enabledCalls(dreamingId)).toEqual([]);
   });
 
+  it('backfills a batch workflow from the values its parent was installed with, so a row-edited interval survives an upgrade', async () => {
+    const values = (intervalMinutes: number) => ({
+      aiIndexId: 'support',
+      instanceKey: 'support-key',
+      intervalMinutes,
+      memoriesIndex: 'idx',
+      connectorId: '',
+      instructions: '',
+      factTypes: [],
+      entityTypes: [],
+      relationshipTypes: [],
+    });
+    const listed = [
+      {
+        workflowId: 'p1',
+        spaceId: SPACE,
+        definitionId: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+        templateValues: values(360),
+        documentVersion: 1,
+      },
+      {
+        workflowId: 'p2',
+        spaceId: SPACE,
+        definitionId: CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
+        templateValues: values(180),
+        documentVersion: 1,
+      },
+    ];
+    (client as unknown as { listInstalledWorkflowStates: jest.Mock }).listInstalledWorkflowStates =
+      jest.fn().mockResolvedValue(listed);
+    client.getInstalledWorkflowState.mockResolvedValue(null);
+    client.getInstalledWorkflowState
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({} as never)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({} as never);
+
+    await service().installMissingBatchWorkflows();
+
+    const intervals = installCalls().map(({ values: v }) => v.intervalMinutes);
+    expect(intervals).toEqual([360, 180]);
+    expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+  });
+
   it('uninstalls relationships and tidy up with Link relationships and Tidy up off, and installs them again when on', async () => {
     const off = aiIndex({
       run_automations: { link_relationships: false },

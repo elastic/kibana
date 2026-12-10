@@ -33,6 +33,7 @@ describe('run settings routes', () => {
   let routes: Record<string, Registered>;
   let service: jest.Mocked<RunSettingsService>;
   const response = httpServerMock.createResponseFactory();
+  const auditLog = jest.fn();
 
   beforeEach(() => {
     routes = {};
@@ -73,6 +74,10 @@ describe('run settings routes', () => {
       {
         core: Promise.resolve({
           uiSettings: { client: { get: async () => true } },
+          security: {
+            authc: { getCurrentUser: () => ({ username: 'ana' }) },
+            audit: { logger: { log: auditLog } },
+          },
         }),
       } as never,
       httpServerMock.createKibanaRequest(request),
@@ -128,7 +133,10 @@ describe('run settings routes', () => {
     const ctx = {
       core: Promise.resolve({
         uiSettings: { client: { get: async () => true } },
-        security: { authc: { getCurrentUser: () => ({ username: 'ana' }) } },
+        security: {
+          authc: { getCurrentUser: () => ({ username: 'ana' }) },
+          audit: { logger: { log: auditLog } },
+        },
       }),
     } as never;
     for (const [key, method] of [
@@ -184,5 +192,91 @@ describe('run settings routes', () => {
     ).not.toThrow();
     expect(() => body!.validate({ budget: 'huge' })).toThrow();
     expect(() => body!.validate({ knobs: { learn_every: 'x'.repeat(100) } })).toThrow();
+  });
+
+  describe('audit', () => {
+    const events = () => auditLog.mock.calls.map(([event]) => event);
+
+    it('logs an update for a PUT, a pause, a resume and a row schedule change', async () => {
+      await call(`PUT:${AI_INDEX_RUN_SETTINGS_PATH}`, {
+        params: { aiIndexId: 'support' },
+        query: {},
+        body: { budget: 'heavy' },
+      });
+      await call(`POST:${AI_INDEX_RUN_SETTINGS_PAUSE_PATH}`, { params: { aiIndexId: 'support' } });
+      await call(`POST:${AI_INDEX_RUN_SETTINGS_RESUME_PATH}`, { params: { aiIndexId: 'support' } });
+      await call(`PUT:${AI_INDEX_RUN_SETTINGS_WORKFLOW_PATH}`, {
+        params: { aiIndexId: 'support', workflowId: 'wf' },
+        body: { interval: '6h' },
+      });
+
+      expect(events()).toHaveLength(4);
+      for (const event of events()) {
+        expect(event.event).toMatchObject({ action: 'ai_index_update' });
+        expect(event.event.outcome).not.toBe('failure');
+        expect(event.error).toBeUndefined();
+      }
+    });
+
+    it('logs the failure of a write', async () => {
+      service.put.mockRejectedValueOnce(new RunSettingsValidationError('nope'));
+
+      await call(`PUT:${AI_INDEX_RUN_SETTINGS_PATH}`, {
+        params: { aiIndexId: 'support' },
+        query: {},
+        body: {},
+      });
+
+      expect(events()).toEqual([
+        expect.objectContaining({ event: expect.objectContaining({ outcome: 'failure' }) }),
+      ]);
+    });
+
+    it('logs nothing for a dry run or a read', async () => {
+      await call(`PUT:${AI_INDEX_RUN_SETTINGS_PATH}`, {
+        params: { aiIndexId: 'support' },
+        query: { dry_run: true },
+        body: { budget: 'light' },
+      });
+      await call(`GET:${AI_INDEX_RUN_SETTINGS_PATH}`, { params: { aiIndexId: 'support' } });
+
+      expect(auditLog).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('what the caller may read of the workflows', () => {
+    const callWith = (authzResult: Record<string, boolean>) =>
+      routes[`GET:${AI_INDEX_RUN_SETTINGS_PATH}`].handler(
+        { core: Promise.resolve({ uiSettings: { client: { get: async () => true } } }) } as never,
+        httpServerMock.createKibanaRequest({
+          params: { aiIndexId: 'support' },
+          kibanaRequestState: {
+            requestId: '1',
+            requestUuid: '123e4567-e89b-12d3-a456-426614174000',
+            startTime: 0,
+            authzResult,
+          },
+        }),
+        response
+      );
+
+    it('passes what authorization found to the service', async () => {
+      await callWith({
+        [WorkflowsManagementApiActions.read]: true,
+        [WorkflowsManagementApiActions.readManaged]: false,
+      });
+
+      expect(service.get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ access: { read: true, readManaged: false } })
+      );
+    });
+
+    it('reads nothing of the workflows when authorization says nothing', async () => {
+      await callWith({});
+
+      expect(service.get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ access: { read: false, readManaged: false } })
+      );
+    });
   });
 });

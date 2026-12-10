@@ -30,6 +30,8 @@ import {
   RunSettingsWorkflowNotFoundError,
 } from '../run_settings/errors';
 import type { RunSettingsService } from '../run_settings/service';
+import type { WorkflowsAccess } from '../run_settings/workflow_state';
+import { AiIndexAuditAction, aiIndexAuditEvent } from '../audit/audit_events';
 import { formatErrorMessage } from '../utils/format_es_error';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import { aiIndexIdParamsSchema } from './schemas/ai_indices_schema';
@@ -59,7 +61,21 @@ export const RUN_SETTINGS_WRITE_SECURITY: RouteSecurity = {
       apiPrivileges.writeContextEngine,
       ...WorkflowsManagementOperationPrivileges.update,
     ],
+    extendedPrivileges: [...WorkflowsManagementOperationPrivileges.readManaged],
   },
+};
+
+/**
+ * What the caller may read of the workflows, from the single check route authorization made. The
+ * response leaves out the workflows it may not read.
+ */
+const workflowsAccessOf = (request: KibanaRequest): WorkflowsAccess => {
+  const has = (privileges: readonly string[]) =>
+    privileges.every((privilege) => request.authzResult?.[privilege] === true);
+  return {
+    read: has(WorkflowsManagementOperationPrivileges.read),
+    readManaged: has(WorkflowsManagementOperationPrivileges.readManaged),
+  };
 };
 
 const handleRunSettingsError = (
@@ -119,6 +135,7 @@ export const registerRunSettingsRoutes = ({
             aiIndexId,
             spaceId,
             request,
+            access: workflowsAccessOf(request),
             memoryEnabled: await isMemoryEnabled(request),
           });
           return response.ok({ body });
@@ -148,18 +165,34 @@ export const registerRunSettingsRoutes = ({
           },
         },
       },
-      withContextEngineFeatureFlag(async (_ctx, request, response) => {
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         const memoryEnabled = await isMemoryEnabled(request);
+        const isDryRun = request.query.dry_run === true;
         try {
           const service = getRunSettingsService();
-          const params = { aiIndexId, spaceId, request, body: request.body, memoryEnabled };
-          if (request.query.dry_run === true) {
+          const params = {
+            aiIndexId,
+            spaceId,
+            request,
+            access: workflowsAccessOf(request),
+            body: request.body,
+            memoryEnabled,
+          };
+          if (isDryRun) {
             return response.ok({ body: await service.dryRun(params) });
           }
-          return response.ok({ body: await service.put(params) });
+          const body = await service.put(params);
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
+          return response.ok({ body });
         } catch (error) {
+          if (!isDryRun) {
+            auditLogger.log(
+              aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+            );
+          }
           return handleRunSettingsError(error, response, logger);
         }
       })
@@ -185,6 +218,7 @@ export const registerRunSettingsRoutes = ({
           validate: { request: { params: aiIndexIdParamsSchema } },
         },
         withContextEngineFeatureFlag(async (ctx, request, response) => {
+          const auditLogger = (await ctx.core).security.audit.logger;
           const { aiIndexId } = request.params;
           const spaceId = resolveSpaceId(await getSpaces(), request);
           try {
@@ -192,11 +226,18 @@ export const registerRunSettingsRoutes = ({
               aiIndexId,
               spaceId,
               request,
+              access: workflowsAccessOf(request),
               userName: await userNameOf(ctx),
               memoryEnabled: await isMemoryEnabled(request),
             });
+            auditLogger.log(
+              aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId })
+            );
             return response.ok({ body });
           } catch (error) {
+            auditLogger.log(
+              aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+            );
             return handleRunSettingsError(error, response, logger);
           }
         })
@@ -234,7 +275,8 @@ export const registerRunSettingsRoutes = ({
           },
         },
       },
-      withContextEngineFeatureFlag(async (_ctx, request, response) => {
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, workflowId } = request.params;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
@@ -242,12 +284,17 @@ export const registerRunSettingsRoutes = ({
             aiIndexId,
             spaceId,
             request,
+            access: workflowsAccessOf(request),
             workflowId,
             interval: request.body.interval,
             memoryEnabled: await isMemoryEnabled(request),
           });
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+          );
           return handleRunSettingsError(error, response, logger);
         }
       })

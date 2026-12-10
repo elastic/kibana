@@ -11,6 +11,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import React from 'react';
 import { DREAMING_DISABLED, type AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
+import type { BudgetTier } from '../../../../../common/run_settings_model';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
 import { useRunSettings } from '../../../hooks/use_run_settings';
 import { isDreamingSetUp } from '../../dreaming_config/dreaming_config_editor';
@@ -39,10 +40,15 @@ interface DreamingContentProps {
   aiIndexId: string;
   dreaming: AiIndexDreamingConfig;
   isSetUp: boolean;
+  /** The tier the budget shows, stored with the first save. */
+  shownTier?: BudgetTier;
 }
 
-const DreamingContent = ({ aiIndexId, dreaming, isSetUp }: DreamingContentProps) => {
-  const editor = useDreamingContentEditor(aiIndexId, dreaming, { isSetUp });
+const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingContentProps) => {
+  const editor = useDreamingContentEditor(aiIndexId, dreaming, {
+    isSetUp,
+    ...(shownTier && { budgetOnFirstSave: shownTier }),
+  });
   useSaveBarSection({
     id: 'dreaming',
     order: 1,
@@ -131,6 +137,8 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
             aiIndexId={aiIndex.id}
             dreaming={dreaming}
             isSetUp={isSetUp}
+            {...(runSettings &&
+              runSettings.budget !== 'custom' && { shownTier: runSettings.budget })}
           />
         </>
       )}

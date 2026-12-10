@@ -33,6 +33,16 @@ export interface WorkflowObservation {
   valid: boolean;
 }
 
+/** What the caller may read of the workflows of an AI index. */
+export interface WorkflowsAccess {
+  /** Read the workflows that are not managed. */
+  read: boolean;
+  /** Read the managed workflows. */
+  readManaged: boolean;
+}
+
+export const FULL_WORKFLOWS_ACCESS: WorkflowsAccess = { read: true, readManaged: true };
+
 const TEMPLATE_TAGS: ReadonlySet<string> = new Set(Object.values(AUTOMATION_TEMPLATE_TAGS));
 
 const scheduledIntervalOf = (
@@ -64,12 +74,14 @@ export const observeWorkflows = async ({
   request,
   client,
   workflowsManagement,
+  access = FULL_WORKFLOWS_ACCESS,
 }: {
   aiIndex: AiIndexItem;
   spaceId: string;
   request: KibanaRequest;
   client: Pick<PluginScopedManagedWorkflowsApi, 'getInstalledWorkflowState'>;
   workflowsManagement: Pick<WorkflowEnablementApi, 'getWorkflow'> | undefined;
+  access?: WorkflowsAccess;
 }): Promise<WorkflowObservation[]> => {
   const observations: WorkflowObservation[] = [];
   const readDetail = async (workflowId: string) => {
@@ -90,7 +102,10 @@ export const observeWorkflows = async ({
       const stored = (state.templateValues as Record<string, unknown> | null)?.[
         INTERVAL_VALUE_KEY[kind]
       ];
-      const detail = await readDetail(workflowId);
+      // Without the privilege to read managed workflows, the document says whether they run.
+      const detail = access.readManaged
+        ? await readDetail(workflowId)
+        : { enabled: aiIndex.run_automations?.paused !== true, valid: true, name: undefined };
       const observation: WorkflowObservation = {
         workflowId,
         name: detail?.name ?? workflowId,
@@ -110,8 +125,9 @@ export const observeWorkflows = async ({
     ({ type, value }) =>
       type === 'workflow' && managedKindOfWorkflowId(value, aiIndex.id, spaceId) === undefined
   );
+  // What a caller who cannot read workflows may not see: the names and state of the others.
   const others = await Promise.all(
-    attached.map(async ({ value: workflowId }) => {
+    (access.read ? attached : []).map(async ({ value: workflowId }) => {
       const detail = await readDetail(workflowId);
       if (!detail) {
         const missing: WorkflowObservation = {

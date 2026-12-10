@@ -740,7 +740,7 @@ describe('AutomationRow table row', () => {
       renderAutomationRow({ row: defaultRow });
 
       expect(screen.getByTestId('contextAutomationNextRun')).toHaveTextContent(
-        /in 30 minutes|in 29 minutes/
+        /Est\. in (29|30) minutes/
       );
     });
   });
@@ -758,6 +758,24 @@ describe('AutomationRow table row', () => {
       expect(button).toBeDisabled();
       fireEvent.click(button);
       expect(mockRunAutomation).not.toHaveBeenCalled();
+    });
+
+    it('gives the reason a paused or invalid row cannot run in the accessible name of Run', () => {
+      renderAutomationRow({ ...runnable, row: { ...defaultRow, enabled: false } });
+
+      expect(
+        screen.getByRole('button', {
+          name: 'Run My Workflow. Not available: This automation is paused. Resume it to run it.',
+        })
+      ).toBeDisabled();
+    });
+
+    it('names the invalid reason too', () => {
+      renderAutomationRow({ ...runnable, row: { ...defaultRow, valid: false } });
+
+      expect(
+        screen.getByRole('button', { name: /Not available: This workflow is invalid/ })
+      ).toBeDisabled();
     });
 
     it('names the row in its label', () => {

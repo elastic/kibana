@@ -236,6 +236,33 @@ describe('createRunSettingsService', () => {
     });
   });
 
+  describe('what the caller may read of the workflows', () => {
+    it('leaves out the other workflows when the caller cannot read workflows, and reads no detail', async () => {
+      const settings = await create().get({
+        ...params,
+        access: { read: false, readManaged: true },
+      });
+
+      expect(settings.workflows.map(({ owner }) => owner)).not.toContain('custom');
+      expect(workflowsManagement.getWorkflow).not.toHaveBeenCalledWith(
+        'custom-1',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('does not read managed workflows without the privilege, and reads them as on unless paused', async () => {
+      const settings = await create().get({
+        ...params,
+        access: { read: false, readManaged: false },
+      });
+
+      expect(workflowsManagement.getWorkflow).not.toHaveBeenCalled();
+      expect(settings.workflows).toHaveLength(5);
+      expect(settings.workflows.every(({ enabled, valid }) => enabled && valid)).toBe(true);
+    });
+  });
+
   describe('pause and resume', () => {
     const idOf = (kind: Parameters<typeof managedWorkflowIdFor>[0]) =>
       managedWorkflowIdFor(kind, 'support', SPACE);
@@ -435,7 +462,7 @@ describe('createRunSettingsService', () => {
       await create().setWorkflowSchedule({ ...params, workflowId: 'custom-1', interval: '2h' });
 
       const [, update] = workflowsManagement.updateWorkflow.mock.calls[0];
-      expect(update.yaml).toContain('every: 120m');
+      expect(update.yaml).toContain('every: 2h');
       expect(dreamingSchedule.reconcile).not.toHaveBeenCalled();
     });
 

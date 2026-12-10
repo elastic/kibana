@@ -26,6 +26,10 @@ import { SettingsSaveBarProvider } from './settings_save_bar';
 
 jest.mock('../../../hooks/use_ai_index_dreaming', () => ({ useAiIndexDreaming: jest.fn() }));
 jest.mock('../../../hooks/use_run_settings', () => ({ useRunSettings: jest.fn() }));
+const mockSaveRunSettings = jest.fn();
+jest.mock('../../../hooks/use_run_settings_actions', () => ({
+  useRunSettingsActions: () => ({ save: mockSaveRunSettings }),
+}));
 jest.mock('../../../hooks/use_save_dreaming_config', () => ({ useSaveDreamingConfig: jest.fn() }));
 jest.mock('../../../hooks/use_dreaming_templates', () => ({ useDreamingTemplates: jest.fn() }));
 jest.mock('../../../hooks/use_ki_type_counts', () => ({
@@ -123,6 +127,7 @@ describe('DreamingPanel', () => {
     jest.clearAllMocks();
     mockLatest.mockReturnValue(idle);
     saveConfig.mockResolvedValue(true);
+    mockSaveRunSettings.mockResolvedValue({ budget: 'normal' });
     jest.mocked(useSaveDreamingConfig).mockReturnValue({ saveConfig, isSaving: false });
     jest.mocked(useDreamingTemplates).mockReturnValue({
       templates: eightTemplates,
@@ -354,6 +359,42 @@ describe('DreamingPanel', () => {
       );
       const { config } = saveConfig.mock.calls[0][0];
       expect(config).not.toHaveProperty('schedule');
+    });
+
+    it('stores the budget the panel shows before the first save, so dreaming lands on it', async () => {
+      const calls: string[] = [];
+      mockSaveRunSettings.mockImplementation(async () => (calls.push('budget'), {}));
+      saveConfig.mockImplementation(async () => (calls.push('content'), true));
+      renderPanel(undefined, notSetUp);
+
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+      fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_1'));
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() => expect(calls).toEqual(['budget', 'content']));
+      expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal' });
+    });
+
+    it('does not save the content when the budget could not be stored', async () => {
+      mockSaveRunSettings.mockResolvedValue(undefined);
+      renderPanel(undefined, notSetUp);
+
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+      fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_1'));
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() => expect(mockSaveRunSettings).toHaveBeenCalled());
+      expect(saveConfig).not.toHaveBeenCalled();
+    });
+
+    it('does not store a budget when saving content of dreaming that is set up', async () => {
+      renderPanel(factsOnly);
+
+      await userEvent.type(screen.getByTestId('contextAiIndexDreamingInstructions'), '!');
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() => expect(saveConfig).toHaveBeenCalled());
+      expect(mockSaveRunSettings).not.toHaveBeenCalled();
     });
 
     it('cannot save before something is learned', async () => {

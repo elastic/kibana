@@ -185,10 +185,15 @@ export const AutomationRow = ({
         })
       : undefined;
   const isRunDisabled = isBusy || runDisabledReason !== undefined || !hasWorkflowDefinition;
-  const runAriaLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runNamed', {
-    defaultMessage: 'Run {name}',
-    values: { name: displayName },
-  });
+  const runAriaLabel = runDisabledReason
+    ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runNamedDisabled', {
+        defaultMessage: 'Run {name}. Not available: {reason}',
+        values: { name: displayName, reason: runDisabledReason },
+      })
+    : i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runNamed', {
+        defaultMessage: 'Run {name}',
+        values: { name: displayName },
+      });
   const actionsAriaLabel = i18n.translate(
     'xpack.contextEngine.aiIndexDetail.automations.actionsAriaLabel',
     { defaultMessage: 'Actions for {name}', values: { name: displayName } }
@@ -337,7 +342,19 @@ export const AutomationRow = ({
         <EuiTableRowCell mobileOptions={{ header: columnLabels.nextRun }} textOnly={false}>
           <span data-test-subj="contextAutomationNextRun">
             {nextRun ? (
-              <FormattedRelative value={nextRun} />
+              <EuiToolTip
+                content={i18n.translate(
+                  'xpack.contextEngine.aiIndexDetail.automations.nextRunEstimate',
+                  { defaultMessage: 'Estimated from the last run and the schedule.' }
+                )}
+              >
+                <span tabIndex={0}>
+                  {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.estimated', {
+                    defaultMessage: 'Est.',
+                  })}{' '}
+                  <FormattedRelative value={nextRun} />
+                </span>
+              </EuiToolTip>
             ) : !enabled && valid ? (
               i18n.translate('xpack.contextEngine.aiIndexDetail.automations.nextPaused', {
                 defaultMessage: 'Paused',

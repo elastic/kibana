@@ -14,6 +14,8 @@ import {
   type LoadedDreamingTemplate,
 } from '../../../../../common/dreaming_templates';
 import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
+import type { BudgetTier } from '../../../../../common/run_settings_model';
+import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
 import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
   draftBuildsAnything,
@@ -52,10 +54,21 @@ export interface DreamingContentEditor {
 export const useDreamingContentEditor = (
   aiIndexId: string,
   dreaming: AiIndexDreamingConfig,
-  { isSetUp }: { isSetUp: boolean }
+  {
+    isSetUp,
+    budgetOnFirstSave,
+  }: {
+    isSetUp: boolean;
+    /**
+     * The tier the Effort and cost panel shows. The first save of a dreaming that is not set up
+     * stores it first, so dreaming lands on that tier and not on the defaults.
+     */
+    budgetOnFirstSave?: BudgetTier;
+  }
 ): DreamingContentEditor => {
   const { templates, isLoading: isLoadingTemplates, error } = useDreamingTemplates();
   const { saveConfig, isSaving } = useSaveDreamingConfig();
+  const { save: saveRunSettings } = useRunSettingsActions(aiIndexId);
   const savedDraft = useMemo(() => draftOf(dreaming), [dreaming]);
   const savedInstructions = dreaming.instructions ?? '';
   const [editedDraft, setDraft] = useState<DreamingConfigDraft>();
@@ -102,6 +115,9 @@ export const useDreamingContentEditor = (
   }, []);
 
   const save = useCallback(async (): Promise<boolean> => {
+    if (!isSetUp && budgetOnFirstSave && !(await saveRunSettings({ budget: budgetOnFirstSave }))) {
+      return false;
+    }
     const { instructions: _savedInstructions, ...rest } = dreaming;
     const trimmed = instructions.trim();
     const config: AiIndexDreamingConfig = {
@@ -116,7 +132,17 @@ export const useDreamingContentEditor = (
       discard();
     }
     return isSaved;
-  }, [aiIndexId, discard, draft, dreaming, instructions, isSetUp, saveConfig]);
+  }, [
+    aiIndexId,
+    budgetOnFirstSave,
+    discard,
+    draft,
+    dreaming,
+    instructions,
+    isSetUp,
+    saveConfig,
+    saveRunSettings,
+  ]);
 
   return {
     draft,
