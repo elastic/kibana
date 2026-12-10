@@ -9,12 +9,15 @@
 
 import { random } from 'lodash';
 import {
+  defer,
   distinctUntilChanged,
   exhaustMap,
   interval,
+  map,
   merge,
   Observable,
   ReplaySubject,
+  scan,
   share,
   takeUntil,
 } from 'rxjs';
@@ -52,6 +55,9 @@ export interface CheckpointWatcher {
    * The global checkpoint of the events index, each time it changes, starting with its current
    * value. `-1` while the index has no events. Every subscriber shares one long poll, which only
    * runs while there is at least one subscriber. Never errors.
+   *
+   * It only grows, except after Elasticsearch failed to answer: a recreated index, or a new
+   * primary that has not caught up yet, can report a lower checkpoint.
    */
   readonly checkpoint$: Observable<number>;
   /** Completes `checkpoint$` and aborts the open requests. */
@@ -75,6 +81,10 @@ export const readGlobalCheckpoint = async (
 /** Resolves after `ms`, or early on abort. */
 const delay = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
     const finish = () => {
       clearTimeout(timeout);
       signal.removeEventListener('abort', finish);
@@ -98,6 +108,17 @@ const withRequestSignal = async <T>(
     runSignal.removeEventListener('abort', abort);
   }
 };
+
+interface Reading {
+  readonly generation: number;
+  readonly checkpoint: number;
+}
+
+const newest = (current: Reading, next: Reading): Reading =>
+  next.generation > current.generation ||
+  (next.generation === current.generation && next.checkpoint > current.checkpoint)
+    ? next
+    : current;
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -126,81 +147,99 @@ export const createCheckpointWatcher = ({
     );
   };
 
-  const longPoll$ = new Observable<number>((subscriber) => {
-    const run = new AbortController();
+  const watch$ = defer(() => {
+    // A long poll error starts a new generation: the index may have been recreated, or its primary
+    // moved, so the next checkpoint may be lower. Within a generation the checkpoint only grows.
+    let generation = 0;
 
-    const loop = async () => {
-      // Unset until the first answer, and after an error: the index may have been recreated meanwhile.
-      let lastSeen: number | undefined;
-      let consecutiveErrors = 0;
-      while (!run.signal.aborted) {
-        try {
-          // A long poll without checkpoints waits for the checkpoint to pass -1, so on an empty
-          // index it would not answer: the starting value is read without waiting.
-          const {
-            global_checkpoints: [checkpoint],
-            timed_out: timedOut,
-          } = await withRequestSignal(run.signal, (signal) =>
-            lastSeen === undefined
-              ? client.fleet.globalCheckpoints(
-                  { index: EVENTS_INDEX, wait_for_advance: false },
-                  { signal }
-                )
-              : client.fleet.globalCheckpoints(
-                  {
-                    index: EVENTS_INDEX,
-                    wait_for_advance: true,
-                    checkpoints: [lastSeen],
-                    timeout: LONG_POLL_TIMEOUT,
-                  },
-                  {
-                    signal,
-                    requestTimeout: LONG_POLL_REQUEST_TIMEOUT_MS,
-                    retryOnTimeout: false,
-                    maxRetries: 0,
-                  }
-                )
-          );
-          consecutiveErrors = 0;
-          if (!timedOut && !run.signal.aborted) {
-            lastSeen = checkpoint;
-            subscriber.next(checkpoint);
+    const longPoll$ = new Observable<Reading>((subscriber) => {
+      const run = new AbortController();
+
+      const loop = async () => {
+        // Unset until the first answer, and after an error.
+        let lastSeen: number | undefined;
+        let consecutiveErrors = 0;
+        while (!run.signal.aborted) {
+          try {
+            // A long poll without checkpoints waits for the checkpoint to pass -1, so on an empty
+            // index it would not answer: the starting value is read without waiting.
+            const {
+              global_checkpoints: [checkpoint],
+              timed_out: timedOut,
+            } = await withRequestSignal(run.signal, (signal) =>
+              lastSeen === undefined
+                ? client.fleet.globalCheckpoints(
+                    { index: EVENTS_INDEX, wait_for_advance: false },
+                    { signal }
+                  )
+                : client.fleet.globalCheckpoints(
+                    {
+                      index: EVENTS_INDEX,
+                      wait_for_advance: true,
+                      checkpoints: [lastSeen],
+                      timeout: LONG_POLL_TIMEOUT,
+                    },
+                    {
+                      signal,
+                      requestTimeout: LONG_POLL_REQUEST_TIMEOUT_MS,
+                      retryOnTimeout: false,
+                      maxRetries: 0,
+                    }
+                  )
+            );
+            consecutiveErrors = 0;
+            if (!timedOut && !run.signal.aborted) {
+              lastSeen = checkpoint;
+              subscriber.next({ generation, checkpoint });
+            }
+          } catch (error) {
+            if (run.signal.aborted) {
+              return;
+            }
+            consecutiveErrors += 1;
+            generation += 1;
+            lastSeen = undefined;
+            const retryInMs = retryDelayMs(consecutiveErrors);
+            logThrottled(error, retryInMs);
+            await delay(retryInMs, run.signal);
           }
-        } catch (error) {
-          if (run.signal.aborted) {
-            return;
-          }
-          consecutiveErrors += 1;
-          lastSeen = undefined;
-          const retryInMs = retryDelayMs(consecutiveErrors);
-          logThrottled(error, retryInMs);
-          await delay(retryInMs, run.signal);
         }
-      }
-    };
+      };
 
-    void loop();
-    return () => run.abort();
-  });
-
-  /** Errors are left to the long poll, which logs them. */
-  const readOnce$ = () =>
-    new Observable<number>((subscriber) => {
-      const controller = new AbortController();
-      readGlobalCheckpoint(client, controller.signal).then(
-        (checkpoint) => {
-          subscriber.next(checkpoint);
-          subscriber.complete();
-        },
-        () => subscriber.complete()
-      );
-      return () => controller.abort();
+      loop().catch((error) => {
+        logger.error(
+          `Stopped watching the global checkpoint of ${EVENTS_INDEX}: ${errorMessage(error)}`
+        );
+      });
+      return () => run.abort();
     });
 
-  const backup$ = interval(backupIntervalMs).pipe(exhaustMap(readOnce$));
+    /** Errors are left to the long poll, which logs them. */
+    const readOnce$ = () =>
+      new Observable<Reading>((subscriber) => {
+        const readGeneration = generation;
+        const controller = new AbortController();
+        readGlobalCheckpoint(client, controller.signal).then(
+          (checkpoint) => {
+            subscriber.next({ generation: readGeneration, checkpoint });
+            subscriber.complete();
+          },
+          () => subscriber.complete()
+        );
+        return () => controller.abort();
+      });
 
-  const checkpoint$ = merge(longPoll$, backup$).pipe(
-    distinctUntilChanged(),
+    const backup$ = interval(backupIntervalMs).pipe(exhaustMap(readOnce$));
+
+    // The backup read and the long poll answer out of order, so an older answer can arrive last.
+    return merge(longPoll$, backup$).pipe(
+      scan(newest),
+      map(({ checkpoint }) => checkpoint),
+      distinctUntilChanged()
+    );
+  });
+
+  const checkpoint$ = watch$.pipe(
     takeUntil(stop$),
     // Late subscribers get the current checkpoint; nothing is kept once the last one leaves.
     share({ connector: () => new ReplaySubject<number>(1), resetOnRefCountZero: true })

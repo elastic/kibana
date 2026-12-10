@@ -8,7 +8,6 @@
  */
 
 import { Client } from '@elastic/elasticsearch';
-import { firstValueFrom, filter } from 'rxjs';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
@@ -48,6 +47,12 @@ describe('reading durable events from Elasticsearch', () => {
       auth: kibanaServerTestUser,
       headers: { 'x-elastic-product-origin': 'kibana' },
     });
+
+  const waitFor = async (condition: () => boolean): Promise<void> => {
+    while (!condition()) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
 
   const readAll = async (topic: string, upTo: number, size: number): Promise<StoredEvent[]> => {
     const reader = createEventReader(nodeB);
@@ -151,20 +156,28 @@ describe('reading durable events from Elasticsearch', () => {
   });
 
   it('wakes up a node when another node stores an event', async () => {
+    const globalCheckpoints = jest.spyOn(nodeB.fleet, 'globalCheckpoints');
     const watcher = createCheckpointWatcher({
       client: nodeB,
       logger: loggingSystemMock.createLogger(),
       // Long enough that only the long poll can see the event within the test.
       backupIntervalMs: 60_000,
     });
-    const initial = await firstValueFrom(watcher.checkpoint$);
-    const advanced = firstValueFrom(
-      watcher.checkpoint$.pipe(filter((checkpoint) => checkpoint > initial))
-    );
+    const seen: number[] = [];
+    const subscription = watcher.checkpoint$.subscribe((checkpoint) => seen.push(checkpoint));
+    try {
+      await waitFor(() =>
+        globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)
+      );
 
-    await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
+      await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
 
-    await expect(advanced).resolves.toBeGreaterThan(initial);
-    watcher.stop();
+      await waitFor(() => seen.length === 2);
+      expect(seen[1]).toBeGreaterThan(seen[0]);
+    } finally {
+      subscription.unsubscribe();
+      watcher.stop();
+      globalCheckpoints.mockRestore();
+    }
   }, 15_000);
 });

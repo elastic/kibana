@@ -11,7 +11,14 @@ import type { Client } from '@elastic/elasticsearch';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
-import { EVENTS_INDEX, PubSubService } from '@kbn/core-pubsub-server-internal';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import {
+  createCheckpointWatcher,
+  createEventReader,
+  EVENTS_INDEX,
+  PubSubService,
+  readGlobalCheckpoint,
+} from '@kbn/core-pubsub-server-internal';
 import type {
   TestServerlessESUtils,
   TestServerlessKibanaUtils,
@@ -64,4 +71,47 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
 
     service.stop();
   });
+
+  it('reads stored events up to the checkpoint, and sees the checkpoint advance', async () => {
+    const client = serverlessKibana.coreStart.elasticsearch.client.asInternalUser;
+    const service = new PubSubService(mockCoreContext.create());
+    service.setup().registerTopic('ordersPlugin', ordersTopic, { durable: true });
+    const { publish } = await service.start({
+      elasticsearchClient: client,
+      esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
+    });
+    const watcher = createCheckpointWatcher({
+      client,
+      logger: loggingSystemMock.createLogger(),
+      backupIntervalMs: 60_000,
+    });
+    const seen: number[] = [];
+    const subscription = watcher.checkpoint$.subscribe((checkpoint) => seen.push(checkpoint));
+    try {
+      while (seen.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      await publish('ordersPlugin', ordersTopic, { id: 'order-2', data: { amount: 5 } });
+      const upTo = await readGlobalCheckpoint(client);
+      const result = await createEventReader(client).read({
+        topic: ordersTopic.name,
+        after: seen[0],
+        upTo,
+      });
+
+      expect(result).toEqual({
+        type: 'events',
+        events: [expect.objectContaining({ id: 'order-2', topic: 'orders.created' })],
+      });
+      while (seen.length < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(seen[1]).toBeGreaterThan(seen[0]);
+    } finally {
+      subscription.unsubscribe();
+      watcher.stop();
+      service.stop();
+    }
+  }, 30_000);
 });
