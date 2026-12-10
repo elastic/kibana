@@ -200,11 +200,34 @@ export const LIQUID_FILTERS = [
       '{{ products | has_exp: "item", "item.price > 100" }} => true if any product has price > 100',
   },
   {
+    name: 'hmac_md5',
+    description:
+      'Returns the HMAC-MD5 digest of a string using the given secret key. Hex by default. Pass "base64" for base64.',
+    insertText: 'hmac_md5: "${1:secret}"',
+    example: '{{ "Polyjuice" | hmac_md5: "Polina" }} => "b4d3cc15a459dce33320b99e5c013068"',
+  },
+  {
+    name: 'hmac_sha1',
+    description:
+      'Returns the HMAC-SHA1 digest of a string using the given secret key. Hex by default. Pass "base64" for base64.',
+    insertText: 'hmac_sha1: "${1:secret}"',
+    example:
+      '{{ "Polyjuice" | hmac_sha1: "Polina" }} => "63304203b005ea4bc80546f1c6fdfe252d2062b2"',
+  },
+  {
     name: 'hmac_sha256',
     description: 'Returns the HMAC-SHA256 hex digest of a string using the given secret key',
     insertText: 'hmac_sha256: "${1:secret}"',
     example:
       '{{ "Polyjuice" | hmac_sha256: "Polina" }} => "8e0d5d65cff1242a4af66c8f4a32854fd5fb80edcc8aabe9b302b29c7c71dc20"',
+  },
+  {
+    name: 'hmac_sha512',
+    description:
+      'Returns the HMAC-SHA512 digest of a string using the given secret key. Hex by default. Pass "base64" for base64.',
+    insertText: 'hmac_sha512: "${1:secret}"',
+    example:
+      '{{ "Polyjuice" | hmac_sha512: "Polina" }} => "306abfb84d8223e80184039e4e51f81d1f6d7cbd0da2105d6ec4948ca3bd55c00aa22bd5e1da20f6a73f0078b2e1a12c115ba542834eba94668820a54a1da6cf"',
   },
   {
     name: 'join',
@@ -242,6 +265,12 @@ export const LIQUID_FILTERS = [
       'Creates an array of values by extracting the values of a named property from another object',
     insertText: 'map: "${1:property}"',
     example: '{{ products | map: "title" }} => ["Product 1", "Product 2", "Product 3"]',
+  },
+  {
+    name: 'md5',
+    description: 'Returns the MD5 digest of a string. Hex by default. Pass "base64" for base64.',
+    insertText: 'md5',
+    example: '{{ "Polyjuice" | md5 }} => "eb74b545059a4e7a78846c6cb60c056c"',
   },
   {
     name: 'minus',
@@ -369,11 +398,25 @@ export const LIQUID_FILTERS = [
     example: '{{ "hello   " | rstrip }} => "hello"',
   },
   {
+    name: 'sha1',
+    description: 'Returns the SHA-1 digest of a string. Hex by default. Pass "base64" for base64.',
+    insertText: 'sha1',
+    example: '{{ "Polyjuice" | sha1 }} => "bd0ca3935467e5238d7662ada4df899f09b70d5a"',
+  },
+  {
     name: 'sha256',
     description: 'Returns the SHA-256 hex digest of a string',
     insertText: 'sha256',
     example:
       '{{ "Polyjuice" | sha256 }} => "44ac1d7a2936e30a5de07082fd65d6fe9b1fb658a1a98bfe65bc5959beac5dd0"',
+  },
+  {
+    name: 'sha512',
+    description:
+      'Returns the SHA-512 digest of a string. Hex by default. Pass "base64" for base64.',
+    insertText: 'sha512',
+    example:
+      '{{ "Polyjuice" | sha512 }} => "de4144d7f07a969eab473ee191ba40e0e6af29d32e673cae65cd9ddd5aa6ead140477275e2b10ab0b81f9108c6ffdd795d32ee60bc5a54dfb9066aaf11078539"',
   },
   {
     name: 'shift',

@@ -22,6 +22,145 @@
 import { createWorkflowLiquidEngine } from './create_workflow_liquid_engine';
 
 describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
+  describe('digest filters', () => {
+    const longMessage = 'a'.repeat(120);
+    const vectors = {
+      md5: {
+        empty: 'd41d8cd98f00b204e9800998ecf8427e',
+        polyHex: 'eb74b545059a4e7a78846c6cb60c056c',
+        polyB64: '63S1RQWaTnp4hGxstgwFbA==',
+        helloHex: 'be50e8478cf24ff3595bc7307fb91b50',
+        longHex: '5f61c0ccad4cac44c75ff505e1f1e537',
+        hmacHex: 'b4d3cc15a459dce33320b99e5c013068',
+        hmacB64: 'tNPMFaRZ3OMzILmeXAEwaA==',
+        longKeyHex: '1faa6237bf6942d5ee28884e4bb4428a',
+        blockSize: 64,
+      },
+      sha1: {
+        empty: 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
+        polyHex: 'bd0ca3935467e5238d7662ada4df899f09b70d5a',
+        polyB64: 'vQyjk1Rn5SONdmKtpN+Jnwm3DVo=',
+        helloHex: '35b5ea45c5e41f78b46a937cc74d41dfea920890',
+        longHex: 'f34c1488385346a55709ba056ddd08280dd4c6d6',
+        hmacHex: '63304203b005ea4bc80546f1c6fdfe252d2062b2',
+        hmacB64: 'YzBCA7AF6kvIBUbxxv3+JS0gYrI=',
+        longKeyHex: '1ad3049a0c33fc130853bf50a1f9b099311ece2c',
+        blockSize: 64,
+      },
+      sha512: {
+        empty:
+          'cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e',
+        polyHex:
+          'de4144d7f07a969eab473ee191ba40e0e6af29d32e673cae65cd9ddd5aa6ead140477275e2b10ab0b81f9108c6ffdd795d32ee60bc5a54dfb9066aaf11078539',
+        polyB64:
+          '3kFE1/B6lp6rRz7hkbpA4OavKdMuZzyuZc2d3Vqm6tFAR3J14rEKsLgfkQjG/915XTLuYLxaVN+5BmqvEQeFOQ==',
+        helloHex:
+          'a67e831011aa41ebb2a218c8ff727f1c60d62f06e1681678d176a81cd72ee69e7250c4c943cacbab28e42768615a5c41b6b0d42591d2c26a65670b38e97306dc',
+        longHex:
+          'f241de612b01aa2fa3cf01531d2a8e5e17fc761dfd48a704a834a47f57d6eade7804ecc39be42fdef16ec6adeaf7c01c2fd0c4cc97d3860907cfa4a3b36d0c05',
+        hmacHex:
+          '306abfb84d8223e80184039e4e51f81d1f6d7cbd0da2105d6ec4948ca3bd55c00aa22bd5e1da20f6a73f0078b2e1a12c115ba542834eba94668820a54a1da6cf',
+        hmacB64:
+          'MGq/uE2CI+gBhAOeTlH4HR9tfL0NohBdbsSUjKO9VcAKoivV4dog9qc/AHiy4aEsEVulQoNOupRmiCClSh2mzw==',
+        longKeyHex:
+          '337269c2b626c9d0f3fad0b3479c34b8805b3d67648195f93c699cd28ddbc5680d20b2f7f67d419d0933186b2574c8ba929d31233e112881b15d82fac998ccb9',
+        blockSize: 128,
+      },
+    } as const;
+
+    it.each(Object.entries(vectors))(
+      '%s matches known hex and base64 digests',
+      (algorithm, vector) => {
+        const engine = createWorkflowLiquidEngine({ strictFilters: true });
+        expect(engine.evalValueSync(`val | ${algorithm}`, { val: '' })).toBe(vector.empty);
+        expect(engine.evalValueSync(`val | ${algorithm}`, { val: 'Polyjuice' })).toBe(
+          vector.polyHex
+        );
+        expect(engine.evalValueSync(`val | ${algorithm}: "base64"`, { val: 'Polyjuice' })).toBe(
+          vector.polyB64
+        );
+        expect(engine.evalValueSync(`val | ${algorithm}`, { val: 'héllo' })).toBe(vector.helloHex);
+        expect(engine.evalValueSync(`val | ${algorithm}`, { val: longMessage })).toBe(
+          vector.longHex
+        );
+        expect(
+          engine.evalValueSync(`val | hmac_${algorithm}: key`, { val: 'Polyjuice', key: 'Polina' })
+        ).toBe(vector.hmacHex);
+        expect(
+          engine.evalValueSync(`val | hmac_${algorithm}: key, "base64"`, {
+            val: 'Polyjuice',
+            key: 'Polina',
+          })
+        ).toBe(vector.hmacB64);
+        expect(
+          engine.evalValueSync(`val | hmac_${algorithm}: key`, {
+            val: 'Polyjuice',
+            key: 'k'.repeat(vector.blockSize + 5),
+          })
+        ).toBe(vector.longKeyHex);
+      }
+    );
+
+    it('leaves the built-in sha256 filters unchanged', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('"Polyjuice" | sha256')).toBe(
+        '44ac1d7a2936e30a5de07082fd65d6fe9b1fb658a1a98bfe65bc5959beac5dd0'
+      );
+      expect(engine.evalValueSync('"Polyjuice" | hmac_sha256: "Polina"')).toBe(
+        '8e0d5d65cff1242a4af66c8f4a32854fd5fb80edcc8aabe9b302b29c7c71dc20'
+      );
+    });
+
+    it('hashes null, undefined, nil and empty as empty strings', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: null })).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('value | md5', { value: undefined })).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('nil | md5')).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('empty | md5')).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('"Polyjuice" | hmac_md5: nil')).toBe(
+        engine.evalValueSync('"Polyjuice" | hmac_md5: ""')
+      );
+    });
+
+    it('hashes a lone surrogate like Node does', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: 'ab\uD83D' })).toBe(
+        '097137c7a0ce59239159d529b42a9a8f'
+      );
+      expect(() =>
+        engine.evalValueSync('value | hmac_md5: key', { value: 'ab\uD83D', key: '\uD83D' })
+      ).not.toThrow();
+    });
+
+    it('hashes a large value', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: 'a'.repeat(200_000) })).toBe(
+        '561b1994f6baacd6e5eaf4baaa12849f'
+      );
+    });
+
+    it('joins array values before hashing, matching Liquid stringify', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: ['Poly', 'juice'] })).toBe(
+        vectors.md5.polyHex
+      );
+    });
+
+    it('rejects an unknown encoding', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(() => engine.evalValueSync('"Polyjuice" | md5: "base64url"')).toThrow(
+        'Unsupported digest encoding'
+      );
+    });
+
+    it('checks the memory limit before hashing', () => {
+      const engine = createWorkflowLiquidEngine({ memoryLimit: 1 });
+      expect(() => engine.evalValueSync('"Polyjuice" | md5')).toThrow(
+        'memory alloc limit exceeded'
+      );
+    });
+  });
+
   describe('base64_decode_bytes filter', () => {
     it('preserves arbitrary binary data', () => {
       const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]);
