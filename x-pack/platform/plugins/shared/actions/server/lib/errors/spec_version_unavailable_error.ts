@@ -8,8 +8,23 @@
 /**
  * `not_loaded`: this node has not loaded the version (yet). A retry can succeed.
  * `cannot_build`: this node tried to build the version and failed. A retry cannot succeed.
+ * `invalid_version`: the stored version string is not a valid "major.minor". A retry cannot succeed.
  */
-export type SpecVersionUnavailableReason = 'not_loaded' | 'cannot_build';
+export type SpecVersionUnavailableReason = 'not_loaded' | 'cannot_build' | 'invalid_version';
+
+const getUnavailableMessage = (
+  reason: SpecVersionUnavailableReason,
+  actionTypeId: string,
+  specVersion: string
+): string => {
+  if (reason === 'cannot_build') {
+    return `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built on this node.`;
+  }
+  if (reason === 'invalid_version') {
+    return `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor" version.`;
+  }
+  return `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node.`;
+};
 
 export class SpecVersionUnavailableError extends Error {
   public readonly reason: SpecVersionUnavailableReason;
@@ -25,11 +40,7 @@ export class SpecVersionUnavailableError extends Error {
     actionTypeId: string;
     specVersion: string;
   }) {
-    super(
-      reason === 'cannot_build'
-        ? `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built on this node.`
-        : `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node.`
-    );
+    super(getUnavailableMessage(reason, actionTypeId, specVersion));
     this.name = 'SpecVersionUnavailableError';
     this.reason = reason;
     this.actionTypeId = actionTypeId;

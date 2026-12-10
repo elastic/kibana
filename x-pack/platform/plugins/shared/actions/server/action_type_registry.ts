@@ -480,13 +480,19 @@ export class ActionTypeRegistry {
 
   /**
    * Returns an action type (or the requested spec version for a versioned type), throws if unavailable.
+   * When `version` is omitted, returns the registered summary entry (newest 1.y if loaded), unless
+   * `requireMajorOne` is set, which throws `not_loaded` when no 1.y version is loaded.
    */
   public get<
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
     ExecutorResultData = void,
-  >(id: string, version?: string): ActionType<Config, Secrets, Params, ExecutorResultData> {
+  >(
+    id: string,
+    version?: string,
+    options?: { requireMajorOne?: boolean }
+  ): ActionType<Config, Secrets, Params, ExecutorResultData> {
     const registered = this.getRegisteredActionType(id);
     const versions = this.actionTypeVersions.get(id);
     if (!versions) {
@@ -494,6 +500,13 @@ export class ActionTypeRegistry {
     }
 
     if (version !== undefined) {
+      if (!isExactSpecVersion(version)) {
+        throw new SpecVersionUnavailableError({
+          reason: 'invalid_version',
+          actionTypeId: id,
+          specVersion: version,
+        });
+      }
       const matched = versions.get(version);
       if (matched) {
         return matched as ActionType<Config, Secrets, Params, ExecutorResultData>;
@@ -506,18 +519,26 @@ export class ActionTypeRegistry {
       });
     }
 
-    const latestV1 = findLatestVersionForMajor(versions, 1);
-    if (!latestV1) {
-      throw new SpecVersionUnavailableError({
-        reason: 'not_loaded',
-        actionTypeId: id,
-        specVersion: '1',
-      });
+    if (options?.requireMajorOne) {
+      const latestV1 = findLatestVersionForMajor(versions, 1);
+      if (!latestV1) {
+        throw new SpecVersionUnavailableError({
+          reason: 'not_loaded',
+          actionTypeId: id,
+          specVersion: '1',
+        });
+      }
+      return versions.get(latestV1)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
     }
-    return versions.get(latestV1)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
+
+    return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
   }
 
-  private getRegisteredActionType(id: string): ActionType {
+  /**
+   * Returns the registered action type entry without resolving a spec version.
+   * Throws a 400 if the id is not registered; never throws `SpecVersionUnavailableError`.
+   */
+  public getRegisteredActionType(id: string): ActionType {
     if (!this.has(id)) {
       throw Boom.badRequest(
         i18n.translate('xpack.actions.actionTypeRegistry.get.missingActionTypeErrorMessage', {

@@ -15,6 +15,7 @@ const createActionTypeRegistryMock = () => {
     markUnbuildableVersion: jest.fn(),
     hasVersion: jest.fn(),
     getLatestVersions: jest.fn(),
+    getRegisteredActionType: jest.fn(),
     get: jest.fn(),
     list: jest.fn(),
     getAllTypes: jest.fn(),

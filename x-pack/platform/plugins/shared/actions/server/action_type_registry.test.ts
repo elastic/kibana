@@ -416,10 +416,15 @@ describe('actionTypeRegistry', () => {
         });
       }
 
-      // No 1.y loaded -> unpinned get() fails closed rather than jumping to 2.0
-      expect(() => actionTypeRegistry.get('catalog-type')).toThrow(SpecVersionUnavailableError);
+      // No 1.y loaded -> summary get() still returns the 2.0 entry (for create/update/spec routes)
+      expect(actionTypeRegistry.get('catalog-type').specs?.has('2.0')).toBe(true);
+
+      // With requireMajorOne (execution path), no 1.y fails closed rather than jumping to 2.0
+      expect(() =>
+        actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true })
+      ).toThrow(SpecVersionUnavailableError);
       try {
-        actionTypeRegistry.get('catalog-type');
+        actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true });
       } catch (err) {
         expect(err).toMatchObject({
           reason: 'not_loaded',
@@ -428,10 +433,35 @@ describe('actionTypeRegistry', () => {
         });
       }
 
-      // Summary-level checks (enabled, list, getSpec) still work for 2.0-only types
+      // Summary-level checks (enabled, list, getSpec, getRegisteredActionType) still work for 2.0-only types
       expect(actionTypeRegistry.isActionTypeEnabled('catalog-type')).toBe(true);
       expect(actionTypeRegistry.getSpec('catalog-type', '2.0')?.metadata.displayName).toBe('v2.0');
+      expect(actionTypeRegistry.getRegisteredActionType('catalog-type').id).toBe('catalog-type');
+      expect(() => actionTypeRegistry.getRegisteredActionType('unknown-type')).toThrow(
+        'Action type "unknown-type" is not registered.'
+      );
     });
+
+    test.each(['1', 'abc', '', '1.01'])(
+      'throws invalid_version when requested pin %j is not exact major.minor',
+      (badPin) => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+
+        expect(() => actionTypeRegistry.get('catalog-type', badPin)).toThrow(
+          SpecVersionUnavailableError
+        );
+        try {
+          actionTypeRegistry.get('catalog-type', badPin);
+        } catch (err) {
+          expect(err).toMatchObject({
+            reason: 'invalid_version',
+            actionTypeId: 'catalog-type',
+            specVersion: badPin,
+          });
+        }
+      }
+    );
 
     test('markUnbuildableVersion throws cannot_build and a built version wins over a mark', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);

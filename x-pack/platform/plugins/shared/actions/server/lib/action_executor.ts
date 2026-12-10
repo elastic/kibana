@@ -499,6 +499,19 @@ export class ActionExecutor {
           }
         }
         const configurationUtilities = actionTypeRegistry.getUtils();
+        const registeredActionType = actionTypeRegistry.getRegisteredActionType(actionTypeId);
+
+        if (!registeredActionType.executor) {
+          throw new Error(
+            `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
+          );
+        }
+
+        if (!registeredActionType.validate.params) {
+          throw new Error(
+            `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
+          );
+        }
 
         if (span) {
           span.name = `${executeLabel} ${actionTypeId}`;
@@ -564,7 +577,6 @@ export class ActionExecutor {
         eventLogger.logEvent(startEvent);
 
         let actionType: ActionType;
-        let executor: NonNullable<ActionType['executor']>;
         let validatedParams: Record<string, unknown>;
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
@@ -577,19 +589,6 @@ export class ActionExecutor {
             kibanaVersion: this.actionExecutorContext!.kibanaVersion,
           });
 
-          if (!actionType.executor) {
-            throw new Error(
-              `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
-            );
-          }
-
-          if (!actionType.validate.params) {
-            throw new Error(
-              `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
-            );
-          }
-
-          executor = actionType.executor;
           ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
@@ -648,7 +647,8 @@ export class ActionExecutor {
             await checkCanExecuteFn(actionTypeId);
           }
 
-          rawResult = await executor({
+          // Guaranteed by the early registeredActionType.executor check and per-version agreement in registerNewVersion.
+          rawResult = await actionType.executor!({
             actionId,
             services,
             params: validatedParams,
@@ -965,16 +965,21 @@ function resolveActionTypeForExecution({
   kibanaVersion: string;
 }): ActionType {
   try {
-    return actionTypeRegistry.get(actionTypeId, pin);
+    return actionTypeRegistry.get(actionTypeId, pin, { requireMajorOne: true });
   } catch (err) {
     if (!(err instanceof SpecVersionUnavailableError)) {
       throw err;
     }
     const { reason, specVersion, actionTypeId: failedTypeId } = err;
     const isNotLoaded = reason === 'not_loaded';
-    const message = isNotLoaded
-      ? `Spec version "${specVersion}" of connector type "${failedTypeId}" is not loaded on this node. Retry the execution.`
-      : `Spec version "${specVersion}" of connector type "${failedTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
+    let message: string;
+    if (isNotLoaded) {
+      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" is not loaded on this node. Retry the execution.`;
+    } else if (reason === 'invalid_version') {
+      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" is not a valid "major.minor" version. The execution will not be retried.`;
+    } else {
+      message = `Spec version "${specVersion}" of connector type "${failedTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
+    }
     throw new ActionExecutionError(message, ActionExecutionErrorReason.SpecVersion, {
       actionId,
       status: 'error',
