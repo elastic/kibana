@@ -5,41 +5,19 @@
  * 2.0.
  */
 
-import { lazySchema, z } from '@kbn/zod/v4';
+import type { z } from '@kbn/zod/v4';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { resolveRound, type RoundResolution } from '../investigation_round';
 import { OnlineEvalsStepError, reportOnlineEvalsStepFailure } from '../online_evals/step_failure';
 import type { NightshiftTelemetryClient } from '../telemetry';
+import {
+  classifyOnlineEvalsRoundStepCommonDefinition,
+  classifyOnlineEvalsRoundStepInputSchema,
+  type classifyOnlineEvalsRoundStepSkipReasonSchema,
+} from '../../common/workflows/steps/classify_online_evals_round';
 
-const inputSchema = lazySchema(() =>
-  z.object({
-    investigation_id: z.string().min(1).max(1024).describe('The investigation the run belongs to.'),
-    follow_up: z
-      .string()
-      .max(100)
-      .optional()
-      .describe('`inputs.context.follow_up` of the run; `alert_recovered` for a recovery round.'),
-    investigation_started_at: z
-      .string()
-      .max(100)
-      .refine((value) => !Number.isNaN(Date.parse(value)), 'Must be a date')
-      .describe('When the investigation workflow run started (`execution.startedAt`).'),
-  })
-);
-
-const skipReasonSchema = lazySchema(() =>
-  z.enum([
-    'evals_unavailable',
-    'paused',
-    'no_round',
-    'follow_up_not_scored',
-    'classification_failed',
-  ])
-);
-
-type SkipReason = z.infer<typeof skipReasonSchema>;
+type SkipReason = z.infer<typeof classifyOnlineEvalsRoundStepSkipReasonSchema>;
 
 /**
  * Scores initial rounds and every alert recovery. Follow-ups aren't scored yet: telling a
@@ -73,27 +51,7 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
   telemetry: NightshiftTelemetryClient;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.onlineEvals.classifyRound',
-    label: 'Classify an Investigation Round for Online Evals',
-    category: StepCategory.Ai,
-    description:
-      'Decides whether the round this investigation run created has anything to score: an initial round, or an alert recovery. Makes no LLM call, and never fails: a failure is reported as telemetry and the round is not scored.',
-    inputSchema,
-    outputSchema: z.object({
-      should_score: z.boolean().describe('Whether to start the scoring workflow for this round.'),
-      round_kind: z
-        .enum(['initial', 'follow_up', 'alert_recovery'])
-        .optional()
-        .describe('What kind of round this run created.'),
-      round_id: z.string().optional().describe('The round this run created.'),
-      root_cause_outcome: z
-        .enum(['found', 'changed', 'withdrawn', 'unchanged', 'unknown'])
-        .optional()
-        .describe(
-          "What the round did to the confirmed root cause, from the findings recorder's hypotheses before and after it. `unknown` when they can't be compared."
-        ),
-      skip_reason: skipReasonSchema.optional().describe('Why the round is not scored.'),
-    }),
+    ...classifyOnlineEvalsRoundStepCommonDefinition,
     handler: async (context) => {
       if (!isEvalsAvailable()) {
         return skip('evals_unavailable');
@@ -103,7 +61,7 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
       }
 
       try {
-        const input = inputSchema.parse(context.input);
+        const input = classifyOnlineEvalsRoundStepInputSchema.parse(context.input);
         const agentBuilder = getAgentBuilder();
         if (!agentBuilder) {
           throw new OnlineEvalsStepError(

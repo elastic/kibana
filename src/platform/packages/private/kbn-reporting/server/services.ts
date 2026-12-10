@@ -8,7 +8,7 @@
  */
 
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 
 export const [getFieldFormats, setFieldFormats] =
   createGetterSetter<FieldFormatsStart>('FieldFormats');

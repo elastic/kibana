@@ -18,7 +18,7 @@ import {
   type WorkflowAwaitExecutionsStepOutput,
   WorkflowAwaitExecutionsStepOutputSchema,
 } from '@kbn/workflows';
-import { ExecutionError } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import {
   createPollServerStepDefinition,
   type DurablePhaseResult,
@@ -342,11 +342,12 @@ const resolveExecutionIdsFromSteps = async (
     return {
       executionId,
       contextId: buildStepIoContextId(stepExecution.stepId, stepExecution.scopeStack ?? []),
+      type: 'output' as const,
     };
   });
-  const outputs = await stepIoService.readBatch({ type: 'output', refs });
+  const outputs = await stepIoService.readBatch(refs);
   return normalizeExecutionIds(
-    startStepExecutionIds.map((id) => outputs.get(id)),
+    startStepExecutionIds.map((id) => outputs.get(executionIoId('output', id))),
     'from-steps'
   );
 };

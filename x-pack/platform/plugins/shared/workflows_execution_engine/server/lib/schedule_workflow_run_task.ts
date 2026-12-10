@@ -93,10 +93,15 @@ const markExecutionsFailed = async (
 export const scheduleRunTaskOrMarkFailed = async (
   deps: ScheduleWorkflowRunTaskDeps,
   taskInstance: WorkflowRunTaskInstance,
-  request: KibanaRequest
+  request: KibanaRequest,
+  { requestImmediateClaim }: { requestImmediateClaim?: boolean } = {}
 ): Promise<void> => {
   try {
-    await deps.taskManager.schedule(taskInstance, { request, cloneApiKey: true });
+    await deps.taskManager.schedule(taskInstance, {
+      request,
+      cloneApiKey: true,
+      ...(requestImmediateClaim ? { requestImmediateClaim: true } : {}),
+    });
   } catch (error) {
     await markExecutionsFailed(
       deps,
