@@ -14,7 +14,7 @@ import {
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
 } from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
-import { obsCasesAll } from '../fixtures/roles';
+import { obsCasesAll } from '../../fixtures/cases_roles';
 
 apiTest.describe(
   'Observability Cases bulk get user profiles',

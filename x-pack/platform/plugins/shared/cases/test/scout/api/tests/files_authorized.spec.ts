@@ -63,9 +63,9 @@ apiTest.describe('Cases files - authorized requests', { tag: tags.stateful.class
     cookieHeader: Record<string, string>,
     fileKind: string
   ): Promise<string> => {
-    const fileId = await createAndUploadFile(apiClient, cookieHeader, fileKind);
-    createdFileIds.push(fileId);
-    return fileId;
+    return createAndUploadFile(apiClient, cookieHeader, fileKind, (fileId) =>
+      createdFileIds.push(fileId)
+    );
   };
 
   apiTest.afterEach(async ({ apiClient, samlAuth }) => {

@@ -14,7 +14,7 @@ import {
   SUGGEST_USER_PROFILES_URL,
   getCurrentUser,
 } from '@kbn/cases-plugin/test/scout/api/fixtures/requests';
-import { obsCasesAll, obsCasesOnlyDelete, obsCasesRead } from '../fixtures/roles';
+import { obsCasesAll, obsCasesOnlyDelete, obsCasesRead } from '../../fixtures/cases_roles';
 
 interface Scenario {
   name: string;

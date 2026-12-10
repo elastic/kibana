@@ -32,7 +32,8 @@ export const getFileUrl = (fileKind: string, suffix = ''): string =>
 export const createAndUploadFile = async (
   apiClient: ApiClientFixture,
   cookieHeader: CookieHeader,
-  fileKind: string
+  fileKind: string,
+  onCreated?: (fileId: string) => void
 ): Promise<string> => {
   const createResponse = await apiClient.post(getFileUrl(fileKind), {
     headers: { ...INTERNAL_API_HEADERS, ...cookieHeader },
@@ -42,6 +43,8 @@ export const createAndUploadFile = async (
   expect(createResponse).toHaveStatusCode(200);
 
   const fileId: string = createResponse.body.file.id;
+  // Let the caller register the file before the upload, so a failed upload can still be cleaned up.
+  onCreated?.(fileId);
   const uploadResponse = await apiClient.put(getFileUrl(fileKind, `/${fileId}/blob`), {
     headers: { ...INTERNAL_API_HEADERS, ...cookieHeader, 'Content-Type': FILE_MIME_TYPE },
     body: FILE_CONTENT,

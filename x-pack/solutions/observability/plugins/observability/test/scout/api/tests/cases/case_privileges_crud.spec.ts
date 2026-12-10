@@ -21,7 +21,7 @@ import {
   obsCasesOnlyDelete,
   obsCasesV2All,
   obsCasesV3All,
-} from '../fixtures/roles';
+} from '../../fixtures/cases_roles';
 
 interface Scenario {
   name: string;

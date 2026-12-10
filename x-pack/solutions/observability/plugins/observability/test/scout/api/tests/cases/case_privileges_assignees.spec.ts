@@ -20,7 +20,7 @@ import {
   obsCasesV2All,
   obsCasesV2NoCreateCommentWithReopen,
   obsCasesV3All,
-} from '../fixtures/roles';
+} from '../../fixtures/cases_roles';
 
 interface Scenario {
   name: string;
