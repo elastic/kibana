@@ -14,6 +14,7 @@ import type {
   ResponseFixture,
 } from '../engine/response_engine';
 import { isNamedOperationRef, toOperationKey } from '../engine/response_engine';
+import { isRecord } from '../openapi/schema_walk';
 import type { ContractCall, Emulator } from './create_emulator_fetch';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
@@ -59,7 +60,7 @@ export interface CombinedEmulator extends Emulator {
 
 const CONNECTOR_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const TAG_PREFIX = 'emulate-';
-const TOKEN_FIELDS = ['access_token', 'refresh_token', 'id_token'] as const;
+const TOKEN_FIELDS: ReadonlySet<string> = new Set(['access_token', 'refresh_token', 'id_token']);
 // Bodies are scanned for tags; larger ones, such as file uploads, only by their start.
 const MAX_SCANNED_BODY = 1024 * 1024;
 const JWT = /\b[\w-]{8,}\.([\w-]{8,})\.[\w-]*/g;
@@ -112,16 +113,26 @@ const credentialTexts = async (request: Request): Promise<string[]> => {
   return texts;
 };
 
+// Tokens can be nested, as Slack's `authed_user.access_token` is.
+const tagTokenFields = (value: unknown, tag: string): void => {
+  if (!isRecord(value)) {
+    return;
+  }
+  for (const [field, nested] of Object.entries(value)) {
+    if (typeof nested === 'string' && TOKEN_FIELDS.has(field)) {
+      value[field] = `${tag}.${nested}`;
+    } else {
+      tagTokenFields(nested, tag);
+    }
+  }
+};
+
 const tagTokens = async (response: Response, tag: string): Promise<Response> => {
   if (!/json/.test(response.headers.get('content-type') ?? '')) {
     return response;
   }
-  const body = await response.json();
-  for (const field of TOKEN_FIELDS) {
-    if (typeof body?.[field] === 'string') {
-      body[field] = `${tag}.${body[field]}`;
-    }
-  }
+  const body: unknown = await response.json();
+  tagTokenFields(body, tag);
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   return new Response(JSON.stringify(body), { status: response.status, headers });
@@ -132,9 +143,9 @@ const tagTokens = async (response: Response, tag: string): Promise<Response> => 
  * them all. Each connector keeps its own specs, overlay, fixtures and recordings. A request goes
  * to the connector whose `emulatorCredential` it carries, in a header, Basic auth, the query, the
  * body or a JWT assertion; the tokens that connector's token URLs issue carry the credential
- * too. Other requests go to the first connector whose specs name the URL's host, else the first
- * whose specs match it with a relative server, which matches any host. So connectors that share a
- * vendor host, or have relative servers, need the credential to get their own responses. Every call is recorded
+ * too. Other requests go to the first connector whose specs name the URL's host, or to the only
+ * connector when there is one. So connectors that share a vendor host, or have servers that match
+ * any host such as relative ones, need the credential to get their own responses. Every call is recorded
  * in `calls` with its `connector`. `onCall` gets the calls no emulator sees, which are requests no
  * connector matches; each emulator's own `onCall` gets the rest.
  */
@@ -273,10 +284,11 @@ export const combineEmulators = (
     const url = new URL(request.url);
     const description = `${request.method} ${url.origin}${url.pathname}`;
     const tagged = await findTagged(request.clone());
+    // Specs that match any host, as self-hosted products' do, would otherwise take requests for
+    // unrelated hosts, such as a browser's or Kibana's own, so only their credential routes there.
     const connector =
       tagged ??
       connectors.find((name) => emulators[name].namesHost(request.method, url)) ??
-      connectors.find((name) => emulators[name].answers(request.method, url)) ??
       (connectors.length === 1 ? connectors[0] : undefined);
 
     if (connector === undefined) {
@@ -288,12 +300,20 @@ export const combineEmulators = (
       };
       calls.push(call);
       onCall?.(call);
+      const anyHost = connectors.filter((name) => emulators[name].answers(request.method, url));
       return new Response(
         JSON.stringify({
           title: 'No matching operation',
-          detail: `${description}: no connector's specs match the URL (connectors: ${connectors.join(
-            ', '
-          )})`,
+          detail:
+            anyHost.length > 0
+              ? `${description}: no connector's specs name the host; ${anyHost.join(
+                  ', '
+                )} match it on any host, so send the credential of the connector it's for: ${anyHost
+                  .map(emulatorCredential)
+                  .join(', ')}`
+              : `${description}: no connector's specs match the URL (connectors: ${connectors.join(
+                  ', '
+                )})`,
         }),
         { status: 404, headers: JSON_HEADERS }
       );

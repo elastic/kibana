@@ -8,8 +8,8 @@
  */
 
 import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
-import type { VendorApiManifest } from '../manifest';
-import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './detect_drift';
+import type { VendorApiManifest } from '../common/manifest';
+import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './drift_types';
 
 /** How much of a recorded connector the drift check covers. */
 export interface DriftCoverage {

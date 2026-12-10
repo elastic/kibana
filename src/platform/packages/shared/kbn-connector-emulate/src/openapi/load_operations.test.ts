@@ -241,7 +241,13 @@ describe('loadOperations', () => {
 
   it('rejects unsupported versions and external refs', () => {
     expect(() => loadOperations({ swagger: '1.2', paths: {} })).toThrow(
-      'Unsupported spec version unknown; expected Swagger 2.0 or OpenAPI 3.x'
+      'Unsupported spec version unknown; expected OpenAPI 3.x'
+    );
+    expect(() => loadOperations({ swagger: '2.0', paths: {} })).toThrow(
+      'Swagger 2.0 documents must be converted to OpenAPI 3.x before they are loaded'
+    );
+    expect(() => loadOperations({ smithy: '2.0', shapes: {} })).toThrow(
+      'Smithy models must be converted to OpenAPI 3.x before they are loaded'
     );
     expect(() =>
       loadOperations({

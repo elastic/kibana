@@ -9,14 +9,18 @@
 
 import { parse } from 'yaml';
 
+// Well above what vendor specs use (Datadog's, the only one with aliases, is within yaml's
+// default of 100), but bounded, so a spec can't expand aliases until the process runs out of memory.
+const MAX_ALIAS_COUNT = 10_000;
+
 /**
  * Parses a spec served as JSON or YAML. YAML is parsed leniently, since vendor specs break the
- * strict rules (Zendesk's has duplicate keys), and aliases are expanded without a limit.
+ * strict rules (Zendesk's has duplicate keys).
  */
 export const parseSpecText = (text: string): unknown => {
   const trimmed = text.trimStart();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     return JSON.parse(trimmed);
   }
-  return parse(text, { uniqueKeys: false, strict: false, maxAliasCount: -1 });
+  return parse(text, { uniqueKeys: false, strict: false, maxAliasCount: MAX_ALIAS_COUNT });
 };

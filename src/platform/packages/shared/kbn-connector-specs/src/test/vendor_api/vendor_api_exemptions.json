@@ -1,9 +1,4 @@
 {
-  ".cisco_duo": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Duo publishes no machine-readable OpenAPI/Swagger spec. The Admin API and Auth API are documented in HTML only (https://duo.com/docs/adminapi, https://duo.com/docs/authapi). There is no vendor-published spec file to record against."
-  },
   ".cisco_fmc": {
     "category": "permanent",
     "apiType": "no_public_spec",

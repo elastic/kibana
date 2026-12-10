@@ -1,0 +1,5476 @@
+{
+  "components": {
+    "securitySchemes": {
+      "DuoHmac": {
+        "scheme": "basic",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Duo API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/admin/v1/groups": {
+      "get": {
+        "operationId": "retrieve-groups",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_id_list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "desc": {
+                            "type": "string"
+                          },
+                          "group_id": {
+                            "type": "string"
+                          },
+                          "mobile_otp_enabled": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "push_enabled": {
+                            "type": "boolean"
+                          },
+                          "sms_enabled": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "voice_enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/info/summary": {
+      "get": {
+        "operationId": "retrieve-summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "admin_count": {
+                          "type": "integer"
+                        },
+                        "edition": {
+                          "type": "string"
+                        },
+                        "integration_count": {
+                          "type": "integer"
+                        },
+                        "telephony_credits_remaining": {
+                          "type": "integer"
+                        },
+                        "user_count": {
+                          "type": "integer"
+                        },
+                        "user_pending_deletion_count": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/phones/{phone_id}": {
+      "get": {
+        "operationId": "retrieve-phone-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "phone_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "activated": {
+                          "type": "boolean"
+                        },
+                        "app_version": {
+                          "type": "string"
+                        },
+                        "capabilities": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "creation_date": {
+                          "type": "string"
+                        },
+                        "encrypted": {
+                          "type": "string"
+                        },
+                        "extension": {
+                          "type": "string"
+                        },
+                        "fingerprint": {
+                          "type": "string"
+                        },
+                        "last_activated_date": {
+                          "type": "string"
+                        },
+                        "last_seen": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "os_version": {
+                          "type": "string"
+                        },
+                        "phone_id": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "postdelay": {
+                          "type": "string"
+                        },
+                        "predelay": {
+                          "type": "string"
+                        },
+                        "quarantined": {
+                          "type": "boolean"
+                        },
+                        "screenlock": {
+                          "type": "string"
+                        },
+                        "sms_passcodes_sent": {
+                          "type": "boolean"
+                        },
+                        "tampered": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "users": {
+                          "items": {
+                            "properties": {
+                              "alias1": {
+                                "type": "string"
+                              },
+                              "alias2": {
+                                "type": "string"
+                              },
+                              "alias3": {
+                                "nullable": true
+                              },
+                              "alias4": {
+                                "nullable": true
+                              },
+                              "aliases": {
+                                "properties": {
+                                  "alias1": {
+                                    "type": "string"
+                                  },
+                                  "alias2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "created": {
+                                "type": "integer"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "enable_auto_prompt": {
+                                "type": "boolean"
+                              },
+                              "firstname": {
+                                "type": "string"
+                              },
+                              "is_enrolled": {
+                                "type": "boolean"
+                              },
+                              "last_directory_sync": {
+                                "nullable": true
+                              },
+                              "last_login": {
+                                "type": "integer"
+                              },
+                              "lastname": {
+                                "type": "string"
+                              },
+                              "notes": {
+                                "type": "string"
+                              },
+                              "realname": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "user_id": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users": {
+      "get": {
+        "operationId": "retrieve-users",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "usernames",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id_list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "username_list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "username",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "email",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "alias1": {
+                            "type": "string"
+                          },
+                          "alias2": {
+                            "type": "string"
+                          },
+                          "alias3": {
+                            "nullable": true
+                          },
+                          "alias4": {
+                            "nullable": true
+                          },
+                          "aliases": {
+                            "properties": {
+                              "alias1": {
+                                "type": "string"
+                              },
+                              "alias2": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "created": {
+                            "type": "integer"
+                          },
+                          "custom_attributes": {
+                            "properties": {
+                              "Company": {
+                                "type": "string"
+                              },
+                              "Employee ID": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "date_of_birth": {
+                            "type": "string"
+                          },
+                          "desktop_authenticators": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "directory_key": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "enable_auto_prompt": {
+                            "type": "boolean"
+                          },
+                          "entra_federated_user_id": {
+                            "nullable": true
+                          },
+                          "external_id": {
+                            "type": "string"
+                          },
+                          "firstname": {
+                            "type": "string"
+                          },
+                          "groups": {
+                            "items": {
+                              "properties": {
+                                "desc": {
+                                  "type": "string"
+                                },
+                                "group_id": {
+                                  "type": "string"
+                                },
+                                "mobile_otp_enabled": {
+                                  "type": "boolean"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "push_enabled": {
+                                  "type": "boolean"
+                                },
+                                "sms_enabled": {
+                                  "type": "boolean"
+                                },
+                                "status": {
+                                  "type": "string"
+                                },
+                                "voice_enabled": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "has_password": {
+                            "type": "boolean"
+                          },
+                          "is_enrolled": {
+                            "type": "boolean"
+                          },
+                          "last_directory_sync": {
+                            "nullable": true,
+                            "type": "integer"
+                          },
+                          "last_login": {
+                            "type": "integer"
+                          },
+                          "lastname": {
+                            "type": "string"
+                          },
+                          "lockout_reason": {
+                            "nullable": true
+                          },
+                          "notes": {
+                            "type": "string"
+                          },
+                          "password_last_updated": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "phones": {
+                            "items": {
+                              "properties": {
+                                "activated": {
+                                  "type": "boolean"
+                                },
+                                "app_version": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "creation_date": {
+                                  "type": "string"
+                                },
+                                "encrypted": {
+                                  "type": "string"
+                                },
+                                "extension": {
+                                  "type": "string"
+                                },
+                                "fingerprint": {
+                                  "type": "string"
+                                },
+                                "last_activated_date": {
+                                  "type": "string"
+                                },
+                                "last_seen": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "number": {
+                                  "type": "string"
+                                },
+                                "os_version": {
+                                  "type": "string"
+                                },
+                                "phone_id": {
+                                  "type": "string"
+                                },
+                                "platform": {
+                                  "type": "string"
+                                },
+                                "postdelay": {
+                                  "type": "string"
+                                },
+                                "predelay": {
+                                  "type": "string"
+                                },
+                                "quarantined": {
+                                  "type": "boolean"
+                                },
+                                "screenlock": {
+                                  "type": "string"
+                                },
+                                "sms_passcodes_sent": {
+                                  "type": "boolean"
+                                },
+                                "tampered": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "realname": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "tokens": {
+                            "items": {
+                              "properties": {
+                                "serial": {
+                                  "type": "string"
+                                },
+                                "token_id": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "u2ftokens": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "user_id": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "webauthncredentials": {
+                            "items": {
+                              "properties": {
+                                "credential_name": {
+                                  "type": "string"
+                                },
+                                "date_added": {
+                                  "type": "integer"
+                                },
+                                "date_last_used": {
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "webauthnkey": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}": {
+      "delete": {
+        "operationId": "delete-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "retrieve-user-by-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "alias1": {
+                          "type": "string"
+                        },
+                        "alias2": {
+                          "type": "string"
+                        },
+                        "alias3": {
+                          "nullable": true
+                        },
+                        "alias4": {
+                          "nullable": true
+                        },
+                        "aliases": {
+                          "properties": {
+                            "alias1": {
+                              "type": "string"
+                            },
+                            "alias2": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "created": {
+                          "type": "integer"
+                        },
+                        "directory_key": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "enable_auto_prompt": {
+                          "type": "boolean"
+                        },
+                        "external_id": {
+                          "type": "string"
+                        },
+                        "firstname": {
+                          "type": "string"
+                        },
+                        "groups": {
+                          "items": {
+                            "properties": {
+                              "desc": {
+                                "type": "string"
+                              },
+                              "group_id": {
+                                "type": "string"
+                              },
+                              "mobile_otp_enabled": {
+                                "type": "boolean"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "push_enabled": {
+                                "type": "boolean"
+                              },
+                              "sms_enabled": {
+                                "type": "boolean"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "voice_enabled": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "is_enrolled": {
+                          "type": "boolean"
+                        },
+                        "last_directory_sync": {
+                          "type": "integer"
+                        },
+                        "last_login": {
+                          "type": "integer"
+                        },
+                        "lastname": {
+                          "type": "string"
+                        },
+                        "lockout_reason": {
+                          "nullable": true
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "password_last_updated": {
+                          "nullable": true
+                        },
+                        "phones": {
+                          "items": {
+                            "properties": {
+                              "activated": {
+                                "type": "boolean"
+                              },
+                              "app_version": {
+                                "type": "string"
+                              },
+                              "capabilities": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "creation_date": {
+                                "type": "string"
+                              },
+                              "encrypted": {
+                                "type": "string"
+                              },
+                              "extension": {
+                                "type": "string"
+                              },
+                              "fingerprint": {
+                                "type": "string"
+                              },
+                              "last_activated_date": {
+                                "type": "string"
+                              },
+                              "last_seen": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "os_version": {
+                                "type": "string"
+                              },
+                              "phone_id": {
+                                "type": "string"
+                              },
+                              "platform": {
+                                "type": "string"
+                              },
+                              "postdelay": {
+                                "type": "string"
+                              },
+                              "predelay": {
+                                "type": "string"
+                              },
+                              "quarantined": {
+                                "type": "boolean"
+                              },
+                              "screenlock": {
+                                "type": "string"
+                              },
+                              "sms_passcodes_sent": {
+                                "type": "boolean"
+                              },
+                              "tampered": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "realname": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "tokens": {
+                          "items": {
+                            "properties": {
+                              "serial": {
+                                "type": "string"
+                              },
+                              "token_id": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "u2ftokens": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "user_id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "webauthncredentials": {
+                          "items": {
+                            "properties": {
+                              "credential_name": {
+                                "type": "string"
+                              },
+                              "date_added": {
+                                "type": "integer"
+                              },
+                              "date_last_used": {
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "webauthnkey": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "modify-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "alias1": {
+                    "type": "string"
+                  },
+                  "alias2": {
+                    "type": "string"
+                  },
+                  "alias3": {
+                    "type": "string"
+                  },
+                  "alias4": {
+                    "type": "string"
+                  },
+                  "aliases": {
+                    "type": "string"
+                  },
+                  "date_of_birth": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "enable_auto_prompt": {
+                    "type": "string"
+                  },
+                  "firstname": {
+                    "type": "string"
+                  },
+                  "lastname": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "realname": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "alias1": {
+                          "type": "string"
+                        },
+                        "alias2": {
+                          "type": "string"
+                        },
+                        "alias3": {
+                          "nullable": true
+                        },
+                        "alias4": {
+                          "nullable": true
+                        },
+                        "aliases": {
+                          "properties": {
+                            "alias1": {
+                              "type": "string"
+                            },
+                            "alias2": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "created": {
+                          "type": "integer"
+                        },
+                        "directory_key": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "enable_auto_prompt": {
+                          "type": "boolean"
+                        },
+                        "external_id": {
+                          "type": "string"
+                        },
+                        "firstname": {
+                          "type": "string"
+                        },
+                        "groups": {
+                          "items": {
+                            "properties": {
+                              "desc": {
+                                "type": "string"
+                              },
+                              "group_id": {
+                                "type": "string"
+                              },
+                              "mobile_otp_enabled": {
+                                "type": "boolean"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "push_enabled": {
+                                "type": "boolean"
+                              },
+                              "sms_enabled": {
+                                "type": "boolean"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "voice_enabled": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "has_password": {
+                          "type": "boolean"
+                        },
+                        "is_enrolled": {
+                          "type": "boolean"
+                        },
+                        "last_directory_sync": {
+                          "type": "integer"
+                        },
+                        "last_login": {
+                          "type": "integer"
+                        },
+                        "lastname": {
+                          "type": "string"
+                        },
+                        "lockout_reason": {
+                          "nullable": true
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "password_last_updated": {
+                          "nullable": true
+                        },
+                        "phones": {
+                          "items": {
+                            "properties": {
+                              "activated": {
+                                "type": "boolean"
+                              },
+                              "app_version": {
+                                "type": "string"
+                              },
+                              "capabilities": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "creation_date": {
+                                "type": "string"
+                              },
+                              "encrypted": {
+                                "type": "string"
+                              },
+                              "extension": {
+                                "type": "string"
+                              },
+                              "fingerprint": {
+                                "type": "string"
+                              },
+                              "last_activated_date": {
+                                "type": "string"
+                              },
+                              "last_seen": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "os_version": {
+                                "type": "string"
+                              },
+                              "phone_id": {
+                                "type": "string"
+                              },
+                              "platform": {
+                                "type": "string"
+                              },
+                              "postdelay": {
+                                "type": "string"
+                              },
+                              "predelay": {
+                                "type": "string"
+                              },
+                              "quarantined": {
+                                "type": "boolean"
+                              },
+                              "screenlock": {
+                                "type": "string"
+                              },
+                              "sms_passcodes_sent": {
+                                "type": "boolean"
+                              },
+                              "tampered": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "realname": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "tokens": {
+                          "items": {
+                            "properties": {
+                              "serial": {
+                                "type": "string"
+                              },
+                              "token_id": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "u2ftokens": {
+                          "items": {},
+                          "type": "array"
+                        },
+                        "user_id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "webauthncredentials": {
+                          "items": {
+                            "properties": {
+                              "credential_name": {
+                                "type": "string"
+                              },
+                              "date_added": {
+                                "type": "integer"
+                              },
+                              "date_last_used": {
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "webauthnkey": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/bypass_codes": {
+      "post": {
+        "operationId": "create-bypass-codes-for-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "codes": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "string"
+                  },
+                  "preserve_existing": {
+                    "type": "string"
+                  },
+                  "reuse_count": {
+                    "type": "string"
+                  },
+                  "valid_secs": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/groups": {
+      "get": {
+        "operationId": "retrieve-groups-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "desc": {
+                            "type": "string"
+                          },
+                          "group_id": {
+                            "type": "string"
+                          },
+                          "mobile_otp_enabled": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "push_enabled": {
+                            "type": "boolean"
+                          },
+                          "sms_enabled": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "voice_enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "associate-group-with-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "group_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "group_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/groups/{group_id}": {
+      "delete": {
+        "operationId": "disassociate-group-from-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/phones": {
+      "get": {
+        "operationId": "retrieve-phones-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "activated": {
+                            "type": "boolean"
+                          },
+                          "app_version": {
+                            "type": "string"
+                          },
+                          "capabilities": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "creation_date": {
+                            "type": "string"
+                          },
+                          "encrypted": {
+                            "type": "string"
+                          },
+                          "extension": {
+                            "type": "string"
+                          },
+                          "fingerprint": {
+                            "type": "string"
+                          },
+                          "last_activated_date": {
+                            "type": "string"
+                          },
+                          "last_seen": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "os_version": {
+                            "type": "string"
+                          },
+                          "phone_id": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string"
+                          },
+                          "postdelay": {
+                            "type": "string"
+                          },
+                          "predelay": {
+                            "type": "string"
+                          },
+                          "quarantined": {
+                            "type": "boolean"
+                          },
+                          "screenlock": {
+                            "type": "string"
+                          },
+                          "sms_passcodes_sent": {
+                            "type": "boolean"
+                          },
+                          "tampered": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/phones/{phone_id}": {
+      "delete": {
+        "operationId": "disassociate-phone-from-user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "phone_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/users/{user_id}/tokens": {
+      "get": {
+        "operationId": "retrieve-hardware-tokens-by-user-id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "serial": {
+                            "type": "string"
+                          },
+                          "token_id": {
+                            "type": "string"
+                          },
+                          "totp_step": {
+                            "nullable": true
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v2/logs/activity": {
+      "get": {
+        "operationId": "activity-logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mintime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxtime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next_offset",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "access_device": {
+                                "properties": {
+                                  "browser": {
+                                    "type": "string"
+                                  },
+                                  "browser_version": {
+                                    "type": "string"
+                                  },
+                                  "epkey": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "properties": {
+                                      "address": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "location": {
+                                    "properties": {
+                                      "city": {
+                                        "type": "string"
+                                      },
+                                      "country": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "os": {
+                                    "type": "string"
+                                  },
+                                  "os_version": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "action": {
+                                "properties": {
+                                  "details": {
+                                    "nullable": true
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "activity_id": {
+                                "type": "string"
+                              },
+                              "actor": {
+                                "properties": {
+                                  "details": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "akey": {
+                                "type": "string"
+                              },
+                              "application": {
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "old_target": {
+                                "nullable": true
+                              },
+                              "outcome": {
+                                "properties": {
+                                  "result": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "target": {
+                                "properties": {
+                                  "details": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "ts": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "metadata": {
+                          "properties": {
+                            "next_offset": {
+                              "type": "string"
+                            },
+                            "total_objects": {
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v2/logs/authentication": {
+      "get": {
+        "operationId": "authentication-logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next_offset",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mintime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxtime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "applications",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "users",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assessment",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detections",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "factors",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "formatter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groups",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "phone_numbers",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reasons",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "results",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tokens",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "authlogs": {
+                          "items": {
+                            "properties": {
+                              "access_device": {
+                                "properties": {
+                                  "browser": {
+                                    "type": "string"
+                                  },
+                                  "browser_duo_support_status": {
+                                    "type": "string"
+                                  },
+                                  "browser_version": {
+                                    "type": "string"
+                                  },
+                                  "device_info_source": {
+                                    "type": "string"
+                                  },
+                                  "epkey": {
+                                    "type": "string"
+                                  },
+                                  "flash_version": {
+                                    "type": "string"
+                                  },
+                                  "hostname": {
+                                    "nullable": true
+                                  },
+                                  "ip": {
+                                    "type": "string"
+                                  },
+                                  "is_encryption_enabled": {
+                                    "type": "boolean"
+                                  },
+                                  "is_firewall_enabled": {
+                                    "type": "boolean"
+                                  },
+                                  "is_password_set": {
+                                    "type": "boolean"
+                                  },
+                                  "java_version": {
+                                    "type": "string"
+                                  },
+                                  "location": {
+                                    "properties": {
+                                      "city": {
+                                        "type": "string"
+                                      },
+                                      "country": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "management_agents": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "os": {
+                                    "type": "string"
+                                  },
+                                  "os_version": {
+                                    "type": "string"
+                                  },
+                                  "security_agents": {
+                                    "items": {
+                                      "properties": {
+                                        "security_agent": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "adaptive_trust_assessments": {
+                                "properties": {
+                                  "more_secure_auth": {
+                                    "properties": {
+                                      "detected_attack_detectors": {
+                                        "nullable": true
+                                      },
+                                      "features_version": {
+                                        "type": "string"
+                                      },
+                                      "model_version": {
+                                        "type": "string"
+                                      },
+                                      "policy_enabled": {
+                                        "type": "boolean"
+                                      },
+                                      "preview_mode_enabled": {
+                                        "type": "boolean"
+                                      },
+                                      "reason": {
+                                        "type": "string"
+                                      },
+                                      "trust_level": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "remember_me": {
+                                    "properties": {
+                                      "features_version": {
+                                        "type": "string"
+                                      },
+                                      "model_version": {
+                                        "type": "string"
+                                      },
+                                      "policy_enabled": {
+                                        "type": "boolean"
+                                      },
+                                      "reason": {
+                                        "type": "string"
+                                      },
+                                      "trust_level": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "alias": {
+                                "type": "string"
+                              },
+                              "application": {
+                                "properties": {
+                                  "destination_name": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "auth_device": {
+                                "properties": {
+                                  "ip": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "location": {
+                                    "properties": {
+                                      "city": {
+                                        "type": "string"
+                                      },
+                                      "country": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "serial": {
+                                    "nullable": true
+                                  },
+                                  "type": {
+                                    "nullable": true
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "event_type": {
+                                "type": "string"
+                              },
+                              "factor": {
+                                "type": "string"
+                              },
+                              "isotimestamp": {
+                                "type": "string"
+                              },
+                              "ood_software": {
+                                "nullable": true
+                              },
+                              "passport_assessment": {
+                                "properties": {
+                                  "is_supported": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "rbfs_triggered_attacks": {
+                                "nullable": true
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "result": {
+                                "type": "string"
+                              },
+                              "timestamp": {
+                                "type": "integer"
+                              },
+                              "trusted_endpoint_status": {
+                                "type": "string"
+                              },
+                              "trusted_session_info": {
+                                "properties": {
+                                  "trusted_session_uuid": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "txid": {
+                                "type": "string"
+                              },
+                              "user": {
+                                "properties": {
+                                  "groups": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "metadata": {
+                          "properties": {
+                            "next_offset": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "total_objects": {
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v2/logs/telephony": {
+      "get": {
+        "operationId": "telephony-logs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mintime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxtime",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "next_offset",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "response": {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "properties": {
+                              "context": {
+                                "type": "string"
+                              },
+                              "credits": {
+                                "type": "integer"
+                              },
+                              "phone": {
+                                "type": "string"
+                              },
+                              "telephony_id": {
+                                "type": "string"
+                              },
+                              "ts": {
+                                "type": "string"
+                              },
+                              "txid": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "metadata": {
+                          "properties": {
+                            "next_offset": {
+                              "type": "string"
+                            },
+                            "total_objects": {
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "stat": {
+                      "enum": [
+                        "OK"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "response"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "message_detail": {
+                      "type": "string"
+                    },
+                    "stat": {
+                      "enum": [
+                        "FAIL"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "stat",
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "DuoHmac": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{hostname}",
+      "variables": {
+        "hostname": {
+          "default": "api-xxxxxxxx.duosecurity.com"
+        }
+      }
+    }
+  ]
+}

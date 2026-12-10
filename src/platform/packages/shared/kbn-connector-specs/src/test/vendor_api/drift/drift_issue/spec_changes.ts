@@ -9,7 +9,7 @@
 
 /** How the changes `oasdiff` found are listed in an issue: as a folded table. */
 
-import type { ConnectorDrift, SpecChange } from '../detect_drift';
+import type { ConnectorDrift, SpecChange } from '../drift_types';
 import { cell, code, plural } from './issue_markdown';
 
 const MAX_SPEC_CHANGE_ROWS = 60;
