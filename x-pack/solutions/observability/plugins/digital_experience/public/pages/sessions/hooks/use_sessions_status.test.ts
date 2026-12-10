@@ -8,7 +8,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { SessionsStatus, SessionsStatusResponse } from '../../../../common/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
-import { STATUS_REFRESH_MS, useSessionsStatusState } from './use_sessions_status';
+import {
+  STATUS_FAST_REFRESH_WINDOW_MS,
+  STATUS_REFRESH_MS,
+  STATUS_SLOW_REFRESH_MS,
+  useSessionsStatusState,
+} from './use_sessions_status';
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
@@ -139,6 +144,58 @@ describe('useSessionsStatusState', () => {
       await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
 
       expect(fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT)).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lets a slow status request finish rather than checking over it again', async () => {
+    jest.useFakeTimers();
+    try {
+      const slow = deferred<SessionsStatus>();
+      fetch
+        .mockResolvedValueOnce({ installed: true, rebuilding: true } as SessionsStatus)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValue({ installed: true, rebuilding: true } as SessionsStatus);
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.rebuilding).toBe(true));
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(2);
+      // The second request takes longer than the interval: the checks in between wait for it.
+      await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(2);
+
+      await act(async () => slow.resolve({ installed: true, rebuilding: true } as SessionsStatus));
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('checks a long rebuild less often once it has outlasted the first catch-up', async () => {
+    jest.useFakeTimers();
+    try {
+      fetch.mockResolvedValue({ installed: true, rebuilding: true } as SessionsStatus);
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.rebuilding).toBe(true));
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+      // The fast window, one check at a time so each is let finish.
+      for (let elapsed = 0; elapsed < STATUS_FAST_REFRESH_WINDOW_MS; elapsed += STATUS_REFRESH_MS) {
+        await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      }
+      const afterFastWindow = statusCalls();
+      expect(afterFastWindow).toBeGreaterThan(10);
+
+      await act(async () => jest.advanceTimersByTime(STATUS_SLOW_REFRESH_MS - 1));
+      expect(statusCalls()).toBe(afterFastWindow);
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(statusCalls()).toBe(afterFastWindow + 1);
     } finally {
       jest.useRealTimers();
     }

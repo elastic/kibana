@@ -15,6 +15,12 @@ import { useApiClient } from '../../../hooks/use_api_client';
  * catches up takes a few seconds, so a longer wait is what a user sits through after setting up.
  */
 export const STATUS_REFRESH_MS = 2_000;
+/**
+ * How long a rebuild is checked that often. One that lasts longer is a backfill, which no one
+ * waits on second by second, and every page checking it as fast would multiply its load.
+ */
+export const STATUS_FAST_REFRESH_WINDOW_MS = 30_000;
+export const STATUS_SLOW_REFRESH_MS = 30_000;
 
 export interface SessionsStatusState {
   status: SessionsStatusResponse | undefined;
@@ -135,13 +141,33 @@ export const useSessionsStatusState = ({
     }
     wasWatched.current = isWatched;
   }, [isWatched, rebuilding, refresh]);
+  const [slowed, setSlowed] = useState(false);
+  useEffect(() => {
+    if (!rebuilding || !isWatched) {
+      setSlowed(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowed(true), STATUS_FAST_REFRESH_WINDOW_MS);
+    return () => clearTimeout(timer);
+  }, [rebuilding, isWatched]);
+  // A refresh aborts the request before it, so one still waiting for its answer is left to finish:
+  // checking over its head again and again would never let a slow status through.
+  const requestInFlight = useRef(false);
+  requestInFlight.current = loading;
   useEffect(() => {
     if (!rebuilding || !isWatched) {
       return;
     }
-    const interval = setInterval(refresh, STATUS_REFRESH_MS);
+    const interval = setInterval(
+      () => {
+        if (!requestInFlight.current) {
+          refresh();
+        }
+      },
+      slowed ? STATUS_SLOW_REFRESH_MS : STATUS_REFRESH_MS
+    );
     return () => clearInterval(interval);
-  }, [rebuilding, isWatched, refresh]);
+  }, [rebuilding, isWatched, slowed, refresh]);
 
   return {
     status,
