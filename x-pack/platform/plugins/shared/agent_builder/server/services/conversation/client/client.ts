@@ -867,7 +867,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async get(conversationId: string): Promise<ConversationWithPermissions> {
-    const { document, accessSubject } = await this.getDocumentWithAccess({
+    const { document, authorizingConversation } = await this.getDocumentWithAccess({
       conversationId,
       access: 'converse',
     });
@@ -876,7 +876,7 @@ class ConversationClientImpl implements ConversationClient {
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
-      accessSubject,
+      authorizingConversation,
     });
 
     if (!conversation.permissions.feedback) {
@@ -2132,7 +2132,7 @@ class ConversationClientImpl implements ConversationClient {
 
   /**
    * Fetches a conversation and checks the requested access, masking every denial as not found.
-   * A thread's access follows its parent, returned as `accessSubject`.
+   * A thread's access follows its parent, returned as `authorizingConversation`.
    */
   private async getDocumentWithAccess({
     conversationId,
@@ -2142,7 +2142,7 @@ class ConversationClientImpl implements ConversationClient {
     access: ConversationAccess;
   }): Promise<{
     document: Document;
-    accessSubject: ConversationWithoutRounds;
+    authorizingConversation: ConversationWithoutRounds;
   }> {
     const document = await this.getDocument(conversationId);
 
@@ -2153,9 +2153,9 @@ class ConversationClientImpl implements ConversationClient {
     const user = this.getUser();
     const conversation = fromEsWithoutRounds(document, user);
 
-    const accessSubject = await this.getAccessSubject(conversation);
+    const authorizingConversation = await this.getAuthorizingConversation(conversation);
 
-    if (!accessSubject) {
+    if (!authorizingConversation) {
       throw createConversationNotFoundError({ conversationId });
     }
 
@@ -2163,7 +2163,7 @@ class ConversationClientImpl implements ConversationClient {
 
     switch (access) {
       case 'converse':
-        allowed = hasConversationConverseAccess({ conversation: accessSubject, user });
+        allowed = hasConversationConverseAccess({ conversation: authorizingConversation, user });
 
         if (allowed) {
           try {
@@ -2185,25 +2185,28 @@ class ConversationClientImpl implements ConversationClient {
         break;
 
       case 'owner':
-        allowed = hasConversationOwnerAccess({ conversation: accessSubject, user });
+        allowed = hasConversationOwnerAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'feedback':
         allowed =
           hasConversationOwnerAccess({ conversation, user }) &&
-          hasConversationConverseAccess({ conversation: accessSubject, user });
+          hasConversationConverseAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'rename':
-        allowed = hasConversationRenameAccess({ conversation: accessSubject, user });
+        allowed = hasConversationRenameAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'delete':
-        allowed = hasConversationDeleteAccess({ conversation: accessSubject, user });
+        allowed = hasConversationDeleteAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'updateAccessControl':
-        allowed = hasConversationUpdateAccessControlAccess({ conversation: accessSubject, user });
+        allowed = hasConversationUpdateAccessControlAccess({
+          conversation: authorizingConversation,
+          user,
+        });
         break;
     }
 
@@ -2211,11 +2214,11 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return { document, accessSubject };
+    return { document, authorizingConversation };
   }
 
   /** The conversation whose owner and access control decide: the parent of a thread, undefined when it is gone. */
-  private async getAccessSubject(
+  private async getAuthorizingConversation(
     conversation: ConversationWithoutRounds
   ): Promise<ConversationWithoutRounds | undefined> {
     if (!isThread(conversation)) {

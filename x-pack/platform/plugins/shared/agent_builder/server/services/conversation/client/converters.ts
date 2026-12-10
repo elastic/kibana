@@ -329,13 +329,13 @@ export const fromEs = (
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
-  accessSubject = conversation,
+  authorizingConversation = conversation,
 }: {
   conversation: T;
   user: CurrentUser;
-  accessSubject?: ConversationWithoutRounds;
+  authorizingConversation?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
-  const rename = hasConversationRenameAccess({ conversation: accessSubject, user });
+  const rename = hasConversationRenameAccess({ conversation: authorizingConversation, user });
   const feedback = hasConversationOwnerAccess({ conversation, user });
 
   if (isThread(conversation)) {
@@ -414,16 +414,16 @@ export const toResponseConversation = ({
   document,
   user,
   resolveTemplate,
-  accessSubject,
+  authorizingConversation,
 }: {
   document: Document;
   user: CurrentUser;
   resolveTemplate: ConversationTemplateResolver;
-  accessSubject?: ConversationWithoutRounds;
+  authorizingConversation?: ConversationWithoutRounds;
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 
-  return withPermissions({ conversation, user, accessSubject });
+  return withPermissions({ conversation, user, authorizingConversation });
 };
 
 export const toResponseConversationWithoutRounds = ({
