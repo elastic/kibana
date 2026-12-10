@@ -124,7 +124,7 @@ export const SettingsEntryOutputFields = ({
         })}
         helpText={i18n.translate('workflows.workflowSettingsFlyout.outputFallbackHelp', {
           defaultMessage:
-            'Used when the expression resolves to nothing — for example a branch that did not run. Keeps the declared contract intact for callers.',
+            'The default documented for callers in the output schema. It is not applied when the workflow runs: an output that resolves to nothing stays empty.',
         })}
         fullWidth
       >

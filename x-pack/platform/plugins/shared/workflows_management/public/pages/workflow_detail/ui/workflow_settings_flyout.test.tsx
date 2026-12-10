@@ -273,6 +273,26 @@ describe('WorkflowSettingsFlyout', () => {
     expect(await screen.findByTestId(/workflowSettingsOutputFallback-/)).toBeInTheDocument();
   });
 
+  describe('outputs the builder cannot write back', () => {
+    const YAML_WITH_PATTERN_OUTPUT = `${BASE_YAML}outputs:
+  properties:
+    code:
+      type: string
+      pattern: "^[A-Z]+$"
+`;
+
+    it('says to edit them in the YAML, with no list to edit and no Add that would replace them', async () => {
+      const { store } = renderFlyout(YAML_WITH_PATTERN_OUTPUT);
+
+      fireEvent.click(screen.getByTestId('workflowSettingsTab-outputs'));
+
+      expect(screen.getByTestId('workflowSettingsOutputsUnsupported')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowSettingsOutputAdd')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowSettingsOutputEmpty')).not.toBeInTheDocument();
+      expect(selectYamlString(store.getState())).toBe(YAML_WITH_PATTERN_OUTPUT);
+    });
+  });
+
   describe('renaming an output', () => {
     const YAML_WITH_NAMED_OUTPUT = `${BASE_YAML}outputs:
   - name: summary
