@@ -229,6 +229,15 @@ describe('createRunSettingsService', () => {
       expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
     });
 
+    it('does not list Analyze feedback every while no feedback workflow is installed', async () => {
+      installedManaged.delete(managedWorkflowIdFor('feedback_analysis', 'support', SPACE));
+
+      const { overwrites } = await create().dryRun({ ...params, body: { budget: 'heavy' } });
+
+      expect(overwrites.map(({ knob }) => knob)).not.toContain('analyze_feedback_every');
+      expect(overwrites.map(({ knob }) => knob)).toContain('learn_every');
+    });
+
     it('needs a tier', async () => {
       await expect(create().dryRun({ ...params, body: { budget: 'custom' } })).rejects.toThrow(
         RunSettingsValidationError

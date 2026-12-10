@@ -315,18 +315,27 @@ apiTest.describe(
     apiTest(
       'keeps a feedback analysis write while paused disabled, and reads the intent (R18.ac1)',
       async ({ apiClient }) => {
+        const feedbackPath = `internal/context_engine/ai_index/${AI_INDEX_ID}/feedback_analysis`;
+        const putFeedback = (body: unknown) =>
+          apiClient.put(feedbackPath, { headers: internal(), responseType: 'json', body });
+
+        // Feedback analysis can only be scheduled where workflows management is a setup
+        // dependency of Context Engine. Without it no workflow is installed for it, so the step
+        // has nothing to observe.
+        const probe = await putFeedback({ enabled: true, schedule: { interval: '12h' } });
+        expect(probe).toHaveStatusCode(200);
+        const installed = rowOf((await getSettings(apiClient)).workflows, 'feedback_analysis');
+        await putFeedback({ enabled: false });
+        apiTest.skip(
+          installed === undefined,
+          'Feedback analysis cannot be installed in this environment (workflows management is not a setup dependency of Context Engine).'
+        );
+
         await apiClient.post(`${runSettingsPath}/_pause`, {
           headers: internal(),
           responseType: 'json',
         });
-        const feedback = await apiClient.put(
-          `internal/context_engine/ai_index/${AI_INDEX_ID}/feedback_analysis`,
-          {
-            headers: internal(),
-            responseType: 'json',
-            body: { enabled: true, schedule: { interval: '12h' } },
-          }
-        );
+        const feedback = await putFeedback({ enabled: true, schedule: { interval: '12h' } });
         expect(feedback).toHaveStatusCode(200);
 
         const publicGet = await apiClient.get(aiIndexPath, {

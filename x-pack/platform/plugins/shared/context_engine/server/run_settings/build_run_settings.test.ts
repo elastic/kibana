@@ -138,7 +138,7 @@ describe('buildRunSettings', () => {
     it('hides the memory knobs while memory is off', () => {
       const { knobs } = buildRunSettings({
         aiIndex: normalIndex,
-        observations: [],
+        observations: [managedObservation('feedback_analysis')],
         memoryEnabled: false,
       });
       expect(knobs.dreaming.available).toBe('hidden');
@@ -158,6 +158,15 @@ describe('buildRunSettings', () => {
       expect(settings.dreaming_status).toBe('not_set_up');
       expect(settings.budget).toBe('heavy');
       expect(settings.status).toBe('no_automations');
+    });
+
+    it('hides Analyze feedback every while feedback analysis is on but no workflow is installed for it', () => {
+      const { knobs } = buildRunSettings({
+        aiIndex: normalIndex,
+        observations: normalObservations.filter(({ kind }) => kind !== 'feedback_analysis'),
+        memoryEnabled: true,
+      });
+      expect(knobs.analyze_feedback_every).toEqual({ value: '24h', available: 'hidden' });
     });
 
     it('hides Analyze feedback every without feedback analysis', () => {

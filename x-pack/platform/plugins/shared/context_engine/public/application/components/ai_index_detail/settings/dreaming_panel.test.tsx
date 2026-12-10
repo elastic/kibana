@@ -225,6 +225,29 @@ describe('DreamingPanel', () => {
       expect(screen.queryByRole('button', { name: /resume/i })).not.toBeInTheDocument();
     });
 
+    it('shows Partly paused next to Failing, so neither state hides the other', () => {
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [
+          {
+            workflowId: 'system-dreaming-tickets',
+            execution: {
+              id: 'exec-9',
+              status: ExecutionStatus.FAILED,
+              startedAt: '2026-12-01T00:00:00.000Z',
+              error: { type: 'Error', message: 'boom' },
+            },
+          },
+        ],
+      });
+      renderPanel(factsOnly, normalRunSettings({ dreaming_status: 'partly_paused' }));
+
+      expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Failing');
+      expect(screen.getByTestId('contextAiIndexDreamingPartlyPausedBadge')).toHaveTextContent(
+        'Partly paused'
+      );
+    });
+
     it('shows Failing with a callout that names the run and its error', () => {
       mockLatest.mockReturnValue({
         ...idle,

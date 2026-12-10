@@ -173,6 +173,18 @@ const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument)
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
+/** Runs a read-modify-write again, a bounded number of times, while another write wins it. */
+const retryOnConflict = <T>(write: () => Promise<T>): Promise<T> =>
+  pRetry(write, {
+    retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+    minTimeout: 50,
+    onFailedAttempt: (error) => {
+      if (!(error instanceof AiIndexConflictError)) {
+        throw error;
+      }
+    },
+  });
+
 /** The fields of an AI index that run settings write; a missing one is left as it is. */
 export interface RunSettingsIntentPatch {
   dreaming?: AiIndexDreamingConfig;
@@ -485,23 +497,25 @@ export class AiIndexService {
     spaceId: string,
     feedbackAnalysis: AiIndexFeedbackAnalysis
   ): Promise<AiIndexFeedbackAnalysis> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (!existing) {
-      throw new AiIndexNotFoundError(aiIndexId);
-    }
+    await retryOnConflict(async () => {
+      const existing = await this.findDocument(aiIndexId, spaceId);
+      if (!existing) {
+        throw new AiIndexNotFoundError(aiIndexId);
+      }
 
-    // The dest is unchanged, so it is not re-validated here: an index whose
-    // backing store was deleted after registration must still be switchable
-    // off.
-    await this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...existing.document,
-        feedback_analysis: feedbackAnalysis,
-      },
-      existing
-    );
+      // The dest is unchanged, so it is not re-validated here: an index whose
+      // backing store was deleted after registration must still be switchable
+      // off.
+      await this.writeDocument(
+        aiIndexId,
+        spaceId,
+        {
+          ...existing.document,
+          feedback_analysis: feedbackAnalysis,
+        },
+        existing
+      );
+    });
 
     return feedbackAnalysis;
   }
@@ -512,11 +526,15 @@ export class AiIndexService {
     spaceId: string,
     dreaming: AiIndexDreamingConfig
   ): Promise<AiIndexDreamingConfig> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (!existing) {
-      throw new AiIndexNotFoundError(aiIndexId);
-    }
-    await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    // A dreaming run saving its cursor, or an automation being attached, can win the write between
+    // the read and the write. Reading again and applying the config again loses neither.
+    await retryOnConflict(async () => {
+      const existing = await this.findDocument(aiIndexId, spaceId);
+      if (!existing) {
+        throw new AiIndexNotFoundError(aiIndexId);
+      }
+      await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    });
 
     return dreaming;
   }

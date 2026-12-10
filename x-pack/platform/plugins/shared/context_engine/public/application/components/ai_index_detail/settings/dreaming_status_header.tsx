@@ -208,6 +208,16 @@ export const DreamingStatusHeader = ({
         <EuiFlexItem grow={false} data-test-subj="contextAiIndexDreamingStatusBadge">
           {badge}
         </EuiFlexItem>
+        {/* A failing or running dreaming that is also partly paused shows both. */}
+        {state !== 'partlyPaused' && serverStatus === 'partly_paused' && state !== 'notSetUp' && (
+          <EuiFlexItem grow={false} data-test-subj="contextAiIndexDreamingPartlyPausedBadge">
+            <EuiBadge color="warning" iconType="pause">
+              {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.status.partlyPaused', {
+                defaultMessage: 'Partly paused',
+              })}
+            </EuiBadge>
+          </EuiFlexItem>
+        )}
         {state === 'running' && runningHref && (
           <EuiFlexItem grow={false}>
             <EuiLink href={runningHref} data-test-subj="contextAiIndexDreamingViewRun">

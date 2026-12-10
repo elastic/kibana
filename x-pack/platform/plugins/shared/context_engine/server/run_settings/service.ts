@@ -293,7 +293,12 @@ export const createRunSettingsService = ({
       if (budget === undefined || budget === 'custom') {
         throw new RunSettingsValidationError('A dry run needs a budget tier.');
       }
-      return { overwrites: overwritesOf(aiIndex, budget, mixedLearnEveryText(observations)) };
+      const hasFeedbackWorkflow = observations.some(({ kind }) => kind === 'feedback_analysis');
+      return {
+        overwrites: overwritesOf(aiIndex, budget, mixedLearnEveryText(observations)).filter(
+          ({ knob }) => knob !== 'analyze_feedback_every' || hasFeedbackWorkflow
+        ),
+      };
     },
 
     async put({ body, memoryEnabled, ...params }) {

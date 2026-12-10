@@ -116,7 +116,11 @@ export const buildRunSettings = ({
     }
     return { available: 'available' };
   };
-  const feedbackSetUp = aiIndex.feedback_analysis?.enabled === true;
+  // Without an installed feedback analysis workflow there is nothing for the knob to set, for
+  // example when workflows management is not available to schedule it.
+  const feedbackSetUp =
+    aiIndex.feedback_analysis?.enabled === true &&
+    observations.some(({ kind }) => kind === 'feedback_analysis');
   const knobs: RunSettingsKnobs = {
     dreaming: { value: values.dreaming, ...availability(true) },
     learn_every: {

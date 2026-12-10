@@ -349,7 +349,7 @@ describe('EffortAndCostPanel', () => {
       );
 
       expect(screen.getByTestId('contextRunSettingsLearnEveryMixed')).toHaveTextContent(
-        'Mixed (24h, 6h)'
+        'Mixed (6h, 24h)'
       );
       await userEvent.click(screen.getByTestId('contextRunSettingsLearnEveryReset'));
       await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));

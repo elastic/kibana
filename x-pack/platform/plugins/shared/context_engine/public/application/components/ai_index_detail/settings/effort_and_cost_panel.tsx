@@ -37,6 +37,7 @@ import {
   type BudgetTier,
   type KnobId,
 } from '../../../../../common/run_settings_model';
+import { parseIntervalMinutes } from '../../../../../common/validation';
 import { useAiIndexSpend } from '../../../hooks/use_ai_index_spend';
 import { useFailedAutomationRuns } from '../../../hooks/use_failed_automation_runs';
 import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
@@ -219,9 +220,12 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
                   {i18n.translate('xpack.contextEngine.runSettings.knob.mixed', {
                     defaultMessage: 'Mixed ({intervals})',
                     values: {
-                      intervals: [...new Set(mixedSources.map(({ interval }) => interval))].join(
-                        ', '
-                      ),
+                      // Shortest first, as the confirm table and the dry run list them.
+                      intervals: [...new Set(mixedSources.map(({ interval }) => interval))]
+                        .sort(
+                          (a, b) => (parseIntervalMinutes(a) ?? 0) - (parseIntervalMinutes(b) ?? 0)
+                        )
+                        .join(', '),
                     },
                   })}
                 </EuiBadge>
