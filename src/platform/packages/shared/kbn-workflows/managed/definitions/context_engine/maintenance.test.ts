@@ -272,7 +272,8 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       batch: '${{ foreach.item }}',
       changes: '${{ steps.maintain.output.content }}',
       plan_only: true,
-      planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}",
+      planned_ids:
+        "${{ variables.changes | concat: variables.needs_review | concat: variables.model_changes | concat: variables.model_needs_review | map: 'id' }}",
       conflict_resolution: '${{ inputs.conflict_resolution }}',
       conflict_policy: '${{ inputs.conflict_policy }}',
       min_confidence: '${{ inputs.min_confidence }}',
@@ -298,16 +299,19 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       reason: 'r',
     };
     const plan = { batch, changes: { merges: [] } };
+    const heldBack = { reason: 'Too many', changes: [change] };
     expect(
       renderWith(findStep(batchStepList, 'tally').with, {
         consts: render().consts,
         variables: {
           plans: [],
-          written: 1,
-          changes: [],
-          needs_review: [],
-          review_items: [],
+          model_written: 1,
+          model_changes: [],
+          model_needs_review: [],
+          model_review_items: [],
+          model_removals: 2,
           rejected: [],
+          held_back: [],
         },
         steps: {
           plan_batch: {
@@ -318,17 +322,21 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
               needs_review: [],
               review_items: [reviewItem],
               rejected: [{ item: 'x', reason: 'y' }],
+              held_back: [heldBack],
+              removals: 1,
             },
           },
         },
       })
     ).toEqual({
       plans: [plan],
-      written: 2,
-      changes: [change],
-      needs_review: [],
-      review_items: [reviewItem],
+      model_written: 2,
+      model_changes: [change],
+      model_needs_review: [],
+      model_review_items: [reviewItem],
+      model_removals: 3,
       rejected: [{ item: 'x', reason: 'y' }],
+      held_back: [heldBack],
     });
 
     expect(
@@ -336,11 +344,13 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
         consts: { ...render().consts, max_listed_changes: 2 },
         variables: {
           plans: [],
-          written: 0,
-          changes: [],
-          needs_review: [],
-          review_items: [reviewItem, reviewItem],
+          model_written: 0,
+          model_changes: [],
+          model_needs_review: [],
+          model_review_items: [reviewItem, reviewItem],
+          model_removals: 0,
           rejected: [],
+          held_back: [],
         },
         steps: {
           plan_batch: {
@@ -351,11 +361,53 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
               needs_review: [],
               review_items: [reviewItem],
               rejected: [],
+              held_back: [],
+              removals: 0,
             },
           },
         },
-      }).review_items
+      }).model_review_items
     ).toHaveLength(2);
+  });
+
+  it('starts the model tally at nothing, apart from the fixes and what gather held back', () => {
+    const heldBack = { reason: 'Too many stale items', changes: [] };
+
+    expect(
+      renderWith(findStep(steps(), 'planned').with, {
+        steps: {
+          gather: { output: { needs_review: [], review_items: [], held_back: [heldBack] } },
+          plan_fixes: { output: { written: 1, changes: [], rejected: [] } },
+        },
+      })
+    ).toEqual({
+      plans: [],
+      written: 1,
+      changes: [],
+      needs_review: [],
+      review_items: [],
+      rejected: [],
+      held_back: [heldBack],
+      model_written: 0,
+      model_changes: [],
+      model_needs_review: [],
+      model_review_items: [],
+      model_removals: 0,
+    });
+  });
+
+  it('reviews again the items the last successful run held back', () => {
+    expect(
+      renderWith(findStep(steps(), 'gather').with, {
+        consts: render().consts,
+        inputs: {},
+        variables: { restart: false },
+        steps: {
+          last_run: { output: { since: '2026-11-01T00:00:00Z' } },
+          last_output: { output: { context: { output: { held_back_ids: ['fact-3'] } } } },
+        },
+      })
+    ).toEqual(expect.objectContaining({ retry_ids: ['fact-3'] }));
   });
 
   it('shows the model the batch, the instructions and the rules', () => {
@@ -485,10 +537,10 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
         consts: { ...render().consts, max_listed_changes: 2 },
         foreach: { item: { batch, changes: { merges: [] }, rejected: [] } },
         variables: {
-          written: 0,
-          changes: [],
-          needs_review: [],
-          review_items: [
+          model_written: 0,
+          model_changes: [],
+          model_needs_review: [],
+          model_review_items: [
             { kind: 'conflict', ids: ['fact-1', 'fact-2'], trigger: 'policy', reason: 'r' },
             { kind: 'conflict', ids: ['fact-3', 'fact-4'], trigger: 'policy', reason: 'r' },
           ],
@@ -507,13 +559,14 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
             },
           },
         },
-      }).review_items
+      }).model_review_items
     ).toHaveLength(2);
     expect(findStep(steps(), 'record').with?.mode).toBe('apply');
     expect(findStep(steps(), 'output_result').with).toEqual(
       expect.objectContaining({
-        changes: '${{ variables.changes | concat: variables.needs_review }}',
-        review_items: '${{ variables.review_items }}',
+        changes: '${{ steps.record.output.changes }}',
+        review_items: '${{ steps.record.output.review_items }}',
+        held_back_ids: '${{ steps.record.output.held_back_ids }}',
         sweep_after_id: '{{ steps.gather.output.sweep_after_id }}',
       })
     );
@@ -551,5 +604,87 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('applies none of the model changes when they would remove more items than one run may', () => {
+    const { condition } = findStep(steps(), 'apply');
+    const scope = (modelRemovals: number) => ({
+      variables: { plans: [{}], model_removals: modelRemovals },
+      steps: { gather: { output: { max_model_removals: 3 } } },
+    });
+
+    expect(evaluate(condition, scope(3))).toBe(true);
+    expect(evaluate(condition, scope(4))).toBe(false);
+    expect(evaluate(condition, { ...scope(0), variables: { plans: [], model_removals: 0 } })).toBe(
+      false
+    );
+  });
+
+  it('tallies the applied model changes afresh, apart from the fixes', () => {
+    const apply = findStep(steps(), 'apply');
+    const change = { id: 'fact-2', change: 'superseded', reason: 'Same' };
+
+    expect(findStep(apply.steps ?? [], 'applying').with).toEqual({
+      model_written: 0,
+      model_changes: [],
+      model_needs_review: [],
+      model_review_items: [],
+    });
+    expect(
+      renderWith(findStep(findStep(apply.steps ?? [], 'plans').steps ?? [], 'tally_applied').with, {
+        variables: {
+          model_written: 0,
+          model_changes: [],
+          model_needs_review: [],
+          model_review_items: [],
+          rejected: [],
+          held_back: [],
+        },
+        steps: {
+          apply_batch: {
+            output: {
+              written: 2,
+              changes: [change],
+              needs_review: [],
+              review_items: [],
+              rejected: [],
+              held_back: [],
+            },
+          },
+        },
+      })
+    ).toEqual({
+      model_written: 2,
+      model_changes: [change],
+      model_needs_review: [],
+      model_review_items: [],
+      rejected: [],
+      held_back: [],
+    });
+  });
+
+  it('hands the record step everything it needs to hold back the model changes', () => {
+    const recordSteps = [
+      findStep(steps(), 'record'),
+      findStep(findStep(steps(), 'report_result').steps ?? [], 'record_report'),
+      findStep(findStep(steps(), 'dry_run_result').steps ?? [], 'record_dry_run'),
+    ];
+
+    for (const { with: inputs } of recordSteps) {
+      expect(inputs).toEqual(
+        expect.objectContaining({
+          model_written: '${{ variables.model_written }}',
+          model_changes: '${{ variables.model_changes }}',
+          model_needs_review: '${{ variables.model_needs_review }}',
+          review_items: '${{ variables.review_items }}',
+          model_review_items: '${{ variables.model_review_items }}',
+          model_removals: '${{ variables.model_removals }}',
+          max_model_removals: '${{ steps.gather.output.max_model_removals }}',
+          held_back: '${{ variables.held_back }}',
+          retried: '${{ steps.gather.output.retried }}',
+          retry_next: '${{ steps.gather.output.retry_next }}',
+        })
+      );
+    }
   });
 });
