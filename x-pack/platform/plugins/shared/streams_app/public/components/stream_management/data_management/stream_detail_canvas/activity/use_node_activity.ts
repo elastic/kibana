@@ -50,7 +50,8 @@ export const useNodeActivity = ({
   const isAwaitingActivity = useIsAwaitingActivity(
     componentKind,
     id,
-    activity?.state === NODE_ACTIVITY_STATE.data
+    activity?.state === NODE_ACTIVITY_STATE.data ||
+      activity?.state === NODE_ACTIVITY_STATE.rejecting
   );
 
   if (!activity) {

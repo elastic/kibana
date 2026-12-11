@@ -19,6 +19,7 @@ import {
   NODE_ACTIVITY_DATA,
   NODE_ACTIVITY_LOADING,
   NODE_ACTIVITY_NONE,
+  NODE_ACTIVITY_REJECTING,
   NODE_ACTIVITY_STATE,
   type NodeActivityState,
 } from './node_activity_state';
@@ -181,6 +182,32 @@ describe('deriveActivityStatus', () => {
         expected: running,
       },
     ])('$name', expectStatuses(NODE_ACTIVITY_DATA));
+  });
+
+  describe('requests rejected, nothing accepted', () => {
+    it.each<Case>([
+      {
+        name: 'unit component, unit not down, whether or not it is awaiting activity',
+        componentKinds: UNIT_COMPONENTS,
+        health: NOT_DOWN,
+        isAwaitingActivity: EITHER,
+        expected: noData,
+      },
+      {
+        name: 'unit component, unit down',
+        componentKinds: UNIT_COMPONENTS,
+        health: [down],
+        isAwaitingActivity: EITHER,
+        expected: somethingWentWrong,
+      },
+      {
+        name: 'source, any unit health, whether or not it is awaiting activity',
+        componentKinds: SOURCE,
+        health: ANY_HEALTH,
+        isAwaitingActivity: EITHER,
+        expected: noData,
+      },
+    ])('$name', expectStatuses(NODE_ACTIVITY_REJECTING));
   });
 
   describe('stats failed', () => {

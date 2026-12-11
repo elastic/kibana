@@ -16,35 +16,34 @@ import {
   NODE_ACTIVITY_DATA,
   NODE_ACTIVITY_LOADING,
   NODE_ACTIVITY_NONE,
+  NODE_ACTIVITY_REJECTING,
   NODE_ACTIVITY_STATE,
   readEntryActivity,
   readSlotActivity,
+  type EntryReading,
   type NodeActivityState,
 } from './node_activity_state';
 
-interface RateStats {
-  rate: number | null;
-}
-
-const getRate = ({ rate }: RateStats) => rate;
+const readStats = (stats: EntryReading): EntryReading => stats;
 
 const entry = (
-  status: StatsEntry<RateStats>['status'],
-  rate: number | null
-): StatsEntry<RateStats> => ({ status, stats: { rate } });
+  status: StatsEntry<EntryReading>['status'],
+  rate: number | null,
+  isRejecting?: boolean
+): StatsEntry<EntryReading> => ({ status, stats: { rate, isRejecting } });
 
 describe('readEntryActivity', () => {
   describe('stats not in yet', () => {
-    it.each<{ name: string; entry: StatsEntry<RateStats> | undefined }>([
+    it.each<{ name: string; entry: StatsEntry<EntryReading> | undefined }>([
       { name: 'no entry', entry: undefined },
       { name: 'a loading entry', entry: { status: STATS_STATUS.loading } },
     ])('is loading for $name', ({ entry: value }) => {
-      expect(readEntryActivity(value, getRate)).toEqual(NODE_ACTIVITY_LOADING);
+      expect(readEntryActivity(value, readStats)).toEqual(NODE_ACTIVITY_LOADING);
     });
   });
 
   describe('a result with values', () => {
-    it.each<{ name: string; entry: StatsEntry<RateStats>; expected: NodeActivityState }>([
+    it.each<{ name: string; entry: StatsEntry<EntryReading>; expected: NodeActivityState }>([
       {
         name: 'ready, rate above zero',
         entry: entry(STATS_STATUS.ready, 5),
@@ -80,12 +79,37 @@ describe('readEntryActivity', () => {
         entry: { status: STATS_STATUS.noData, stats: { rate: null } },
         expected: NODE_ACTIVITY_NONE,
       },
+      {
+        name: 'ready, rate of zero, with requests failing',
+        entry: entry(STATS_STATUS.ready, 0, true),
+        expected: NODE_ACTIVITY_REJECTING,
+      },
+      {
+        name: 'ready, no rate, with requests failing',
+        entry: entry(STATS_STATUS.ready, null, true),
+        expected: NODE_ACTIVITY_REJECTING,
+      },
+      {
+        name: 'stale, rate of zero, with requests failing',
+        entry: entry(STATS_STATUS.stale, 0, true),
+        expected: NODE_ACTIVITY_REJECTING,
+      },
+      {
+        name: 'ready, rate above zero, with requests failing',
+        entry: entry(STATS_STATUS.ready, 5, true),
+        expected: NODE_ACTIVITY_DATA,
+      },
+      {
+        name: 'ready, rate of zero, with no requests failing',
+        entry: entry(STATS_STATUS.ready, 0, false),
+        expected: NODE_ACTIVITY_NONE,
+      },
     ])('is $expected.state for $name', ({ entry: value, expected }) => {
-      expect(readEntryActivity(value, getRate)).toEqual(expected);
+      expect(readEntryActivity(value, readStats)).toEqual(expected);
     });
 
     it('is none for a result that has no stats', () => {
-      expect(readEntryActivity({ status: STATS_STATUS.ready }, getRate)).toEqual(
+      expect(readEntryActivity({ status: STATS_STATUS.ready }, readStats)).toEqual(
         NODE_ACTIVITY_NONE
       );
     });
@@ -99,7 +123,7 @@ describe('readEntryActivity', () => {
             status: STATS_STATUS.error,
             error: { code: 'forbidden', reason: 'Missing read privilege' },
           },
-          getRate
+          readStats
         )
       ).toEqual({
         state: NODE_ACTIVITY_STATE.error,
@@ -109,7 +133,7 @@ describe('readEntryActivity', () => {
     });
 
     it('is an error with the request failed code when the entry has no error', () => {
-      expect(readEntryActivity({ status: STATS_STATUS.error }, getRate)).toEqual({
+      expect(readEntryActivity({ status: STATS_STATUS.error }, readStats)).toEqual({
         state: NODE_ACTIVITY_STATE.error,
         code: STATS_REQUEST_FAILED_ERROR_CODE,
         reason: '',
