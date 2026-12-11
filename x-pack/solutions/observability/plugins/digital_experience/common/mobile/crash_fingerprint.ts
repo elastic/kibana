@@ -65,9 +65,11 @@ export const CRASH_FRAME_RULES = {
       multiline: true,
     },
     // The query string, the fragment (which follows a URL, never a space or a dot, as a private
-    // method `Foo.#bar` has), the line and column, and Firefox's marker of an async frame
+    // method `Foo.#bar` has), the line and column, Firefox's marker of an async frame, and the
+    // newline that ends a Firefox stack, which Chrome's doesn't have
     {
-      pattern: '\\?[^\\s)]*|(?<=[^\\s.(])#[^\\s)]*|(?::\\d+){1,2}(?=\\)?$)|^async\\*',
+      pattern:
+        '\\?[^\\s)]*|(?<=[^\\s.(])#[^\\s)]*|(?::\\d+){1,2}(?=\\)?$)|^async\\*|\\n+(?![\\s\\S])',
       replacement: '',
       multiline: true,
     },

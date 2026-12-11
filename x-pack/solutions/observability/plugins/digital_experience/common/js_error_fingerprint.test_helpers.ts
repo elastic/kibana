@@ -90,6 +90,8 @@ export const JS_ERROR_CASES = {
   chromeBuildB: error(chromeStack(BUILD_B)),
   firefoxBuildA: error(firefoxStack(BUILD_A), TYPE_ERROR, ''),
   firefoxBuildB: error(firefoxStack(BUILD_B)),
+  // Firefox ends its stack with a newline, which Chrome doesn't
+  firefoxTrailingNewline: error(`${firefoxStack(BUILD_A)}\n`),
   chromeOtherCaller: error(chromeStack({ ...BUILD_A, caller: 'loadPayees' })),
   chromeOtherType: error(chromeStack(BUILD_A), 'RangeError'),
   // The message varies with the data of the failure, and Chrome writes it before the frames
@@ -142,6 +144,7 @@ export const EXPECTED_JS_ERROR_FINGERPRINTS: Record<keyof typeof JS_ERROR_CASES,
   chromeBuildB: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
   firefoxBuildA: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
   firefoxBuildB: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
+  firefoxTrailingNewline: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
   chromeOtherCaller: 'fe35b55ffe3bf254158f04fd8b8813ad1b8aa3f28fa093bf8cc2252ec20892f2',
   chromeOtherType: 'b27181e9871716f6115daedaf9d0bbc9c7807530bc0b2502e7c2df846d13e94a',
   chromeOtherMessage: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
