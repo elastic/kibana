@@ -24,8 +24,8 @@ const TIME_RANGE = { from: '2018-04-10T00:00:00.000Z', to: '2018-11-15T00:00:00.
 let dashboardId = '';
 
 /**
- * Opens the dashboard and adds a filter on a field that only the flights data view has. Returns
- * the ids of the two controls that are built on the logstash-* data view.
+ * Opens the dashboard and adds a filter on a field that only the flights data view has
+ * Returns the IDs of the two controls that are built on the logstash-* data view
  */
 const openDashboardWithFlightsFilter = async ({
   controls,
@@ -45,8 +45,6 @@ const openDashboardWithFlightsFilter = async ({
   return { osControlId, bytesControlId };
 };
 
-// Focus: whether a filter on a field of one data view reaches the controls of another data view,
-// which the courier:ignoreFilterIfFieldNotInIndex advanced setting decides
 spaceTest.describe(
   'Controls - filters across multiple data views',
   { tag: tags.stateful.classic },
