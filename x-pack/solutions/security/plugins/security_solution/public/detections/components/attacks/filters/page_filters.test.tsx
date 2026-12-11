@@ -115,6 +115,28 @@ describe('PageFilters', () => {
     expect(container).toBeInTheDocument();
   });
 
+  it('keeps validating the Status selection so a status without alerts can be cleared', () => {
+    const alertFilterControlsSpy = jest.spyOn(alertFilterControlsPackage, 'AlertFilterControls');
+
+    render(
+      <PageFilters
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+        query={query}
+        timeRange={timeRange}
+        onInit={onInit}
+        dataView={dataView}
+      />
+    );
+
+    const { defaultControls } = alertFilterControlsSpy.mock.calls[0][0];
+    expect(
+      defaultControls?.find(
+        ({ field_name: fieldName }) => fieldName === 'kibana.alert.workflow_status'
+      )
+    ).toMatchObject({ ignore_validations: false });
+  });
+
   it('persists the filter control configuration to the url', async () => {
     const controlsConfig = [
       {
