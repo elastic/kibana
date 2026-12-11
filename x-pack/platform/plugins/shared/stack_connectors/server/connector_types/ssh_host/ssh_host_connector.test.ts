@@ -501,8 +501,7 @@ describe('SshHostConnector', () => {
     });
 
     it('opens a new session when the pinned host key changes', async () => {
-      const otherHostKey =
-        'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkK';
+      const otherHostKey = 'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkK';
       await createConnector({ id: 'conn-a' }).exec({ script: 'true' });
       await createConnector({
         id: 'conn-a',
