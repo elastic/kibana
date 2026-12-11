@@ -163,6 +163,7 @@ describe('UniversalAlertsSection', () => {
     expect(actions.map((action: { id: string }) => action.id)).toEqual([
       'OBSERVABILITY_ALERTING_INVESTIGATE_EPISODE',
       'VIEW_V1_ALERT_IN_APP',
+      'OBSERVABILITY_ALERTING_OPEN_IN_APM',
       'ALERTING_V2_ADD_EPISODE_TO_CASE',
     ]);
   });

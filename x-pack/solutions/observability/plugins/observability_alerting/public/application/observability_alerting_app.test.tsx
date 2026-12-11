@@ -28,6 +28,7 @@ import {
 } from '@kbn/alerting-v2-episodes-ui/actions';
 import {
   INVESTIGATE_EPISODE_ACTION_ID,
+  OPEN_IN_APM_EPISODE_ACTION_ID,
   VIEW_V1_ALERT_IN_APP_ACTION_ID,
 } from '@kbn/observability-plugin/public';
 import { ObservabilityAlertingApp } from './observability_alerting_app';
@@ -48,6 +49,7 @@ jest.mock('@kbn/observability-plugin/public', () => ({
   ...jest.requireActual(
     '@kbn/observability-plugin/public/episode_actions/investigate_episode_action'
   ),
+  ...jest.requireActual('@kbn/observability-plugin/public/episode_actions/open_in_apm'),
   ...jest.requireActual('@kbn/observability-plugin/public/episode_actions/view_in_app'),
   AlertingNavPromo: () => <div data-test-subj="alertingNavPromo" />,
 }));
@@ -256,7 +258,7 @@ describe('ObservabilityAlertingApp', () => {
     await waitFor(() => {
       expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
         'data-action-ids',
-        `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID}`
+        `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID},${OPEN_IN_APM_EPISODE_ACTION_ID}`
       );
     });
   });
@@ -277,7 +279,7 @@ describe('ObservabilityAlertingApp', () => {
     await waitFor(() => {
       expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
         'data-action-ids',
-        `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID},${ADD_TO_CASE_EPISODE_ACTION_ID}`
+        `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID},${OPEN_IN_APM_EPISODE_ACTION_ID},${ADD_TO_CASE_EPISODE_ACTION_ID}`
       );
     });
   });
