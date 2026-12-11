@@ -13,3 +13,4 @@ export type {
   PanelMessageProps,
   PanelMessageSeverity,
 } from './src/panel_message';
+export { resolvePanelMessage } from './src/resolve_panel_message';

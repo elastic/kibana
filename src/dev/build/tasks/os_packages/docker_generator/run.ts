@@ -130,8 +130,6 @@ export async function runDockerGenerator(
     baseImage: flags.baseImage,
     cloud: flags.cloud,
     serverless: flags.serverless,
-    // PR images load CDN assets from a separate path that release writers can't touch
-    cdnPathPrefix: flags.serverless ? process.env.KBN_DOCKER_CDN_PATH_PREFIX : undefined,
     metricbeatTarball,
     filebeatTarball,
     ironbank: flags.ironbank,

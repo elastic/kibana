@@ -134,9 +134,6 @@ COPY --chown=1000:0 config/kibana.yml /usr/share/kibana/config/kibana.yml
 {{#serverless}}
 ENV PROFILER_SIGNAL=SIGUSR1
 {{/serverless}}
-{{#cdnPathPrefix}}
-ENV KBN_CDN_PATH_PREFIX={{cdnPathPrefix}}
-{{/cdnPathPrefix}}
 {{#fips}}
 
 RUN /bin/echo -e '\n--enable-fips' >> config/node.options

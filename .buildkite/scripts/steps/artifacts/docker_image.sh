@@ -6,44 +6,15 @@ set -euo pipefail
 
 source .buildkite/scripts/steps/artifacts/env.sh
 source .buildkite/scripts/common/util.sh
+source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
-# PR images upload to and load from the pr/ path of the CDN; only publish pipelines write outside it
-if [[ "$(docker_registry_tier)" == "publish" ]]; then
-  CDN_VAULT_PATH="kv/ci-shared/kibana/publish/cdn"
-  CDN_PATH_PREFIX=""
-else
-  CDN_VAULT_PATH="kv/ci-shared/kibana/pr/cdn"
-  CDN_PATH_PREFIX="pr"
-fi
-# Baked into the image as KBN_CDN_PATH_PREFIX, which kibana-docker appends to server.cdn.url
-export KBN_DOCKER_CDN_PATH_PREFIX="$CDN_PATH_PREFIX"
+load_cdn_config
 
-GCS_SA_CDN_EMAIL="$(retry 5 5 vault kv get -field=email "$CDN_VAULT_PATH")"
-GCS_SA_CDN_BUCKET="$(retry 5 5 vault kv get -field=bucket "$CDN_VAULT_PATH")"
-GCS_SA_CDN_URL="$(retry 5 5 vault kv get -field=cdn "$CDN_VAULT_PATH")"
-GCS_SA_CDN_AUDIENCE="$(retry 5 5 vault kv get -field=audience "$CDN_VAULT_PATH")"
-CDN_BASE_URL="$GCS_SA_CDN_URL${CDN_PATH_PREFIX:+/$CDN_PATH_PREFIX}"
-CDN_BUCKET_PATH="$GCS_SA_CDN_BUCKET${CDN_PATH_PREFIX:+/$CDN_PATH_PREFIX}"
-
-GIT_ABBREV_COMMIT=${BUILDKITE_COMMIT:0:12}
 if [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
   KIBANA_IMAGE_TAG="git-$GIT_ABBREV_COMMIT"
 else
   KIBANA_IMAGE_TAG="pr-$BUILDKITE_PULL_REQUEST-$GIT_ABBREV_COMMIT"
 fi
-
-# CDN readiness file - uploaded at the very end of successful CDN asset validation
-CDN_READINESS_FILE="$GIT_ABBREV_COMMIT/.ready"
-CDN_READINESS_URL="$CDN_BASE_URL/$CDN_READINESS_FILE"
-
-check_cdn_assets_ready() {
-  local url="$1"
-  if curl --output /dev/null --silent --head --fail "$url"; then
-    return 0
-  else
-    return 1
-  fi
-}
 
 echo "--- Clean up cached images"
 clean_cached_images
@@ -88,7 +59,7 @@ if docker manifest inspect "$KIBANA_IMAGE" &> /dev/null; then
 fi
 
 echo "Checking CDN readiness at $CDN_READINESS_URL"
-if check_cdn_assets_ready "$CDN_READINESS_URL"; then
+if cdn_assets_ready; then
   CDN_ASSETS_READY=true
   echo "CDN assets ready: $CDN_READINESS_URL"
 fi
@@ -145,38 +116,7 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
   buildkite-agent artifact upload "dependencies-$GIT_ABBREV_COMMIT.csv"
 
   echo "--- Upload CDN assets"
-  CDN_CREDS_DIR="$(mktemp -d)"
-
-  gcloud iam workload-identity-pools create-cred-config \
-    "${GCS_SA_CDN_AUDIENCE#//iam.googleapis.com/}" \
-    --service-account="$GCS_SA_CDN_EMAIL" \
-    --credential-source-file="$CDN_CREDS_DIR/token.jwt" \
-    --credential-source-type=text \
-    --output-file="$CDN_CREDS_DIR/credentials.json"
-
-  cdn_gcloud() {
-    buildkite-agent oidc request-token --audience "$GCS_SA_CDN_AUDIENCE" > "$CDN_CREDS_DIR/token.jwt"
-    CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="$CDN_CREDS_DIR/credentials.json" gcloud "$@"
-  }
-
-  CDN_ASSETS_FOLDER="$(mktemp -d)"
-  tar -xf "kibana-$BASE_VERSION-cdn-assets.tar.gz" -C "$CDN_ASSETS_FOLDER" --strip=1
-
-  # The CDN writers are create-only; a retried upload must skip assets that already landed
-  cdn_gcloud storage cp -r --no-clobber "$CDN_ASSETS_FOLDER/*" "gs://$CDN_BUCKET_PATH/$GIT_ABBREV_COMMIT"
-
-  echo "--- Validate CDN assets"
-  node "$(git rev-parse --show-toplevel)/.buildkite/scripts/steps/artifacts/validate_cdn_assets.ts" \
-    "$CDN_BASE_URL" \
-    "$CDN_ASSETS_FOLDER"
-
-  echo "--- Upload CDN readiness file"
-  # Upload readiness file to mark CDN assets as complete
-  # This file is checked at the start to determine if a rebuild is needed
-  echo "ready" | cdn_gcloud storage cp - "gs://$CDN_BUCKET_PATH/$CDN_READINESS_FILE"
-  echo "Readiness file uploaded to gs://$CDN_BUCKET_PATH/$CDN_READINESS_FILE"
-
-  rm -rf "$CDN_CREDS_DIR"
+  upload_cdn_assets "kibana-$BASE_VERSION-cdn-assets.tar.gz"
 fi
 
 cat << EOF | buildkite-agent annotate --style "info" --context image
