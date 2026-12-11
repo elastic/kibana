@@ -702,6 +702,8 @@ const result = await replaySnapshot({
 
 Set `GCS_CREDENTIALS` (full JSON service account string) before starting Scout so Elasticsearch can access GCS repositories.
 
+To read a single file from GCS in the eval itself, such as judge reference material that is not a dataset of examples, use `readGcsObject('gs://<bucket>/<object>')`. It reads with the same `GCS_CREDENTIALS` service account (read-only scope) and returns the object as text; pin and validate what you read, as the Nightshift ORCA rubrics do (`orca/rubrics.ts` in `kbn-evals-suite-nightshift-investigations`).
+
 ### Dataplex (optional)
 
 Register snapshot datasets in Dataplex for discoverability. Aspects YAML files live in `snapshots/dataplex/<team>/`.

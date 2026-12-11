@@ -8,6 +8,7 @@
 import React from 'react';
 import {
   EuiColorPicker,
+  EuiComboBox,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
@@ -15,30 +16,27 @@ import {
   EuiSpacer,
   EuiText,
   EuiTextArea,
-  EuiTitle,
 } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
+import { useAgentLabels } from '../../../../hooks/agents/use_agent_labels';
 import { isValidAgentAvatarColor } from '../../../../utils/color';
 import { truncateAvatarSymbol } from '../../edit/agent_form_validation';
 import { labels } from '../../../../utils/i18n';
+import { FlyoutSection } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 
 export const IdentificationSection: React.FC = () => {
   const { control, formState } = useFormContext<EditDetailsFormData>();
+  const { labels: existingLabels, isLoading: labelsLoading } = useAgentLabels();
 
   return (
-    <>
-      <EuiTitle size="xs">
-        <h3>{flyoutLabels.identificationTitle}</h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued" component="p">
-        {flyoutLabels.identificationDescription}
-      </EuiText>
-      <EuiSpacer size="l" />
-
+    <FlyoutSection
+      title={flyoutLabels.identificationTitle}
+      description={flyoutLabels.identificationDescription}
+      data-test-subj="editDetailsIdentificationSection"
+    >
       <EuiFormRow
         label={flyoutLabels.nameLabel}
         isInvalid={!!formState.errors.name}
@@ -153,6 +151,39 @@ export const IdentificationSection: React.FC = () => {
           </EuiFormRow>
         </EuiFlexItem>
       </EuiFlexGroup>
-    </>
+      <EuiSpacer size="m" />
+      <EuiFormRow
+        label={flyoutLabels.tagsTitle}
+        labelAppend={
+          <EuiText size="xs" color="subdued">
+            {labels.common.optional}
+          </EuiText>
+        }
+        fullWidth
+      >
+        <Controller
+          name="labels"
+          control={control}
+          render={({ field }) => (
+            <EuiComboBox
+              aria-label={flyoutLabels.tagsLabel}
+              placeholder={flyoutLabels.tagsDescription}
+              fullWidth
+              selectedOptions={(field.value || []).map((label: string) => ({ label }))}
+              options={existingLabels.map((label) => ({ label }))}
+              onCreateOption={(searchValue: string) => {
+                const newLabel = searchValue.trim();
+                if (!newLabel) return;
+                field.onChange(Array.from(new Set([...(field.value || []), newLabel])));
+              }}
+              onChange={(options) => field.onChange(options.map((option) => option.label))}
+              isLoading={labelsLoading}
+              isClearable
+              data-test-subj="editDetailsTagsComboBox"
+            />
+          )}
+        />
+      </EuiFormRow>
+    </FlyoutSection>
   );
 };

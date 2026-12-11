@@ -18,7 +18,7 @@ export const INTERNAL_HEADERS = {
   'elastic-api-version': '1',
 };
 
-/** Request body for `POST /internal/exception_lists/_create`, as the artifact pages send it. */
+/** Request body for `POST /internal/api/exception_lists/_create`, as the artifact pages send it. */
 export const ensureCreatedBody = (listId: string, type: string) => {
   const { name, description } = getEndpointArtifactListDefinition(listId);
   return { list_id: listId, type, name, description, namespace_type: 'agnostic' };
