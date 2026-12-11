@@ -18,6 +18,8 @@ import type {
   AuthorizationTypeMap,
   ISavedObjectsSecurityExtension,
   ISavedObjectsEncryptionExtension,
+  SavedObjectsUpdateEncryptionParams,
+  SavedObjectsUpdateEncryptionRequirements,
 } from '@kbn/core-saved-objects-server';
 
 export type IEncryptionHelper = PublicMethodsOf<EncryptionHelper>;
@@ -54,6 +56,46 @@ export class EncryptionHelper {
       descriptor,
       attributes as Record<string, unknown>
     ) as unknown as T;
+  }
+
+  /**
+   * Decrypts all encrypted attributes of a stored object, throwing if any of them cannot be decrypted.
+   * The caller must make sure that the type is encryptable.
+   */
+  async decryptAttributes<T>(
+    type: string,
+    id: string,
+    namespaceOrNamespaces: string | string[] | undefined,
+    attributes: T
+  ): Promise<T> {
+    const namespace = Array.isArray(namespaceOrNamespaces)
+      ? namespaceOrNamespaces[0]
+      : namespaceOrNamespaces;
+    const descriptor = { type, id, namespace };
+    return this.encryptionExtension!.decryptAttributes(
+      descriptor,
+      attributes as Record<string, unknown>
+    ) as unknown as T;
+  }
+
+  /**
+   * Returns how encryption must be handled when the attributes of a partial update are merged into a stored object.
+   */
+  getUpdateEncryptionRequirements(
+    type: string,
+    params: SavedObjectsUpdateEncryptionParams
+  ): SavedObjectsUpdateEncryptionRequirements {
+    if (!this.encryptionExtension?.isEncryptableType(type)) {
+      return { decryptCurrent: false, encryptRequirement: 'none' };
+    }
+    return this.encryptionExtension.getUpdateEncryptionRequirements(type, params);
+  }
+
+  /**
+   * Returns the names of the encrypted attributes of a type, or an empty set if the type is not encryptable.
+   */
+  getEncryptedAttributes(type: string): ReadonlySet<string> {
+    return this.encryptionExtension?.getEncryptedAttributes(type) ?? new Set<string>();
   }
 
   async optionallyDecryptAndRedactSingleResult<T, A extends string>(
