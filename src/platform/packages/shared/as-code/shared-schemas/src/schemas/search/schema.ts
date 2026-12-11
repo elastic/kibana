@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
-import { asCodePaginationParamsSchema } from '../pagination';
+import { z, lazySchema } from '@kbn/zod';
+import { PAGINATION_MAX_SIZE } from '../../constants';
+import { asCodeMetaSchema } from '../meta';
+import { asCodePaginationParamsSchema, asCodePaginationResponseMetaSchema } from '../pagination';
 import { getAsCodeTagsSchema } from '../tags/schema';
 
 /** Creates the shared search schema with optional descriptions for tag filters. */
@@ -73,3 +75,48 @@ export const getAsCodeSearchRequestSchema = (
     .strict();
 
 export const asCodeSearchRequestSchema = getAsCodeSearchRequestSchema();
+
+export interface AsCodeSearchResponseOptions<TExtra extends z.ZodRawShape = Record<never, never>> {
+  /** Whether each item's `data` includes `tags`. Defaults to `true`; set `false` for item types that do not support tags. */
+  hasTags?: boolean;
+  /** Additional, plugin specific, fields appended to each item's `data`. */
+  extraFields?: TExtra;
+}
+
+/**
+ * Creates the shared search response body schema: a page of results with
+ * `id`, summary `data` (title, description, optional tags) and `meta`, plus pagination `meta`.
+ */
+export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Record<never, never>>({
+  hasTags = true,
+  extraFields,
+}: AsCodeSearchResponseOptions<TExtra> = {}) =>
+  lazySchema(() =>
+    z
+      .object({
+        data: z
+          .array(
+            z
+              .object({
+                id: z.string().meta({ description: 'The unique ID of the result.' }),
+                data: z
+                  .object({
+                    description: z
+                      .string()
+                      .optional()
+                      .meta({ description: 'A short description of the result.' }),
+                    ...(hasTags ? { tags: getAsCodeTagsSchema().optional() } : {}),
+                    title: z.string().meta({ description: 'The title of the result.' }),
+                    ...((extraFields ?? {}) as TExtra),
+                  })
+                  .strict(),
+                meta: asCodeMetaSchema,
+              })
+              .strict()
+          )
+          .max(PAGINATION_MAX_SIZE)
+          .meta({ description: 'List of results matching the query.' }),
+        meta: asCodePaginationResponseMetaSchema,
+      })
+      .strict()
+  );

@@ -8,6 +8,7 @@
  */
 
 import { getMeta } from '@kbn/as-code-shared-schemas';
+import { toAsCodeTags } from '@kbn/as-code-shared-transforms';
 import { findWithTagFilter } from '@kbn/as-code-utils';
 import type { RequestHandlerContext } from '@kbn/core/server';
 import { LINKS_LIBRARY_TYPE } from '../../../common/constants';
@@ -37,11 +38,13 @@ export async function search(
   return {
     data: soResponse.saved_objects.map((so) => {
       const { description, title } = so.attributes;
+      const { tags } = toAsCodeTags(so.references);
 
       return {
         id: so.id,
         data: {
           ...(description && { description }),
+          tags,
           title,
         },
         meta: getMeta(so),
