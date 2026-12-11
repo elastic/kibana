@@ -353,7 +353,7 @@ export interface ObservableToSeed {
   caseId?: string;
 }
 
-/** Writes `cases-observables` objects of a case straight to the index; no API writes them yet. */
+/** Seeds `cases-observables` objects directly without updating the parent case's stored total. */
 export const seedObservables = async ({
   es,
   caseId,
@@ -1110,35 +1110,38 @@ export const replaceCustomField = async ({
   return theCustomField;
 };
 
-export const addObservable = async ({
-  supertest,
-  params,
-  expectedHttpCode = 200,
-  auth = { user: superUser, space: null },
-  headers = {},
-  caseId,
-}: {
+interface AddObservableArgs {
   supertest: SuperTest.Agent;
   params: AddObservableRequest;
-  expectedHttpCode?: number;
   auth?: { user: User; space: string | null } | null;
   headers?: Record<string, string | string[]>;
   caseId: string;
-}): Promise<Case> => {
+}
+
+export const addObservableRequest = ({
+  supertest,
+  params,
+  auth = { user: superUser, space: null },
+  headers = {},
+  caseId,
+}: AddObservableArgs): SuperTest.Test => {
   const apiCall = supertest.post(
     `${getSpaceUrlPrefix(auth?.space)}${getCaseCreateObservableUrl(caseId)}`
   );
 
-  void setupAuth({ apiCall, headers, auth });
-
-  const { body: updatedCase } = await apiCall
+  return setupAuth({ apiCall, headers, auth })
     .set('kbn-xsrf', 'true')
     .set('x-elastic-internal-origin', 'foo')
     .set(headers)
-    .send(params)
-    .expect(expectedHttpCode);
+    .send(params);
+};
 
-  return updatedCase;
+export const addObservable = async ({
+  expectedHttpCode = 200,
+  ...args
+}: AddObservableArgs & { expectedHttpCode?: number }): Promise<Case> => {
+  const { body } = await addObservableRequest(args).expect(expectedHttpCode);
+  return body;
 };
 
 export const updateObservable = async ({

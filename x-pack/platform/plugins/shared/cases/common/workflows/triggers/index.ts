@@ -485,7 +485,7 @@ export const observablesAddedTriggerCommonDefinition: CommonTriggerDefinition = 
       defaultMessage: `Emitted after observables are added to a case from every path that persists an observable: manual add (UI or API), auto-extraction from alert/event attachments (when the case setting extractObservables is enabled), and the cases.addObservables workflow step.
 
 **Payload fields**
-- event.observableIds — IDs of the newly-persisted observables, in insertion order.
+- event.observableIds — IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50, in order.
 - event.observableTypeKeys — type keys for the newly-persisted observables, one entry per observable, index-aligned with event.observableIds (e.g. "{ipv4Key}", "{fileHashKey}"). A type key repeats when several observables of the same type are added in one request. Custom observable types use a UUID key. Use this field in trigger conditions — KQL matches on any element.
 
 **Observable values are not included in the payload.** Use a cases.getCase step to read the current observable values after the trigger fires. This preserves the invariant that users without Cases read access cannot observe case data through workflow triggers.

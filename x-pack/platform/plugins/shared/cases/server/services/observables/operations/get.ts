@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { setTimeout as delay } from 'node:timers/promises';
 import Boom from '@hapi/boom';
 import { isEqual } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
@@ -58,6 +59,9 @@ import {
 
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
+/** Searches a wait for new objects makes, 200 ms apart, which covers about three index refreshes. */
+const SEARCHABLE_CHECKS = 15;
+const SEARCHABLE_CHECK_INTERVAL_MS = 200;
 
 /** Reads `cases-observables` objects. Searches run in the request's space. */
 export class ObservableGetter {
@@ -105,6 +109,47 @@ export class ObservableGetter {
 
       return getTotal(response.hits.total);
     });
+  }
+
+  /**
+   * Waits until a search returns every object of `ids`, checking every 200 ms for about 3 seconds,
+   * and returns whether it did.
+   */
+  public async waitUntilSearchable(ids: string[]): Promise<boolean> {
+    if (ids.length === 0) {
+      return true;
+    }
+
+    const rawIds = ids.map((id) =>
+      this.context.savedObjectsSerializer.generateRawId(
+        this.context.namespace,
+        CASE_OBSERVABLE_SAVED_OBJECT,
+        id
+      )
+    );
+
+    return logged(
+      this.context.log,
+      `wait until ${ids.length} observables are searchable`,
+      async () => {
+        for (let check = 1; check <= SEARCHABLE_CHECKS; check++) {
+          if (check > 1) {
+            await delay(SEARCHABLE_CHECK_INTERVAL_MS);
+          }
+
+          const response = await this.search({
+            size: 0,
+            track_total_hits: true,
+            query: { ids: { values: rawIds } },
+          });
+          if (getTotal(response.hits.total) === rawIds.length) {
+            return true;
+          }
+        }
+
+        return false;
+      }
+    );
   }
 
   /** The ids of up to `size` objects of the cases in the request's space, in no particular order. */

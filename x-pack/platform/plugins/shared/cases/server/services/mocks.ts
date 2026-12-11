@@ -288,6 +288,7 @@ const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
       missingIds: ids,
     })),
     countForCase: jest.fn().mockResolvedValue(0),
+    waitUntilSearchable: jest.fn().mockResolvedValue(true),
     findIdsForCases: jest.fn().mockResolvedValue([]),
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
