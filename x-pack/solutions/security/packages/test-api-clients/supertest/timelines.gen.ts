@@ -22,6 +22,7 @@ import {
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
 
+import type { BulkCreateAlertNotesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/timeline/bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
 import type { CleanDraftTimelinesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/timeline/clean_draft_timelines/clean_draft_timelines_route.gen';
 import type { CopyTimelineRequestBodyInput } from '@kbn/security-solution-plugin/common/api/timeline/copy_timeline/copy_timeline_route.gen';
 import type { CreateTimelinesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/timeline/create_timelines/create_timelines_route.gen';
@@ -47,6 +48,25 @@ import type { FtrProviderContext } from '@kbn/ftr-common-functional-services';
 import { getRouteUrlForSpace } from '@kbn/spaces-plugin/common';
 
 const securitySolutionApiServiceFactory = (supertest: SuperTest.Agent) => ({
+  /**
+      * Creates one independent note on each alert. Send either `notes`, or `query` with `note`, not both.
+Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
+Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+A failure on one alert does not fail the request.
+
+Requires the **Timeline and Notes** write privilege (`notes_write`).
+
+      */
+  bulkCreateAlertNotes(props: BulkCreateAlertNotesProps, kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/notes/alerts/_bulk_create', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
   /**
       * Create a clean draft Timeline or Timeline template for the current user.
 > info
@@ -283,6 +303,9 @@ export function SecuritySolutionApiProvider({ getService }: FtrProviderContext) 
   };
 }
 
+export interface BulkCreateAlertNotesProps {
+  body: BulkCreateAlertNotesRequestBodyInput;
+}
 export interface CleanDraftTimelinesProps {
   body: CleanDraftTimelinesRequestBodyInput;
 }

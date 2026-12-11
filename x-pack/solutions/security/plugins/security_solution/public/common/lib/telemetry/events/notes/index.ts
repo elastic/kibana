@@ -34,7 +34,47 @@ export const addNoteFromExpandableFlyoutClickedEvent: NotesTelemetryEvent = {
   },
 };
 
+const selectionModeSchema = {
+  type: 'keyword',
+  _meta: {
+    description: 'Whether the analyst selected rows (ids) or all matching alerts (selectAll)',
+    optional: false,
+  },
+} as const;
+
+export const bulkAddNoteSubmittedEvent: NotesTelemetryEvent = {
+  eventType: NotesEventTypes.BulkAddNoteSubmitted,
+  schema: {
+    selectionMode: selectionModeSchema,
+    selectedCount: {
+      type: 'integer',
+      _meta: { description: 'Number of alerts the note was sent to', optional: false },
+    },
+    createdCount: {
+      type: 'integer',
+      _meta: { description: 'Number of notes created', optional: false },
+    },
+  },
+};
+
+export const bulkAddNoteFailedEvent: NotesTelemetryEvent = {
+  eventType: NotesEventTypes.BulkAddNoteFailed,
+  schema: {
+    selectionMode: selectionModeSchema,
+    failureCount: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of alerts that did not get the note. Omitted when a select-all request fails, because the selection size is unknown.',
+        optional: true,
+      },
+    },
+  },
+};
+
 export const notesTelemetryEvents = [
   openNoteInExpandableFlyoutClickedEvent,
   addNoteFromExpandableFlyoutClickedEvent,
+  bulkAddNoteSubmittedEvent,
+  bulkAddNoteFailedEvent,
 ];

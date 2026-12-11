@@ -1,0 +1,117 @@
+openapi: 3.0.0
+info:
+  title: Elastic Security - Timeline - Bulk create alert notes API
+  version: '1'
+paths:
+  /internal/notes/alerts/_bulk_create:
+    post:
+      x-labels: [serverless, ess]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: BulkCreateAlertNotes
+      summary: Add notes to many alerts
+      description: |
+        Creates one independent note on each alert. Send either `notes`, or `query` with `note`, not both.
+        Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+        An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+        A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
+        Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        A failure on one alert does not fail the request.
+
+        Requires the **Timeline and Notes** write privilege (`notes_write`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  items:
+                    $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
+                  description: The notes to create, each with the alerts it goes on.
+                query:
+                  type: object
+                  additionalProperties: true
+                  description: Elasticsearch query that selects the alerts to add `note` to.
+                runtime_fields:
+                  type: object
+                  maxProperties: 100
+                  additionalProperties:
+                    $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldType'
+                  description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+                runtime_mappings:
+                  type: object
+                  maxProperties: 100
+                  additionalProperties:
+                    $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldMapping'
+                  description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 60000
+                  format: nonempty
+                  description: The text of the note to add to every alert that `query` matches.
+      responses:
+        '200':
+          description: The created notes and the alerts that failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkCreateAlertNotesResult'
+components:
+  schemas:
+    BulkCreateAlertNotesEntry:
+      type: object
+      required: [alert_ids, note]
+      properties:
+        alert_ids:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+            format: nonempty
+          description: Elasticsearch `_id`s of the alerts to add the note to.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 60000
+          format: nonempty
+          description: The text of the note.
+    BulkCreateAlertNotesResult:
+      type: object
+      required: [created, errors]
+      properties:
+        created:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkCreateAlertNoteCreated'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkCreateAlertNoteError'
+    BulkCreateAlertNoteCreated:
+      type: object
+      description: A created note. The note text is not repeated per alert.
+      required: [alert_id, note_id]
+      properties:
+        alert_id:
+          type: string
+        note_id:
+          type: string
+    BulkCreateAlertNoteError:
+      type: object
+      required: [alert_id, message, status_code]
+      properties:
+        alert_id:
+          type: string
+        message:
+          type: string
+        status_code:
+          type: integer

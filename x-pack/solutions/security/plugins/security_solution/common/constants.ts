@@ -393,6 +393,7 @@ export const TIMELINE_PREPACKAGED_URL = `${TIMELINE_URL}/_prepackaged` as const;
 export const TIMELINE_COPY_URL = `${TIMELINE_URL}/_copy` as const;
 
 export const NOTE_URL = '/api/note' as const;
+export const BULK_CREATE_ALERT_NOTES_URL = '/internal/notes/alerts/_bulk_create' as const;
 export const PINNED_EVENT_URL = '/api/pinned_event' as const;
 
 /**
@@ -542,6 +543,9 @@ export const RULE_DETAILS_EXECUTION_LOG_TABLE_SHOW_SOURCE_EVENT_TIME_RANGE_STORA
 export const MAX_NUMBER_OF_NEW_TERMS_FIELDS = 3;
 
 export const BULK_ADD_TO_TIMELINE_LIMIT = 2000;
+
+/** Must match `maxItems` of `alert_ids` in `bulk_create_alert_notes_route.schema.yaml`. */
+export const BULK_CREATE_ALERT_NOTES_LIMIT = 2000;
 
 /** This local storage key stores the `Grid / Event rendered view` selection */
 export const ALERTS_TABLE_VIEW_SELECTION_KEY = 'securitySolution.alerts.table.view-selection';
