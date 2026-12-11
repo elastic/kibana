@@ -6,6 +6,8 @@
  */
 
 import Boom from '@hapi/boom';
+import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
 import type { MockedLogger } from '@kbn/logging-mocks';
@@ -20,7 +22,12 @@ import {
 } from '../lib/telemetry/slo_telemetry_service.mock';
 import { SLONotFound } from '../errors';
 import { DeleteSLO } from './delete_slo';
-import { createAPMTransactionErrorRateIndicator, createSLO } from './fixtures/slo';
+import { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
+import {
+  createAPMTransactionErrorRateIndicator,
+  createESQLCustomIndicator,
+  createSLO,
+} from './fixtures/slo';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
@@ -37,6 +44,7 @@ describe('DeleteSLO', () => {
   let mockRulesClient: jest.Mocked<RulesClientApi>;
   let mockLogger: MockedLogger;
   let mockTelemetry: jest.Mocked<SloTelemetryReporter>;
+  let mockSoClient: jest.Mocked<SavedObjectsClientContract>;
   let deleteSLO: DeleteSLO;
 
   beforeEach(() => {
@@ -47,6 +55,7 @@ describe('DeleteSLO', () => {
     mockRulesClient = rulesClientMock.create();
     mockLogger = loggingSystemMock.createLogger();
     mockTelemetry = createSloTelemetryReporterMock();
+    mockSoClient = savedObjectsClientMock.create();
     deleteSLO = new DeleteSLO(
       mockRepository,
       mockTransformManager,
@@ -54,7 +63,8 @@ describe('DeleteSLO', () => {
       mockScopedClusterClient,
       mockRulesClient,
       mockLogger,
-      mockTelemetry
+      mockTelemetry,
+      new EsqlRollupStateRepository(mockSoClient)
     );
   });
 
@@ -75,6 +85,29 @@ describe('DeleteSLO', () => {
       expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).toMatchSnapshot();
       expect(mockRulesClient.bulkDeleteRules).toMatchSnapshot();
       expect(mockRepository.deleteById).toMatchSnapshot();
+    });
+
+    it('does not delete an ES|QL rollup state for other indicator types', async () => {
+      const slo = createSLO({ id: 'irrelevant' });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id);
+
+      expect(mockSoClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes the ES|QL rollup state of the current revision', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 3,
+        indicator: createESQLCustomIndicator(),
+      });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id);
+
+      expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-3');
+      expect(mockRepository.deleteById).toHaveBeenCalledWith('esql-slo', { ignoreNotFound: true });
     });
 
     it('reports the slo_deleted telemetry event', async () => {

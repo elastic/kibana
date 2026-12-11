@@ -6,10 +6,12 @@
  */
 
 import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { SloTelemetryReporter } from '../../../lib/telemetry';
 import { createSloTelemetryReporterMock } from '../../../lib/telemetry/slo_telemetry_service.mock';
 import { DeleteSLO } from '../../delete_slo';
+import { EsqlRollupStateRepository } from '../../esql_rollup/esql_rollup_state_repository';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
@@ -31,7 +33,8 @@ describe('runBulkDelete', () => {
       elasticsearchServiceMock.createScopedClusterClient(),
       rulesClientMock.create(),
       loggingSystemMock.createLogger(),
-      telemetry
+      telemetry,
+      new EsqlRollupStateRepository(savedObjectsClientMock.create())
     );
     executeSpy = jest
       .spyOn(deleteSLO, 'execute')

@@ -10,6 +10,7 @@ import { getSLOSummaryTransformId, getSLOTransformId } from '../../common/consta
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
 import { getSloApmLabels } from './utils';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 
 export class ManageSLO {
   constructor(
@@ -30,9 +31,11 @@ export class ManageSLO {
     await this.summaryTransformManager.start(getSLOSummaryTransformId(slo.id, slo.revision), {
       signal: this.signal,
     });
-    await this.transformManager.start(getSLOTransformId(slo.id, slo.revision), {
-      signal: this.signal,
-    });
+    if (!isEsqlSLO(slo)) {
+      await this.transformManager.start(getSLOTransformId(slo.id, slo.revision), {
+        signal: this.signal,
+      });
+    }
     slo.enabled = true;
     slo.updatedBy = this.userId;
     slo.updatedAt = new Date();
@@ -49,9 +52,11 @@ export class ManageSLO {
     await this.summaryTransformManager.stop(getSLOSummaryTransformId(slo.id, slo.revision), {
       signal: this.signal,
     });
-    await this.transformManager.stop(getSLOTransformId(slo.id, slo.revision), {
-      signal: this.signal,
-    });
+    if (!isEsqlSLO(slo)) {
+      await this.transformManager.stop(getSLOTransformId(slo.id, slo.revision), {
+        signal: this.signal,
+      });
+    }
     slo.enabled = false;
     slo.updatedBy = this.userId;
     slo.updatedAt = new Date();

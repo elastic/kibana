@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { SecurityHasPrivilegesResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { ScopedClusterClientMock } from '@kbn/core/server/mocks';
 import {
   elasticsearchServiceMock,
@@ -29,7 +30,11 @@ import {
 } from '../lib/telemetry/slo_telemetry_service.mock';
 import { CreateSLO } from './create_slo';
 import { fiveMinute, oneMinute } from './fixtures/duration';
-import { createAPMTransactionErrorRateIndicator, createSLOParams } from './fixtures/slo';
+import {
+  createAPMTransactionErrorRateIndicator,
+  createESQLCustomIndicator,
+  createSLOParams,
+} from './fixtures/slo';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
@@ -151,6 +156,65 @@ describe('CreateSLO', () => {
       expect(mockScopedClusterClient.asCurrentUser.index.mock.calls[0]).toMatchSnapshot();
 
       expect(response).toEqual(expect.objectContaining({ id: 'unique-id' }));
+    });
+
+    it('creates an ES|QL SLO without a rollup transform', async () => {
+      const sloParams = createSLOParams({ id: 'esql-slo', indicator: createESQLCustomIndicator() });
+      mockScopedClusterClient.asCurrentUser.esql.query.mockResolvedValueOnce({
+        columns: [
+          { name: 'slo.numerator', type: 'long' },
+          { name: 'slo.denominator', type: 'long' },
+          { name: '@timestamp', type: 'date' },
+        ],
+        values: [],
+      });
+
+      await createSLO.execute(sloParams);
+
+      expect(mockScopedClusterClient.asCurrentUser.security.hasPrivileges).toHaveBeenCalledWith(
+        { index: [{ names: ['my-index*'], privileges: ['read', 'view_index_metadata'] }] },
+        expect.anything()
+      );
+      expect(mockScopedClusterClient.asCurrentUser.esql.query).toHaveBeenCalledWith(
+        expect.objectContaining({ query: expect.stringContaining('| LIMIT 0') }),
+        expect.anything()
+      );
+      expect(mockTransformManager.install).not.toHaveBeenCalled();
+      expect(mockTransformManager.start).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.install).toHaveBeenCalled();
+      expect(mockSummaryTransformManager.start).toHaveBeenCalled();
+      expect(mockScopedClusterClient.asSecondaryAuthUser.ingest.putPipeline).toHaveBeenCalledTimes(
+        2
+      );
+      expect(mockRepository.create).toHaveBeenCalled();
+    });
+
+    it('rejects an invalid ES|QL indicator before creating anything', async () => {
+      const sloParams = createSLOParams({ indicator: createESQLCustomIndicator() });
+      mockScopedClusterClient.asCurrentUser.esql.query.mockRejectedValueOnce(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 400,
+            body: { error: { type: 'verification_exception', reason: 'Unknown column [latency]' } },
+          })
+        )
+      );
+
+      await expect(createSLO.execute(sloParams)).rejects.toThrow(
+        'Invalid ES|QL indicator: Unknown column [latency]'
+      );
+      expect(mockRepository.create).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.install).not.toHaveBeenCalled();
+    });
+
+    it('does not inspect a rollup transform for an ES|QL SLO', async () => {
+      const result = await createSLO.inspect(
+        createSLOParams({ indicator: createESQLCustomIndicator() })
+      );
+
+      expect(mockTransformManager.inspect).not.toHaveBeenCalled();
+      expect(result.rollUpTransform).toBeUndefined();
+      expect(result.rollUpTransformCompositeQuery).toBe('');
     });
 
     it('passes the deadline signal to every Elasticsearch operation', async () => {

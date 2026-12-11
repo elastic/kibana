@@ -14,3 +14,8 @@ export {
   SO_SLO_GLOBAL_SETTINGS_TYPE,
   SLO_GLOBAL_SETTINGS_ID,
 } from './slo_global_settings';
+export {
+  sloEsqlRollupState,
+  SO_SLO_ESQL_ROLLUP_STATE_TYPE,
+  getEsqlRollupStateId,
+} from './slo_esql_rollup_state';

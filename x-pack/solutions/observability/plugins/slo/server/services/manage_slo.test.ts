@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createSLO } from './fixtures/slo';
+import { createESQLCustomIndicator, createSLO } from './fixtures/slo';
 import { ManageSLO } from './manage_slo';
 import {
   createSLORepositoryMock,
@@ -56,6 +56,34 @@ describe('ManageSLO', () => {
       expect(mockSummaryTransformManager.start).toMatchSnapshot();
       expect(mockRepository.update).toHaveBeenCalledWith(
         expect.objectContaining({ enabled: true })
+      );
+    });
+  });
+
+  describe('ES|QL indicator', () => {
+    it('enables the slo without starting a rollup transform', async () => {
+      const slo = createSLO({ enabled: false, indicator: createESQLCustomIndicator() });
+      mockRepository.findById.mockResolvedValue(slo);
+
+      await manageSLO.enable(slo.id);
+
+      expect(mockTransformManager.start).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.start).toHaveBeenCalled();
+      expect(mockRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: true })
+      );
+    });
+
+    it('disables the slo without stopping a rollup transform', async () => {
+      const slo = createSLO({ enabled: true, indicator: createESQLCustomIndicator() });
+      mockRepository.findById.mockResolvedValue(slo);
+
+      await manageSLO.disable(slo.id);
+
+      expect(mockTransformManager.stop).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.stop).toHaveBeenCalled();
+      expect(mockRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false })
       );
     });
   });

@@ -36,6 +36,8 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
+import type { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { getSloApmLabels } from './utils';
 
 export class ResetSLO {
@@ -47,7 +49,8 @@ export class ResetSLO {
     private logger: Logger,
     private spaceId: string,
     private basePath: IBasePath,
-    private telemetry: SloTelemetryReporter
+    private telemetry: SloTelemetryReporter,
+    private esqlRollupStateRepository: EsqlRollupStateRepository
   ) {}
 
   public async execute(sloId: string): Promise<ResetSLOResponse> {
@@ -89,6 +92,7 @@ export class ResetSLO {
           signal,
         }),
         this.deletePipeline(getWildcardPipelineId(slo.id, slo.revision), signal),
+        ...(isEsqlSLO(slo) ? [this.esqlRollupStateRepository.delete(slo.id, slo.revision)] : []),
       ]);
 
       // Delete after we uninstalled the transforms
@@ -164,6 +168,7 @@ export class ResetSLO {
     const { id, revision } = slo;
     const rollupTransformId = getSLOTransformId(id, revision);
     const summaryTransformId = getSLOSummaryTransformId(id, revision);
+    const isEsql = isEsqlSLO(slo);
     try {
       const sloPipelinePromise = this.createPipeline(
         getSLIPipelineTemplate(slo, this.spaceId),
@@ -173,10 +178,14 @@ export class ResetSLO {
         this.deletePipeline(getSLOPipelineId(id, revision), rollbackSignal)
       );
 
-      const rollupTransformPromise = this.transformManager.install(slo, { signal });
-      rollbackOperations.push((rollbackSignal) =>
-        this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
-      );
+      const rollupTransformPromise = isEsql
+        ? Promise.resolve()
+        : this.transformManager.install(slo, { signal });
+      if (!isEsql) {
+        rollbackOperations.push((rollbackSignal) =>
+          this.transformManager.uninstall(rollupTransformId, { signal: rollbackSignal })
+        );
+      }
 
       const summaryPipelinePromise = this.createPipeline(
         getSummaryPipelineTemplate(slo, this.spaceId, this.basePath),
@@ -206,7 +215,7 @@ export class ResetSLO {
 
       // transforms can only be started after the pipelines are created
       await allSettledOrThrow([
-        this.transformManager.start(rollupTransformId, { signal }),
+        isEsql ? Promise.resolve() : this.transformManager.start(rollupTransformId, { signal }),
         this.summaryTransformManager.start(summaryTransformId, { signal }),
       ]);
     } catch (err) {

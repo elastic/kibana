@@ -36,9 +36,11 @@ import {
   slo,
   sloComposite,
   sloGlobalSettings,
+  sloEsqlRollupState,
   sloSettings,
   SO_SLO_COMPOSITE_TYPE,
   SO_SLO_GLOBAL_SETTINGS_TYPE,
+  SO_SLO_ESQL_ROLLUP_STATE_TYPE,
   SO_SLO_SETTINGS_TYPE,
   SO_SLO_TEMPLATE_TYPE,
   SO_SLO_TYPE,
@@ -53,6 +55,7 @@ import { DefaultCompositeSLORepository } from './services/composites/composite_s
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
+import { EsqlRollupStateRepository } from './services/esql_rollup/esql_rollup_state_repository';
 import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
@@ -175,6 +178,7 @@ export class SLOPlugin implements Plugin<
     core.savedObjects.registerType(sloSettings);
     core.savedObjects.registerType(sloComposite);
     core.savedObjects.registerType(sloGlobalSettings);
+    core.savedObjects.registerType(sloEsqlRollupState);
 
     registerBurnRateRule(plugins.alerting, core.http.basePath, this.isCpsEnabled);
     registerSloUsageCollector(
@@ -273,6 +277,11 @@ export class SLOPlugin implements Plugin<
           const settingsRepository = new DefaultSLOSettingsRepository(soClient);
           const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
+          const esqlRollupStateRepository = new EsqlRollupStateRepository(
+            new SavedObjectsClient(
+              coreStart.savedObjects.createInternalRepository([SO_SLO_ESQL_ROLLUP_STATE_TYPE])
+            )
+          );
 
           const transformManager = new TransformManager(
             new RollupTransformGenerator(
@@ -307,6 +316,7 @@ export class SLOPlugin implements Plugin<
             settingsRepository,
             globalSettingsRepository,
             templateRepository,
+            esqlRollupStateRepository,
             transformManager,
             summaryTransformManager,
             racClient,

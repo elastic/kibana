@@ -6,6 +6,8 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { ScopedClusterClientMock } from '@kbn/core/server/mocks';
 import {
   elasticsearchServiceMock,
@@ -38,9 +40,11 @@ import {
 import { fiveMinute, oneMinute } from './fixtures/duration';
 import {
   createAPMTransactionErrorRateIndicator,
+  createESQLCustomIndicator,
   createSLO,
   createSLOWithTimeslicesBudgetingMethod,
 } from './fixtures/slo';
+import { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
 import { weeklyCalendarAligned } from './fixtures/time_window';
 import {
   createSLORepositoryMock,
@@ -60,6 +64,7 @@ describe('UpdateSLO', () => {
   let mockLogger: jest.Mocked<MockedLogger>;
   let mockSummaryTransformManager: jest.Mocked<ITransformManager>;
   let mockTelemetry: jest.Mocked<SloTelemetryReporter>;
+  let mockSoClient: jest.Mocked<SavedObjectsClientContract>;
   let updateSLO: UpdateSLO;
 
   beforeEach(() => {
@@ -69,6 +74,7 @@ describe('UpdateSLO', () => {
     mockLogger = loggingSystemMock.createLogger();
     mockSummaryTransformManager = createSummaryTransformManagerMock();
     mockScopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
+    mockSoClient = savedObjectsClientMock.create();
     updateSLO = new UpdateSLO(
       mockRepository,
       mockTransformManager,
@@ -78,7 +84,8 @@ describe('UpdateSLO', () => {
       'some-space',
       httpServiceMock.createStartContract().basePath,
       'some-user-id',
-      mockTelemetry
+      mockTelemetry,
+      new EsqlRollupStateRepository(mockSoClient)
     );
   });
 
@@ -230,6 +237,18 @@ describe('UpdateSLO', () => {
         expectNonBreakingChangeUpdatedResources();
       });
 
+      it('does not validate the ES|QL indicator again without a revision bump', async () => {
+        const slo = createSLO({ indicator: createESQLCustomIndicator() });
+        mockRepository.findById.mockResolvedValueOnce(slo);
+
+        await updateSLO.execute(slo.id, { name: 'updated name' });
+
+        expect(mockScopedClusterClient.asCurrentUser.esql.query).not.toHaveBeenCalled();
+        expect(mockRepository.update).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'updated name', revision: slo.revision })
+        );
+      });
+
       it('restores the original SLI pipeline instead of deleting it when the summary pipeline update fails', async () => {
         const slo = createSLO();
         mockRepository.findById.mockResolvedValueOnce(slo);
@@ -334,6 +353,37 @@ describe('UpdateSLO', () => {
           }),
         ],
       ]);
+    });
+
+    it('updates an ES|QL SLO without a rollup transform and deletes the previous state', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 1,
+        indicator: createESQLCustomIndicator(),
+      });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+      mockScopedClusterClient.asCurrentUser.esql.query.mockResolvedValueOnce({
+        columns: [
+          { name: 'slo.numerator', type: 'long' },
+          { name: 'slo.denominator', type: 'long' },
+          { name: '@timestamp', type: 'date' },
+        ],
+        values: [],
+      });
+
+      await updateSLO.execute(slo.id, {
+        indicator: createESQLCustomIndicator({ good: 'COUNT(*) WHERE latency < 500' }),
+      });
+
+      expect(mockScopedClusterClient.asCurrentUser.esql.query).toHaveBeenCalledWith(
+        expect.objectContaining({ query: expect.stringContaining('| LIMIT 0') }),
+        expect.anything()
+      );
+      expect(mockTransformManager.install).not.toHaveBeenCalled();
+      expect(mockTransformManager.start).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.install).toHaveBeenCalled();
+      expect(mockSummaryTransformManager.start).toHaveBeenCalled();
+      expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-1');
     });
 
     it('considers a settings change as a breaking change', async () => {
