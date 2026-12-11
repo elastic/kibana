@@ -134,6 +134,9 @@ describe('config validation', () => {
           "markdownPlugins": Object {
             "lens": true,
           },
+          "observablesTypeWrites": Object {
+            "enabled": false,
+          },
           "runWorkflows": Object {
             "enabled": true,
           },
@@ -160,6 +163,11 @@ describe('config validation', () => {
     it('allows attachments.enabled to be set to false explicitly', () => {
       const config = ConfigSchema.validate({ attachments: { enabled: false } });
       expect(config.attachments.enabled).toBe(false);
+    });
+
+    it.each([true, false])('accepts observablesTypeWrites.enabled: %s', (enabled) => {
+      const config = ConfigSchema.validate({ observablesTypeWrites: { enabled } });
+      expect(config.observablesTypeWrites.enabled).toBe(enabled);
     });
 
     it('sets chat.enabled default to true', () => {
