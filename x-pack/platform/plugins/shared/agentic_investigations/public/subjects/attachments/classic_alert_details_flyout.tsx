@@ -47,6 +47,7 @@ export interface ClassicAlertDetailsFlyoutProps {
   /** The alert's details page; rendered as the footer action when the alert has one. */
   detailsHref?: string;
   onClose: () => void;
+  /** The EUI history group that this flyout joins. */
   historyKey: symbol;
   services: { http: HttpStart; application?: ApplicationStart };
 }
@@ -83,8 +84,8 @@ const overviewItems = (alert: ClassicAlertFields) => [
 /**
  * A classic alert's fields in a flyout, so a subject opens in place of the investigation panel
  * instead of navigating away. Alerting v2 episodes use the shared episode flyout; both render
- * through `FlyoutTemplate` in the same flyout session, so they take the same place and the
- * investigation comes back when the alert closes.
+ * through `FlyoutTemplate` in the conversation details history group. Back returns to the
+ * investigation. The close button closes the whole group.
  */
 export const ClassicAlertDetailsFlyout = ({
   alertId,

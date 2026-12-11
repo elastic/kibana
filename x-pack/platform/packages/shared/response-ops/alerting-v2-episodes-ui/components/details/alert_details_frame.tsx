@@ -58,6 +58,7 @@ export interface AlertDetailsFrameProps {
   /** Id of the alert the frame currently shows. A change closes the stacked flyout. */
   alertId: string;
   onClose: () => void;
+  /** The EUI history group that the flyout joins. The default is `ALERT_DETAILS_FLYOUT_HISTORY_KEY`. */
   historyKey?: symbol;
   pagination?: EuiFlyoutMenuPagination;
   'data-test-subj'?: string;

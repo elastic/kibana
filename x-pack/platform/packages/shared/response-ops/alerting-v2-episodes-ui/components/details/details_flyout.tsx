@@ -153,6 +153,7 @@ export interface AlertEpisodeDetailsFlyoutProps {
   actions?: EpisodeAction[];
   getRuleDetailsHref: (ruleId: string) => string;
   getEpisodeDetailsHref: (episodeId: string) => string;
+  /** The EUI history group that the flyout joins. The default is `ALERT_DETAILS_FLYOUT_HISTORY_KEY`. */
   historyKey?: symbol;
 }
 

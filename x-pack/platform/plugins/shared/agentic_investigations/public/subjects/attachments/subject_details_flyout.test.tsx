@@ -7,14 +7,20 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, getFlyoutManagerStore } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fetchClassicAlertById } from '@kbn/alerting-v2-episodes-ui/classic_alerts/apis/fetch_classic_alert_by_id';
 import { AlertEpisodeDetailsFlyout } from '@kbn/alerting-v2-episodes-ui/components/details/details_flyout';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { SubjectServices } from './subject_services';
 import { SubjectDetailsFlyout } from './subject_details_flyout';
-import { ClassicAlertDetailsFlyout } from './classic_alert_details_flyout';
+
+// The test-env build stubs `EuiFlyout`; the real one registers in the flyout manager store.
+jest.mock('@elastic/eui', () =>
+  jest.requireActual(
+    require.resolve('@elastic/eui/package.json').replace('package.json', 'lib/index.js')
+  )
+);
 
 jest.mock('@kbn/alerting-v2-episodes-ui/classic_alerts/apis/fetch_classic_alert_by_id', () => ({
   fetchClassicAlertById: jest.fn(),
@@ -26,14 +32,8 @@ jest.mock('@kbn/alerting-v2-episodes-ui/components/details/details_flyout', () =
   )),
 }));
 
-jest.mock('./classic_alert_details_flyout', () => {
-  const actual = jest.requireActual('./classic_alert_details_flyout');
-  return { ClassicAlertDetailsFlyout: jest.fn(actual.ClassicAlertDetailsFlyout) };
-});
-
 const fetchAlert = fetchClassicAlertById as jest.MockedFunction<typeof fetchClassicAlertById>;
 const episodeFlyout = jest.mocked(AlertEpisodeDetailsFlyout);
-const classicFlyout = jest.mocked(ClassicAlertDetailsFlyout);
 
 const present = {} as never;
 
@@ -106,7 +106,9 @@ describe('SubjectDetailsFlyout', () => {
         'High latency'
       )
     );
-    expect(classicFlyout.mock.calls[0][0].historyKey).toBe(CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY);
+    expect(getFlyoutManagerStore().getState().sessions.at(-1)?.historyKey).toBe(
+      CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY
+    );
   });
 
   it('shows an error when the alert cannot be loaded', async () => {
