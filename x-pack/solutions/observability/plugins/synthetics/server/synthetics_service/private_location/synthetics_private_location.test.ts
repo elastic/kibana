@@ -26,7 +26,12 @@ import type { SyntheticsServerSetup } from '../../types';
 import type { PrivateLocationAttributes } from '../../runtime_types/private_locations';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
-import { agentIdCondition, assignAgentById, UNASSIGNED_CONDITION } from './assign_by_condition';
+import {
+  agentIdCondition,
+  agentIdFromCondition,
+  assignAgentById,
+  UNASSIGNED_CONDITION,
+} from './assign_by_condition';
 import { PackagePolicyService } from './package_policy_service';
 import * as getPrivateLocationsModule from '../get_private_locations';
 import * as getSecretConnectionModule from '../get_secret_connection';
@@ -488,6 +493,9 @@ describe('SyntheticsPrivateLocation', () => {
     expect(deleteMock).not.toHaveBeenCalled();
   });
 
+  const checkedInAgents = (...ids: string[]) =>
+    ids.map((id) => ({ id, last_checkin: new Date().toISOString() }));
+
   describe('generateNewPolicy condition sharding', () => {
     const conditionLocation = {
       id: 'condition-location',
@@ -498,6 +506,127 @@ describe('SyntheticsPrivateLocation', () => {
 
     afterEach(() => {
       jest.restoreAllMocks();
+    });
+
+    it.each([
+      ['a new monitor gets no pin', 'http', ['agent-a'], [], undefined, undefined],
+      ['an existing pin is kept', 'http', ['agent-a'], [], 'agent-a', agentIdCondition('agent-a')],
+      ['a browser on a complete agent gets no pin', 'browser', ['c'], ['c'], undefined, undefined],
+      [
+        'a browser without a complete agent stays parked',
+        'browser',
+        ['basic'],
+        [],
+        undefined,
+        UNASSIGNED_CONDITION,
+      ],
+      [
+        'a parked browser is unparked once its only agent can run it',
+        'browser',
+        ['c'],
+        ['c'],
+        'parked',
+        null,
+      ],
+      [
+        'a pinned monitor whose agent left stays pinned',
+        'http',
+        ['survivor'],
+        [],
+        'gone',
+        agentIdCondition('survivor'),
+      ],
+    ])(
+      'with a single enrolled agent, %s',
+      async (_, type, agentIds, completeAgentIds, pinned, expected) => {
+        const config = (
+          type === 'browser' ? { ...dummyBrowserConfig, id: 'browser-id' } : testConfig
+        ) as HeartbeatConfig;
+
+        const policy = await new SyntheticsPrivateLocation(serverMock).generateNewPolicy(
+          config,
+          conditionLocation,
+          testMonitorPolicy,
+          'default',
+          {},
+          [],
+          undefined,
+          undefined,
+          { agentIds, completeAgentIds, checkedInAgentIds: agentIds },
+          pinned === 'parked'
+            ? UNASSIGNED_CONDITION
+            : pinned
+              ? agentIdCondition(pinned)
+              : undefined,
+          'active'
+        );
+
+        expect(policy?.condition).toBe(expected);
+      }
+    );
+
+    it('pins a browser monitor when the only checked-in agent cannot run it', async () => {
+      const browserConfig = {
+        ...dummyBrowserConfig,
+        id: 'browser-id',
+      } as unknown as HeartbeatConfig;
+
+      const policy = await new SyntheticsPrivateLocation(serverMock).generateNewPolicy(
+        browserConfig,
+        conditionLocation,
+        testMonitorPolicy,
+        'default',
+        {},
+        [],
+        undefined,
+        undefined,
+        {
+          agentIds: ['basic', 'offline-complete'],
+          completeAgentIds: ['offline-complete'],
+          checkedInAgentIds: ['basic'],
+        },
+        undefined,
+        'active'
+      );
+
+      expect(policy?.condition).toBe(agentIdCondition('offline-complete'));
+    });
+
+    it('does not pin when the second enrolled agent is an offline leftover', async () => {
+      const listAgents = jest.fn().mockResolvedValue({
+        agents: [
+          ...checkedInAgents('agent-a'),
+          { id: 'old-agent', last_checkin: new Date(Date.now() - 60 * 60_000).toISOString() },
+        ],
+        total: 2,
+      });
+      const syntheticsPrivateLocation = new SyntheticsPrivateLocation({
+        ...serverMock,
+        fleet: {
+          ...serverMock.fleet,
+          agentService: { asInternalUser: { listAgents } },
+          packagePolicyService: {
+            ...serverMock.fleet.packagePolicyService,
+            buildPackagePolicyFromPackage: jest.fn().mockResolvedValue(testMonitorPolicy),
+          },
+        },
+        pluginsStart: {
+          licensing: enterpriseLicensing,
+          taskManager: { get: jest.fn().mockResolvedValue({ state: {} }) },
+        },
+      } as unknown as SyntheticsServerSetup);
+      const bulkCreate = jest
+        .spyOn(PackagePolicyService.prototype, 'bulkCreate')
+        .mockResolvedValue({ created: [], failed: [] });
+
+      await syntheticsPrivateLocation.createPackagePolicies(
+        [{ config: { ...testConfig, locations: [conditionLocation] }, globalParams: {} }],
+        [conditionLocation],
+        'default',
+        []
+      );
+
+      expect(bulkCreate.mock.calls[0][0].newPolicies[0].condition).toBeUndefined();
     });
 
     it('reads the agent policy revision wherever the agent policy lives', async () => {
@@ -588,7 +717,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         undefined,
         'active'
       );
@@ -614,7 +743,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         existingCondition,
         'active'
       );
@@ -635,7 +764,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         agentIdCondition('departed-agent'),
         'active'
       );
@@ -725,7 +854,11 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic', ...completeAgentIds], completeAgentIds },
+        {
+          agentIds: ['basic', ...completeAgentIds],
+          completeAgentIds,
+          checkedInAgentIds: ['basic', ...completeAgentIds],
+        },
         undefined,
         'active'
       );
@@ -752,7 +885,11 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic', ...completeAgentIds], completeAgentIds },
+        {
+          agentIds: ['basic', ...completeAgentIds],
+          completeAgentIds,
+          checkedInAgentIds: ['basic', ...completeAgentIds],
+        },
         agentIdCondition('basic'),
         'active'
       );
@@ -778,7 +915,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic'], completeAgentIds: [] },
+        { agentIds: ['basic'], completeAgentIds: [], checkedInAgentIds: ['basic'] },
         undefined,
         'active'
       );
@@ -799,7 +936,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds, completeAgentIds: ['complete'] },
+        { agentIds, completeAgentIds: ['complete'], checkedInAgentIds: agentIds },
         undefined,
         'active'
       );
@@ -819,7 +956,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: [], completeAgentIds: [] },
+        { agentIds: [], completeAgentIds: [], checkedInAgentIds: [] },
         undefined,
         'active'
       );
@@ -839,7 +976,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a', 'agent-b'] },
+        { agentIds: ['agent-a', 'agent-b'], checkedInAgentIds: ['agent-a', 'agent-b'] },
         undefined,
         'inactive'
       );
@@ -860,7 +997,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a', 'agent-b'] },
+        { agentIds: ['agent-a', 'agent-b'], checkedInAgentIds: ['agent-a', 'agent-b'] },
         existingCondition,
         'inactive'
       );
@@ -880,7 +1017,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a'] }
+        { agentIds: ['agent-a'], checkedInAgentIds: ['agent-a'] }
       );
 
       expect(policy?.condition).toBeUndefined();
@@ -958,7 +1095,9 @@ describe('SyntheticsPrivateLocation', () => {
 
     it('stamps agent conditions when editing monitors onto a newly sharded location', async () => {
       const policyId = `testId-${conditionLocation.id}`;
-      const listAgents = jest.fn().mockResolvedValue({ agents: [{ id: 'agent-a' }], total: 1 });
+      const listAgents = jest
+        .fn()
+        .mockResolvedValue({ agents: checkedInAgents('agent-a', 'agent-b'), total: 2 });
       const syntheticsPrivateLocation = new SyntheticsPrivateLocation({
         ...serverMock,
         fleet: {
@@ -996,7 +1135,7 @@ describe('SyntheticsPrivateLocation', () => {
           policiesToUpdate: [
             expect.objectContaining({
               id: policyId,
-              condition: agentIdCondition('agent-a'),
+              condition: assignAgentById(testConfig.id, ['agent-a', 'agent-b'])?.condition,
             }),
           ],
         })
@@ -1250,6 +1389,7 @@ describe('SyntheticsPrivateLocation', () => {
       expect(result.get('condition-location')).toEqual({
         agentIds: ['basic', 'complete', 'missing-flag'],
         completeAgentIds: ['complete'],
+        checkedInAgentIds: [],
       });
     });
 
@@ -1356,7 +1496,9 @@ describe('SyntheticsPrivateLocation', () => {
     });
 
     it('uses an enrolled agent condition when inspecting a scalable location', async () => {
-      const listAgents = jest.fn().mockResolvedValue({ agents: [{ id: 'agent-a' }], total: 1 });
+      const listAgents = jest
+        .fn()
+        .mockResolvedValue({ agents: checkedInAgents('agent-a', 'agent-b'), total: 2 });
       const syntheticsPrivateLocation = new SyntheticsPrivateLocation({
         ...serverMock,
         fleet: {
@@ -1384,18 +1526,22 @@ describe('SyntheticsPrivateLocation', () => {
 
       expect(inspect).toHaveBeenCalledWith(
         expect.objectContaining({
-          packagePolicy: expect.objectContaining({ condition: agentIdCondition('agent-a') }),
+          packagePolicy: expect.objectContaining({
+            condition: assignAgentById(testConfig.id, ['agent-a', 'agent-b'])?.condition,
+          }),
         })
       );
     });
 
     it.each([
-      ['enterprise', agentIdCondition('agent-a')],
-      ['trial', agentIdCondition('agent-a')],
+      ['enterprise', assignAgentById('testId', ['agent-a', 'agent-b'])?.condition],
+      ['trial', assignAgentById('testId', ['agent-a', 'agent-b'])?.condition],
       ['platinum', undefined],
       ['basic', undefined],
     ] as const)('with a %s license, sets the create condition to %s', async (type, expected) => {
-      const listAgents = jest.fn().mockResolvedValue({ agents: [{ id: 'agent-a' }], total: 1 });
+      const listAgents = jest
+        .fn()
+        .mockResolvedValue({ agents: checkedInAgents('agent-a', 'agent-b'), total: 2 });
       const syntheticsPrivateLocation = new SyntheticsPrivateLocation({
         ...serverMock,
         fleet: {
@@ -1509,6 +1655,129 @@ describe('SyntheticsPrivateLocation', () => {
       });
       expect(result.cleared).toBe(1);
       expect(result.failed).toBe(0);
+    });
+  });
+
+  describe('single-agent locations', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    // In-memory package policies, so consecutive rebalance runs see their own writes.
+    const fakeLocation = (conditions: Record<string, string | undefined>) => {
+      const byId = new Map(
+        Object.entries(conditions).map(([id, condition]) => [
+          id,
+          {
+            id,
+            condition,
+            spaceIds: ['default'],
+            version: 'WzAsMV0=',
+            revision: 1,
+            name: id,
+            policy_ids: ['ap-1'],
+            inputs: [{ type: 'synthetics/http', enabled: true }],
+          },
+        ])
+      );
+      jest
+        .spyOn(PackagePolicyService.prototype, 'listByAgentPolicy')
+        .mockImplementation(async () => [...byId.values()].map((policy) => ({ ...policy })));
+      jest
+        .spyOn(PackagePolicyService.prototype, 'bulkUpdateInSpace')
+        .mockImplementation(async ({ policiesToUpdate }) => {
+          for (const { update } of policiesToUpdate) {
+            const policy = byId.get(update.id);
+            if (policy) {
+              byId.set(update.id, {
+                ...policy,
+                condition: update.attributes.condition ?? undefined,
+              });
+            }
+          }
+          return [];
+        });
+      return () =>
+        Object.fromEntries(
+          [...byId].map(([id, { condition }]) => [id, agentIdFromCondition(condition)])
+        );
+    };
+
+    const rebalance = (healthyAgentIds: string[]) =>
+      new SyntheticsPrivateLocation(serverMock).rebalanceShards({
+        location: { id: 'loc-1', agentPolicyId: 'ap-1' },
+        healthyAgentIds,
+        browserAgentIds: [],
+        // What the rebalance task passes: first pins only with 2+ healthy agents.
+        allowFirstPins: healthyAgentIds.length > 1,
+        signal: new AbortController().signal,
+      });
+
+    it('leaves a location with one agent unpinned', async () => {
+      const pins = fakeLocation({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+
+      const result = await rebalance(['agent-a']);
+
+      expect(pins()).toEqual({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+      expect(result.newlyPinned).toBe(0);
+    });
+
+    it('pins the location once a second agent is healthy', async () => {
+      const pins = fakeLocation({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+
+      const result = await rebalance(['agent-a', 'agent-b']);
+
+      expect(Object.values(pins())).not.toContain(undefined);
+      expect(result.newlyPinned).toBe(2);
+    });
+
+    it('moves every pin to the survivor after failover to one agent, unpinning nothing', async () => {
+      const pins = fakeLocation({
+        'm1-loc-1': agentIdCondition('agent-a'),
+        'm2-loc-1': agentIdCondition('agent-b'),
+        // Created while only one agent was checked in, so left unpinned.
+        'm3-loc-1': undefined,
+      });
+
+      await rebalance(['agent-a']);
+
+      expect(pins()).toEqual({
+        'm1-loc-1': 'agent-a',
+        'm2-loc-1': 'agent-a',
+        'm3-loc-1': 'agent-a',
+      });
+    });
+
+    it('goes from unpinned to pinned at most once with a flapping second agent', async () => {
+      const pins = fakeLocation({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+
+      const newlyPinned: number[] = [];
+      for (const healthy of [['agent-a', 'agent-b'], ['agent-a'], ['agent-a', 'agent-b']]) {
+        newlyPinned.push((await rebalance(healthy)).newlyPinned);
+        expect(Object.values(pins())).not.toContain(undefined);
+      }
+
+      expect(newlyPinned).toEqual([2, 0, 0]);
+    });
+
+    it('keeps a never-pinned location unpinned when its only agent is recreated', async () => {
+      // The old agent is offline, so the new one is the only healthy agent.
+      const pins = fakeLocation({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+
+      await rebalance(['new-agent']);
+
+      expect(pins()).toEqual({ 'm1-loc-1': undefined, 'm2-loc-1': undefined });
+    });
+
+    it('moves every pin to the recreated agent on a pinned location', async () => {
+      const pins = fakeLocation({
+        'm1-loc-1': agentIdCondition('old-agent'),
+        'm2-loc-1': agentIdCondition('old-agent'),
+      });
+
+      await rebalance(['new-agent']);
+
+      expect(pins()).toEqual({ 'm1-loc-1': 'new-agent', 'm2-loc-1': 'new-agent' });
     });
   });
 

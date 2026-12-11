@@ -388,6 +388,7 @@ describe('RebalancePrivateLocationShardsTask', () => {
         recoveryAgentIds: ['agent-1'],
         browserAgentIds: ['agent-1'],
         capacities: new Map([['agent-1', 2048]]),
+        allowFirstPins: true,
         signal: expect.any(AbortSignal),
       });
       // healthy streaks are persisted into the returned state for the next run
@@ -593,12 +594,31 @@ describe('RebalancePrivateLocationShardsTask', () => {
     });
   });
 
-  describe('pin nudge', () => {
+  describe('first pins', () => {
     beforeEach(() => {
       jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
       jest
         .spyOn(getAgentInfoModule, 'getAgentInfo')
         .mockResolvedValue(new Map([['agent-1', agentInfo(NOW)]]));
+    });
+
+    it.each([
+      ['a single agent', [agentInfo(NOW)], false],
+      [
+        'an offline leftover as second agent',
+        [agentInfo(NOW), agentInfo(NOW - STALE_DATA_MS * 10)],
+        false,
+      ],
+      ['two healthy agents', [agentInfo(NOW), agentInfo(NOW)], true],
+    ])('allows first pins with %s: %s', async (_, infos, allowFirstPins) => {
+      jest
+        .spyOn(getAgentInfoModule, 'getAgentInfo')
+        .mockResolvedValue(new Map(infos.map((info, i) => [`agent-${i}`, info])));
+      jest.spyOn(getActiveAgentIdsModule, 'getRecentlyActiveAgentIds').mockResolvedValue(new Set());
+
+      await run();
+
+      expect(mockRebalanceShards).toHaveBeenCalledWith(expect.objectContaining({ allowFirstPins }));
     });
 
     const agentsAt = (revision: number | null) =>

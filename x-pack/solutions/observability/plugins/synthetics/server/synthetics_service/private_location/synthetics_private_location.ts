@@ -65,6 +65,7 @@ import {
   UNASSIGNED_CONDITION,
 } from './assign_by_condition';
 import { isCompleteElasticAgent } from './get_agent_info';
+import { STALE_CHECKIN_MS } from './plan_rebalance';
 import { getAgentShardingMode, type AgentShardingMode } from './agent_sharding_license';
 
 export interface PrivateConfig {
@@ -76,6 +77,12 @@ interface EnrolledAgents {
   agentIds: string[];
   /** Enrolled agents on the elastic-agent-complete image. Browser monitors pin only to these. */
   completeAgentIds?: string[];
+  /**
+   * Agents that checked in within STALE_CHECKIN_MS. Offline leftovers of a
+   * re-enrolled agent stay enrolled for days and must not make a single-agent
+   * location look multi-agent.
+   */
+  checkedInAgentIds: string[];
 }
 
 type BulkCreatedPolicies = Awaited<ReturnType<PackagePolicyService['bulkCreate']>>;
@@ -261,20 +268,32 @@ export class SyntheticsPrivateLocation {
         // only run on elastic-agent-complete, so they must not use that fallback.
         const eligibleAgentIds = isBrowser ? (conditionHosts?.completeAgentIds ?? []) : agentIds;
         const existingAgentId = agentIdFromCondition(existingCondition);
+        // A location with one agent that can run the monitor stays unpinned, like
+        // 9.5 (see toConditionUpdates). A browser monitor whose only agent is not
+        // browser-capable still needs a pin, and a pinned monitor stays pinned.
+        const checkedInAgentIds = conditionHosts?.checkedInAgentIds ?? [];
+        const isSingleAgent =
+          checkedInAgentIds.length <= 1 &&
+          checkedInAgentIds.every((agentId) => eligibleAgentIds.includes(agentId));
 
         if (existingAgentId && eligibleAgentIds.includes(existingAgentId)) {
           // Keep a valid existing pin during edits. Health and balancing moves
           // belong to the rebalance task, not the monitor CRUD path.
           newPolicy.condition = existingCondition;
-        } else if (eligibleAgentIds.length > 0) {
+        } else if (eligibleAgentIds.length === 0) {
+          if (isBrowser) {
+            newPolicy.condition = UNASSIGNED_CONDITION;
+          }
+          // Lightweight with no agents: omit condition. Rebalance pins a real agent once someone enrolls.
+        } else if (!isSingleAgent || existingAgentId) {
           const assigned = assignAgentById(config.id, eligibleAgentIds);
           if (assigned) {
             newPolicy.condition = assigned.condition;
           }
-        } else if (isBrowser) {
-          newPolicy.condition = UNASSIGNED_CONDITION;
+        } else if (existingCondition) {
+          // Unpark: an omitted condition would keep the stored one.
+          newPolicy.condition = null;
         }
-        // Lightweight with no agents: omit condition. Rebalance pins a real agent once someone enrolls.
       } else if (shardingMode === 'unknown') {
         // License unreadable: keep whatever pin exists until it can be read again.
         if (existingCondition) {
@@ -363,6 +382,8 @@ export class SyntheticsPrivateLocation {
   private async getEnrolledAgents(agentPolicyId: string): Promise<EnrolledAgents> {
     const agentIds = new Set<string>();
     const completeAgentIds = new Set<string>();
+    const checkedInSince = Date.now() - STALE_CHECKIN_MS;
+    const checkedInAgentIds = new Set<string>();
     const perPage = 1000;
     let page = 1;
 
@@ -380,6 +401,9 @@ export class SyntheticsPrivateLocation {
           if (isCompleteElasticAgent(agent.local_metadata)) {
             completeAgentIds.add(agent.id);
           }
+          if (agent.last_checkin && Date.parse(agent.last_checkin) >= checkedInSince) {
+            checkedInAgentIds.add(agent.id);
+          }
         }
       }
 
@@ -389,7 +413,11 @@ export class SyntheticsPrivateLocation {
       page += 1;
     }
 
-    return { agentIds: [...agentIds], completeAgentIds: [...completeAgentIds] };
+    return {
+      agentIds: [...agentIds],
+      completeAgentIds: [...completeAgentIds],
+      checkedInAgentIds: [...checkedInAgentIds],
+    };
   }
 
   /** Resolves each touched location at most once per monitor batch. */
@@ -936,6 +964,7 @@ export class SyntheticsPrivateLocation {
     recoveryAgentIds,
     browserAgentIds,
     capacities,
+    allowFirstPins = true,
     signal,
   }: {
     location: { id: string; label?: string; agentPolicyId: string };
@@ -943,6 +972,8 @@ export class SyntheticsPrivateLocation {
     recoveryAgentIds?: string[];
     browserAgentIds: string[];
     capacities?: ReadonlyMap<string, number>;
+    /** False while the location has a single agent: see {@link toConditionUpdates}. */
+    allowFirstPins?: boolean;
     signal: AbortSignal;
   }): Promise<RebalanceShardsResult> {
     if (healthyAgentIds.length === 0) {
@@ -966,7 +997,7 @@ export class SyntheticsPrivateLocation {
       recoveryAgentIds,
       browserAgentIds,
     });
-    const updatesBySpace = toConditionUpdates(pkgPolicies, assignment, location.id);
+    const updatesBySpace = toConditionUpdates(pkgPolicies, assignment, location.id, allowFirstPins);
     const unpinnedIds = new Set(
       pkgPolicies.filter(({ condition }) => typeof condition !== 'string').map(({ id }) => id)
     );
