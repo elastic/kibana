@@ -426,16 +426,18 @@ const handleMultipleParents = (
  * vertically centered on the parent.
  */
 const handleSingleParent = (helpers: GraphHelpers, currNode: string, parent: string): void => {
-  const { g, filter, Y, Height, setY, prevNodeY } = helpers;
+  const { g, filter, Y, setY, prevNodeY } = helpers;
   const currY = Y(currNode);
   const siblings = getFilteredSuccessors(g, parent, filter);
 
   if (siblings.length > 1) {
     prevNodeY[currNode] = currY;
   } else {
-    const newY = Y(parent) - Height(currNode) / 2;
+    // Dagre's y is the node centre, so aligning on the parent's y centres the node on it.
+    // Subtracting half the node height here shifted the whole single-child chain above it up,
+    // which could pull a fan-out target into its sibling.
     prevNodeY[currNode] = currY;
-    setY(currNode, snapped(newY));
+    setY(currNode, snapped(Y(parent)));
   }
 };
 
