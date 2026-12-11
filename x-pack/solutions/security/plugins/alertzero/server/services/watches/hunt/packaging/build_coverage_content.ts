@@ -34,7 +34,12 @@ const esqlLine = ({
       : 'ES|QL: omitted: no behavior executed';
   }
   if (selected.esqlStatus === 'executed_inconclusive') {
-    return `ES|QL: executed_inconclusive, rows could not be evaluated${
+    const { rowCount, inconclusiveReason } = selected.behavior;
+    const why =
+      inconclusiveReason === 'unlinked_to_report'
+        ? `${rowCount} ${rowCount === 1 ? 'row' : 'rows'} matched but not tied to the report`
+        : 'rows could not be evaluated';
+    return `ES|QL: executed_inconclusive, ${why}${
       formatWindow(window) ? `, ${formatWindow(window)}` : ''
     }`;
   }

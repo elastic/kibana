@@ -185,10 +185,12 @@ const huntResultBehaviorExecutionSchema = lazySchema(() =>
   z.object({
     /** Dry-run passed and an execute call was attempted. */
     executed: z.boolean(),
-    /** Rows after the required-index filter. */
+    /** Required-index rows counted toward the hit; for `unlinked_to_report`, the rows that matched. */
     row_count: z.number().int().min(0),
-    /** True when at least one required-index row was returned. */
+    /** True when at least one required-index row tied to the report was returned. */
     hit: z.boolean(),
+    /** The query returned as many rows as it may, so `row_count` is a floor. */
+    row_limit_reached: z.boolean().optional(),
     /**
      * Why this execution could not answer the question, when it could not. Carried from
      * Tier 2 because `hit: false` alone is ambiguous: an execution that returned rows the

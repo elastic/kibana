@@ -234,18 +234,26 @@ steps:
             conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
             message: |-
               {% assign nothing_searched = steps.hunt.output.coverage_gaps | where: 'reason', 'nothing_searched' | size -%}
+              {% assign gap_count = steps.hunt.output.coverage_gaps | size -%}
+              {% assign unlinked = steps.hunt.output.coverage_gaps | where: 'reason', 'unlinked_to_report' | size -%}
               {% assign unfinished = steps.hunt.output.coverage_gaps | where: 'reason', 'hunt_unfinished' | size -%}
               {% if steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
               ### Hunt Watch run completed: nothing was searched
               - **Report:** `{{ foreach.item }}`
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
               - **What this means:** no search ran, so this says nothing about whether the environment is clean. The report will not be swept again on its own; a manual run targeting this report replays it.
+              {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and unlinked > 0 and unlinked == gap_count -%}
+              ### Hunt Watch run completed: some matches could not be tied to the report
+              - **Report:** `{{ foreach.item }}`
+              - **Hunt:** {{ steps.hunt.output.headline }}.
+              - **Packaging:** {{ steps.package_report.output.summary | strip }}
+              - **What this means:** {% if steps.hunt.output.hit == true %}confirmed hit(s) were packaged.{% else %}no confirmed hits.{% endif %} Every search ran, but some queries matched events that nothing ties to this report, so they are not counted as a hit and this run does not say whether they are benign. The report will not be swept again on its own; a manual run targeting this report replays it.
               {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' -%}
               {% if unfinished > 0 %}### Hunt Watch run did not finish the hunt: the report is retired without a finished hunt{% else %}### Hunt Watch run completed: the report is retired without a full search{% endif %}
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** {{ steps.hunt.output.headline }}. {{ steps.hunt.output.reason }}
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
-              - **What this means:** {% if unfinished > 0 and steps.hunt.output.hit == true %}the hunt did not finish, so this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded.{% elsif unfinished > 0 %}the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit.{% elsif steps.hunt.output.hit == true %}confirmed hit(s) were packaged, but part of the report could not be searched.{% else %}no confirmed hits, but part of the report could not be searched.{% endif %} The report will not be swept again on its own; a manual run targeting this report replays it.
+              - **What this means:** {% if unfinished > 0 and steps.hunt.output.hit == true %}the hunt did not finish, so this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded.{% elsif unfinished > 0 %}the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit.{% elsif steps.hunt.output.hit == true %}confirmed hit(s) were packaged, but part of the report could not be searched.{% else %}no confirmed hits, but part of the report could not be searched.{% endif %}{% if unlinked > 0 and unfinished == 0 %} Some queries also matched events that nothing ties to this report, so they are not counted as a hit.{% endif %} The report will not be swept again on its own; a manual run targeting this report replays it.
               {% elsif steps.resolve_run_outcome.output.outcome == 'completed' -%}
               ### Hunt Watch run completed
               - **Report:** `{{ foreach.item }}`
@@ -260,7 +268,7 @@ steps:
               {% elsif steps.resolve_run_outcome.output.outcome == 'partial' -%}
               ### Hunt Watch run partial: packaging did not complete
               - **Report:** `{{ foreach.item }}`
-              - **Hunt:** {{ steps.hunt.output.headline }}.{% if steps.hunt.output.status == 'retired_incomplete' %} {{ steps.hunt.output.reason }}{% endif %}
+              - **Hunt:** {{ steps.hunt.output.headline }}.{% if steps.hunt.output.status == 'retired_incomplete' %}{% if unlinked > 0 and unlinked == gap_count %} Some matches could not be tied to the report, so the report is retired.{% else %} {{ steps.hunt.output.reason }}{% endif %}{% endif %}
               - **Packaging:** did not complete. {{ steps.package_report.output.reason }}.
               - **What this means:** {% if unfinished > 0 %}packaging stopped early. The hunt did not finish, so only the attempt was recorded and this run could not raise any proposals. The report is retired, so it will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.{% else %}packaging stopped early, so some or all proposals from this run may be missing. The hunt evidence was recorded, so the report will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.{% endif %}
               {% else -%}

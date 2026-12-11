@@ -7,8 +7,9 @@
 
 import { techniqueLabel } from './coverage_text';
 import {
-  describeGaps,
-  gapCountPhrase,
+  describeGapLists,
+  gapConsequencePhrase,
+  retiredPhrase,
   isHuntUnfinished,
   type DedupedCoverageGaps,
 } from './dedupe_coverage_gaps';
@@ -153,6 +154,8 @@ const packagingLine = ({
 const ASSET_CRITICALITY_NOTE =
   'Asset criticality: the identities above are involved in this attack. AlertZero does not change asset criticality. Review their ratings in Entity Analytics if they are out of date.';
 
+const rowsPhrase = (count: number): string => `${count} ${count === 1 ? 'row' : 'rows'}`;
+
 /**
  * What this hunt run did, for a run that confirmed a hit. Unlike the Investigation's closing
  * line it keeps every deduped evidence line and the full host and user names.
@@ -183,12 +186,12 @@ export const buildInvestigationSummary = ({
     ...((state.evidence.tier1HitCount ?? 0) > 0 ? ['tier1'] : []),
     ...(state.evidence.tier2Confirmed.length > 0 ? ['tier2'] : []),
   ];
-  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const gapLists = unsearched
+    ? describeGapLists(unsearched, { maxChars: MAX_NOT_SEARCHED_CHARS })
+    : [];
   const retiredNote =
     unsearched && unsearched.gaps.length > 0
-      ? ` ${gapCountPhrase(
-          unsearched
-        )} left part of the report unsearched; the report is retired without a full search.`
+      ? ` ${gapConsequencePhrase(unsearched)}; ${retiredPhrase(unsearched)}.`
       : '';
   const outcome = state.hasConfirmedHit
     ? `Outcome: confirmed hit${
@@ -212,7 +215,7 @@ export const buildInvestigationSummary = ({
     ...(state.users.length > 0 ? [`Users: ${state.users.join(', ')}`] : []),
     ...(state.services.length > 0 ? [`Services: ${state.services.join(', ')}`] : []),
     ...(state.hasConfirmedHit && identities.length > 0 ? [ASSET_CRITICALITY_NOTE] : []),
-    ...(notSearched ? [`Not searched: ${notSearched}`] : []),
+    ...gapLists,
     packagingLine({
       decided,
       mintSuppression,
@@ -246,15 +249,17 @@ export const buildCleanInvestigationSummary = ({
   unsearched?: DedupedCoverageGaps;
 }): string => {
   const executed = toCoverageBehaviors(inputs.behaviors ?? []);
-  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const gapLists = unsearched
+    ? describeGapLists(unsearched, { maxChars: MAX_NOT_SEARCHED_CHARS })
+    : [];
   const outcome = isHuntUnfinished(unsearched)
     ? 'Outcome: unknown. The hunt did not finish, so no result was recorded; the report is retired without a finished hunt.'
     : retired
       ? `Outcome: no confirmed hits, but ${
           unsearched && unsearched.gaps.length > 0
-            ? `${gapCountPhrase(unsearched)} left part of the report unsearched`
+            ? gapConsequencePhrase(unsearched)
             : 'part of the report could not be searched'
-        }; the report is retired without a full search.`
+        }; ${retiredPhrase(unsearched)}.`
       : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
   const sections = [
     outcome,
@@ -265,15 +270,17 @@ export const buildCleanInvestigationSummary = ({
             .map(
               (behavior) =>
                 `${techniqueLabel(behavior.techniqueId, behavior.techniqueName)} (${
-                  behavior.inconclusiveReason
-                    ? 'inconclusive'
-                    : `${behavior.rowCount} ${behavior.rowCount === 1 ? 'row' : 'rows'}`
+                  behavior.inconclusiveReason === 'unlinked_to_report'
+                    ? `${rowsPhrase(behavior.rowCount)}, not tied to the report`
+                    : behavior.inconclusiveReason
+                      ? 'inconclusive'
+                      : rowsPhrase(behavior.rowCount)
                 })`
             )
             .join(', ')}`,
         ]
       : []),
-    ...(retired && notSearched ? [`Not searched: ${notSearched}`] : []),
+    ...(retired ? gapLists : []),
     packagingLine({
       decided: { dismiss: true, proposals: [] },
       mintSuppression: 'none',

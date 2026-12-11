@@ -984,10 +984,35 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
   if (execution.hit) {
     return (
       <EuiBadge color="danger">
-        {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
-          defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
-          values: { count: execution.row_count },
-        })}
+        {execution.row_limit_reached
+          ? i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHitAtLeast', {
+              defaultMessage: 'Hit: at least {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorHit', {
+              defaultMessage: 'Hit: {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })}
+      </EuiBadge>
+    );
+  }
+
+  // The query ran and matched. The rows are the finding here, so the badge gives them the way
+  // the Worker's message does, not a bare reason code.
+  if (execution.inconclusive_reason === 'unlinked_to_report') {
+    return (
+      <EuiBadge color="warning">
+        {execution.row_limit_reached
+          ? i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorUnlinkedAtLeast', {
+              defaultMessage:
+                'Matched at least {count, plural, one {# row} other {# rows}}, not tied to this report',
+              values: { count: execution.row_count },
+            })
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorUnlinked', {
+              defaultMessage:
+                'Matched {count, plural, one {# row} other {# rows}}, not tied to this report',
+              values: { count: execution.row_count },
+            })}
       </EuiBadge>
     );
   }

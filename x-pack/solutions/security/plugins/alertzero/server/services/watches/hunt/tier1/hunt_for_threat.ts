@@ -264,6 +264,7 @@ interface HuntAggregations {
         buckets: Array<{ key: string; doc_count: number }>;
         sum_other_doc_count?: number;
       };
+      indicator_matches?: { doc_count: number };
     }>;
   };
   affected_users?: {
@@ -271,9 +272,64 @@ interface HuntAggregations {
       key: string;
       doc_count: number;
       non_human_identity?: { doc_count: number };
+      indicator_matches?: { doc_count: number };
     }>;
   };
+  indicator_assets?: {
+    hosts?: { buckets: Array<{ key: string; doc_count: number }> };
+    users?: {
+      buckets: Array<{
+        key: string;
+        doc_count: number;
+        non_human_identity?: { doc_count: number };
+      }>;
+    };
+  };
 }
+
+const indicatorFilter = (namedClauses: NamedIocClause[]): Record<string, unknown> => ({
+  bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 },
+});
+
+/**
+ * Counts, per affected host or user, the hits that matched an indicator. The search also matches
+ * alerts that only carry one of the report's technique ids, and an asset seen on those alone
+ * says nothing about the report's indicators.
+ */
+const buildIndicatorMatchesAgg = (namedClauses: NamedIocClause[]): Record<string, unknown> =>
+  namedClauses.length === 0 ? {} : { indicator_matches: { filter: indicatorFilter(namedClauses) } };
+
+/**
+ * Buckets hosts and users over the indicator matches alone. `affected_hosts` and `affected_users`
+ * keep the busiest assets by every hit, alerts that only carry a technique id included, so a
+ * host with a few indicator matches can fall off them, and it is the one that ties a Behavior
+ * Hunt match to the report.
+ */
+const buildIndicatorAssetsAgg = (
+  namedClauses: NamedIocClause[],
+  maxAssets: number
+): Record<string, unknown> =>
+  namedClauses.length === 0
+    ? {}
+    : {
+        indicator_assets: {
+          filter: indicatorFilter(namedClauses),
+          aggs: {
+            hosts: { terms: { field: 'host.name', size: maxAssets } },
+            users: {
+              terms: { field: 'user.name', size: maxAssets },
+              aggs: { non_human_identity: nonHumanIdentityFilter() },
+            },
+          },
+        },
+      };
+
+const indicatorHitCount = (bucket: {
+  indicator_matches?: { doc_count: number };
+}): Pick<AffectedAsset, 'indicator_hit_count'> => {
+  const count = bucket.indicator_matches?.doc_count ?? 0;
+  return count > 0 ? { indicator_hit_count: count } : {};
+};
 
 const perIocFilterKey = (iocIndex: number): string => `ioc_${iocIndex}`;
 
@@ -541,6 +597,7 @@ export const huntForThreat = async (
 
   const perIocAgg = buildPerIocFiltersAgg(searchableIocs, namedIocClauses);
   const perClauseAgg = buildPerClauseFiltersAgg(searchableIocs, namedIocClauses);
+  const indicatorMatchesAgg = buildIndicatorMatchesAgg(namedIocClauses);
 
   const response = await esClient.search({
     index: searchIndices,
@@ -564,14 +621,17 @@ export const huntForThreat = async (
           // `ccs_minimize_roundtrips` setting (checked on 9.7.0-SNAPSHOT), which tells a remote
           // host apart from a local one.
           by_index: { terms: { field: '_index', size: HOST_INDEX_MAX_BUCKETS } },
+          ...indicatorMatchesAgg,
         },
       },
       affected_users: {
         terms: { field: 'user.name', size: maxAssets },
         aggs: {
           non_human_identity: nonHumanIdentityFilter(),
+          ...indicatorMatchesAgg,
         },
       },
+      ...buildIndicatorAssetsAgg(namedIocClauses, maxAssets),
     },
   });
 
@@ -620,19 +680,58 @@ export const huntForThreat = async (
     const complete =
       (b.by_index?.sum_other_doc_count ?? 0) === 0 && b.doc_count_error_upper_bound === 0;
     const known = origin && (origin.local || complete);
-    return { name: b.key, hit_count: b.doc_count, ...(known ? origin : {}) };
+    return {
+      name: b.key,
+      hit_count: b.doc_count,
+      ...indicatorHitCount(b),
+      ...(known ? origin : {}),
+    };
   });
   const userBuckets = aggs?.affected_users?.buckets ?? [];
   const users: AffectedAsset[] = [];
   const services: AffectedAsset[] = [];
   for (const bucket of userBuckets) {
-    const asset: AffectedAsset = { name: bucket.key, hit_count: bucket.doc_count };
+    const asset: AffectedAsset = {
+      name: bucket.key,
+      hit_count: bucket.doc_count,
+      ...indicatorHitCount(bucket),
+    };
     if (
       classifyIdentityType(bucket.doc_count, bucket.non_human_identity?.doc_count) === 'service'
     ) {
       services.push(asset);
     } else {
       users.push(asset);
+    }
+  }
+  // An asset that matched an indicator but is not among the busiest is added here. Its indicator
+  // matches are the only hits counted for it. A listed asset takes the higher of its two counts,
+  // because its own count misses a shard that left it out of its top terms.
+  const byName = (assets: AffectedAsset[]): Map<string, AffectedAsset> =>
+    new Map(assets.map((asset) => [asset.name, asset]));
+  const listedHosts = byName(hosts);
+  for (const { key, doc_count: count } of aggs?.indicator_assets?.hosts?.buckets ?? []) {
+    const listed = listedHosts.get(key);
+    if (listed) {
+      listed.indicator_hit_count = Math.max(listed.indicator_hit_count ?? 0, count);
+    } else {
+      hosts.push({ name: key, hit_count: count, indicator_hit_count: count });
+    }
+  }
+  const listedIdentities = byName([...users, ...services]);
+  for (const bucket of aggs?.indicator_assets?.users?.buckets ?? []) {
+    const { key, doc_count: count } = bucket;
+    const listed = listedIdentities.get(key);
+    if (listed) {
+      listed.indicator_hit_count = Math.max(listed.indicator_hit_count ?? 0, count);
+    } else {
+      const isService =
+        classifyIdentityType(count, bucket.non_human_identity?.doc_count) === 'service';
+      (isService ? services : users).push({
+        name: key,
+        hit_count: count,
+        indicator_hit_count: count,
+      });
     }
   }
   const perIndex = (aggs?.per_index?.buckets ?? []).map((b) => ({

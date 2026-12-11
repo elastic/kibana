@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import type { HuntForThreatResult, HuntIoc } from '@kbn/alertzero-common';
+import { partition } from 'lodash';
+import type { HuntForThreatResult, HuntIncompleteness, HuntIoc } from '@kbn/alertzero-common';
 import type {
   HuntCoordinatorCoreResult,
   HuntCoordinatorTier2SkipReason,
 } from '../hunt_coordinator';
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
-import { isRetryableIncompleteReason } from './completeness';
+import { isRetryableIncompleteReason, isUnlinkedMatch } from './completeness';
 import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
@@ -112,6 +113,13 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
   if (!execution || !execution.executed) {
     return `- ${label}${meta}: validated but not executed against the environment.`;
   }
+  const matched = `${execution.row_limit_reached ? 'at least ' : ''}${plural(
+    execution.row_count,
+    'row'
+  )}`;
+  if (execution.inconclusive_reason === 'unlinked_to_report') {
+    return `- ${label}${meta}: executed and matched ${matched}, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.`;
+  }
   if (!execution.hit) {
     return `- ${label}${meta}: executed and matched no rows in the hunt window.`;
   }
@@ -125,10 +133,7 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
     where.push(`${users.length === 1 ? 'user' : 'users'} ${codeList(users)}`);
   }
   const whereText = where.length > 0 ? ` involving ${where.join(' and ')}` : '';
-  return `- ${label}${meta}: executed and matched ${plural(
-    execution.row_count,
-    'row'
-  )}${whereText}.`;
+  return `- ${label}${meta}: executed and matched ${matched}${whereText}.`;
 };
 
 const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
@@ -162,6 +167,9 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
   const behaviors = tier2.behaviors;
   const confirmed = behaviors.filter((b) => b.execution?.hit === true);
   const executed = behaviors.filter((b) => b.execution?.executed === true);
+  const unlinked = behaviors.filter(
+    (b) => b.execution?.inconclusive_reason === 'unlinked_to_report'
+  );
   lines.push(
     `Behavior Hunt derived ${plural(
       behaviors.length,
@@ -172,7 +180,11 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
       executed.length
     } executed as ES|QL against the Behavior Hunt targets and ${
       confirmed.length
-    } matched live activity.`
+    } matched live activity${
+      unlinked.length > 0
+        ? `, not counting ${unlinked.length} whose matches nothing ties to this report`
+        : ''
+    }.`
   );
   for (const behavior of behaviors.slice(0, MAX_BEHAVIORS_NARRATED)) {
     lines.push(describeBehavior(behavior));
@@ -310,21 +322,75 @@ const describeSearch = (result: HuntCoordinatorCoreResult): string[] => {
   return lines;
 };
 
+/** Every gap the run recorded, wherever it sits, with repeats dropped. */
+const distinctGaps = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] => {
+  const seen = new Set<string>();
+  return [
+    ...(result.incomplete ?? []),
+    ...(result.tier1.incomplete ?? []),
+    ...(result.tier2?.incomplete ?? []),
+  ].filter(({ reason, detail }) => {
+    const key = `${reason}:${detail}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+// A match nothing ties to the report is recorded as a gap so the run is not read as clean, but
+// the query behind it did run.
+const isUnlinked = ({ reason }: HuntIncompleteness): boolean => isUnlinkedMatch(reason);
+
+/** The run's gaps, read once for each narrative or headline. */
+interface RunGaps {
+  unlinked: HuntIncompleteness[];
+  unsearched: HuntIncompleteness[];
+  /** Whether the run is final and all it left open is matches it could not tie to the report. */
+  onlyUnlinkedMatchesLeft: boolean;
+}
+
+const readGaps = (result: HuntCoordinatorCoreResult): RunGaps => {
+  const [unlinked, unsearched] = partition(distinctGaps(result), isUnlinked);
+  return {
+    unlinked,
+    unsearched,
+    onlyUnlinkedMatchesLeft:
+      result.completeness === 'incomplete_final' && unlinked.length > 0 && unsearched.length === 0,
+  };
+};
+
 /**
  * The coverage gaps the coordinator recorded (main's `completeness` model): a
  * zero-hit run is only a statement about the environment when every requested
  * search ran, so the narrative says plainly what this run could not look at.
  */
-const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
+const describeCoverage = (
+  result: HuntCoordinatorCoreResult,
+  { unlinked, unsearched, onlyUnlinkedMatchesLeft }: RunGaps
+): string[] => {
   if (result.completeness === 'complete') return [];
-  const gaps = [
-    ...(result.incomplete ?? []),
-    ...(result.tier1.incomplete ?? []),
-    ...(result.tier2?.incomplete ?? []),
-  ];
-  const seen = new Set<string>();
+  const unlinkedLines =
+    unlinked.length > 0
+      ? [
+          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
+          ...unlinked.map(({ detail }) => `- ${detail}`),
+        ]
+      : [];
+  if (onlyUnlinkedMatchesLeft) return unlinkedLines;
+  // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
+  // heading that calls them transient: a final reason, or a technique the run gave up on, is not
+  // searched again.
+  const retryable = result.completeness === 'incomplete_retryable';
+  const carriedForward =
+    result.pending_technique_ids === undefined ? undefined : new Set(result.pending_technique_ids);
+  const isRetried = ({ reason, technique_id: techniqueId }: HuntIncompleteness): boolean =>
+    isRetryableIncompleteReason(reason) &&
+    (techniqueId === undefined || carriedForward === undefined || carriedForward.has(techniqueId));
+  const [retried, notRetried] = retryable ? partition(unsearched, isRetried) : [unsearched, []];
+  const bullet = ({ reason, detail }: HuntIncompleteness): string =>
+    `- ${reason.replace(/_/g, ' ')}: ${detail}`;
   const lines: string[] = [
-    result.completeness === 'incomplete_retryable'
+    retryable
       ? result.has_confirmed_hit
         ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
         : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
@@ -332,36 +398,27 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
         ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
         : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
   ];
-  for (const gap of gaps) {
-    const key = `${gap.reason}:${gap.detail}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    lines.push(`- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`);
-  }
-  // Name what a later run will pick up, so an analyst reading a recorded hit knows which part of
-  // the report is still unsearched. Only retryable gaps, and only the techniques the run carries
-  // forward: a final one, or one the run gave up on, is never searched.
-  const carriedForward =
-    result.pending_technique_ids === undefined ? undefined : new Set(result.pending_technique_ids);
+  lines.push(...retried.map(bullet));
   const stillToSearch = [
     ...new Set(
-      gaps
-        .filter(
-          ({ reason, technique_id: techniqueId }) =>
-            techniqueId &&
-            isRetryableIncompleteReason(reason) &&
-            (carriedForward === undefined || carriedForward.has(techniqueId))
-        )
-        .map(({ technique_id: techniqueId }) => techniqueId as string)
+      retried.flatMap(({ technique_id: techniqueId }) => (techniqueId ? [techniqueId] : []))
     ),
   ];
-  if (result.completeness === 'incomplete_retryable' && stillToSearch.length > 0) {
+  if (retryable && stillToSearch.length > 0) {
     lines.push(
       `**Still to be searched (${stillToSearch.length}):** ${codeList(
         stillToSearch
       )}. A later sweep continues with these while the report is still inside the sweep's publish-date window; techniques this run already searched are not repeated.`
     );
   }
+  if (notRetried.length > 0) {
+    lines.push(
+      '',
+      '**Not retried.** These are final for this report, so a later sweep does not repeat them.',
+      ...notRetried.map(bullet)
+    );
+  }
+  if (unlinkedLines.length > 0) lines.push('', ...unlinkedLines);
   return lines;
 };
 
@@ -405,7 +462,8 @@ const describeTier1HitMatch = (tier1: HuntForThreatResult): string =>
 
 const describeOutcome = (
   result: HuntCoordinatorCoreResult,
-  ctx: HuntNarrativeContext
+  ctx: HuntNarrativeContext,
+  gaps: RunGaps
 ): { heading: string; summary: string } => {
   const report = describeReport(result, ctx);
   const confirmedBehaviors = tier2Confirmed(result);
@@ -432,7 +490,11 @@ const describeOutcome = (
       summary: `Hunt Watch did not hunt ${report}: the report has not been enriched yet, so nothing was searched. It is not marked as hunted, so a later sweep can pick it up once enrichment finishes.`,
     };
   }
-  if (!result.completed_successfully && !result.has_confirmed_hit) {
+  if (
+    !result.completed_successfully &&
+    !result.has_confirmed_hit &&
+    !gaps.onlyUnlinkedMatchesLeft
+  ) {
     return {
       heading: 'Hunt Watch did not complete the hunt',
       summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
@@ -454,7 +516,9 @@ const describeOutcome = (
   if (tier1Hit) {
     const tier2Note = result.tier2
       ? result.tier2.status === 'behaviors_proposed'
-        ? 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
+        ? gaps.unlinked.length > 0
+          ? 'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+          : 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
       : result.tier2_skipped_reason
         ? describeTier2Skip(
@@ -482,19 +546,23 @@ const describeOutcome = (
       )} derived from the report text.`,
     };
   }
+  const unlinked = gaps.unlinked.length;
   return {
     heading: 'Hunt Watch found no confirmed hits',
-    summary: `Hunt Watch found no confirmed hits for ${report}.`,
+    summary: `Hunt Watch found no confirmed hits for ${report}.${
+      unlinked > 0
+        ? ` Behavior Hunt matched rows for ${plural(
+            unlinked,
+            'technique'
+          )}, but nothing ties them to this report.`
+        : ''
+    }`,
   };
 };
 
 /** Whether the run recorded that nothing reached the environment, in any of the places a gap can sit. */
-const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
-  [
-    ...(result.incomplete ?? []),
-    ...(result.tier1.incomplete ?? []),
-    ...(result.tier2?.incomplete ?? []),
-  ].some(({ reason }) => reason === 'nothing_searched');
+const hasNothingSearchedGap = ({ unsearched }: RunGaps): boolean =>
+  unsearched.some(({ reason }) => reason === 'nothing_searched');
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
@@ -599,7 +667,13 @@ export const buildHuntHeadline = (
     return 'hunt skipped, the report has not been enriched yet';
   }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
-  const coverage = result.completeness === 'complete' ? '' : '; coverage incomplete';
+  const { unlinked, onlyUnlinkedMatchesLeft } = readGaps(result);
+  const coverage =
+    result.completeness === 'complete'
+      ? ''
+      : onlyUnlinkedMatchesLeft
+        ? `; ${plural(unlinked.length, 'match', 'matches')} not tied to the report`
+        : '; coverage incomplete';
   return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
     result
   )}${coverage}`;
@@ -613,12 +687,13 @@ const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>
 /** Short "searched nothing" narrative: no environment query ran and there is no hit to report. */
 const hasNoQueryExecuted = (
   result: HuntCoordinatorCoreResult,
-  ctx: HuntNarrativeContext = {}
+  ctx: HuntNarrativeContext,
+  gaps: RunGaps
 ): boolean =>
   !isTerminalResult(result) &&
   Boolean(result.report_id) &&
   !result.has_confirmed_hit &&
-  (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true);
+  (hasNothingSearchedGap(gaps) || ctx.scopeResolutionFailed === true);
 
 /**
  * The deterministic hunt results narrative the hunt child writes to the
@@ -633,13 +708,14 @@ export const buildHuntNarrative = (
   ctx: HuntNarrativeContext = {}
 ): string => {
   const terminal = isTerminalResult(result);
-  if (hasNoQueryExecuted(result, ctx)) {
+  const gaps = readGaps(result);
+  if (hasNoQueryExecuted(result, ctx, gaps)) {
     return buildNothingSearchedNarrative(result, ctx);
   }
-  const { heading, summary } = describeOutcome(result, ctx);
+  const { heading, summary } = describeOutcome(result, ctx, gaps);
   const blocks: string[] = [`### ${heading}`, summary];
   if (!terminal) {
-    blocks.push(describeCoverage(result).join('\n'));
+    blocks.push(describeCoverage(result, gaps).join('\n'));
     blocks.push(describeSearch(result).join('\n'));
     blocks.push(describeTier1(result.tier1, result.excluded_report_iocs?.count ?? 0).join('\n'));
     blocks.push(describeTier2(result).join('\n'));

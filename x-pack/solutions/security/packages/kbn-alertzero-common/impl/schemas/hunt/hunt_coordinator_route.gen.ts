@@ -125,19 +125,32 @@ export const HuntCoordinatorResult = lazySchema(() =>
                   .boolean()
                   .describe('True when dry-run passed and an execute call was attempted.'),
                 /**
-                 * Rows remaining after the required-index filter.
+                 * Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.
                  */
                 row_count: z
                   .number()
                   .int()
                   .min(0)
-                  .describe('Rows remaining after the required-index filter.'),
+                  .describe(
+                    'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
+                  ),
                 /**
-                 * True when at least one required-index row was returned.
+                 * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
                  */
                 hit: z
                   .boolean()
-                  .describe('True when at least one required-index row was returned.'),
+                  .describe(
+                    'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
+                  ),
+                /**
+                 * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.
+                 */
+                row_limit_reached: z
+                  .boolean()
+                  .optional()
+                  .describe(
+                    'True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.'
+                  ),
                 /**
                  * Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there.
                  */

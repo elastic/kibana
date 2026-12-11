@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isRetryableIncompleteReason } from '../common/completeness';
+import { isRetryableIncompleteReason, isUnlinkedMatch } from '../common/completeness';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../common/hunt_technique_limit';
 import type { HuntBehaviorResult } from './types';
 
@@ -17,7 +17,8 @@ import type { HuntBehaviorResult } from './types';
  * the query dropped), which a retry would reproduce. A technique also counts when it was
  * `collapsed` onto a sibling, which `huntBehavior` only does once that sibling's query executed
  * conclusively. A technique that failed, was refused, or lost the budget has not been searched and
- * stays out, so it is tried again.
+ * stays out, so it is tried again. So does one whose match was not tied to the report: see
+ * `isUnlinkedMatch`.
  */
 export const getSearchedTechniqueIds = ({
   behaviors,
@@ -28,7 +29,10 @@ export const getSearchedTechniqueIds = ({
       ({ execution }) =>
         execution?.executed === true &&
         (!execution.inconclusive_reason ||
-          !isRetryableIncompleteReason(execution.inconclusive_reason))
+          !(
+            isRetryableIncompleteReason(execution.inconclusive_reason) ||
+            isUnlinkedMatch(execution.inconclusive_reason)
+          ))
     )
     .map(({ technique_id: techniqueId }) => techniqueId);
   const collapsed = incomplete

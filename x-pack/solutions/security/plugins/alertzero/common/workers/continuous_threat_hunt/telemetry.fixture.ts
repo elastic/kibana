@@ -26,5 +26,6 @@ export const CONTINUOUS_THREAT_HUNT_INPUT_FIXTURES: ReportableEventFixtures<
     proposals_dispatch_failed: 0,
     proposals_prepared: 3,
     tier2_invoked: true,
+    unlinked_matches: 1,
   },
 };

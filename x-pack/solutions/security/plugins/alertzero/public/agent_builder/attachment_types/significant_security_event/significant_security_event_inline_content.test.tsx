@@ -857,7 +857,8 @@ describe('SignificantSecurityEventInlineContent', () => {
           executed: boolean;
           row_count: number;
           hit: boolean;
-          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed';
+          row_limit_reached?: boolean;
+          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed' | 'unlinked_to_report';
         };
       } = {}
     ): Tier2Behavior => ({
@@ -942,6 +943,48 @@ describe('SignificantSecurityEventInlineContent', () => {
       expect(
         screen.getByTestId('alertzeroSignificantSecurityEventQueriesRunNonExecutable')
       ).toHaveTextContent('1 behavior not run: 1 with an unrunnable query');
+    });
+
+    it('says a hit count is a floor when the query returned as many rows as it may', async () => {
+      await renderOpen([
+        behaviorAt(1, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { executed: true, row_count: 100, hit: true, row_limit_reached: true },
+        }),
+      ]);
+
+      expect(screen.getByText('Hit: at least 100 rows')).toBeInTheDocument();
+    });
+
+    it('shows a match nothing ties to the report with its rows, not as a bare reason code', async () => {
+      await renderOpen([
+        behaviorAt(1, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: {
+            executed: true,
+            row_count: 2,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          },
+        }),
+        behaviorAt(2, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: {
+            executed: true,
+            row_count: 100,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+            row_limit_reached: true,
+          },
+        }),
+      ]);
+
+      expect(screen.getByText('Matched 2 rows, not tied to this report')).toBeInTheDocument();
+      expect(
+        screen.getByText('Matched at least 100 rows, not tied to this report')
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Inconclusive')).not.toBeInTheDocument();
+      expect(screen.queryByText('unlinked_to_report')).not.toBeInTheDocument();
     });
 
     it('tells the behavior outcomes apart and surfaces their reasons', async () => {

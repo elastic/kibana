@@ -27,10 +27,14 @@ import {
   buildCleanInvestigationSummary,
   buildInvestigationSummary,
 } from './build_investigation_summary';
+import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import {
   dedupeCoverageGaps,
-  describeGaps,
-  gapCountPhrase,
+  describeGapLists,
+  onlyUnlinkedGaps,
+  gapConsequencePhrase,
+  retiredPhrase,
+  unlinkedConsequencePhrase,
   isHuntUnfinished,
 } from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
@@ -119,6 +123,14 @@ const resolveDismissHold = async (
   }
 };
 
+/** The gap lists as sentences of a closure summary, each with a leading space. */
+const namedGapLists = (gaps?: DedupedCoverageGaps): string =>
+  gaps
+    ? describeGapLists(gaps, { maxChars: MAX_CLOSURE_GAP_CHARS })
+        .map((line) => ` ${line}.`)
+        .join('')
+    : '';
+
 /**
  * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
  * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
@@ -129,25 +141,23 @@ const buildNoHitClosureSummary = ({
   reportId,
   dismissHold,
   retired,
-  unfinished,
-  nothingSearched,
-  gapPhrase,
-  gapDescription,
+  unsearched,
 }: {
   reportId: string;
   dismissHold: DismissHold;
   retired: boolean;
-  unfinished: boolean;
-  /** The run recorded that no search ran at all, whatever else it also could not search. */
-  nothingSearched: boolean;
-  gapPhrase?: string;
-  /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
-  gapDescription?: string;
+  /** The gaps of a retired run; this closure summary is the Investigation's own, so it names them. */
+  unsearched?: DedupedCoverageGaps;
 }): string => {
+  const gaps = unsearched && unsearched.gaps.length > 0 ? unsearched : undefined;
+  const unfinished = isHuntUnfinished(gaps);
   const found = unfinished
     ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
     : `Hunt for report ${reportId} found no confirmed hits`;
+  // The run recorded that no search ran at all, whatever else it also could not search.
+  const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
+    const unlinkedPhrase = gaps ? unlinkedConsequencePhrase(gaps) : undefined;
     const held =
       dismissHold === 'open_proposal'
         ? 'it still has a pending or executing Proposal from an earlier run.'
@@ -157,7 +167,12 @@ const buildNoHitClosureSummary = ({
       : nothingSearched
         ? ', but no search ran'
         : retired
-          ? ', but part of the report could not be searched'
+          ? `, but ${[
+              ...(gaps && onlyUnlinkedGaps(gaps)
+                ? []
+                : ['part of the report could not be searched']),
+              ...(unlinkedPhrase ? [unlinkedPhrase] : []),
+            ].join(' and ')}`
           : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
@@ -170,11 +185,10 @@ const buildNoHitClosureSummary = ({
   if (nothingSearched) {
     return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
   }
-  const unsearched = gapPhrase
-    ? `${gapPhrase} left part of the report unsearched`
+  const consequence = gaps
+    ? gapConsequencePhrase(gaps)
     : 'part of the report could not be searched';
-  const named = gapDescription ? ` Not searched: ${gapDescription}.` : '';
-  return `${found}, but ${unsearched}.${named} Closing: the report is retired without a full search.`;
+  return `${found}, but ${consequence}.${namedGapLists(gaps)} Closing: ${retiredPhrase(gaps)}.`;
 };
 
 /**
@@ -301,7 +315,6 @@ export const runPackageReport = async ({
         investigationConversationId
       );
       const unsearched = retired ? dedupeCoverageGaps(coordinator.coverageGaps) : undefined;
-      const hasGaps = unsearched !== undefined && unsearched.gaps.length > 0;
       const subjects = deriveCleanCoverageSubjects({
         spaceId,
         reportId,
@@ -333,11 +346,7 @@ export const runPackageReport = async ({
           reportId,
           dismissHold,
           retired,
-          unfinished: isHuntUnfinished(unsearched),
-          nothingSearched:
-            unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
-          gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,
-          gapDescription: hasGaps ? describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS) : undefined,
+          unsearched,
         }),
         expectedProposalCount: 0,
         mintSuppression: 'none',
@@ -468,12 +477,9 @@ export const runPackageReport = async ({
     // too, the way the no-hit closure does, or the closed Investigation reads as a full search.
     closureSummary:
       unsearched && unsearched.gaps.length > 0
-        ? `${decided.closureSummary} ${gapCountPhrase(
+        ? `${decided.closureSummary} ${gapConsequencePhrase(unsearched)}, so ${retiredPhrase(
             unsearched
-          )} left part of the report unsearched, so the report is retired without a full search. Not searched: ${describeGaps(
-            unsearched,
-            MAX_CLOSURE_GAP_CHARS
-          )}.`
+          )}.${namedGapLists(unsearched)}`
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,

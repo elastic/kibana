@@ -76,7 +76,16 @@ const formatBehaviorExecution = (
     return ' — not executed';
   }
   if (execution.hit) {
-    return ` — executed, hit (${execution.row_count} row(s) in required indices)`;
+    return ` — executed, hit (${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices)`;
+  }
+  // The query matched, so the rows are said. Nothing ties them to the report, which is neither a
+  // hit nor a clean result.
+  if (execution.inconclusive_reason === 'unlinked_to_report') {
+    return ` — executed, matched ${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices, none tied to this report (unlinked_to_report); this is not a hit and not evidence the environment is clean`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
   // plainly, because only the reasonless case is evidence of a clean environment.

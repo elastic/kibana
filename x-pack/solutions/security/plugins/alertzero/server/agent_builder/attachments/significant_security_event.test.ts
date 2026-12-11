@@ -261,6 +261,13 @@ describe('createSignificantSecurityEventAttachmentType', () => {
                 execution: { executed: true, row_count: 3, hit: true },
               },
               {
+                technique_id: 'T1053',
+                tactic_ids: [],
+                confidence: 0.9,
+                title: 'at the limit',
+                execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+              },
+              {
                 technique_id: 'T1078',
                 tactic_ids: [],
                 confidence: 0.5,
@@ -277,6 +284,31 @@ describe('createSignificantSecurityEventAttachmentType', () => {
                   row_count: 4,
                   hit: false,
                   inconclusive_reason: 'rows_unclassifiable',
+                },
+              },
+              {
+                technique_id: 'T1543.002',
+                tactic_ids: [],
+                confidence: 0.5,
+                title: 'unlinked',
+                execution: {
+                  executed: true,
+                  row_count: 2,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+              },
+              {
+                technique_id: 'T1098.004',
+                tactic_ids: [],
+                confidence: 0.5,
+                title: 'unlinked at the limit',
+                execution: {
+                  executed: true,
+                  row_count: 25,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                  row_limit_reached: true,
                 },
               },
               {
@@ -299,9 +331,18 @@ describe('createSignificantSecurityEventAttachmentType', () => {
 
       expect(value).toContain('Confirmed by: Behavior Hunt');
       expect(value).toContain('hit — executed, hit (3 row(s) in required indices)');
+      expect(value).toContain(
+        'at the limit — executed, hit (at least 25 row(s) in required indices)'
+      );
       expect(value).toContain('clean — executed, no rows in required indices (clean)');
       expect(value).toContain(
         'no verdict — executed, no verdict (rows_unclassifiable); this is not evidence the environment is clean'
+      );
+      expect(value).toContain(
+        'unlinked — executed, matched 2 row(s) in required indices, none tied to this report (unlinked_to_report); this is not a hit and not evidence the environment is clean'
+      );
+      expect(value).toContain(
+        'unlinked at the limit — executed, matched at least 25 row(s) in required indices, none tied to this report'
       );
       expect(value).toContain('never ran — not executed');
       // Absence is not a verdict: the producer reported no result, which is not "did not run".

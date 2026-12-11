@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { partition } from 'lodash';
 import type { HuntIncompleteReason } from '@kbn/alertzero-common';
 import type { PackageReportCoverageGap } from '../../../../../common/step_types/package_report';
+import { isUnlinkedMatch } from '../common/completeness';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../common/hunt_technique_limit';
 import { MAX_UNSEARCHED_DETAIL_CHARS } from '../common/unsearched_patterns';
 import { truncateAtWord } from './coverage_text';
@@ -30,6 +32,7 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   catalog_disabled: 'ATT&CK catalog disabled',
   rows_unclassifiable: 'rows could not be classified',
   refs_unavailable: 'references unavailable',
+  unlinked_to_report: 'matched events not tied to the report',
   nothing_searched: 'no searchable indicator',
   input_truncated: 'input truncated',
   extraction_pending: 'extraction pending',
@@ -83,13 +86,69 @@ export const dedupeCoverageGaps = (
   return { gaps: deduped, atLeast: input.length >= MAX_HUNT_TECHNIQUE_IDS };
 };
 
+const isUnlinked = ({ reason }: PackageReportCoverageGap): boolean =>
+  isKnownReason(reason) && isUnlinkedMatch(reason);
+
+/**
+ * Whether every gap is a match the hunt could not tie to the report. Those queries ran, so the
+ * run left nothing unsearched and the prose must not say it did.
+ */
+export const onlyUnlinkedGaps = ({ gaps }: DedupedCoverageGaps): boolean =>
+  gaps.length > 0 && gaps.every(isUnlinked);
+
+/**
+ * The gaps as the lists the prose names apart: what was not searched, then what matched but was
+ * not tied to the report. A run can leave both, and a match must not be listed as unsearched.
+ */
+const gapGroups = ({ gaps, atLeast }: DedupedCoverageGaps): DedupedCoverageGaps[] => {
+  const [unlinked, unsearched] = partition(gaps, isUnlinked);
+  return [unsearched, unlinked]
+    .filter((group) => group.length > 0)
+    .map((group) => ({ gaps: group, atLeast }));
+};
+
+/**
+ * `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. When every search ran
+ * the gaps are matches, and it counts them as that.
+ */
+export const gapCountPhrase = (deduped: DedupedCoverageGaps): string => {
+  const { gaps, atLeast } = deduped;
+  const [one, many] = onlyUnlinkedGaps(deduped) ? ['match', 'matches'] : ['gap', 'gaps'];
+  return `${atLeast ? 'at least ' : ''}${gaps.length} ${gaps.length === 1 ? one : many}`;
+};
+
+/**
+ * What the gaps cost the run, e.g. `2 gaps left part of the report unsearched`, and for a run
+ * that left both kinds, `1 gap left part of the report unsearched and 2 matches could not be tied
+ * to the report`.
+ */
+export const gapConsequencePhrase = (deduped: DedupedCoverageGaps): string =>
+  gapGroups(deduped)
+    .map(
+      (group) =>
+        `${gapCountPhrase(group)} ${
+          onlyUnlinkedGaps(group)
+            ? 'could not be tied to the report'
+            : 'left part of the report unsearched'
+        }`
+    )
+    .join(' and ');
+
+/** `2 matches could not be tied to the report`, or undefined when the run left no such match. */
+export const unlinkedConsequencePhrase = (deduped: DedupedCoverageGaps): string | undefined => {
+  const unlinked = gapGroups(deduped).find(onlyUnlinkedGaps);
+  return unlinked ? gapConsequencePhrase(unlinked) : undefined;
+};
+
+/** How a retired run says so. Only a run that left a search undone retired without a full one. */
+export const retiredPhrase = (deduped?: DedupedCoverageGaps): string =>
+  deduped && onlyUnlinkedGaps(deduped)
+    ? 'the report is retired'
+    : 'the report is retired without a full search';
+
 /** Whether the hunt did not finish, so no result was recorded and its outcome is unknown. */
 export const isHuntUnfinished = (deduped: DedupedCoverageGaps | undefined): boolean =>
   deduped?.gaps.some(({ reason }) => reason === 'hunt_unfinished') ?? false;
-
-/** `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. */
-export const gapCountPhrase = ({ gaps, atLeast }: DedupedCoverageGaps): string =>
-  `${atLeast ? 'at least ' : ''}${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}`;
 
 /**
  * One gap as prose. `detail` is shown when it is the only thing that names what was missed:
@@ -124,7 +183,12 @@ export const describeGaps = (
     ...deduped.gaps.filter(isIndexGap),
     ...deduped.gaps.filter((gap) => !isIndexGap(gap)),
   ];
-  const items = [...new Set(ordered.map(describeGap))];
+  // Under the "Not tied to the report" label the technique id says it all.
+  const describe = onlyUnlinkedGaps(deduped)
+    ? ({ technique_id: techniqueId, reason }: PackageReportCoverageGap) =>
+        techniqueId ?? reasonPhrase(reason)
+    : describeGap;
+  const items = [...new Set(ordered.map(describe))];
   if (items.length === 0) return undefined;
   if (maxChars === undefined) return items.join(', ');
   const kept: string[] = [];
@@ -144,4 +208,32 @@ export const describeGaps = (
   }
   const more = items.length - kept.length;
   return `${kept.join(', ')}${more > 0 ? ` (+${more} more)` : ''}`;
+};
+
+/**
+ * The gaps as labelled lines, one per kind: `Not searched: …` and `Not tied to the report: …`.
+ * `maxChars` is shared between the lines. With `counted` each label carries its count
+ * (`Not searched by Hunt Watch (2 gaps)`) and is part of what `maxChars` bounds.
+ */
+export const describeGapLists = (
+  deduped: DedupedCoverageGaps,
+  { maxChars, counted = false }: { maxChars?: number; counted?: boolean } = {}
+): string[] => {
+  const groups = gapGroups(deduped);
+  return groups.flatMap((group) => {
+    const unlinked = onlyUnlinkedGaps(group);
+    const label = counted
+      ? `${
+          unlinked ? 'Matched but not tied to the report' : 'Not searched by Hunt Watch'
+        } (${gapCountPhrase(group)})`
+      : unlinked
+        ? 'Not tied to the report'
+        : 'Not searched';
+    const share = maxChars === undefined ? undefined : Math.floor(maxChars / groups.length);
+    const described = describeGaps(
+      group,
+      share === undefined ? undefined : share - (counted ? label.length + 2 : 0)
+    );
+    return described ? [`${label}: ${described}`] : [];
+  });
 };

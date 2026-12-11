@@ -25,7 +25,7 @@ export type IndexScopeStatusEnum = typeof IndexScopeStatus.enum;
 export const IndexScopeStatusEnum = IndexScopeStatus.enum;
 
 /**
- * Why a hunt could not corroborate part of what it was asked to look at, or could not show what it found. Ten are transient, named rather than counted so this list stays honest as reasons are added: `search_partial`, `index_unavailable`, `generation_failed`, `execute_failed`, `generation_budget` (the run's budget of generated queries ran out before this technique; a later run skips the techniques already searched, so the budget reaches it), `extraction_pending` (the report's enrichment has not finished, so a later sweep will have terms this one did not), `catalog_unavailable` (the managed ATT&CK data was unavailable, so a later run can extract and verify the report's techniques), and the three that mean a model's output was refused — `query_out_of_scope`, `query_ungrounded`, `quote_ungrounded`. Those three are transient because generation and extraction vary between runs, so a technique refused once is still unsearched and a later run may produce a usable query or quote. The rest are deterministic: repeating the run produces the same gap, so retrying only re-spends it. `collapsed` is the generation budget's gap for a technique whose evidence names the same report artifacts as another technique's: the other one generated first, its query was seen to filter on those artifacts and executed conclusively, and the budget ran out before this one got a query of its own. The artifacts were searched; this technique's own behavior was not. The same report and quotes reproduce it. `input_truncated` means the report carried more IOCs, techniques or text than a hunt accepts, so only a prefix of it was hunted. `index_not_searched` is a default data view name the hunt could not read (no read access, not found, or closed), so the index was never searched; the same data view reproduces it. `hunt_unfinished` is in neither group because the coordinator never reports it: the hunt workflow adds it when the coordinator run it started did not finish (the workflow stopped polling while the run was still going), so no result was recorded and it is unknown whether the environment has a hit.
+ * Why a hunt could not corroborate part of what it was asked to look at, or could not show what it found. Ten are transient, named rather than counted so this list stays honest as reasons are added: `search_partial`, `index_unavailable`, `generation_failed`, `execute_failed`, `generation_budget` (the run's budget of generated queries ran out before this technique; a later run skips the techniques already searched, so the budget reaches it), `extraction_pending` (the report's enrichment has not finished, so a later sweep will have terms this one did not), `catalog_unavailable` (the managed ATT&CK data was unavailable, so a later run can extract and verify the report's techniques), and the three that mean a model's output was refused — `query_out_of_scope`, `query_ungrounded`, `quote_ungrounded`. Those three are transient because generation and extraction vary between runs, so a technique refused once is still unsearched and a later run may produce a usable query or quote. The rest are deterministic: repeating the run produces the same gap, so retrying only re-spends it. `collapsed` is the generation budget's gap for a technique whose evidence names the same report artifacts as another technique's: the other one generated first, its query was seen to filter on those artifacts and executed conclusively, and the budget ran out before this one got a query of its own. The artifacts were searched; this technique's own behavior was not. The same report and quotes reproduce it. `input_truncated` means the report carried more IOCs, techniques or text than a hunt accepts, so only a prefix of it was hunted. `index_not_searched` is a default data view name the hunt could not read (no read access, not found, or closed), so the index was never searched; the same data view reproduces it. `unlinked_to_report` means a behavior's query ran and matched rows, but it filters on no extracted indicator and none of the rows is on a host or user where IOC Hunt matched an indicator, so nothing ties them to the report and they are not counted as a hit; the same report and environment reproduce it. `hunt_unfinished` is in neither group because the coordinator never reports it: the hunt workflow adds it when the coordinator run it started did not finish (the workflow stopped polling while the run was still going), so no result was recorded and it is unknown whether the environment has a hit.
  */
 export const HuntIncompleteReason = lazySchema(() =>
   z.enum([
@@ -43,6 +43,7 @@ export const HuntIncompleteReason = lazySchema(() =>
     'catalog_disabled',
     'rows_unclassifiable',
     'refs_unavailable',
+    'unlinked_to_report',
     'nothing_searched',
     'input_truncated',
     'extraction_pending',
@@ -199,6 +200,16 @@ export const AffectedAsset = lazySchema(() =>
   z.object({
     name: z.string(),
     hit_count: z.number().int(),
+    /**
+     * How many of this asset's hits matched an extracted indicator. Absent when none did, which is the case for an asset seen only on alerts that carry one of the report's technique ids.
+     */
+    indicator_hit_count: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        "How many of this asset's hits matched an extracted indicator. Absent when none did, which is the case for an asset seen only on alerts that carry one of the report's technique ids."
+      ),
     /**
      * Whether any hit for this asset came from a local index. Absent when the source indices are unknown (for example, the per-asset index breakdown was cut off before any local index was seen).
      */

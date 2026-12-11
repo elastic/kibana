@@ -580,6 +580,149 @@ describe('buildHuntNarrative', () => {
     expect(narrative).not.toContain('Still to be searched');
   });
 
+  it('keeps a final gap out of the list a retryable run says is transient', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_retryable',
+        completed_successfully: false,
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            { reason: 'rows_unclassifiable', detail: 'no host column', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    const [transient, final] = narrative.split('**Not retried.**');
+    expect(transient).toContain('did not run for a transient reason');
+    expect(transient).toContain('- query ungrounded: discarded');
+    expect(transient).toContain('**Still to be searched (1):** `T1552.001`.');
+    expect(transient).not.toContain('rows unclassifiable');
+    expect(final).toContain('- rows unclassifiable: no host column');
+    expect(final).not.toContain('query ungrounded');
+  });
+
+  it('lists every gap together on a run that is not retryable', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_final',
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'rows_unclassifiable', detail: 'no host column', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain('- rows unclassifiable: no host column');
+    expect(narrative).not.toContain('Not retried');
+  });
+
+  describe('a query that matched rows nothing ties to the report', () => {
+    const unlinkedGap = {
+      reason: 'unlinked_to_report' as const,
+      detail: 'The query for T1543.002 matched 2 rows in the hunt window.',
+      technique_id: 'T1543.002',
+    };
+    const unlinkedBehavior = behavior({
+      technique_id: 'T1543.002',
+      technique_name: 'Systemd Service',
+      execution: {
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      },
+      affected_hosts: undefined,
+      affected_users: undefined,
+    });
+    const unlinkedOnly = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      result({
+        completeness: 'incomplete_final',
+        completed_successfully: false,
+        tier2: tier2([unlinkedBehavior], { incomplete: [unlinkedGap] }),
+        ...overrides,
+      });
+
+    it('says the hunt found no confirmed hits when every search ran', () => {
+      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
+
+      expect(narrative).toContain('### Hunt Watch found no confirmed hits');
+      expect(narrative).toContain(
+        'Behavior Hunt matched rows for 1 technique, but nothing ties them to this report.'
+      );
+      expect(narrative).not.toContain('did not complete');
+      expect(narrative).not.toContain('Coverage: incomplete');
+      expect(narrative).not.toContain('did not run');
+    });
+
+    it('lists the match under its own heading, without calling it a search that did not run', () => {
+      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
+
+      expect(narrative).toContain(
+        '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.'
+      );
+      expect(narrative).not.toContain('unlinked to report:');
+    });
+
+    it('does not say no behavior matched next to one that matched rows', () => {
+      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
+
+      expect(narrative).toContain(
+        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 whose matches nothing ties to this report.'
+      );
+    });
+
+    it('leaves a confirmed hit without a coverage warning', () => {
+      const narrative = buildHuntNarrative(
+        unlinkedOnly({
+          tier1: hitTier1(),
+          has_confirmed_hit: true,
+        }),
+        ctx
+      );
+
+      expect(narrative).toContain('### Hunt Watch confirmed a hit');
+      expect(narrative).toContain(
+        'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+      );
+      expect(narrative).not.toContain('none matched live activity');
+      expect(narrative).not.toContain('Coverage: incomplete');
+      expect(narrative).toContain('**Matched, but not tied to this report.**');
+    });
+
+    it('still says the hunt did not complete when another search did not run', () => {
+      const narrative = buildHuntNarrative(
+        unlinkedOnly({
+          completeness: 'incomplete_retryable',
+          tier2: tier2([unlinkedBehavior], {
+            incomplete: [
+              { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+              unlinkedGap,
+            ],
+          }),
+        }),
+        ctx
+      );
+
+      expect(narrative).toContain('### Hunt Watch did not complete the hunt');
+      const [coverage, unlinked] = narrative.split('**Matched, but not tied to this report.**');
+      expect(coverage).toContain('- query ungrounded: discarded');
+      expect(coverage).not.toContain('Not retried');
+      expect(coverage).not.toContain('T1543.002 matched 2 rows');
+      expect(unlinked).toContain('- The query for T1543.002 matched 2 rows in the hunt window.');
+    });
+
+    it('says so in the headline instead of calling coverage incomplete', () => {
+      expect(buildHuntHeadline(unlinkedOnly())).toBe(
+        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match not tied to the report'
+      );
+    });
+  });
+
   it('does not call a final gap a question of whether the environment is clean when there is a hit', () => {
     const final = (hasConfirmedHit: boolean) =>
       buildHuntNarrative(
@@ -1023,6 +1166,42 @@ describe('buildHuntNarrative when no search ran', () => {
       );
       expect(narrative).toContain('What was searched');
       expect(narrative).not.toContain('searched nothing');
+    });
+
+    it('says matched rows were not tied to the report, not that nothing matched', () => {
+      const unlinked = behavior({
+        execution: {
+          executed: true,
+          row_count: 25,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          row_limit_reached: true,
+        },
+        affected_hosts: undefined,
+        affected_users: undefined,
+      });
+      const narrative = buildHuntNarrative(
+        result({
+          tier1: tier1({ status: 'no_searchable_terms' }),
+          tier2: tier2([unlinked]),
+        }),
+        ctx
+      );
+      expect(narrative).toContain(
+        'executed and matched at least 25 rows, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.'
+      );
+      expect(narrative).not.toContain('matched no rows');
+    });
+
+    it('says a hit whose rows reached the query limit matched at least that many', () => {
+      const atLimit = behavior({
+        execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+      });
+      const narrative = buildHuntNarrative(
+        result({ tier1: tier1({ status: 'no_searchable_terms' }), tier2: tier2([atLimit]) }),
+        ctx
+      );
+      expect(narrative).toContain('executed and matched at least 25 rows involving');
     });
 
     it('when IOC Hunt found no environment hits and there was no model', () => {

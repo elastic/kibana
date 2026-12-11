@@ -1143,6 +1143,53 @@ describe('buildSseData holds coordinator output to the SSE schema bounds', () =>
     });
   });
 
+  it('says a row count that reached the query limit is a floor', () => {
+    const execution = { executed: true, row_count: 25, hit: true, row_limit_reached: true };
+    const result = withBehaviors(tier1Result({}), [
+      behaviorFixture({ technique_id: 'T1078.004', execution }),
+    ]);
+
+    expect(schemaIssues(result)).toEqual([]);
+    const [entry] = buildSseData(result, 'tr-1', { spaceId: 'default' });
+
+    expect(entry.data.evidence_for).toEqual([
+      'Behavior Hunt executed T1078.004 with at least 25 required-index row(s); the query reached its row limit, so more may exist.',
+    ]);
+    expect(huntResultOf(entry).tier2?.behaviors[0].execution).toEqual(execution);
+  });
+
+  it('opens no finding for a technique whose rows were not tied to the report', () => {
+    const execution = {
+      executed: true,
+      row_count: 25,
+      hit: false,
+      inconclusive_reason: 'unlinked_to_report' as const,
+      row_limit_reached: true,
+    };
+    const nothingToSearch = tier1Result({
+      status: 'no_searchable_terms',
+      has_confirmed_hit: false,
+      searched_iocs: 0,
+      resolved_iocs: [],
+      counts: { total_hits: 0, returned_hits: 0, affected_hosts: 0, affected_users: 0 },
+      per_index: [],
+    });
+    const result = withBehaviors(nothingToSearch, [
+      behaviorFixture({ technique_id: 'T1078.004', execution }),
+    ]);
+
+    expect(schemaIssues(result)).toEqual([]);
+    const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
+
+    expect(entries).toHaveLength(1);
+    const [entry] = entries;
+    expect(entry.data.corroborated_technique_id).toBeUndefined();
+    expect(huntResultOf(entry).has_confirmed_hit).toBe(false);
+    expect(entry.data.evidence_for).toEqual([]);
+    expect(entry.data.evidence_against).toEqual([]);
+    expect(huntResultOf(entry).tier2?.behaviors[0].execution).toEqual(execution);
+  });
+
   it('keeps an IOC attributed only to another technique out of a technique entry', () => {
     const result = withBehaviors(
       tier1Result({

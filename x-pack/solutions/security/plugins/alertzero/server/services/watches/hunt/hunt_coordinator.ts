@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type {
+  AffectedAsset,
   HuntBehaviorArticleContext,
   HuntCompleteness,
   HuntCoordinatorStatus,
@@ -20,6 +21,7 @@ import {
   completedSuccessfully,
   FINAL_WHEN_NOTHING_SEARCHABLE,
   huntCompletenessOf,
+  isUnlinkedMatch,
   retryableReasonsOf,
 } from './common/completeness';
 import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
@@ -257,6 +259,12 @@ export interface HuntCoordinatorResult extends HuntCoordinatorCoreResult {
 const DEFAULT_TIER2_SAMPLE_EVENTS = 5;
 /** Matches the OpenAPI `HuntBehaviorArticleContext.matched_indices` maxItems; `per_index` can carry far more buckets. */
 const MAX_MATCHED_INDICES = 50;
+/**
+ * Matches the OpenAPI `HuntBehaviorArticleContext` maxItems for `affected_hosts` and
+ * `affected_users`. They only steer generation, so the busiest are enough. The indicator lists
+ * decide the link to the report and are never cut.
+ */
+const MAX_CONTEXT_ASSETS = 50;
 
 /**
  * Elasticsearch clients the coordinator needs. Telemetry, alerts, and ES|QL run
@@ -349,10 +357,28 @@ const buildArticleContext = (
 ): HuntBehaviorArticleContext | undefined => {
   if (tier1.status === 'environment_hits_found') {
     const context: HuntBehaviorArticleContext = {};
-    const hosts = tier1.affected_assets.hosts.map((h) => h.name).filter((n) => n.length > 0);
-    const users = tier1.affected_assets.users.map((u) => u.name).filter((n) => n.length > 0);
+    const hosts = tier1.affected_assets.hosts
+      .map((h) => h.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
+    const users = tier1.affected_assets.users
+      .map((u) => u.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
+    // An asset seen only on alerts that carry a technique id matched no indicator, so it does
+    // not tie a Behavior Hunt match to the report.
+    const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
+      name.length > 0 && count > 0;
+    const indicatorHosts = tier1.affected_assets.hosts.filter(onIndicator).map((h) => h.name);
+    // A role or service account is a `user.name` in the documents Behavior Hunt reads, so one
+    // IOC Hunt matched on an indicator ties a match the same way a person does.
+    const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
+      .filter(onIndicator)
+      .map((u) => u.name);
+    if (indicatorHosts.length > 0) context.indicator_hosts = indicatorHosts;
+    if (indicatorUsers.length > 0) context.indicator_users = indicatorUsers;
     // Every searched index confirms, so the indices Tier 1 hit steer Tier 2 generation.
     const matchedIndices = tier1.per_index
       .map((entry) => entry.index)
@@ -441,6 +467,16 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
   'no_report_text',
   'tier2_failed',
 ]);
+
+/** How many gaps are parts of the hunt that did not run, and how many are unlinked matches. */
+const describeGapCounts = (gaps: readonly HuntIncompleteness[]): string => {
+  const unlinked = gaps.filter(({ reason }) => isUnlinkedMatch(reason)).length;
+  const notRun = gaps.length - unlinked;
+  return [
+    ...(notRun > 0 ? [`${notRun} part(s) of this hunt did not run`] : []),
+    ...(unlinked > 0 ? [`${unlinked} match(es) could not be tied to the report`] : []),
+  ].join(' and ');
+};
 
 /**
  * Coverage the coordinator can see and neither tier can, keyed on what actually
@@ -1186,7 +1222,7 @@ const huntCoordinatorCore = async (
     next_step:
       tier2Raw.status === 'behaviors_proposed'
         ? gaps.length > 0
-          ? `Behaviors proposed, but ${gaps.length} part(s) of this hunt did not run: ` +
+          ? `Behaviors proposed, but ${describeGapCounts(gaps)}: ` +
             `${gaps.map(({ detail }) => detail).join(' ')}`
           : hasConfirmedHit
             ? 'Behaviors proposed; at least one tier confirmed an environment hit.'

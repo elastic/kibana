@@ -6,6 +6,7 @@
  */
 
 import pMap from 'p-map';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { executeEsql, generateEsql } from '@kbn/agent-builder-genai-utils';
@@ -39,7 +40,11 @@ import { toIndexedBehaviors } from './indexed_behaviors';
 import { getMitreCatalog } from './mitre_catalog';
 import { assertEsqlSourcesAllowed } from './assert_esql_sources_allowed';
 import { scopedEsqlProbeClient } from './scoped_esql_probe_client';
-import { assertEsqlGroundedInReport, isEvidenceQuoteGrounded } from './report_grounding';
+import {
+  assertEsqlGroundedInReport,
+  esqlHuntsExtractedIoc,
+  isEvidenceQuoteGrounded,
+} from './report_grounding';
 import { invokeHuntStructured } from '../common/invoke_hunt_structured';
 import {
   HUNT_BEHAVIOR_EXTRACTION_TEMPLATE_ID,
@@ -289,11 +294,107 @@ const hostOriginsOf = (
 const rowCapOf = (query: string, limit: number): number =>
   Math.min(limit, ...[...query.matchAll(/\bLIMIT\s+(\d+)/gi)].map(([, n]) => Number(n)));
 
+interface ReportLink {
+  queryHuntsIoc: boolean;
+  iocHuntHosts: string[];
+  iocHuntUsers: string[];
+}
+
+const loweredNames = (names: string[]): ReadonlySet<string> =>
+  new Set(names.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0));
+
+type EsqlRows = Awaited<ReturnType<typeof executeEsql>>;
+
+/** One response of the hunt query: its rows, and where the columns the hunt reads sit in them. */
+interface RowView {
+  columns: NonNullable<EsqlRows['columns']>;
+  values: unknown[][];
+  indexCol: number;
+  idCol: number;
+  hostCol: number;
+  userCol: number;
+  tsCol: number;
+  /** The rows from an index the hunt confirms on. */
+  requiredRows: unknown[][];
+}
+
+const viewRows = (response: EsqlRows, matchesRequired: (index: string) => boolean): RowView => {
+  const columns = response.columns ?? [];
+  const values: unknown[][] = response.values ?? [];
+  const indexCol = columnIndex(columns, '_index');
+  return {
+    columns,
+    values,
+    indexCol,
+    idCol: columnIndex(columns, '_id'),
+    hostCol: columnIndex(columns, 'host.name'),
+    userCol: columnIndex(columns, 'user.name'),
+    tsCol: columnIndex(columns, '@timestamp'),
+    requiredRows: values.filter((row) => {
+      const indexValue = indexCol >= 0 ? row[indexCol] : undefined;
+      return typeof indexValue === 'string' && matchesRequired(indexValue);
+    }),
+  };
+};
+
+const loweredCell = (row: unknown[], column: number): string | undefined =>
+  column >= 0 ? cellAsString(row[column])?.trim().toLowerCase() || undefined : undefined;
+
 /**
- * Execute a generated query in the hunt window. Hit bar counts only rows
- * whose `_index` matches a required pattern. Per-behavior errors record
- * `executed: false` and do not fail the tier.
+ * Whether a returned row is on a host where IOC Hunt matched an indicator, or names no host and
+ * is by a user it matched one on. A user name does not tie a row on another host: `root` is the
+ * same name on every machine. A row whose host the query did not return is not tied here.
  */
+const isOnIndicatorAsset = (
+  row: unknown[],
+  { hostCol, userCol }: RowView,
+  hosts: ReadonlySet<string>,
+  users: ReadonlySet<string>
+): boolean => {
+  if (hostCol < 0) return false;
+  const host = loweredCell(row, hostCol);
+  if (host) return hosts.has(host);
+  const user = loweredCell(row, userCol);
+  return user !== undefined && users.has(user);
+};
+
+const nameTerm = (field: string, value: string): QueryDslQueryContainer => ({
+  term: { [field]: { value, case_insensitive: true } },
+});
+
+const nonEmpty = (names: string[]): string[] =>
+  names.map((name) => name.trim()).filter((name) => name.length > 0);
+
+/**
+ * The rule of {@link isOnIndicatorAsset} as a filter the query runs under, with one difference.
+ * A document whose `host.name` is an empty string has a host here, so its user does not tie it.
+ */
+const onIndicatorAssetFilter = ({
+  iocHuntHosts,
+  iocHuntUsers,
+}: ReportLink): QueryDslQueryContainer => {
+  const users = nonEmpty(iocHuntUsers);
+  return {
+    bool: {
+      should: [
+        ...nonEmpty(iocHuntHosts).map((host) => nameTerm('host.name', host)),
+        ...(users.length > 0
+          ? [
+              {
+                bool: {
+                  must_not: [{ exists: { field: 'host.name' } }],
+                  should: users.map((user) => nameTerm('user.name', user)),
+                  minimum_should_match: 1,
+                },
+              },
+            ]
+          : []),
+      ],
+      minimum_should_match: 1,
+    },
+  };
+};
+
 const executeValidatedEsql = async ({
   esClient,
   logger,
@@ -304,6 +405,7 @@ const executeValidatedEsql = async ({
   allowedIndices,
   crossProjectSearch,
   excludedIndices,
+  reportLink,
 }: {
   esClient: ElasticsearchClient;
   logger: Logger;
@@ -314,6 +416,7 @@ const executeValidatedEsql = async ({
   allowedIndices: string[];
   crossProjectSearch: boolean;
   excludedIndices: string[];
+  reportLink: ReportLink;
 }): Promise<{
   execution: BehaviorExecution;
   affected_hosts?: string[];
@@ -338,64 +441,99 @@ const executeValidatedEsql = async ({
       return { execution: notExecuted('query_out_of_scope') };
     }
 
-    const response = await executeEsql({
-      esClient,
-      query: prepared,
-      limit: row_limit,
-      filter: {
-        range: {
-          // Exclusive `to`, matching `IndexScopeWindow` and Tier 1.
-          '@timestamp': { gte: window.from, lt: window.to },
-        },
-      },
-    });
+    // Exclusive `to`, matching `IndexScopeWindow` and Tier 1.
+    const inWindow: QueryDslQueryContainer = {
+      range: { '@timestamp': { gte: window.from, lt: window.to } },
+    };
+    const run = async (filter: QueryDslQueryContainer): Promise<RowView> =>
+      viewRows(
+        await executeEsql({ esClient, query: prepared, limit: row_limit, filter }),
+        matchesRequired
+      );
+    const rowCap = rowCapOf(prepared, row_limit);
 
-    const columns = response.columns ?? [];
-    const values = response.values ?? [];
-    const indexCol = columnIndex(columns, '_index');
-    const idCol = columnIndex(columns, '_id');
-    const hostCol = columnIndex(columns, 'host.name');
-    const userCol = columnIndex(columns, 'user.name');
-    const tsCol = columnIndex(columns, '@timestamp');
+    const asWritten = await run(inWindow);
 
     // Aggregating pipelines (STATS, etc.) drop METADATA columns. Rows existed but
     // the required-index hit bar cannot evaluate them, so the `hit: false` below is
     // "could not tell", not "nothing there" — the two have to stay distinguishable
     // because only one of them is evidence of a clean environment.
-    const rowsUnclassifiable = values.length > 0 && indexCol < 0;
+    const rowsUnclassifiable = asWritten.values.length > 0 && asWritten.indexCol < 0;
     if (rowsUnclassifiable) {
       logger.warn(
-        `[hunt:esql] execute for ${techniqueId} returned ${values.length} row(s) with no _index ` +
+        `[hunt:esql] execute for ${techniqueId} returned ${asWritten.values.length} row(s) with no _index ` +
           `column (query may aggregate away METADATA). Treating as hit: false.`
       );
     }
 
-    const requiredRows: unknown[][] = [];
-    for (const row of values) {
-      if (!Array.isArray(row)) continue;
-      const indexValue = indexCol >= 0 ? row[indexCol] : undefined;
-      if (typeof indexValue === 'string' && matchesRequired(indexValue)) {
-        requiredRows.push(row);
+    let linked = { view: asWritten, rows: asWritten.requiredRows };
+    if (!reportLink.queryHuntsIoc) {
+      const iocHuntHosts = loweredNames(reportLink.iocHuntHosts);
+      const iocHuntUsers = loweredNames(reportLink.iocHuntUsers);
+      linked = {
+        view: asWritten,
+        rows: asWritten.requiredRows.filter((row) =>
+          isOnIndicatorAsset(row, asWritten, iocHuntHosts, iocHuntUsers)
+        ),
+      };
+      // The returned rows settle it only when they are all the matches and each shows its host
+      // and user. A query at its row cap may hold a match on an indicator host past the cap, and
+      // one that returns no host column says nothing about where its rows are, so the query runs
+      // again held to the hosts and users IOC Hunt matched.
+      const rowsSettleIt =
+        asWritten.hostCol >= 0 && asWritten.userCol >= 0 && asWritten.values.length < rowCap;
+      if (
+        asWritten.requiredRows.length > 0 &&
+        linked.rows.length === 0 &&
+        iocHuntHosts.size + iocHuntUsers.size > 0 &&
+        !rowsSettleIt
+      ) {
+        const narrowed = await run({
+          bool: { filter: [inWindow, onIndicatorAssetFilter(reportLink)] },
+        });
+        linked = { view: narrowed, rows: narrowed.requiredRows };
       }
     }
+
+    if (asWritten.requiredRows.length > 0 && linked.rows.length === 0) {
+      logger.info(
+        `[hunt:esql] execute for ${techniqueId} matched ${asWritten.requiredRows.length} ` +
+          `required-index row(s), none tied to the report (no extracted IOC in the query, no ` +
+          `host or user IOC Hunt matched). Treating as hit: false.`
+      );
+      return {
+        execution: {
+          executed: true,
+          row_count: asWritten.requiredRows.length,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
+        },
+      };
+    }
+
+    const {
+      view: { columns, values, indexCol, idCol, hostCol, userCol, tsCol },
+      rows: linkedRows,
+    } = linked;
+    const saturated = values.length >= rowCap;
 
     const hosts =
       hostCol >= 0
         ? uniqueTrimmed(
-            requiredRows.map((row) => row[hostCol]),
+            linkedRows.map((row) => row[hostCol]),
             MAX_AFFECTED_ENTITIES
           )
         : undefined;
     const users =
       userCol >= 0
         ? uniqueTrimmed(
-            requiredRows.map((row) => row[userCol]),
+            linkedRows.map((row) => row[userCol]),
             MAX_AFFECTED_ENTITIES
           )
         : undefined;
-    const saturated = values.length >= rowCapOf(prepared, row_limit);
     const hostOrigins = hosts
-      ? hostOriginsOf(requiredRows, hostCol, indexCol, hosts.items, saturated)
+      ? hostOriginsOf(linkedRows, hostCol, indexCol, hosts.items, saturated)
       : [];
 
     // `prepareEsqlForExecute` injects `METADATA _id`/`_index` but deliberately does
@@ -405,7 +543,7 @@ const executeValidatedEsql = async ({
     // downstream event attachment needs to hear that rather than render nothing.
     const hits: HuntForThreatHit[] = [];
     if (idCol >= 0 && indexCol >= 0) {
-      for (const row of requiredRows) {
+      for (const row of linkedRows) {
         if (hits.length >= MAX_HITS) break;
         const id = row[idCol];
         const index = row[indexCol];
@@ -429,10 +567,10 @@ const executeValidatedEsql = async ({
       }
     }
 
-    const refsUnavailable = requiredRows.length > 0 && hits.length === 0;
+    const refsUnavailable = linkedRows.length > 0 && hits.length === 0;
     if (refsUnavailable) {
       logger.warn(
-        `[hunt:esql] execute for ${techniqueId} confirmed ${requiredRows.length} required-index ` +
+        `[hunt:esql] execute for ${techniqueId} confirmed ${linkedRows.length} required-index ` +
           `row(s) but produced no document refs (the query dropped _id), so the confirmed hit ` +
           `carries no evidence to show.`
       );
@@ -441,8 +579,9 @@ const executeValidatedEsql = async ({
     return {
       execution: {
         executed: true,
-        row_count: requiredRows.length,
-        hit: requiredRows.length > 0,
+        row_count: linkedRows.length,
+        hit: linkedRows.length > 0,
+        ...(saturated && linkedRows.length > 0 ? { row_limit_reached: true } : {}),
         ...(rowsUnclassifiable
           ? { inconclusive_reason: 'rows_unclassifiable' as const }
           : refsUnavailable
@@ -839,8 +978,8 @@ export const huntBehavior = async (
         reason: 'generation_budget' as const,
         technique_id,
         detail:
-          `${technique_id} was left unsearched by an earlier run and this run's extraction did ` +
-          `not return it, so it was not searched and gets no further run.`,
+          `${technique_id} was left open by an earlier run and this run's extraction did not ` +
+          `return it, so this run did not search it and it gets no further run.`,
       }));
 
   const rowLimit = size ?? rowLimitFromParams;
@@ -1179,10 +1318,12 @@ export const huntBehavior = async (
       // LIMIT 1`) clears the gate above, executes, returns an arbitrary row, and sets
       // `has_confirmed_hit` — a corroboration grounded in nothing. Require a literal
       // drawn from the report, or keep the non-executable placeholder.
+      const iocValues = (iocs ?? []).map((ioc) => ioc.value);
+      const excludedIocValues = (excludedIocs ?? []).map((ioc) => ioc.value);
       const groundedInReport = assertEsqlGroundedInReport(esql, {
         reportText: text,
-        iocValues: (iocs ?? []).map((ioc) => ioc.value),
-        excludedIocValues: (excludedIocs ?? []).map((ioc) => ioc.value),
+        iocValues,
+        excludedIocValues,
       });
       if (!groundedInReport.ok) {
         logger.warn(
@@ -1212,10 +1353,25 @@ export const huntBehavior = async (
         allowedIndices,
         crossProjectSearch,
         excludedIndices,
+        reportLink: {
+          queryHuntsIoc: esqlHuntsExtractedIoc(esql, { iocValues, excludedIocValues }),
+          iocHuntHosts: articleContext?.indicator_hosts ?? [],
+          iocHuntUsers: articleContext?.indicator_users ?? [],
+        },
       });
       behavior.execution = executed.execution;
       const executeReason = executed.execution.inconclusive_reason;
-      if (executeReason) {
+      if (executeReason === 'unlinked_to_report') {
+        const { row_count: rowCount, row_limit_reached: rowLimitReached } = executed.execution;
+        gap(
+          behavior.technique_id,
+          executeReason,
+          `The query for ${behavior.technique_id} matched ${rowLimitReached ? 'at least ' : ''}` +
+            `${rowCount} row${rowCount === 1 ? '' : 's'} in the hunt window, but it filters on no ` +
+            `extracted indicator and no matching row is on a host or user where IOC Hunt matched ` +
+            `an indicator, so nothing ties them to this report and they are not counted as a hit.`
+        );
+      } else if (executeReason) {
         gap(
           behavior.technique_id,
           executeReason,
@@ -1376,7 +1532,7 @@ export const huntBehavior = async (
               'Consider lowering the LLM threshold or falling back to IOC matching for this ' +
               `report.${partialSuffix}`
             : hasHit
-              ? `Behaviors proposed; at least one grounded query hit a required index.${partialSuffix}`
+              ? `Behaviors proposed; at least one grounded query matched required-index rows tied to the report.${partialSuffix}`
               : `Behaviors proposed for Investigation staging.${partialSuffix}`,
   };
 };
