@@ -38,7 +38,7 @@ interface Options {
 export async function generateNoticeFromSource({ productName, directory, log }: Options) {
   const select = [
     '**/*.{js,mjs,scss,css,ts,tsx}',
-    '!{node_modules,build,dist,data,built_assets,shared_built_assets}/**',
+    '!{node_modules,build,dist,data,built_assets}/**',
     '!packages/**/{node_modules,build,dist}/**',
     '!src/plugins/*/{node_modules,build,dist}/**',
     '!src/core/packages/**/{node_modules,build,dist}/**',
@@ -48,6 +48,7 @@ export async function generateNoticeFromSource({ productName, directory, log }: 
     '!x-pack/platform/**/{node_modules,build,dist}/**',
     '!x-pack/solutions/**/{node_modules,build,dist}/**',
     '!x-pack/plugins/**/{node_modules,build,dist}/**',
+    '!**/shared_built_assets/**',
     '!**/target/**',
   ];
 
