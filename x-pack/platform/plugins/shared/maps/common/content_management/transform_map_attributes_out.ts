@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/server';
 import type { DataViewSpec } from '@kbn/data-views-types';
 import type { TimeRange } from '@kbn/es-query';
 import type { MapAttributes, StoredLayer, StoredMapAttributes } from '../../server';
@@ -17,7 +17,7 @@ import { transformAdhocDataViewOut } from './adhoc_data_view_transforms';
 
 export function transformMapAttributesOut(
   storedMapAttributes: StoredMapAttributes,
-  findReference: (name: string) => Reference | undefined
+  findReference: (name: string) => SavedObjectReference | undefined
 ): MapAttributes {
   const { attributes: injectedAttributes } = injectReferences({
     attributes: storedMapAttributes,

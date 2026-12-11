@@ -49,6 +49,8 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/inspector-plugin'
   - '@kbn/unified-tabs'
+  - '@kbn/esql-controls-utils'
+  - '@kbn/discover-utils'
 tags:
   - plugin
   - prod

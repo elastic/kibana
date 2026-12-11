@@ -58,7 +58,6 @@ dependsOn:
   - '@kbn/features-plugin'
   - '@kbn/workflows-execution-engine'
   - '@kbn/task-manager-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/core-application-common'
   - '@kbn/security-plugin-types-server'
   - '@kbn/spaces-plugin'
@@ -153,11 +152,15 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/crypto-browser'
   - '@kbn/usage-collection-plugin'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -168,6 +171,7 @@ fileGroups:
     - public/**/*
     - server/**/*
     - test/**/*
+    - scripts/**/*
     - .storybook/**/*.ts
     - .storybook/**/*.tsx
     - server/**/*.json

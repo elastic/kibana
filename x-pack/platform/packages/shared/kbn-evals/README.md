@@ -190,7 +190,7 @@ Add GitHub labels to trigger evals in PR CI:
 | Label                         | Effect                                                            |
 | ----------------------------- | ----------------------------------------------------------------- |
 | `evals:<suite-id>`            | Run a specific suite                                              |
-| `evals:all`                   | Run all suites                                                    |
+| `evals:all`                   | Run all suites, except those with `"excludeFromEvalsAll": true`   |
 | `models:<model-group>`        | Select model(s) to evaluate (required -- evals skip without this) |
 | `models:judge:<connector-id>` | Override the judge connector                                      |
 | `models:weekly-eis-models`    | Per-suite EIS model alias (resolves from `evals.suites.json`)     |
@@ -701,6 +701,8 @@ const result = await replaySnapshot({
 ```
 
 Set `GCS_CREDENTIALS` (full JSON service account string) before starting Scout so Elasticsearch can access GCS repositories.
+
+To read a single file from GCS in the eval itself, such as judge reference material that is not a dataset of examples, use `readGcsObject('gs://<bucket>/<object>')`. It reads with the same `GCS_CREDENTIALS` service account (read-only scope) and returns the object as text; pin and validate what you read, as the Nightshift ORCA rubrics do (`orca/rubrics.ts` in `kbn-evals-suite-nightshift-investigations`).
 
 ### Dataplex (optional)
 

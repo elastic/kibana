@@ -43,6 +43,10 @@ describe('WorkflowExecutionQueryService', () => {
   let mockLogger: ReturnType<typeof loggerMock.create>;
   let mockEventLoggerService: jest.Mocked<IWorkflowLogsQueryService>;
   let service: WorkflowExecutionQueryService;
+  let mockExecutionsIoDataClient: {
+    getByIds: jest.Mock;
+    bulkCreate: jest.Mock;
+  };
 
   beforeEach(() => {
     mockEsClient = {
@@ -69,11 +73,16 @@ describe('WorkflowExecutionQueryService', () => {
       getStepLogs: jest.fn().mockResolvedValue({ results: [], total: 0 }),
     } as any;
 
+    mockExecutionsIoDataClient = {
+      getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+      bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    };
     service = new WorkflowExecutionQueryService({
       logger: mockLogger,
       esClient: mockEsClient,
       workflowExecutionsDataClient: mockWorkflowDataClient,
       stepExecutionsDataClient: mockStepDataClient,
+      executionsIoDataClient: mockExecutionsIoDataClient,
       workflowEventLoggerService: mockEventLoggerService,
     });
   });
@@ -789,17 +798,71 @@ describe('WorkflowExecutionQueryService', () => {
       );
     });
 
-    it('does not exclude when includeInput and includeOutput are true', async () => {
-      mockEsClient.search.mockResolvedValue({ hits: { hits: [], total: { value: 0 } } } as any);
+    it('loads step metadata only and fills output from the IO client when requested', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'step-1',
+              _source: {
+                id: 'step-1',
+                outputId: 'output:step-1',
+                inputId: 'input:step-1',
+              },
+            },
+          ],
+          total: { value: 1 },
+        },
+      } as any);
+      mockExecutionsIoDataClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: 'output:step-1',
+              executionId: 'step-1',
+              type: 'output',
+              value: { done: true },
+              size: 1,
+            },
+          },
+        ],
+        missing: [],
+      });
 
-      await service.searchStepExecutions(
+      const result = await service.searchStepExecutions(
         { workflowId: 'wf-1', includeInput: true, includeOutput: true },
         'default'
       );
 
       const call = mockEsClient.search.mock.calls[0][0] as any;
-      // No source excludes should be passed
-      expect(call._source?.excludes).toBeUndefined();
+      expect(call._source?.excludes).toEqual(expect.arrayContaining(['input', 'output']));
+      expect(mockExecutionsIoDataClient.getByIds).toHaveBeenCalledWith([
+        'input:step-1',
+        'output:step-1',
+      ]);
+      expect(result.results[0].output).toEqual({ done: true });
+    });
+
+    it('does not call the IO client for output when includeOutput is false', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'step-1',
+              _source: { id: 'step-1', outputId: 'output:step-1', inputId: 'input:step-1' },
+            },
+          ],
+          total: { value: 1 },
+        },
+      } as any);
+
+      const result = await service.searchStepExecutions(
+        { workflowId: 'wf-1', includeInput: false, includeOutput: false },
+        'default'
+      );
+
+      expect(mockExecutionsIoDataClient.getByIds).not.toHaveBeenCalled();
+      expect(result.results[0].output).toBeUndefined();
     });
 
     it('adds startedAt range when startedAfter and startedBefore are provided', async () => {
@@ -876,7 +939,72 @@ describe('WorkflowExecutionQueryService', () => {
       );
 
       const call = mockEsClient.search.mock.calls[0][0] as any;
-      expect(call._source).toEqual({ includes: ['workflowRunId', 'output.structured_output'] });
+      expect(call._source).toEqual({ includes: ['workflowRunId', 'outputId'] });
+    });
+
+    it('reads only the requested output field from the IO client', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'step-1',
+              _source: {
+                id: 'step-1',
+                workflowRunId: 'run-1',
+                outputId: 'output:step-1',
+                output: { structured_output: { stale: true } },
+              },
+            },
+          ],
+          total: { value: 1 },
+        },
+      } as any);
+      mockExecutionsIoDataClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: 'output:step-1',
+              executionId: 'step-1',
+              type: 'output',
+              value: { structured_output: { answer: 'fresh' } },
+              size: 1,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      const result = await service.searchStepExecutions(
+        { workflowId: 'wf-1', sourceIncludes: ['workflowRunId', 'output.structured_output'] },
+        'default'
+      );
+
+      expect(mockExecutionsIoDataClient.getByIds).toHaveBeenCalledWith(['output:step-1'], {
+        sourceIncludes: ['value.structured_output'],
+      });
+      expect(result.results[0].output).toEqual({ structured_output: { answer: 'fresh' } });
+    });
+
+    it('loads the whole output when sourceIncludes asks for output', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'step-1',
+              _source: { id: 'step-1', outputId: 'output:step-1' },
+            },
+          ],
+          total: { value: 1 },
+        },
+      } as any);
+      mockExecutionsIoDataClient.getByIds.mockResolvedValue({ items: [], missing: [] });
+
+      await service.searchStepExecutions(
+        { workflowId: 'wf-1', sourceIncludes: ['output'] },
+        'default'
+      );
+
+      expect(mockExecutionsIoDataClient.getByIds).toHaveBeenCalledWith(['output:step-1']);
     });
   });
 
@@ -892,7 +1020,9 @@ describe('WorkflowExecutionQueryService', () => {
       );
 
       expect(result).toBeNull();
-      expect(mockStepDataClient.getByIds).toHaveBeenCalledWith(['step-1']);
+      expect(mockStepDataClient.getByIds).toHaveBeenCalledWith(['step-1'], {
+        sourceExcludes: ['input', 'output'],
+      });
     });
 
     it('returns the step execution when found', async () => {
@@ -912,6 +1042,95 @@ describe('WorkflowExecutionQueryService', () => {
       );
 
       expect(result).toEqual(stepSource);
+    });
+
+    it('fills input and output from the IO client', async () => {
+      mockStepDataClient.getByIds.mockResolvedValue(
+        createMockGetExecutionsByIdsResponse([
+          {
+            id: 'step-1',
+            workflowRunId: 'exec-1',
+            status: 'completed',
+            spaceId: 'default',
+            inputId: 'input:step-1',
+            outputId: 'output:step-1',
+          } as EsWorkflowStepExecution,
+        ])
+      );
+      mockExecutionsIoDataClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: 'input:step-1',
+              executionId: 'step-1',
+              type: 'input',
+              value: { message: 'hello' },
+              size: 1,
+            },
+          },
+          {
+            document: {
+              id: 'output:step-1',
+              executionId: 'step-1',
+              type: 'output',
+              value: 'hello',
+              size: 1,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      const result = await service.getStepExecution(
+        { executionId: 'exec-1', id: 'step-1' },
+        'default'
+      );
+
+      expect(mockExecutionsIoDataClient.getByIds).toHaveBeenCalledWith([
+        'input:step-1',
+        'output:step-1',
+      ]);
+      expect(result?.input).toEqual({ message: 'hello' });
+      expect(result?.output).toBe('hello');
+    });
+
+    it('drops payloads stored on the step document', async () => {
+      mockStepDataClient.getByIds.mockResolvedValue(
+        createMockGetExecutionsByIdsResponse([
+          {
+            id: 'step-1',
+            workflowRunId: 'exec-1',
+            status: 'completed',
+            spaceId: 'default',
+            input: { message: 'stale' },
+            output: 'stale',
+            inputId: 'input:step-1',
+            outputId: 'output:step-1',
+          } as unknown as EsWorkflowStepExecution,
+        ])
+      );
+      mockExecutionsIoDataClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              id: 'input:step-1',
+              executionId: 'step-1',
+              type: 'input',
+              value: { message: 'fresh' },
+              size: 1,
+            },
+          },
+        ],
+        missing: ['output:step-1'],
+      });
+
+      const result = await service.getStepExecution(
+        { executionId: 'exec-1', id: 'step-1' },
+        'default'
+      );
+
+      expect(result?.input).toEqual({ message: 'fresh' });
+      expect(result?.output).toBeUndefined();
     });
 
     it('returns null when the document belongs to another execution or space', async () => {

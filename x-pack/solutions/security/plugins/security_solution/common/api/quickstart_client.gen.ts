@@ -300,8 +300,6 @@ import type {
   UpdateEntitySourceRequestBodyInput,
   UpdateEntitySourceResponse,
 } from './entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from './entity_analytics/monitoring/privileged_access_detection/install.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from './entity_analytics/monitoring/privileged_access_detection/status.gen';
 import type { PrivMonPrivilegesResponse } from './entity_analytics/monitoring/privileges.gen';
 import type {
   SearchPrivilegesIndicesRequestQueryInput,
@@ -2079,23 +2077,6 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  async getPrivilegedAccessDetectionPackageStatus() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API GetPrivilegedAccessDetectionPackageStatus`
-    );
-    return this.kbnClient
-      .request<GetPrivilegedAccessDetectionPackageStatusResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/status',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Get the protection updates note for a package policy.
    */
   async getProtectionUpdatesNote(props: GetProtectionUpdatesNoteProps) {
@@ -2502,7 +2483,7 @@ response reports a result for each one.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API InitMonitoringEngine`);
@@ -2590,23 +2571,6 @@ providing you with the most current and effective threat detection capabilities.
         },
         method: 'POST',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  async installPrivilegedAccessDetectionPackage() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API InstallPrivilegedAccessDetectionPackage`
-    );
-    return this.kbnClient
-      .request<InstallPrivilegedAccessDetectionPackageResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/install',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3222,7 +3186,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API ScheduleMonitoringEngine`);
@@ -3324,6 +3288,8 @@ Search Indices for Privileges Monitoring import.
     * Assign users to detection alerts, and unassign them from alerts.
 > info
 > You cannot add and remove the same assignee in the same request.
+
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
     */
   async setAlertAssignees(props: SetAlertAssigneesProps) {
@@ -3781,6 +3747,9 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource(props: UpdateWatchlistEntitySourceProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlistEntitySource`);
     return this.kbnClient

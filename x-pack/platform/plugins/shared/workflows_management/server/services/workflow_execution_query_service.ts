@@ -13,7 +13,10 @@ import type {
   WorkflowExecutionListDto,
 } from '@kbn/workflows';
 import type { ChildWorkflowExecutionItem } from '@kbn/workflows/types/v1';
-import type { LogSearchResult } from '@kbn/workflows-execution-engine/server';
+import type {
+  GetStepExecutionsByIdsOptions,
+  LogSearchResult,
+} from '@kbn/workflows-execution-engine/server';
 import { bulkUpdaterItem, getBulkUpdaterWriteResult } from '@kbn/workflows-execution-engine/server';
 import type {
   ExecutionLogsParams,
@@ -43,6 +46,7 @@ import {
   type GetExecutionStepExecutionsResult,
 } from '../api/lib/get_execution_step_executions';
 import { getWorkflowExecution } from '../api/lib/get_workflow_execution';
+import { hydrateExecutionIo } from '../api/lib/hydrate_execution_io';
 import {
   searchStepExecutions,
   type StepExecutionListResult,
@@ -59,6 +63,12 @@ import type {
 } from '../api/workflows_management_service';
 
 const DEFAULT_PAGE_SIZE = 100;
+
+/** Step payloads live on the IO stream, never on the step document. */
+const STEP_PAYLOAD_SOURCE_EXCLUDES: NonNullable<GetStepExecutionsByIdsOptions['sourceExcludes']> = [
+  'input',
+  'output',
+];
 
 /** A workflow execution's status, read without its definition, context or steps. */
 export interface WorkflowExecutionStatusItem {
@@ -109,6 +119,7 @@ export class WorkflowExecutionQueryService {
     return getWorkflowExecution({
       workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
+      executionsIoDataClient: this.deps.executionsIoDataClient,
       logger: this.deps.logger,
       workflowExecutionId: executionId,
       spaceId,
@@ -462,7 +473,9 @@ export class WorkflowExecutionQueryService {
       workflowExecutionId: params.executionId,
       additionalQuery: { term: { id: params.id } },
       spaceId,
+      sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
     });
+    await this.attachStepPayloads(searchResult.results, { input: true, output: true });
     return searchResult.results;
   }
 
@@ -470,17 +483,14 @@ export class WorkflowExecutionQueryService {
     params: SearchStepExecutionsParams,
     spaceId: string
   ): Promise<StepExecutionListResult> {
-    const sourceExcludes: string[] = [];
-    if (!params.includeInput) sourceExcludes.push('input');
-    if (!params.includeOutput) sourceExcludes.push('output');
-
+    const payloads = payloadSourceRequest(params);
     // An explicitly empty array means "no runs", so the clause is built whenever the caller
     // supplied one at all — an empty `terms` matches nothing, which is what was asked for.
     const workflowRunFilter = params.workflowExecutionIds && {
       terms: { workflowRunId: params.workflowExecutionIds },
     };
 
-    return searchStepExecutions({
+    const result = await searchStepExecutions({
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
       logger: this.deps.logger,
       workflowId: params.workflowUid ? undefined : params.workflowId,
@@ -489,13 +499,19 @@ export class WorkflowExecutionQueryService {
       stepType: params.stepType,
       additionalQuery: workflowRunFilter || undefined,
       spaceId,
-      sourceExcludes: sourceExcludes.length > 0 ? sourceExcludes : undefined,
-      sourceIncludes: params.sourceIncludes,
+      sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
+      sourceIncludes: payloads.sourceIncludes,
       page: params.page,
       size: params.size,
       startedAfter: params.startedAfter,
       startedBefore: params.startedBefore,
     });
+    await this.attachStepPayloads(result.results, {
+      input: payloads.includeInput,
+      output: payloads.includeOutput,
+      payloadPaths: payloads.payloadPaths,
+    });
+    return result;
   }
 
   async getExecutionLogs(params: ExecutionLogsParams): Promise<LogSearchResult> {
@@ -594,7 +610,9 @@ export class WorkflowExecutionQueryService {
     // reads the translog.
     let stepExecution: EsWorkflowStepExecution | undefined;
     try {
-      const { items } = await this.deps.stepExecutionsDataClient.getByIds([id]);
+      const { items } = await this.deps.stepExecutionsDataClient.getByIds([id], {
+        sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
+      });
       stepExecution = items[0]?.document;
     } catch (error) {
       if (isIndexNotFoundError(error)) {
@@ -611,6 +629,7 @@ export class WorkflowExecutionQueryService {
       return null;
     }
 
+    await this.attachStepPayloads([stepExecution], { input: true, output: true });
     return stepExecution;
   }
 
@@ -723,6 +742,86 @@ export class WorkflowExecutionQueryService {
       );
       throw error;
     }
+  }
+
+  /** Drops any payload copied from the step document, then fills the requested sides from IO. */
+  private async attachStepPayloads(
+    steps: EsWorkflowStepExecution[],
+    {
+      input,
+      output,
+      payloadPaths,
+    }: { input: boolean; output: boolean; payloadPaths?: readonly string[] }
+  ): Promise<void> {
+    omitEmbeddedStepPayloads(steps);
+    if (!input && !output) {
+      return;
+    }
+    await hydrateExecutionIo({
+      executionsIoDataClient: this.deps.executionsIoDataClient,
+      stepExecutions: steps,
+      includeInput: input,
+      includeOutput: output,
+      payloadPaths,
+    });
+  }
+}
+
+function isStepPayloadSourcePath(path: string): boolean {
+  return (
+    path === 'input' || path === 'output' || path.startsWith('input.') || path.startsWith('output.')
+  );
+}
+
+/**
+ * `sourceIncludes` wins over the include flags. Payload paths in that list are not sent to the
+ * step index; they are passed through as `payloadPaths` so hydrate can project each IO side
+ * separately. A bare `input` or `output` loads that side's full document without clearing the
+ * other side's field list.
+ */
+function payloadSourceRequest(params: {
+  sourceIncludes?: string[];
+  includeInput?: boolean;
+  includeOutput?: boolean;
+}): {
+  sourceIncludes?: string[];
+  includeInput: boolean;
+  includeOutput: boolean;
+  payloadPaths?: string[];
+} {
+  if (!params.sourceIncludes?.length) {
+    return {
+      includeInput: Boolean(params.includeInput),
+      includeOutput: Boolean(params.includeOutput),
+    };
+  }
+
+  const includeInput = params.sourceIncludes.some(
+    (path) => path === 'input' || path.startsWith('input.')
+  );
+  const includeOutput = params.sourceIncludes.some(
+    (path) => path === 'output' || path.startsWith('output.')
+  );
+  const payloadPaths = params.sourceIncludes.filter(isStepPayloadSourcePath);
+  const sourceIncludes = params.sourceIncludes.filter((path) => !isStepPayloadSourcePath(path));
+  if (includeInput && !sourceIncludes.includes('inputId')) {
+    sourceIncludes.push('inputId');
+  }
+  if (includeOutput && !sourceIncludes.includes('outputId')) {
+    sourceIncludes.push('outputId');
+  }
+  return {
+    sourceIncludes,
+    includeInput,
+    includeOutput,
+    payloadPaths,
+  };
+}
+
+function omitEmbeddedStepPayloads(steps: EsWorkflowStepExecution[]): void {
+  for (const step of steps) {
+    delete step.input;
+    delete step.output;
   }
 }
 

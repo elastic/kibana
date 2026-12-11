@@ -22,8 +22,17 @@ import type {
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import type { LoggingConfigType } from '@kbn/core-logging-server-internal';
 import type { Logger } from '@kbn/logging';
-import type { HttpConfigType, InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
-import { createProvenanceTelemetryPostAuthHandler } from '@kbn/core-http-server-internal';
+import type {
+  HttpConfigType,
+  InternalHttpServiceSetup,
+  PermissionsPolicyConfigType,
+} from '@kbn/core-http-server-internal';
+import {
+  analyzeLegacyPolicy,
+  createProvenanceTelemetryPostAuthHandler,
+  getReportingEndpoint,
+  KNOWN_PERMISSIONS_POLICY_DIRECTIVES,
+} from '@kbn/core-http-server-internal';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { ElasticsearchConfigType } from '@kbn/core-elasticsearch-server-internal';
 import type { MetricsServiceSetup, OpsMetrics } from '@kbn/core-metrics-server';
@@ -87,6 +96,7 @@ export class CoreUsageDataService implements CoreService<
   private elasticsearchConfig?: ElasticsearchConfigType;
   private configService: CoreContext['configService'];
   private httpConfig?: HttpConfigType;
+  private permissionsPolicyConfig?: PermissionsPolicyConfigType;
   private loggingConfig?: LoggingConfigType;
   private soConfig?: SavedObjectsConfigType;
   private stop$: Subject<void>;
@@ -100,6 +110,55 @@ export class CoreUsageDataService implements CoreService<
     this.logger = core.logger.get('core-usage-stats-service');
     this.configService = core.configService;
     this.stop$ = new Subject<void>();
+  }
+
+  /**
+   * Describes how the deprecated permissions policy settings are used, so that the 10.0.0 removal can
+   * be checked against the deployments that cannot move to the per-directive settings.
+   */
+  private getPermissionsPolicyUsage(
+    http: HttpConfigType
+  ): CoreConfigUsageData['http']['securityResponseHeaders']['permissionsPolicy'] {
+    const { permissionsPolicy, permissionsPolicyReportOnly } = http.securityResponseHeaders;
+    const reportTo = this.permissionsPolicyConfig
+      ? getReportingEndpoint(this.permissionsPolicyConfig)
+      : undefined;
+    const enforced =
+      typeof permissionsPolicy === 'string'
+        ? analyzeLegacyPolicy(permissionsPolicy, 'enforce', reportTo)
+        : undefined;
+    // Kibana sends the report-only header only when `permissionsPolicy.report_to` is set. Without
+    // it the report-only policy has no effect, so it is not counted.
+    const reportOnly =
+      typeof permissionsPolicyReportOnly === 'string' && reportTo
+        ? analyzeLegacyPolicy(permissionsPolicyReportOnly, 'report_only', reportTo)
+        : undefined;
+    // A policy that cannot be read is already a broken header, so it is not counted.
+    const analyses = [enforced, reportOnly].flatMap((analysis) =>
+      analysis?.parsed ? [analysis] : []
+    );
+    // Both headers share the one `permissionsPolicy.report_to`, so endpoints are counted across both
+    // policies.
+    const reportToEndpoints = new Set(analyses.flatMap((analysis) => analysis.reportToEndpoints));
+
+    return {
+      // Counts `null` as well as a policy string, because `null` is how the header is disabled, and
+      // the setting that allows it is removed in 10.0.0.
+      configured: permissionsPolicy !== undefined,
+      disabled: permissionsPolicy === null || this.permissionsPolicyConfig?.enabled === false,
+      stricterThanBaseline: enforced?.parsed === true && enforced.stricter.length > 0,
+      // Only known directive names are reported, so nothing an administrator typed reaches telemetry.
+      unsupportedDirectives: [
+        ...new Set(
+          analyses.flatMap(({ unsupported }) =>
+            unsupported.map((name) =>
+              KNOWN_PERMISSIONS_POLICY_DIRECTIVES.includes(name) ? name : 'other'
+            )
+          )
+        ),
+      ],
+      multipleReportTo: reportToEndpoints.size > 1,
+    };
   }
 
   private async getSavedObjectUsageData(
@@ -315,9 +374,7 @@ export class CoreUsageDataService implements CoreService<
             strictTransportSecurity: http.securityResponseHeaders.strictTransportSecurity ?? 'NULL',
             xContentTypeOptions: http.securityResponseHeaders.xContentTypeOptions ?? 'NULL',
             referrerPolicy: http.securityResponseHeaders.referrerPolicy ?? 'NULL',
-            permissionsPolicyConfigured: isConfigured.string(
-              http.securityResponseHeaders.permissionsPolicy ?? undefined
-            ),
+            permissionsPolicy: this.getPermissionsPolicyUsage(http),
             disableEmbedding: http.securityResponseHeaders.disableEmbedding,
             crossOriginOpenerPolicy: http.securityResponseHeaders.crossOriginOpenerPolicy ?? 'NULL',
           },
@@ -482,6 +539,13 @@ export class CoreUsageDataService implements CoreService<
       .pipe(takeUntil(this.stop$))
       .subscribe((config) => {
         this.httpConfig = config;
+      });
+
+    this.configService
+      .atPath<PermissionsPolicyConfigType>('permissionsPolicy')
+      .pipe(takeUntil(this.stop$))
+      .subscribe((config) => {
+        this.permissionsPolicyConfig = config;
       });
 
     this.configService
