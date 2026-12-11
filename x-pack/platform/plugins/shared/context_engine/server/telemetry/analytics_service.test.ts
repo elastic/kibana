@@ -389,15 +389,15 @@ describe('ContextEngineAnalyticsService', () => {
         tokens_returned: 412,
         candidates_reranked: {
           total: 10,
-          session_events: 3,
-          session_memory: 2,
-          ai_index: 5,
+          session_events: { total: 3 },
+          session_memory: { total: 2 },
+          ai_index: { total: 5 },
         },
         results_returned: {
           total: 4,
-          session_events: 1,
-          session_memory: 1,
-          ai_index: 2,
+          session_events: { total: 1 },
+          session_memory: { total: 1 },
+          ai_index: { total: 2 },
         },
       });
     });

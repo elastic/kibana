@@ -146,8 +146,8 @@ The recall client (`recall_client/client.ts`) reports one event per call that pa
 | `total_ms` | Milliseconds from the start of the call until its outcome was known. |
 | `error_type` | On failure, the error name (for example `Forbidden`, `ResponseError`, `AiIndexThrottledError`); anything else reports as `unknown`. |
 | `tokens_returned` | Estimated tokens in the packed recall response (`0` when empty). Present on success. |
-| `candidates_reranked` | Object of counts passed to the reranker: `total`, `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
-| `results_returned` | Object of counts returned after token-budget packing: `total`, `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
+| `candidates_reranked` | Object of counts passed to the reranker: `total`, plus per-store objects `{ total }` under `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
+| `results_returned` | Object of counts returned after token-budget packing: `total`, plus per-store objects `{ total }` under `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
 
 ## Testing events end to end
 

@@ -410,11 +410,15 @@ const AI_INDEX_EXPORT_EVENT: EventTypeOpts<ReportAiIndexExportEventParams> = {
   schema: aiIndexExportEventSchema,
 };
 
+export interface RecallStoreCountPayload {
+  total: number;
+}
+
 export interface RecallStoreCountsPayload {
   total: number;
-  session_events: number;
-  session_memory: number;
-  ai_index: number;
+  session_events: RecallStoreCountPayload;
+  session_memory: RecallStoreCountPayload;
+  ai_index: RecallStoreCountPayload;
 }
 
 export interface ReportRecallEventParams extends MemoryCallEventParams {
@@ -422,6 +426,22 @@ export interface ReportRecallEventParams extends MemoryCallEventParams {
   candidates_reranked?: RecallStoreCountsPayload;
   results_returned?: RecallStoreCountsPayload;
 }
+
+const recallStoreCountSchema = (description: string): SchemaObject<RecallStoreCountPayload> => ({
+  properties: {
+    total: {
+      type: 'long',
+      _meta: {
+        description,
+        optional: false,
+      },
+    },
+  },
+  _meta: {
+    description,
+    optional: false,
+  },
+});
 
 const recallStoreCountsSchema = (
   description: string
@@ -434,27 +454,9 @@ const recallStoreCountsSchema = (
         optional: false,
       },
     },
-    session_events: {
-      type: 'long',
-      _meta: {
-        description: 'Count from session_events.',
-        optional: false,
-      },
-    },
-    session_memory: {
-      type: 'long',
-      _meta: {
-        description: 'Count from session_memory.',
-        optional: false,
-      },
-    },
-    ai_index: {
-      type: 'long',
-      _meta: {
-        description: 'Count across all AI indices combined.',
-        optional: false,
-      },
-    },
+    session_events: recallStoreCountSchema('Count from session_events.'),
+    session_memory: recallStoreCountSchema('Count from session_memory.'),
+    ai_index: recallStoreCountSchema('Count across all AI indices combined.'),
   },
   _meta: {
     description,

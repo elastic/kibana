@@ -47,9 +47,9 @@ const toStoreCountsPayload = ({
   aiIndex,
 }: RecallStoreCounts): RecallStoreCountsPayload => ({
   total,
-  session_events: sessionEvents,
-  session_memory: sessionMemory,
-  ai_index: aiIndex,
+  session_events: { total: sessionEvents },
+  session_memory: { total: sessionMemory },
+  ai_index: { total: aiIndex },
 });
 
 const toRecallEventParams = (input: ReportRecallInput): ReportRecallEventParams => {
