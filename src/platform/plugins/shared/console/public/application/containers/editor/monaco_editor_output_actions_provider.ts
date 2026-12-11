@@ -205,12 +205,12 @@ export class MonacoEditorOutputActionsProvider {
   }
 
   /**
-   * The selected responses as displayed. `getOriginalText` is called with the displayed text of
-   * each selected response, in order, and can return the text it was derived from instead, e.g.
-   * to copy JSON rather than its triple-quoted display form.
+   * The selected responses as displayed. `getCopyText` is called with the line each selected
+   * response starts on and can return the text to use for it instead, e.g. to copy JSON rather
+   * than its triple-quoted display form.
    */
   public async getParsedOutput(
-    getOriginalText?: (displayedText: string) => string | undefined
+    getCopyText?: (startLineNumber: number) => string | undefined
   ): Promise<string> {
     const model = this.editor.getModel();
 
@@ -230,7 +230,7 @@ export class MonacoEditorOutputActionsProvider {
           endColumn: model.getLineMaxColumn(request.endLineNumber),
         })
         .trim();
-      const dataString = getOriginalText?.(displayedText) ?? displayedText;
+      const dataString = getCopyText?.(request.startLineNumber) ?? displayedText;
 
       selectedRequestsString += dataString + '\n';
     }

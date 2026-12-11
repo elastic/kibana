@@ -47,6 +47,16 @@ import { useResizeCheckerUtils } from './hooks';
 import { useActionStyles, useHighlightedLinesClassName } from './styles';
 import type { StatusCodeClassNames } from './types';
 
+interface ResponseOutput {
+  /** The text displayed in the editor */
+  display: string;
+  /** The same content as JSON, i.e. without literal strings expanded to triple quotes */
+  jsonText?: string;
+}
+
+/** Responses start with comment lines, e.g. a batch header and `#!` warnings. Not part of the body. */
+const stripLeadingComments = (text: string) => text.replace(/^(?:#[^\n]*\n)+/, '').trim();
+
 const useStyles = () => {
   const { euiTheme } = useEuiTheme();
   const { actions } = useActionStyles();
@@ -117,6 +127,7 @@ export const MonacoEditorOutput: FunctionComponent = () => {
     lastResult: { data },
   } = useRequestReadContext();
   const [value, setValue] = useState('');
+  const [responseOutputs, setResponseOutputs] = useState<ResponseOutput[]>([]);
   const [mode, setMode] = useState('text');
   const divRef = useRef<HTMLDivElement | null>(null);
   const { setupResizeChecker, destroyResizeChecker } = useResizeCheckerUtils();
@@ -158,26 +169,25 @@ export const MonacoEditorOutput: FunctionComponent = () => {
           ? CONSOLE_OUTPUT_LANG_ID
           : languageForContentType(data[0].response.contentType)
       );
-      setValue(
-        data
-          .map((result) => {
-            const { value: newValue, contentType } = result.response;
+      const outputs = data.map((result): ResponseOutput => {
+        const { value: newValue, contentType } = result.response;
 
-            let editorOutput;
-            if (readOnlySettings.tripleQuotes && isJSONContentType(contentType)) {
-              editorOutput = safeExpandLiteralStrings(newValue as string);
-            } else if (isMapboxVectorTile(contentType)) {
-              const vectorTile = new VectorTile(new Protobuf(newValue as ArrayBuffer));
-              const vectorTileJson = convertMapboxVectorTileToJson(vectorTile);
-              editorOutput = safeExpandLiteralStrings(vectorTileJson as string);
-            } else {
-              editorOutput = newValue;
-            }
-
-            return editorOutput;
-          })
-          .join('\n')
-      );
+        if (readOnlySettings.tripleQuotes && isJSONContentType(contentType)) {
+          return {
+            display: safeExpandLiteralStrings(newValue as string),
+            // The response as is, i.e. without the display-only triple quotes
+            jsonText: typeof newValue === 'string' ? newValue : undefined,
+          };
+        }
+        if (isMapboxVectorTile(contentType)) {
+          const vectorTile = new VectorTile(new Protobuf(newValue as ArrayBuffer));
+          const vectorTileJson = convertMapboxVectorTileToJson(vectorTile) as string;
+          return { display: safeExpandLiteralStrings(vectorTileJson), jsonText: vectorTileJson };
+        }
+        return { display: newValue as string };
+      });
+      setResponseOutputs(outputs);
+      setValue(outputs.map(({ display }) => display).join('\n'));
       if (isMultipleRequest) {
         // If there are multiple responses, add decorations for their status codes
         const decorations = getStatusCodeDecorations(data, statusCodeClassNames);
@@ -187,49 +197,55 @@ export const MonacoEditorOutput: FunctionComponent = () => {
       }
     } else {
       setValue('');
+      setResponseOutputs([]);
     }
   }, [readOnlySettings, data, value, statusCodeClassNames]);
 
-  const displayValue = useMemo(() => {
+  const { displayValue, copyTargets } = useMemo(() => {
     const statusCode = data?.length === 1 ? data[0].response.statusCode : undefined;
-    if (
+    const isFiltered = Boolean(
       data &&
-      statusCode !== undefined &&
-      isFilterableStatusCode(statusCode) &&
-      filterState.expression
-    ) {
-      return applyResponseFilter({
-        text: value,
-        contentType: data[0].response.contentType,
-        state: filterState,
-      });
-    }
-    return value;
-  }, [value, data, filterState]);
+        statusCode !== undefined &&
+        isFilterableStatusCode(statusCode) &&
+        filterState.expression
+    );
+    const filter = (text: string) =>
+      applyResponseFilter({ text, contentType: data![0].response.contentType, state: filterState });
+
+    // For each response, the first line it is displayed on and the JSON-safe text to copy for it
+    let startLine = 1;
+    const targets = responseOutputs.map(({ display, jsonText }) => {
+      const target = {
+        startLine,
+        text:
+          jsonText === undefined
+            ? undefined
+            : stripLeadingComments(isFiltered ? filter(jsonText) : jsonText),
+      };
+      startLine += display.split('\n').length;
+      return target;
+    });
+
+    return {
+      displayValue: isFiltered ? filter(value) : value,
+      copyTargets: targets,
+    };
+  }, [value, data, filterState, responseOutputs]);
 
   const copyOutputCallback = useCallback(async () => {
     try {
       // Triple-quoted strings are only a display format and are not valid JSON, and turning them
-      // back into JSON strings is lossy. Copy the response body they were derived from instead.
-      // The selected responses are matched to the results in order, by their displayed text, since
-      // not every result is parsed as a response by the editor (e.g. text responses).
-      let nextResult = 0;
-      const selectedText = await actionsProvider.current?.getParsedOutput((displayedText) => {
-        if (!readOnlySettings.tripleQuotes || !data) {
+      // back into JSON strings is lossy. Copy the JSON-safe text kept for the response instead.
+      // The selected responses are mapped to the results by the line they start on, since not
+      // every result is parsed as a response by the editor (e.g. text responses).
+      const copied = new Set<number>();
+      const selectedText = await actionsProvider.current?.getParsedOutput((startLineNumber) => {
+        const index = copyTargets.findLastIndex(({ startLine }) => startLine <= startLineNumber);
+        if (index < 0 || copied.has(index)) {
           return undefined;
         }
-        for (let i = nextResult; i < data.length; i++) {
-          const { contentType, value: resultValue } = data[i].response;
-          if (isJSONContentType(contentType) && typeof resultValue === 'string') {
-            // In the output of several requests, each response starts with a "# ..." line
-            const body = resultValue.replace(/^#[^\n]*\n/, '').trim();
-            if (safeExpandLiteralStrings(body).trim() === displayedText) {
-              nextResult = i + 1;
-              return body;
-            }
-          }
-        }
-        return undefined;
+        copied.add(index);
+        return copyTargets[index].text;
       });
 
       if (selectedText === undefined || !(await copyTextToClipboard(selectedText))) {
@@ -253,7 +269,7 @@ export const MonacoEditorOutput: FunctionComponent = () => {
       // via the editor blur that the mousedown handler above now prevents).
       actionsProvider.current?.resetOutputActions();
     }
-  }, [notifications.toasts, data, readOnlySettings.tripleQuotes]);
+  }, [notifications.toasts, copyTargets]);
 
   return (
     <div

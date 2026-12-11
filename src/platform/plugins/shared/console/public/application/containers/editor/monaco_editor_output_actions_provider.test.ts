@@ -185,13 +185,14 @@ describe('MonacoEditorOutputActionsProvider', () => {
       expect(await provider.getParsedOutput()).toBe(`${FIRST}\n${SECOND}\n`);
     });
 
-    it('lets the caller replace the displayed text of the selected responses only', async () => {
+    it('lets the caller replace the text of the selected responses only', async () => {
       select(5, 8);
-      const getOriginalText = jest.fn(() => 'original');
+      const getCopyText = jest.fn(() => 'original');
 
-      expect(await provider.getParsedOutput(getOriginalText)).toBe('original\n');
-      expect(getOriginalText).toHaveBeenCalledTimes(1);
-      expect(getOriginalText).toHaveBeenCalledWith(SECOND);
+      expect(await provider.getParsedOutput(getCopyText)).toBe('original\n');
+      expect(getCopyText).toHaveBeenCalledTimes(1);
+      // the line the second response starts on
+      expect(getCopyText).toHaveBeenCalledWith(6);
     });
 
     it('keeps the displayed text when the caller has no replacement', async () => {
