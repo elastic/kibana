@@ -99,13 +99,15 @@ interface DatePartPickerProps {
 
 /**
  * Picker for one side of the range: tab group (Relative / Absolute / Now) plus conditional controls.
- * The relative count can be empty while typing; a count that can't be applied (empty, decimal or
- * zero) goes back to the current count once the field loses focus.
+ * The relative count can be empty while typing. While it holds a count that can't be applied
+ * (empty, decimal or zero), the range uses the count the field had when it got focus, and the
+ * field shows that count again once it loses focus.
  */
 const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerProps) => {
   const tabGroupId = useGeneratedHtmlId({ prefix: 'datePartTab' });
   const fonts = useEuiFontSize('xs');
   const [countDraft, setCountDraft] = useState<string | null>(null);
+  const countOnFocusRef = useRef(Math.abs(state.relativeOffset.count));
 
   const sideLabel = side === 'start' ? 'Start' : 'End';
 
@@ -140,16 +142,21 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
     [state, onChange]
   );
 
+  const onCountFocus = useCallback(() => {
+    countOnFocusRef.current = Math.abs(state.relativeOffset.count);
+  }, [state.relativeOffset.count]);
+
   const onCountChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const { value } = e.target;
       setCountDraft(value);
 
-      const raw = Number(value);
-      if (!isApplicableCount(raw)) return;
-
+      const typedCount = Number(value);
+      const absCount = isApplicableCount(typedCount) ? typedCount : countOnFocusRef.current;
       const isFuture = state.relativeOffset.count >= 0;
-      const count = isFuture ? raw : -raw;
+      const count = isFuture ? absCount : -absCount;
+      if (count === state.relativeOffset.count) return;
+
       onChange({ ...state, relativeOffset: { ...state.relativeOffset, count } });
     },
     [state, onChange]
@@ -202,6 +209,7 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
                 <EuiFieldNumber
                   compressed
                   value={countDraft ?? Math.abs(state.relativeOffset.count)}
+                  onFocus={onCountFocus}
                   onChange={onCountChange}
                   onBlur={onCountBlur}
                   min={1}
