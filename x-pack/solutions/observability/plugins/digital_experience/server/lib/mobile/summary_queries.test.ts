@@ -31,11 +31,13 @@ import {
   mobileOsNamesQuery,
   mobileReleaseFirstSeenQuery,
   mobileReleasesQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
   mobileSummaryKpiStats,
   previousPeriodInSummaries,
 } from './summary_queries';
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-09T12:00:00Z');
@@ -187,25 +189,48 @@ describe('mobileCrashGroupsScopeQuery', () => {
 
 describe('mobile summaries queries', () => {
   it.each([
-    ['KPIs', mobileKpiQuery()],
-    ['releases', mobileReleasesQuery()],
-    ['OS names', mobileOsNamesQuery()],
-    ['environments', mobileEnvironmentsQuery()],
-    ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
+    ['KPIs', mobileKpiQuery(LOCAL_INDICES)],
+    ['releases', mobileReleasesQuery(LOCAL_INDICES)],
+    ['OS names', mobileOsNamesQuery(LOCAL_INDICES)],
+    ['environments', mobileEnvironmentsQuery(mobileSessionSummaries(LOCAL_INDICES))],
+    ['crash rate series', mobileCrashRateSeriesQuery(LOCAL_INDICES, { value: 300, unit: 's' })],
   ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
     expect(query.toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
     );
   });
 
+  it('reads the summaries of the remote clusters the request searches too', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(mobileKpiQuery(indices).toRequest().query).toContain(
+      `FROM ${MOBILE_SESSIONS_READ_PATTERN}, eu-west:${MOBILE_SESSIONS_READ_PATTERN}`
+    );
+    expect(mobileCrashGroupsQuery(indices, { start, end }).toRequest().query).toContain(
+      `FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}, eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
+    );
+  });
+
   it('reads the crash group summaries with their unmapped fields as null', () => {
-    expect(mobileCrashGroupsQuery({ start, end }).toRequest().query).toMatch(
+    expect(mobileCrashGroupsQuery(LOCAL_INDICES, { start, end }).toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}\\b`)
     );
   });
 
+  it("keeps the index of the latest crash group summary through the crashes' grouping", () => {
+    const { query } = mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'fp', {
+      start,
+      end,
+    }).toRequest();
+
+    // Both branches of the grouping drop any column they do not carry, and the final KEEP needs it
+    expect(query).toMatch(/FROM [^|]+ METADATA _index/);
+    expect(query).toContain('_index = LAST(_index, times)');
+    expect(query.match(/KEEP [^)|]*, _index\)/g)).toHaveLength(2);
+  });
+
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
-    const { query } = mobileReleasesQuery().toRequest();
+    const { query } = mobileReleasesQuery(LOCAL_INDICES).toRequest();
 
     expect(query).toContain('STATS sessions = COUNT(*) BY release = app.version');
     expect(query).toContain('SORT sessions DESC, release DESC');
@@ -213,7 +238,10 @@ describe('mobile summaries queries', () => {
   });
 
   it('buckets the sessions and crashed sessions by their start time', () => {
-    const { query } = mobileCrashRateSeriesQuery({ value: 300, unit: 's' }).toRequest();
+    const { query } = mobileCrashRateSeriesQuery(LOCAL_INDICES, {
+      value: 300,
+      unit: 's',
+    }).toRequest();
 
     expect(query).toContain('EVAL @timestamp = start_time');
     expect(query).toContain(
@@ -250,12 +278,15 @@ describe('withCrashesIn', () => {
   };
 
   it.each([
-    ['crash groups', mobileCrashGroupsQuery(range)],
-    ['crash group history', mobileCrashGroupHistoryQuery(['abc'], range)],
-    ['crash group breakdown', mobileCrashGroupBreakdownQuery('abc', 'releases', range)],
-    ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery('abc', range)],
-    ['crash releases', mobileCrashReleasesQuery(range)],
-    ['crash OS names', mobileCrashOsNamesQuery(range)],
+    ['crash groups', mobileCrashGroupsQuery(LOCAL_INDICES, range)],
+    ['crash group history', mobileCrashGroupHistoryQuery(LOCAL_INDICES, ['abc'], range)],
+    [
+      'crash group breakdown',
+      mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', range),
+    ],
+    ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'abc', range)],
+    ['crash releases', mobileCrashReleasesQuery(LOCAL_INDICES, range)],
+    ['crash OS names', mobileCrashOsNamesQuery(LOCAL_INDICES, range)],
   ])(
     'splits the summaries of the %s query in one FORK, then drops its branch column',
     (_name, query) => {
@@ -272,7 +303,7 @@ describe('withCrashesIn', () => {
   );
 
   it('keeps the summaries inside the range as stored, one row each', () => {
-    const { whole } = forkOf(mobileCrashGroupsQuery(range));
+    const { whole } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
 
     expect(printed(whole)).toEqual([
       'WHERE whole',
@@ -282,7 +313,7 @@ describe('withCrashesIn', () => {
   });
 
   it('counts and dates the summaries the range cuts through from their crashes in it', () => {
-    const { cutThrough } = forkOf(mobileCrashGroupsQuery(range));
+    const { cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
 
     expect(cutThrough.map(({ name }) => name)).toEqual([
       'where',
@@ -307,7 +338,7 @@ describe('withCrashesIn', () => {
 
   // FORK fails on branches whose columns differ, and the queries after it read all of these.
   it('keeps the same columns in both branches, in the same order', () => {
-    const { whole, cutThrough } = forkOf(mobileCrashGroupsQuery(range));
+    const { whole, cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
 
     expect(keptOf(whole)).toEqual([
       '`session.id`',
@@ -332,7 +363,10 @@ describe('withCrashesIn', () => {
 
 describe('mobileCrashGroupBreakdownQuery', () => {
   it('totals the grouped values before sorting and limiting them', () => {
-    const { query } = mobileCrashGroupBreakdownQuery('abc', 'releases', { start, end }).toRequest();
+    const { query } = mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', {
+      start,
+      end,
+    }).toRequest();
     const stats = query.indexOf('| STATS');
     const inlineStats = query.indexOf('| INLINE STATS');
     const sort = query.indexOf('| SORT');
@@ -347,7 +381,7 @@ describe('mobileCrashGroupBreakdownQuery', () => {
 
 describe('mobileReleaseFirstSeenQuery', () => {
   it('groups by release before taking the application first session, then drops empty releases', () => {
-    const { query } = mobileReleaseFirstSeenQuery().toRequest();
+    const { query } = mobileReleaseFirstSeenQuery(LOCAL_INDICES).toRequest();
     const stats = query.indexOf('| STATS first_seen = MIN(start_time) BY release = app.version');
     const inlineStats = query.indexOf('| INLINE STATS app_first_seen = MIN(first_seen)');
     const filter = query.indexOf('| WHERE release IS NOT NULL AND release != ""');
@@ -392,6 +426,7 @@ describe('getMobileFreezeReports', () => {
 
     const reports = await getMobileFreezeReports({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: end,
       end,
@@ -414,7 +449,13 @@ describe('getMobileFreezeReports', () => {
     const { esql, esClient } = setup({ anrs: 0, hangs: 1 });
     const longStart = end - 2 * FREEZE_REPORTS_LOOKBACK_MS;
 
-    await getMobileFreezeReports({ esClient, serviceName: 'shop', start: longStart, end });
+    await getMobileFreezeReports({
+      esClient,
+      indices: LOCAL_INDICES,
+      serviceName: 'shop',
+      start: longStart,
+      end,
+    });
 
     const [, request] = esql.mock.calls[0];
     expect(JSON.stringify(request.filter)).toContain(
@@ -426,7 +467,13 @@ describe('getMobileFreezeReports', () => {
     const { esClient } = setup(undefined);
 
     expect(
-      await getMobileFreezeReports({ esClient, serviceName: 'shop', start: end, end })
+      await getMobileFreezeReports({
+        esClient,
+        indices: LOCAL_INDICES,
+        serviceName: 'shop',
+        start: end,
+        end,
+      })
     ).toEqual({
       anr: false,
       hang: false,

@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
   sessionsLagThresholdSeconds,
   sessionsSummarizedFrom,
@@ -16,6 +17,7 @@ import { describeError } from '../../lib/helpers/errors';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
+  sessionsWaitSecondsOf,
   type SessionsPlatform,
 } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
@@ -73,7 +75,10 @@ export const getSummariesReach = async (
     const summarizedFrom = Date.parse(state.summarizedFrom ?? '');
     return {
       until,
-      lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
+      // The ingest watermark may leave the summaries a little further behind.
+      lagThresholdMs:
+        sessionsLagThresholdSeconds(task?.schedule?.interval, sessionsWaitSecondsOf(platform)) *
+        1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
       from: sessionsSummariesFrom(oldestWeek),
       summarizedFrom: Number.isNaN(summarizedFrom)
@@ -94,8 +99,17 @@ export const getSummariesReach = async (
 export const getMobileComparisonFrom = async (
   taskManager: TaskManagerStartContract | undefined,
   logger: Logger,
-  end: number
+  end: number,
+  {
+    remoteClusters,
+    isCrossProjectSearch,
+  }: Pick<DigitalExperienceIndices, 'remoteClusters' | 'isCrossProjectSearch'>
 ): Promise<number | null> => {
+  // The task's reach says nothing of a remote cluster's summaries, which have their own progress
+  // and retention: a delta against sessions they may lack would look like growth.
+  if (remoteClusters.length > 0 || isCrossProjectSearch) {
+    return null;
+  }
   const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
   return reach && end - reach.until <= reach.lagThresholdMs
     ? (reach.summarizedFrom ?? reach.from)

@@ -48,6 +48,8 @@ const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 const RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
+const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
+const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/settings';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -102,6 +104,8 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   frustration: emptyFrustration(),
   bounced: false,
   hasReplay: null,
+  cluster: null,
+  kibanaUrl: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
@@ -142,10 +146,32 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
 const respondWith = ({
   sessionsStatus = status(),
   list = listResponse(),
-}: { sessionsStatus?: SessionsStatus; list?: SessionListResponse | Error } = {}) =>
+  clusters = [],
+  clustersPending = false,
+}: {
+  sessionsStatus?: SessionsStatus;
+  list?: SessionListResponse | Error;
+  /** The remote clusters the views search, with whether each is up and has session summaries. */
+  clusters?: Array<{ name: string; isConnected: boolean; hasSessionSummaries: boolean | null }>;
+  /** The remote clusters' status never answers. */
+  clustersPending?: boolean;
+} = {}) =>
   mockFetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STATUS_ENDPOINT) {
       return sessionsStatus;
+    }
+    if (endpoint === SETTINGS_ENDPOINT) {
+      return {
+        settings: {
+          useAllRemoteClusters: false,
+          selectedRemoteClusters: clusters.map(({ name }) => name),
+        },
+        remoteClusters: clusters.map(({ name }) => ({ name, isConnected: true })),
+        isCrossProjectSearch: false,
+      };
+    }
+    if (endpoint === CLUSTERS_ENDPOINT) {
+      return clustersPending ? new Promise(() => {}) : { clusters };
     }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
@@ -233,12 +259,9 @@ beforeEach(() => {
 describe('SessionsTab', () => {
   describe('when sessions are not set up', () => {
     it('sets sessions up by itself for a user who can, once, then lists the sessions', async () => {
-      respondWith({ sessionsStatus: notSetUp() });
-      mockFetch.mockImplementationOnce(async () => ({
-        ...notSetUp(),
-        canEnable: true,
-        autoEnable: true,
-      }));
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: true },
+      });
       renderTab();
 
       expect(
@@ -246,6 +269,125 @@ describe('SessionsTab', () => {
       ).toBeInTheDocument();
       expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([[ENABLE_ENDPOINT, {}]]);
       expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('lists the sessions of a remote cluster that builds them, with this cluster building none', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: true },
+          { name: 'us-east', isConnected: false, hasSessionSummaries: false },
+        ],
+      });
+      renderTab();
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionRow-session-1')
+      ).toBeInTheDocument();
+      const callout = screen.getByTestId('digitalExperienceSessionsRemoteOnly');
+      expect(callout).toHaveTextContent('eu-west');
+      expect(callout).not.toHaveTextContent('us-east');
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+      expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([]);
+    });
+
+    it('offers turning sessions on here next to the remote ones, to a user who can', async () => {
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false },
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      });
+      renderTab();
+
+      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsRemoteOnlyEnable'));
+
+      await waitFor(() => expect(fetchesOf(ENABLE_ENDPOINT)).toHaveLength(1));
+    });
+
+    it('waits for the remote clusters, not showing the set up prompt in the meantime', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+        clustersPending: true,
+      });
+      renderTab();
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionsStatusLoading')
+      ).toBeInTheDocument();
+      await waitFor(() => expect(fetchesOf(CLUSTERS_ENDPOINT).length).toBeGreaterThan(0));
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('shows why turning sessions on failed next to the remote ones', async () => {
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false },
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      });
+      mockFetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === ENABLE_ENDPOINT) {
+          throw forbidden('Missing privileges: index:traces-*:read');
+        }
+        if (endpoint === STATUS_ENDPOINT) {
+          return { ...notSetUp(), canEnable: true, autoEnable: false };
+        }
+        if (endpoint === SETTINGS_ENDPOINT) {
+          return {
+            settings: { useAllRemoteClusters: false, selectedRemoteClusters: ['eu-west'] },
+            remoteClusters: [{ name: 'eu-west', isConnected: true }],
+            isCrossProjectSearch: false,
+          };
+        }
+        if (endpoint === CLUSTERS_ENDPOINT) {
+          return {
+            clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+          };
+        }
+        return listResponse();
+      });
+      renderTab();
+
+      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsRemoteOnlyEnable'));
+
+      expect(await screen.findByTestId('digitalExperienceSessionsEnableError')).toHaveTextContent(
+        'Missing privileges: index:traces-*:read'
+      );
+      expect(screen.getByTestId('digitalExperienceSessionsRemoteOnly')).toBeInTheDocument();
+    });
+
+    it('lists the sessions of the linked projects under cross-project search, with none built here', async () => {
+      respondWith({ sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false } });
+      const respond = mockFetch.getMockImplementation();
+      mockFetch.mockImplementation(async (endpoint: string, ...rest: unknown[]) => {
+        if (endpoint === SETTINGS_ENDPOINT) {
+          return {
+            settings: { useAllRemoteClusters: false, selectedRemoteClusters: [] },
+            remoteClusters: [],
+            isCrossProjectSearch: true,
+          };
+        }
+        return respond?.(endpoint, ...rest);
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsRemoteOnly')).toHaveTextContent(
+        'linked projects'
+      );
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('asks for sessions to be set up when no remote cluster is known to have them', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: false },
+          { name: 'us-east', isConnected: true, hasSessionSummaries: null },
+          { name: 'ap-south', isConnected: false, hasSessionSummaries: true },
+        ],
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsNotEnabled')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceSessionsRemoteOnly')).not.toBeInTheDocument();
     });
 
     it('shows why setting them up failed, with a button to try again', async () => {
@@ -667,7 +809,14 @@ describe('SessionsTab', () => {
   });
 
   it('retries a failed status check', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Gateway timeout'));
+    // Only the sessions status fails: the other requests of the tab answer as usual.
+    respondWith();
+    mockFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === STATUS_ENDPOINT) {
+        throw new Error('Gateway timeout');
+      }
+      return { clusters: [] };
+    });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsStatusError')).toHaveTextContent(

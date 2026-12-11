@@ -12,6 +12,7 @@ import { mockInitializeDrilldownsManager } from '@kbn/embeddable-plugin/public/m
 import type { PhaseEvent, PresentationContainer } from '@kbn/presentation-publishing';
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
+import { ESQLVariableType } from '@kbn/esql-types';
 import { ACTION_EXPLORE_DATA } from '../constants';
 import { discoverServiceMock } from '../../__mocks__/services';
 import { ChangePointGridRenderer } from './change_point_grid_renderer';
@@ -30,7 +31,84 @@ jest.mock('./change_point_grid_renderer', () => ({
   ChangePointGridRenderer: jest.fn(() => <div data-test-subj="changePointGridRenderer" />),
 }));
 
+const esql = 'FROM logs-* | CHANGE_POINT count ON @timestamp';
+const searchContext = {
+  timeRange: { from: 'now-15m', to: 'now' },
+  filters: [],
+  esqlVariables: [],
+  isApproximate: false,
+  projectRouting: undefined,
+};
+
+const buildPanel = async (applyDashboardContext: boolean) => {
+  const parentApi = {} as PresentationContainer;
+  const uuid = 'change-point-grid';
+  const factory = getChangePointGridEmbeddableFactory({ discoverServices: discoverServiceMock });
+  const { api } = await factory.buildEmbeddable({
+    initializeDrilldownsManager: mockInitializeDrilldownsManager,
+    uuid,
+    parentApi,
+    initialState: { esql, apply_dashboard_context: applyDashboardContext },
+    finalizeApi: (apiRegistration) => ({
+      ...apiRegistration,
+      uuid,
+      type: factory.type,
+      parentApi,
+      phase$: new BehaviorSubject<PhaseEvent | undefined>(undefined),
+    }),
+  });
+  const { searchContext$ } = jest.mocked(initializeChangePointGridFetch).mock.lastCall![0];
+  return { api, searchContext$ };
+};
+
 describe('getChangePointGridEmbeddableFactory', () => {
+  describe('Explore in Discover', () => {
+    afterEach(() => jest.clearAllMocks());
+
+    it('opens in Discover with its query and time range once its search context is ready', async () => {
+      const { api, searchContext$ } = await buildPanel(true);
+      expect(api.canOpenInDiscover$.getValue()).toBe(false);
+      expect(await api.getDiscoverParams()).toBeUndefined();
+
+      searchContext$.next(searchContext);
+      expect(api.canOpenInDiscover$.getValue()).toBe(true);
+      expect(await api.getDiscoverParams()).toEqual({
+        query: { esql },
+        timeRange: searchContext.timeRange,
+        esqlApproximation: false,
+      });
+    });
+
+    it('opens a static panel with its saved context', async () => {
+      const { api, searchContext$ } = await buildPanel(false);
+      searchContext$.next({
+        ...searchContext,
+        timeRange: { from: '2020-01-01T00:00:00.000Z', to: '2020-01-02T00:00:00.000Z' },
+        inputQuery: { query: 'host:web', language: 'kuery' },
+      });
+
+      expect(await api.getDiscoverParams()).toEqual(
+        expect.objectContaining({
+          timeRange: { from: '2020-01-01T00:00:00.000Z', to: '2020-01-02T00:00:00.000Z' },
+          query: {
+            esql: 'FROM logs-*\n| WHERE KQL("""host:web""") | CHANGE_POINT count ON @timestamp',
+          },
+        })
+      );
+    });
+
+    it('cannot open a static panel that stored ES|QL variables in Discover', async () => {
+      const { api, searchContext$ } = await buildPanel(false);
+      searchContext$.next({
+        ...searchContext,
+        esqlVariables: [{ key: 'service', value: 'orders', type: ESQLVariableType.VALUES }],
+      });
+
+      expect(api.canOpenInDiscover$.getValue()).toBe(false);
+      expect(await api.getDiscoverParams()).toBeUndefined();
+    });
+  });
+
   it('shows a loading indicator until the first results arrive', async () => {
     const parentApi = {} as PresentationContainer;
     const uuid = 'change-point-grid';
@@ -58,7 +136,6 @@ describe('getChangePointGridEmbeddableFactory', () => {
       { esql: 'FROM logs-* | CHANGE_POINT count ON @timestamp' },
     ]);
     expect(api.approximationApplied$.getValue()).toBeUndefined();
-    expect(api.applyDashboardContext).toBe(true);
     expect(api.defaultTitle$?.getValue()).toBe('Change points in logs-*');
     expect(api.serializeState()).toEqual({
       esql: 'FROM logs-* | CHANGE_POINT count ON @timestamp',
