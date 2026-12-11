@@ -38,6 +38,7 @@ export interface SamlSessionManagerOptions {
   cloudUsersFilePath: string;
   customSamlRealm?: CustomSamlRealmOptions;
   log: ToolingLog;
+  cloudLoginRetryBudgetMs?: number;
 }
 
 /**
@@ -75,6 +76,7 @@ export class SamlSessionManager {
   private readonly cloudHostName?: string;
   private readonly cloudUsersFilePath: string;
   private readonly cloudSessionCache?: CloudSessionCache;
+  private readonly cloudLoginRetryBudgetMs?: number;
   private readonly customSamlRealm?: CustomSamlRealmOptions;
 
   constructor(options: SamlSessionManagerOptions) {
@@ -98,6 +100,7 @@ export class SamlSessionManager {
     this.cloudSessionCache = options.isCloud
       ? createCloudSessionCache({ log: options.log })
       : undefined;
+    this.cloudLoginRetryBudgetMs = options.cloudLoginRetryBudgetMs;
     this.sessionCache = new Map<Role, Session>();
     this.roleToUserMap = new Map<Role, User>();
     this.supportedRoles = options.supportedRoles;
@@ -226,6 +229,7 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
         kbnVersion,
         log: this.log,
         sessionCache: this.cloudSessionCache,
+        cloudLoginRetryBudgetMs: this.cloudLoginRetryBudgetMs,
       });
     } else {
       this.log.debug(`Creating new local SAML session for role '${role}'`);
