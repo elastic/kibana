@@ -58,6 +58,10 @@ export type {
 } from './types';
 export type { ArtifactTypeDefinition, ArtifactReferenceDescriptor } from './lib/artifact_types';
 export type { BuilderTypeDefinition } from './lib/builder_types';
+export type {
+  RuleTemplateProvider,
+  RuleTemplateProviderContext,
+} from './lib/rule_template_providers';
 export type { FindRulesArgs, CreateRulesClientOptions } from './lib/rules_client';
 export type { FindActionPoliciesArgs } from './lib/action_policy_client';
 export type { AlertStatusChangedOptIn } from './lib/alert_status_changed';

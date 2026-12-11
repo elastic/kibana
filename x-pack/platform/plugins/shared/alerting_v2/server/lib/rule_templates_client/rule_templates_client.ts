@@ -8,7 +8,7 @@
 import Boom from '@hapi/boom';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import { inject, injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
 import type {
   FindRuleTemplatesResponse,
   RuleResponse,
@@ -19,6 +19,7 @@ import { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../../common/saved_object_ty
 import { buildSoSearch } from '../build_so_search';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import { getRuleTemplateNotFoundMessage } from '../errors/rule_template_error_messages';
+import { RuleTemplateProviderRegistry } from '../rule_template_providers';
 import { RulesClient } from '../rules_client';
 import {
   LoggerServiceToken,
@@ -43,8 +44,50 @@ import {
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 20;
 
+const matchesProviderFilters = (
+  template: RuleTemplateResponse,
+  params: FindRuleTemplatesArgs
+): boolean => {
+  const { name, description, tags: templateTags = [] } = template.rule.metadata;
+
+  if (params.tags?.length && !params.tags.some((tag) => templateTags.includes(tag))) {
+    return false;
+  }
+
+  if (
+    params.excludedTags?.length &&
+    params.excludedTags.some((tag) => templateTags.includes(tag))
+  ) {
+    return false;
+  }
+
+  const trimmedSearch = params.search?.trim().toLowerCase();
+  if (trimmedSearch) {
+    const terms = trimmedSearch.split(/\s+/);
+    const haystack = [name, description ?? '', ...templateTags, template.rule.query.base]
+      .join(' ')
+      .toLowerCase();
+    if (!terms.every((term) => haystack.includes(term))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const sortProviderTemplates = (
+  templates: RuleTemplateResponse[],
+  sortOrder: 'asc' | 'desc' = 'asc'
+): RuleTemplateResponse[] => {
+  const dir = sortOrder === 'desc' ? -1 : 1;
+  return [...templates].sort(
+    (a, b) => a.rule.metadata.name.localeCompare(b.rule.metadata.name) * dir
+  );
+};
+
 /**
- * Access to the alerting v2 rule templates installed by Fleet packages.
+ * Access to the alerting v2 rule templates installed by Fleet packages and
+ * registered dynamically by Kibana plugins via `RuleTemplateProviderRegistry`.
  * Templates are never written through this API. The library UI reads them and
  * installs one by creating a rule from it, which records the template on the
  * new rule's `metadata.template`.
@@ -57,7 +100,10 @@ export class RuleTemplatesClient {
     @inject(RuleTemplateSavedObjectsClientToken)
     private readonly savedObjectsClient: SavedObjectsClientContract,
     @inject(LoggerServiceToken) logger: LoggerServiceContract,
-    @inject(RulesClient) private readonly rulesClient: RulesClient
+    @inject(RulesClient) private readonly rulesClient: RulesClient,
+    @optional()
+    @inject(RuleTemplateProviderRegistry)
+    private readonly providerRegistry?: RuleTemplateProviderRegistry
   ) {
     this.logger = logger.forSubsystem('ruleTemplateClient');
   }
@@ -69,10 +115,14 @@ export class RuleTemplatesClient {
     const perPage = params.perPage ?? DEFAULT_PER_PAGE;
     const search = buildSoSearch(params.search);
 
-    const res = await this.savedObjectsClient.find<RuleTemplateSavedObjectAttributes>({
+    const providerTemplates = await this.resolveProviderTemplates();
+    const matchedProviders = sortProviderTemplates(
+      providerTemplates.filter((template) => matchesProviderFilters(template, params)),
+      params.sortOrder
+    );
+
+    const commonFindParams = {
       type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
-      page,
-      perPage,
       filter: buildFindRuleTemplatesFilter(params.tags, params.excludedTags),
       sortField: mapSortField(params.sortField),
       sortOrder: params.sortOrder ?? 'asc',
@@ -83,12 +133,50 @@ export class RuleTemplatesClient {
             defaultSearchOperator: 'AND' as const,
           }
         : {}),
-    });
+    };
 
-    const items = res.saved_objects.flatMap((so) => {
-      const item = this.tryTransformRuleTemplate(so.id, so.attributes);
-      return item ? [item] : [];
-    });
+    let items: RuleTemplateResponse[];
+    let total: number;
+
+    if (matchedProviders.length === 0) {
+      const res = await this.savedObjectsClient.find<RuleTemplateSavedObjectAttributes>({
+        ...commonFindParams,
+        page,
+        perPage,
+      });
+
+      items = res.saved_objects.flatMap((so) => {
+        const item = this.tryTransformRuleTemplate(so.id, so.attributes);
+        return item ? [item] : [];
+      });
+      total = res.total;
+    } else {
+      const start = (page - 1) * perPage;
+      const end = start + perPage;
+      const pageProviders = matchedProviders.slice(start, end);
+      const soStart = Math.max(0, start - matchedProviders.length);
+      const soNeeded = Math.max(0, perPage - pageProviders.length);
+
+      const res = await this.savedObjectsClient.find<RuleTemplateSavedObjectAttributes>({
+        ...commonFindParams,
+        page: 1,
+        perPage: soNeeded === 0 ? 0 : Math.min(10000, soStart + soNeeded),
+      });
+
+      const providerIds = new Set(matchedProviders.map(({ id }) => id));
+      const soItems = res.saved_objects
+        .slice(soStart, soStart + soNeeded)
+        .flatMap((so) => {
+          if (providerIds.has(so.id)) {
+            return [];
+          }
+          const item = this.tryTransformRuleTemplate(so.id, so.attributes);
+          return item ? [item] : [];
+        });
+
+      items = [...pageProviders, ...soItems];
+      total = matchedProviders.length + res.total;
+    }
 
     const ruleCounts = await this.tryGetRuleCounts(items.map(({ id }) => id));
 
@@ -96,13 +184,19 @@ export class RuleTemplatesClient {
       items: ruleCounts
         ? items.map((item) => ({ ...item, rule_count: ruleCounts[item.id] ?? 0 }))
         : items,
-      total: res.total,
+      total,
       page,
       per_page: perPage,
     };
   }
 
   public async getRuleTemplate({ id }: GetRuleTemplateArgs): Promise<RuleTemplateResponse> {
+    const providerTemplates = await this.resolveProviderTemplates();
+    const providerMatch = providerTemplates.find((template) => template.id === id);
+    if (providerMatch) {
+      return providerMatch;
+    }
+
     const so = await this.getRuleTemplateSo(id);
     const item = this.tryTransformRuleTemplate(so.id, so.attributes);
     if (!item) {
@@ -123,18 +217,41 @@ export class RuleTemplatesClient {
   }
 
   public async getTags({ search }: RuleTemplateTagsParams = {}): Promise<string[]> {
-    const result = await this.savedObjectsClient.find<RuleTemplateSavedObjectAttributes>({
-      type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
-      perPage: 0,
-      filter: buildEngineV2Filter(),
-      aggs: buildRuleTemplateTagsAggregation(search),
-    });
+    const [result, providerTemplates] = await Promise.all([
+      this.savedObjectsClient.find<RuleTemplateSavedObjectAttributes>({
+        type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+        perPage: 0,
+        filter: buildEngineV2Filter(),
+        aggs: buildRuleTemplateTagsAggregation(search),
+      }),
+      this.resolveProviderTemplates(),
+    ]);
 
     const aggregations = result.aggregations as
       | { tags?: { buckets: Array<{ key: string }> } }
       | undefined;
 
-    return aggregations?.tags?.buckets.map(({ key }) => key) ?? [];
+    const soTags = aggregations?.tags?.buckets.map(({ key }) => key) ?? [];
+    if (providerTemplates.length === 0) {
+      return soTags;
+    }
+
+    const searchLower = search?.trim().toLowerCase();
+    const providerTags = providerTemplates
+      .flatMap((template) => template.rule.metadata.tags ?? [])
+      .filter((tag) => (!searchLower ? true : tag.toLowerCase().includes(searchLower)));
+
+    return Array.from(new Set([...soTags, ...providerTags])).sort((a, b) => a.localeCompare(b));
+  }
+
+  private async resolveProviderTemplates(): Promise<RuleTemplateResponse[]> {
+    if (!this.providerRegistry) {
+      return [];
+    }
+    return this.providerRegistry.resolveAll(
+      { savedObjectsClient: this.savedObjectsClient },
+      this.logger
+    );
   }
 
   /**
