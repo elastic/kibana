@@ -428,15 +428,17 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         } as never
       );
 
-      const registration = coreSetup.http.registerRouteHandlerContext.mock.calls.find(
-        ([name]) => name === 'alertzero'
-      );
-      expect(registration).toBeDefined();
-      const [, handler] = registration!;
+      expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
+      const [[contextName, provider]] = coreSetup.http.registerRouteHandlerContext.mock.calls;
+      expect(contextName).toBe('alertzero');
       const request = httpServerMock.createKibanaRequest();
 
       await expect(
-        handler({ licensing: Promise.resolve({ license: undefined }) }, request)
+        provider(
+          { licensing: Promise.resolve({ license: undefined }) } as never,
+          request,
+          httpServerMock.createResponseFactory()
+        )
       ).resolves.toEqual(expect.objectContaining({ isSpaceSupported: false }));
       expect(spaces.spacesService.getActiveSpace).toHaveBeenCalledWith(request);
     });
