@@ -9,16 +9,20 @@ import { apmRuleTypeAlertFieldMap } from './register_apm_rule_types';
 import { SERVICE_GROUP_SUPPORTED_FIELDS } from '../../../common/service_groups';
 
 describe('apmRuleTypeAlertFieldMap', () => {
-  it.each(['labels', 'resource.attributes'])(
-    'maps %s as a dynamic object so service group filters can be applied to alerts',
-    (field) => {
-      expect(apmRuleTypeAlertFieldMap).toHaveProperty([field], {
-        type: 'object',
-        dynamic: true,
-        required: false,
-      });
-    }
-  );
+  it('maps labels as a dynamic object so service group filters can be applied to alerts', () => {
+    expect(apmRuleTypeAlertFieldMap).toHaveProperty('labels', {
+      type: 'object',
+      dynamic: true,
+      required: false,
+    });
+  });
+
+  it('maps resource.attributes as flattened, like in the OpenTelemetry source indices', () => {
+    expect(apmRuleTypeAlertFieldMap).toHaveProperty(['resource.attributes'], {
+      type: 'flattened',
+      required: false,
+    });
+  });
 
   it('maps every field supported by service groups', () => {
     const mappedFields = Object.keys(apmRuleTypeAlertFieldMap);

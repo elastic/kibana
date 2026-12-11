@@ -99,9 +99,9 @@ export const apmRuleTypeAlertFieldMap = {
     dynamic: true,
     required: false,
   },
+  // Mirrors the `flattened` mapping of OpenTelemetry resource attributes in the source indices
   [OTEL_RESOURCE_ATTRIBUTES]: {
-    type: 'object',
-    dynamic: true,
+    type: 'flattened',
     required: false,
   },
 };
