@@ -9,6 +9,7 @@ import type { Subscription } from 'rxjs';
 import { first } from 'rxjs';
 import { BehaviorSubject, debounceTime, filter, map, merge, skip } from 'rxjs';
 import fastIsEqual from 'fast-deep-equal';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { PaletteRegistry } from '@kbn/coloring';
@@ -145,7 +146,8 @@ export function initializeReduxSync({
 
   const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
   const query$ = new BehaviorSubject<AggregateQuery | Query | undefined>(undefined);
-  const { filters, query } = savedMap.getAttributes();
+  const { filters: asCodeFilters, query } = savedMap.getAttributes();
+  const filters = toStoredFilters(asCodeFilters);
   if (filters) {
     filters$.next(filters);
   }

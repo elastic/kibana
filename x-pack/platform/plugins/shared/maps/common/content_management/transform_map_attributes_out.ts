@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/server';
+import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { DataViewSpec } from '@kbn/data-views-types';
 import type { TimeRange } from '@kbn/es-query';
 import type { MapAttributes, StoredLayer, StoredMapAttributes } from '../../server';
@@ -41,15 +42,17 @@ function parseLayerListJSON(layerListJSON?: string) {
 
 function parseMapStateJSON(mapStateJSON?: string) {
   const parsedMapState = parseJSON<{ [key: string]: unknown }>({}, mapStateJSON);
-  const { refreshConfig, timeFilters, adHocDataViews, ...rest } = dropUnknownKeys(
+  const { refreshConfig, timeFilters, adHocDataViews, filters, ...rest } = dropUnknownKeys(
     parsedMapState,
     mapStateKeys
   ) as Partial<Omit<MapAttributes, 'adHocDataViews'>> & {
     refreshConfig: StoredRefreshInterval;
+    filters?: unknown[];
     adHocDataViews?: DataViewSpec[];
   };
   return {
     ...rest,
+    ...(filters ? { filters: fromStoredFilters(filters) } : {}),
     ...(refreshConfig
       ? { refreshInterval: { pause: refreshConfig.isPaused, value: refreshConfig.interval } }
       : {}),
