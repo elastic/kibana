@@ -127,6 +127,20 @@ describe('Dropbox', () => {
     });
   });
 
+  describe('namespace-relative paths', () => {
+    it.each(['ns:1522576049', 'ns:1522576049/cupcake.png', 'ns:1522576049/folder/file.txt'])(
+      'accepts %s',
+      (path) => {
+        expect(() => parse('getFileMetadata', { path })).not.toThrow();
+        expect(() => parse('listFolder', { path })).not.toThrow();
+      }
+    );
+
+    it.each(['ns:', 'ns:abc/file.txt', 'ns:123file.txt'])('rejects %s', (path) => {
+      expect(() => parse('getFileMetadata', { path })).toThrow();
+    });
+  });
+
   describe('whoAmI action', () => {
     it('is exposed as a tool', () => {
       expect(Dropbox.actions.whoAmI.isTool).toBe(true);
