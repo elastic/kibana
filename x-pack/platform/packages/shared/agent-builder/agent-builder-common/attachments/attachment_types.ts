@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z } from '@kbn/zod/v4';
 
 /**
  * List of internal / built-in attachment types.
@@ -107,15 +107,13 @@ export interface ScreenContextAttachmentData {
  */
 export const CONNECTOR_TAG_PREFIX = 'connector:';
 
-export const connectorAttachmentDataSchema = lazySchema(() => z.object({
+export const connectorAttachmentDataSchema = z.object({
   connector_id: z.string(),
   connector_name: z.string(),
   connector_type: z.string(),
   /** Explicit allowlist of sub-actions; omit for recommended (isTool) actions. */
   selected_actions: z.array(z.string()).optional(),
-  /** Pinned connector spec version when the saved connector records one. */
-  spec_version: z.string().max(64).optional(),
-}));
+});
 
 /**
  * Data for a connector attachment.
@@ -129,8 +127,6 @@ export interface ConnectorAttachmentData {
   connector_type: string;
   /** Explicit allowlist of sub-actions; omit for recommended (isTool) actions. */
   selected_actions?: string[];
-  /** Pinned connector spec version when the saved connector records one. */
-  spec_version?: string;
 }
 
 export type AttachmentDataOf<Type extends AttachmentType> = AttachmentDataMap[Type];

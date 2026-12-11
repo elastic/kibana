@@ -43,7 +43,7 @@ import { internalApiPath } from '../../../common/constants';
 import { AGENT_BUILDER_READ_SECURITY, TOOLS_WRITE_SECURITY } from '../route_security';
 import { getToolTypeInfo, bulkCreateMcpTools } from '../../services/tools/utils';
 import { getMcpToolsHealth, getNotMcpConnectorMessage } from '../../services/tools/tool_types/mcp';
-import { resolveConnectorSpec, toConnectorItem } from '../utils';
+import { resolveConnectorSpecOrMetadata, toConnectorItem } from '../utils';
 
 const PER_USER_AUTH_MODE = 'per-user';
 
@@ -554,14 +554,12 @@ export function registerInternalToolsRoutes({
         const key = `${actionTypeId}@${specVersion ?? ''}`;
         const cached = specLookups.get(key);
         if (cached) return cached;
-        // A version that cannot be resolved lists no sub-actions, so none are advertised.
-        const lookup = resolveConnectorSpec(specProvider, actionTypeId, specVersion).catch(
-          (error: Error) => {
-            logger.warn(
-              `Failed to resolve spec '${specVersion}' for connector type '${actionTypeId}': ${error.message}`
-            );
-            return undefined;
-          }
+        // A version that cannot be resolved lists no sub-actions but keeps the type metadata.
+        const lookup = resolveConnectorSpecOrMetadata(
+          specProvider,
+          actionTypeId,
+          specVersion,
+          logger
         );
         specLookups.set(key, lookup);
         return lookup;
@@ -623,10 +621,11 @@ export function registerInternalToolsRoutes({
         actionsStart: pluginsStart.actions,
         actionsClient,
       });
-      const spec = await resolveConnectorSpec(
+      const spec = await resolveConnectorSpecOrMetadata(
         specProvider,
         connector.actionTypeId,
-        connector.specVersion
+        connector.specVersion,
+        logger
       );
 
       return response.ok<GetConnectorResponse>({

@@ -6,6 +6,7 @@
  */
 
 import type { Connector } from '@kbn/actions-plugin/server';
+import type { Logger } from '@kbn/logging';
 import type {
   ConnectorSpecDetailInfo,
   ConnectorSpecInfo,
@@ -58,6 +59,30 @@ export const resolveConnectorSpec = async (
   specVersion
     ? specProvider.getSpecDetail(actionTypeId, { specVersion })
     : specProvider.getSpec(actionTypeId);
+
+/**
+ * Like `resolveConnectorSpec`, but a pinned version that cannot be resolved does not fail
+ * the caller. It lists no sub-actions, so another version's actions are never advertised,
+ * and keeps the default summary's metadata, so flags such as `isEarsExperimental` still apply.
+ */
+export const resolveConnectorSpecOrMetadata = async (
+  specProvider: ConnectorSpecProvider,
+  actionTypeId: string,
+  specVersion: string | undefined,
+  logger: Logger
+): Promise<ConnectorSpecInfo | ConnectorSpecDetailInfo | undefined> => {
+  try {
+    return await resolveConnectorSpec(specProvider, actionTypeId, specVersion);
+  } catch (error) {
+    logger.warn(
+      `Failed to resolve spec '${specVersion}' for connector type '${actionTypeId}': ${
+        (error as Error).message
+      }`
+    );
+    const summary = specProvider.getSpec(actionTypeId);
+    return summary ? { ...summary, actions: [] } : undefined;
+  }
+};
 
 export const toConnectorItem = (
   connector: Connector,

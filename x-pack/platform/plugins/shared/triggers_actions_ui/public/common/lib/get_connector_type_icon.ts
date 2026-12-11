@@ -16,7 +16,7 @@ const DEFAULT_ICON = 'plugs';
 
 /**
  * Resolves the icon of a connector type, in order: the icon its spec serves (an EUI glyph
- * name or a relative internal URL), the in-tree icon, the icon of a registered UI type,
+ * name or a relative `/internal/` URL), the in-tree icon, the icon of a registered UI type,
  * and a generic plug.
  */
 export function resolveConnectorTypeIcon({
@@ -32,7 +32,7 @@ export function resolveConnectorTypeIcon({
 }): IconType {
   const trimmedSpecIcon = specIcon?.trim();
   if (trimmedSpecIcon) {
-    return trimmedSpecIcon.startsWith('/') && basePath
+    return trimmedSpecIcon.startsWith('/internal/') && basePath
       ? basePath.prepend(trimmedSpecIcon)
       : trimmedSpecIcon;
   }

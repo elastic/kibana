@@ -64,6 +64,33 @@ describe('resolveConnectorTypeIcon', () => {
       ).toBe('/internal/actions/icons/catalog-only');
     });
 
+    it.each(['//host/icon.svg', '/static/icon.svg', 'https://example.com/icon.svg'])(
+      'does not prepend the base path to %s',
+      (specIcon) => {
+        expect(
+          resolveConnectorTypeIcon({
+            actionTypeId: '.catalog-only',
+            specIcon,
+            actionTypeRegistry: createRegistry(),
+            basePath,
+          })
+        ).toBe(specIcon);
+        expect(basePath.prepend).not.toHaveBeenCalled();
+      }
+    );
+
+    it('falls through to the next source for a whitespace-only spec icon', () => {
+      expect(
+        resolveConnectorTypeIcon({
+          actionTypeId: '.legacy',
+          specIcon: '   ',
+          actionTypeRegistry: createRegistry({ '.legacy': 'logoEmail' }),
+          basePath,
+        })
+      ).toBe('logoEmail');
+      expect(basePath.prepend).not.toHaveBeenCalled();
+    });
+
     it('wins over the in-tree icon and the registry icon', () => {
       expect(
         resolveConnectorTypeIcon({

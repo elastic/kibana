@@ -444,7 +444,7 @@ describe('connectorSmlType', () => {
       });
     });
 
-    it('copies the pinned specVersion onto spec_version', async () => {
+    it('does not put the pinned specVersion on the attachment data', async () => {
       mockSavedObjectsClient.get.mockResolvedValue({
         id: 'conn-1',
         type: 'action',
@@ -464,7 +464,6 @@ describe('connectorSmlType', () => {
           connector_id: 'conn-1',
           connector_name: 'My Catalog',
           connector_type: '.catalog-only',
-          spec_version: '1.0',
         },
       });
     });

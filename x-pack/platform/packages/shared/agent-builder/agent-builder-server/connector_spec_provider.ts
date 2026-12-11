@@ -120,7 +120,8 @@ export const createActionsConnectorSpecProvider = ({
       const { metadata, authTypeIds, isEarsExperimental, skill, actions } =
         await actionsClient.getConnectorSpec({
           id: connectorTypeId,
-          ...(options?.specVersion !== undefined ? { specVersion: options.specVersion } : {}),
+          // An empty version means unpinned, as everywhere else a pin is read.
+          ...(options?.specVersion ? { specVersion: options.specVersion } : {}),
         });
       // The pinned version's fields win; the default summary fills in what the version omits.
       const icon = metadata?.icon ?? summary.icon;

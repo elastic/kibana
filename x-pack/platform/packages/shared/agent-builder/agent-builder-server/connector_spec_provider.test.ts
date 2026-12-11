@@ -135,6 +135,14 @@ describe('connector spec provider', () => {
     });
   });
 
+  it('treats an empty specVersion as unpinned', async () => {
+    await provider.getSpecDetail(CATALOG_CONNECTOR_TYPE_ID, { specVersion: '' });
+
+    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
+      id: CATALOG_CONNECTOR_TYPE_ID,
+    });
+  });
+
   it('lists the registry once per provider, however many lookups follow', () => {
     const listTypes = jest.fn(actionsStart.listTypes);
     const countingProvider = createConnectorSpecProvider({ actionsStart: { listTypes } });

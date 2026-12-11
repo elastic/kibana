@@ -26,6 +26,7 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
   let mockGetAll: jest.Mock;
   let mockListTypes: jest.Mock;
   let mockStartListTypes: jest.Mock;
+  let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 
   const mockCtx = {
     licensing: Promise.resolve({
@@ -53,6 +54,7 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
+    mockLogger = loggingSystemMock.createLogger();
     mockGetAll = jest.fn().mockResolvedValue(connectorFixtures);
     mockGet = jest.fn();
     mockGetConnectorSpec = jest.fn();
@@ -126,7 +128,7 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
       router: mockRouter,
       coreSetup,
       getInternalServices: jest.fn(),
-      logger: loggingSystemMock.createLogger(),
+      logger: mockLogger,
       pluginsSetup: {},
     } as unknown as RouteDependencies);
   });
@@ -247,14 +249,22 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
       expect(connectors.find(({ id }) => id === 'unpinned')?.subActions).toHaveLength(2);
     });
 
-    it('lists no sub-actions for a connector whose pinned version cannot be resolved', async () => {
+    it('lists no sub-actions but keeps the spec metadata for a connector whose pinned version cannot be resolved', async () => {
       mockGetAll.mockResolvedValue([catalogConnector('pinned', '9.9'), catalogConnector('ok')]);
       mockGetConnectorSpec.mockRejectedValue(new Error('Unknown spec_version'));
 
       const connectors = await list();
 
-      expect(connectors.find(({ id }) => id === 'pinned')?.subActions).toEqual([]);
+      expect(connectors.find(({ id }) => id === 'pinned')).toMatchObject({
+        subActions: [],
+        isEarsExperimental: true,
+        icon: '/internal/actions/icons/catalog-only',
+        typeDisplayName: 'Catalog only',
+      });
       expect(connectors.find(({ id }) => id === 'ok')?.subActions).toHaveLength(2);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Failed to resolve spec '9.9'")
+      );
     });
 
     it('returns the spec metadata and pinned sub-actions from _get_connector', async () => {
@@ -277,6 +287,28 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
         icon: '/internal/actions/icons/catalog-only',
         subActions: [{ name: 'listThings' }],
       });
+    });
+
+    it('returns no sub-actions but keeps the spec metadata from _get_connector when the pinned version cannot be resolved', async () => {
+      mockGet.mockResolvedValue(catalogConnector('c1', '9.9'));
+      mockGetConnectorSpec.mockRejectedValue(new Error('Unknown spec_version'));
+
+      const result = (await getConnectorHandler(
+        mockCtx,
+        { params: { connectorId: 'c1' } },
+        mockResponse
+      )) as { body: { connector: ListedConnector } };
+
+      expect(result.body.connector).toMatchObject({
+        id: 'c1',
+        subActions: [],
+        isEarsExperimental: true,
+        icon: '/internal/actions/icons/catalog-only',
+        typeDisplayName: 'Catalog only',
+      });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Failed to resolve spec '9.9'")
+      );
     });
 
     it('returns the default spec from _get_connector for an unpinned connector', async () => {
