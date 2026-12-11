@@ -31107,7 +31107,6 @@
     "xpack.fleet.agentActivityFlyout.abortUpgradeButtom": "キャンセル",
     "xpack.fleet.agentActivityFlyout.activityLogText": "Elasticエージェント運用のアクティビティログがここに表示されます。",
     "xpack.fleet.agentActivityFlyout.cancelledDescription": "{date}にキャンセルされました",
-    "xpack.fleet.agentActivityFlyout.cancelledTitle": "エージェント{cancelledText}がキャンセルされました",
     "xpack.fleet.agentActivityFlyout.cancelUnenrollButton": "登録解除をキャンセル",
     "xpack.fleet.agentActivityFlyout.clearSelectedDateutton": "選択日付を消去",
     "xpack.fleet.agentActivityFlyout.closeBtn": "閉じる",

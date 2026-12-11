@@ -31041,7 +31041,6 @@
     "xpack.fleet.agentActivityFlyout.abortUpgradeButtom": "Abbrechen",
     "xpack.fleet.agentActivityFlyout.activityLogText": "Das Aktivitätsprotokoll der Elastic-Agent-Operationen wird hier angezeigt.",
     "xpack.fleet.agentActivityFlyout.cancelledDescription": "Storniert am {date}",
-    "xpack.fleet.agentActivityFlyout.cancelledTitle": "Agent {cancelledText} abgebrochen",
     "xpack.fleet.agentActivityFlyout.cancelUnenrollButton": "Abmeldung abbrechen",
     "xpack.fleet.agentActivityFlyout.clearSelectedDateutton": "Ausgewähltes Datum löschen",
     "xpack.fleet.agentActivityFlyout.closeBtn": "Schließen",
