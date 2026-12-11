@@ -18,8 +18,10 @@ import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
   ES_CLIENT_AUTHENTICATION_HEADER,
+  SESSION_ERROR_REASON_HEADER,
 } from '../../../common/constants';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
+import { LogoutReason } from '../../../common/types';
 import { InvalidGrantError } from '../../errors';
 import { securityMock } from '../../mocks';
 import { sessionMock } from '../../session_management/session.mock';
@@ -2216,7 +2218,9 @@ describe('SAMLAuthenticationProvider', () => {
           new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
         );
 
-        const refreshFailureReason = new Boom.Boom('Authentication failed');
+        const refreshFailureReason = Boom.unauthorized(
+          '[0x0E0AA3/AUTHENTICATION.TOKEN] Client authentication failed'
+        );
         mockOptions.uiam?.refreshSessionTokens.mockRejectedValue(refreshFailureReason);
 
         await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
@@ -2234,6 +2238,81 @@ describe('SAMLAuthenticationProvider', () => {
 
         expect(request.headers).not.toHaveProperty('authorization');
         expect(request.headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
+      });
+
+      describe('when the session can no longer be refreshed', () => {
+        const sessionValue = sessionMock.createValue({
+          state: {
+            accessToken: 'essu_dev_expired-token',
+            refreshToken: 'essu_dev_expired-refresh-token',
+            realm: 'cloud-saml-kibana',
+          },
+        });
+        const sessionExpiredResult = AuthenticationResult.failed(
+          Boom.unauthorized(InvalidGrantError.expiredOrInvalidRefreshToken().message),
+          { authResponseHeaders: { [SESSION_ERROR_REASON_HEADER]: LogoutReason.SESSION_EXPIRED } }
+        );
+
+        beforeEach(() => {
+          mockScopedClusterClient.asCurrentUser.security.authenticate.mockRejectedValue(
+            new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
+          );
+          mockOptions.uiam?.refreshSessionTokens.mockRejectedValue(
+            InvalidGrantError.expiredOrInvalidRefreshToken()
+          );
+        });
+
+        it('re-captures URL and re-initiates the handshake for non-AJAX requests.', async () => {
+          mockOptions.getRequestOriginalURL.mockReturnValue(
+            '/mock-server-basepath/s/foo/some-path?auth_provider_hint=cloud-saml-kibana'
+          );
+          const request = httpServerMock.createKibanaRequest({
+            path: '/s/foo/some-path',
+            headers: {},
+          });
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            AuthenticationResult.redirectTo(
+              '/mock-server-basepath/internal/security/capture-url?next=%2Fmock-server-basepath%2Fs%2Ffoo%2Fsome-path%3Fauth_provider_hint%3Dcloud-saml-kibana',
+              { state: null }
+            )
+          );
+
+          expect(mockOptions.getRequestOriginalURL).toHaveBeenCalledWith(request, [
+            [AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER, ELASTIC_CLOUD_SSO_REALM_NAME],
+          ]);
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledWith(
+            sessionValue.state.refreshToken
+          );
+          expect(mockOptions.tokens.refresh).not.toHaveBeenCalled();
+        });
+
+        it('fails as an expired session for AJAX requests.', async () => {
+          const request = httpServerMock.createKibanaRequest({ headers: { 'kbn-xsrf': 'xsrf' } });
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            sessionExpiredResult
+          );
+
+          expect(mockOptions.getRequestOriginalURL).not.toHaveBeenCalled();
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+        });
+
+        it('fails as an expired session for non-AJAX requests with optional authentication.', async () => {
+          const request = httpServerMock.createKibanaRequest({
+            routeAuthRequired: 'optional',
+            headers: {},
+          });
+          expect(request.route.options.authRequired).toBe('optional');
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            sessionExpiredResult
+          );
+
+          expect(mockOptions.getRequestOriginalURL).not.toHaveBeenCalled();
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+        });
       });
     });
   });

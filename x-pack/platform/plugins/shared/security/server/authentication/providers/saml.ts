@@ -18,7 +18,9 @@ import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
   NEXT_URL_QUERY_STRING_PARAMETER,
+  SESSION_ERROR_REASON_HEADER,
 } from '../../../common/constants';
+import { LogoutReason } from '../../../common/types';
 import type { AuthenticationInfo } from '../../elasticsearch';
 import { getDetailedErrorMessage, InvalidGrantError } from '../../errors';
 import type { SessionValue } from '../../session_management';
@@ -679,10 +681,11 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       return AuthenticationResult.notHandled();
     }
 
+    const isUiamSession = this.isUiamToken(session.state.refreshToken);
     let refreshTokenResult: RefreshTokenResult;
 
     try {
-      if (this.isUiamToken(session.state.refreshToken)) {
+      if (isUiamSession) {
         this.logger.debug('SAML provider is in UIAM mode, calling UIAM service to refresh tokens.');
 
         const { accessToken, refreshToken } = await this.options.uiam.refreshSessionTokens(
@@ -709,9 +712,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
     } catch (err) {
       // When user has neither valid access nor refresh token, the only way to resolve this issue is to get new
       // SAML LoginResponse and exchange it for a new access/refresh token pair. To do that we initiate a new SAML
-      // handshake. Obviously we can't do that for AJAX requests, so we just reply with `400` and clear error message.
-      // There are two reasons for `400` and not `401`: Elasticsearch search responds with `400` so it seems logical
-      // to do the same on Kibana side and `401` would force user to logout and do full SLO if it's supported.
+      // handshake. We can't do that for AJAX requests.
       if (err instanceof InvalidGrantError) {
         if (canStartNewSession(request)) {
           this.logger.warn(
@@ -720,6 +721,16 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
           return this.initiateAuthenticationHandshake(request);
         }
 
+        // A UIAM session that can't be refreshed ends like an expired Kibana session. The 401
+        // invalidates it, and the reason header sends the client to the logged out page with the
+        // current URL, instead of the custom logout URL.
+        if (isUiamSession) {
+          return AuthenticationResult.failed(Boom.unauthorized(err.message), {
+            authResponseHeaders: { [SESSION_ERROR_REASON_HEADER]: LogoutReason.SESSION_EXPIRED },
+          });
+        }
+
+        // ES native tokens keep the session and reply with the `400` that Elasticsearch responds with.
         return AuthenticationResult.failed(Boom.badRequest(err.message));
       }
 
