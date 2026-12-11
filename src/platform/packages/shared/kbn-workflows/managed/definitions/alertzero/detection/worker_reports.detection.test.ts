@@ -31,10 +31,7 @@ import type { YamlStep } from '../worker_reports.test_helpers';
 /** The id the proposal gate returns in these runs. */
 const PROPOSAL_ID = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
 
-/**
- * The steps that propose a change through the gate, which leaves out the entry gate's proposal
- * to allow analysis.
- */
+/** Names of the steps that create a proposal, except the proposal to allow analysis. */
 const changeProposalSteps = (steps: YamlStep[]): string[] =>
   allSteps(steps)
     .filter(
@@ -734,19 +731,18 @@ describe('Rule Tuning outcome reports', () => {
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
     });
 
-    // Only one propose arm runs, and the gate hands back the id of the revision it decided.
     it.each(changeProposalSteps(steps))(
-      'records the proposal id from %s when that arm ran',
-      (arm) => {
+      'records the proposal id from %s when that step ran',
+      (step) => {
         expect(
           renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
-            steps: { [arm]: { output: { proposalId: PROPOSAL_ID } } },
+            steps: { [step]: { output: { proposalId: PROPOSAL_ID } } },
           })
         ).toBe(PROPOSAL_ID);
       }
     );
 
-    it('records no proposal id when no arm ran', () => {
+    it('records no proposal id when no proposal step ran', () => {
       expect(
         renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
           steps: {},
@@ -1250,7 +1246,7 @@ describe('Rule Coverage outcome reports', () => {
       expect(renderReport(report, context)).toEqual(expected);
     });
 
-    // Only one proposal runs. The rule creation child returns its id as `proposal_id`.
+    // The rule creation workflow returns the id as `proposal_id`, the gate as `proposalId`.
     it.each([
       ...changeProposalSteps(steps).map((step) => [step, 'proposalId']),
       ['run_rule_creation', 'proposal_id'],

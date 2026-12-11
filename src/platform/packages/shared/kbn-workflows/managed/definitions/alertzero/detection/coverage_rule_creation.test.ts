@@ -66,7 +66,7 @@ describe('Detection Rule Creation worker', () => {
       expect(types).not.toContain('security.createRule');
     });
 
-    it('returns the id the gate returned, so the review can report it', () => {
+    it('returns the proposal id, so the review can report it', () => {
       expect(worker.outputs?.map(({ name }) => name)).toContain('proposal_id');
       expect(emit.proposal_id).toBe('{{ steps.propose_creation.output.proposalId }}');
     });

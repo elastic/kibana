@@ -43,7 +43,7 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 
 ## Proposal id
 
-The review sends the id the proposal gate returned for the proposal to update the rule. [Proposal id on review events](../../telemetry/README.md#proposal-id-on-review-events) explains how it matches the Proposals plugin's `proposals_proposal_decided`.
+The review sends the id of the proposal to update the rule. [Matching a review to its decision](../../telemetry/README.md#matching-a-review-to-its-decision) explains how to match it to the analyst's decision.
 
 ## Events
 

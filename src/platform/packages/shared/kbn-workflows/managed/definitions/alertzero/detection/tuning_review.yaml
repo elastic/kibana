@@ -1719,7 +1719,7 @@ steps:
           or steps.propose_exception.output.status == 'failed'
           or steps.propose_threshold.output.status == 'failed'
           or steps.propose_schedule.output.status == 'failed' }}
-      # The id the gate returned, which names the revision that carries the decision.
+      # Only one of these steps runs, so this is the proposal id from that step.
       proposal_id: >-
         {{ steps.propose_query.output.proposalId
           | default: steps.propose_risk_score.output.proposalId

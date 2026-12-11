@@ -16,7 +16,7 @@ Run reliability (started, completed, failed, cancelled, timed out) is not duplic
   - `investigation_id` is the Investigation's Agent Builder conversation id, which already ships raw as Agent Builder's `conversation_id`. Most Workers' Investigations get a random id, but two are derived from a customer record, so each is stable for that record. Neither names a person or carries alert content:
     - Attack Discovery: the review's `resolve_investigation_id` step takes the first 120 bits of the attack's `kibana.alert.uuid` (a SHA-256 hex) and sets the UUID version and variant characters to `8`.
     - Hunt: `buildHuntInvestigationConversationId` takes a UUID v5 of the threat report id.
-  - `proposal_id` is the id the proposal gate returned, a random UUID the Proposals plugin generates. It already ships raw as `proposal_id` on the Proposals plugin's `proposals_proposal_decided`.
+  - `proposal_id` is a random UUID that the Proposals plugin generates.
   - Workflow ids ship only as a Worker catalog id; anything else is `other`.
 - **Closed schemas.** No field is `pass_through`. In dev mode, a payload with an undeclared key throws, and the schema tests check this.
 - **Never throw.** Every emission goes through `safeReportEvent`, which catches everything and logs at debug level. Emitters report after their write resolves, never inside an optimistic-concurrency callback, and only on a real transition.
@@ -28,7 +28,7 @@ The ids above add no content of their own, but they join to events other plugins
 - `run_id` and `execution_id` join to the Workflows engine's run events (`workflows_execution_workflow_completed`, `_failed` and `_cancelled`) on `workflowExecutionId`. Those carry the raw `spaceId`, the `workflowId` (for a custom workflow, usually built from its name), `ruleId` on an alert-triggered run, and the free-text `errorMessage` and `cancellationReason`.
 - They also join to Agent Builder's round events (`agent_builder_round_complete` and `_round_error`) on `workflow_execution_id`, for the rounds an `ai.agent` step of that run started ([#297574](https://github.com/elastic/kibana/pull/297574)). A child run's rounds reach the Worker through the engine's `executionChain`.
 - `investigation_id` joins to Agent Builder's events on `conversation_id`: `agent_builder_round_error`, whose `error_message` is free text truncated to 500 characters, and `agent_builder_conversation_fields_changed` ([#297578](https://github.com/elastic/kibana/pull/297578)), which reports every change to the Investigation's status and close reason.
-- `proposal_id` joins to the Proposals plugin's `proposals_proposal_decided` on `proposal_id`. That event carries the decision and closed-list fields about the proposal, no free text, and its `conversation_id` is the Investigation id.
+- `proposal_id` joins to the Proposals plugin's `proposals_proposal_decided`. That event carries no free text and no space id.
 
 The schema tests (`event_types.test.ts`) enforce the following:
 - every field has a description;
@@ -153,12 +153,10 @@ Counts a Worker cannot observe stay `0`. A run that fails or is cancelled before
 
 Each Worker that reports its runs says what each count means for it, and how it derives `run_outcome`, in its `server/workers/<worker>/telemetry.md`.
 
-## Proposal id on review events
+## Matching a review to its decision
 
-The Rule Tuning and Rule Coverage reviews send `proposal_id`, the id the proposal gate returned for the proposal that offers a change. The Proposals plugin reports each decision as `proposals_proposal_decided`, so the two join on `proposal_id`.
+A Rule Tuning or Rule Coverage review sends `proposal_id` for the proposal that offers a change, never for the proposal to allow analysis. The Proposals plugin sends the same id on `proposals_proposal_decided` when an analyst approves or dismisses the proposal.
 
-- After an approval or a dismissal, the gate has recorded the decision on the latest revision and returns that revision's id. So a proposal edited in chat still matches its decision.
-- The id never names the entry gate's proposal to allow analysis.
-- When nobody decided, the gate returns the id it created, which a chat edit may have replaced. No decision event exists for it.
-- After an approved change fails and is re-offered, the gate returns the re-offered proposal's id. The decision on that proposal matches. The first approval keeps the earlier id and matches nothing.
-- A review never revises a proposal on its own, so a matched decision's `revision` above 1 means an edit in chat.
+- An edit in chat creates a new revision with a new id. The review sends the id of the revision the analyst decided, so the two events still match. A review never revises a proposal itself, so `revision` above 1 on that decision means an edit in chat.
+- When nobody decides, the review sends an id that has no decision event.
+- When an approved change fails and is offered again, the review sends the id of the second proposal. The first approval matches no review.

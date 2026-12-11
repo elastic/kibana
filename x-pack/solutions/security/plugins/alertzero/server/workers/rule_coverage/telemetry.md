@@ -45,7 +45,7 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 
 ## Proposal id
 
-The review sends the id the proposal gate returned for its coverage proposal. That is whichever of the enable, install, confirm, report or create-rule proposals ran, and the create-rule one comes back from `coverage_rule_creation.yaml`. [Proposal id on review events](../../telemetry/README.md#proposal-id-on-review-events) explains how it matches the Proposals plugin's `proposals_proposal_decided`.
+The review sends the id of its coverage proposal, which is whichever of the enable, install, confirm, report or create-rule proposals ran. [Matching a review to its decision](../../telemetry/README.md#matching-a-review-to-its-decision) explains how to match it to the analyst's decision.
 
 ## Events
 

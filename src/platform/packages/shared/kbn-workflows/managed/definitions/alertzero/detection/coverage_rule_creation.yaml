@@ -407,7 +407,7 @@ steps:
         ${{ steps.propose_creation.output.decision == 'approved'
           or steps.propose_creation.output.decision == 'dismissed' }}
       decision: "{{ steps.propose_creation.output.decision }}"
-      # The id the gate returned, so the caller can report which proposal it asked about.
+      # The review that called this workflow sends the id in its telemetry event.
       proposal_id: "{{ steps.propose_creation.output.proposalId }}"
       rule_name: "{{ steps.draft_creation.output.structured_output.rule.name }}"
       # The tool rejected the request for a reason a retry would not change, for example

@@ -984,7 +984,7 @@ steps:
           or steps.report_missing_version.output.decision == 'dismissed'
           or steps.report_unknown_verdict.output.decision == 'dismissed'
           or steps.run_rule_creation.output.decision == 'dismissed' }}
-      # The id the gate returned, which names the revision that carries the decision.
+      # Only one of these steps runs, so this is the proposal id from that step.
       proposal_id: >-
         {{ steps.propose_enable.output.proposalId
           | default: steps.propose_install.output.proposalId
