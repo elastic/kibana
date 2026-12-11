@@ -123,9 +123,6 @@ import type {
 } from '../services/workflow_crud_service';
 import type {
   DescendantExecutionStatusCountsParams,
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -1856,23 +1853,6 @@ export class WorkflowsManagementApi {
     }
   }
 
-  /** Cross-workflow listing of active `waitForInput` step executions. */
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    }
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listWaitingForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
   public async resumeWorkflowExecutionExternallyViaGet(
     params: ExternalResumeViaGetParams & { request: KibanaRequest }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
@@ -1925,38 +1905,6 @@ export class WorkflowsManagementApi {
 
   public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
     return getExternalResumeFormPage(this.workflowsService, params);
-  }
-
-  /** Cross-workflow listing of processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    } & ProcessedWaitForInputFilters
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
-  /** Facet buckets for processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request: KibanaRequest;
-    }
-  ): Promise<ProcessedWaitForInputFacets> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputFacets(spaceId, {
-      ...options,
-      accessControlFilter: await access.executionFilter(spaceId, options.request),
-    });
   }
 
   public async getWorkflowStats(
