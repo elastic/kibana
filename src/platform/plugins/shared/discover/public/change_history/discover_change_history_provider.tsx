@@ -101,8 +101,8 @@ export const DiscoverChangeHistoryProvider = ({
 
   // The restore already happened on the server, so a failure to load it in the app must not be reported
   // as a failed restore: the history would not refresh and retrying would create a duplicate version.
-  // Reloading the page wouldn't show it either, as the URL and local tab state take priority over
-  // the persisted tabs.
+  // The toast doesn't suggest reloading the page: the URL and local tab state take priority over the
+  // persisted tabs, so a reload would layer the pre-restore state over the restored session.
   const onRestored = useCallback(async () => {
     try {
       await dispatch(internalStateActions.restoreDiscoverSession()).unwrap();
@@ -112,9 +112,6 @@ export const DiscoverChangeHistoryProvider = ({
         {
           title: i18n.translate('discover.changeHistory.restoreReloadErrorTitle', {
             defaultMessage: 'The session was restored, but Discover could not load it',
-          }),
-          toastMessage: i18n.translate('discover.changeHistory.restoreReloadErrorMessage', {
-            defaultMessage: 'Reload the page to see the restored version.',
           }),
         }
       );
