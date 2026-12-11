@@ -49,6 +49,7 @@ export interface ApplicationLinks {
   overviewPath: string;
   errorsHref: string;
   networkHref: string;
+  clickMapHref: string;
   reportsHref: string;
   /**
    * The frustration dashboard, in the selected time range and environment, with the Overview's
@@ -122,6 +123,9 @@ export const useApplicationLinks = (
       ),
       networkHref: toHref(
         router.link('/{serviceName}/network', { path: { serviceName }, query: tabQuery })
+      ),
+      clickMapHref: toHref(
+        router.link('/{serviceName}/click_map', { path: { serviceName }, query: tabQuery })
       ),
       reportsHref: toHref(
         router.link('/{serviceName}/reports', { path: { serviceName }, query: reportsQuery })

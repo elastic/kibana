@@ -152,6 +152,9 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
     defaultMessage: 'Network',
   }),
   sessions: SESSIONS_LABEL,
+  click_map: i18n.translate('xpack.digitalExperience.application.tabs.clickMap', {
+    defaultMessage: 'Click map',
+  }),
   reports: i18n.translate('xpack.digitalExperience.application.tabs.reports', {
     defaultMessage: 'Reports',
   }),

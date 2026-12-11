@@ -138,6 +138,7 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   overviewPath: '/my-app?source=classic',
   errorsHref: '/errors-href',
   networkHref: '/network-href',
+  clickMapHref: '/click-map-href',
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
   crashesHref: '/crashes-href',
@@ -338,7 +339,7 @@ describe('ApplicationPage', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewEmpty')).not.toBeInTheDocument();
   });
 
-  it('links the Overview, Sessions, Errors, Network and Reports tabs of an EDOT Browser application', () => {
+  it('links the Overview, Sessions, Errors, Network, Click map and Reports tabs of an EDOT Browser application', () => {
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
     render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="overview" />);
@@ -353,6 +354,7 @@ describe('ApplicationPage', () => {
       'digitalExperienceTab-sessions',
       'digitalExperienceTab-errors',
       'digitalExperienceTab-network',
+      'digitalExperienceTab-click_map',
       'digitalExperienceTab-reports',
     ]);
     expect(
@@ -364,6 +366,7 @@ describe('ApplicationPage', () => {
       '/sessions-href',
       '/errors-href',
       '/network-href',
+      '/click-map-href',
       '/reports-href',
     ]);
   });

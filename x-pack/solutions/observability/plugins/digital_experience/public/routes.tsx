@@ -55,6 +55,7 @@ const digitalExperienceRoutes = createDigitalExperienceRoutes({
   sessions: <ApplicationRoute tab="sessions" />,
   errors: <ApplicationRoute tab="errors" />,
   network: <ApplicationRoute tab="network" />,
+  clickMap: <ApplicationRoute tab="click_map" />,
   reportsScorecard: <ApplicationRoute tab="reports" report="scorecard" />,
   reports: <ApplicationRoute tab="reports" />,
   crashes: <ApplicationRoute tab="crashes" />,

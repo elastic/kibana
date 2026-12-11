@@ -34,6 +34,7 @@ export interface DigitalExperienceRouteElements {
   sessions: ReactElement;
   errors: ReactElement;
   network: ReactElement;
+  clickMap: ReactElement;
   reportsScorecard: ReactElement;
   reports: ReactElement;
   crashes: ReactElement;
@@ -50,6 +51,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   sessions: emptyElement,
   errors: emptyElement,
   network: emptyElement,
+  clickMap: emptyElement,
   reportsScorecard: emptyElement,
   reports: emptyElement,
   crashes: emptyElement,
@@ -131,6 +133,9 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/network': {
               element: elements.network,
+            },
+            '/{serviceName}/click_map': {
+              element: elements.clickMap,
             },
             '/{serviceName}/reports/scorecard': {
               element: elements.reportsScorecard,

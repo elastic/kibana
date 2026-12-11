@@ -140,6 +140,7 @@ beforeEach(() => {
     overviewPath: '/my-app?source=otel',
     errorsHref: '/errors-href',
     networkHref: '/network-href',
+    clickMapHref: '/click-map-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
     crashesHref: '/crashes-href',

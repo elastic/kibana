@@ -32,6 +32,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
 import { ErrorsTab } from '../errors/errors_tab';
+import { ClickMapTab } from '../click_map/click_map_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
@@ -198,6 +199,7 @@ function WebApplicationPage({
     overviewPath,
     errorsHref,
     networkHref,
+    clickMapHref,
     reportsHref,
     scorecardReportHref,
     sessionsHref,
@@ -221,6 +223,7 @@ function WebApplicationPage({
     overview: overviewHref,
     errors: errorsHref,
     network: networkHref,
+    click_map: clickMapHref,
     reports: reportsHref,
     sessions: sessionsHref(),
   };
@@ -265,6 +268,8 @@ function WebApplicationPage({
         return withPagePadding(<ErrorsTab serviceName={serviceName} />);
       case 'network':
         return withPagePadding(<NetworkTab serviceName={serviceName} />);
+      case 'click_map':
+        return withPagePadding(<ClickMapTab serviceName={serviceName} />);
       case 'sessions':
         return renderSessions();
       case 'reports':

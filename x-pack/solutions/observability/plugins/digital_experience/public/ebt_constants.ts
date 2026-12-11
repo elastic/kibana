@@ -209,6 +209,13 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
 } as const;
 
+export const CLICK_MAP_EBT_ELEMENTS = {
+  RETRY: 'clickMapRetry',
+  PAGE_PICKER: 'clickMapPagePicker',
+  CLICK_TYPE_PICKER: 'clickMapClickTypePicker',
+  GROUP_BY_PICKER: 'clickMapGroupByPicker',
+} as const;
+
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
