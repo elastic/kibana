@@ -10,7 +10,7 @@ import type { ComponentProps } from 'react';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DataViewSpec, DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { Filter } from '@kbn/es-query';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { FilterGroup } from './filter_group';
 import { FilterGroupLoading } from './loading';
 import type { FilterControlConfig } from './types';

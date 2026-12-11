@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../indices';
 import { sessionEventsBefore } from './session_events';
 
 describe('sessionEventsBefore', () => {
@@ -13,6 +14,7 @@ describe('sessionEventsBefore', () => {
     sessionId: 'Df831c22-A367',
     before: '2021-01-18T12:30:00.000Z',
     limit: 20,
+    indices: LOCAL_INDICES,
   }).toRequest();
 
   it('reads the logs and the traces of the session, by its id as sent or in either case', () => {
@@ -73,6 +75,20 @@ describe('sessionEventsBefore', () => {
     expect(query).toContain('event_name == "exception", "error"');
     expect(query).toContain(
       'event_name IS NULL AND CASE(severity_number > 0, severity_number >= 13, TO_UPPER(severity_text) IN ("WARN", "WARN2", "WARN3", "WARN4", "WARNING", "ERR", "ERROR", "ERROR2", "ERROR3", "ERROR4", "SEVERE", "FAULT", "FATAL", "FATAL2", "FATAL3", "FATAL4", "CRITICAL")), "log"'
+    );
+  });
+
+  it('reads the remote clusters too, which a crash of a remote session needs', () => {
+    const { query: remoteQuery } = sessionEventsBefore({
+      serviceName: 'ride-ios',
+      sessionId: 'Df831c22-A367',
+      before: '2021-01-18T12:30:00.000Z',
+      limit: 20,
+      indices: resolveIndices(['eu-west']),
+    }).toRequest();
+
+    expect(remoteQuery).toContain(
+      'FROM traces-*.otel-*, eu-west:traces-*.otel-*, logs-*.otel-*, eu-west:logs-*.otel-*'
     );
   });
 });

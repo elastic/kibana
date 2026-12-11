@@ -13,6 +13,10 @@
 
 Elastic APM agents capture different types of information from within their instrumented applications. These are known as events, and can be spans, transactions, errors, or metrics. You can find more information [here](https://www.elastic.co/guide/en/apm/get-started/current/apm-data-model.html).
 
+### Which documents to query
+
+Latency, throughput and failure rate can be computed from individual transaction events or from pre-aggregated metric documents, which most of the sections below show side by side. The UI prefers the metric documents: the [`time_range_metadata` route](../server/routes/time_range_metadata/route.ts) uses [`getDocumentSources`](../../apm_data_access/server/services/get_document_sources/get_document_sources.ts) to check which document types exist for the time range, and [`getPreferredBucketSizeAndDataSource`](../../apm_data_access/common/utils/get_preferred_bucket_size_and_data_source.ts) picks the best document type and rollup interval (`1m`, `10m` or `60m`) for the chart's bucket size, falling back to raw transaction events. Routes receive the result as `documentType` and `rollupInterval` and pass it to the event client as `apm: { sources: [{ documentType, rollupInterval }] }`, as in [`get_throughput.ts`](../server/routes/services/get_throughput.ts).
+
 ### Running examples
 
 You can run the example queries on the [edge cluster](https://edge-oblt.elastic.dev/) or any another cluster that contains APM data.
