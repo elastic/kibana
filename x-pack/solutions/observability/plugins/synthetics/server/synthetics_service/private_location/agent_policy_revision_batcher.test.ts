@@ -36,7 +36,9 @@ describe('AgentPolicyRevisionBatcher', () => {
     await Promise.all(requests);
 
     expect(bumpRevision).toHaveBeenCalledTimes(1);
-    expect(bumpRevision).toHaveBeenCalledWith('policy-1');
+    expect(bumpRevision).toHaveBeenCalledWith('policy-1', {
+      agentVersionConditionsUnchanged: false,
+    });
   });
 
   it('keeps separate policies in separate batches', async () => {
@@ -53,8 +55,12 @@ describe('AgentPolicyRevisionBatcher', () => {
     await request;
 
     expect(bumpRevision).toHaveBeenCalledTimes(2);
-    expect(bumpRevision).toHaveBeenCalledWith('policy-1');
-    expect(bumpRevision).toHaveBeenCalledWith('policy-2');
+    expect(bumpRevision).toHaveBeenCalledWith('policy-1', {
+      agentVersionConditionsUnchanged: false,
+    });
+    expect(bumpRevision).toHaveBeenCalledWith('policy-2', {
+      agentVersionConditionsUnchanged: false,
+    });
   });
 
   it('coalesces independent callers of the same policy into one bump', async () => {
@@ -138,7 +144,9 @@ describe('AgentPolicyRevisionBatcher', () => {
       await request;
 
       expect(bumpRevision).toHaveBeenCalledTimes(1);
-      expect(bumpRevision).toHaveBeenCalledWith('policy-1');
+      expect(bumpRevision).toHaveBeenCalledWith('policy-1', {
+        agentVersionConditionsUnchanged: false,
+      });
     });
 
     it('drains a follow-up batch queued while the first bump was running', async () => {
@@ -189,7 +197,9 @@ describe('AgentPolicyRevisionBatcher', () => {
       await rejection;
       await succeeding;
 
-      expect(bumpRevision).toHaveBeenCalledWith('policy-2');
+      expect(bumpRevision).toHaveBeenCalledWith('policy-2', {
+        agentVersionConditionsUnchanged: false,
+      });
     });
 
     it('is a no-op when nothing is pending', async () => {
@@ -220,5 +230,90 @@ describe('AgentPolicyRevisionBatcher', () => {
     await rejection;
 
     expect(bumpRevision).toHaveBeenCalledTimes(1);
+  });
+
+  describe('agentVersionConditionsUnchanged coalescing', () => {
+    it('keeps agentVersionConditionsUnchanged when every coalesced caller reports unchanged', async () => {
+      const bumpRevision = jest.fn().mockResolvedValue(undefined);
+      const batcher = new AgentPolicyRevisionBatcher({
+        logger: loggerMock.create(),
+        bumpRevision,
+        random: () => 0,
+      });
+
+      const requests = [
+        batcher.schedule(['policy-1'], {
+          agentVersionConditionsUnchanged: true,
+          updatedPackageNames: ['synthetics'],
+        }),
+        batcher.schedule(['policy-1'], {
+          agentVersionConditionsUnchanged: true,
+          updatedPackageNames: ['synthetics'],
+        }),
+      ];
+
+      await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+      await Promise.all(requests);
+
+      expect(bumpRevision).toHaveBeenCalledTimes(1);
+      expect(bumpRevision).toHaveBeenCalledWith('policy-1', {
+        agentVersionConditionsUnchanged: true,
+        updatedPackageNames: ['synthetics'],
+      });
+    });
+
+    it('recomputes when any coalesced caller in the batch may have changed conditions', async () => {
+      const bumpRevision = jest.fn().mockResolvedValue(undefined);
+      const batcher = new AgentPolicyRevisionBatcher({
+        logger: loggerMock.create(),
+        bumpRevision,
+        random: () => 0,
+      });
+
+      const requests = [
+        batcher.schedule(['policy-1'], {
+          agentVersionConditionsUnchanged: true,
+          updatedPackageNames: ['synthetics'],
+        }),
+        batcher.schedule(['policy-1'], { agentVersionConditionsUnchanged: false }),
+      ];
+
+      await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+      await Promise.all(requests);
+
+      expect(bumpRevision).toHaveBeenCalledTimes(1);
+      expect(bumpRevision).toHaveBeenCalledWith('policy-1', {
+        agentVersionConditionsUnchanged: false,
+      });
+    });
+
+    it('resets batch flags for a follow-up batch queued while a bump is running', async () => {
+      let finishFirstBump: () => void = () => {};
+      const bumpRevision = jest
+        .fn()
+        .mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirstBump = resolve)))
+        .mockResolvedValue(undefined);
+      const batcher = new AgentPolicyRevisionBatcher({
+        logger: loggerMock.create(),
+        bumpRevision,
+        random: () => 0,
+      });
+
+      const first = batcher.schedule(['policy-1'], { agentVersionConditionsUnchanged: false });
+      await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+      expect(bumpRevision).toHaveBeenNthCalledWith(1, 'policy-1', {
+        agentVersionConditionsUnchanged: false,
+      });
+
+      const second = batcher.schedule(['policy-1'], { agentVersionConditionsUnchanged: true });
+      finishFirstBump();
+      await first;
+      await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+      await second;
+
+      expect(bumpRevision).toHaveBeenNthCalledWith(2, 'policy-1', {
+        agentVersionConditionsUnchanged: true,
+      });
+    });
   });
 });

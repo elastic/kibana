@@ -12,7 +12,10 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { SyntheticsServerSetup } from '../../types';
-import { AgentPolicyRevisionBatcher } from './agent_policy_revision_batcher';
+import {
+  AgentPolicyRevisionBatcher,
+  type RevisionBumpOptions,
+} from './agent_policy_revision_batcher';
 import type { ConditionUpdate, ShardedPackagePolicy } from './rebalance_writes';
 import { SHARDED_PACKAGE_POLICY_FIELDS } from './rebalance_writes';
 
@@ -66,7 +69,8 @@ const getInternalEsClientFor = (server: SyntheticsServerSetup) =>
  */
 export const bumpAgentPolicyRevision = async (
   server: SyntheticsServerSetup,
-  policyId: string
+  policyId: string,
+  options?: Partial<RevisionBumpOptions>
 ): Promise<void> => {
   const unscopedSoClient = server.coreStart.savedObjects.createInternalRepository();
   const [agentPolicy] = await server.fleet.agentPolicyService.getByIds(
@@ -87,7 +91,17 @@ export const bumpAgentPolicyRevision = async (
     getSpaceSoClientFor(server, bumpSpaceId),
     getInternalEsClientFor(server),
     policyId,
-    { asyncDeploy: true }
+    {
+      asyncDeploy: true,
+      ...(options?.agentVersionConditionsUnchanged
+        ? {
+            agentVersionConditionsUnchanged: true,
+            ...(options.updatedPackageNames?.length
+              ? { updatedPackageNames: options.updatedPackageNames }
+              : {}),
+          }
+        : {}),
+    }
   );
 };
 
@@ -112,7 +126,7 @@ const getRevisionBatcher = (server: SyntheticsServerSetup): AgentPolicyRevisionB
 
   const batcher = new AgentPolicyRevisionBatcher({
     logger: server.logger,
-    bumpRevision: (policyId) => bumpAgentPolicyRevision(server, policyId),
+    bumpRevision: (policyId, options) => bumpAgentPolicyRevision(server, policyId, options),
   });
   revisionBatchersByServer.set(server, batcher);
   return batcher;
@@ -156,13 +170,14 @@ export class PackagePolicyService {
 
   private async scheduleOrDeferRevisionBumps(
     policyIds: string[],
-    deferredBumps?: Set<string>
+    deferredBumps?: Set<string>,
+    options?: Partial<RevisionBumpOptions>
   ): Promise<void> {
     if (deferredBumps) {
       policyIds.forEach((policyId) => deferredBumps.add(policyId));
       return;
     }
-    await this.revisionBatcher.schedule(policyIds);
+    await this.revisionBatcher.schedule(policyIds, options);
   }
 
   private getInternalEsClient() {
@@ -401,8 +416,11 @@ export class PackagePolicyService {
       policiesToUpdate.map(({ update, agentPolicyIds }) => [update.id, agentPolicyIds])
     );
 
+    // Rewriting only `condition` never changes package agent-version requirements,
+    // so skip Fleet's full package-policy scan during the revision bump.
     await this.revisionBatcher.schedule(
-      updatedPolicies.flatMap(({ id }) => agentPolicyIdsByPackagePolicyId.get(id) ?? [])
+      updatedPolicies.flatMap(({ id }) => agentPolicyIdsByPackagePolicyId.get(id) ?? []),
+      { agentVersionConditionsUnchanged: true }
     );
 
     return failedPolicies;
@@ -486,7 +504,8 @@ export class PackagePolicyService {
 
     await this.scheduleOrDeferRevisionBumps(
       result.created.flatMap(({ policy_ids: policyIds }) => policyIds),
-      deferredBumps
+      deferredBumps,
+      { agentVersionConditionsUnchanged: result.agentVersionConditionsUnchanged === true }
     );
     return result;
   }
@@ -505,7 +524,11 @@ export class PackagePolicyService {
 
     await this.scheduleOrDeferRevisionBumps(
       result.updatedPolicies?.flatMap(({ policy_ids: policyIds }) => policyIds) ?? [],
-      deferredBumps
+      deferredBumps,
+      {
+        agentVersionConditionsUnchanged: result.agentVersionConditionsUnchanged === true,
+        updatedPackageNames: policies.flatMap(({ package: pkg }) => (pkg ? [pkg.name] : [])),
+      }
     );
     return result;
   }
