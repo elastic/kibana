@@ -9,7 +9,8 @@ import React, { useState } from 'react';
 import { EuiPanel, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { SearchApiExample } from './search_api_example';
+import { SearchRequestExample } from './search_request_example';
+import type { RequestView } from './search_request_example';
 import { SearchForm } from './search_form';
 import { SearchResults } from './search_results';
 import type { SearchOption } from './search_utils';
@@ -26,6 +27,8 @@ interface SearchTabProps {
   option: SearchOption;
   queryText: string;
   onQueryTextChange: (queryText: string) => void;
+  requestView: RequestView;
+  onRequestViewChange: (view: RequestView) => void;
   documentCount: number;
 }
 
@@ -34,6 +37,8 @@ export const SearchTab = ({
   option,
   queryText,
   onQueryTextChange,
+  requestView,
+  onRequestViewChange,
   documentCount,
 }: SearchTabProps): JSX.Element => {
   const { fields } = option;
@@ -55,7 +60,15 @@ export const SearchTab = ({
       />
       <EuiSpacer size="m" />
       <EuiPanel hasBorder hasShadow={false} paddingSize="none">
-        <SearchApiExample index={index} requestBody={requestBody} />
+        <SearchRequestExample
+          index={index}
+          option={option}
+          field={field}
+          queryText={queryText}
+          requestBody={requestBody}
+          view={requestView}
+          onViewChange={onRequestViewChange}
+        />
         {error !== null && (
           <EuiPanel hasBorder={false} borderRadius="none" paddingSize="m">
             <KbnDangerCallout

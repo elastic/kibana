@@ -9,7 +9,7 @@ import { get } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type { FileUploadResults } from '@kbn/file-upload-common';
 
-const RESULTS_SIZE = 3;
+export const RESULTS_SIZE = 3;
 const FULL_TEXT_FIELD_TYPES = new Set(['text', 'match_only_text']);
 const SEMANTIC_FIELD_TYPES = new Set(['semantic_text']);
 const EXACT_MATCH_FIELD_TYPES = new Set(['keyword', 'constant_keyword', 'wildcard']);
@@ -156,7 +156,7 @@ export const getSearchRequestBody = (
 
   const queries: Record<typeof option.type, estypes.QueryDslQueryContainer> = {
     fullText: { match: { [field]: queryText } },
-    semantic: { semantic: { field, query: queryText } },
+    semantic: { match: { [field]: queryText } },
     exactMatch: { term: { [field]: queryText } },
   };
   return {
