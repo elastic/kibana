@@ -23,7 +23,7 @@ export const bulkCreateAlertNotesStepDefinition = createServerStepDefinition({
           method: 'POST',
           path: BULK_CREATE_ALERT_NOTES_URL,
           headers: { 'elastic-api-version': '1' },
-          body: { alert_ids: [...new Set(alertIds)], note: text },
+          body: { notes: [{ alert_ids: [...new Set(alertIds)], note: text }] },
         }));
     } catch (error) {
       throw toApiExecutionError(error, 'add note to alerts');
