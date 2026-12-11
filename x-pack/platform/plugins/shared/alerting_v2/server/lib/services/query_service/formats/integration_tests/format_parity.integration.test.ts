@@ -130,13 +130,17 @@ const QUERY = [
   `KEEP ${COLUMNS.join(', ')}`,
 ].join(' | ');
 
+const TIME_SERIES_INDEX = 'alerting-v2-format-parity-tsdb';
+
+const TIME_SERIES_QUERY = `FROM ${TIME_SERIES_INDEX} METADATA _tsid | SORT host | KEEP _tsid, host`;
+
 describe('ES|QL response format parity (integration)', () => {
   let esServer: EsTestCluster;
 
-  const queryRows = async (format: EsqlResponseFormat): Promise<EsqlRow[]> => {
+  const queryRows = async (format: EsqlResponseFormat, query = QUERY): Promise<EsqlRow[]> => {
     const source = await format.open(
       esServer.getClient(),
-      { query: QUERY, drop_null_columns: true },
+      { query, drop_null_columns: true },
       { signal: new AbortController().signal }
     );
 
@@ -149,6 +153,8 @@ describe('ES|QL response format parity (integration)', () => {
 
   let jsonRows: EsqlRow[];
   let arrowRows: EsqlRow[];
+  let jsonTimeSeriesRows: EsqlRow[];
+  let arrowTimeSeriesRows: EsqlRow[];
 
   beforeAll(async () => {
     esServer = createTestEsCluster({
@@ -165,7 +171,32 @@ describe('ES|QL response format parity (integration)', () => {
       operations: DOCUMENTS.flatMap((document) => [{ create: {} }, document]),
     });
 
-    [jsonRows, arrowRows] = await Promise.all([queryRows(jsonFormat), queryRows(arrowFormat)]);
+    await client.indices.create({
+      index: TIME_SERIES_INDEX,
+      settings: { index: { mode: 'time_series', routing_path: ['host'] } },
+      mappings: {
+        properties: {
+          '@timestamp': { type: 'date' },
+          host: { type: 'keyword', time_series_dimension: true },
+          cpu: { type: 'double', time_series_metric: 'gauge' },
+        },
+      },
+    });
+    await client.bulk({
+      index: TIME_SERIES_INDEX,
+      refresh: true,
+      operations: ['host-a', 'host-b'].flatMap((host) => [
+        { create: {} },
+        { '@timestamp': new Date().toISOString(), host, cpu: 1 },
+      ]),
+    });
+
+    [jsonRows, arrowRows, jsonTimeSeriesRows, arrowTimeSeriesRows] = await Promise.all([
+      queryRows(jsonFormat),
+      queryRows(arrowFormat),
+      queryRows(jsonFormat, TIME_SERIES_QUERY),
+      queryRows(arrowFormat, TIME_SERIES_QUERY),
+    ]);
   });
 
   afterAll(async () => {
@@ -295,5 +326,25 @@ describe('ES|QL response format parity (integration)', () => {
     const hashes = arrowRows.map((rowDoc) => buildGroupHash({ rowDoc, groupKeyFields: [column] }));
 
     expect(new Set(hashes).size).toBe(DOCUMENTS.length);
+  });
+
+  describe('time series', () => {
+    it('decodes one base64url _tsid per series from the JSON format', () => {
+      const tsids = jsonTimeSeriesRows.map(({ _tsid: tsid }) => tsid);
+
+      expect(tsids).toEqual([expect.stringMatching(/^[\w-]+$/), expect.stringMatching(/^[\w-]+$/)]);
+      expect(new Set(tsids).size).toBe(2);
+    });
+
+    it('decodes the same rows from the Arrow format', () => {
+      expect(arrowTimeSeriesRows).toStrictEqual(jsonTimeSeriesRows);
+    });
+
+    it('computes the same group hash from both formats when grouping by _tsid', () => {
+      const hashes = (rows: EsqlRow[]) =>
+        rows.map((rowDoc) => buildGroupHash({ rowDoc, groupKeyFields: ['_tsid'] }));
+
+      expect(hashes(arrowTimeSeriesRows)).toEqual(hashes(jsonTimeSeriesRows));
+    });
   });
 });

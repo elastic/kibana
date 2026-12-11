@@ -11,6 +11,7 @@ import { decodeGeohash, decodeGeohex, decodeGeotile } from './decode_geo_grid';
 import { decodeIp } from './decode_ip';
 import { decodeJson } from './decode_json';
 import { decodeDateRange, decodeDoubleRange } from './decode_range';
+import { decodeTsid } from './decode_tsid';
 import { decodeWkb } from './decode_wkb';
 
 /** Field metadata key under which Elasticsearch names the ES|QL type of an Arrow column. */
@@ -32,6 +33,7 @@ const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueD
   ['double_range', decodeDoubleRange],
   ['ip', decodeIp],
   ['_source', decodeJson],
+  ['_tsid', decodeTsid],
   ['flattened', decodeJson],
   ['geohash', decodeGeohash],
   ['geotile', decodeGeotile],
