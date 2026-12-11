@@ -402,7 +402,10 @@ const annotationsToExpression = (annotations: EventAnnotationConfig[]) => {
               color: [getPersistedAnnotationColor(annotation.color)],
               isHidden: [Boolean(annotation.isHidden)],
               ...(isRange
-                ? { outside: [Boolean(annotation.outside)] }
+                ? {
+                    outside: [Boolean(annotation.outside)],
+                    hideTooltip: [Boolean(annotation.hideTooltip)],
+                  }
                 : {
                     lineWidth: [annotation.lineWidth || 1],
                     lineStyle: [annotation.lineStyle || 'solid'],

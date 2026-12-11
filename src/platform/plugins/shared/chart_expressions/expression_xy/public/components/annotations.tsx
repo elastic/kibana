@@ -389,6 +389,9 @@ export const Annotations = ({
           <RectAnnotation
             id={id}
             key={id}
+            // Without a tooltip the range also drops out of the chart's annotation hit-test, so it
+            // is not clickable, but the chart's own hover works inside it
+            hideTooltips={Boolean(row.hideTooltip)}
             customTooltip={() => (
               <EuiPanel
                 color="plain"

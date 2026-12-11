@@ -62,6 +62,8 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
           extraColumns,
           color: episode.color,
           outside: false,
+          // The click popover tells the episode's story, so the range needs no hover on top of it
+          hideTooltip: true,
         },
         {
           id: `${idPrefix}-started`,

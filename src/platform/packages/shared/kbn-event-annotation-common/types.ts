@@ -44,6 +44,8 @@ interface StyleSharedProps {
 
 export type RangeStyleProps = StyleSharedProps & {
   outside?: boolean;
+  /** Draws the range without the tooltip that otherwise shows on hover. */
+  hideTooltip?: boolean;
 };
 
 export type RangeEventAnnotationConfig = {
