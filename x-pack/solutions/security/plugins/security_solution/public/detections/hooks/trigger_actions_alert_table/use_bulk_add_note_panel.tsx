@@ -109,7 +109,7 @@ export const useBulkAddNotePanel = (): UseBulkAddNotePanelResult => {
 
   const submit = useCallback(
     async (note: string, alertIds: string[]) => {
-      const request: BulkCreateAlertNotesRequestBody = { alert_ids: alertIds, note };
+      const request: BulkCreateAlertNotesRequestBody = { notes: [{ alert_ids: alertIds, note }] };
       try {
         const { created, errors } = await bulkCreateAlertNotes(request);
         if (errors.length === 0) {
