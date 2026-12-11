@@ -262,7 +262,28 @@ describe('pairRecords', () => {
     expect(pairs[2]).toEqual({
       record: RECORDS[2],
       after: { kind: RECORD_AFTER.notProcessed },
+      failures: [],
     });
+  });
+
+  it('gives a record the steps that failed on it, with the errors they point at', () => {
+    const response = simulate('batchDropped');
+    const pairs = pairRecords(RECORDS, response);
+    const failed = response.records[2].steps.findIndex(({ result }) => result === 'failed');
+    const [problemIndex] = response.records[2].steps[failed].problems ?? [];
+    const { message } = response.problems[problemIndex];
+
+    expect(pairs[2].failures).toEqual([
+      { step: failed, problems: [expect.objectContaining({ message, effect: 'batch_dropped' })] },
+    ]);
+    expect(pairs[0].failures).toEqual([]);
+  });
+
+  it('keeps a failed step whose error the answer does not hold, without one', () => {
+    const response = simulate('batchDropped');
+    const pairs = pairRecords(RECORDS, { ...response, problems: [] });
+
+    expect(pairs[2].failures).toEqual([{ step: expect.any(Number), problems: [] }]);
   });
 });
 

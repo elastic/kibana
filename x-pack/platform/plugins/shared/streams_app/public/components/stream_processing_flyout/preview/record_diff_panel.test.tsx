@@ -98,6 +98,48 @@ describe('RecordDiffPanel', () => {
     );
   });
 
+  it('says which processor failed on the record and why, when the record went on', () => {
+    const pair = pairsOf('stepFailed')[1];
+    renderPanel(pair);
+
+    const failures = screen.getAllByTestId('streamsRecordDiffFailure');
+    expect(failures).toHaveLength(pair.failures.length);
+    const [{ step, problems }] = pair.failures;
+    expect(failures[0]).toHaveTextContent(
+      `Processor ${step + 1} failed on this record, processing continued`
+    );
+    expect(failures[0]).toHaveTextContent(problems[0].message);
+    expect(screen.getByTestId('streamsRecordDiffSummary')).toBeInTheDocument();
+  });
+
+  it('says which processor failed on a record whose batch was dropped', () => {
+    const pair = pairsOf('batchDropped')[2];
+    renderPanel(pair);
+
+    expect(screen.getByTestId('streamsRecordDiffFailure')).toHaveTextContent(
+      `Processor ${pair.failures[0].step + 1} failed on this record, the batch was dropped`
+    );
+    expect(screen.getByTestId('streamsRecordDiffFailure')).toHaveTextContent(
+      pair.failures[0].problems[0].message
+    );
+    expect(screen.getByTestId('streamsSimulatePreviewStatus-failed')).toBeInTheDocument();
+  });
+
+  it('names the processor that failed when the answer does not say why', () => {
+    const [pair] = pairsOf('changed');
+    renderPanel({ ...pair, failures: [{ step: 1, problems: [] }] });
+
+    expect(screen.getByTestId('streamsRecordDiffFailure')).toHaveTextContent(
+      'Processor 2 failed on this record'
+    );
+  });
+
+  it('shows no failure for a record that no processor failed on', () => {
+    renderPanel(pairsOf('changed')[0]);
+
+    expect(screen.queryByTestId('streamsRecordDiffFailure')).not.toBeInTheDocument();
+  });
+
   it.each<[string, () => RecordPair, string, string | undefined]>([
     [
       'was dropped',

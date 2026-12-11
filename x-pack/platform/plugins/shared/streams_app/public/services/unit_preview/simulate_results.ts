@@ -182,6 +182,14 @@ export type RecordAfter =
         | typeof RECORD_AFTER.notProcessed;
     };
 
+/** A step that failed on one record, with what the answer says went wrong. */
+export interface RecordFailure {
+  /** The step that failed. */
+  step: number;
+  /** The errors of the step the record hit. Empty when the answer does not name one. */
+  problems: Array<Pick<StepProblem, 'message' | 'effect' | 'operation'>>;
+}
+
 /** A sampled record with what the answer says about it. */
 export interface RecordPair {
   /** The record as it reached the node. */
@@ -189,7 +197,39 @@ export interface RecordPair {
   /** `undefined` for a record the answer has nothing for. */
   status?: DocSimulationStatus;
   after: RecordAfter;
+  /** The steps that failed on the record, in their order. */
+  failures: RecordFailure[];
 }
+
+/**
+ * The steps that failed on a record. A failed step points at its errors by their place in the
+ * `problems` of the answer; a place that holds nothing is passed over.
+ */
+const toFailures = (
+  steps: readonly UnitPreviewRecordStepResult[],
+  problems: UnitPreviewSimulateResponse['problems'] | undefined
+): RecordFailure[] =>
+  steps.flatMap(({ result, problems: indexes }, step): RecordFailure[] =>
+    result === 'failed'
+      ? [
+          {
+            step,
+            problems: (indexes ?? []).flatMap((index) => {
+              const problem = problems?.[index];
+              return problem
+                ? [
+                    {
+                      message: problem.message,
+                      effect: problem.effect,
+                      ...(problem.operation === undefined ? {} : { operation: problem.operation }),
+                    },
+                  ]
+                : [];
+            }),
+          },
+        ]
+      : []
+  );
 
 const toAfter = (
   result: UnitPreviewSimulatedRecord | undefined,
@@ -234,6 +274,7 @@ export const pairRecords = (
       record,
       ...(result ? { status: getRecordStatus(result.steps ?? []) } : {}),
       after: toAfter(result, response.truncated === true),
+      failures: toFailures(result?.steps ?? [], response.problems),
     };
   });
 };

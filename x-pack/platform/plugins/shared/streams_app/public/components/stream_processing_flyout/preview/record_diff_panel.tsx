@@ -15,10 +15,17 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { FlattenableSignal } from '../../../services/unit_preview/flatten_otlp';
 import { toRecordDiff, type FlatRecordDiff } from '../../../services/unit_preview/record_diff';
-import { RECORD_AFTER, type RecordPair } from '../../../services/unit_preview/simulate_results';
+import {
+  RECORD_AFTER,
+  type RecordFailure,
+  type RecordPair,
+} from '../../../services/unit_preview/simulate_results';
+import { ProblemMessage } from '../processor_step_result';
+import { PROBLEM_EFFECT_LABELS } from './problem_effect_labels';
 import { RecordDiffEditor } from './record_diff_editor';
 import { RecordStatusBadge } from './record_status_badge';
 
@@ -71,9 +78,39 @@ const getSummary = ({ added, changed, removed }: FlatRecordDiff): string =>
         values: { added: added.length, changed: changed.length, removed: removed.length },
       });
 
+/** Why a processor failed on the record, and what that did to it. */
+function Failure({ failure: { step, problems } }: { failure: RecordFailure }) {
+  // The record goes on only when every error of the step lets it.
+  const effect =
+    problems.find((problem) => problem.effect !== 'continued')?.effect ?? problems[0]?.effect;
+  const Callout = effect === 'continued' ? KbnWarningCallout : KbnDangerCallout;
+  return (
+    <Callout
+      size="s"
+      title={
+        effect
+          ? i18n.translate('xpack.streams.processingFlyout.preview.diff.failureWithEffect', {
+              defaultMessage: 'Processor {position} failed on this record, {effect}',
+              values: { position: step + 1, effect: PROBLEM_EFFECT_LABELS[effect] ?? effect },
+            })
+          : i18n.translate('xpack.streams.processingFlyout.preview.diff.failure', {
+              defaultMessage: 'Processor {position} failed on this record',
+              values: { position: step + 1 },
+            })
+      }
+      data-test-subj="streamsRecordDiffFailure"
+    >
+      {problems.map(({ message }, index) => (
+        <ProblemMessage key={index} message={message} />
+      ))}
+    </Callout>
+  );
+}
+
 /**
  * One sampled record next to what the processors made of it, as a diff, in place of the table.
- * A record without an output is shown as it was sampled, with the reason.
+ * A record without an output is shown as it was sampled, with the reason, and a record that a
+ * processor failed on says which one and why.
  */
 export function RecordDiffPanel({
   pair,
@@ -134,6 +171,11 @@ export function RecordDiffPanel({
           ) : null}
         </EuiFlexGroup>
       </EuiFlexItem>
+      {pair.failures.map((failure) => (
+        <EuiFlexItem key={failure.step} grow={false}>
+          <Failure failure={failure} />
+        </EuiFlexItem>
+      ))}
       {note ? (
         <EuiFlexItem grow={false}>
           <EuiFlexGroup gutterSize="xs" alignItems="flexStart" responsive={false}>

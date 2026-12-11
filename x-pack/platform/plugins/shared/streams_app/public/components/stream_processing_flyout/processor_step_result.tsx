@@ -108,7 +108,8 @@ function ChangedTooltip({ count, fields }: { count: number; fields: readonly str
   );
 }
 
-function ProblemMessage({ message }: { message: string }) {
+/** The message of an error, cut to a few lines with a toggle for the rest when it is long. */
+export function ProblemMessage({ message }: { message: string }) {
   const [isExpanded, setExpanded] = useState(false);
   return (
     <>
