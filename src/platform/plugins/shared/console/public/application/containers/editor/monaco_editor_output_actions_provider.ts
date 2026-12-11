@@ -11,14 +11,11 @@ import type { CSSProperties } from 'react';
 import { debounce } from 'lodash';
 import type { DebouncedFunc } from 'lodash';
 import { monaco } from '@kbn/monaco';
-import { XJson } from '@kbn/es-ui-shared-plugin/public';
 import { createOutputParser } from '@kbn/monaco/src/languages/definitions/console/output_parser';
 
 import { getRequestEndLineNumber, getRequestStartLineNumber } from './utils/request';
 
 import type { AdjustedParsedRequest } from './types';
-
-const { collapseLiteralStrings } = XJson;
 
 const DEBOUNCE_HIGHLIGHT_WAIT_MS = 200;
 const OFFSET_EDITOR_ACTIONS = 1;
@@ -208,13 +205,13 @@ export class MonacoEditorOutputActionsProvider {
   }
 
   /**
-   * The selected responses as displayed. With `collapseTripleQuotes`, triple-quoted strings
-   * (shown instead of escaped JSON strings) are turned back into standard JSON
-   * strings in every selected response, so the text is valid JSON.
+   * The selected responses as displayed. `getOriginalText` is called with the displayed text of
+   * each selected response, in order, and can return the text it was derived from instead, e.g.
+   * to copy JSON rather than its triple-quoted display form.
    */
-  public async getParsedOutput({
-    collapseTripleQuotes = false,
-  }: { collapseTripleQuotes?: boolean } = {}): Promise<string> {
+  public async getParsedOutput(
+    getOriginalText?: (displayedText: string) => string | undefined
+  ): Promise<string> {
     const model = this.editor.getModel();
 
     if (!model) {
@@ -225,7 +222,7 @@ export class MonacoEditorOutputActionsProvider {
     const selectedRequests = await this.getSelectedParsedOutput();
 
     for (const request of selectedRequests) {
-      const rawDataString = model
+      const displayedText = model
         .getValueInRange({
           startLineNumber: request.startLineNumber,
           startColumn: 1,
@@ -233,9 +230,7 @@ export class MonacoEditorOutputActionsProvider {
           endColumn: model.getLineMaxColumn(request.endLineNumber),
         })
         .trim();
-      const dataString = collapseTripleQuotes
-        ? collapseLiteralStrings(rawDataString)
-        : rawDataString;
+      const dataString = getOriginalText?.(displayedText) ?? displayedText;
 
       selectedRequestsString += dataString + '\n';
     }

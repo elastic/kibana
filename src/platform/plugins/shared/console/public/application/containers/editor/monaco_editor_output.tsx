@@ -209,18 +209,27 @@ export const MonacoEditorOutput: FunctionComponent = () => {
 
   const copyOutputCallback = useCallback(async () => {
     try {
-      // Triple-quoted strings are only a display format and are not valid JSON: copy standard
-      // JSON strings instead. Only when every response was expanded, so that other content
-      // types that merely contain triple quotes (CSV, text) are copied as they are.
-      const collapseTripleQuotes =
-        Boolean(data?.length) &&
-        (data ?? []).every(
-          ({ response: { contentType } }) =>
-            isMapboxVectorTile(contentType) ||
-            (readOnlySettings.tripleQuotes && isJSONContentType(contentType))
-        );
-      const selectedText = await actionsProvider.current?.getParsedOutput({
-        collapseTripleQuotes,
+      // Triple-quoted strings are only a display format and are not valid JSON, and turning them
+      // back into JSON strings is lossy. Copy the response body they were derived from instead.
+      // The selected responses are matched to the results in order, by their displayed text, since
+      // not every result is parsed as a response by the editor (e.g. text responses).
+      let nextResult = 0;
+      const selectedText = await actionsProvider.current?.getParsedOutput((displayedText) => {
+        if (!readOnlySettings.tripleQuotes || !data) {
+          return undefined;
+        }
+        for (let i = nextResult; i < data.length; i++) {
+          const { contentType, value: resultValue } = data[i].response;
+          if (isJSONContentType(contentType) && typeof resultValue === 'string') {
+            // In the output of several requests, each response starts with a "# ..." line
+            const body = resultValue.replace(/^#[^\n]*\n/, '').trim();
+            if (safeExpandLiteralStrings(body).trim() === displayedText) {
+              nextResult = i + 1;
+              return body;
+            }
+          }
+        }
+        return undefined;
       });
 
       if (selectedText === undefined || !(await copyTextToClipboard(selectedText))) {

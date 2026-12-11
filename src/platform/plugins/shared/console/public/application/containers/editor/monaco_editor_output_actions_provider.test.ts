@@ -170,40 +170,34 @@ describe('MonacoEditorOutputActionsProvider', () => {
   });
 
   describe('getParsedOutput', () => {
-    const TRIPLE_QUOTED_RESPONSE = '{\n  "script": """say "hi"\nthere"""\n}';
-    const COLLAPSED_RESPONSE = '{\n  "script": "say \\"hi\\"\\nthere"\n}';
+    const FIRST = '{\n  "a": """x"""\n}';
+    const SECOND = '{\n  "b": """y"""\n}';
+    const OUTPUT = `# 1 GET /a [200 OK]\n${FIRST}\n# 2 GET /b [200 OK]\n${SECOND}`;
 
-    const selectAll = (value: string) => {
-      editor.getModel.mockReturnValue(createMockModel(value));
-      editor.getSelection.mockReturnValue({
-        startLineNumber: 1,
-        endLineNumber: value.split('\n').length,
-      } as monaco.Selection);
+    const select = (startLineNumber: number, endLineNumber: number) => {
+      editor.getModel.mockReturnValue(createMockModel(OUTPUT));
+      editor.getSelection.mockReturnValue({ startLineNumber, endLineNumber } as monaco.Selection);
     };
 
-    it('returns the displayed text, triple quotes included, by default', async () => {
-      selectAll(TRIPLE_QUOTED_RESPONSE);
+    it('returns the displayed text of the selected responses by default', async () => {
+      select(1, 8);
 
-      expect(await provider.getParsedOutput()).toBe(`${TRIPLE_QUOTED_RESPONSE}\n`);
+      expect(await provider.getParsedOutput()).toBe(`${FIRST}\n${SECOND}\n`);
     });
 
-    it('collapses triple-quoted strings into valid JSON when asked to', async () => {
-      selectAll(TRIPLE_QUOTED_RESPONSE);
+    it('lets the caller replace the displayed text of the selected responses only', async () => {
+      select(5, 8);
+      const getOriginalText = jest.fn(() => 'original');
 
-      const output = await provider.getParsedOutput({ collapseTripleQuotes: true });
-
-      expect(output).toBe(`${COLLAPSED_RESPONSE}\n`);
-      expect(JSON.parse(output)).toEqual({ script: 'say "hi"\nthere' });
+      expect(await provider.getParsedOutput(getOriginalText)).toBe('original\n');
+      expect(getOriginalText).toHaveBeenCalledTimes(1);
+      expect(getOriginalText).toHaveBeenCalledWith(SECOND);
     });
 
-    it('collapses every selected response when several are shown', async () => {
-      const value = `# 200 OK\n${TRIPLE_QUOTED_RESPONSE}\n\n# 200 OK\n${TRIPLE_QUOTED_RESPONSE}`;
-      selectAll(value);
+    it('keeps the displayed text when the caller has no replacement', async () => {
+      select(1, 8);
 
-      const output = await provider.getParsedOutput({ collapseTripleQuotes: true });
-
-      expect(output).not.toContain('"""');
-      expect(output.split(COLLAPSED_RESPONSE)).toHaveLength(3);
+      expect(await provider.getParsedOutput(() => undefined)).toBe(`${FIRST}\n${SECOND}\n`);
     });
   });
 });

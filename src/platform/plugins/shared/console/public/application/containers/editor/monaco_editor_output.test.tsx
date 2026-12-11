@@ -206,27 +206,16 @@ describe('WHEN rendering Console output', () => {
     expect(addDanger).not.toHaveBeenCalled();
   });
 
-  it('SHOULD copy valid JSON, not triple-quoted text, when triple quotes are shown', async () => {
-    const rawJson = '{"script":"say \\"hi\\"\\nthere"}';
+  const jsonResult = (value: string, contentType = 'application/json') => ({
+    request: { data: '', method: 'GET', path: '/' },
+    response: { contentType, statusCode: 200, statusText: 'OK', timeMs: 1, value },
+  });
+
+  const renderWithTripleQuotes = async (data: unknown[]) => {
     mockUseEditorReadContext.mockReturnValue({
       settings: { fontSize: 14, tripleQuotes: true, wrapMode: false },
     } as any);
-    mockUseRequestReadContext.mockReturnValue({
-      lastResult: {
-        data: [
-          {
-            request: { data: '', method: 'GET', path: '/' },
-            response: {
-              contentType: 'application/json',
-              statusCode: 200,
-              statusText: 'OK',
-              timeMs: 1,
-              value: rawJson,
-            },
-          },
-        ],
-      },
-    } as any);
+    mockUseRequestReadContext.mockReturnValue({ lastResult: { data } } as any);
 
     render(
       <I18nProvider>
@@ -235,14 +224,47 @@ describe('WHEN rendering Console output', () => {
     );
 
     await waitFor(() => expect(mockEditorValue).toContain('"""'));
+  };
+
+  it('SHOULD copy valid JSON, not triple-quoted text, when triple quotes are shown', async () => {
+    const rawJson = '{"script":"say \\"hi\\"\\nthere"}';
+    await renderWithTripleQuotes([jsonResult(rawJson)]);
+    mockSelectionEndLineNumber = mockEditorValue.split('\n').length;
+
+    await userEvent.click(screen.getByTestId('copyOutputButton'));
+
+    await waitFor(() => expect(mockCopyTextToClipboard).toHaveBeenCalled());
+    expect(mockCopyTextToClipboard).toHaveBeenCalledWith(`${rawJson}\n`);
+  });
+
+  it('SHOULD copy the original JSON when a string value itself contains triple quotes', async () => {
+    const rawJson = '{"script":"a\\"\\"\\", \\"extra\\": \\"\\"\\"b\\nc"}';
+    await renderWithTripleQuotes([jsonResult(rawJson)]);
     mockSelectionEndLineNumber = mockEditorValue.split('\n').length;
 
     await userEvent.click(screen.getByTestId('copyOutputButton'));
 
     await waitFor(() => expect(mockCopyTextToClipboard).toHaveBeenCalled());
     const copied = mockCopyTextToClipboard.mock.calls[0][0];
-    expect(copied).not.toContain('"""');
-    expect(JSON.parse(copied)).toEqual({ script: 'say "hi"\nthere' });
+    expect(copied).toEqual(`${rawJson}\n`);
+    expect(JSON.parse(copied)).toEqual({ script: 'a""", "extra": """b\nc' });
+  });
+
+  it('SHOULD copy valid JSON for a selected JSON response next to a text response', async () => {
+    const jsonBody = '{\n  "script": "say \\"hi\\"\\nthere"\n}';
+    const jsonValue = `# 2 GET /_search [200 OK]\n${jsonBody}`;
+    await renderWithTripleQuotes([
+      jsonResult('# 1 GET /_cat [200 OK]\n{\n  "text": """some text"""\n}', 'text/plain'),
+      jsonResult(jsonValue),
+    ]);
+    // select only the second response
+    mockSelectionStartLineNumber = 6;
+    mockSelectionEndLineNumber = mockEditorValue.split('\n').length;
+
+    await userEvent.click(screen.getByTestId('copyOutputButton'));
+
+    await waitFor(() => expect(mockCopyTextToClipboard).toHaveBeenCalled());
+    expect(mockCopyTextToClipboard).toHaveBeenCalledWith(`${jsonBody}\n`);
   });
 
   it('SHOULD show an error when copying the selected output text fails', async () => {
