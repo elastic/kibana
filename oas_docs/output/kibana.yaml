@@ -177529,7 +177529,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeEsqlConditionFilterSchema:
       additionalProperties: false
-      description: A filter on a column created by an ES|QL query, which cannot be expressed as a DSL query. It is applied as a `WHERE` clause to the ES|QL queries that have the column, and it is ignored by the other queries.
+      description: A filter on a column that an ES|QL query creates, such as the result of an `EVAL` command. Use it instead of `condition`, because a DSL query cannot filter that column. Set `field` to the column name. Kibana applies the filter as a `WHERE` clause to the ES|QL queries that output the column and ignores it in the other queries. The `value` of an `is` condition must match the type of the column; a string also works for date, ip and version columns.
       properties:
         condition:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-filters-schema_esqlConditionSchema'
@@ -177560,6 +177560,7 @@ components:
         - condition
       title: esql_condition
       type: object
+      x-state: Generally available; added in 9.7.0
     Kibana_HTTP_APIs_kbn-as-code-filters-schema_asCodeFilterSchema:
       description: A filter applied to query results. Can be a field condition (`condition`), a condition on an ES|QL column (`esql_condition`), a logical group of conditions (`group`), a raw Elasticsearch DSL query (`dsl`), or a geo spatial query (`spatial`).
       discriminator:
@@ -177820,7 +177821,7 @@ components:
               maxItems: 10000
               minItems: 1
               type: array
-          description: Homogeneous array, with at least one value, to match against the column.
+          description: Homogeneous array of values to match against the column.
       required:
         - field
         - operator
