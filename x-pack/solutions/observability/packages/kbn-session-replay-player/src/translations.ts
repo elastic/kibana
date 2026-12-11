@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import type { ReplayMarkerKind } from './types';
 
 export const PLAYER_ARIA_LABEL = i18n.translate('xpack.sessionReplayPlayer.player.ariaLabel', {
   defaultMessage: 'Session replay',
@@ -87,7 +88,7 @@ export const formatSpeedOption = (speed: number): string =>
     values: { speed },
   });
 
-export const markerKindLabel = (kind: 'navigation' | 'error' | 'click'): string => {
+export const markerKindLabel = (kind: ReplayMarkerKind): string => {
   switch (kind) {
     case 'error':
       return i18n.translate('xpack.sessionReplayPlayer.marker.error', {
@@ -101,6 +102,10 @@ export const markerKindLabel = (kind: 'navigation' | 'error' | 'click'): string 
       return i18n.translate('xpack.sessionReplayPlayer.marker.click', {
         defaultMessage: 'Click',
       });
+    case 'annotation':
+      return i18n.translate('xpack.sessionReplayPlayer.marker.annotation', {
+        defaultMessage: 'Annotation',
+      });
   }
 };
 
@@ -110,7 +115,7 @@ export const formatMarkerAriaLabel = ({
   clock,
   count,
 }: {
-  kind: 'navigation' | 'error' | 'click';
+  kind: ReplayMarkerKind;
   label: string;
   clock: string;
   count: number;
@@ -130,7 +135,7 @@ export const formatMarkerTooltipTitle = ({
   clock,
   count,
 }: {
-  kind: 'navigation' | 'error' | 'click';
+  kind: ReplayMarkerKind;
   clock: string;
   count: number;
 }): string =>
@@ -149,7 +154,7 @@ export const formatMarkerTooltipRow = ({
   clock,
   label,
 }: {
-  kind: 'navigation' | 'error' | 'click';
+  kind: ReplayMarkerKind;
   clock: string;
   label: string;
 }): string =>
@@ -246,3 +251,7 @@ export const THUMBNAIL_ARIA_LABEL = i18n.translate(
     defaultMessage: 'Preview of the recorded page',
   }
 );
+
+export const CAPTION_ARIA_LABEL = i18n.translate('xpack.sessionReplayPlayer.caption.ariaLabel', {
+  defaultMessage: 'Annotation',
+});

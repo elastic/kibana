@@ -7,6 +7,7 @@
 
 import React, { Suspense, forwardRef, useMemo } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
+import { EventType } from '@rrweb/types';
 import { SessionReplayPlayer, deriveReplayMarkers } from '../..';
 import type { ReplayEvent, ReplayMarker, ReplayRecording, SessionReplayPlayerHandle } from '../..';
 import { parseReplayEvents } from '../model/replay_event_guards';
@@ -37,6 +38,30 @@ export const FIXTURES = {
 /** Events without a full snapshot, which the player cannot show. */
 export const withoutSnapshot = (events: readonly ReplayEvent[]): ReplayEvent[] =>
   events.filter(({ type }) => type !== 2);
+
+/**
+ * The events with recorder annotations added at fixed offsets: marker annotations show on the
+ * timeline, caption annotations over the recording (a `null` text clears the caption).
+ */
+export const withAnnotations = (
+  events: readonly ReplayEvent[],
+  annotations: ReadonlyArray<{
+    offsetMs: number;
+    data:
+      | { type: 'timelineMarker'; text: string }
+      | { type: 'caption'; text: string | null };
+  }>
+): ReplayEvent[] =>
+  [
+    ...events,
+    ...annotations.map(
+      ({ offsetMs, data }): ReplayEvent => ({
+        type: EventType.Annotation,
+        timestamp: events[0].timestamp + offsetMs,
+        data,
+      })
+    ),
+  ].sort((a, b) => a.timestamp - b.timestamp);
 
 /** Markers an error would add on top of those derived from the events. */
 export const markersWithError = (events: readonly ReplayEvent[]): ReplayMarker[] => {

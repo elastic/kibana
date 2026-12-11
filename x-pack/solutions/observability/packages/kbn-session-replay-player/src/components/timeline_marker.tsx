@@ -92,6 +92,8 @@ const themeColor = (kind: ReplayMarkerKind, { colors }: EuiThemeComputed): strin
       return colors.textPrimary;
     case 'click':
       return colors.textSubdued;
+    case 'annotation':
+      return colors.accent;
   }
 };
 

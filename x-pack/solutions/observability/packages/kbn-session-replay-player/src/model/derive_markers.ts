@@ -7,6 +7,7 @@
 
 import { EventType, IncrementalSource, MouseInteractions } from '@rrweb/types';
 import type { ReplayEvent, ReplayMarker } from '../types';
+import { deriveAnnotationMarkers } from './annotations';
 
 const MAX_LABEL_LENGTH = 64;
 
@@ -23,7 +24,8 @@ const labelForHref = (href: string): string => {
 
 /**
  * Derives basic markers from the recording itself: a navigation for each viewport event whose page
- * address differs from the previous one, and a click for each recorded click. The first page of the
+ * address differs from the previous one, a click for each recorded click and a marker for each
+ * recorder annotation. The first page of the
  * recording carries a page icon. Single-page route
  * changes do not produce viewport events, so a host's own timeline data stays the primary source.
  */
@@ -60,5 +62,5 @@ export const deriveReplayMarkers = (events: readonly ReplayEvent[]): ReplayMarke
     }
   });
 
-  return markers;
+  return [...markers, ...deriveAnnotationMarkers(events)];
 };

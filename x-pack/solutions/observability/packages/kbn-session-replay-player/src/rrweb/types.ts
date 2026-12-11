@@ -17,6 +17,12 @@ export interface ReplayerSessionCallbacks {
   onFinish: () => void;
   /** The recorded viewport changed size. */
   onViewportChange: (size: ViewportSize) => void;
+  /**
+   * The caption to show changed, in playback order: the text of a `caption` annotation the playhead
+   * passed, or `undefined` when one cleared it. Seeking replays the annotations before the target,
+   * so the last one before it wins.
+   */
+  onCaption?: (text: string | undefined) => void;
 }
 
 /** What the player needs from rrweb. The real adapter wraps rrweb's `Replayer`; tests use a double. */

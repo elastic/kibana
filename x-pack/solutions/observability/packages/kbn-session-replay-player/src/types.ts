@@ -57,7 +57,11 @@ export type ReplayRecording =
       readonly action?: ReactNode;
     };
 
-export type ReplayMarkerKind = 'navigation' | 'error' | 'click';
+/**
+ * `annotation` marks a moment the recorder flagged with rrweb's `addAnnotation` (a `timelineMarker`
+ * annotation). The player derives these from the recording itself.
+ */
+export type ReplayMarkerKind = 'navigation' | 'error' | 'click' | 'annotation';
 
 export interface ReplayMarker {
   readonly id: string;

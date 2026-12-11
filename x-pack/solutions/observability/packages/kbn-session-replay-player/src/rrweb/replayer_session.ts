@@ -7,6 +7,7 @@
 
 import { EventType, IncrementalSource, ReplayerEvents } from '@rrweb/types';
 import type { canvasEventWithTime } from '@rrweb/types';
+import { isAnnotationEvent, captionTextOf } from '../model/annotations';
 import { isMetaEvent, isReplayEvent } from '../model/replay_event_guards';
 import type { ReplayEvent } from '../types';
 import type { RrwebModule } from './load_rrweb';
@@ -66,6 +67,11 @@ export const createRrwebSessionFactory =
     replayer.on(ReplayerEvents.Resize, (size: unknown) => {
       if (!destroyed && isViewportSize(size)) {
         callbacks.onViewportChange({ width: size.width, height: size.height });
+      }
+    });
+    replayer.on(ReplayerEvents.Annotation, (event: unknown) => {
+      if (!destroyed && isReplayEvent(event) && isAnnotationEvent(event)) {
+        callbacks.onCaption?.(captionTextOf(event));
       }
     });
     replayer.on(ReplayerEvents.EventCast, (event: unknown) => {

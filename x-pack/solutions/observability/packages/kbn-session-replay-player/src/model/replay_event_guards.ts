@@ -20,7 +20,7 @@ export const isReplayEvent = (value: unknown): value is ReplayEvent =>
   'type' in value &&
   typeof value.type === 'number' &&
   value.type >= EventType.DomContentLoaded &&
-  value.type <= EventType.Asset &&
+  value.type <= EventType.Annotation &&
   'timestamp' in value &&
   typeof value.timestamp === 'number' &&
   Number.isFinite(value.timestamp) &&

@@ -18,6 +18,7 @@ import {
   fullSnapshotEvent,
   metaEvent,
   mutationEvent,
+  toReplayEvent,
 } from './test_helpers/replay_events';
 import type { ReplayEvent, ReplayRecording, SessionReplayPlayerHandle } from './types';
 
@@ -748,6 +749,52 @@ describe('SessionReplayPlayer', () => {
       const notice = await screen.findByTestId('sessionReplayLoadFailedNotice');
 
       expect(radiusOf(notice)).toMatch(/^0(px)?$/);
+    });
+  });
+
+  describe('annotations', () => {
+    const annotated: ReplayEvent[] = [
+      ...RECORDING,
+      toReplayEvent({
+        type: 8,
+        timestamp: T0 + 2_000,
+        data: { type: 'timelineMarker', text: 'Rage click on Pay now' },
+      }),
+    ].sort((a, b) => a.timestamp - b.timestamp);
+
+    it('marks the timeline where the recording was annotated, next to the host markers', async () => {
+      // jsdom reports no layout; markers are only placed on a rail that has a width.
+      const original = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 600, height: 10, right: 600, bottom: 10 }) as DOMRect;
+      setup({
+        events: annotated,
+        props: {
+          markers: [{ id: 'host', kind: 'error', timestamp: T0 + 500, label: 'Host error' }],
+        },
+      });
+      await untilReady();
+
+      const kinds = Array.from(document.querySelectorAll('[data-marker-kind]')).map((node) =>
+        node.getAttribute('data-marker-kind')
+      );
+
+      Element.prototype.getBoundingClientRect = original;
+
+      expect(kinds).toEqual(expect.arrayContaining(['annotation', 'error']));
+    });
+
+    it('shows a caption while the replayer reports one and removes it when it is cleared', async () => {
+      const { sessions } = setup();
+      await untilReady();
+
+      act(() => sessions[0].setCaption('Payment API returned 502'));
+      expect(screen.getByTestId('sessionReplayCaption')).toHaveTextContent(
+        'Payment API returned 502'
+      );
+
+      act(() => sessions[0].setCaption(undefined));
+      expect(screen.queryByTestId('sessionReplayCaption')).not.toBeInTheDocument();
     });
   });
 });

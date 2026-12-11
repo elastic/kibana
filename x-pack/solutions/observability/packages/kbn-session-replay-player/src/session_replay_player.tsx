@@ -24,12 +24,15 @@ import { noticeForPhase, promptForPhase } from './components/phase_prompts';
 import { PlayerControlsBar } from './components/player_controls_bar';
 import { PlaybackFeedback } from './components/playback_feedback';
 import type { PlaybackFeedbackKind } from './components/playback_feedback';
+import { AnnotationCaption } from './components/annotation_caption';
 import { PlayerStage } from './components/player_stage';
 import { LoadingNoticeCallout, StatePrompt } from './components/state_prompt';
 import type { StagePrompt } from './components/state_prompt';
 import { useFullscreen } from './components/use_fullscreen';
 import { usePlayingClock } from './components/use_playing_clock';
 import { useReplayEvents } from './loading/use_replay_events';
+import { deriveAnnotationMarkers } from './model/annotations';
+import { withDefaultMarkerStyles } from './model/marker_default_styles';
 import { skipIdleTargetMs } from './model/skip_idle';
 import type { Size } from './model/stage_fit';
 import { deriveTimelineView } from './model/timeline_view';
@@ -37,7 +40,12 @@ import { useReplayerSession } from './rrweb/use_replayer_session';
 import type { LoadSessionFactory } from './rrweb/use_replayer_session';
 import type { ReplayerSession, ReplayerSessionCallbacks } from './rrweb/types';
 import { PLAYER_ARIA_LABEL, STAGE_ARIA_LABEL } from './translations';
-import type { ReplayEvent, SessionReplayPlayerHandle, SessionReplayPlayerProps } from './types';
+import type {
+  ReplayEvent,
+  ReplayMarker,
+  SessionReplayPlayerHandle,
+  SessionReplayPlayerProps,
+} from './types';
 
 /** Seams the tests use to run the player without rrweb or with small thresholds. */
 export interface SessionReplayPlayerInternals {
@@ -119,6 +127,10 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     const [speed, setSpeed] = useState(DEFAULT_PLAYBACK_SPEED);
     const [skipIdle, setSkipIdle] = useState(false);
     const [, setLoadedBatches] = useState(0);
+    /** Timeline markers the recorder flagged, collected from the events as they load. */
+    const [annotationMarkers, setAnnotationMarkers] = useState<readonly ReplayMarker[]>([]);
+    /** The caption the playhead last set, if it is still showing. */
+    const [caption, setCaption] = useState<string>();
     const [rendererError, setRendererError] = useState<Error>();
     /** What the last click on the recording did; `id` restarts the feedback for a repeated click. */
     const [feedback, setFeedback] = useState<{ kind: PlaybackFeedbackKind; id: number }>();
@@ -140,6 +152,10 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       sizeThresholdEvents: internals?.sizeThresholdEvents,
       onEvents: (events) => {
         sinkRef.current?.append(events);
+        const found = deriveAnnotationMarkers(events);
+        if (found.length > 0) {
+          setAnnotationMarkers((previous) => [...previous, ...found]);
+        }
         setLoadedBatches((count) => count + 1);
       },
     });
@@ -178,7 +194,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     });
 
     const callbacks = useMemo<ReplayerSessionCallbacks>(
-      () => ({ onViewportChange: setViewport, onFinish }),
+      () => ({ onViewportChange: setViewport, onFinish, onCaption: setCaption }),
       [onFinish]
     );
 
@@ -200,6 +216,12 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       },
     });
     sinkRef.current = sink;
+
+    const allMarkers = useMemo(
+      () => (annotationMarkers.length > 0 ? [...(markers ?? []), ...annotationMarkers] : markers),
+      [markers, annotationMarkers]
+    );
+    const allMarkerStyles = useMemo(() => withDefaultMarkerStyles(markerStyles), [markerStyles]);
 
     const {
       durationMs,
@@ -425,6 +447,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
                   : undefined
               }
             >
+              {caption && <AnnotationCaption text={caption} />}
               {feedback && (
                 <PlaybackFeedback key={feedback.id} kind={feedback.kind} onDone={clearFeedback} />
               )}
@@ -436,8 +459,8 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
                   durationMs,
                   loadedEndMs: loadedEnd,
                   startTimestamp,
-                  markers,
-                  markerStyles,
+                  markers: allMarkers,
+                  markerStyles: allMarkerStyles,
                   idleRanges,
                   onSeek: seek,
                 }}

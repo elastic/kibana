@@ -47,7 +47,7 @@ its stylesheet load when the first recording is ready to play.
 |---|---|
 | `sessionId` | Identity of the recording. Changing it discards the player and starts over. |
 | `recording` | Either `{ status: 'available', loadEvents, meta? }` or `{ status: 'unavailable', reason, action? }`. |
-| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`) shown on the timeline. A marker may carry an `icon` (an EUI icon type), drawn instead of its tick when it stands alone, and a `color`. |
+| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`, `annotation`) shown on the timeline. A marker may carry an `icon` (an EUI icon type), drawn instead of its tick when it stands alone, and a `color`. |
 | `markerStyles` | Optional styles per kind of marker. See [Styling markers](#styling-markers). |
 | `allowedRemoteOrigins` | Origins recorded content may load images from. See [Remote content](#remote-content). |
 | `initialOffsetMs` | Offset of the first frame, for deep links. |
@@ -169,7 +169,7 @@ colour; `deriveReplayMarkers` gives the first page of the recording a page icon,
 
 ### Styling markers
 
-`markerStyles` styles the markers of each kind (`navigation`, `error`, `click`); a kind without a style keeps the defaults above.
+`markerStyles` styles the markers of each kind (`navigation`, `error`, `click`, `annotation`); a kind without a style keeps the defaults above.
 
 | Style | Effect |
 | --- | --- |
@@ -265,3 +265,19 @@ is requested and nothing runs.
 rrweb is imported from `src/rrweb/load_rrweb.ts`, and rrweb-snapshot (thumbnails) from
 `src/thumbnail/rebuild_thumbnail.ts`; an ESLint rule stops any other package in the repository from
 importing either.
+
+## Annotations
+
+A recorder can flag moments with rrweb's `record.addAnnotation()`, which writes an annotation event
+(rrweb event type 8) into the recording. The player reads them from the events it loads, so a host
+passes nothing extra:
+
+- `{ type: 'timelineMarker', text }` becomes a marker of kind `annotation` on the timeline, merged
+  with the host's `markers`. Unless `markerStyles.annotation` says otherwise it is drawn as a flag
+  above the seekbar. `deriveAnnotationMarkers(events)` and `deriveReplayMarkers(events)` build the
+  same markers for hosts that lay out their own timeline.
+- `{ type: 'caption', text }` shows `text` as a caption over the lower part of the recording while
+  playback is at or past it, until a caption annotation with `text: null` or `false` clears it.
+  Seeking replays the annotations before the target, so the caption always matches the position.
+
+The annotation text is rendered as plain text.

@@ -36,6 +36,7 @@ import {
   ReplayStory,
   markersWithError,
   markersWithErrorsAt,
+  withAnnotations,
   withoutSnapshot,
 } from './story_data';
 
@@ -85,6 +86,28 @@ export const WithHostMarkers: Story = {
     events: FIXTURES.checkoutFlow,
     markers: markersWithError(FIXTURES.checkoutFlow),
     withMeta: true,
+  },
+};
+
+export const WithAnnotations: Story = {
+  args: {
+    events: withAnnotations(FIXTURES.checkoutFlow, [
+      { offsetMs: 2_000, data: { type: 'timelineMarker', text: 'Rage click on Pay now' } },
+      { offsetMs: 3_000, data: { type: 'caption', text: 'Payment API returned 502' } },
+      { offsetMs: 6_000, data: { type: 'caption', text: null } },
+      { offsetMs: 8_000, data: { type: 'timelineMarker', text: 'Payment succeeded' } },
+    ]),
+    withMeta: true,
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A recording whose recorder called addAnnotation. Timeline-marker annotations appear ' +
+          'as flags above the seekbar; caption annotations show over the recording while the ' +
+          'playhead is between the caption and the annotation that clears it.',
+      },
+    },
   },
 };
 

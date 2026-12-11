@@ -9,6 +9,7 @@ import { loadRrweb } from './load_rrweb';
 import { createRrwebSessionFactory } from './replayer_session';
 import type { ReplayerSessionFactory } from './types';
 import { loadFixtureEvents } from '../test_helpers/load_fixture';
+import { toReplayEvent } from '../test_helpers/replay_events';
 import {
   installIframeSandboxProperty,
   silenceJsdomScrollErrors,
@@ -70,6 +71,37 @@ describe('rrweb replayer session', () => {
       .join('\n');
 
     expect(rules).toContain('repeating-linear-gradient');
+    session.destroy();
+  });
+
+  it('reports caption annotations in playback order and a cleared caption as undefined', () => {
+    const captions: Array<string | undefined> = [];
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const annotationAt = (offset: number, data: unknown) =>
+      toReplayEvent({ type: 8, timestamp: events[0].timestamp + offset, data });
+    const withCaptions = [
+      ...events,
+      annotationAt(100, { type: 'caption', text: 'Payment API returned 502' }),
+      annotationAt(200, { type: 'timelineMarker', text: 'ignored here' }),
+      annotationAt(300, { type: 'caption', text: null }),
+    ].sort((a, b) => a.timestamp - b.timestamp);
+    const session = factory({
+      root,
+      initialEvents: withCaptions,
+      speed: 1,
+      callbacks: {
+        onFinish: jest.fn(),
+        onViewportChange: jest.fn(),
+        onCaption: (text) => captions.push(text),
+      },
+    });
+
+    session.pause(250);
+
+    expect(captions).toEqual(['Payment API returned 502']);
+    session.pause(400);
+    expect(captions).toEqual(['Payment API returned 502', undefined]);
     session.destroy();
   });
 });

@@ -29,12 +29,14 @@ describe('replay event guards', () => {
     it.each([
       ['a meta event', { type: 4, timestamp: 1, data: {} }],
       ['an asset event', { type: 7, timestamp: 1, data: {} }],
+      ['an annotation event', { type: 8, timestamp: 1, data: { type: 'caption', text: 'x' } }],
       ['a dom content loaded event', { type: 0, timestamp: 1, data: {} }],
     ])('accepts %s', (_name, value) => {
       expect(isReplayEvent(value)).toBe(true);
     });
 
     it.each([
+      ['a type past the annotation event', { type: 9, timestamp: 1, data: {} }],
       ['the synthetic marker type 99', { type: 99, timestamp: 1, data: {} }],
       ['a negative type', { type: -1, timestamp: 1, data: {} }],
       ['a missing timestamp', { type: 4, data: {} }],

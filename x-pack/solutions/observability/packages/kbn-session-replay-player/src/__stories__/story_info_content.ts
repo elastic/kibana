@@ -29,6 +29,16 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     ],
     controls: [PLAYER_CONTROLS],
   },
+  'with-annotations': {
+    about:
+      'The checkout journey with annotations written by the recorder (rrweb addAnnotation): two timeline markers and a caption that is cleared again.',
+    notice: [
+      'Two flags sit above the seekbar, at 0:02 and 0:08; hover one for its text and press it to seek there.',
+      'Between 0:03 and 0:06 a caption, "Payment API returned 502", shows over the lower part of the recording; seeking into that range shows it, seeking out of it removes it.',
+      'Click-to-play still works through the caption, which takes no pointer events.',
+    ],
+    controls: [PLAYER_CONTROLS],
+  },
   'markers-and-inactivity': {
     about:
       'A one-minute session with clicks, page changes and errors in the first two thirds, then no activity at all in the last third. Every marker is backed by an event in the recording.',

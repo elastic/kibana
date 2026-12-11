@@ -27,7 +27,7 @@ import {
 } from './marker_style';
 
 /** Highest priority first, so an error is never hidden behind a click. */
-const MARKER_PRIORITY: readonly ReplayMarkerKind[] = ['error', 'navigation', 'click'];
+const MARKER_PRIORITY: readonly ReplayMarkerKind[] = ['error', 'annotation', 'navigation', 'click'];
 
 /** Markers this close to the recording's edges are clamped onto it; clock skew between sources. */
 export const MARKER_CLAMP_TOLERANCE_MS = 1_000;

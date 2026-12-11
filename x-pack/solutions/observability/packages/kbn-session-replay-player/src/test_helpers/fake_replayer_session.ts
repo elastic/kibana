@@ -21,6 +21,8 @@ export interface FakeReplayerSession extends ReplayerSession {
   advanceTo: (offsetMs: number) => void;
   /** Triggers the end-of-playback callback as rrweb would. */
   finish: () => void;
+  /** Triggers a caption change as a `caption` annotation of the recording would. */
+  setCaption: (text: string | undefined) => void;
 }
 
 /**
@@ -70,6 +72,7 @@ export const createFakeSessionFactory = (): {
         offsetMs = offset;
       },
       finish: () => callbacks.onFinish(),
+      setCaption: (text) => callbacks.onCaption?.(text),
       append: (events) => {
         if (isDestroyed) {
           return;
