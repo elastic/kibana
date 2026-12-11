@@ -25,8 +25,7 @@ import { CONTRACT_SCENARIOS } from '../fixtures/alert_analysis/scenarios';
 
 /**
  * The workflows that this suite checks. The original is the reference: it alone records the
- * expected results. The workflow that AlertZero owns (PR 2) and the library workflow (PR 3) must
- * match the same expected results as the original, on the paths they have.
+ * expected results. Every other target must match them, on the paths it has.
  */
 const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, ALERTZERO_FLOOR_TARGET];
 
@@ -90,6 +89,9 @@ apiTest.describe(
     });
 
     for (const target of TARGETS) {
+      // Only the original records. A copy shares the original's keys, so letting it record
+      // would overwrite the reference with its own result instead of checking against it.
+      const recordsExpected = UPDATE_EXPECTED && target === ORIGINAL_TARGET;
       for (const scenario of CONTRACT_SCENARIOS.filter(
         ({ id }) => !target.excludedScenarioIds?.includes(id)
       )) {
@@ -107,9 +109,7 @@ apiTest.describe(
                 scenario,
               });
 
-              // Only the original records. A copy shares the original's keys, so letting it record
-              // would overwrite the reference with its own result instead of checking against it.
-              if (UPDATE_EXPECTED && target === ORIGINAL_TARGET) {
+              if (recordsExpected) {
                 recorded[key] = result;
                 return;
               }
