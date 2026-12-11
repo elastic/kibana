@@ -121,34 +121,20 @@ const makeNonConvertibleLayer = (
   failureReason,
 });
 
-interface PanelSearch {
+interface ChartScopedSearch {
   /** Chart-scoped KQL/Lucene query from the query bar, if any. */
-  panelQuery: Query | undefined;
+  query: Query | undefined;
   /** Chart-scoped filter pills saved with the panel. */
-  panelFilters: Filter[];
+  filters: Filter[];
 }
 
-/**
- * Inlines panel query/filters into a generated ES|QL string and maps injection
- * failures to conversion reasons. Callers decide whether to invoke this.
- */
-const inlinePanelSearchIntoEsql = ({
-  esql,
-  panelQuery,
-  panelFilters,
-  indexPattern,
-}: {
-  esql: string;
-  panelQuery: Query | undefined;
-  panelFilters: Filter[];
-  indexPattern: IndexPattern;
-}): { success: true; esql: string } | { success: false; reason: EsqlConversionFailureReason } => {
-  const injectResult = injectPanelQueryIntoEsql({
-    esql,
-    panelQuery,
-    filters: panelFilters,
-    indexPattern,
-  });
+/** Inlines chart-scoped query/filters into ES|QL; a no-op when both are empty. */
+const inlineChartScopedSearchIntoEsql = (
+  esql: string,
+  { query, filters }: ChartScopedSearch,
+  indexPattern: IndexPattern
+): { success: true; esql: string } | { success: false; reason: EsqlConversionFailureReason } => {
+  const injectResult = injectPanelQueryIntoEsql({ esql, panelQuery: query, filters, indexPattern });
   if (!injectResult.success) {
     return {
       success: false,
@@ -228,12 +214,10 @@ export const useEsqlConversionCheck = (
       : attributesPanelQuery;
     // Panel filter pills are not loaded into Redux during inline editing — read them
     // from the panel attributes.
-    const panelSearch: PanelSearch = {
-      panelQuery,
-      panelFilters: attributes.state.filters ?? [],
+    const chartScopedSearch: ChartScopedSearch = {
+      query: panelQuery,
+      filters: attributes.state.filters ?? [],
     };
-    const shouldInlinePanelSearch =
-      hasNonEmptyPanelQuery(panelSearch.panelQuery) || panelSearch.panelFilters.length > 0;
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -324,18 +308,14 @@ export const useEsqlConversionCheck = (
         continue;
       }
 
-      let esqlQuery = esqlLayer.esql;
-      if (shouldInlinePanelSearch) {
-        const inlined = inlinePanelSearchIntoEsql({
-          esql: esqlQuery,
-          ...panelSearch,
-          indexPattern,
-        });
-        if (!inlined.success) {
-          convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, inlined.reason));
-          continue;
-        }
-        esqlQuery = inlined.esql;
+      const inlined = inlineChartScopedSearchIntoEsql(
+        esqlLayer.esql,
+        chartScopedSearch,
+        indexPattern
+      );
+      if (!inlined.success) {
+        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, inlined.reason));
+        continue;
       }
 
       convertibleLayers.push({
@@ -343,7 +323,7 @@ export const useEsqlConversionCheck = (
         icon: 'layers',
         name: getConvertibleLayerName(layerId),
         type: layerTypes.DATA,
-        query: esqlQuery,
+        query: inlined.esql,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,
@@ -361,8 +341,7 @@ export const useEsqlConversionCheck = (
           coreStart,
           startDependencies,
           columnRoles,
-          panelSearch,
-          shouldInlinePanelSearch
+          chartScopedSearch
         )
       : undefined;
 
@@ -466,8 +445,7 @@ function tryConvertTrendlineLayer(
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles,
-  panelSearch: PanelSearch,
-  shouldInlinePanelSearch: boolean
+  chartScopedSearch: ChartScopedSearch
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -526,17 +504,13 @@ function tryConvertTrendlineLayer(
       return { success: false, reason: esqlLayer?.reason };
     }
 
-    let esqlQuery = esqlLayer.esql;
-    if (shouldInlinePanelSearch) {
-      const inlined = inlinePanelSearchIntoEsql({
-        esql: esqlQuery,
-        ...panelSearch,
-        indexPattern,
-      });
-      if (!inlined.success) {
-        return { success: false, reason: inlined.reason };
-      }
-      esqlQuery = inlined.esql;
+    const inlined = inlineChartScopedSearchIntoEsql(
+      esqlLayer.esql,
+      chartScopedSearch,
+      indexPattern
+    );
+    if (!inlined.success) {
+      return { success: false, reason: inlined.reason };
     }
 
     return {
@@ -546,7 +520,7 @@ function tryConvertTrendlineLayer(
         icon: 'layers',
         name: 'Trendline',
         type: layerTypes.DATA,
-        query: esqlQuery,
+        query: inlined.esql,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,

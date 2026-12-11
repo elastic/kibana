@@ -256,7 +256,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
     } as TypedLensSerializedState['attributes'];
     const injectedQuery = `${defaultConvertibleLayers[0].query.replace(
       'FROM test-index',
-      'FROM test-index\n| WHERE KQL("""host.name : "web-1"""")'
+      'FROM test-index\n| WHERE KQL("""host.name : "web-1"""") AND `host.name` : "web-1"'
     )}`;
     const layersWithInjectedQuery = [
       createConvertibleLayer(injectedQuery, defaultConvertibleLayers[0].conversionData.esAggsIdMap),
@@ -277,7 +277,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
       (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
     );
     expect(convertedLayers[0]?.query?.esql).toContain('WHERE KQL(');
-    expect(convertedLayers[0]?.query?.esql).toContain('host.name');
+    expect(convertedLayers[0]?.query?.esql).toContain('`host.name` : "web-1"');
   });
 
   it('preserves non-convertible annotation layers in the form-based datasource', () => {
