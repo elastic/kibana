@@ -6,7 +6,9 @@
  */
 import type { FieldsMetadataBackendLibs } from '../../lib/shared_types';
 import { initFindFieldsMetadataRoute } from './find_fields_metadata';
+import { initFindSemanticDefinitionsRoute } from './find_semantic_definitions';
 
 export const initFieldsMetadataRoutes = (libs: FieldsMetadataBackendLibs) => {
   initFindFieldsMetadataRoute(libs);
+  initFindSemanticDefinitionsRoute(libs);
 };

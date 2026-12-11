@@ -97,6 +97,7 @@ describe('StreamDetailSchemaEditor', () => {
           fieldsMetadata: {
             getClient: jest.fn().mockResolvedValue({
               find: jest.fn().mockResolvedValue({ fields: {} }),
+              findSemanticDefinitions: jest.fn().mockResolvedValue({ definitions: [] }),
             }),
           },
         } as unknown as StreamsAppKibanaContext['dependencies']['start'],

@@ -13,6 +13,10 @@ import { SchemaEditorFlyout } from '.';
 import { createMockClassicStreamDefinition, createMockMappedField } from '../../shared/mocks';
 import type { SchemaField } from '../types';
 
+const mockGetClient = jest.fn().mockResolvedValue({
+  findSemanticDefinitions: jest.fn().mockResolvedValue({ definitions: [] }),
+});
+
 // Mock the useKibana hook
 jest.mock('../../../../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -33,6 +37,7 @@ jest.mock('../../../../../hooks/use_kibana', () => ({
           },
         },
         fieldsMetadata: {
+          getClient: mockGetClient,
           useFieldsMetadata: () => ({
             fieldsMetadata: {},
             loading: false,

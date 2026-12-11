@@ -46,6 +46,33 @@ describe('suggestion_provider', () => {
       jest.clearAllMocks();
     });
 
+    it('shows semantic definitions for an existing completion without adding new suggestions', async () => {
+      const findSemanticDefinitions = jest.fn().mockResolvedValue({
+        definitions: [
+          {
+            registryId: 'otel',
+            kind: 'attribute',
+            name: 'test.field',
+            definition: { brief: 'Semantic description' },
+          },
+        ],
+      });
+      const provider = ESQLLang.getSuggestionProvider({
+        getFieldsMetadata: Promise.resolve({
+          find: jest.fn().mockResolvedValue({ fields: {}, streamFields: {} }),
+          findSemanticDefinitions,
+        }),
+        getColumnsFor: jest.fn(async () => [createField('test.field')]),
+      });
+      const model = createTextModel({ value: 'FROM semantic-catalog-* | WHERE ' });
+      const item = await getCompletionItemFromProvider(provider, model, 'test.field', tokenSource);
+      const resolved = await provider.resolveCompletionItem!(item!, tokenSource.token);
+      expect(findSemanticDefinitions).toHaveBeenCalledWith(['test.field']);
+      expect(resolved?.documentation).toEqual({
+        value: 'Semantic catalog\n\notel (attribute, test.field): Semantic description',
+      });
+    });
+
     it('should resolve completion item with field metadata', async () => {
       const mockGetFieldsMetadata: Promise<PartialFieldsMetadataClient> = Promise.resolve({
         find: jest.fn().mockResolvedValue({

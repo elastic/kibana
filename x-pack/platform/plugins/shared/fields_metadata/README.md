@@ -4,6 +4,50 @@ The `@kbn/fields-metadata-plugin` is designed to provide a centralized and async
 
 ## Components and Mechanisms
 
+### Semantic catalog (prototype)
+
+The catalog is additive: existing `find` and `getByName` resolution and precedence are unchanged.
+`findSemanticDefinitions` returns separate definitions, provenance and signal/entity usage for
+each exact field name; matching names do not establish equivalence. The bundled OTel registry is
+Weaver `resolved/2.0`, generated with Weaver 0.28.0 from semantic-conventions commit
+`7292ae8851c0e19eb5ce8308b89221f054a485b8` (an unreleased snapshot). The existing OTel field
+dictionary is generated independently and may be from a different revision. The ECS adapter
+preserves the original ECS field, including its type, allowed values and OTel relations, under
+`definition.annotations.elastic.ecs`. It is an in-memory adapter, not an upstream Weaver-validated
+ECS registry. The catalog does not apply schema transformations, query rewriting, or entity
+reconciliation. It currently indexes registry attributes and signal/entity references, not
+refinements or separately packaged registry dependencies.
+
+Administrators can add independently resolved JSON or YAML registries in `kibana.yml`:
+
+```yaml
+xpack.fields_metadata.semanticRegistries:
+  - id: checkout
+    path: /absolute/path/to/checkout_registry.json
+```
+
+An example is in `examples/checkout_registry.json`. Restart Kibana after changing configuration or
+registry files. Registry IDs must be unique and cannot be `ecs` or `otel`. Malformed files and
+missing referenced attributes fail startup. All configured registries are **global and readable by
+all Kibana users** via the internal catalog API; do not configure private, space-specific or
+sensitive data. The API accepts at most 100 field names, each at most 1024 characters:
+
+```http
+POST /internal/fields_metadata/semantic_catalog
+Content-Type: application/json
+elastic-api-version: 1
+kbn-xsrf: true
+
+{"fieldNames":["service.name"]}
+```
+
+The Streams schema field summary and ES|QL completion documentation display catalog results for
+existing fields. Catalog entries do not create mappings or suggest fields that do not exist.
+To regenerate the OTel snapshot, run Weaver 0.28.0 `registry package --v2` against the pinned
+semantic-conventions model, then run
+`node x-pack/platform/plugins/shared/fields_metadata/scripts/generate_otel_registry.js <resolved.yaml>`.
+The existing OTel sync job also regenerates the catalog artifact when its legacy snapshot changes.
+
 ### FieldsMetadataService (Server-side)
 
 The `FieldsMetadataService` is instantiated during the plugin setup/start lifecycle on the server side. It exposes a client that can be used to consume field metadata and provides tools for registering external dependencies.

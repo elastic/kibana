@@ -80,6 +80,14 @@ export type EsqlFieldType = (typeof esqlFieldTypes)[number];
  *  Partial fields metadata client, used to avoid circular dependency with @kbn/monaco
  **/
 export interface PartialFieldsMetadataClient {
+  findSemanticDefinitions?: (fieldNames: string[]) => Promise<{
+    definitions: Array<{
+      registryId: string;
+      kind: string;
+      name: string;
+      definition: Record<string, unknown>;
+    }>;
+  }>;
   find: ({
     fieldNames,
     attributes,
