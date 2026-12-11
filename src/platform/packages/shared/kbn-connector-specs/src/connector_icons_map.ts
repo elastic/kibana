@@ -620,4 +620,8 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.cortex_xdr',
+    lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
+  ],
 ]);

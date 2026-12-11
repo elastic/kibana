@@ -110,6 +110,7 @@ toc:
           - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
+          - file: connectors-kibana/cortex-xdr-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md

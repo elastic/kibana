@@ -1,0 +1,152 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { isAxiosError } from 'axios';
+import type { ActionContext } from '../../connector_spec';
+import { API_PREFIX } from './constants';
+
+/**
+ * The base every route is appended to: <API URL>/public_api/v1. The config schema accepts only
+ * https://api-<tenant>.xdr.<region>.paloaltonetworks.com with an optional slash, so the origin is the URL.
+ */
+export const getApiBase = (ctx: ActionContext): string =>
+  `${new URL(String(ctx.config?.apiUrl)).origin}${API_PREFIX}`;
+
+const MAX_DETAIL_LENGTH = 500;
+
+const describeDetail = (value: unknown): string => {
+  if (value === undefined || value === null || value === '') return '';
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return text.length > MAX_DETAIL_LENGTH ? `${text.slice(0, MAX_DETAIL_LENGTH)}...` : text;
+};
+
+/** The vendor's error text: reply.err_msg and reply.err_extra, or the same fields at the top level. */
+export const vendorErrorText = (data: unknown): string => {
+  if (typeof data === 'string') return describeDetail(data);
+  if (typeof data !== 'object' || data === null) return '';
+  const body = data as Record<string, unknown>;
+  const reply = (
+    typeof body.reply === 'object' && body.reply !== null ? body.reply : body
+  ) as Record<string, unknown>;
+  return [describeDetail(reply.err_msg), describeDetail(reply.err_extra)].filter(Boolean).join(' ');
+};
+
+/**
+ * A failed request is thrown with the vendor's error text. The HTTP status, the response headers
+ * and the vendor body stay on error.response, where the Kibana action executor and callers read
+ * them; the request config, which holds the signed key headers, is not kept. A request that gets
+ * no answer is thrown as a new error with the error code only.
+ */
+const toRequestError = (path: string, error: unknown): unknown => {
+  if (!isAxiosError(error)) return error;
+  if (!error.response) {
+    return Object.assign(
+      new Error(`Cortex XDR request to ${path} got no answer (${error.code ?? error.message})`),
+      { code: error.code }
+    );
+  }
+  const { status, headers, data } = error.response;
+  const detail = vendorErrorText(data);
+  const message =
+    status === 429
+      ? 'Cortex XDR rate limit reached (HTTP 429): the tenant allows 10 API requests per second, shared by all API keys, and Cortex XDR sends no Retry-After header. Call the action again later.'
+      : `Cortex XDR request to ${path} failed (HTTP ${status})${detail ? `: ${detail}` : ''}`;
+  return Object.assign(new Error(message), {
+    status,
+    response: { status, headers: { ...headers }, data },
+  });
+};
+
+export interface XdrRequest {
+  /** Route below /public_api/v1, already encoded, e.g. '/endpoints/get_endpoint'. */
+  readonly path: string;
+  readonly method?: 'POST' | 'GET';
+  readonly body?: unknown;
+}
+
+/** Sends one request to the tenant and returns the response body. The auth type signs it. */
+export const xdrRequest = async <T = unknown>(
+  ctx: ActionContext,
+  { path, method = 'POST', body }: XdrRequest
+): Promise<T> => {
+  try {
+    const response = await ctx.client.request<T>({
+      method,
+      url: `${getApiBase(ctx)}${path}`,
+      ...(body !== undefined ? { data: body } : {}),
+    });
+    return response.data;
+  } catch (error) {
+    throw toRequestError(path, error);
+  }
+};
+
+/** POSTs { request_data } to a route and returns the response body. */
+export const xdrPost = async <T = unknown>(
+  ctx: ActionContext,
+  path: string,
+  requestData: unknown
+): Promise<T> => xdrRequest<T>(ctx, { path, body: { request_data: requestData } });
+
+export interface Filter {
+  readonly field: string;
+  readonly operator: string;
+  readonly value: unknown;
+}
+
+/** Adds a filter when its value was given (and, for lists, is not empty). */
+export const pushFilter = (
+  filters: Filter[],
+  field: string,
+  operator: string,
+  value: unknown
+): void => {
+  if (value === undefined || (Array.isArray(value) && value.length === 0)) return;
+  filters.push({ field, operator, value });
+};
+
+export interface PageRequest<TBody> {
+  readonly path: string;
+  /** request_data without search_from/search_to. */
+  readonly requestData: Record<string, unknown>;
+  readonly searchFrom: number;
+  /** Rows to read, at most 100 (the vendor's page limit). */
+  readonly maxResults: number;
+  /** The rows of the page. */
+  readonly itemsOf: (body: TBody) => unknown[] | undefined;
+  /** The total the vendor reports for the query, when it reports one. */
+  readonly totalOf: (body: TBody) => number | undefined;
+}
+
+export interface PageResult<TBody> {
+  readonly body: TBody;
+  readonly items: unknown[];
+  /** The offset to pass as searchFrom for the next page, or null when this page was the last. */
+  readonly nextSearchFrom: number | null;
+}
+
+/**
+ * Reads one page (search_from/search_to) of at most maxResults rows. The caller reads the next
+ * page by calling the action again with nextSearchFrom.
+ */
+export const readPage = async <TBody>(
+  ctx: ActionContext,
+  { path, requestData, searchFrom, maxResults, itemsOf, totalOf }: PageRequest<TBody>
+): Promise<PageResult<TBody>> => {
+  const body = await xdrPost<TBody>(ctx, path, {
+    ...requestData,
+    search_from: searchFrom,
+    search_to: searchFrom + maxResults,
+  });
+  const items = (itemsOf(body) ?? []).slice(0, maxResults);
+  const next = searchFrom + items.length;
+  const total = totalOf(body);
+  const more = items.length === maxResults && (total === undefined || next < total);
+  return { body, items, nextSearchFrom: more ? next : null };
+};

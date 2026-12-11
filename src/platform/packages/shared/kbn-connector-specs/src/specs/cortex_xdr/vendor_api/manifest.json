@@ -1,0 +1,229 @@
+{
+  "operations": {
+    "getAuditLogs": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.data",
+            "totalPath": "reply.total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/audits/agents_reports",
+        "source": "platform"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.data",
+            "totalPath": "reply.total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/audits/management_logs",
+        "source": "platform"
+      }
+    ],
+    "getCaseArtifacts": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/public_api/v1/case/artifacts/{case-id}/",
+        "source": "cases"
+      }
+    ],
+    "getCaseDetails": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.DATA",
+            "totalPath": "reply.FILTER_COUNT"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/case/search",
+        "source": "cases"
+      }
+    ],
+    "getCases": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.DATA",
+            "totalPath": "reply.FILTER_COUNT"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/case/search",
+        "source": "cases"
+      }
+    ],
+    "getDeviceControlViolations": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.violations",
+            "totalPath": "reply.total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/device_control/get_violations",
+        "source": "platform"
+      }
+    ],
+    "getEndpoints": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.endpoints",
+            "totalPath": "reply.total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/endpoints/get_endpoint",
+        "source": "platform"
+      }
+    ],
+    "getIndicators": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "objects",
+            "totalPath": "objects_count"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/indicators/get",
+        "source": "platform"
+      }
+    ],
+    "getIssues": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.DATA",
+            "totalPath": "reply.FILTER_COUNT"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/issue/search",
+        "source": "issues"
+      }
+    ],
+    "getPolicy": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/get_policy",
+        "source": "platform"
+      }
+    ],
+    "getQuarantineStatus": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/quarantine/status",
+        "source": "platform"
+      }
+    ],
+    "getRiskyUsers": [],
+    "getScripts": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/public_api/v1/scripts/get_scripts",
+        "source": "platform"
+      }
+    ],
+    "getXqlResults": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/public_api/v1/xql/get_query_results",
+        "source": "platform"
+      }
+    ],
+    "runXqlQuery": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/xql/start_xql_query",
+        "source": "platform"
+      }
+    ]
+  },
+  "sources": {
+    "cases": {
+      "apiVersion": "Cortex XDR 6.0",
+      "fetchedAt": "2026-11-23T06:59:44.104Z",
+      "format": "openapi",
+      "url": "https://openapi.gitbook.com/o/r4DIGbR5VLvkZy3gAYsu/spec/release-xdr-platform-cases-papi.json"
+    },
+    "issues": {
+      "apiVersion": "Cortex XDR 6.0",
+      "fetchedAt": "2026-11-23T06:59:44.809Z",
+      "format": "openapi",
+      "url": "https://openapi.gitbook.com/o/r4DIGbR5VLvkZy3gAYsu/spec/release-xdr-platform-issues-papi.json"
+    },
+    "platform": {
+      "apiVersion": "Cortex XDR 6.0",
+      "fetchedAt": "2026-11-23T06:59:45.595Z",
+      "format": "openapi",
+      "url": "https://openapi.gitbook.com/o/r4DIGbR5VLvkZy3gAYsu/spec/release-xdr-platform-cortex-platform-papi.json"
+    }
+  },
+  "unmatched": {
+    "getRiskyUsers": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/get_risky_users",
+        "reason": "Documented only in the Cortex XDR 3.x API reference (Get Risky Users, https://cortex-docs.paloaltonetworks.com/xdr-3-api/cortex-xdr-3.x-apis/system-management.md); the 6.0 specs have no risky-users operation and the route is not marked deprecated."
+      }
+    ]
+  }
+}

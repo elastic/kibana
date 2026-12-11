@@ -1,0 +1,162 @@
+{
+  "getAuditLogs": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/audits/agents_reports"
+      },
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/audits/management_logs"
+      }
+    ],
+    "input": [
+      {
+        "logType": "management"
+      },
+      {
+        "logType": "agent"
+      }
+    ]
+  },
+  "getCaseDetails": {
+    "queries": [
+      {
+        "source": "cases",
+        "method": "POST",
+        "path": "/public_api/v1/case/search"
+      }
+    ],
+    "responses": [
+      {
+        "source": "cases",
+        "method": "POST",
+        "path": "/public_api/v1/case/search",
+        "status": 200,
+        "body": {
+          "reply": {
+            "TOTAL_COUNT": 1,
+            "FILTER_COUNT": 1,
+            "DATA": [
+              {
+                "case_id": 1234,
+                "case_name": "Suspicious process",
+                "issue_ids": [
+                  11,
+                  12
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "getCases": {
+    "queries": [
+      {
+        "source": "cases",
+        "method": "POST",
+        "path": "/public_api/v1/case/search"
+      }
+    ]
+  },
+  "getDeviceControlViolations": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/device_control/get_violations"
+      }
+    ]
+  },
+  "getEndpoints": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/endpoints/get_endpoint"
+      }
+    ]
+  },
+  "getIndicators": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/indicators/get"
+      }
+    ]
+  },
+  "getIssues": {
+    "queries": [
+      {
+        "source": "issues",
+        "method": "POST",
+        "path": "/public_api/v1/issue/search"
+      }
+    ]
+  },
+  "getPolicy": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/endpoints/get_policy"
+      }
+    ]
+  },
+  "getQuarantineStatus": {
+    "input": [
+      {
+        "endpointId": "aeec6a2cc92e46fab3b6f621722e9916",
+        "fileHash": "4e1243bd22c66e76c2ba9eddc1f91394e57f9f83e6d5b4b6e1e4e1fa3bcd0d5a",
+        "filePath": "C:\\Users\\Public\\file.exe"
+      }
+    ],
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/quarantine/status"
+      }
+    ]
+  },
+  "getRiskyUsers": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/public_api/v1/get_risky_users"
+      }
+    ]
+  },
+  "getScripts": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/scripts/get_scripts"
+      }
+    ]
+  },
+  "getXqlResults": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/xql/get_query_results"
+      }
+    ]
+  },
+  "runXqlQuery": {
+    "queries": [
+      {
+        "source": "platform",
+        "method": "POST",
+        "path": "/public_api/v1/xql/start_xql_query"
+      }
+    ]
+  }
+}
