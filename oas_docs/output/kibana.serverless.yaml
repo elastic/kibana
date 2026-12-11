@@ -156,10 +156,10 @@ tags:
                     "type": "line",
                     "data_source": {
                       "type": "esql",
-                      "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                      "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
                     },
                     "x": {
-                      "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                      "column": "t"
                     },
                     "y": [
                       {
@@ -181,7 +181,11 @@ tags:
         }'
       ```
 
+      The query groups log entries into time buckets named `t`, and the chart reads its x-axis from the `t` column. The `?_tstart` and `?_tend` parameters take the start and end of the dashboard time range, and `BUCKET` splits that range into up to 75 buckets. When you change the time range, the chart rescales to it. For more about these parameters, refer to [Custom time parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#_custom_time_parameters).
+
       All examples on this page use [Kibana sample datasets](https://www.elastic.co/docs/manage-data/ingest/sample-data) (`kibana_sample_data_logs`, `kibana_sample_data_ecommerce`, `kibana_sample_data_flights`). To use your own data, replace the `FROM` pattern and field references.
+
+      You can also start from a dashboard that you build in Kibana. Export its JSON and use it as a template for your code, or edit it and save it back with the [Upsert a dashboard](../operation/operation-upsert-dashboard) endpoint. For the steps, refer to [Edit a dashboard with the Dashboards API](https://www.elastic.co/docs/explore-analyze/dashboards/edit-dashboard-with-api).
 
       ### Dashboard structure
 
@@ -192,8 +196,8 @@ tags:
         - **Panel**: any content type, including visualizations, Discover sessions, images, markdown, and filter controls. The `type` field determines the panel's content and the structure of its `config`.
         - **Section**: a collapsible group of panels. Use sections to organize a large dashboard into logical groups. A section has a `grid.y` position and its own nested `panels` array.
 
-        The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum.
-      - **`pinned_panels`**: filter controls pinned at the top of the dashboard that apply to all panels. Filter controls placed in `panels` apply only to panels in the same section.
+        The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum. For recommended sizes for each chart type and sample layouts, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
+      - **`pinned_panels`**: filter controls pinned at the top of the dashboard. They filter the whole dashboard. A control in `panels` also filters the whole dashboard, unless it's inside a [collapsible section](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#collapsible-sections). There, it filters only the panels in that section. For how pinned and unpinned controls differ, refer to [Pinned and unpinned controls](https://www.elastic.co/docs/explore-analyze/visualize/dashboard-controls#pinned-unpinned-controls).
       - **`filters`**, **`query`**, **`time_range`**: filter the data displayed across all panels.
 
       ### Panel types
@@ -346,7 +350,7 @@ tags:
         }
         ```
 
-      - **`xy` charts**: `data_source` goes inside each layer. Use `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` to align time-series buckets with the dashboard's selected time range. For a complete xy chart example, see the [Create a dashboard](../operation/operation-create-dashboard) endpoint.
+      - **`xy` charts**: `data_source` goes inside each layer. To align time-series buckets with the dashboard time range, group by `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` and name the result, for example `t = BUCKET(...)`. Then set the layer's `x.column` to that name. For a complete xy chart, refer to the example in [Try it now](#try-it-now).
     externalDocs:
       description: Dashboards documentation
       url: https://www.elastic.co/docs/explore-analyze/dashboards
@@ -23692,13 +23696,13 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` (the caller when omitted) in this space, and `session_events` for the user and assistant events of that user in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
         Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
 
         The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
 
-        The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
+        The route needs the `contextEngine:read` privilege. Without `user_id`, the route recalls for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
         After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
 
@@ -23727,7 +23731,6 @@ paths:
                   include:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallJsonRequestExample:
                 description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
                 summary: Recall from an AI index in JSON format
@@ -23736,15 +23739,13 @@ paths:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallRequestExample:
-                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, in the default `yaml` format. `user_id` is left out, so the request recalls for the caller's own user profile
                 summary: Recall from an AI index
                 value:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallSessionMemoryRequestExample:
                 description: Example request that searches the memories of one user, narrowed to one session
                 summary: Recall from session memory
@@ -23794,13 +23795,12 @@ paths:
                   minimum: 1000
                   type: number
                 user_id:
-                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.
+                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
               required:
                 - query
-                - user_id
                 - include
       responses:
         '200':
@@ -23867,6 +23867,13 @@ paths:
                     error: Forbidden
                     message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
                     statusCode: 403
+                noUserProfileExample:
+                  description: '`user_id` is missing and the caller has no user profile'
+                  summary: No user profile
+                  value:
+                    error: Forbidden
+                    message: The caller has no user profile, so the request cannot be attributed to a user. Log in to Kibana once to create a profile, use an API key whose owner has one, or set `user_id` if you have the `contextEngine:manage_memory` privilege.
+                    statusCode: 403
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -23883,7 +23890,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
@@ -23960,7 +23967,6 @@ paths:
               -H "kbn-xsrf: true" \
               -d '{
                 "query": "What caused the checkout-service latency alert?",
-                "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
                 "include": ["ai_index:ops-memory"]
               }'
         - lang: Console
@@ -23968,7 +23974,6 @@ paths:
             POST kbn:/api/context_engine/_recall
             {
               "query": "What caused the checkout-service latency alert?",
-              "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
               "include": ["ai_index:ops-memory"]
             }
       x-state: Experimental
@@ -27406,10 +27411,10 @@ paths:
           content:
             application/json:
               examples:
-                searchDashboardsResponse:
+                searchByQueryResponse:
                   description: |
-                    Paginated list of dashboard summaries. Each item includes the ID, a subset of dashboard state fields (`title`, `time_range` if set), and metadata. Full panel content is not included - use the GET endpoint to retrieve a specific dashboard.
-                  summary: Search dashboards response
+                    Paginated list of the dashboards that match `web logs` in their title or description. Each item includes the ID, a subset of dashboard state fields (`title`, and `description`, `tags`, and `time_range` when set), and metadata. Full panel content is not included. To get it, use the GET endpoint with the dashboard ID.
+                  summary: Search dashboards
                   value:
                     data:
                       - data:
@@ -27421,6 +27426,7 @@ paths:
                           updated_at: '2026-04-13T10:00:00.000Z'
                           version: WzEwMiwxXQ==
                       - data:
+                          description: Response codes and traffic trends from the sample web logs.
                           time_range:
                             from: now-7d
                             to: now
@@ -27431,6 +27437,64 @@ paths:
                           managed: false
                           updated_at: '2026-04-12T14:22:00.000Z'
                           version: WzEwMSwxXQ==
+                    meta:
+                      page: 1
+                      per_page: 10
+                      total: 2
+                searchByTagNameResponse:
+                  description: |
+                    Dashboards that have at least one of the requested tags (`Security` or `Observability`). The `tags` field lists tag IDs, not tag names.
+                  summary: Filter by tag name
+                  value:
+                    data:
+                      - data:
+                          tags:
+                            - b4f1c2d0-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Security alerts overview
+                        id: 5d9e2b70-f14c-11ef-8c3a-1b6e4d7f2a90
+                        meta:
+                          created_at: '2026-04-10T09:30:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-11T16:05:00.000Z'
+                          version: WzEwMCwxXQ==
+                      - data:
+                          tags:
+                            - c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Host metrics
+                        id: 9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72
+                        meta:
+                          created_at: '2026-04-09T11:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-09T11:00:00.000Z'
+                          version: Wzk5LDFd
+                    meta:
+                      page: 1
+                      per_page: 20
+                      total: 2
+                searchExcludingTagNameResponse:
+                  description: |
+                    Dashboards that do not have the `Deprecated` tag, including dashboards without tags.
+                  summary: Exclude by tag name
+                  value:
+                    data:
+                      - data:
+                          title: Web logs overview
+                        id: 3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
+                        meta:
+                          created_at: '2026-04-13T10:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-13T10:00:00.000Z'
+                          version: WzEwMiwxXQ==
+                      - data:
+                          tags:
+                            - c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Host metrics
+                        id: 9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72
+                        meta:
+                          created_at: '2026-04-09T11:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-09T11:00:00.000Z'
+                          version: Wzk5LDFd
                     meta:
                       page: 1
                       per_page: 20
@@ -27514,31 +27578,31 @@ paths:
       tags:
         - Dashboards
       x-codeSamples:
-        - label: Search dashboards - cURL
+        - label: Search dashboards
           lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?query=web+logs&per_page=10" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Search dashboards - Console
+        - label: Search dashboards
           lang: Console
           source: |
             GET kbn:/api/dashboards?query=web+logs&per_page=10
-        - label: Filter by tag name - cURL
-          lang: cURL_tag_names
+        - label: Filter by tag name
+          lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?tag_names=Security&tag_names=Observability" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Filter by tag name - Console
-          lang: Console_tag_names
+        - label: Filter by tag name
+          lang: Console
           source: |
             GET kbn:/api/dashboards?tag_names=Security&tag_names=Observability
-        - label: Exclude by tag name - cURL
-          lang: cURL_excluded_tag_names
+        - label: Exclude by tag name
+          lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?excluded_tag_names=Deprecated" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Exclude by tag name - Console
-          lang: Console_excluded_tag_names
+        - label: Exclude by tag name
+          lang: Console
           source: |
             GET kbn:/api/dashboards?excluded_tag_names=Deprecated
       x-state: Generally available
@@ -27546,7 +27610,7 @@ paths:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
     post:
-      description: |-
+      description: |
         **Spaces method and path for this operation:**
 
         <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/dashboards</span></div>
@@ -27554,6 +27618,14 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         Creates a new dashboard and returns its ID, full state, and metadata.
+
+        The only required field is `title`. A request with only a title creates an empty dashboard:
+
+        ```json
+        {
+          "title": "My dashboard"
+        }
+        ```
       operationId: create-dashboard
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -27631,11 +27703,11 @@ paths:
                               visible: false
                         layers:
                           - data_source:
-                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                               type: esql
                             type: line
                             x:
-                              column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              column: t
                             'y':
                               - column: count
                         title: Requests over time
@@ -27648,6 +27720,8 @@ paths:
                       type: vis
                   title: Web logs overview
               createDashboardWithSectionsAndControls:
+                description: |
+                  The **Response code** control in `pinned_panels` filters every panel on the dashboard. The **Operating system** control inside the **Key metrics** section filters only the panels in that section.
                 summary: Create a dashboard with sections and controls
                 value:
                   panels:
@@ -27655,6 +27729,28 @@ paths:
                       grid:
                         'y': 0
                       panels:
+                        - config:
+                            data_view_id: 90943e30-9a47-11e8-b64d-95841ca0b247
+                            exclude: false
+                            exists_selected: false
+                            field_name: machine.os.keyword
+                            ignore_validations: false
+                            run_past_timeout: false
+                            search_technique: prefix
+                            selected_options: []
+                            single_select: false
+                            sort:
+                              by: _count
+                              direction: desc
+                            title: Operating system
+                            use_global_filters: true
+                            values_source: field
+                          grid:
+                            h: 2
+                            w: 24
+                            x: 0
+                            'y': 0
+                          type: options_list_control
                         - config:
                             data_source:
                               index_pattern: kibana_sample_data_logs
@@ -27668,7 +27764,7 @@ paths:
                             h: 5
                             w: 12
                             x: 0
-                            'y': 0
+                            'y': 2
                           type: vis
                         - config:
                             data_source:
@@ -27684,7 +27780,7 @@ paths:
                             h: 5
                             w: 12
                             x: 12
-                            'y': 0
+                            'y': 2
                           type: vis
                       title: Key metrics
                     - collapsed: false
@@ -27722,11 +27818,11 @@ paths:
                                   visible: false
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - column: count
                             title: Requests over time (ES|QL)
@@ -27883,13 +27979,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -28031,7 +28127,7 @@ paths:
                 getDashboardResponse:
                   description: |
                     The full dashboard state including all panels, options, and metadata.
-                  summary: Get dashboard response
+                  summary: Get a dashboard
                   value:
                     data:
                       options:
@@ -28130,13 +28226,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -28174,6 +28270,85 @@ paths:
                       managed: false
                       updated_at: '2026-04-13T10:00:00.000Z'
                       version: WzEwMiwxXQ==
+                getDashboardWithWarningsResponse:
+                  description: |
+                    A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the other panels.
+                  summary: Get a dashboard with unsupported panels
+                  value:
+                    data:
+                      description: Analyze mock web traffic log data for Elastic's website
+                      options:
+                        auto_apply_filters: true
+                        hide_panel_borders: false
+                        hide_panel_titles: false
+                        sync_colors: false
+                        sync_cursor: true
+                        sync_tooltips: false
+                        use_margins: true
+                      panels:
+                        - config:
+                            data_source:
+                              query: FROM kibana_sample_data_logs | STATS COUNT(*) | RENAME `COUNT(*)` as `Visits`
+                              type: esql
+                            ignore_global_filters: false
+                            metrics:
+                              - color:
+                                  type: auto
+                                column: Visits
+                                type: primary
+                            sampling: 1
+                            styling:
+                              primary:
+                                labels:
+                                  alignment: left
+                                position: bottom
+                                value:
+                                  alignment: right
+                                  sizing: auto
+                            title: ''
+                            type: metric
+                          grid:
+                            h: 7
+                            w: 12
+                            x: 24
+                            'y': 0
+                          id: bb94016e-f4a6-49ca-87a9-296a2869d570
+                          type: vis
+                      pinned_panels: []
+                      tags: []
+                      time_range:
+                        from: now-7d/d
+                        to: now
+                      title: '[Logs] Web Traffic'
+                    id: edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b
+                    meta:
+                      created_at: '2026-04-13T10:00:00.000Z'
+                      managed: false
+                      updated_at: '2026-04-13T10:00:00.000Z'
+                      version: WzEwMywxXQ==
+                    warnings:
+                      - message: 'Panel schema not available for panel type: map. Panels without schemas are not supported by dashboard REST endpoints'
+                        panel_config:
+                          hiddenLayers: []
+                          isLayerTOCOpen: false
+                          mapBuffer:
+                            maxLat: 48.9225
+                            maxLon: -56.25
+                            minLat: 31.95216
+                            minLon: -101.25
+                          mapCenter:
+                            lat: 42.27716
+                            lon: -79.65993
+                            zoom: 4.33
+                          openTOCDetails: []
+                          savedObjectId: de71f4f0-1902-11e9-919b-ffe5949a18d2
+                        panel_type: map
+                        type: dropped_panel
+                      - message: 'Panel schema not available for panel type: legacy_vis. Panels without schemas are not supported by dashboard REST endpoints'
+                        panel_config:
+                          savedObjectId: 7cbd2350-2223-11e8-b802-5bcf64c2cfb4
+                        panel_type: legacy_vis
+                        type: dropped_panel
               schema:
                 additionalProperties: false
                 type: object
@@ -28186,7 +28361,7 @@ paths:
                   meta:
                     $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
                   warnings:
-                    description: A list of warnings returned by the Dashboards API. Present only when one or more dashboard properties failed validation.
+                    description: Parts of the dashboard that the API cannot return as stored. The response leaves out a panel when the API does not support its type yet or cannot read its configuration. It leaves out a property, or resets it to its default value, when the property fails validation. Each warning includes the original panel configuration or property value. The response includes `warnings` only when it drops at least one panel or property.
                     items:
                       anyOf:
                         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-dashboard-dropped-panel-warning'
@@ -28210,15 +28385,24 @@ paths:
       tags:
         - Dashboards
       x-codeSamples:
-        - label: Get a dashboard - cURL
+        - label: Get a dashboard
           lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Get a dashboard - Console
+        - label: Get a dashboard
           lang: Console
           source: |
             GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
+        - label: Get a dashboard with unsupported panels
+          lang: cURL
+          source: |
+            curl -X GET "${KIBANA_URL}/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - label: Get a dashboard with unsupported panels
+          lang: Console
+          source: |
+            GET kbn:/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -28303,11 +28487,11 @@ paths:
                               visible: false
                         layers:
                           - data_source:
-                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                               type: esql
                             type: line
                             x:
-                              column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              column: t
                             'y':
                               - column: count
                         title: Requests over time
@@ -28467,13 +28651,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -38064,7 +38248,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -38078,6 +38262,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Entity_Analytics_API_MonitoringEngineDescriptor'
           description: Successful response
+        '410':
+          content:
+            application/json:
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
         '500':
           content:
             application/json:
@@ -38107,7 +38308,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: ScheduleMonitoringEngine
       responses:
         '200':
@@ -38140,6 +38341,23 @@ paths:
                     description: Error message indicating the engine is already running
                     type: string
           description: Conflict - Monitoring engine is already running
+        '410':
+          content:
+            application/json:
+              examples:
+                ScheduleMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
@@ -38548,112 +38766,6 @@ paths:
                 type: array
           description: List of monitored users
       summary: List all monitored users
-      tags:
-        - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
-  /api/entity_analytics/privileged_user_monitoring/pad/install:
-    post:
-      description: |-
-        **Spaces method and path for this operation:**
-
-        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/entity_analytics/privileged_user_monitoring/pad/install</span></div>
-
-        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
-
-        Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-      operationId: InstallPrivilegedAccessDetectionPackage
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                InstallPrivilegedAccessDetectionPackageResponse:
-                  summary: Package installed successfully
-                  value:
-                    message: Privileged access detection package installed successfully
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                required:
-                  - message
-          description: Successful response
-      summary: Installs the privileged access detection package for the Entity Analytics privileged user monitoring experience
-      tags:
-        - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
-  /api/entity_analytics/privileged_user_monitoring/pad/status:
-    get:
-      description: |-
-        **Spaces method and path for this operation:**
-
-        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/entity_analytics/privileged_user_monitoring/pad/status</span></div>
-
-        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
-
-        Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-      operationId: GetPrivilegedAccessDetectionPackageStatus
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                GetPrivilegedAccessDetectionPackageStatusResponse:
-                  summary: Package fully installed and running
-                  value:
-                    jobs:
-                      - description: Detects high-risk login patterns
-                        job_id: pad-high-risk-login
-                        state: opened
-                      - description: Detects privilege escalation events
-                        job_id: pad-privilege-escalation
-                        state: opened
-                    ml_module_setup_status: complete
-                    package_installation_status: complete
-              schema:
-                type: object
-                properties:
-                  jobs:
-                    items:
-                      type: object
-                      properties:
-                        description:
-                          type: string
-                        job_id:
-                          type: string
-                        state:
-                          enum:
-                            - closing
-                            - closed
-                            - opened
-                            - failed
-                            - opening
-                          type: string
-                      required:
-                        - job_id
-                        - state
-                    type: array
-                  ml_module_setup_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                  package_installation_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                required:
-                  - package_installation_status
-                  - ml_module_setup_status
-                  - jobs
-          description: Privileged access detection status retrieved
-      summary: Gets the status of the privileged access detection package for the Entity Analytics privileged user monitoring experience
       tags:
         - Security Entity Analytics API
       x-metaTags:
@@ -172635,7 +172747,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-panel-grid:
       additionalProperties: false
-      description: The position and size of the panel on the dashboard grid.
+      description: The position and size of the panel on the dashboard grid. For recommended sizes for each chart type, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
       properties:
         h:
           default: 15
@@ -174747,7 +174859,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-section:
       additionalProperties: false
-      description: A collapsible group of panels.
+      description: A collapsible group of panels. A filter control in its `panels` filters only the panels in that section.
       properties:
         collapsed:
           default: false

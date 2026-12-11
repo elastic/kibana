@@ -103,7 +103,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first crash of the group on any release in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
+        'The first crash of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -111,7 +111,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.newInReleaseTooltip',
     {
       defaultMessage:
-        'Only the newest release crashed this way in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer: the release likely brought it.',
+        'Only the newest release crashed this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -228,7 +228,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first ANR or hang of the group on any release in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
+        'The first ANR or hang of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -236,7 +236,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.newInReleaseTooltip',
     {
       defaultMessage:
-        'Only the newest release froze this way in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer: the release likely brought it.',
+        'Only the newest release froze this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),

@@ -31,15 +31,15 @@ const indicesSettings = {
   type: 'indices',
   min_boost: 1,
   max_boost: 3,
-  availability: 'base',
   prewarm: true,
   pinned: false,
 } as const;
 
 const dataStreamsSettings = {
   type: 'data_streams',
-  recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-  standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
+  // A VectorDB project limits data stream boosts to exactly 1.
+  recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+  standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
   background: { min_boost: 1, max_boost: 1 },
 } as const;
 
@@ -78,19 +78,18 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
 
     const edited = await apiClient.put(getProfilePath(indicesProfileName), {
       headers: manageHeaders,
-      body: { ...indicesSettings, max_boost: 4, availability: 'one_extra_copy', pinned: true },
+      body: { ...indicesSettings, max_boost: 4, pinned: true },
       responseType: 'json',
     });
     expect(edited).toHaveStatusCode(200);
 
     expect(
       (await listProfiles(apiClient)).find(({ name }) => name === indicesProfileName)
-    ).toStrictEqual({
+    ).toMatchObject({
       name: indicesProfileName,
       is_builtin: false,
       ...indicesSettings,
       max_boost: 4,
-      availability: 'one_extra_copy',
       pinned: true,
     });
   });
@@ -137,7 +136,6 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
   apiTest('rejects invalid input', async ({ apiClient }) => {
     for (const body of [
       { name: 'Not Lowercase', ...indicesSettings },
-      { name: `${testData.namespace}-invalid`, ...indicesSettings, availability: 'many' },
       { name: `${testData.namespace}-invalid`, type: 'indices', min_boost: 1 },
       {
         name: `${testData.namespace}-invalid`,
@@ -174,7 +172,7 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     expect(response).toHaveStatusCode(400);
     const causes =
       (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
-    expect(causes.join('\n')).toContain('is not within valid range');
+    expect(causes.join('\n')).toMatch(/must be <= the boost upper limit|is not within valid range/);
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {

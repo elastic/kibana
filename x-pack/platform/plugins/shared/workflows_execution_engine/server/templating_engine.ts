@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type { Liquid, Template } from 'liquidjs';
+import type { Template } from 'liquidjs';
 import { toValue } from 'liquidjs';
 import { encodeKqlTemplateValue } from '@kbn/eval-kql';
 import { i18n } from '@kbn/i18n';
+import type { SafeLiquidEngine } from '@kbn/liquid-engine';
 import type { LiquidSettings } from '@kbn/workflows';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import { yieldToEventLoop } from '@kbn/workflows/server';
@@ -50,7 +51,7 @@ export class WorkflowTemplatingEngine {
 
   private readonly engine;
   private readonly liquidSettings?: LiquidSettings;
-  private kqlConditionEngine?: Liquid;
+  private kqlConditionEngine?: SafeLiquidEngine;
   private readonly parsedTemplateCache = new Map<string, Template[]>();
   private readonly parsedKqlConditionCache = new Map<string, Template[]>();
   private readonly variableSegmentsCache = new Map<string, TemplateVariableSegments[] | null>();
@@ -134,7 +135,7 @@ export class WorkflowTemplatingEngine {
    */
   public extractTemplateVariablePaths(
     template: string
-  ): ReturnType<Liquid['globalVariableSegmentsSync']> | null {
+  ): ReturnType<SafeLiquidEngine['globalVariableSegmentsSync']> | null {
     const normalizedTemplate = this.normalizeTemplate(template);
 
     if (!WorkflowTemplatingEngine.TEMPLATE_SYNTAX_PATTERN.test(normalizedTemplate)) {
@@ -220,7 +221,7 @@ export class WorkflowTemplatingEngine {
     return this.isExpressionTemplate(template) ? template.substring(1) : template;
   }
 
-  private getKqlConditionEngine(): Liquid {
+  private getKqlConditionEngine(): SafeLiquidEngine {
     if (!this.kqlConditionEngine) {
       const { liquidSettings } = this;
       const engine = createWorkflowLiquidEngine({
@@ -249,7 +250,7 @@ export class WorkflowTemplatingEngine {
   private renderString(
     template: string,
     context: Record<string, unknown>,
-    engine: Liquid = this.engine,
+    engine: SafeLiquidEngine = this.engine,
     cache: Map<string, Template[]> = this.parsedTemplateCache
   ): string {
     try {
@@ -339,7 +340,7 @@ export class WorkflowTemplatingEngine {
 
   private getParsedTemplate(
     template: string,
-    engine: Liquid = this.engine,
+    engine: SafeLiquidEngine = this.engine,
     cache: Map<string, Template[]> = this.parsedTemplateCache
   ): Template[] {
     const cached = cache.get(template);
