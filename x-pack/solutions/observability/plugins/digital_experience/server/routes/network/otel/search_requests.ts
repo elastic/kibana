@@ -10,8 +10,6 @@ import { DURATION, HTTP_REQUEST_METHOD, OTEL_EVENT_NAME, URL_FULL } from '@kbn/a
 import { TOP_ROWS } from '../../../../common/top_rows';
 import {
   EVENT_RESOURCE_TIMING,
-  OTEL_LOGS_INDEX,
-  OTEL_TRACES_INDEX,
   OTEL_TRACE_ID,
   RENDER_BLOCKING_STATUS_BLOCKING,
   RESOURCE_TIMING_DURATION,
@@ -47,9 +45,13 @@ const listedResources = {
 };
 
 /** One application's slowest resources, and its environments with browser data. */
-export const resourcesSearch = ({ environment, ...application }: ApplicationSearchParams) => {
+export const resourcesSearch = ({
+  environment,
+  indices,
+  ...application
+}: ApplicationSearchParams) => {
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(indices.logs),
     query: {
       bool: {
         filter: applicationDocuments(application),
@@ -109,9 +111,13 @@ const slowestRequestWithTrace = () => ({
 });
 
 /** One application's HTTP requests by URL and method, and its environments with client spans. */
-export const httpRequestsSearch = ({ environment, ...application }: ApplicationSearchParams) => {
+export const httpRequestsSearch = ({
+  environment,
+  indices,
+  ...application
+}: ApplicationSearchParams) => {
   return {
-    ...otelSearchDefaults(OTEL_TRACES_INDEX),
+    ...otelSearchDefaults(indices.traces),
     query: {
       bool: {
         filter: [...applicationDocuments(application), ...httpRequestDocuments()],

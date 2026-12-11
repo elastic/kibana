@@ -21,6 +21,11 @@ import {
   type CrashGroupKind,
   type LatestCrashRow,
 } from '../../../../common/mobile/crash_groups';
+import {
+  clusterOfIndex,
+  indicesOfSession,
+  type DigitalExperienceIndices,
+} from '../../../../common/indices';
 import { canBeComputedFingerprint } from '../../../../common/mobile/crash_fingerprint';
 import { MOBILE_FIELDS, RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../../common/mobile/filters';
@@ -37,6 +42,7 @@ import type {
 } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
 import {
+  SUMMARY_INDEX_FIELD,
   mobileCrashGroupBreakdownQuery,
   mobileCrashGroupsScopeQuery,
   mobileLatestCrashGroupSummaryQuery,
@@ -44,6 +50,8 @@ import {
 
 export interface GetCrashGroupParams {
   esClient: TracedElasticsearchClient;
+  /** The summaries and logs the group is read from, remote clusters' included. */
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   fingerprint: string;
   start: number;
@@ -56,16 +64,19 @@ export interface GetCrashGroupParams {
 interface LatestSummaryRow {
   [RESULT_COLUMNS.sessionId]: string;
   [RESULT_COLUMNS.lastSeen]: string;
+  /** The index of the summary, `eu-west:...` when the session lives on another cluster. */
+  [SUMMARY_INDEX_FIELD]?: string;
 }
 
 /** The group's latest crash in one session, without fingerprinting a key only a stored one can be. */
 const latestCrashQuery = (
+  indices: DigitalExperienceIndices,
   session: { serviceName: string; sessionId: string },
   fingerprint: string,
   kind: CrashGroupKind,
   lastTime: number
 ): ComposerQuery => {
-  const crashes = sessionCrashEvents(session, kind);
+  const crashes = sessionCrashEvents(session, indices, kind);
   const group = canBeComputedFingerprint(fingerprint)
     ? withCrashGroup(withCrashFingerprint(crashes), fingerprint)
     : withStoredCrashGroup(crashes, fingerprint);
@@ -122,6 +133,7 @@ const toTimelineEvent = (row: SessionEventRow, firstMs: number): SessionTimeline
 /** The session events before a crash, oldest first. */
 const getEventsBefore = async (
   esClient: TracedElasticsearchClient,
+  indices: DigitalExperienceIndices,
   serviceName: string,
   { sessionId, time }: MobileCrash
 ): Promise<SessionTimelineEvent[]> => {
@@ -137,6 +149,7 @@ const getEventsBefore = async (
       sessionId,
       before: time,
       limit: SESSION_EVENTS_BEFORE_CRASH,
+      indices,
     }),
     timeFilter(crashMs - SESSIONS_MAX_SESSION_MS, crashMs, undefined)
   );
@@ -153,6 +166,7 @@ const getEventsBefore = async (
  */
 export const getCrashGroup = async ({
   esClient,
+  indices,
   filters,
   fingerprint,
   start,
@@ -174,7 +188,7 @@ export const getCrashGroup = async ({
     runEsql<CrashBreakdownRow>(
       esClient,
       `get_mobile_crash_group_${name}`,
-      mobileCrashGroupBreakdownQuery(fingerprint, name, { start, end }),
+      mobileCrashGroupBreakdownQuery(indices, fingerprint, name, { start, end }),
       scope
     ).then(toBreakdown);
 
@@ -182,7 +196,7 @@ export const getCrashGroup = async ({
     runEsql<LatestSummaryRow>(
       esClient,
       'get_mobile_crash_group_latest_summary',
-      mobileLatestCrashGroupSummaryQuery(fingerprint, { start, end }),
+      mobileLatestCrashGroupSummaryQuery(indices, fingerprint, { start, end }),
       scope
     ),
     breakdown('releases'),
@@ -194,12 +208,20 @@ export const getCrashGroup = async ({
     return { latestCrash: null, ...breakdowns, beforeCrash: [] };
   }
 
+  // The session lives on the cluster its summary was found on: its records and events are read
+  // there alone, so another cluster being down, or older, does not fail the detail.
+  const summaryIndex = latest[SUMMARY_INDEX_FIELD];
+  const sessionIndices = indicesOfSession(
+    indices,
+    summaryIndex ? clusterOfIndex(summaryIndex) : undefined
+  );
   // A crash is sent at most `CRASH_DELAY_MS` after it happened; the window's end is exclusive.
   const lastTime = Date.parse(latest[RESULT_COLUMNS.lastSeen]);
   const [row] = await runEsql<LatestCrashRow>(
     esClient,
     'get_mobile_crash_group_latest',
     latestCrashQuery(
+      sessionIndices,
       { serviceName, sessionId: latest[RESULT_COLUMNS.sessionId] },
       fingerprint,
       kind,
@@ -211,6 +233,6 @@ export const getCrashGroup = async ({
     return { latestCrash: null, ...breakdowns, beforeCrash: [] };
   }
   const latestCrash = toCrash(row);
-  const beforeCrash = await getEventsBefore(esClient, serviceName, latestCrash);
+  const beforeCrash = await getEventsBefore(esClient, sessionIndices, serviceName, latestCrash);
   return { latestCrash, ...breakdowns, beforeCrash };
 };
