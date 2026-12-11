@@ -43,8 +43,8 @@ export const toJavaFloatValue = (value: number): number => {
 };
 
 /**
- * Formats a double as Java's `Double.toString` does. Both pick the shortest digits that
- * round-trip, except for subnormals, where Java may print two digits (`4.9E-324` vs `5e-324`).
+ * Formats a double as Java's `Double.toString` does: the shortest digits that round-trip, but
+ * at least two, the closest ones when a single digit would do (`4.9E-324`, not `5.0E-324`).
  * Ported from `java.lang.Double.toString`, which Elasticsearch uses for doubles it renders as text.
  */
 export const formatJavaDouble = (value: number): string => {
@@ -64,8 +64,19 @@ export const formatJavaDouble = (value: number): string => {
     return plain.includes('.') ? plain : `${plain}.0`;
   }
 
-  const [mantissa, exponent] = value.toExponential().split('e');
+  const [mantissa, exponent] = toJavaExponential(value).split('e');
   return `${mantissa.includes('.') ? mantissa : `${mantissa}.0`}E${Number(exponent)}`;
+};
+
+const toJavaExponential = (value: number): string => {
+  const shortest = value.toExponential();
+  if (shortest.includes('.')) {
+    return shortest;
+  }
+
+  // Only a subnormal's rounding interval is wide enough for this to differ from `d.0`.
+  const twoDigits = value.toExponential(JAVA_MIN_DIGITS - 1);
+  return Number(twoDigits) === value ? twoDigits : shortest;
 };
 
 /**

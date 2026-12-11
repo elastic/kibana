@@ -143,20 +143,22 @@ const DOCUMENTS = [
 /** Elasticsearch excludes `dense_vector` values from `_source` by default. */
 const sourceOf = (document: (typeof DOCUMENTS)[number]) => omit(document, ['embedding', 'score']);
 
-const GRID_COLUMNS = {
+const EVAL_COLUMNS = {
   geohash_coarse: 'ST_GEOHASH(location, 1)',
   geohash_fine: 'ST_GEOHASH(location, 12)',
   geotile_coarse: 'ST_GEOTILE(location, 0)',
   geotile_fine: 'ST_GEOTILE(location, 29)',
   geohex_coarse: 'ST_GEOHEX(location, 0)',
   geohex_fine: 'ST_GEOHEX(location, 15)',
+  // Indexed geometries lose double precision, so only a literal can carry a subnormal coordinate.
+  subnormal_point: 'TO_CARTESIANPOINT("POINT (4.9E-324 1.0)")',
 };
 
-const COLUMNS = [...Object.keys(MAPPINGS.properties), ...Object.keys(GRID_COLUMNS), '_source'];
+const COLUMNS = [...Object.keys(MAPPINGS.properties), ...Object.keys(EVAL_COLUMNS), '_source'];
 
 const QUERY = [
   `FROM ${INDEX} METADATA _source`,
-  `EVAL ${Object.entries(GRID_COLUMNS)
+  `EVAL ${Object.entries(EVAL_COLUMNS)
     .map(([column, expression]) => `${column} = ${expression}`)
     .join(', ')}`,
   'SORT host',
@@ -281,6 +283,7 @@ describe('ES|QL response format parity (integration)', () => {
         geotile_fine: '29/303820468/207117153',
         geohex_coarse: '803ffffffffffff',
         geohex_fine: '8f1eda743a8cb11',
+        subnormal_point: 'POINT (4.9E-324 1.0)',
         _source: sourceOf(DOCUMENTS[0]),
       },
       {
@@ -327,6 +330,7 @@ describe('ES|QL response format parity (integration)', () => {
         geotile_fine: '29/536870897/0',
         geohex_coarse: '8001fffffffffff',
         geohex_fine: '8f0326233ab039a',
+        subnormal_point: 'POINT (4.9E-324 1.0)',
         _source: sourceOf(DOCUMENTS[1]),
       },
       {
@@ -366,6 +370,7 @@ describe('ES|QL response format parity (integration)', () => {
         geotile_fine: null,
         geohex_coarse: null,
         geohex_fine: null,
+        subnormal_point: 'POINT (4.9E-324 1.0)',
         _source: sourceOf(DOCUMENTS[2]),
       },
     ]);
