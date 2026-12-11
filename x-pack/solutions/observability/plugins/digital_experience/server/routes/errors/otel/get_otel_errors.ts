@@ -7,8 +7,8 @@
 
 import type { ApplicationErrorsResponse } from '../../../../common/types/errors';
 import { runEsql } from '../../../lib/esql';
-import { sortEnvironments, withNotDefined } from '../../../lib/helpers/environment';
-import { environmentsOf } from '../../../lib/otel/environments';
+import { sortEnvironments } from '../../../lib/helpers/environment';
+import { pickerEnvironments } from '../../../lib/otel/environments';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { ERRORS_ENVIRONMENTS_SEARCH_SPAN_NAME, ERRORS_SEARCH_SPAN_NAME } from '../constants';
 import { errorsEnvironmentsSearch } from './environments_search';
@@ -38,11 +38,6 @@ export const getOtelErrors = async ({
       start: new Date(searchParams.start).toISOString(),
       end: new Date(searchParams.end).toISOString(),
     },
-    environments: sortEnvironments(
-      withNotDefined(
-        environmentsOf(aggregations),
-        aggregations?.environmentNotDefined.doc_count ?? 0
-      )
-    ),
+    environments: sortEnvironments(pickerEnvironments(aggregations)),
   };
 };
