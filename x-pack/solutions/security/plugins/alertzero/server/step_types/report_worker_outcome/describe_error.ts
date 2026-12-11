@@ -14,8 +14,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const matching = (value: unknown, pattern: RegExp): string | undefined =>
   typeof value === 'string' && pattern.test(value) ? value : undefined;
 
+/** Elasticsearch clients put the status in `statusCode`, server-sent errors in `status`. */
 const httpStatusOf = (meta: unknown): number | undefined => {
-  const statusCode = isRecord(meta) ? meta.statusCode : undefined;
+  const statusCode = isRecord(meta) ? meta.statusCode ?? meta.status : undefined;
   return typeof statusCode === 'number' && statusCode >= 100 && statusCode <= 599
     ? statusCode
     : undefined;
@@ -34,6 +35,7 @@ export const describeError = (error: unknown): string =>
 const MAX_ELASTICSEARCH_TYPES = 5;
 const MAX_NESTED = 3;
 const MAX_CAUSES = 2;
+const MAX_CAUSE_TYPES = 1;
 
 const typeOf = (value: unknown): string | undefined =>
   isRecord(value) ? matching(value.type, ELASTICSEARCH_TYPE) : undefined;
@@ -64,30 +66,48 @@ const elasticsearchTypesOf = (error: Record<string, unknown> | undefined): strin
 
 const nameOf = (error: Error): string => matching(error.name, IDENTIFIER) ?? 'Error';
 
-/** The class names of the errors this one wraps, outermost first. */
-const causeNamesOf = (error: Error): string[] => {
-  const names: string[] = [];
+type WithCause = Error & { cause?: unknown; meta?: unknown; code?: unknown };
+
+/** The status, Elasticsearch types and codes of one error, never its message or its causes. */
+const detailsOf = (error: WithCause, maxTypes: number): string[] => {
+  const { meta, code } = error;
+  const status = httpStatusOf(meta);
+  const errCode = isRecord(meta) ? matching(meta.errCode, IDENTIFIER) : undefined;
+  const details = [
+    status === undefined ? undefined : `status ${status}`,
+    ...elasticsearchTypesOf(elasticsearchErrorOf(meta)).slice(0, maxTypes),
+    matching(code, IDENTIFIER),
+    errCode,
+  ].filter((detail): detail is string => detail !== undefined);
+  return [...new Set(details)];
+};
+
+const describeOne = (error: WithCause, maxTypes: number): string => {
+  const details = detailsOf(error, maxTypes);
+  const name = nameOf(error);
+  return details.length === 0 ? name : `${name} (${details.join(', ')})`;
+};
+
+/** The errors this one wraps, outermost first, each with its status and codes. */
+const causesOf = (error: WithCause): string[] => {
+  const causes: string[] = [];
   for (
-    let next = (error as Error & { cause?: unknown }).cause;
-    next instanceof Error && names.length < MAX_CAUSES;
-    next = (next as Error & { cause?: unknown }).cause
+    let next = error.cause;
+    next instanceof Error && causes.length < MAX_CAUSES;
+    next = (next as WithCause).cause
   ) {
-    names.push(nameOf(next));
+    causes.push(describeOne(next, MAX_CAUSE_TYPES));
   }
-  return names;
+  return causes;
 };
 
 const describeKind = (error: unknown): string => {
   if (!(error instanceof Error)) {
     return `non-error ${typeof error}`;
   }
-  const { meta, code } = error as Error & { meta?: unknown; code?: unknown };
-  const status = httpStatusOf(meta);
-  const causes = causeNamesOf(error);
+  const causes = causesOf(error);
   const details = [
-    status === undefined ? undefined : `status ${status}`,
-    ...elasticsearchTypesOf(elasticsearchErrorOf(meta)),
-    matching(code, IDENTIFIER),
+    ...detailsOf(error, MAX_ELASTICSEARCH_TYPES),
     causes.length === 0 ? undefined : `caused by ${causes.join(' > ')}`,
   ].filter((detail): detail is string => detail !== undefined);
   const name = nameOf(error);
@@ -96,7 +116,7 @@ const describeKind = (error: unknown): string => {
 
 /**
  * An error's class, HTTP status, Elasticsearch error types (the type, root causes, shard
- * failures and nested causes), error code and the class names of the errors it wraps. Safe for
+ * failures and nested causes), error codes, and the same for the errors it wraps. Safe for
  * results and warn logs: it never reads the message, which may name indices, users or ids.
  *
  * Each value is a shape check, not an allowlist: names and codes must look like identifiers, and

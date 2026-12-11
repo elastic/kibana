@@ -583,6 +583,42 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('non-error undefined'));
     });
 
+    it('still writes a failed envelope when the error cannot be read', async () => {
+      const unreadable = new Error('x');
+      Object.defineProperty(unreadable, 'message', {
+        get: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(unreadable);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({
+        state: 'failed',
+        error: { message: expect.stringMatching(/^Hunt coordinator failed after \d/) },
+      });
+    });
+
+    it('still writes a failed envelope when the error is a Proxy that throws on inspection', async () => {
+      const hostile = new Proxy(new Error('x'), {
+        getPrototypeOf: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(hostile);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({ state: 'failed' });
+    });
+
     // The window check runs inside Tier 1, so it can no longer be a 400 on the start call.
     it('writes a failed envelope carrying the hunt window message', async () => {
       huntCoordinatorMock.mockRejectedValue(

@@ -145,7 +145,7 @@ describe('describeErrorKind', () => {
 
     it.each([
       ['has spaces', 'index [logs-app] missing'],
-      ['is over 64 characters', 'a'.repeat(65)],
+      ['is over 61 characters', `${'a'.repeat(52)}_exception`],
       ['is not lower snake case', 'SecurityException'],
       ['does not end in _exception', 'user_alice_pw123'],
       ['is not a string', 42],
@@ -179,6 +179,25 @@ describe('describeErrorKind', () => {
     });
   });
 
+  describe('Inference and Agent Builder server-sent errors', () => {
+    it('reads the status from meta.status and the code from meta.errCode', () => {
+      const error = Object.assign(new Error('x'), {
+        code: 'agentExecutionError',
+        meta: { status: 429, errCode: 'contextLengthExceeded' },
+      });
+
+      expect(describeErrorKind(error)).toBe(
+        'Error (status 429, agentExecutionError, contextLengthExceeded)'
+      );
+    });
+
+    it('drops an errCode that is not an identifier', () => {
+      const error = Object.assign(new Error('x'), { meta: { errCode: 'index [logs-app]' } });
+
+      expect(describeErrorKind(error)).toBe('Error');
+    });
+  });
+
   describe('wrapped errors', () => {
     it('names the classes of the errors it wraps, outermost first, never their messages', () => {
       const timeout = new errors.TimeoutError('Request timed out', {
@@ -195,6 +214,16 @@ describe('describeErrorKind', () => {
       expect(describeErrorKind(error)).toBe('Error (caused by Error > TimeoutError)');
     });
 
+    it('keeps the status and Elasticsearch type of a wrapped Elasticsearch error', () => {
+      const error = Object.assign(new Error('wrapped'), {
+        cause: responseError(403, { type: 'security_exception', reason: 'user analyst_1 denied' }),
+      });
+
+      expect(describeErrorKind(error)).toBe(
+        'Error (caused by ResponseError (status 403, security_exception))'
+      );
+    });
+
     it('follows at most two levels of causes', () => {
       const error = Object.assign(new Error('a'), {
         cause: Object.assign(new Error('b'), {
@@ -206,20 +235,37 @@ describe('describeErrorKind', () => {
     });
   });
 
-  it('keeps the kind under 700 characters, whatever the error carries', () => {
-    const long = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
-    const wrapped = Object.assign(new Error('x'), { code: long('C') });
-    wrapped.name = long('N');
-    const error = Object.assign(
-      responseError(400, {
-        type: long('t'),
-        root_cause: ['u', 'v', 'w'].map((prefix) => ({ type: long(prefix) })),
-        failed_shards: ['x', 'y', 'z'].map((prefix) => ({ reason: { type: long(prefix) } })),
-      }),
-      { code: long('C'), name: long('N'), cause: Object.assign(wrapped, { cause: wrapped }) }
-    );
+  it('keeps the kind under 900 characters, whatever the error carries', () => {
+    const type = (prefix: string) => `${prefix}${'a'.repeat(50 - prefix.length)}_exception`;
+    const word = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
+    const resp = (prefix: string) =>
+      Object.assign(
+        responseError(400, {
+          type: type(`${prefix}1`),
+          root_cause: ['2', '3', '4'].map((n) => ({ type: type(`${prefix}${n}`) })),
+          failed_shards: ['5', '6'].map((n) => ({ reason: { type: type(`${prefix}${n}`) } })),
+        }),
+        { code: word('C'), name: word('N') }
+      );
+    const inner = Object.assign(resp('b'), { cause: resp('c') });
+    const error = Object.assign(resp('a'), { cause: inner });
 
-    expect(describeErrorKind(error).length).toBeLessThan(700);
+    const kind = describeErrorKind(error);
+
+    expect(kind.length).toBeLessThan(900);
+    expect(kind).toContain(type('a1'));
+  });
+
+  it('keeps a Elasticsearch type of 61 characters and drops one of 62', () => {
+    const kept = `${'a'.repeat(51)}_exception`;
+    const dropped = `${'a'.repeat(52)}_exception`;
+
+    expect(describeErrorKind(responseError(400, { type: kept }))).toBe(
+      `ResponseError (status 400, ${kept})`
+    );
+    expect(describeErrorKind(responseError(400, { type: dropped }))).toBe(
+      'ResponseError (status 400)'
+    );
   });
 
   describe('an error that cannot be read', () => {
