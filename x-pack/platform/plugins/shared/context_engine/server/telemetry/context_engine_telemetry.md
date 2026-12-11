@@ -1,6 +1,6 @@
 # Context Engine Telemetry
 
-The Context Engine plugin reports event-based telemetry (EBT) for Knowledge Indicator (KI) writes, verification runs, memory calls, and AI index exports. `ContextEngineAnalyticsService` (`analytics_service.ts`) owns event type registration through `core.analytics.registerEventType` and all reporting.
+The Context Engine plugin reports event-based telemetry (EBT) for Knowledge Indicator (KI) writes, verification runs, memory calls, recall calls, and AI index exports. `ContextEngineAnalyticsService` (`analytics_service.ts`) owns event type registration through `core.analytics.registerEventType` and all reporting.
 
 A `context_engine` usage collector (`usage_collector.ts`) reports a daily snapshot of AI Indices and KI counts.
 
@@ -10,11 +10,13 @@ A `context_engine` usage collector (`usage_collector.ts`) reports a daily snapsh
 
 - Memory events carry outcomes, the operation, error types, durations, and counts only. Memory content, attributes, event text, and user, session, memory, and AI index ids stay out of every payload. A list reports whether it was narrowed to one session, never which one.
 
+- Recall events carry outcomes, error types, durations, estimated token counts, and candidate and result counts only. Query text, recalled content, attributes, and user, session, and AI index ids stay out of every payload.
+
 - An export event carries the AI index id, the outcome, the error type, a duration, and counts of what was written. Nothing that was written, and no user id, is in it.
 
 - Verifier failure `reason` strings echo query text and user data, so they appear only in the step output. Verifier ids are reported verbatim.
 
-- AI index ids are reported verbatim.
+- AI index ids on KI and export events are reported verbatim.
 
 - Failures carry the error type in `error_type`, never the error message.
 
@@ -25,6 +27,8 @@ A `context_engine` usage collector (`usage_collector.ts`) reports a daily snapsh
 All event reporting is gated on the `contextEngine:enabled` advanced setting. KI workflow steps fail before any write happens, so no event fires when the setting is off.
 
 Memory calls report nothing while `contextEngine:enabled` is off, and `remember`, `save_event` and `listMemories` report nothing while `contextEngine:memoryEnabled` is off. A call that fails while reading those settings also reports nothing. A call rejected after those checks reports a `failure`.
+
+Recall calls report nothing while `contextEngine:enabled` is off, and calls that include `session_events` or `session_memory` report nothing while `contextEngine:memoryEnabled` is off. AI-index-only recall calls still report while `contextEngine:memoryEnabled` is off. A recall call that fails while reading those settings reports nothing. A call rejected after those checks reports a `failure`.
 
 Kibana stops analytics first when it shuts down, so a memory call or `remember` write that finishes after shutdown begins reports nothing. At most 50 writes are in flight per Kibana instance.
 
@@ -46,6 +50,7 @@ The usage collector runs regardless of the setting.
 | `context_engine_forget` | A `forget` call returns its results, or fails. |
 | `context_engine_list_memories` | A `listMemories` call returns its memories, or fails. |
 | `context_engine_ai_index_export` | The response of an AI index export ends or is cut short, or the export fails before it answers. |
+| `context_engine_recall` | A `recall` call returns its results, or fails. |
 
 KI write HTTP routes (PATCH update, DELETE soft-delete, POST restore) report through `withKiWriteTelemetry` like the workflow steps. ECS audit events in `server/audit/audit_events.ts` still record AI index and KI operations for security auditing. The export route reports `context_engine_ai_index_export`; the other AI index HTTP routes (query, describe, index management) are not covered by these EBT events.
 
@@ -130,6 +135,19 @@ The export route (`routes/ai_index_export.ts`) answers before it has read the wh
 | `items_written` | Number of KIs written to the file. Present once the response started, so a cut export reports how far it got. |
 | `bytes_written` | Number of compressed bytes written to the response. Present once the response started. |
 | `error_type` | On failure, the error name (for example `AiIndexNotFoundError`, `AiIndexNotReadableError`, `ResponseError`); anything else reports as `unknown`. |
+
+### Recall event
+
+The recall client (`recall_client/client.ts`) reports one event per call that passes the settings checks, so the public `_recall` route and in-process callers are both counted.
+
+| Field | Description |
+|---|---|
+| `outcome` | `success` or `failure`. |
+| `total_ms` | Milliseconds from the start of the call until its outcome was known. |
+| `error_type` | On failure, the error name (for example `Forbidden`, `ResponseError`, `AiIndexThrottledError`); anything else reports as `unknown`. |
+| `tokens_returned` | Estimated tokens in the packed recall response (`0` when empty). Present on success. |
+| `candidates_reranked` | Object of counts passed to the reranker: `total`, plus per-store objects `{ total }` under `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
+| `results_returned` | Object of counts returned after token-budget packing: `total`, plus per-store objects `{ total }` under `session_events`, `session_memory`, and `ai_index` (all AI indices combined). Present on success. |
 
 ## Testing events end to end
 

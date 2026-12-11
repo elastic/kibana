@@ -371,4 +371,72 @@ describe('ContextEngineAnalyticsService', () => {
       expect(logger.debug).toHaveBeenCalled();
     });
   });
+
+  describe('reportRecall', () => {
+    it('reports a recall success event with snake_case wire fields', () => {
+      service.reportRecall({
+        outcome: 'success',
+        totalMs: 85,
+        tokensReturned: 412,
+        candidatesReranked: { total: 10, sessionEvents: 3, sessionMemory: 2, aiIndex: 5 },
+        resultsReturned: { total: 4, sessionEvents: 1, sessionMemory: 1, aiIndex: 2 },
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.Recall, {
+        outcome: 'success',
+        total_ms: 85,
+        tokens_returned: 412,
+        candidates_reranked: {
+          total: 10,
+          session_events: { total: 3 },
+          session_memory: { total: 2 },
+          ai_index: { total: 5 },
+        },
+        results_returned: {
+          total: 4,
+          session_events: { total: 1 },
+          session_memory: { total: 1 },
+          ai_index: { total: 2 },
+        },
+      });
+    });
+
+    it('reports a recall failure event with error_type and omits success fields', () => {
+      service.reportRecall({
+        outcome: 'failure',
+        totalMs: 17,
+        errorType: 'ResponseError',
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      const [eventType, payload] = analytics.reportEvent.mock.calls[0];
+      expect(eventType).toBe(CONTEXT_ENGINE_EVENT_TYPES.Recall);
+      expect(payload).toEqual({
+        outcome: 'failure',
+        total_ms: 17,
+        error_type: 'ResponseError',
+      });
+      expect(payload).not.toHaveProperty('tokens_returned');
+      expect(payload).not.toHaveProperty('candidates_reranked');
+      expect(payload).not.toHaveProperty('results_returned');
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() =>
+        service.reportRecall({
+          outcome: 'success',
+          totalMs: 42,
+          tokensReturned: 0,
+          candidatesReranked: { total: 0, sessionEvents: 0, sessionMemory: 0, aiIndex: 0 },
+          resultsReturned: { total: 0, sessionEvents: 0, sessionMemory: 0, aiIndex: 0 },
+        })
+      ).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
 });

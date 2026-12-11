@@ -25,7 +25,7 @@ import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
-import type { RecallService } from '../recall/service';
+import type { RecallService, RecallServiceResult, RecallStats } from '../recall/service';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -34,6 +34,7 @@ import {
   NO_PROFILE_MESSAGE,
   READ_REQUIRED_MESSAGE,
 } from '../session_memory_client/errors';
+import type { ReportRecallInput } from '../telemetry';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import type { RecallClientDeps, RecallInput } from './client';
 import { createRecallClient } from './client';
@@ -56,6 +57,17 @@ const recalled: RecallJsonResponse = {
   took_ms: 12,
 };
 
+const defaultStats: RecallStats = {
+  tokensReturned: 24,
+  candidatesReranked: { total: 3, sessionEvents: 0, sessionMemory: 0, aiIndex: 3 },
+  resultsReturned: { total: 1, sessionEvents: 0, sessionMemory: 0, aiIndex: 1 },
+};
+
+const serviceResult = <TResponse extends RecallResponse>(
+  response: TResponse,
+  stats: RecallStats = defaultStats
+): RecallServiceResult<TResponse> => ({ response, stats });
+
 describe('recall client', () => {
   let settings: Record<string, boolean>;
   let callerUserId: string | null;
@@ -71,6 +83,7 @@ describe('recall client', () => {
     [GetAiIndexDataReadServiceParams]
   >;
   let recallService: jest.Mocked<RecallService>;
+  let analyticsService: { reportRecall: jest.Mock<void, [ReportRecallInput]> };
   let spaces: ReturnType<typeof spacesMock.createStart> | undefined;
   let request: KibanaRequest;
   let auditLog: jest.Mock;
@@ -106,6 +119,7 @@ describe('recall client', () => {
       spaces,
       recallService,
       getAiIndexDataReadService,
+      analyticsService,
     } as unknown as RecallClientDeps;
     return createRecallClient(deps, request);
   };
@@ -151,7 +165,8 @@ describe('recall client', () => {
     };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
     recallService = { recall: jest.fn() };
-    recallService.recall.mockResolvedValue(recalled);
+    recallService.recall.mockResolvedValue(serviceResult(recalled));
+    analyticsService = { reportRecall: jest.fn() };
     spaces = undefined;
     request = httpServerMock.createKibanaRequest();
     auditLog = jest.fn();
@@ -390,7 +405,7 @@ describe('recall client', () => {
       expect(jsonResponse).toBe(recalled);
       expect(recallService.recall.mock.calls[1][1]).toMatchObject({ format: 'json' });
 
-      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      recallService.recall.mockResolvedValueOnce(serviceResult(yamlResponse));
       const typedYamlResponse: RecallYamlResponse = await client.recall({
         query: 'Why is checkout slow?',
         include: ['ai_index:*'],
@@ -400,7 +415,7 @@ describe('recall client', () => {
       expect(recallService.recall.mock.calls[2][1]).toMatchObject({ format: 'yaml' });
 
       const dynamicFormat: RecallFormat = 'yaml';
-      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      recallService.recall.mockResolvedValueOnce(serviceResult(yamlResponse));
       const dynamicResponse: RecallResponse = await client.recall({
         query: 'Why is checkout slow?',
         include: ['ai_index:*'],
@@ -491,18 +506,20 @@ describe('recall client', () => {
       const secretSessionId = 'secret-session-id-5555';
 
       beforeEach(() => {
-        recallService.recall.mockResolvedValue({
-          results: [
-            {
-              id: 'm1',
-              session_id: secretSessionId,
-              source: 'session_memory',
-              date: '2026-11-21T10:00:00.000Z',
-              content: secretContent,
-            },
-          ],
-          took_ms: 8,
-        });
+        recallService.recall.mockResolvedValue(
+          serviceResult({
+            results: [
+              {
+                id: 'm1',
+                session_id: secretSessionId,
+                source: 'session_memory',
+                date: '2026-11-21T10:00:00.000Z',
+                content: secretContent,
+              },
+            ],
+            took_ms: 8,
+          })
+        );
       });
 
       it.each<[RecallInput['include'], string[], string]>([
@@ -579,10 +596,12 @@ describe('recall client', () => {
       });
 
       it('emits the same success audit event for yaml without leaking YAML content', async () => {
-        recallService.recall.mockResolvedValueOnce({
-          context: `results:\n  - id: m1\n    session_id: ${secretSessionId}\n    source: session_memory\n    date: 2026-11-21T10:00:00.000Z\n    content: ${secretContent}\n`,
-          took_ms: 8,
-        });
+        recallService.recall.mockResolvedValueOnce(
+          serviceResult({
+            context: `results:\n  - id: m1\n    session_id: ${secretSessionId}\n    source: session_memory\n    date: 2026-11-21T10:00:00.000Z\n    content: ${secretContent}\n`,
+            took_ms: 8,
+          })
+        );
 
         await recall({
           query: secretQuery,
@@ -885,6 +904,275 @@ describe('recall client', () => {
         ]);
         expect(auditedEvents()[0]).not.toHaveProperty('user');
         expect(JSON.stringify(auditedEvents()[0])).not.toContain('internal detail');
+      });
+    });
+  });
+
+  describe('telemetry', () => {
+    const reportedEvents = () => analyticsService.reportRecall.mock.calls.map(([event]) => event);
+
+    describe('success', () => {
+      it.each<[string, Partial<RecallInput>, RecallResponse, RecallStats]>([
+        [
+          'AI-index-only recall',
+          { include: ['ai_index:ops'] },
+          recalled,
+          {
+            tokensReturned: 45,
+            candidatesReranked: { total: 6, sessionEvents: 0, sessionMemory: 0, aiIndex: 6 },
+            resultsReturned: { total: 2, sessionEvents: 0, sessionMemory: 0, aiIndex: 2 },
+          },
+        ],
+        [
+          'session-store recall',
+          { include: ['session_events', 'session_memory'] },
+          recalled,
+          {
+            tokensReturned: 128,
+            candidatesReranked: { total: 9, sessionEvents: 5, sessionMemory: 4, aiIndex: 0 },
+            resultsReturned: { total: 4, sessionEvents: 2, sessionMemory: 2, aiIndex: 0 },
+          },
+        ],
+        [
+          'mixed-store recall',
+          { include: ['session_events', 'session_memory', 'ai_index:*'] },
+          recalled,
+          {
+            tokensReturned: 310,
+            candidatesReranked: { total: 15, sessionEvents: 4, sessionMemory: 3, aiIndex: 8 },
+            resultsReturned: { total: 6, sessionEvents: 1, sessionMemory: 2, aiIndex: 3 },
+          },
+        ],
+        [
+          'yaml recall',
+          { include: ['session_memory', 'ai_index:*'], format: 'yaml' },
+          {
+            context: 'results:\n  - id: ki-1\n    source: ai_index:ops\n    content: Runbook\n',
+            took_ms: 11,
+          },
+          {
+            tokensReturned: 22,
+            candidatesReranked: { total: 4, sessionEvents: 0, sessionMemory: 2, aiIndex: 2 },
+            resultsReturned: { total: 1, sessionEvents: 0, sessionMemory: 0, aiIndex: 1 },
+          },
+        ],
+      ])(
+        'reports one success event with stats for %s',
+        async (_label, input, serviceResponse, stats) => {
+          recallService.recall.mockResolvedValueOnce(serviceResult(serviceResponse, stats));
+
+          await recall(input);
+
+          expect(reportedEvents()).toEqual([
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              tokensReturned: stats.tokensReturned,
+              candidatesReranked: stats.candidatesReranked,
+              resultsReturned: stats.resultsReturned,
+            },
+          ]);
+          expect(reportedEvents()[0].totalMs).toBeGreaterThanOrEqual(0);
+        }
+      );
+    });
+
+    describe('failure', () => {
+      it('reports Forbidden when read privilege is missing', async () => {
+        grantedPrivileges.clear();
+
+        await expect(recall({ include: ['ai_index:*'] })).rejects.toThrow(MemoryForbiddenError);
+
+        expect(reportedEvents()).toEqual([
+          { outcome: 'failure', totalMs: expect.any(Number), errorType: 'Forbidden' },
+        ]);
+      });
+
+      it('reports Forbidden when naming another user without manage memory', async () => {
+        await expect(recall({ include: ['session_memory'], userId: 'u_other' })).rejects.toThrow(
+          MemoryForbiddenError
+        );
+
+        expect(reportedEvents()).toEqual([
+          { outcome: 'failure', totalMs: expect.any(Number), errorType: 'Forbidden' },
+        ]);
+      });
+
+      it('reports Forbidden when caller has no profile and userId is omitted', async () => {
+        callerUserId = null;
+
+        await expect(recall({ include: ['ai_index:*'] })).rejects.toThrow(MemoryForbiddenError);
+
+        expect(reportedEvents()).toEqual([
+          { outcome: 'failure', totalMs: expect.any(Number), errorType: 'Forbidden' },
+        ]);
+      });
+
+      it.each<[string, unknown, string]>([
+        [
+          'an Elasticsearch 429',
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 429,
+              body: { error: { type: 'es_rejected_execution_exception', reason: 'too many' } },
+            })
+          ),
+          'ResponseError',
+        ],
+        [
+          'a throttled readability probe',
+          new AiIndexThrottledError('too many requests'),
+          'AiIndexThrottledError',
+        ],
+        [
+          'a custom Error name',
+          Object.assign(new Error('timed out'), { name: 'TimeoutError' }),
+          'TimeoutError',
+        ],
+        ['a non-Error rejection', 'raw failure string', 'unknown'],
+      ])('reports %s as errorType %s', async (_label, failure, expectedErrorType) => {
+        recallService.recall.mockRejectedValueOnce(failure);
+
+        await expect(recall({ include: ['ai_index:*'] })).rejects.toBe(failure);
+
+        expect(reportedEvents()).toEqual([
+          { outcome: 'failure', totalMs: expect.any(Number), errorType: expectedErrorType },
+        ]);
+      });
+    });
+
+    describe('gating', () => {
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings = { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: false };
+
+        await expect(recall({ include: ['ai_index:*'] })).rejects.toThrow(
+          ContextEngineDisabledError
+        );
+        await expect(recall({ include: ['session_events'] })).rejects.toThrow(
+          ContextEngineDisabledError
+        );
+
+        expect(analyticsService.reportRecall).not.toHaveBeenCalled();
+      });
+
+      it.each<[RecallInput['include']]>([
+        [['session_events']],
+        [['session_memory']],
+        [['session_events', 'ai_index:*']],
+      ])('reports nothing for include %j while memory is turned off', async (include) => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await expect(recall({ include })).rejects.toThrow(MemoryDisabledError);
+        expect(analyticsService.reportRecall).not.toHaveBeenCalled();
+      });
+
+      it('still reports AI-index-only recalls while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await recall({ include: ['ai_index:ops'] });
+
+        expect(reportedEvents()).toEqual([
+          {
+            outcome: 'success',
+            totalMs: expect.any(Number),
+            tokensReturned: defaultStats.tokensReturned,
+            candidatesReranked: defaultStats.candidatesReranked,
+            resultsReturned: defaultStats.resultsReturned,
+          },
+        ]);
+      });
+
+      it('reports nothing when reading settings throws', async () => {
+        settings = {};
+        await expect(recall({ include: ['ai_index:*'] })).rejects.toThrow(
+          `failed to read ${CONTEXT_ENGINE_ENABLED_SETTING_ID}`
+        );
+
+        settings = { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true };
+        await expect(recall({ include: ['session_events'] })).rejects.toThrow(
+          `failed to read ${CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID}`
+        );
+
+        expect(analyticsService.reportRecall).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('privacy', () => {
+      const secretQuery = 'secret-query-canary-9876';
+      const secretContent = 'secret-content-canary-4321';
+      const secretAttributeKey = 'secret_attr_key_1111';
+      const secretAttributeValue = 'secret-attr-val-2222';
+      const secretSessionId = 'secret-session-canary-5555';
+      const secretUserId = 'secret-user-canary-6666';
+      const secretAiIndexId = 'secret-ai-index-canary-7777';
+
+      it('excludes query, content, attributes, session_id, user_id, and ai_index_id on success', async () => {
+        grantedPrivileges.add(actionOf(apiPrivileges.manageMemory));
+        recallService.recall.mockResolvedValueOnce(
+          serviceResult({
+            results: [
+              {
+                id: 'ki-1',
+                source: `ai_index:${secretAiIndexId}`,
+                content: secretContent,
+                attributes: { [secretAttributeKey]: secretAttributeValue },
+              },
+              {
+                id: 'm1',
+                session_id: secretSessionId,
+                source: 'session_memory',
+                date: '2026-11-21T10:00:00.000Z',
+                content: secretContent,
+                attributes: { [secretAttributeKey]: secretAttributeValue },
+              },
+            ],
+            took_ms: 10,
+          })
+        );
+
+        await recall({
+          query: secretQuery,
+          userId: secretUserId,
+          include: ['session_memory', `ai_index:${secretAiIndexId}`],
+          sessionIds: [secretSessionId],
+        });
+
+        expect(reportedEvents()).toHaveLength(1);
+        const serialized = JSON.stringify(reportedEvents()[0]);
+        expect(serialized).not.toContain(secretQuery);
+        expect(serialized).not.toContain(secretContent);
+        expect(serialized).not.toContain(secretAttributeKey);
+        expect(serialized).not.toContain(secretAttributeValue);
+        expect(serialized).not.toContain(secretSessionId);
+        expect(serialized).not.toContain(secretUserId);
+        expect(serialized).not.toContain(secretAiIndexId);
+      });
+
+      it('excludes query, content, attributes, session_id, user_id, and ai_index_id on failure', async () => {
+        grantedPrivileges.add(actionOf(apiPrivileges.manageMemory));
+        const error = new Error(
+          `failed for ${secretQuery} ${secretContent} ${secretAttributeKey}=${secretAttributeValue} ${secretSessionId} ${secretUserId} ${secretAiIndexId}`
+        );
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(
+          recall({
+            query: secretQuery,
+            userId: secretUserId,
+            include: ['session_events', `ai_index:${secretAiIndexId}`],
+            sessionIds: [secretSessionId],
+          })
+        ).rejects.toBe(error);
+
+        expect(reportedEvents()).toHaveLength(1);
+        const serialized = JSON.stringify(reportedEvents()[0]);
+        expect(serialized).not.toContain(secretQuery);
+        expect(serialized).not.toContain(secretContent);
+        expect(serialized).not.toContain(secretAttributeKey);
+        expect(serialized).not.toContain(secretAttributeValue);
+        expect(serialized).not.toContain(secretSessionId);
+        expect(serialized).not.toContain(secretUserId);
+        expect(serialized).not.toContain(secretAiIndexId);
       });
     });
   });
