@@ -18,7 +18,9 @@ import type {
   ExceptionListSummarySchema,
   FoundExceptionListItemSchema,
   FoundExceptionListSchema,
+  IdOrUndefined,
   ImportExceptionsResponseSchema,
+  ItemIdOrUndefined,
 } from '@kbn/securitysolution-io-ts-list-types';
 import {
   createExceptionListItemSchema,
@@ -427,6 +429,14 @@ export class ExceptionListClient {
       );
     }
 
+    const existingItem = await this.getEndpointListOnlyItem({
+      id: updatedItem.id,
+      itemId: updatedItem.itemId,
+    });
+    if (existingItem == null) {
+      return null;
+    }
+
     return updateExceptionListItem({
       ...updatedItem,
       savedObjectsClient,
@@ -445,8 +455,6 @@ export class ExceptionListClient {
     itemId,
     id,
   }: GetEndpointListItemOptions): Promise<ExceptionListItemSchema | null> => {
-    const { savedObjectsClient } = this;
-
     if (this.enableServerExtensionPoints) {
       await this.serverExtensionsClient.pipeRun(
         'exceptionsListPreGetOneItem',
@@ -455,7 +463,31 @@ export class ExceptionListClient {
       );
     }
 
-    return getExceptionListItem({ id, itemId, namespaceType: 'agnostic', savedObjectsClient });
+    return this.getEndpointListOnlyItem({ id, itemId });
+  };
+
+  /**
+   * Looks up an agnostic exception list item and returns it only when it belongs to the endpoint
+   * list. The endpoint list APIs must not read, change or delete items of other lists (for example
+   * the endpoint artifact lists), so such items are treated as not found.
+   */
+  private getEndpointListOnlyItem = async ({
+    id,
+    itemId,
+  }: {
+    id: IdOrUndefined;
+    itemId: ItemIdOrUndefined;
+  }): Promise<ExceptionListItemSchema | null> => {
+    const item = await getExceptionListItem({
+      id,
+      itemId,
+      namespaceType: 'agnostic',
+      savedObjectsClient: this.savedObjectsClient,
+    });
+
+    return item != null && item.list_id === ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id
+      ? item
+      : null;
   };
 
   /**
@@ -917,6 +949,11 @@ export class ExceptionListClient {
         { id, itemId, namespaceType: 'agnostic' },
         this.getServerExtensionCallbackContext()
       );
+    }
+
+    const existingItem = await this.getEndpointListOnlyItem({ id, itemId });
+    if (existingItem == null) {
+      return null;
     }
 
     return deleteExceptionListItem({
