@@ -68,7 +68,9 @@ describe('EntityAnalyticsHomeHeader', () => {
 
   it('starts the product tour from the menu', async () => {
     const onStartTour = jest.fn();
-    render(<EntityAnalyticsHomeHeader title="Entity analytics" onStartTour={onStartTour} />, { wrapper: Wrapper });
+    render(<EntityAnalyticsHomeHeader title="Entity analytics" onStartTour={onStartTour} />, {
+      wrapper: Wrapper,
+    });
 
     await openAppMenuOverflow();
     fireEvent.click(screen.getByTestId(ENTITY_ANALYTICS_HOME_PRODUCT_TOUR_MENU_ITEM_TEST_ID));
