@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { StartServicesAccessor } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { type as detectionRuleType } from '@kbn/securitysolution-io-ts-alerting-types';
@@ -43,90 +43,92 @@ const SORT_FIELDS = [
 const MAX_STRING_LENGTH = 10_000;
 const MAX_TAG_LENGTH = 1000;
 
-export const findRulesSchema = z
-  .object({
-    searchTerm: z
-      .string()
-      .min(1)
-      .max(MAX_STRING_LENGTH)
-      .optional()
-      .describe(
-        'Free-text search across rule name, index patterns, and MITRE tactic/technique fields. ' +
-          'For category-flavored words like "network", "endpoint", "windows", also call ' +
-          '`security.discover_rule_tags` — a tag filter is usually more precise than free text.'
-      ),
-    enabled: z.boolean().optional().describe('Match enabled (true) or disabled (false) rules.'),
-    ruleSource: z
-      .enum(['custom', 'prebuilt'])
-      .optional()
-      .describe('"custom" = user-authored, "prebuilt" = Elastic-shipped.'),
-    severity: z
-      .array(z.enum(SEVERITY_VALUES))
-      .optional()
-      .describe('Severity levels to include (OR). E.g. ["critical", "high"].'),
-    ruleType: z
-      .array(z.enum(RULE_TYPE_VALUES))
-      .optional()
-      .describe('Rule types to include (OR). E.g. ["query", "eql"].'),
-    tags: z
-      .array(z.string().min(1).max(MAX_TAG_LENGTH))
-      .optional()
-      .describe(
-        'Exact tag values to include (OR). Discover values first via `security.discover_rule_tags`.'
-      ),
-    excludeTags: z
-      .array(z.string().min(1).max(MAX_TAG_LENGTH))
-      .optional()
-      .describe('Exclude rules with any of these tags.'),
-    mitreTechnique: z
-      .string()
-      .regex(/^(AML\.)?T\d{4}(\.\d{3})?$/i)
-      .max(MAX_STRING_LENGTH)
-      .optional()
-      .describe(
-        'MITRE technique ID, e.g. "T1059", "T1059.001" (ATT&CK Enterprise), "T0813" (ATT&CK for ICS) or "AML.T0044", "AML.T0024.002" (ATLAS). ' +
-          'ATLAS ids are prefixed "AML." and ICS ids mostly use a distinct T0xxx range, but a few ICS ids (T1691-T1695, T1701) have the same shape as Enterprise ids. ' +
-          'The match is by id only and cannot be limited to one framework, so those ids can match rules from either.'
-      ),
-    mitreTactic: z
-      .string()
-      .min(1)
-      .max(MAX_STRING_LENGTH)
-      .optional()
-      .describe(
-        'MITRE tactic, either ID (e.g. "TA0001" for ATT&CK Enterprise, "TA0108" for ATT&CK for ICS or "AML.TA0000" for ATLAS) or display name (e.g. "Initial Access"). ' +
-          'Display-name queries match every framework with that tactic name (ATT&CK Enterprise, ATT&CK for ICS and ATLAS share several); use an ID to target one framework. ' +
-          'Queries the structured `threat.tactic` field so it finds rules whose tactic is in ' +
-          'rule metadata even when no "Tactic: X" tag is present. Prefer over tags for tactic queries.'
-      ),
-    ruleId: z
-      .string()
-      .min(1)
-      .max(MAX_STRING_LENGTH)
-      .optional()
-      .describe(
-        'Detection rule signature ID. Use after aggregating alerts by `kibana.alert.rule.rule_id`.'
-      ),
-    perPage: z
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .default(10)
-      .describe(
-        'Number of results to return (default 10, max 100). ' +
-          'Keep the default of 10 unless the user explicitly requests a specific count ("show me 50", "show me all"). ' +
-          'Never increase it on follow-up turns just because a previous result was truncated.'
-      ),
-    sortField: z
-      .enum(SORT_FIELDS)
-      .optional()
-      .describe(
-        'Field to sort by. Use `severity`/`risk_score` for "most severe"/"highest risk" queries.'
-      ),
-    sortOrder: z.enum(['asc', 'desc']).default('desc').describe('Sort direction (default desc).'),
-  })
-  .strict();
+export const findRulesSchema = lazySchema(() =>
+  z
+    .object({
+      searchTerm: z
+        .string()
+        .min(1)
+        .max(MAX_STRING_LENGTH)
+        .optional()
+        .describe(
+          'Free-text search across rule name, index patterns, and MITRE tactic/technique fields. ' +
+            'For category-flavored words like "network", "endpoint", "windows", also call ' +
+            '`security.discover_rule_tags` — a tag filter is usually more precise than free text.'
+        ),
+      enabled: z.boolean().optional().describe('Match enabled (true) or disabled (false) rules.'),
+      ruleSource: z
+        .enum(['custom', 'prebuilt'])
+        .optional()
+        .describe('"custom" = user-authored, "prebuilt" = Elastic-shipped.'),
+      severity: z
+        .array(z.enum(SEVERITY_VALUES))
+        .optional()
+        .describe('Severity levels to include (OR). E.g. ["critical", "high"].'),
+      ruleType: z
+        .array(z.enum(RULE_TYPE_VALUES))
+        .optional()
+        .describe('Rule types to include (OR). E.g. ["query", "eql"].'),
+      tags: z
+        .array(z.string().min(1).max(MAX_TAG_LENGTH))
+        .optional()
+        .describe(
+          'Exact tag values to include (OR). Discover values first via `security.discover_rule_tags`.'
+        ),
+      excludeTags: z
+        .array(z.string().min(1).max(MAX_TAG_LENGTH))
+        .optional()
+        .describe('Exclude rules with any of these tags.'),
+      mitreTechnique: z
+        .string()
+        .regex(/^(AML\.)?T\d{4}(\.\d{3})?$/i)
+        .max(MAX_STRING_LENGTH)
+        .optional()
+        .describe(
+          'MITRE technique ID, e.g. "T1059", "T1059.001" (ATT&CK Enterprise), "T0813" (ATT&CK for ICS) or "AML.T0044", "AML.T0024.002" (ATLAS). ' +
+            'ATLAS ids are prefixed "AML." and ICS ids mostly use a distinct T0xxx range, but a few ICS ids (T1691-T1695, T1701) have the same shape as Enterprise ids. ' +
+            'The match is by id only and cannot be limited to one framework, so those ids can match rules from either.'
+        ),
+      mitreTactic: z
+        .string()
+        .min(1)
+        .max(MAX_STRING_LENGTH)
+        .optional()
+        .describe(
+          'MITRE tactic, either ID (e.g. "TA0001" for ATT&CK Enterprise, "TA0108" for ATT&CK for ICS or "AML.TA0000" for ATLAS) or display name (e.g. "Initial Access"). ' +
+            'Display-name queries match every framework with that tactic name (ATT&CK Enterprise, ATT&CK for ICS and ATLAS share several); use an ID to target one framework. ' +
+            'Queries the structured `threat.tactic` field so it finds rules whose tactic is in ' +
+            'rule metadata even when no "Tactic: X" tag is present. Prefer over tags for tactic queries.'
+        ),
+      ruleId: z
+        .string()
+        .min(1)
+        .max(MAX_STRING_LENGTH)
+        .optional()
+        .describe(
+          'Detection rule signature ID. Use after aggregating alerts by `kibana.alert.rule.rule_id`.'
+        ),
+      perPage: z
+        .number()
+        .int()
+        .min(1)
+        .max(100)
+        .default(10)
+        .describe(
+          'Number of results to return (default 10, max 100). ' +
+            'Keep the default of 10 unless the user explicitly requests a specific count ("show me 50", "show me all"). ' +
+            'Never increase it on follow-up turns just because a previous result was truncated.'
+        ),
+      sortField: z
+        .enum(SORT_FIELDS)
+        .optional()
+        .describe(
+          'Field to sort by. Use `severity`/`risk_score` for "most severe"/"highest risk" queries.'
+        ),
+      sortOrder: z.enum(['asc', 'desc']).default('desc').describe('Sort direction (default desc).'),
+    })
+    .strict()
+);
 
 // ---- Filter building ----
 //
