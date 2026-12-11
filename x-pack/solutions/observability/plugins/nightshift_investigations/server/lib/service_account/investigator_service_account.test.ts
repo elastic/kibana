@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -101,8 +102,9 @@ const setup = ({
       return {};
     }
   );
+  const getWorkflowExecutions = jest.fn().mockResolvedValue({ total: 0, results: [] });
   const workflowsManagement = {
-    management: { getWorkflow, updateWorkflow },
+    management: { getWorkflow, updateWorkflow, getWorkflowExecutions },
   } as unknown as WorkflowsServerPluginSetup;
   const getInstalledWorkflowState = jest.fn(async () => ({
     workflowId: ENTRY_POINT_ID,
@@ -128,10 +130,12 @@ const setup = ({
     ...(agentRunAs ? { service_account_id: agentRunAs } : {}),
   }));
   const hasAgent = jest.fn().mockResolvedValue(true);
+  const getServiceAccountBinding = jest.fn().mockResolvedValue(agentRunAs);
   const agentBuilder = {
     agents: {
       ensure: ensureAgent,
       getRegistry: jest.fn().mockResolvedValue({ setServiceAccount, get: getAgent, has: hasAgent }),
+      getServiceAccountBinding,
     },
   } as unknown as NonNullable<
     ReturnType<
@@ -184,6 +188,8 @@ const setup = ({
     serviceAccounts,
     managedWorkflows,
     getWorkflow,
+    getWorkflowExecutions,
+    getServiceAccountBinding,
     updateWorkflow,
     listInstalledWorkflowStates,
     scheduleSourceVolumeTask,
@@ -429,8 +435,26 @@ describe('createInvestigatorServiceAccountService', () => {
 
   it('reads the space account from its entry point', async () => {
     await expect(
-      setup({ runAs: 'kibana/nightshift_agent' }).service.getStatus(request, SPACE_ID)
+      setup({
+        runAs: 'kibana/nightshift_agent',
+        agentRunAs: 'kibana/nightshift_agent',
+      }).service.getStatus(request, SPACE_ID)
     ).resolves.toMatchObject({ serviceAccountId: 'kibana/nightshift_agent', bound: true });
+  });
+
+  it('reports an agent that is unbound or bound to another account', async () => {
+    for (const agentRunAs of [null, 'another-account']) {
+      const { service, getServiceAccountBinding } = setup({ agentRunAs });
+      await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({
+        installed: true,
+        enabled: true,
+        bound: false,
+      });
+      expect(getServiceAccountBinding).toHaveBeenCalledWith({
+        agentId: 'nightshift.investigation',
+        spaceId: SPACE_ID,
+      });
+    }
   });
 
   it('reports whether the caller may modify bound workflows', async () => {
@@ -451,6 +475,75 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount.mock.invocationCallOrder[0]).toBeLessThan(
       managedWorkflows.uninstall.mock.invocationCallOrder[0]
     );
+  });
+
+  it.each([0, BOUND_WORKFLOW_IDS.length - 1])(
+    'rejects disable without changing anything when bound workflow %i has an active execution',
+    async (activeIndex) => {
+      const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+      for (let index = 0; index < activeIndex; index++) {
+        getWorkflowExecutions.mockResolvedValueOnce({ total: 0, results: [] });
+      }
+      getWorkflowExecutions.mockResolvedValueOnce({ total: 1, results: [{ id: 'execution' }] });
+
+      await expect(service.disable(request, SPACE_ID)).rejects.toMatchObject({
+        message: expect.stringContaining('while investigations or related workflows are running'),
+        output: { statusCode: 400 },
+      });
+      expect(getWorkflowExecutions).toHaveBeenCalledWith(
+        {
+          workflowId: `${BOUND_WORKFLOW_IDS[activeIndex]}-${SPACE_ID}`,
+          statuses: [...NonTerminalExecutionStatuses],
+          size: 1,
+          request,
+        },
+        SPACE_ID
+      );
+      expect(setServiceAccount).not.toHaveBeenCalled();
+      expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+      await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: true });
+    }
+  );
+
+  it('leaves the setup unchanged when checking executions fails', async () => {
+    const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+    getWorkflowExecutions.mockRejectedValue(new Error('execution search failed'));
+
+    await expect(service.disable(request, SPACE_ID)).rejects.toThrow('execution search failed');
+    expect(setServiceAccount).not.toHaveBeenCalled();
+    expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+  });
+
+  it('reports an unbound agent after a partial disable failure', async () => {
+    const { service, getServiceAccountBinding, managedWorkflows } = setup();
+    managedWorkflows.uninstall.mockRejectedValueOnce(new Error('uninstall failed'));
+
+    await expect(service.disable(request, SPACE_ID)).rejects.toThrow('uninstall failed');
+    getServiceAccountBinding.mockResolvedValue(null);
+    await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({
+      installed: true,
+      enabled: true,
+      bound: false,
+    });
+  });
+
+  it('reports an unbound agent when unbinding fails after changing the workload binding', async () => {
+    const { service, getServiceAccountBinding, setServiceAccount, managedWorkflows } = setup();
+    setServiceAccount.mockImplementationOnce(async () => {
+      getServiceAccountBinding.mockResolvedValue(null);
+      throw new Error('agent update failed');
+    });
+
+    await expect(service.disable(request, SPACE_ID)).rejects.toThrow('agent update failed');
+    expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+    await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: false });
+  });
+
+  it('does not report a binding when its actual state cannot be read', async () => {
+    const { service, getServiceAccountBinding } = setup();
+    getServiceAccountBinding.mockRejectedValue(new Error('binding unavailable'));
+
+    await expect(service.getStatus(request, SPACE_ID)).rejects.toThrow('binding unavailable');
   });
 
   it('unbinds the assistant agent too on disable when it is enabled', async () => {

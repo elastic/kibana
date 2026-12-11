@@ -501,6 +501,14 @@ export class AgentBuilderPlugin implements Plugin<
     return {
       agents: {
         getRegistry: ({ request }) => agents.getRegistry({ request }),
+        getServiceAccountBinding: async ({ agentId, spaceId }) =>
+          (
+            await coreStart.security.serviceAccounts.getWorkloadBinding({
+              workloadType: AGENT_WORKLOAD_TYPE,
+              workloadId: agentId,
+              spaceId,
+            })
+          )?.serviceAccountId ?? null,
         ensure: agents.ensure,
         runAgent: runner.runAgent.bind(runner),
       },

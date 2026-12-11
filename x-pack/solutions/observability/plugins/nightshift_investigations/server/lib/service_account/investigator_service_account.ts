@@ -19,6 +19,7 @@ import { isAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import { isLockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
@@ -49,6 +50,7 @@ import {
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import { generateWorkflowYaml } from '../automations/generate_workflow_yaml';
 import type { NightshiftAutomationAttributes } from '../automations/types';
+import { getWorkflowsManagementUnavailableMessage } from '../../routes/error_messages';
 
 type PluginScopedManagedWorkflows = Awaited<
   ReturnType<WorkflowsExtensionsServerPluginStart['initManagedWorkflowsClient']>
@@ -230,9 +232,15 @@ export const createInvestigatorServiceAccountService = ({
       ...workflow,
       bound: agentServiceAccountId !== null && workflow.runAs === agentServiceAccountId,
     }));
-    const [canModifyBoundWorkflows, automationsServiceAccountId] = await Promise.all([
+    const [canModifyBoundWorkflows, automationsServiceAccountId, agentBinding] = await Promise.all([
       canManageSecurity(request).catch(() => false),
       agentServiceAccountId ? readAutomationsServiceAccountId(spaceId) : undefined,
+      agentServiceAccountId && core.security.serviceAccounts.isEnabled()
+        ? getAgentBuilder?.()?.agents.getServiceAccountBinding({
+            agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+            spaceId,
+          })
+        : null,
     ]);
     return {
       canModifyBoundWorkflows,
@@ -242,7 +250,7 @@ export const createInvestigatorServiceAccountService = ({
       workflowId: getBoundInvestigationWorkflowId(spaceId),
       installed: entryPoint.installed,
       enabled: entryPoint.enabled,
-      bound: agentServiceAccountId !== null,
+      bound: agentServiceAccountId !== null && agentBinding === agentServiceAccountId,
       serviceAccounts: getServiceAccounts({
         ...(agentServiceAccountId ? { agent: agentServiceAccountId } : {}),
         ...(automationsServiceAccountId ? { automations: automationsServiceAccountId } : {}),
@@ -467,6 +475,11 @@ export const createInvestigatorServiceAccountService = ({
     if (status.enabled !== true) {
       throw Boom.internal(
         `Nightshift setup in space [${spaceId}] left its entry point [${status.workflowId}] disabled`
+      );
+    }
+    if (!status.bound) {
+      throw Boom.internal(
+        `Nightshift setup in space [${spaceId}] did not bind the investigation agent to [${agentServiceAccountId}]`
       );
     }
   };
@@ -717,8 +730,32 @@ export const createInvestigatorServiceAccountService = ({
         )
       );
     }
-    // The agent goes first: a failure after it leaves the space reading as not set up, never a
-    // space reading as removed whose agent still runs as the account.
+    if (!workflowsManagement) {
+      throw Boom.serverUnavailable(getWorkflowsManagementUnavailableMessage());
+    }
+    for (const id of BOUND_WORKFLOW_IDS) {
+      const { total } = await workflowsManagement.management.getWorkflowExecutions(
+        {
+          workflowId: `${id}-${spaceId}`,
+          statuses: [...NonTerminalExecutionStatuses],
+          size: 1,
+          request,
+        },
+        spaceId
+      );
+      if (total > 0) {
+        throw Boom.badRequest(
+          i18n.translate(
+            'xpack.nightshiftInvestigations.serviceAccount.runningInvestigationsErrorMessage',
+            {
+              defaultMessage:
+                'Cannot remove the Nightshift service account setup while investigations or related workflows are running. Wait for them to finish and try again.',
+            }
+          )
+        );
+      }
+    }
+    // Keep the workflows when unbinding fails.
     await unbindAgent(request, spaceId);
     const client = await workflowsExtensions.getClient(request);
     // The entry point goes first, so the space stops reading as set up before anything else goes.
