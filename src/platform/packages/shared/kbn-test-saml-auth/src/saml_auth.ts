@@ -18,7 +18,7 @@ import * as cheerio from 'cheerio';
 import { Cookie, parse as parseCookie } from 'tough-cookie';
 import Url from 'url';
 import { randomInt } from 'crypto';
-import { blockCloudHost, getCloudHostCooldownMs } from './cloud_host_cooldown';
+import { withCloudLoginLock } from './cloud_login_lock';
 import { isValidUrl } from './helper';
 import {
   CloudSamlSessionParams,
@@ -48,7 +48,11 @@ const DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS = 60_000;
 // A rate limited endpoint is not helped by quick retries, so the first wait is not short.
 const INITIAL_RETRY_DELAY_MS = 5_000;
 const MAX_RETRY_DELAY_MS = 30_000;
-// A retry is only made when this much time is left for the attempt itself.
+/**
+ * The least time a retry is given, raised to the slowest attempt so far: Cloud takes as long to
+ * reject a request as to serve one, around 20 seconds while rate limiting, and an attempt that
+ * cannot finish only spends the budget and reports its own timeout.
+ */
 const MIN_ATTEMPT_MS = 5_000;
 
 interface CloudHttpError extends Error {
@@ -82,14 +86,6 @@ const isNetworkError = (error: unknown): boolean =>
 const isRetryable = (error: unknown): boolean =>
   isCloudHttpError(error) ? error.status === 429 || error.status >= 500 : isNetworkError(error);
 
-const getHost = (url: string): string => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
-
 /**
  * Runs a request to the Cloud console and repeats it while the console is rate limiting or failing,
  * until 'deadline'. Waits get longer with every attempt and are randomized, so that test processes
@@ -97,42 +93,31 @@ const getHost = (url: string): string => {
  * is thrown right away.
  */
 const retryCloudRequest = async <T>({
-  host,
   deadline,
   log,
   request,
 }: {
-  host: string;
   deadline: number;
   log: ToolingLog;
   request: (signal: AbortSignal) => Promise<T>;
 }): Promise<T> => {
   let attempts = 0;
+  let slowestAttemptMs = 0;
   while (true) {
-    // Cloud may have asked to wait after an earlier request of this process, do not send another
-    // one before that, and do not wait for longer than the time left.
-    const cooldownMs = getCloudHostCooldownMs(host);
-    if (cooldownMs > 0) {
-      if (cooldownMs + MIN_ATTEMPT_MS > deadline - Date.now()) {
-        throw new Error(
-          `Cloud asked to wait ${cooldownMs} ms (Retry-After) before the next request to ${host}, more than the time left for this request`
-        );
-      }
-      log.warning(`Cloud asked to wait, waiting ${cooldownMs} ms before the next request`);
-      await delay(cooldownMs);
-    }
-
     attempts++;
+    const startedAt = Date.now();
     const controller = new AbortController();
     const timeoutId = setTimeout(
       () => controller.abort(),
-      Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - Date.now()))
+      Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - startedAt))
     );
     try {
       return await request(controller.signal);
     } catch (error) {
       if (!isRetryable(error)) throw error;
 
+      slowestAttemptMs = Math.max(slowestAttemptMs, Date.now() - startedAt);
+      const minAttemptMs = Math.min(Math.max(MIN_ATTEMPT_MS, slowestAttemptMs), REQUEST_TIMEOUT_MS);
       const remainingMs = deadline - Date.now();
       const backoffCapMs = Math.min(
         MAX_RETRY_DELAY_MS,
@@ -140,13 +125,12 @@ const retryCloudRequest = async <T>({
       );
       const jitteredDelayMs = Math.round(backoffCapMs / 2 + (Math.random() * backoffCapMs) / 2);
       const retryAfterMs = isCloudHttpError(error) ? error.retryAfterMs : undefined;
-      if (retryAfterMs !== undefined) blockCloudHost(host, retryAfterMs);
       // The wait Cloud asked for is kept in full. Our own backoff is shortened to leave time for
       // the attempt, so a short Retry-After does not end the budget with time left.
       const askedWaitMs =
         retryAfterMs === undefined ? 0 : retryAfterMs + Math.round(Math.random() * 1_000);
-      const waitMs = Math.max(askedWaitMs, Math.min(jitteredDelayMs, remainingMs - MIN_ATTEMPT_MS));
-      if (waitMs <= 0 || waitMs + MIN_ATTEMPT_MS > remainingMs) {
+      const waitMs = Math.max(askedWaitMs, Math.min(jitteredDelayMs, remainingMs - minAttemptMs));
+      if (waitMs <= 0 || waitMs + minAttemptMs > remainingMs) {
         log.error(
           `Cloud request retry budget exhausted after ${attempts} attempt(s): ${describeError(error)}`
         );
@@ -230,7 +214,6 @@ export const createCloudSession = async (params: CreateSamlSessionParams): Promi
   const cloudLoginUrl = getCloudUrl(hostname, '/api/v1/saas/auth/_login');
 
   return retryCloudRequest({
-    host: getHost(cloudLoginUrl),
     deadline: params.deadline ?? Date.now() + retryBudgetMs,
     log,
     request: async (signal) => {
@@ -326,7 +309,6 @@ export const createSAMLResponse = async (params: SAMLResponseValueParams) => {
   const { location, ecSession, email, kbnHost, log } = params;
 
   const value = await retryCloudRequest({
-    host: getHost(location),
     deadline: params.deadline ?? Date.now() + DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS,
     log,
     request: async (signal) => {
@@ -484,68 +466,81 @@ export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => 
   const deadline =
     Date.now() + (params.cloudLoginRetryBudgetMs ?? DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS);
 
-  // Only Cloud authentication rejection invalidates a cached token. Transient Cloud and Kibana
-  // failures leave it available for the next test.
-  const createSessionFromCachedToken = async (ecSession: string) => {
+  const createSessionFromToken = async (ecSession: string) => {
     const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
+    const samlResponse = await createSAMLResponse({
+      location,
+      ecSession,
+      email,
+      kbnHost,
+      log,
+      deadline,
+    });
+    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
+    return new Session(cookie, email);
+  };
 
-    let samlResponse: string;
+  // Tokens Cloud has rejected during this call, so that it is not worth trying them again.
+  const rejectedTokens = new Set<string>();
+
+  /**
+   * Returns nothing when the token is missing or Cloud rejects it, so that the caller can go and
+   * get another one. Only an authentication rejection discards a token, transient Cloud and Kibana
+   * failures leave it in the cache for the next test.
+   */
+  const trySessionFromToken = async (ecSession: string | undefined) => {
+    if (!ecSession || rejectedTokens.has(ecSession)) return undefined;
     try {
-      samlResponse = await createSAMLResponse({
-        location,
-        ecSession,
-        email,
-        kbnHost,
-        log,
-        deadline,
-      });
+      return await createSessionFromToken(ecSession);
     } catch (err) {
       if (!isCloudSessionRejected(err)) throw err;
+      rejectedTokens.add(ecSession);
       log.warning(
         `Cached cloud session for '${email}' did not work, creating the new one: ${err.message}`
       );
       return undefined;
     }
-
-    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
-    return new Session(cookie, email);
   };
 
-  const cachedSession = await sessionCache?.get(cacheKey);
-  if (cachedSession) {
-    const session = await createSessionFromCachedToken(cachedSession);
-    if (session) {
-      return session;
-    }
+  const logIn = async () => {
+    const ecSession = await createCloudSession({
+      hostname,
+      email,
+      password,
+      log,
+      retryBudgetMs: params.cloudLoginRetryBudgetMs,
+      deadline,
+    });
+    await sessionCache?.set(cacheKey, ecSession);
+    return ecSession;
+  };
 
-    const refreshedToken = await sessionCache?.get(cacheKey);
-    if (refreshedToken && refreshedToken !== cachedSession) {
-      const refreshedSession = await createSessionFromCachedToken(refreshedToken);
-      if (refreshedSession) return refreshedSession;
-    }
+  const cachedToken = await sessionCache?.get(cacheKey);
+  const cachedSession = await trySessionFromToken(cachedToken);
+  if (cachedSession) return cachedSession;
+
+  if (cachedToken) {
+    // another worker may have replaced the rejected token while we were trying it
+    const refreshedSession = await trySessionFromToken(await sessionCache?.get(cacheKey));
+    if (refreshedSession) return refreshedSession;
   }
 
-  const ecSession = await createCloudSession({
-    hostname,
-    email,
-    password,
-    log,
-    retryBudgetMs: params.cloudLoginRetryBudgetMs,
-    deadline,
-  });
-  await sessionCache?.set(cacheKey, ecSession);
+  if (!sessionCache) return createSessionFromToken(await logIn());
 
-  const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
-  const samlResponse = await createSAMLResponse({
-    location,
-    ecSession,
-    email,
-    kbnHost,
-    log,
-    deadline,
+  // Workers miss the cache together, and without the lock they would all log in as this user at
+  // once and rate limit each other. One of them logs in while the rest wait for the token it
+  // caches. The lock covers the login only, so the handshakes that follow still run in parallel.
+  const lock = { dir: sessionCache.dir, key: `${hostname}|${email}`, deadline, log };
+  const sharedToken = await withCloudLoginLock(lock, async () => {
+    const token = await sessionCache.get(cacheKey);
+    return token && !rejectedTokens.has(token) ? token : logIn();
   });
-  const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
-  return new Session(cookie, email);
+
+  const sharedSession = await trySessionFromToken(sharedToken);
+  if (sharedSession) return sharedSession;
+
+  // the token the other worker shared was rejected too, log in for ourselves
+  return createSessionFromToken(await withCloudLoginLock(lock, logIn));
 };
 
 export const createLocalSAMLSession = async (params: LocalSamlSessionParams) => {
