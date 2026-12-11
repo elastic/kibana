@@ -170,9 +170,14 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     });
 
     expect(response).toHaveStatusCode(400);
-    const causes =
-      (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
-    expect(causes.join('\n')).toMatch(/must be <= the boost upper limit|is not within valid range/);
+    // Elasticsearch reports the limit as the error reason, or as a cause on older builds.
+    const { message, attributes } = response.body as {
+      message: string;
+      attributes?: { causes?: string[] };
+    };
+    expect([message, ...(attributes?.causes ?? [])].join('\n')).toMatch(
+      /must be <= the boost upper limit|is not within valid range/
+    );
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {
