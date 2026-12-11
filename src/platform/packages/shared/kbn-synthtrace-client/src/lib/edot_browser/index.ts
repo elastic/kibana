@@ -42,6 +42,8 @@ export type {
   EdotBrowserPage,
   EdotBrowserRatedException,
   EdotBrowserRequest,
+  EdotBrowserScriptedClick,
+  EdotBrowserScriptedPage,
   EdotBrowserResource,
   EdotBrowserSite,
   EdotBrowserSessionDocument,

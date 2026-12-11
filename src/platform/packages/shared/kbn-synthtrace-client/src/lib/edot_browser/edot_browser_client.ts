@@ -23,6 +23,7 @@ import { asFloat } from '../edot_shared/as_float';
 import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
 import type { EdotBrowserGeo } from './geo_profiles';
+import { getSessionViewport, type EdotBrowserViewport } from './viewports';
 import { getWebVitalRating, type WebVitalName } from './health_profiles';
 
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
@@ -142,6 +143,14 @@ export class EdotBrowserClient {
 
   public get isMobile(): boolean {
     return this.resourceAttributes['browser.mobile'] === true;
+  }
+
+  /** The window the browser's clicks and replay report. */
+  public get viewport(): EdotBrowserViewport {
+    return getSessionViewport(
+      String(this.resourceAttributes['user_agent.original'] ?? ''),
+      this.isMobile
+    );
   }
 
   /** Only Chromium-based browsers implement `navigator.userAgentData`, and with it brands. */
@@ -434,9 +443,12 @@ export class EdotBrowserClient {
     cssSelector,
     button = 'left',
     otelAttributes = {},
+    viewport,
   }: {
     pageX: number;
     pageY: number;
+    /** The window the click happened in. */
+    viewport?: EdotBrowserViewport;
     tagName: string;
     /** Unset when the instrumentation can't build a selector for the element. */
     cssSelector?: string;
@@ -447,6 +459,9 @@ export class EdotBrowserClient {
     return this.log('browser.user_action.click', 'user-action', {
       'browser.page.x': Math.round(pageX),
       'browser.page.y': Math.round(pageY),
+      ...(viewport
+        ? { 'browser.viewport.width': viewport.width, 'browser.viewport.height': viewport.height }
+        : {}),
       'browser.tag_name': tagName,
       'browser.element.attributes': otelAttributes,
       'browser.mouse_event.button': button,
@@ -467,10 +482,13 @@ export class EdotBrowserClient {
     url,
     clickCount,
     exception,
+    viewport,
   }: {
     kind: EdotBrowserFrustrationKind;
     pageX: number;
     pageY: number;
+    /** The window the click happened in. */
+    viewport?: EdotBrowserViewport;
     tagName: string;
     cssSelector?: string;
     /** The page URL when the user clicked. */
@@ -493,6 +511,9 @@ export class EdotBrowserClient {
         'browser.tag_name': tagName,
         'browser.page.x': Math.round(pageX),
         'browser.page.y': Math.round(pageY),
+        ...(viewport
+          ? { 'browser.viewport.width': viewport.width, 'browser.viewport.height': viewport.height }
+          : {}),
         'url.full': url,
         ...(clickCount !== undefined ? { 'elastic.frustration.click_count': clickCount } : {}),
         ...(exception?.type ? { 'exception.type': exception.type } : {}),

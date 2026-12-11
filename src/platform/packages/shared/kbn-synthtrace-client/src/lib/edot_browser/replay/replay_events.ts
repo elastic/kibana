@@ -248,6 +248,8 @@ export interface ReplaySegmentPlan {
   clickTimes?: readonly number[];
   /** The clicks of `clickTimes` that land on the element of the click before them. */
   repeatedClickTimes?: readonly number[];
+  /** Where the clicks of `clickTimes` landed, for the ones that the session knows it for. */
+  clickPoints?: ReadonlyArray<{ time: number; x: number; y: number }>;
   exceptionTimes?: readonly number[];
 }
 
@@ -283,6 +285,8 @@ type Slot =
   | {
       time: number;
       kind: 'mousemove' | 'scroll' | 'mutation' | 'input' | 'resize' | 'click' | 'repeatedClick';
+      /** Where a click landed, when it is known. */
+      point?: { x: number; y: number };
     }
   | { time: number; kind: 'checkout' }
   | { time: number; kind: 'exception' };
@@ -314,6 +318,7 @@ export const buildSegmentEvents = ({
   minSnapshotBytes = 0,
   clickTimes = [],
   repeatedClickTimes = [],
+  clickPoints = [],
   exceptionTimes = [],
 }: ReplaySegmentPlan): ReplayRrwebEvent[] => {
   const profile = SIZE_PROFILES[size];
@@ -349,6 +354,7 @@ export const buildSegmentEvents = ({
     ...clickTimes.map((time): Slot => ({
       time: inRange(time),
       kind: repeatedClickTimes.includes(time) ? 'repeatedClick' : 'click',
+      point: clickPoints.find((point) => point.time === time),
     })),
     ...exceptionTimes.map((time): Slot => ({ time: inRange(time), kind: 'exception' })),
   ];
@@ -410,7 +416,7 @@ export const buildSegmentEvents = ({
         const { id, x, y } =
           slot.kind === 'repeatedClick' && lastClick
             ? lastClick
-            : { id: targetId(), x: pointer.x, y: pointer.y };
+            : { id: targetId(), x: slot.point?.x ?? pointer.x, y: slot.point?.y ?? pointer.y };
         lastClick = { id, x, y };
         events.push(
           incrementalEvent(time, { source: SOURCE_MOUSE_INTERACTION, type: MOUSE_DOWN, id, x, y }),

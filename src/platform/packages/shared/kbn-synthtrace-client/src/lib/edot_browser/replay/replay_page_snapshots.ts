@@ -8,6 +8,8 @@
  */
 
 import { ELASTIC_PAGE_SNAPSHOTS } from './elastic_page_snapshots';
+import { buildLayoutPageSnapshot } from './replay_page_builder';
+import { REPLAY_LAYOUT_PAGES, type ReplayPageSpec } from './replay_page_layouts';
 
 /**
  * rrweb full snapshots of the synthetic pages of the `@kbn/session-replay-player` fixtures
@@ -24,6 +26,13 @@ export interface ReplayPageSnapshot {
   skipFillerPadding?: boolean;
   snapshotJson: string;
 }
+
+/** A page of the layout table, as a snapshot. */
+const layoutPage = (spec: ReplayPageSpec): ReplayPageSnapshot => ({
+  width: 1000,
+  height: 640,
+  snapshotJson: buildLayoutPageSnapshot(spec),
+});
 
 export const REPLAY_PAGE_SNAPSHOTS = {
   shopList: {
@@ -57,6 +66,12 @@ export const REPLAY_PAGE_SNAPSHOTS = {
       '{"node":{"type":0,"childNodes":[{"type":1,"name":"html","publicId":"","systemId":"","id":2},{"type":2,"tagName":"html","attributes":{"lang":"en"},"childNodes":[{"type":2,"tagName":"head","attributes":{},"childNodes":[{"type":2,"tagName":"meta","attributes":{"charset":"utf-8"},"childNodes":[],"id":5},{"type":2,"tagName":"title","attributes":{},"childNodes":[{"type":3,"textContent":"Shop: error","id":7}],"id":6},{"type":2,"tagName":"style","attributes":{"_cssText":"body { margin: 0px; display: grid; place-items: center; min-height: 100vh; font: 16px / 1.4 system-ui, sans-serif; background: rgb(255, 245, 245); color: rgb(26, 28, 33); }div { text-align: center; }h1 { font-size: 72px; margin: 0px; color: rgb(189, 39, 30); }a { color: rgb(11, 100, 221); }"},"childNodes":[],"id":8}],"id":4},{"type":3,"textContent":"\\n","id":9},{"type":2,"tagName":"body","attributes":{},"childNodes":[{"type":3,"textContent":"\\n  ","id":11},{"type":2,"tagName":"div","attributes":{},"childNodes":[{"type":3,"textContent":"\\n    ","id":13},{"type":2,"tagName":"h1","attributes":{},"childNodes":[{"type":3,"textContent":"500","id":15}],"id":14},{"type":3,"textContent":"\\n    ","id":16},{"type":2,"tagName":"p","attributes":{},"childNodes":[{"type":3,"textContent":"Something went wrong while loading your cart.","id":18}],"id":17},{"type":3,"textContent":"\\n    ","id":19},{"type":2,"tagName":"p","attributes":{},"childNodes":[{"type":2,"tagName":"a","attributes":{"href":"https://shop.example/shop_list.html"},"childNodes":[{"type":3,"textContent":"Back to products","id":22}],"id":21}],"id":20},{"type":3,"textContent":"\\n  ","id":23}],"id":12},{"type":3,"textContent":"\\n\\n\\n","id":24}],"id":10}],"id":3}],"id":1},"initialOffset":{"left":0,"top":0}}',
   },
   ...ELASTIC_PAGE_SNAPSHOTS,
+  shopHome: layoutPage(REPLAY_LAYOUT_PAGES.shopHome),
+  shopProduct: layoutPage(REPLAY_LAYOUT_PAGES.shopProduct),
+  shopCart: layoutPage(REPLAY_LAYOUT_PAGES.shopCart),
+  checkoutShipping: layoutPage(REPLAY_LAYOUT_PAGES.checkoutShipping),
+  checkoutPayment: layoutPage(REPLAY_LAYOUT_PAGES.checkoutPayment),
+  checkoutConfirmation: layoutPage(REPLAY_LAYOUT_PAGES.checkoutConfirmation),
 } as const satisfies Record<string, ReplayPageSnapshot>;
 
 export type ReplayPageName = keyof typeof REPLAY_PAGE_SNAPSHOTS;

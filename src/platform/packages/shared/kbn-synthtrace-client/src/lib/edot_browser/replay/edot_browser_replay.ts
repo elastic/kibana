@@ -86,6 +86,16 @@ const ELASTIC_PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayP
   [/^\/elasticsearch\b/i, 'elasticSearch'],
   [/^\/cloud\b/i, 'elasticCloud'],
 ];
+// The demo shop of checkout-web, whose pages have a layout of their own
+const SHOP_ORIGIN_PATTERN = /^https?:\/\/checkout\.example-store\.com\b/i;
+const SHOP_PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]> = [
+  [/^\/$/, 'shopHome'],
+  [/^\/products\/[^/]+$/, 'shopProduct'],
+  [/^\/cart\b/, 'shopCart'],
+  [/^\/checkout\/shipping\b/, 'checkoutShipping'],
+  [/^\/checkout\/payment\b/, 'checkoutPayment'],
+  [/^\/checkout\/confirmation\b/, 'checkoutConfirmation'],
+];
 const PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]> = [
   [/checkout|cart|payment|\/new\b|password|account|login/i, 'checkout'],
   [/orders|tickets|api-reference|search/i, 'dataTable'],
@@ -94,10 +104,16 @@ const PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]
 ];
 const FALLBACK_PAGES: readonly ReplayPageName[] = ['shopList', 'article', 'dataTable', 'errorPage'];
 
-const pageFor = (path: string, url: string): ReplayPageName => {
+export const pageFor = (path: string, url: string): ReplayPageName => {
   if (ELASTIC_ORIGIN_PATTERN.test(url)) {
     const elasticRule = ELASTIC_PAGE_RULES.find(([pattern]) => pattern.test(path));
     return elasticRule ? elasticRule[1] : 'elasticHome';
+  }
+  if (SHOP_ORIGIN_PATTERN.test(url)) {
+    const shopRule = SHOP_PAGE_RULES.find(([pattern]) => pattern.test(path));
+    if (shopRule) {
+      return shopRule[1];
+    }
   }
   const rule = PAGE_RULES.find(([pattern]) => pattern.test(path));
   if (rule) {
@@ -110,13 +126,6 @@ const pageFor = (path: string, url: string): ReplayPageName => {
   return FALLBACK_PAGES[hash % FALLBACK_PAGES.length];
 };
 
-const DESKTOP_VIEWPORTS = [
-  { width: 1440, height: 900 },
-  { width: 1920, height: 1080 },
-  { width: 1366, height: 768 },
-  { width: 1280, height: 720 },
-] as const;
-const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
 
 /** A random v4 UUID, like the `crypto.randomUUID()` the recorder takes segment IDs from. */
 const uuid = (random: () => number): string =>
@@ -199,14 +208,13 @@ export const replaySession = ({
     missingChunk && !packEvents && segments.length > 0
       ? (recoverable[Math.floor(random() * recoverable.length)] ?? -1)
       : -1;
-  const desktopViewport = pick(random, DESKTOP_VIEWPORTS);
 
   return segments.flatMap(({ client, document, start, trigger: segmentTrigger }, index) => {
     const { end } = document;
     const { exportedFrom = -Infinity } = segments[index];
     const isBroken = index === brokenSegment;
     const segmentId = uuid(random);
-    const viewport = client.isMobile ? MOBILE_VIEWPORT : desktopViewport;
+    const { viewport } = client;
     const rrwebEvents = buildSegmentEvents({
       page: pageFor(document.path, document.url),
       url: document.url,
@@ -217,6 +225,7 @@ export const replaySession = ({
       random,
       clickTimes: document.clickTimes.filter((time) => time > start),
       repeatedClickTimes: document.repeatedClickTimes?.filter((time) => time > start),
+      clickPoints: document.clickPoints?.filter(({ time }) => time > start),
       exceptionTimes: document.exceptionTimes.filter((time) => time >= start),
       // A chunk can only go missing from an event that was split
       minSnapshotBytes: isBroken ? maxChunkBytes * 2.5 : 0,

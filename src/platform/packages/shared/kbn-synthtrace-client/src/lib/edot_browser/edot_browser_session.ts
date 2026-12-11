@@ -23,6 +23,8 @@ import { sample, type Distribution, type HealthProfile } from './health_profiles
 import { between, pick, pickWeighted, randomHex } from '../edot_shared/random';
 import { inferPageRoute, RESOURCE_TIMING_EVENT, URL_TEMPLATE } from './page_route';
 import { resourceTimings } from './resource_timings';
+import { pageFor } from './replay/edot_browser_replay';
+import { getReplayPageLayout } from './replay/replay_page_layouts';
 import { createSeededRandom } from '../utils/seeded_random';
 
 export interface EdotBrowserResource {
@@ -182,6 +184,32 @@ export interface EdotBrowserPage {
   exceptions?: readonly EdotBrowserRatedException[];
 }
 
+/** A click of a scripted session: what the user clicks, when, and what the page does about it. */
+export interface EdotBrowserScriptedClick {
+  /** The `cssSelector` of one of the page's click targets. */
+  selector: string;
+  /** Milliseconds after the page is usable. */
+  atMs: number;
+  /** Clicks in a burst, 220 ms apart. Three or more is a rage click. 1 when unset. */
+  burst?: number;
+  /**
+   * `works`: the request succeeds and the page reacts. `nothing`: a dead click. `fails`: the
+   * request fails and the exceptions of the target throw, which makes it an error click.
+   */
+  reaction: 'works' | 'nothing' | 'fails';
+}
+
+/** A page of a scripted session, in the order the user visits it. */
+export interface EdotBrowserScriptedPage {
+  /** The `path` of one of the site's pages. */
+  path: string;
+  /** How long the user stays once the page is usable, in milliseconds. */
+  dwellMs: number;
+  /** Replaces the sampled timings of the page load, in milliseconds since the navigation starts. */
+  load?: { ttfb?: number; fcp?: number; lcp?: number };
+  clicks?: readonly EdotBrowserScriptedClick[];
+}
+
 export interface EdotBrowserSite {
   origin: string;
   pages: readonly EdotBrowserPage[];
@@ -247,6 +275,11 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    */
   networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
+  /**
+   * The pages the user visits, in order, each a full page load with the clicks and timings it
+   * lists, instead of random ones. `pageViews` is ignored.
+   */
+  script?: readonly EdotBrowserScriptedPage[];
 };
 
 export type EdotBrowserDocument =
@@ -461,6 +494,7 @@ interface SessionContext {
   reportPageRoutes: boolean;
   backendSpans: boolean;
   frustrationRandom?: () => number;
+  script?: readonly EdotBrowserScriptedPage[];
   /**
    * Multiplies how often the user rage-clicks, drawn from `frustrationRandom` once per session:
    * most users are patient, a few lose it quickly.
@@ -473,6 +507,8 @@ interface SessionContext {
 /** One page shown during the session. Its events stay within `[start, end]`. */
 interface PageView {
   page: EdotBrowserPage;
+  /** The clicks of a scripted page. */
+  script?: EdotBrowserScriptedPage;
   start: number;
   /** When the page is usable and the user starts interacting with it. */
   from: number;
@@ -1034,17 +1070,19 @@ const loadDocument = (
 const interactWithPage = (
   ctx: SessionContext,
   document: DocumentState,
-  { page, from, end: slotEnd }: PageView
+  { page, from, end: slotEnd, script }: PageView
 ): {
   events: EdotBrowserEvent[];
   clickTimes: number[];
   repeatedClickTimes: number[];
+  clickPoints: Array<{ time: number; x: number; y: number }>;
   exceptionTimes: number[];
 } => {
   const { client, site, health, random, reportExceptions, frustrationRandom } = ctx;
   const events: EdotBrowserEvent[] = [];
   const clickTimes: number[] = [];
   const repeatedClickTimes: number[] = [];
+  const clickPoints: Array<{ time: number; x: number; y: number }> = [];
   // Uncaught exceptions come from failed requests and clicks as well as from the page itself
   const exceptions: PageException[] = [];
   const onException =
@@ -1080,22 +1118,29 @@ const interactWithPage = (
     { request, exceptions: clickExceptions = [], deadClickRate, ...target }: EdotBrowserClickTarget,
     clickTime: number,
     pageX: number,
-    pageY: number
+    pageY: number,
+    scripted?: EdotBrowserScriptedClick
   ): { settledAt: number; outcome: 'worked' | 'failed' | 'nothing' } => {
     let settledAt = clickTime;
     let failed = false;
     let slow = false;
     if (request) {
       const time = Math.min(clickTime + Math.floor(between(random, 1, 20)), slotEnd);
-      const sent = sendRequest(ctx, document, request, time, slotEnd, onException(clickTime));
+      // A scripted click decides whether its request fails
+      const sendable = scripted
+        ? { ...request, failureRate: scripted.reaction === 'fails' ? 1 : 0 }
+        : request;
+      const sent = sendRequest(ctx, document, sendable, time, slotEnd, onException(clickTime));
       events.push(...sent.events);
       ({ failed } = sent);
       slow = sent.duration >= SLOW_RESPONSE_MS;
       settledAt = time + sent.duration;
     }
-    const thrown = clickExceptions
-      .filter(inEngine)
-      .find((exception) => throwsOnClick(ctx, exception));
+    const thrown = scripted
+      ? scripted.reaction === 'fails'
+        ? clickExceptions.filter(inEngine)[0]
+        : undefined
+      : clickExceptions.filter(inEngine).find((exception) => throwsOnClick(ctx, exception));
     if (thrown) {
       throwException(
         thrown,
@@ -1106,7 +1151,9 @@ const interactWithPage = (
     const reacts = request !== undefined || REACTIVE_TAGS.has(target.tagName);
     const deadRate = deadClickRate ?? (reacts ? 0 : health.deadClickRate);
     // A request is a reaction of the page. Small screens get more taps next to what reacts.
-    const dead = !request && random() < deadRate * (client.isMobile ? MOBILE_DEAD_CLICK_FACTOR : 1);
+    const dead = scripted
+      ? scripted.reaction === 'nothing'
+      : !request && random() < deadRate * (client.isMobile ? MOBILE_DEAD_CLICK_FACTOR : 1);
 
     const rageRate = slow
       ? SLOW_RESPONSE_RAGE_RATE
@@ -1115,12 +1162,19 @@ const interactWithPage = (
         : dead
           ? DEAD_CLICK_RAGE_RATE
           : health.rageClickRate;
-    const burst = frustrationRandom
-      ? rageBurst(frustrationRandom, rageRate * ctx.impatience, clickTime, slotEnd)
-      : [clickTime];
+    const burst = scripted
+      ? Array.from({ length: scripted.burst ?? 1 }, (_, i) => clickTime + i * 220)
+      : frustrationRandom
+        ? rageBurst(frustrationRandom, rageRate * ctx.impatience, clickTime, slotEnd)
+        : [clickTime];
     clickTimes.push(...burst);
+    clickPoints.push(...burst.map((time) => ({ time, x: Math.round(pageX), y: Math.round(pageY) })));
     repeatedClickTimes.push(...burst.slice(1));
-    events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
+    events.push(
+      ...burst.map((time) =>
+        client.click({ ...target, pageX, pageY, viewport: client.viewport }).timestamp(time)
+      )
+    );
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
     // A slow response that arrives still worked: retrying would send the same request again, and
     // the wait already shows as rage clicks.
@@ -1131,12 +1185,31 @@ const interactWithPage = (
   };
 
   const clickCount = Math.floor(between(random, 0, 4));
+  const clickLayout =
+    getReplayPageLayout(pageFor(page.path, toUrl(site, page.path)), client.viewport.width) ?? {};
   const clickTargets = page.clickTargets?.length ? page.clickTargets : DEFAULT_CLICK_TARGETS;
-  for (let c = 0; c < clickCount; c++) {
+  /** Clicks land inside the box that the element has in the replay of the page, or anywhere on it. */
+  const positionOn = (target: EdotBrowserClickTarget) => {
+    const spreadX = between(random, 0, 1);
+    const spreadY = between(random, 0, 1);
+    const box = target.cssSelector ? clickLayout[target.cssSelector] : undefined;
+    return {
+      pageX: box ? box.x + spreadX * box.width : spreadX * client.viewport.width,
+      pageY: box ? box.y + spreadY * box.height : spreadY * 2400,
+    };
+  };
+  script?.clicks?.forEach((scripted) => {
+    const target = (page.clickTargets ?? []).find(({ cssSelector }) => cssSelector === scripted.selector);
+    if (!target) {
+      throw new Error(`Scripted click on ${scripted.selector} is not a click target of ${page.path}`);
+    }
+    const { pageX, pageY } = positionOn(target);
+    clickOn(target, Math.min(from + scripted.atMs, slotEnd - 1), pageX, pageY, scripted);
+  });
+  for (let c = 0; c < (script ? 0 : clickCount); c++) {
     let clickTime = Math.floor(between(random, from, slotEnd));
     const target = pickWeighted(random, clickTargets, ({ weight = 1 }) => weight);
-    const pageX = between(random, 0, client.isMobile ? 390 : 1440);
-    const pageY = between(random, 0, 2400);
+    const { pageX, pageY } = positionOn(target);
     // A user who didn't get what they clicked for tries again a few times, until they give up
     for (let attempt = 1; ; attempt++) {
       const { settledAt, outcome } = clickOn(target, clickTime, pageX, pageY);
@@ -1151,7 +1224,7 @@ const interactWithPage = (
     }
   }
 
-  if (random() < health.jsErrorRate && reportExceptions) {
+  if (!script && random() < health.jsErrorRate && reportExceptions) {
     const exception = pickWeighted(
       random,
       [...COMMON_EXCEPTIONS, ...(site.exceptions ?? [])].filter(inEngine),
@@ -1170,6 +1243,7 @@ const interactWithPage = (
     events,
     clickTimes,
     repeatedClickTimes,
+    clickPoints,
     exceptionTimes: exceptions.map(({ time }) => time),
   };
 };
@@ -1254,7 +1328,7 @@ const frustrationEvents = (
   exceptions: PageException[]
 ): EdotBrowserEvent[] =>
   clicks.flatMap(({ time, target, pageX, pageY, count, dead }) => {
-    const signal = { ...target, pageX, pageY, url };
+    const signal = { ...target, pageX, pageY, url, viewport: client.viewport };
     const [error] = exceptions
       .filter(
         (exception) =>
@@ -1312,6 +1386,38 @@ const routeChange = (
  * first page view and a share of the later ones are full page loads, the others are SPA route
  * changes. A page view lasts until the page is usable, then as long as the user stays on it.
  */
+/** The page load with the timings of a script: what depends on them moves with them. */
+const withLoadTimings = (load: PageLoadPlan, timings: EdotBrowserScriptedPage['load']): PageLoadPlan => {
+  if (!timings) {
+    return load;
+  }
+  const responseStart = timings.ttfb ?? load.responseStart;
+  const responseEnd = timings.ttfb !== undefined ? responseStart + 20 : load.responseEnd;
+  const fcp = Math.max(timings.fcp ?? load.fcp, responseEnd + 50);
+  const lcp = Math.max(timings.lcp ?? load.lcp, fcp);
+  const domInteractive = responseEnd + (fcp - responseEnd) * 0.8;
+  const domContentLoadedEventStart = domInteractive + 2;
+  const domContentLoadedEventEnd = domContentLoadedEventStart + 5;
+  const lastResourceEnd = Math.max(...load.resources.map(({ timings: { responseEnd: end } }) => end), 0);
+  const domComplete = Math.max(lastResourceEnd, lcp * 0.9, domContentLoadedEventEnd);
+  const loadEventEnd = domComplete + 2;
+  return {
+    ...load,
+    responseStart,
+    responseEnd,
+    fcp,
+    lcp,
+    domInteractive,
+    domContentLoadedEventStart,
+    domContentLoadedEventEnd,
+    domComplete,
+    loadEventEnd,
+    resourcesReportedAt: loadEventEnd + 10,
+    largestShiftTime:
+      load.largestShiftTime !== undefined ? Math.min(load.largestShiftTime, lcp) : undefined,
+  };
+};
+
 export const planDocuments = (
   ctx: SessionContext,
   {
@@ -1322,21 +1428,42 @@ export const planDocuments = (
   /** Where time 0 is, to apply the network slowdowns when each page loads. */
   origin?: number
 ): DocumentPlan[] => {
-  const { site, random } = ctx;
+  const { site, random, script } = ctx;
   const documents: Array<Omit<DocumentPlan, 'hiddenAt'>> = [];
   let time = 0;
-  const pageView = (page: EdotBrowserPage, from: number): PageView => {
+  const pageView = (
+    page: EdotBrowserPage,
+    from: number,
+    scripted?: EdotBrowserScriptedPage
+  ): PageView => {
     const view = {
       page,
+      ...(scripted ? { script: scripted } : {}),
       start: time,
       from,
-      end: from + Math.max(Math.round(sample(dwell, random)), MIN_DWELL_MS),
+      end: from + (scripted ? scripted.dwellMs : Math.max(Math.round(sample(dwell, random)), MIN_DWELL_MS)),
     };
     time = view.end + 1;
     return view;
   };
 
-  for (let i = 0; i < pageViews; i++) {
+  script?.forEach((scripted) => {
+    const page = site.pages.find(({ path }) => path === scripted.path);
+    if (!page) {
+      throw new Error(`Scripted page ${scripted.path} is not a page of ${site.origin}`);
+    }
+    const load = withLoadTimings(
+      planPageLoad(ctx, page, origin === undefined ? 1 : networkFactorAt(ctx, origin + time)),
+      scripted.load
+    );
+    documents.push({
+      navigationType: 'navigate',
+      load,
+      pageViews: [pageView(page, time + Math.floor(load.loadEventEnd), scripted)],
+    });
+  });
+
+  for (let i = 0; i < (script ? 0 : pageViews); i++) {
     const page = pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
     const current = documents[documents.length - 1];
     if (current && random() >= hardNavigationRate) {
@@ -1407,6 +1534,7 @@ const simulateDocument = (
       end: hiddenAt,
       clickTimes,
       repeatedClickTimes: visits.flatMap((visit) => visit.repeatedClickTimes),
+      clickPoints: visits.flatMap((visit) => visit.clickPoints),
       exceptionTimes: visits.flatMap((visit) => visit.exceptionTimes),
     },
   };
@@ -1427,6 +1555,8 @@ export interface EdotBrowserSessionDocument {
   clickTimes: number[];
   /** The clicks of `clickTimes` that repeat the previous click on the same element, in rage clicks. */
   repeatedClickTimes?: number[];
+  /** Where the clicks of `clickTimes` landed on the page, in CSS pixels. */
+  clickPoints?: Array<{ time: number; x: number; y: number }>;
   exceptionTimes: number[];
 }
 
@@ -1470,6 +1600,7 @@ export const sessionWithDocuments = (
     reportPageRoutes,
     backendSpans,
     frustrationRandom,
+    script: options.script,
     impatience: frustrationRandom
       ? MIN_IMPATIENCE + IMPATIENCE_SPREAD * frustrationRandom() ** 3
       : 1,

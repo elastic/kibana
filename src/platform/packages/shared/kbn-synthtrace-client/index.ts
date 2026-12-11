@@ -72,6 +72,8 @@ export {
   type EdotBrowserRequest,
   type EdotBrowserReplayOptions,
   type EdotBrowserReplayVisit,
+  type EdotBrowserScriptedClick,
+  type EdotBrowserScriptedPage,
   type EdotBrowserResource,
   type EdotBrowserSessionDocument,
   type EdotBrowserSite,
