@@ -491,4 +491,29 @@ describe('sharedBulk', () => {
       })
     ).rejects.toThrow('Unexpected bulk response item without _id');
   });
+
+  it('replaces input and output with a scripted upsert so removed fields do not survive', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.bulk.mockResolvedValue({
+      errors: false,
+      items: [{ update: { _id: 'a', _index: INDEX, result: 'updated', status: 200 } }],
+    } as never);
+
+    await sharedBulk<{ id: string; output?: unknown }>({
+      esClient,
+      request: {
+        items: [{ operation: 'upsert', document: { id: 'a', output: { kept: 1 } }, index: INDEX }],
+      },
+      logger,
+      fallbackIndexes: [INDEX],
+    });
+
+    const [, body] = esClient.bulk.mock.calls[0][0].operations as unknown[];
+    expect(body).toEqual(
+      expect.objectContaining({
+        scripted_upsert: true,
+        script: expect.objectContaining({ params: { doc: { id: 'a', output: { kept: 1 } } } }),
+      })
+    );
+  });
 });

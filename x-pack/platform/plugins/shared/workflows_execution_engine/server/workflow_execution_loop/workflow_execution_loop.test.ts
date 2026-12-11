@@ -7,6 +7,7 @@
 
 import { ExecutionStatus } from '@kbn/workflows';
 import { workflowExecutionLoop } from './workflow_execution_loop';
+import { setWriteIoToStream } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { publishWorkflowExecutionFinished } from '../topics/publish_workflow_execution_finished';
 import { createMockWorkflowExecutionCursor } from '../workflow_context_manager/mocks/workflow_execution_cursor.mock';
 import { WorkflowTaskManagerAbortError } from '../workflow_task_shutdown';
@@ -54,6 +55,8 @@ describe('workflowExecutionLoop', () => {
     },
     stepIoService: {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+      takePendingForStepWrite: jest.fn().mockReturnValue([]),
+      settleStepWrite: jest.fn(),
       flush: jest.fn().mockResolvedValue(undefined),
     },
     workflowLogger: {
@@ -67,6 +70,11 @@ describe('workflowExecutionLoop', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    setWriteIoToStream(true);
+  });
+
+  afterEach(() => {
+    setWriteIoToStream(false);
   });
 
   it('runs execution and persistence loops and flushes state', async () => {

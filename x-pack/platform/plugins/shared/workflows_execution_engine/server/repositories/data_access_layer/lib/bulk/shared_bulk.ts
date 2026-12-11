@@ -67,7 +67,17 @@ const toBulkOperations = <TExecution extends { id: string }>(
               : {}),
           },
         },
-        { doc: item.document, doc_as_upsert: true },
+        'input' in item.document || 'output' in item.document
+          ? {
+              scripted_upsert: true,
+              upsert: item.document as TExecution,
+              script: {
+                source:
+                  'for (e in params.doc.entrySet()) { ctx._source[e.getKey()] = e.getValue(); }',
+                params: { doc: item.document },
+              },
+            }
+          : { doc: item.document, doc_as_upsert: true },
       ];
 
     default:

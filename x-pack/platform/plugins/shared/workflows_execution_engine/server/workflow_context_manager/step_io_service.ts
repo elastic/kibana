@@ -70,6 +70,10 @@ export interface StepIoLifecycle {
   getOutputSizeStats(): OutputSizeStats;
   /** Writes every queued payload to the executions IO stream. Throws when a create fails. */
   flush(): Promise<void>;
+  /** Moves every queued payload to in-flight for the step-record write. */
+  takePendingForStepWrite(): EsExecutionIo[];
+  /** Releases payloads that the step-record write settled. */
+  settleStepWrite(entries: readonly EsExecutionIo[]): void;
 }
 
 /** One bulk create stays under Elasticsearch's default 100mb HTTP limit. */
@@ -221,6 +225,19 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         throw error;
       }
     }
+  }
+
+  public takePendingForStepWrite(): EsExecutionIo[] {
+    const batch = [...this.pendingIo.values()];
+    for (const entry of batch) {
+      this.pendingIo.delete(entry.id);
+      this.inFlightIo.set(entry.id, entry);
+    }
+    return batch;
+  }
+
+  public settleStepWrite(entries: readonly EsExecutionIo[]): void {
+    this.clearInFlight(entries);
   }
 
   /** Moves the next create budget from `pendingIo` into `inFlightIo`. */

@@ -913,4 +913,34 @@ describe('WorkflowExecutionState', () => {
       );
     });
   });
+
+  describe('flushStepChanges with payloads', () => {
+    it('writes payloads and metadata for a step in one upsert', async () => {
+      underTest.upsertStep({ id: 'step-1', stepId: 'a', status: ExecutionStatus.COMPLETED });
+
+      await underTest.flushStepChanges([
+        {
+          id: 'output:step-1',
+          executionId: 'step-1',
+          type: 'output',
+          value: { ok: true },
+          '@timestamp': '',
+        },
+        { id: 'input:step-2', executionId: 'step-2', type: 'input', value: 1, '@timestamp': '' },
+      ]);
+
+      expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalledTimes(1);
+      const updates = (stepExecutionRepository.bulkUpsert as jest.Mock).mock.calls[0][0];
+      expect(updates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'step-1',
+            status: ExecutionStatus.COMPLETED,
+            output: { ok: true },
+          }),
+          { id: 'step-2', input: 1 },
+        ])
+      );
+    });
+  });
 });

@@ -15,6 +15,7 @@ import type {
 } from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
 import { areParallelBranchesCompatible, getParallelBranchScopes } from './parallel_branch_scope';
+import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { sumTokenUsage } from '../utils';
@@ -318,15 +319,20 @@ export class WorkflowExecutionState {
   /**
    * Flushes pending step-metadata changes to Elasticsearch in one `bulkUpsert`.
    */
-  public async flushStepChanges(): Promise<void> {
+  public async flushStepChanges(payloads: readonly EsExecutionIo[] = []): Promise<void> {
     const metadataChanges = this.drainPendingStepChanges();
-    if (!metadataChanges.size) {
+    if (!metadataChanges.size && payloads.length === 0) {
       return;
     }
 
+    const payloadByStep = new Map<string, Partial<EsWorkflowStepExecution>>();
+    for (const { executionId, type, value } of payloads) {
+      payloadByStep.set(executionId, { ...payloadByStep.get(executionId), [type]: value });
+    }
+
     const updates: Array<Partial<EsWorkflowStepExecution>> = [];
-    for (const [id, changes] of metadataChanges) {
-      updates.push({ ...changes, id });
+    for (const id of new Set([...metadataChanges.keys(), ...payloadByStep.keys()])) {
+      updates.push({ ...metadataChanges.get(id), ...payloadByStep.get(id), id });
     }
 
     try {
@@ -352,13 +358,13 @@ export class WorkflowExecutionState {
    * is only written after step outputs and errors are durable, so consumers
    * that trust the terminal status never read incomplete step results.
    */
-  public async flushWorkflowAndSteps(): Promise<void> {
+  public async flushWorkflowAndSteps(payloads: readonly EsExecutionIo[] = []): Promise<void> {
     if (isTerminalStatus(this.workflowExecution.status)) {
-      await this.flushStepChanges();
+      await this.flushStepChanges(payloads);
       await this.flushWorkflowDoc();
       return;
     }
-    await Promise.all([this.flushWorkflowDoc(), this.flushStepChanges()]);
+    await Promise.all([this.flushWorkflowDoc(), this.flushStepChanges(payloads)]);
   }
 
   /**

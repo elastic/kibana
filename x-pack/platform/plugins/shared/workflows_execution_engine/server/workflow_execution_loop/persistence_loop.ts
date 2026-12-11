@@ -9,6 +9,7 @@ import apm from 'elastic-apm-node';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ExecutionError } from '@kbn/workflows/server';
 import type { WorkflowExecutionLoopParams } from './types';
+import { WRITE_IO_TO_STREAM } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { abortableTimeout, TimeoutAbortedError } from '../utils';
 import type { WorkflowExecutionCursorApi } from '../workflow_context_manager/workflow_execution_cursor';
 import type { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
@@ -56,6 +57,34 @@ export function recordUnstoredIo(
   cursor.captureError(error);
 }
 
+/** Stores queued payloads and step metadata. Fails the run when payloads cannot be stored. */
+export async function flushIoAndSteps(params: WorkflowExecutionLoopParams): Promise<void> {
+  if (WRITE_IO_TO_STREAM) {
+    try {
+      await params.stepIoService.flush();
+    } catch (error) {
+      recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor, error);
+      params.workflowExecutionCursor.stop();
+    }
+    await params.workflowExecutionState.flushWorkflowAndSteps();
+    return;
+  }
+
+  const payloads = params.stepIoService.takePendingForStepWrite();
+  try {
+    await params.workflowExecutionState.flushWorkflowAndSteps(payloads);
+  } catch (error) {
+    if (payloads.length === 0) {
+      throw error;
+    }
+    recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor, error);
+    params.workflowExecutionCursor.stop();
+    await params.workflowExecutionState.flushWorkflowAndSteps();
+  } finally {
+    params.stepIoService.settleStepWrite(payloads);
+  }
+}
+
 export interface FlushStateOptions {
   workflowLogFlushSignal?: AbortSignal;
 }
@@ -69,15 +98,7 @@ export async function flushState(
   // payloads are stored. flush() stores every document queued during the call.
   // Logs stay concurrent with the IO write.
   await Promise.all([
-    (async () => {
-      try {
-        await params.stepIoService.flush();
-      } catch (error) {
-        recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor, error);
-        params.workflowExecutionCursor.stop();
-      }
-      await params.workflowExecutionState.flushWorkflowAndSteps();
-    })(),
+    flushIoAndSteps(params),
     params.eventQueue.flush({ signal: options.workflowLogFlushSignal }),
   ]);
   flushSpan?.end();

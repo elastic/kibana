@@ -92,7 +92,10 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     }
 
     const sourceIncludes = options?.sourceIncludes?.filter((field) => field.length > 0);
-    const byId = await this.readRecentBackingIndexes(ids, sourceIncludes);
+    // While payloads are written on the step documents, the IO stream has nothing to find.
+    const byId = WRITE_IO_TO_STREAM
+      ? await this.readRecentBackingIndexes(ids, sourceIncludes)
+      : new Map<string, IoHit>();
     const missingIds = ids.filter((id) => !byId.has(id));
     if (missingIds.length > 0) {
       const fromSteps = await this.readStepExecutions(missingIds, sourceIncludes);

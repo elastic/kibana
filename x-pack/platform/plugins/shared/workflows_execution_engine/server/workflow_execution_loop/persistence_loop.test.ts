@@ -6,8 +6,9 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
-import { flushState, persistenceLoop } from './persistence_loop';
+import { flushIoAndSteps, flushState, persistenceLoop } from './persistence_loop';
 import type { WorkflowExecutionLoopParams } from './types';
+import { setWriteIoToStream } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { createMockWorkflowExecutionCursor } from '../workflow_context_manager/mocks/workflow_execution_cursor.mock';
 
 const makeParams = (
@@ -25,6 +26,8 @@ const makeParams = (
     },
     stepIoService: {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+      takePendingForStepWrite: jest.fn().mockReturnValue([]),
+      settleStepWrite: jest.fn(),
       flush: jest
         .fn()
         .mockImplementation(() =>
@@ -49,10 +52,12 @@ const makeParams = (
 describe('persistenceLoop', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    setWriteIoToStream(true);
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    setWriteIoToStream(false);
   });
 
   it('exits immediately when the execution cursor is not executing', async () => {
@@ -277,5 +282,54 @@ describe('persistenceLoop', () => {
       .calls[0][0].error;
     expect(error.details).toEqual({ cause: { status: 429 } });
     expect(JSON.stringify(error)).not.toContain('secret');
+  });
+});
+
+describe('flushIoAndSteps with IO on step documents', () => {
+  const payload = {
+    id: 'output:step-1',
+    executionId: 'step-1',
+    type: 'output' as const,
+    value: { ok: true },
+    '@timestamp': '2026-12-10T00:00:00.000Z',
+  };
+
+  it('sends queued payloads with the step write and does not call the IO stream', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.stepIoService.takePendingForStepWrite as jest.Mock).mockReturnValue([payload]);
+
+    await flushIoAndSteps(params);
+
+    expect(params.stepIoService.flush).not.toHaveBeenCalled();
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalledTimes(1);
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalledWith([payload]);
+    expect(params.stepIoService.settleStepWrite).toHaveBeenCalledWith([payload]);
+  });
+
+  it('fails the execution and writes it when the payload write fails', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.stepIoService.takePendingForStepWrite as jest.Mock).mockReturnValue([payload]);
+    (params.workflowExecutionState.flushWorkflowAndSteps as jest.Mock)
+      .mockRejectedValueOnce(new Error('write failed'))
+      .mockResolvedValueOnce(undefined);
+
+    await flushIoAndSteps(params);
+
+    expect(params.workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.FAILED })
+    );
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalledTimes(2);
+    expect(params.stepIoService.settleStepWrite).toHaveBeenCalledWith([payload]);
+  });
+
+  it('rethrows a metadata write failure when no payload was queued', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.workflowExecutionState.flushWorkflowAndSteps as jest.Mock).mockRejectedValueOnce(
+      new Error('es down')
+    );
+
+    await expect(flushIoAndSteps(params)).rejects.toThrow('es down');
+    expect(params.workflowExecutionState.updateWorkflowExecution).not.toHaveBeenCalled();
   });
 });

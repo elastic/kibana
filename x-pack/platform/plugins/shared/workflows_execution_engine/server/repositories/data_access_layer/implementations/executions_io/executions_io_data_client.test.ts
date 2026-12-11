@@ -67,6 +67,7 @@ describe('ExecutionsIoDataClient', () => {
   });
 
   it('reads the newer backing index first and defaults a missing size to 0', async () => {
+    setWriteIoToStream(true);
     esClient.mget.mockResolvedValue({
       docs: [
         {
@@ -127,6 +128,7 @@ describe('ExecutionsIoDataClient', () => {
   });
 
   it('searches the IO data stream when the recent backing indexes miss', async () => {
+    setWriteIoToStream(true);
     esClient.mget.mockResolvedValue({
       docs: [
         { _index: NEWER_INDEX, _id: 'output:step-1', found: false },
@@ -182,7 +184,7 @@ describe('ExecutionsIoDataClient', () => {
     ]);
   });
 
-  it('reads input and output from the step client when the backing indexes miss', async () => {
+  it('reads input and output from the step client without reading the IO stream', async () => {
     const stepDataStream = '.ds-.workflows-step-executions-data-stream-2026.12.07-000001';
     esClient.mget.mockResolvedValueOnce({
       docs: [
@@ -216,7 +218,8 @@ describe('ExecutionsIoDataClient', () => {
     expect(stepExecutionsDataClient.getByIds).toHaveBeenNthCalledWith(2, ['run-1'], {
       sourceIncludes: ['output'],
     });
-    expect(esClient.mget).toHaveBeenCalledTimes(1);
+    expect(esClient.mget).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
     expect(result.missing).toEqual(['output:run-1']);
     expect(result.items).toEqual([
       {
@@ -247,6 +250,7 @@ describe('ExecutionsIoDataClient', () => {
   });
 
   it('reads only value.reasoning from the data stream and the step output', async () => {
+    setWriteIoToStream(true);
     esClient.mget.mockResolvedValue({
       docs: [
         { _index: NEWER_INDEX, _id: 'output:step-1', found: false },

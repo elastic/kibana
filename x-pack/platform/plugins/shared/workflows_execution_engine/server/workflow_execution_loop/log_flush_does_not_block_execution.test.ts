@@ -73,6 +73,8 @@ describe('workflow execution log flush', () => {
       },
       stepIoService: {
         getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+        takePendingForStepWrite: jest.fn().mockReturnValue([]),
+        settleStepWrite: jest.fn(),
         flush: jest.fn().mockResolvedValue(undefined),
       },
       eventQueue,
