@@ -9,7 +9,7 @@ import type { Logger } from '@kbn/core/server';
 import type { SessionCache } from '@kbn/connector-specs';
 import type { ConnectorTokenClientContract } from '../../types';
 
-export const SESSION_TOKEN_TYPE = 'session_token';
+export const SESSION_TOKEN_TYPE = 'connector_session_cache';
 const MAX_SESSION_TOKEN_LENGTH = 8192;
 
 interface CreateSessionCacheOpts {
@@ -32,7 +32,7 @@ export const createSessionCache = ({
     if (hasErrors || !connectorToken) {
       return null;
     }
-    if (connectorToken.expiresAt && Date.parse(connectorToken.expiresAt) <= Date.now()) {
+    if (!connectorToken.expiresAt || Date.parse(connectorToken.expiresAt) <= Date.now()) {
       return null;
     }
     return connectorToken.token;

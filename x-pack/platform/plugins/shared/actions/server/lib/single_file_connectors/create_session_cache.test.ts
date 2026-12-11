@@ -69,6 +69,16 @@ describe('createSessionCache', () => {
       await expect(cache.get()).resolves.toBeNull();
     });
 
+    it('returns null when the stored token has no expiration timestamp', async () => {
+      connectorTokenClient.get.mockResolvedValueOnce({
+        hasErrors: false,
+        connectorToken: makeToken({ token: 'sid-no-expiry' }),
+      });
+
+      const cache = createSessionCache({ connectorId, connectorTokenClient, logger });
+      await expect(cache.get()).resolves.toBeNull();
+    });
+
     it('returns null when reading the stored token reports errors', async () => {
       connectorTokenClient.get.mockResolvedValueOnce({
         hasErrors: true,
