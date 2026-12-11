@@ -17,6 +17,7 @@ export interface WorkflowTaskFailureLogContext {
   attempt?: number;
   maxAttempts?: number;
   aborted?: boolean;
+  stopping?: boolean;
 }
 
 const LOG_MESSAGE = 'Workflow task failed';
@@ -84,6 +85,14 @@ export function logWorkflowTaskFailure(
 
   if (context.aborted) {
     meta.failureKind = 'aborted';
+    logger.debug(LOG_MESSAGE, meta);
+    return;
+  }
+
+  // Core closes the Elasticsearch clients after plugins stop; the interrupted run is
+  // recovered by the next claim, so failures from that window must not page.
+  if (context.stopping) {
+    meta.failureKind = 'shutdown';
     logger.debug(LOG_MESSAGE, meta);
     return;
   }

@@ -211,7 +211,7 @@ const workflowWithStoredUid = (
     : withoutCallerUid;
 };
 
-type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
+type SetupDependencies = Pick<ContextDependencies, 'cloudSetup' | 'isStopping'>;
 
 export class WorkflowsExecutionEnginePlugin implements Plugin<
   WorkflowsExecutionEnginePluginSetup,
@@ -237,6 +237,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
   private dataClientBundle!: DeferredDataClientBundle;
   private storageSourceSubscription?: Subscription;
+  private stopping = false;
 
   private createScopedRepositories(): {
     workflowExecutionRepository: WorkflowExecutionRepository;
@@ -493,7 +494,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     });
     void this.dataClientBundle.initSetup(core);
 
-    const setupDependencies: SetupDependencies = { cloudSetup: plugins.cloud };
+    const setupDependencies: SetupDependencies = {
+      cloudSetup: plugins.cloud,
+      isStopping: () => this.stopping,
+    };
     this.setupDependencies = setupDependencies;
 
     // Initialize metering from the centralized Usage API plugin
@@ -673,6 +677,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   attempt: taskInstance.attempts,
                   maxAttempts: WORKFLOW_RUN_TASK_MAX_ATTEMPTS,
                   aborted,
+                  stopping: this.stopping,
                 });
                 await resolveExhaustedWorkflowRunTask({
                   workflowExecutionRepository,
@@ -973,6 +978,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   attempt: taskInstance.attempts,
                   maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
                   aborted,
+                  stopping: this.stopping,
                 });
                 await resolveExhaustedWorkflowRunTask({
                   workflowExecutionRepository,
@@ -1464,6 +1470,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   attempt: taskInstance.attempts,
                   maxAttempts: WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS,
                   aborted,
+                  stopping: this.stopping,
                 });
                 if (aborted) {
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
@@ -2559,6 +2566,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   }
 
   public stop() {
+    this.stopping = true;
     this.storageSourceSubscription?.unsubscribe();
     this.storageSourceSubscription = undefined;
     setWorkflowExecutionFinishedPublisher(undefined);
