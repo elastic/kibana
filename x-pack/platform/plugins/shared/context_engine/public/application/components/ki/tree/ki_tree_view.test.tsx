@@ -302,6 +302,57 @@ describe('KiTreeView', () => {
     expect(getTypeItem('fact.telemetry_location')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('loads documents for a new search only once its matching types are known', async () => {
+    const countsFor: Record<string, ListKiTypeCountsResponse> = {
+      latency: { types: [{ type: 'entity.service', count: 2 }], truncated: false },
+      timeout: { types: [{ type: 'entity.alert', count: 1 }], truncated: false },
+    };
+    let releaseTimeoutCounts: () => void = () => {};
+    mockListKiTypeCounts.mockImplementation((_http: unknown, { query }: { query?: string }) => {
+      if (query === 'timeout') {
+        return new Promise((resolve) => {
+          releaseTimeoutCounts = () => resolve(countsFor.timeout);
+        });
+      }
+      return Promise.resolve(query ? countsFor[query] : TYPE_COUNTS);
+    });
+    mockListKis.mockImplementation((_http: unknown, { type }: { type: string }) =>
+      Promise.resolve(listResponse(makeKis(type, 1)))
+    );
+    renderView();
+    await screen.findByRole('tree');
+
+    const searchBox = screen.getByTestId('contextListKiSearchBox');
+    fireEvent.change(searchBox, { target: { value: 'latency' } });
+    fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
+    await waitFor(() =>
+      expect(within(getTypeItem('entity.service')).getAllByTestId('contextKiTreeDoc')).toHaveLength(
+        1
+      )
+    );
+    expect(mockListKis).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(searchBox, { target: { value: 'timeout' } });
+    fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
+    await waitFor(() =>
+      expect(mockListKiTypeCounts).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ query: 'timeout' })
+      )
+    );
+    // The previous answer's open type is not asked again with the new search text.
+    expect(mockListKis).toHaveBeenCalledTimes(1);
+
+    releaseTimeoutCounts();
+    const alert = await screen.findByTestId('contextKiTreeType-entity.alert');
+    await within(alert).findAllByTestId('contextKiTreeDoc');
+    expect(mockListKis).toHaveBeenCalledTimes(2);
+    expect(mockListKis).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: 'entity.alert', query: 'timeout' })
+    );
+  });
+
   it('offers to clear the filters when nothing matches', async () => {
     renderView();
     await screen.findByRole('tree');

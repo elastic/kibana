@@ -114,7 +114,6 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
 
   const onStatusFilterChange = (value: ListKiStatusFilterValue) => {
     setStatusFilter(value);
-    setPageSizes(EMPTY_SIZES);
   };
 
   // Sort is not a filter: "Clear filters" keeps it.
@@ -130,7 +129,6 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
         return;
       }
       setSubmittedQuery(trimmed);
-      setPageSizes(EMPTY_SIZES);
     },
     [submittedQuery]
   );
@@ -141,7 +139,6 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     setStatusFilter(DEFAULT_STATUS_FILTER);
     setSearchText('');
     setSubmittedQuery('');
-    setPageSizes(EMPTY_SIZES);
   };
 
   // Every type with its count, in one request. The previous counts stay while new filters load.
@@ -192,10 +189,21 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
   });
   const selectedType = selectedDocument?.document.type;
 
-  // Which types are open. Browsing starts with every type closed but the open document's. A new
-  // search answer opens every type that matches; clearing the search goes back to browsing.
   const isTypeCountsFresh =
     !typeCounts.isLoading && !typeCounts.isPreviousData && !typeCounts.isError;
+
+  // The filters the open types load their documents with. While new counts load, the tree still
+  // shows the previous types, so they keep the previous filters (and their cached rows) instead of
+  // asking again with filters whose types aren't known yet. Documents load once the counts land.
+  const filtersKey = `${query ?? ''}|${status.join(',')}`;
+  const [docFilters, setDocFilters] = useState({ key: filtersKey, query, status });
+  if (isTypeCountsFresh && docFilters.key !== filtersKey) {
+    setDocFilters({ key: filtersKey, query, status });
+    setPageSizes(EMPTY_SIZES);
+  }
+
+  // Which types are open. Browsing starts with every type closed but the open document's. A new
+  // search answer opens every type that matches; clearing the search goes back to browsing.
   const [expansion, setExpansion] = useState<TypeExpansion>({
     key: BROWSE_EXPANSION_KEY,
     types: NO_TYPES,
@@ -264,7 +272,13 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     });
     return sizes;
   }, [collapsedGroups, expansion.types, groups, pageSizes]);
-  const docsByType = useListKiByType({ aiIndexId, sizesByType, query, status, sort });
+  const docsByType = useListKiByType({
+    aiIndexId,
+    sizesByType,
+    query: docFilters.query,
+    status: docFilters.status,
+    sort,
+  });
 
   const tree = useMemo(
     (): KiTreeGroupNode[] =>
