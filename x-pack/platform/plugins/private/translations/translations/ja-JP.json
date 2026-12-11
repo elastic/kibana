@@ -67955,7 +67955,6 @@
     "xpack.streams.sources.logsEndpointLabel": "ログエンドポイント",
     "xpack.streams.sources.metricsEndpointLabel": "メトリックエンドポイント",
     "xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage": "お使いのアカウントでは、APIキーを作成できません。",
-    "xpack.streams.sources.missingApiKeyClusterPrivilegeHint": "お使いのアカウントでは、APIキーを作成できません。",
     "xpack.streams.sources.noApiKeysDescription": "このソース用のAPIキーはまだ生成されていません。",
     "xpack.streams.sources.noDestinationsDescription": "データをルーティングするには、Canvasからこのソースを接続してください。",
     "xpack.streams.sources.noDestinationsTitle": "宛先が接続されていません",

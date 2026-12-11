@@ -67776,7 +67776,6 @@
     "xpack.streams.sources.logsEndpointLabel": "Logs-Endpoint",
     "xpack.streams.sources.metricsEndpointLabel": "Metriken-Endpoint",
     "xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage": "Ihr Konto kann keine API-Schlüssel erstellen.",
-    "xpack.streams.sources.missingApiKeyClusterPrivilegeHint": "Ihr Konto kann keine API-Schlüssel erstellen.",
     "xpack.streams.sources.noApiKeysDescription": "Für diese Quelle wurden keine API-Schlüssel generiert.",
     "xpack.streams.sources.noDestinationsDescription": "Verbinden Sie diese Quelle im Canvas, um Daten weiterzuleiten.",
     "xpack.streams.sources.noDestinationsTitle": "Keine Ziele verbunden",

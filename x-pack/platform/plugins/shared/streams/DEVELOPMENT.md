@@ -75,7 +75,7 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | Streams V2 (`streamsV2`) | `read` | `read_streams_v2` | `show` | Yes |
 
 - `streamsV2` exists only when `xpack.streams.canvas.enabled` is `true`.
-- Base `all` / `read` include V2 `all` / `read`, so `editor` gets V2 `all`. That's the Kibana side only (see "Known gap: minting keys").
+- Base `all` / `read` include V2 `all` / `read`, so `editor` gets V2 `all`. That's the Kibana side only (see "Who can mint keys").
 - Granted per space, but the unit is shared, so V2 `all` in any space can edit it.
 - In Elasticsearch it is the application privilege `{ "application": "kibana-.kibana", "privileges": ["feature_streamsV2.all"], "resources": ["*"] }`. Use `space:<id>` for one space and `feature_streamsV2.read` for read.
 - The data stream stats routes (`/internal/streams/doc_counts/*`, `/internal/streams/storage_stats`) accept `read_stream` or `read_streams_v2`. Other legacy routes need `read_stream` / `manage_stream`.
@@ -116,7 +116,7 @@ The unit `PUT` mints the key of each local Elasticsearch destination with no sto
 
 | Key | Kibana passes as `role_descriptors` | The minting user needs | `failure` when missing |
 | --- | --- | --- | --- |
-| Managed source (`otlp`, `async-bulk`, `prometheus-remote-write`) | `streams` / `write` on `source:<id>` | `manage_own_api_key`, and `streams` / `write` on `source:<id>` | `cluster`, then `source` |
+| Managed source (`otlp`, `async-bulk`, `prometheus-remote-write`) | `streams` / `write` on `source:<protocol>:<id>:*`, where `<protocol>` is `otlp`, `bulk` or `prw` for those types | `manage_own_api_key`, and `streams` / `write` on `source:<protocol>:<id>:*` | `cluster`, then `source` |
 | Direct source (`es-otlp`, `bulk`, `es-prometheus-remote-write`), not in technical preview | `write` and `auto_configure` on `*` | `manage_own_api_key`, and `write` and `auto_configure` on `*` | `cluster`, then `index` |
 | Local Elasticsearch destination | `create_doc` and `auto_configure` on the destination's targets (see "Destination targets") | `manage_own_api_key`, and `create_doc` and `auto_configure` on each target | `cluster`, then `index` with `missingPatterns` |
 
@@ -126,7 +126,7 @@ For a managed source `my-otlp`:
 POST /_security/user/_has_privileges
 {
   "cluster": ["manage_own_api_key"],
-  "application": [{ "application": "streams", "privileges": ["write"], "resources": ["source:my-otlp"] }]
+  "application": [{ "application": "streams", "privileges": ["write"], "resources": ["source:otlp:my-otlp:*"] }]
 }
 
 POST /_security/api_key
@@ -134,14 +134,14 @@ POST /_security/api_key
   "name": "stream-source-my-otlp",
   "role_descriptors": {
     "streams_source_writer": {
-      "applications": [{ "application": "streams", "privileges": ["write"], "resources": ["source:my-otlp"] }]
+      "applications": [{ "application": "streams", "privileges": ["write"], "resources": ["source:otlp:my-otlp:*"] }]
     }
   },
   "metadata": {
     "managed_by": "streams-sources",
     "source_id": "my-otlp",
     "source_type": "otlp",
-    "source_resource": "source:my-otlp",
+    "source_resource": "source:otlp:my-otlp:*",
     "streams_unit_id": "default"
   }
 }
@@ -168,10 +168,10 @@ POST /_security/api_key
 }
 ```
 
-- **Managed source key:** no Elasticsearch access. Managed Inputs checks it with `_has_privileges` for `streams` / `write` on its own source.
+- **Managed source key:** no Elasticsearch access. Managed Inputs checks it with `_has_privileges` for `streams` / `write` on its own source. Keys minted before the protocol-scoped format carry `source:<id>`. Ingest keeps accepting them until Streams GA. Replace one by generating a new key in the source flyout and deleting the old one.
 - **Direct source key:** not in technical preview. Broad on purpose until Sources can configure target indices.
 - **Destination key:** writes only to its targets. Remote Elasticsearch and S3 use credentials the user enters, so there is no key.
-- **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination fails and names the missing patterns.
+- **On failure:** the source flyout disables "Generate key" and shows "You don't have permission to create API keys. Contact your administrator." The privileges route reports the `failure`, and the 403 of the create route names the missing privilege. Creating a destination fails and names the missing patterns.
 - **Registry:** keys are recorded in the server-only `api_keys` attribute of `streams-configuration`, updated with version-checked partial updates (a `PUT` that sets it gets a 400). A key recorded before the first save creates a `key_only: true` stub, which `GET` treats as 404 and republish skips. A failed first publish also rolls back to a stub.
 - **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the source key `DELETE` route and on a unit `PUT`. A `PUT` never revokes a key a secret of the saved unit holds. It revokes at once a stored key the save drops: the key of a removed destination (with the keys it replaced earlier) or of one whose id or type changed, and a key replaced by one sent in the request. When a destination's targets or credential name change, the `PUT` mints a new key, and collectors on the previous config can finish with the replaced one. A replaced key stays valid for at least one hour. The first successful save after that hour revokes it. With no later save the key stays active. The hour counts from the destination's newest key (`REPLACED_API_KEY_RETIREMENT_PERIOD_MS`), so another key change inside it moves the revocation later. A save also does not revoke a destination key no stored secret held before the key is an hour old. Source keys use the 10 minute grace period (`PENDING_API_KEY_GRACE_PERIOD_MS`). The hour must stay longer than the 30 minute republish interval. A `PUT` whose write fails, or whose publish the distributor refuses with a 4xx, revokes the keys it minted. Any other publish failure keeps them, because the distributor may run them. A `PUT` answers 409 and writes nothing when another save revoked a registered key it stores. A narrow race can still store a revoked key (elastic/ingest-dev#10311). Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
 
@@ -200,13 +200,13 @@ The create form enforces those shapes. The unit `PUT` rejects (400) a new or cha
 
 ### Non-admin V2 managers
 
-`admin` already has everything. No other predefined role can mint keys (see "Known gap: minting keys"), so grant:
+`admin` already has everything. No other predefined role can mint keys (see "Who can mint keys"), so delegate with a custom role that grants:
 
 | Privilege | What it enables | Without it |
 | --- | --- | --- |
 | Kibana Streams V2 `all` | Editing the map, and every V2 route | The map is read-only |
 | Cluster `manage_own_api_key` | Minting any key | No source or destination key (`failure: 'cluster'`) |
-| `streams` / `write` on `source:*` | Managed source keys. Use `source:<id>` to limit the user to specific sources. | No managed source key (`failure: 'source'`) |
+| `streams` / `write` on `source:*` | Managed source keys. Use `source:<protocol>:<id>:*` to limit the user to specific sources. A role that grants only the old `source:<id>` can no longer mint keys for that source. | No managed source key (`failure: 'source'`) |
 | `create_doc`, `auto_configure` on the destination targets | Destination keys | Creating a local Elasticsearch destination fails (`failure: 'index'`) |
 | `view_index_metadata` on the destination targets | The destination indices table and the index page | The indices the user can't see are missing |
 | `read` on the destination targets | Document counts and ingest rate charts | Empty counts and charts |
@@ -244,7 +244,9 @@ To check a user, call these as that user. Both answer `{ "canCreate": true, "fai
 - `GET /internal/streams/sources/api_key/privileges?sourceId=<id>&sourceTypeSlug=otlp`
 - `POST /internal/streams/destinations/api_key/privileges` with `{ "patterns": [<destination targets>] }`
 
-### Known gap: minting keys
+### Who can mint keys
+
+Only `admin`, or a custom role with the privileges in "Non-admin V2 managers", can mint keys. This is a decision, not a gap to close: see [Administrators mint Source and Destination keys](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-12-18-administrators-mint-keys.md). Whether editors should create API keys at all is an open question across Observability, tracked in [ingest-dev#9920](https://github.com/elastic/ingest-dev/issues/9920).
 
 `editor` gets V2 `all`, so it can edit and save the map, but it can't mint keys. The Serverless role (in `elasticsearch-controller`, mirrored in `kbn-es/src/serverless_resources/project_roles/<type>/roles.yml`) has:
 
@@ -254,10 +256,7 @@ To check a user, call these as that user. Both answer `{ "canCreate": true, "fai
 
 #### Managed source keys
 
-These need the same grant in every project (`manage_own_api_key`, `streams` / `write` on `source:*`), so a predefined fix is possible after technical preview:
-
-1. **Add them to `editor`** in `elasticsearch-controller`, and mirror the change in `kbn-es`. Cluster privileges can't be scoped, so every editor could create API keys of any kind through Elasticsearch. Those keys are capped at the editor's privileges, but they can outlive the editor's access. This needs security and controller sign-off.
-2. **Mint as `kibana_system`**, as revocation already does. V2 `all` becomes the only gate. `kibana_system` needs `streams` / `write` on `source:*`, an Elasticsearch change like [elasticsearch#155890](https://github.com/elastic/elasticsearch/pull/155890), and Kibana must record the requesting user. This is the "provisioning service mints" option in [ingest-dev#9168](https://github.com/elastic/ingest-dev/issues/9168).
+`manage_own_api_key` is a cluster privilege and can't be scoped to Streams. On `editor` it would let every editor create API keys of any kind with their full access, and those keys keep that access after the editor's role changes.
 
 #### Destination and direct source keys
 

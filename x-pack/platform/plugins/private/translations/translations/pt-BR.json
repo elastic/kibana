@@ -67964,7 +67964,6 @@
     "xpack.streams.sources.logsEndpointLabel": "Endpoint de logs",
     "xpack.streams.sources.metricsEndpointLabel": "Endpoint de métricas",
     "xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage": "Sua conta não pode criar chaves de API.",
-    "xpack.streams.sources.missingApiKeyClusterPrivilegeHint": "Sua conta não pode criar chaves de API.",
     "xpack.streams.sources.noApiKeysDescription": "Nenhuma chave de API foi gerada para esta fonte.",
     "xpack.streams.sources.noDestinationsDescription": "Conecte esta fonte pelo Canvas para encaminhar os dados.",
     "xpack.streams.sources.noDestinationsTitle": "Nenhum destino conectado",
