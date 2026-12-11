@@ -7,7 +7,17 @@
 
 import React, { useMemo } from 'react';
 import type { PartialTheme } from '@elastic/charts';
-import { LineSeries, Chart, ScaleType, Settings, Tooltip, TooltipType } from '@elastic/charts';
+import {
+  Axis,
+  LineSeries,
+  Chart,
+  DomainPaddingUnit,
+  Position,
+  ScaleType,
+  Settings,
+  Tooltip,
+  TooltipType,
+} from '@elastic/charts';
 import { EuiIcon, EuiLoadingChart, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -49,6 +59,19 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
           baseTheme={baseTheme}
           showLegend={false}
           locale={i18n.getLocale()}
+        />
+        <Axis
+          id="metricSparklineY"
+          position={Position.Left}
+          hide
+          gridLine={{ visible: false }}
+          domain={{
+            min: NaN,
+            max: NaN,
+            fit: true,
+            padding: 0.1,
+            paddingUnit: DomainPaddingUnit.DomainRatio,
+          }}
         />
 
         <LineSeries
