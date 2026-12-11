@@ -34,7 +34,6 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
-  AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -58,7 +57,6 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
-  ListKiGroupsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -103,7 +101,7 @@ import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/ch
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { getKi } from '../ai_indices/ki_get';
-import { getKiGroups, getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
+import { getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
 import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
 import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
 import { validateConnectorSources } from '../ai_indices/validate_connector_sources';
@@ -126,7 +124,6 @@ import {
   getKiQuerySchema,
   kiIdParamsSchema,
   listAiIndexResponseSchema,
-  listKiGroupsQuerySchema,
   listKiTypeCountsQuerySchema,
   listKiTypeCountsResponseSchema,
   listKisQuerySchema,
@@ -790,7 +787,15 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const { size, type, exclude_types: excludeType, status, query, sort } = request.query;
+        const {
+          size,
+          type,
+          exclude_types: excludeType,
+          untyped,
+          status,
+          query,
+          sort,
+        } = request.query;
         const statuses = status !== undefined ? [status].flat() : undefined;
         const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
@@ -802,6 +807,7 @@ export const registerAiIndexRoutes = ({
             size,
             ...(type !== undefined ? { type } : {}),
             ...(excludeTypes !== undefined ? { excludeTypes } : {}),
+            ...(untyped === true ? { untyped } : {}),
             ...(statuses !== undefined ? { statuses } : {}),
             ...(query !== undefined ? { query } : {}),
             sort,
@@ -825,7 +831,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'List Knowledge Indicator type counts',
       description:
-        'Returns how many Knowledge Indicators each type has in the AI Index destination backing store, using the same latest-revision and lifecycle filters as the Knowledge documents list. The optional `types` filter takes exact types or patterns with `*`.',
+        'Returns how many Knowledge Indicators each type has in the AI Index destination backing store, using the same latest-revision and lifecycle filters as the Knowledge documents list. The optional `types` filter takes exact types or patterns with `*`. The optional `status` and `query` filters work as they do on the list, so each count matches what the list returns for that type.',
     })
     .addVersion(
       {
@@ -854,8 +860,9 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const { types: typePatterns } = request.query;
+        const { types: typePatterns, status, query } = request.query;
         const types = typePatterns !== undefined ? [typePatterns].flat() : undefined;
+        const statuses = status !== undefined ? [status].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
@@ -863,66 +870,8 @@ export const registerAiIndexRoutes = ({
           const body: ListKiTypeCountsResponse = await getKiTypeCounts(esClient, {
             dest: aiIndex.dest,
             ...(types !== undefined ? { types } : {}),
-          });
-          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
-          return response.ok({ body });
-        } catch (error) {
-          auditLogger.log(
-            aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId, error })
-          );
-          return handleAiIndexError(error, response, logger);
-        }
-      })
-    );
-
-  // Group Knowledge Indicators by type. A static segment wins over `{kiId}` in hapi routing.
-  router.versioned
-    .get({
-      path: AI_INDEX_KI_GROUPS_PATH,
-      security: READ_SECURITY,
-      access: 'internal',
-      summary: 'Group Knowledge Indicators by type',
-      description:
-        'Returns the biggest Knowledge Indicator types with their counts and first KIs, the total, and `total_other`: the KIs that match the filters but are in none of the returned groups. Counts and rows are read in two steps, so they can differ by a few KIs while KIs are written.',
-    })
-    .addVersion(
-      {
-        version: AI_INDEX_INTERNAL_API_VERSION,
-        validate: {
-          request: {
-            params: aiIndexIdParamsSchema,
-            query: listKiGroupsQuerySchema,
-          },
-        },
-      },
-      withContextEngineFeatureFlag(async (ctx, request, response) => {
-        const auditLogger = (await ctx.core).security.audit.logger;
-        const { aiIndexId } = request.params;
-        const {
-          max_groups: maxGroups,
-          types: type,
-          exclude_types: excludeType,
-          preview_size: previewSize,
-          status,
-          query,
-          sort,
-        } = request.query;
-        const statuses = status !== undefined ? [status].flat() : undefined;
-        const types = type !== undefined ? [type].flat() : undefined;
-        const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
-        try {
-          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
-          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
-          const body: ListKiGroupsResponse = await getKiGroups(esClient, {
-            dest: aiIndex.dest,
-            maxGroups,
-            ...(types !== undefined ? { types } : {}),
-            ...(excludeTypes !== undefined ? { excludeTypes } : {}),
-            previewSize,
             ...(statuses !== undefined ? { statuses } : {}),
             ...(query !== undefined ? { query } : {}),
-            sort,
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
           return response.ok({ body });

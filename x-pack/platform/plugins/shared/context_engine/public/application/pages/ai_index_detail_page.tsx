@@ -29,7 +29,6 @@ import {
   LearnMorePanel,
   ManageAutomationsLink,
   OverviewStatCards,
-  RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
 } from '../components/ai_index_detail';
@@ -46,7 +45,7 @@ import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
-import { useListKi } from '../hooks/use_list_ki';
+import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_count';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
@@ -146,24 +145,18 @@ export const AiIndexDetailPage = () => {
     history.replace({ ...location, state: undefined });
   }, [location, history]);
 
+  // Knowledge documents the tree lists by default: active, without relationships. The URL id, so
+  // the count loads in parallel with the AI index instead of after it.
   const {
-    summary,
-    isLoading: isKiSummaryLoading,
-    isPreviousData: isKiSummaryPreviousData,
+    total: knowledgeDocumentsTotal,
+    isLoading: isKiSummaryPending,
     error: kiSummaryError,
     refetch: refetchKiSummary,
-  } = useListKi({
-    // The URL id, so the summary loads in parallel with the AI index instead of after it.
-    aiIndexId: id,
-    ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
-    // No toast for an AI index that does not exist: the page shows that error.
-    notifyOnError: aiIndex !== undefined,
-  });
+  } = useKnowledgeDocumentsCount(id);
 
-  // `useListKi` keeps the previous AI index's response while this one loads.
-  const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
-  const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
+  const hasKnowledgeIndicators =
+    hasLoadedKiSummary && !kiSummaryError && knowledgeDocumentsTotal > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
@@ -192,7 +185,10 @@ export const AiIndexDetailPage = () => {
     refetchAgentConnection: agentConnection.refetch,
     // Not after a failed count: each new try would show the error toast again.
     isWaitingForDocuments:
-      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
+      hasLoadedKiSummary &&
+      !kiSummaryError &&
+      aiIndex?.managed !== true &&
+      knowledgeDocumentsTotal === 0,
     refetchDocumentCount: refetchKiSummary,
   });
 
@@ -339,7 +335,7 @@ export const AiIndexDetailPage = () => {
         label: knowledgeIndicatorsTabLabel,
         isSelected: isKnowledgeIndicatorsTab,
         onClick: () => navigateToContextEngine(getAiIndexKnowledgeDocumentsPath(resolvedAiIndexId)),
-        badge: hasKnowledgeIndicators ? summary.total : undefined,
+        badge: hasKnowledgeIndicators ? knowledgeDocumentsTotal : undefined,
         'data-test-subj': 'contextAiIndexDetailTab-knowledge_indicators',
       });
     }
@@ -360,11 +356,11 @@ export const AiIndexDetailPage = () => {
     isOverviewTab,
     isSettingsTab,
     isSourcesTab,
+    knowledgeDocumentsTotal,
     navigateToContextEngine,
     resolvedAiIndexId,
     showKnowledgeIndicatorsTabInHeader,
     sourcesTabBadge,
-    summary.total,
   ]);
 
   const sourcesPanel = (
@@ -410,7 +406,7 @@ export const AiIndexDetailPage = () => {
       {/* The top sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
-        knowledgeDocumentsCount={kiSummaryError ? undefined : summary.total}
+        knowledgeDocumentsCount={kiSummaryError ? undefined : knowledgeDocumentsTotal}
         sourcesCount={sources.length}
         automationsCount={visibleAutomationsCount}
         isManaged={isManaged}

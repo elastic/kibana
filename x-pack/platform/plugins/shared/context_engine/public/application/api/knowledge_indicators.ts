@@ -10,7 +10,6 @@ import type { HttpStart } from '@kbn/core-http-browser';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
-  AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
   AI_INDEX_KI_RESTORE_PATH,
@@ -23,7 +22,6 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
-  ListKiGroupsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -36,6 +34,8 @@ interface ListKisArgs {
   size?: number;
   type?: string;
   excludeTypes?: string[];
+  /** Only documents without a type the `type` filter takes. */
+  untyped?: boolean;
   query?: string;
   status?: KiStatus[];
   sort?: KiListSort;
@@ -44,7 +44,7 @@ interface ListKisArgs {
 
 export const listKis = (
   http: HttpStart,
-  { aiIndexId, size, type, excludeTypes, query, status, sort, signal }: ListKisArgs
+  { aiIndexId, size, type, excludeTypes, untyped, query, status, sort, signal }: ListKisArgs
 ): Promise<ListKisResponse> =>
   http.get<ListKisResponse>(buildPath(AI_INDEX_KI_LIST_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
@@ -54,6 +54,7 @@ export const listKis = (
       ...(excludeTypes !== undefined && excludeTypes.length > 0
         ? { exclude_types: excludeTypes }
         : {}),
+      ...(untyped === true ? { untyped } : {}),
       ...(query !== undefined ? { query } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(sort !== undefined ? { sort } : {}),
@@ -64,61 +65,21 @@ export const listKis = (
 interface ListKiTypeCountsArgs {
   aiIndexId: string;
   types?: string[];
+  status?: KiStatus[];
+  query?: string;
   signal?: AbortSignal;
 }
 
 export const listKiTypeCounts = (
   http: HttpStart,
-  { aiIndexId, types, signal }: ListKiTypeCountsArgs
+  { aiIndexId, types, status, query, signal }: ListKiTypeCountsArgs
 ): Promise<ListKiTypeCountsResponse> =>
   http.get<ListKiTypeCountsResponse>(buildPath(AI_INDEX_KI_TYPE_COUNTS_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
     query: {
       ...(types !== undefined && types.length > 0 ? { types } : {}),
-    },
-    ...(signal ? { signal } : {}),
-  });
-
-interface ListKiGroupsArgs {
-  aiIndexId: string;
-  maxGroups: number;
-  /** Exactly these types as groups (keeps the groups stable while the search changes). */
-  types?: string[];
-  /** Leaves these types out before grouping (the "Other" groups leave out the tile types). */
-  excludeTypes?: string[];
-  previewSize: number;
-  query?: string;
-  status: KiStatus[];
-  sort: KiListSort;
-  signal?: AbortSignal;
-}
-
-export const listKiGroups = (
-  http: HttpStart,
-  {
-    aiIndexId,
-    maxGroups,
-    types,
-    excludeTypes,
-    previewSize,
-    query,
-    status,
-    sort,
-    signal,
-  }: ListKiGroupsArgs
-): Promise<ListKiGroupsResponse> =>
-  http.get<ListKiGroupsResponse>(buildPath(AI_INDEX_KI_GROUPS_PATH, { aiIndexId }), {
-    version: AI_INDEX_INTERNAL_API_VERSION,
-    query: {
-      max_groups: maxGroups,
-      ...(types !== undefined && types.length > 0 ? { types } : {}),
-      ...(excludeTypes !== undefined && excludeTypes.length > 0
-        ? { exclude_types: excludeTypes }
-        : {}),
-      preview_size: previewSize,
+      ...(status !== undefined ? { status } : {}),
       ...(query !== undefined ? { query } : {}),
-      status,
-      sort,
     },
     ...(signal ? { signal } : {}),
   });

@@ -104,7 +104,11 @@ describe('KiViewer', () => {
     renderViewer();
 
     expect(screen.getByTestId('contextKiViewerTitle')).toHaveTextContent('Refund playbook');
-    expect(screen.getByTestId('contextViewKiTypeBadge')).toHaveTextContent('playbook');
+    // The breadcrumb names the type, so there is no type badge.
+    expect(screen.getByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
+      'Other types / Playbook'
+    );
+    expect(screen.queryByTestId('contextViewKiTypeBadge')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextViewKiStatusBadge')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('contextViewKiTagBadge').map((b) => b.textContent)).toEqual([
       'billing',

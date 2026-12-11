@@ -32,11 +32,6 @@ export const SUGGEST_AUTOMATION_CONTEXT_INTERNAL_API_VERSION = '1';
 export const AI_INDEX_KI_RESTORE_PATH = `${AI_INDEX_KI_BY_ID_PATH}/_restore`;
 export const AI_INDEX_SPEND_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/spend`;
 export const SPACE_SPEND_PATH = `${INTERNAL_API_PATH}/spend`;
-/**
- * A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_groups`.
- * `PATCH`, `DELETE` and `_restore` still reach it.
- */
-export const AI_INDEX_KI_GROUPS_PATH = `${AI_INDEX_KI_LIST_PATH}/_groups`;
 /** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_histogram`. */
 export const AI_INDEX_KI_HISTOGRAM_PATH = `${AI_INDEX_KI_LIST_PATH}/_histogram`;
 export const KI_HISTOGRAM_DAYS = 30;
@@ -77,18 +72,12 @@ export const MAX_KI_PAGE_SIZE = 100;
 /** Page size for summary-only KI list requests, no rows. */
 export const KI_SUMMARY_PAGE_SIZE = 0;
 
-/** Default and maximum number of type groups in a KI groups response. */
-export const DEFAULT_KI_GROUPS = 5;
-export const MAX_KI_GROUPS = 10;
 /** Upper bound of distinct types a KI type counts response returns. Matches the ES|QL default row limit. */
 export const MAX_KI_TYPE_COUNTS = 1000;
 /** The most patterns a KI type counts `types` filter takes. */
 export const MAX_KI_TYPE_COUNTS_PATTERNS = 20;
-/** The most types an `exclude_types` filter takes: the tile types plus the "Other" groups. */
-export const MAX_KI_EXCLUDE_TYPES = DEFAULT_KI_GROUPS + MAX_KI_GROUPS;
-/** Default and maximum number of preview rows per KI type group. */
-export const DEFAULT_KI_GROUP_PREVIEW_SIZE = 3;
-export const MAX_KI_GROUP_PREVIEW_SIZE = 50;
+/** The most types an `exclude_types` filter takes. */
+export const MAX_KI_EXCLUDE_TYPES = 15;
 
 /** Also the longest type that can form a group, since the client must be able to send it back. */
 export const MAX_KI_TYPE_FILTER_LENGTH = 256;
