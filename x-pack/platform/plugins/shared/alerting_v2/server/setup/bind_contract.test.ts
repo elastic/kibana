@@ -15,6 +15,7 @@ import { ActionPolicyClient } from '../lib/action_policy_client';
 import { AlertEventsClient } from '../lib/alert_events_client';
 import { AlertActionsClient } from '../lib/alert_actions_client';
 import { ArtifactTypeRegistry } from '../lib/artifact_types';
+import { RuleTemplateProviderRegistry } from '../lib/rule_template_providers';
 import { AlertStatusChangedOptIns } from '../lib/alert_status_changed';
 import { BuilderTypeRegistry } from '../lib/builder_types';
 import { RequestSpaceIdToken } from '../lib/services/spaces_service/tokens';
@@ -59,6 +60,7 @@ describe('bindContract', () => {
       getContainer: jest.fn(() => container),
     } as never);
     container.bind(ArtifactTypeRegistry).toSelf();
+    container.bind(RuleTemplateProviderRegistry).toSelf();
     container
       .bind(AlertStatusChangedOptIns)
       .toConstantValue(new AlertStatusChangedOptIns(createLoggerService().loggerService));
@@ -71,10 +73,11 @@ describe('bindContract', () => {
     container.load(new ContainerModule((options) => bindContract(options)));
   });
 
-  it('exposes registerArtifactType, enableAlertStatusChanged, and registerBuilderType on the setup contract', () => {
+  it('exposes registerArtifactType, registerRuleTemplateProvider, enableAlertStatusChanged, and registerBuilderType on the setup contract', () => {
     const setup = container.get(AlertingSetupToken);
     expect(setup).toEqual({
       registerArtifactType: expect.any(Function),
+      registerRuleTemplateProvider: expect.any(Function),
       enableAlertStatusChanged: expect.any(Function),
       registerBuilderType: expect.any(Function),
     });

@@ -24,6 +24,7 @@ import {
   useEuiFlyoutReregister,
 } from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { RuleCreateOptionsPanel, type LegacyRuleTypeItem } from './rule_create_options_panel';
 import { RuleCreateSearchContainer } from './rule_create_search_container';
 
@@ -47,6 +48,7 @@ export interface RuleCreateOptionsFlyoutProps {
   onCreateWithAgent: () => void;
   onCreateBuilderRule?: (type: string) => void;
   onBuildSequence?: () => void;
+  onSelectPreset?: (preset: RuleTemplateResponse) => void;
   legacyRuleTypes?: LegacyRuleTypeItem[];
   /**
    * Shared EUI flyout history key. When set, this flyout is the first entry of a stacked
@@ -72,6 +74,7 @@ export const RuleCreateOptionsFlyout = ({
   onCreateWithAgent,
   onCreateBuilderRule,
   onBuildSequence,
+  onSelectPreset,
   legacyRuleTypes,
   historyKey,
   retainOnCascade = false,
@@ -177,6 +180,7 @@ export const RuleCreateOptionsFlyout = ({
           onCreateWithAgent={onCreateWithAgent}
           onCreateBuilderRule={onCreateBuilderRule}
           onBuildSequence={onBuildSequence}
+          onSelectPreset={onSelectPreset}
           legacyRuleTypes={legacyRuleTypes}
         />
       </EuiFlyoutBody>
