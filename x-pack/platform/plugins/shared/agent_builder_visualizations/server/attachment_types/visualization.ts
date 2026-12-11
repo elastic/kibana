@@ -155,7 +155,7 @@ When \`context.dashboard_attachment_id\` names a dashboard attachment in the con
 - Answer questions about the panel or its data from the copy, without changing the dashboard.
 - Make changes to the panel, including ones that involve other panels of that dashboard (merging panels, layout, sizes, sections), in that dashboard attachment with \`${GENERATE_DASHBOARD_TOOL_ID}\` and \`dashboardId\` set to \`context.dashboard_attachment_id\`. Read the panel's current config there, and never edit the copy or create a new visualization to change it. When that tool says the panel cannot be edited, ask the user to confirm before recreating it as an ES|QL chart.
 - To add the panel to another dashboard, add a panel whose content is \`{ type: "attachment", attachment_id: <the copy's attachment id> }\`.
-Otherwise the copy stands on its own: treat it like any other visualization.`;
+Otherwise the copy stands on its own: treat it like any other visualization. When you change a copy whose \`context.dashboard_attachment_id\` is set, tell the user the change applies to this chart copy only, not to the dashboard, because that dashboard is not in the conversation or no longer has the panel.`;
     },
 
     getTools: () => [],
