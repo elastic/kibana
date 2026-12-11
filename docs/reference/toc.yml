@@ -106,6 +106,7 @@ toc:
           - file: connectors-kibana/buildkite-action-type.md
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
+          - file: connectors-kibana/cisa-kev-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
