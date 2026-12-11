@@ -54,7 +54,8 @@
       "licensing",
       "alertingVTwo",
       "feedback",
-      "searchSessionsManagement"
+      "searchSessionsManagement",
+      "webmcp"
     ],
     "requiredBundles": [
       "kibanaReact",

@@ -1,0 +1,17 @@
+{
+  "artifactSha256": "ab30380da798c1779c2d30088c035b16f2758e8b1152a06492fe75feecf5ee0a",
+  "pagePath": "/login",
+  "nativeSyntheticDiscoveryAndJsonExecution": "pass",
+  "authoredErrorAndExceptionObserved": "pass",
+  "registrationDisposalAndReplacement": "pass",
+  "mcpCancellationReachesHandler": "fail",
+  "clientCancellationElapsedMs": [
+    150,
+    152
+  ],
+  "browserDirectCancellationAfterSettle": "pass",
+  "navigation": "context lost and tools disappeared; no destination-read success claimed",
+  "pilotToolImplementation": "not run",
+  "fullG0": "blocked; see RESULTS.md",
+  "documentResponsePolicyObserved": "pass for login document only"
+}

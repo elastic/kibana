@@ -171,6 +171,55 @@ function createDependentFixturePlugin(
   return { pluginDir, pluginId };
 }
 
+/**
+ * Fixture whose entry loads a module only through a dynamic `import()` that
+ * sits behind a `process.env.NODE_ENV !== 'production'` guard. The guarded
+ * module carries a unique marker so the test can tell whether it survived
+ * into the emitted assets.
+ */
+const DEV_ONLY_MARKER = 'KBN_DEV_ONLY_FIXTURE_MARKER_7f3a9c';
+
+function createDevOnlyImportFixturePlugin(tmpDir: string): { pluginDir: string; pluginId: string } {
+  const pluginId = 'devOnlyImportFixturePlugin';
+  const pluginDir = Path.join(tmpDir, 'dev_only_import_fixture_plugin');
+
+  Fs.mkdirSync(Path.join(pluginDir, 'public'), { recursive: true });
+
+  Fs.writeFileSync(
+    Path.join(pluginDir, 'kibana.jsonc'),
+    JSON.stringify({
+      type: 'plugin',
+      id: '@kbn/dev-only-import-fixture-plugin',
+      owner: { name: 'test', githubTeam: 'test' },
+      plugin: {
+        id: pluginId,
+        browser: true,
+      },
+    })
+  );
+
+  Fs.writeFileSync(
+    Path.join(pluginDir, 'public', 'dev_only.ts'),
+    [
+      `export function register() {`,
+      `  (globalThis as any).__devOnlyFixture = '${DEV_ONLY_MARKER}';`,
+      `}`,
+    ].join('\n') + '\n'
+  );
+
+  Fs.writeFileSync(
+    Path.join(pluginDir, 'public', 'index.ts'),
+    [
+      `if (process.env.NODE_ENV !== 'production') {`,
+      `  import('./dev_only').then((m) => m.register());`,
+      `}`,
+      `export const plugin = () => ({ setup: () => {}, start: () => {} });`,
+    ].join('\n') + '\n'
+  );
+
+  return { pluginDir, pluginId };
+}
+
 describe('rspack compile integration', () => {
   let suiteTmpDir: string;
   let dllManifestPath: string;
@@ -503,5 +552,52 @@ describe('rspack compile integration', () => {
 
       expect(distSize).toBeLessThan(devSize);
     }, 120_000);
+    it('strips a NODE_ENV-guarded dynamic import and its chunk from dist builds only', () => {
+      const { pluginDir, pluginId } = createDevOnlyImportFixturePlugin(tmpDir);
+      const listJs = (dir: string) =>
+        Fs.readdirSync(dir).filter((f) => !f.startsWith('.') && f.endsWith('.js'));
+      const readAll = (dir: string) =>
+        listJs(dir).map((f) => Fs.readFileSync(Path.join(dir, f), 'utf-8'));
+
+      const devOutputDir = Path.join(tmpDir, 'output-dev-only-dev');
+      const devResult = compileInWorker({
+        pluginDir,
+        pluginId,
+        outputDir: devOutputDir,
+        dist: false,
+        dllManifestPath,
+      });
+      expect(devResult.errors).toEqual([]);
+      expect(devResult.success).toBe(true);
+
+      // Development keeps the guarded module reachable: it is emitted as its
+      // own async chunk next to the plugin bundle and the marker is present.
+      const devFiles = listJs(devOutputDir);
+      expect(devFiles).toContain(`${pluginId}.plugin.js`);
+      expect(devFiles.length).toBeGreaterThanOrEqual(2);
+      expect(readAll(devOutputDir).join('\n')).toContain(DEV_ONLY_MARKER);
+      expect(
+        Fs.readFileSync(Path.join(devOutputDir, `${pluginId}.plugin.js`), 'utf-8')
+      ).not.toContain(DEV_ONLY_MARKER);
+
+      const distOutputDir = Path.join(tmpDir, 'output-dev-only-dist');
+      const distResult = compileInWorker({
+        pluginDir,
+        pluginId,
+        outputDir: distOutputDir,
+        dist: true,
+        dllManifestPath,
+      });
+      expect(distResult.errors).toEqual([]);
+      expect(distResult.success).toBe(true);
+
+      // Production (`process.env.NODE_ENV === 'production'` via DefinePlugin)
+      // drops the guarded `import()` from the module graph: no second chunk is
+      // emitted and the marker is absent from every emitted asset.
+      expect(listJs(distOutputDir)).toEqual([`${pluginId}.plugin.js`]);
+      for (const content of readAll(distOutputDir)) {
+        expect(content).not.toContain(DEV_ONLY_MARKER);
+      }
+    }, 240_000);
   });
 });

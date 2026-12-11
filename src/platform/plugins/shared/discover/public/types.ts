@@ -50,6 +50,7 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import type { SearchSessionsManagementPluginStart } from '@kbn/search-sessions-management-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { WebmcpStart } from '@kbn/webmcp-plugin/public';
 import type { DiscoverAppLocator } from '../common';
 import type { DiscoverContainerProps } from './components/discover_container';
 
@@ -151,6 +152,8 @@ export interface DiscoverSetupPlugins {
  */
 export interface DiscoverStartPlugins {
   agentBuilder?: AgentBuilderPluginStart;
+  /** Dev-only; absent in production and whenever the plugin is not discovered. */
+  webmcp?: WebmcpStart;
   aiops?: AiopsPluginStart;
   alertingVTwo?: AlertingV2PublicStart;
   charts: ChartsPluginStart;

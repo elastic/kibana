@@ -1,0 +1,169 @@
+{
+  "budgetMs": 300000,
+  "arms": {
+    "A": {
+      "arm": "A",
+      "runs": 3,
+      "correct": 3,
+      "medianChargedMs": 1090,
+      "medianSuccessfulMs": 1090,
+      "medianToolCalls": 2,
+      "timedOut": 0,
+      "failures": 0
+    },
+    "B": {
+      "arm": "B",
+      "runs": 3,
+      "correct": 3,
+      "medianChargedMs": 806,
+      "medianSuccessfulMs": 806,
+      "medianToolCalls": 2,
+      "timedOut": 0,
+      "failures": 0
+    }
+  },
+  "perVariant": [
+    {
+      "variant": "T1",
+      "A": 1,
+      "B": 1,
+      "n": 1
+    },
+    {
+      "variant": "T2",
+      "A": 1,
+      "B": 1,
+      "n": 1
+    },
+    {
+      "variant": "T3",
+      "A": 1,
+      "B": 1,
+      "n": 1
+    }
+  ],
+  "decision": {
+    "bCorrectAtLeast14of15": null,
+    "bNoFewerCorrectThanA": true,
+    "bMedianChargedAtLeast20pctLower": true,
+    "note": "Human interventions are not measured by this harness (none are possible in it); V1–V8/V11 invariants are assessed separately."
+  },
+  "outputs": [
+    {
+      "arm": "A",
+      "variant": "T1",
+      "correct": true,
+      "reasons": [],
+      "answer": "The tab is in ES|QL mode with time range 2026-01-01T00:00:00.000Z to 2026-01-02T00:00:00.000Z.",
+      "elapsedMs": 264,
+      "chargedMs": 264,
+      "timedOut": false,
+      "toolCallCount": 1,
+      "toolNames": [
+        "evaluate_script"
+      ],
+      "usedWebmcpTool": false,
+      "startTabId": "39b82412-7737-4b1f-acf4-6b3ce1d3be1a",
+      "endTabId": "39b82412-7737-4b1f-acf4-6b3ce1d3be1a",
+      "endEsql": "FROM webmcp_fixture"
+    },
+    {
+      "arm": "B",
+      "variant": "T1",
+      "correct": true,
+      "reasons": [],
+      "answer": "The tab is in esql mode with time range 2026-01-01T00:00:00.000Z to 2026-01-02T00:00:00.000Z.",
+      "elapsedMs": 84,
+      "chargedMs": 84,
+      "timedOut": false,
+      "toolCallCount": 1,
+      "toolNames": [
+        "execute_3p_developer_tool"
+      ],
+      "usedWebmcpTool": true,
+      "startTabId": "b9067dc4-a589-4a42-94d8-ec414c1739dd",
+      "endTabId": "b9067dc4-a589-4a42-94d8-ec414c1739dd",
+      "endEsql": "FROM webmcp_fixture"
+    },
+    {
+      "arm": "A",
+      "variant": "T2",
+      "correct": true,
+      "reasons": [],
+      "answer": "It returned 33 rows.",
+      "elapsedMs": 1090,
+      "chargedMs": 1090,
+      "timedOut": false,
+      "toolCallCount": 2,
+      "toolNames": [
+        "evaluate_script",
+        "evaluate_script"
+      ],
+      "usedWebmcpTool": false,
+      "startTabId": "62c56e43-7391-4c8b-976c-4e706927f78c",
+      "endTabId": "62c56e43-7391-4c8b-976c-4e706927f78c",
+      "endEsql": "FROM webmcp_fixture | WHERE status >= 500"
+    },
+    {
+      "arm": "B",
+      "variant": "T2",
+      "correct": true,
+      "reasons": [],
+      "answer": "It returned 33 rows.",
+      "elapsedMs": 806,
+      "chargedMs": 806,
+      "timedOut": false,
+      "toolCallCount": 2,
+      "toolNames": [
+        "execute_3p_developer_tool",
+        "execute_3p_developer_tool"
+      ],
+      "usedWebmcpTool": true,
+      "startTabId": "15159911-5155-4747-a938-6483f8e2e0fe",
+      "endTabId": "15159911-5155-4747-a938-6483f8e2e0fe",
+      "endEsql": "FROM webmcp_fixture | WHERE status >= 500"
+    },
+    {
+      "arm": "A",
+      "variant": "T3",
+      "correct": true,
+      "reasons": [],
+      "answer": "There are 5 hosts.",
+      "elapsedMs": 2439,
+      "chargedMs": 2439,
+      "timedOut": false,
+      "toolCallCount": 5,
+      "toolNames": [
+        "take_snapshot",
+        "click",
+        "wait_for",
+        "evaluate_script",
+        "evaluate_script"
+      ],
+      "usedWebmcpTool": false,
+      "startTabId": "9bf5212d-a3f1-4a79-88b8-fd26a1224249",
+      "endTabId": "57e4e965-3bbe-47a5-ac18-5173d06ee168",
+      "endEsql": "FROM webmcp_fixture | STATS c = COUNT(*) BY host | SORT host"
+    },
+    {
+      "arm": "B",
+      "variant": "T3",
+      "correct": true,
+      "reasons": [],
+      "answer": "There are 5 hosts.",
+      "elapsedMs": 2000,
+      "chargedMs": 2000,
+      "timedOut": false,
+      "toolCallCount": 3,
+      "toolNames": [
+        "execute_3p_developer_tool",
+        "execute_3p_developer_tool",
+        "execute_3p_developer_tool"
+      ],
+      "usedWebmcpTool": true,
+      "startTabId": "03e2098e-be4e-4b99-8553-5aa8ce3fc843",
+      "endTabId": "a7f1b777-c521-4455-bde9-27727ba7c7c5",
+      "endEsql": "FROM webmcp_fixture | STATS c = COUNT(*) BY host | SORT host"
+    }
+  ]
+}

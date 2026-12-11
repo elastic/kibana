@@ -508,6 +508,19 @@
       "serverConfigSet": "evals_workflows"
     },
     {
+      "id": "webmcp",
+      "name": "WebMCP Discover tools A/B",
+      "configPath": "src/platform/packages/shared/kbn-evals-suite-webmcp/playwright.config.ts",
+      "tags": [
+        "platform",
+        "webmcp"
+      ],
+      "ciLabels": [
+        "evals:webmcp"
+      ],
+      "serverConfigSet": "evals_tracing"
+    },
+    {
       "id": "pci-compliance",
       "name": "PCI DSS v4.0.1 Compliance",
       "slackChannel": "#compliance-agent-skill",

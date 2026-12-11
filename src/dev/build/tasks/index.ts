@@ -28,6 +28,7 @@ export * from './package_json';
 export * from './product_docs';
 export * from './assert_file_time';
 export * from './assert_no_uuid';
+export * from './assert_no_dev_only_plugins';
 export * from './assert_package_entry_points';
 export * from './assert_path_length';
 export * from './replace_favicon';

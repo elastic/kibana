@@ -1,0 +1,43 @@
+{
+  "executablePath": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "puppeteer": "n/a",
+  "browserVersion": "Chrome/156.0.8078.80",
+  "toolSeenByCdp": {
+    "name": "cancel_probe_slow",
+    "annotations": {
+      "readOnly": true,
+      "untrustedContent": false,
+      "consequential": false,
+      "debugging": true
+    }
+  },
+  "cdpResponse": {
+    "elapsedMs": 202,
+    "status": "Canceled",
+    "errorText": ""
+  },
+  "pageView": {
+    "handler": {
+      "started": true,
+      "signalAbortedAtStart": false,
+      "aborted": true,
+      "abortReason": "AbortError: signal is aborted without reason",
+      "completed": false
+    },
+    "events": [
+      "toolchange:[\"isTrusted\"]",
+      "toolactivated:[\"isTrusted\"]",
+      "toolcancel:[\"isTrusted\"]"
+    ]
+  },
+  "control": {
+    "elapsedMs": 5015,
+    "status": "Completed"
+  },
+  "pageViewAfterControl": {
+    "started": true,
+    "signalAbortedAtStart": false,
+    "aborted": false,
+    "completed": true
+  }
+}

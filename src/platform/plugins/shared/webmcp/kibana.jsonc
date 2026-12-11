@@ -1,0 +1,18 @@
+{
+  "type": "plugin",
+  "id": "@kbn/webmcp-plugin",
+  "owner": "@elastic/appex-sharedux",
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Development-only registry that exposes application tool definitions through the browser's WebMCP API (document.modelContext) for developer agents. Never part of the distributable.",
+  "devOnly": true,
+  "plugin": {
+    "id": "webmcp",
+    "browser": true,
+    "server": true,
+    "configPath": "webmcp",
+    "requiredPlugins": [],
+    "optionalPlugins": [],
+    "requiredBundles": []
+  }
+}

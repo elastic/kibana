@@ -1,0 +1,14 @@
+{
+  "kibanaCommit": "654a9a47c08230ceb0129a9d64348fbbae617ab1",
+  "node": "v24.22.1",
+  "chrome": "156.0.8078.76",
+  "mcpVersion": "1.12.0",
+  "mcpEntrySha256": "e8b0290a8fe9a1edc31d595ccc870df926bfaaafe19fb14cd4d8d47bf6194979",
+  "probeSha256": "ae8c51e4ed37924b3c95bd133aa892fb148889a6ed41457ece78c63cdb5ed542",
+  "sdkVersion": "1.32.1",
+  "kibanaOrigin": "http://127.0.0.1:15601",
+  "elasticsearchOrigin": "http://127.0.0.1:19200",
+  "elasticsearchBuild": "9.7.0-SNAPSHOT / 6d33a080c9a9633301ec085820339936284c0780",
+  "localChanges": "Research documents and P0 harness only; no product-code modifications. Unrelated existing untracked runtime-forensics skill left unchanged.",
+  "space": "webmcp-p0 (created only in disposable cluster)"
+}

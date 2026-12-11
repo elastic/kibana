@@ -5811,6 +5811,9 @@ importers:
       '@kbn/evals-suite-threat-intel-enrichment':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-evals-suite-threat-intel-enrichment
+      '@kbn/evals-suite-webmcp':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-evals-suite-webmcp
       '@kbn/evals-suite-workflows':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-evals-suite-workflows
@@ -6228,6 +6231,9 @@ importers:
       '@kbn/web-worker-stub':
         specifier: workspace:*
         version: link:packages/kbn-web-worker-stub
+      '@kbn/webmcp-plugin':
+        specifier: workspace:*
+        version: link:src/platform/plugins/shared/webmcp
       '@kbn/whereis-pkg-cli':
         specifier: workspace:*
         version: link:packages/kbn-whereis-pkg-cli
@@ -8309,6 +8315,8 @@ importers:
 
   src/platform/packages/shared/kbn-eval-kql: {}
 
+  src/platform/packages/shared/kbn-evals-suite-webmcp: {}
+
   src/platform/packages/shared/kbn-evals-suite-workflows: {}
 
   src/platform/packages/shared/kbn-event-annotation-common: {}
@@ -8987,6 +8995,7 @@ importers:
 
   src/platform/plugins/shared/visualizations: {}
 
+  src/platform/plugins/shared/webmcp: {}
   src/platform/test: {}
 
   src/platform/test_plugins/analytics/analytics_ftr_helpers: {}
