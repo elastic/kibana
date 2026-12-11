@@ -32,6 +32,7 @@ import { monacoLanguageFor } from './monaco_language';
 import { ReferenceCapableField } from './reference_capable_field';
 import type { ReferenceSelectionBridge } from './reference_capable_field';
 import { ContainerInSentenceCallout } from './reference_container_callout';
+import { useStepFormReadOnly } from './step_form_read_only_context';
 import { caretAfterChange, typedCharacter, useReferenceEditor } from './use_reference_editor';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { insertTokenAsJsonText } from '../lib/reference_tokens';
@@ -55,8 +56,16 @@ export interface FieldEditorSubFlyoutProps {
   readonly error?: string;
   /** Close this panel only (Back / Escape / history pop). */
   readonly onBack: () => void;
+  /** Says where Back goes when it is not to the step form. */
+  readonly backLabel?: string;
   /** Close the whole step-config stack (header ✕). */
   readonly onCloseStack: () => void;
+  /** A shortcut to the editor of a neighbouring part of the same step, beside Back. */
+  readonly siblingAction?: {
+    readonly label: string;
+    readonly onClick: () => void;
+    readonly isDisabled?: boolean;
+  };
 }
 
 const VALUE_LABEL = i18n.translate('workflows.fieldEditorSubFlyout.valueLabel', {
@@ -105,9 +114,12 @@ export function FieldEditorSubFlyout({
   valueFormWhenWhole = false,
   error,
   onBack,
+  backLabel,
   onCloseStack,
+  siblingAction,
 }: FieldEditorSubFlyoutProps) {
   const { euiTheme } = useEuiTheme();
+  const readOnly = useStepFormReadOnly();
   const titleId = useGeneratedHtmlId({ prefix: 'workflowFieldEditorTitle' });
   const valueLabelId = useGeneratedHtmlId({ prefix: 'workflowFieldEditorValue' });
   const [draft, setDraft] = useState(value);
@@ -163,6 +175,7 @@ export function FieldEditorSubFlyout({
   // Reference tree click-to-insert: at the editor's caret, as an undoable edit.
   const insertAtCaret = useCallback(
     (picked: string) => {
+      if (readOnly) return;
       const bridge = bridgeRef.current;
       const current = draftRef.current;
       if (!bridge) {
@@ -188,7 +201,7 @@ export function FieldEditorSubFlyout({
       );
       bridge.replaceText?.(from, to, token);
     },
-    [applyDraft, isJson, valueFormWhenWhole]
+    [applyDraft, isJson, readOnly, valueFormWhenWhole]
   );
 
   const handleEditorMount = useCallback(
@@ -299,11 +312,27 @@ export function FieldEditorSubFlyout({
                 onClick={onBack}
                 data-test-subj="workflowFieldEditorSubFlyoutBack"
               >
-                {i18n.translate('workflows.fieldEditorSubFlyout.back', {
-                  defaultMessage: 'Back',
-                })}
+                {backLabel ??
+                  i18n.translate('workflows.fieldEditorSubFlyout.back', {
+                    defaultMessage: 'Back',
+                  })}
               </EuiButtonEmpty>
             </EuiFlexItem>
+            <EuiFlexItem grow />
+            {siblingAction ? (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="s"
+                  iconType="fullScreen"
+                  iconSide="right"
+                  isDisabled={siblingAction.isDisabled}
+                  onClick={siblingAction.onClick}
+                  data-test-subj="workflowFieldEditorSubFlyoutSibling"
+                >
+                  {siblingAction.label}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            ) : null}
             <EuiFlexItem grow={false}>
               <EuiToolTip content={closeStackLabel} disableScreenReaderOutput>
                 <EuiButtonIcon
@@ -341,7 +370,13 @@ export function FieldEditorSubFlyout({
               height: '100%',
             }}
           >
-            <DataReferenceCatalogTree catalog={catalog} onInsert={insertAtCaret} {...runControls} />
+            {readOnly ? null : (
+              <DataReferenceCatalogTree
+                catalog={catalog}
+                onInsert={insertAtCaret}
+                {...runControls}
+              />
+            )}
 
             <div
               data-test-subj="workflowFieldEditorSubFlyoutEditorPane"
@@ -384,7 +419,7 @@ export function FieldEditorSubFlyout({
                 cancelDragFrame();
                 setIsDragOver(false);
                 const token = e.dataTransfer.getData('text/plain');
-                if (!token) return;
+                if (!token || readOnly) return;
                 const offset = offsetAtPointer(e.clientX, e.clientY);
                 if (offset === undefined) {
                   insertAtCaret(token);
@@ -522,6 +557,7 @@ export function FieldEditorSubFlyout({
                           }
                           options={{
                             ...EDITOR_OPTIONS,
+                            readOnly,
                             padding: { top: editorPaddingPx, bottom: editorPaddingPx },
                             lineDecorationsWidth: editorPaddingPx,
                           }}

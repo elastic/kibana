@@ -279,6 +279,8 @@ export function StepConfigPanel({
   const settingsOpen = settingsOpenProp ?? localSettingsOpen;
   /** Field currently open in the expanded editor (depth ≤ 2). */
   const [expandedField, setExpandedField] = useState<StepFormField | null>(null);
+  // The editor Back returns to, when this one was opened from it (the message from the questions).
+  const [returnTo, setReturnTo] = useState<StepFormField | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   // What Discard does: leave the expanded editor (Back), or close the step (Close).
   const [discardIsBack, setDiscardIsBack] = useState(false);
@@ -347,7 +349,23 @@ export function StepConfigPanel({
     [registry, workflowDefinition, currentStepName, connectors, resolveStepScope]
   );
 
-  const formPreviewIntro = <FormMessageIntro message={parsed.read(['with', 'message'])} />;
+  // The message and the questions of a waiting step are two editors of one step; each links to the other.
+  const messageField = fields.find(({ path }) => path.join('.') === 'with.message');
+  const questionsField = fields.find(({ kind }) => kind === 'form');
+  const formPreviewIntro = (
+    <FormMessageIntro
+      message={parsed.read(['with', 'message'])}
+      onEdit={
+        messageField
+          ? () => {
+              setReturnTo(expandedField);
+              handleExpandField(messageField);
+            }
+          : undefined
+      }
+      readOnly={readOnly}
+    />
+  );
   // Slack and email links draw the questions with the older HTML form, which ignores the layout hints.
   const channels = parsed.read(['with', 'channels']);
   const formPreviewNote =
@@ -493,8 +511,9 @@ export function StepConfigPanel({
       setShowDiscardConfirm(true);
       return;
     }
-    setExpandedField(null);
-  }, [expandedDraftError]);
+    setExpandedField(returnTo);
+    setReturnTo(null);
+  }, [expandedDraftError, returnTo]);
 
   const catalogLabel = useMemo(
     () => resolveCatalogLabel(stepType, connectors, actionLabel),
@@ -549,9 +568,13 @@ export function StepConfigPanel({
 
   const handleDiscardInvalidDraft = useCallback(() => {
     setShowDiscardConfirm(false);
-    if (discardIsBack) setExpandedField(null);
-    else onClose();
-  }, [discardIsBack, onClose]);
+    if (discardIsBack) {
+      setExpandedField(returnTo);
+      setReturnTo(null);
+    } else {
+      onClose();
+    }
+  }, [discardIsBack, onClose, returnTo]);
 
   // The engine rejects a step-level `if`, `timeout` and `on-failure` on a step directly inside a
   // parallel branch.
@@ -982,7 +1005,38 @@ export function StepConfigPanel({
                 }
                 error={expandedDraftError}
                 onBack={handleFieldEditorBack}
+                backLabel={
+                  returnTo?.kind === 'form'
+                    ? i18n.translate('workflows.stepConfigPanel.backToQuestions', {
+                        defaultMessage: 'Back to questions',
+                      })
+                    : undefined
+                }
                 onCloseStack={attemptClose}
+                siblingAction={
+                  questionsField && messageField && fieldId(expandedField) === fieldId(messageField)
+                    ? {
+                        label: readOnly
+                          ? i18n.translate('workflows.stepConfigPanel.viewQuestions', {
+                              defaultMessage: 'View questions',
+                            })
+                          : i18n.translate('workflows.stepConfigPanel.editQuestions', {
+                              defaultMessage: 'Edit questions',
+                            }),
+                        // Opened from the questions, it is the way back to them.
+                        onClick: () => {
+                          if (returnTo) {
+                            setExpandedField(returnTo);
+                            setReturnTo(null);
+                          } else {
+                            handleExpandField(questionsField);
+                          }
+                        },
+                        // A draft the step could not take is asked about on Back, not dropped here.
+                        isDisabled: expandedDraftError !== undefined,
+                      }
+                    : undefined
+                }
               />
             </div>
           ) : null}

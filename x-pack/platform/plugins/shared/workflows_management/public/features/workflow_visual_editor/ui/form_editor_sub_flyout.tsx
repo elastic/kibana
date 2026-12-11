@@ -168,16 +168,18 @@ export const FormEditorSubFlyout = ({
               </EuiButtonEmpty>
             </EuiFlexItem>
             <EuiFlexItem grow />
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                fill
-                onClick={onBack}
-                data-test-subj="workflowFormEditorSubFlyoutDone"
-              >
-                {i18n.translate('workflows.formEditor.done', { defaultMessage: 'Done' })}
-              </EuiButton>
-            </EuiFlexItem>
+            {readOnly ? null : (
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  fill
+                  onClick={onBack}
+                  data-test-subj="workflowFormEditorSubFlyoutDone"
+                >
+                  {i18n.translate('workflows.formEditor.done', { defaultMessage: 'Done' })}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false}>
               <EuiToolTip content={closeLabel} disableScreenReaderOutput>
                 <EuiButtonIcon
@@ -220,27 +222,31 @@ export const FormEditorSubFlyout = ({
                 defaultMessage: 'Add question',
               })}
             />
-            <EuiSpacer size="s" />
-            <EuiText size="xs" color="subdued" data-test-subj="workflowFormEditorYamlNote">
-              {i18n.translate('workflows.formEditor.yamlNote', {
-                defaultMessage: 'Changes are written to the workflow YAML as you type.',
-              })}
-              {onEditAsYaml ? (
-                <>
-                  {' '}
-                  <EuiButtonEmpty
-                    size="xs"
-                    flush="both"
-                    onClick={onEditAsYaml}
-                    data-test-subj="workflowFormEditorEditAsYaml"
-                  >
-                    {i18n.translate('workflows.formEditor.editAsYaml', {
-                      defaultMessage: 'Edit as YAML',
-                    })}
-                  </EuiButtonEmpty>
-                </>
-              ) : null}
-            </EuiText>
+            {readOnly ? null : (
+              <>
+                <EuiSpacer size="s" />
+                <EuiText size="xs" color="subdued" data-test-subj="workflowFormEditorYamlNote">
+                  {i18n.translate('workflows.formEditor.yamlNote', {
+                    defaultMessage: 'Changes are written to the workflow YAML as you type.',
+                  })}
+                  {onEditAsYaml ? (
+                    <>
+                      {' '}
+                      <EuiButtonEmpty
+                        size="xs"
+                        flush="both"
+                        onClick={onEditAsYaml}
+                        data-test-subj="workflowFormEditorEditAsYaml"
+                      >
+                        {i18n.translate('workflows.formEditor.editAsYaml', {
+                          defaultMessage: 'Edit as YAML',
+                        })}
+                      </EuiButtonEmpty>
+                    </>
+                  ) : null}
+                </EuiText>
+              </>
+            )}
           </div>
 
           <div
@@ -299,10 +305,29 @@ export const FormEditorSubFlyout = ({
   );
 };
 
-/** The message of a waiting step above its questions; a reference in it shows as a short chip. */
-export const FormMessageIntro = ({ message }: { readonly message: unknown }) => {
+/**
+ * The message of a waiting step above its questions; a reference in it shows as a short chip.
+ * `onEdit` opens the message in its own editor, so a slip noticed here is fixed in one click.
+ */
+export const FormMessageIntro = ({
+  message,
+  onEdit,
+  readOnly = false,
+}: {
+  readonly message: unknown;
+  readonly onEdit?: () => void;
+  readonly readOnly?: boolean;
+}) => {
   const { euiTheme } = useEuiTheme();
-  if (typeof message !== 'string' || message.trim() === '') return null;
+  const text = typeof message === 'string' ? message : '';
+  const hasMessage = text.trim() !== '';
+  // With no message there is nothing to show, unless there is a way to write one.
+  if (!hasMessage && (!onEdit || readOnly)) return null;
+  const editLabel = hasMessage
+    ? readOnly
+      ? i18n.translate('workflows.formEditor.viewMessage', { defaultMessage: 'View message' })
+      : i18n.translate('workflows.formEditor.editMessage', { defaultMessage: 'Edit message' })
+    : i18n.translate('workflows.formEditor.addMessage', { defaultMessage: 'Add message' });
   return (
     <>
       <div
@@ -313,18 +338,44 @@ export const FormMessageIntro = ({ message }: { readonly message: unknown }) => 
           borderRadius: euiTheme.border.radius.small,
         }}
       >
-        <EuiText size="xs" color="subdued">
-          <strong>
-            {i18n.translate('workflows.formEditor.messageLabel', { defaultMessage: 'MESSAGE' })}
-          </strong>
-        </EuiText>
-        <EuiText size="s" data-test-subj="workflowFormEditorMessage">
-          <p css={{ whiteSpace: 'pre-wrap' }}>
-            <MessageWithReferences message={message} />
-          </p>
-        </EuiText>
+        <EuiFlexGroup
+          gutterSize="s"
+          alignItems="center"
+          justifyContent="spaceBetween"
+          responsive={false}
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              <strong>
+                {i18n.translate('workflows.formEditor.messageLabel', {
+                  defaultMessage: 'MESSAGE',
+                })}
+              </strong>
+            </EuiText>
+          </EuiFlexItem>
+          {onEdit ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="fullScreen"
+                iconSide="right"
+                onClick={onEdit}
+                data-test-subj="workflowFormEditorEditMessage"
+              >
+                {editLabel}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+        {hasMessage ? (
+          <EuiText size="s" data-test-subj="workflowFormEditorMessage">
+            <p css={{ whiteSpace: 'pre-wrap' }}>
+              <MessageWithReferences message={text} />
+            </p>
+          </EuiText>
+        ) : null}
       </div>
-      {message.includes('{{') ? (
+      {text.includes('{{') ? (
         <EuiText size="xs" color="subdued" data-test-subj="workflowFormEditorMessageHint">
           {i18n.translate('workflows.formEditor.referencesHint', {
             defaultMessage: 'References such as {example} are filled in when the step runs.',

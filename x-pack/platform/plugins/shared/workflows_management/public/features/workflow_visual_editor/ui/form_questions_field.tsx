@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import { useStepFormReadOnly } from './step_form_read_only_context';
 import {
   answerTypeLabel,
   answerTypeOf,
@@ -51,6 +52,7 @@ export const FormQuestionsField = ({
   onEdit,
   'data-test-subj': dataTestSubj,
 }: FormQuestionsFieldProps) => {
+  const readOnly = useStepFormReadOnly();
   const count = countQuestions(schema);
   const editable = isFormEditable(schema, ui);
   const summary =
@@ -97,18 +99,37 @@ export const FormQuestionsField = ({
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
               size="s"
-              iconType="external"
+              iconType="fullScreen"
               iconSide="right"
               onClick={onEdit}
+              // A disabled step form makes native buttons inert, and looking at the questions is
+              // not editing them; a link is not one of them.
+              {...(readOnly
+                ? {
+                    href: '#',
+                    onClick: (event: React.MouseEvent) => {
+                      event.preventDefault();
+                      onEdit();
+                    },
+                  }
+                : {})}
               data-test-subj={`${dataTestSubj}-edit`}
             >
               {editable
-                ? i18n.translate('workflows.formQuestionsField.editForm', {
-                    defaultMessage: 'Edit form',
-                  })
-                : i18n.translate('workflows.formQuestionsField.editJson', {
-                    defaultMessage: 'Edit as JSON',
-                  })}
+                ? readOnly
+                  ? i18n.translate('workflows.formQuestionsField.viewForm', {
+                      defaultMessage: 'View form',
+                    })
+                  : i18n.translate('workflows.formQuestionsField.editForm', {
+                      defaultMessage: 'Edit form',
+                    })
+                : readOnly
+                  ? i18n.translate('workflows.formQuestionsField.viewJson', {
+                      defaultMessage: 'View as JSON',
+                    })
+                  : i18n.translate('workflows.formQuestionsField.editJson', {
+                      defaultMessage: 'Edit as JSON',
+                    })}
             </EuiButtonEmpty>
           </EuiFlexItem>
         </EuiFlexGroup>

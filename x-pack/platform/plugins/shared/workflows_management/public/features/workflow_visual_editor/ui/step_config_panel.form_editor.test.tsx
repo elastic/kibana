@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
@@ -13,6 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { emptyWorkflowContextRegistry } from './empty_workflow_context_registry.mock';
 import { StepConfigPanel } from './step_config_panel';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
+import { mockCodeEditorState } from '../test_utils/mock_code_editor';
 
 jest.mock('@kbn/code-editor', () =>
   jest.requireActual('../test_utils/mock_code_editor').createCodeEditorModuleMock()
@@ -65,7 +66,7 @@ const FRAGMENT = [
   '',
 ].join('\n');
 
-const renderPanel = (initialFragment = FRAGMENT) => {
+const renderPanel = (initialFragment = FRAGMENT, readOnly = false) => {
   const onFragmentChange = jest.fn();
   render(
     <Provider store={createMockStore()}>
@@ -79,6 +80,7 @@ const renderPanel = (initialFragment = FRAGMENT) => {
           onClose={jest.fn()}
           onRevert={jest.fn()}
           onFragmentChange={onFragmentChange}
+          readOnly={readOnly}
         />
       </I18nProvider>
     </Provider>
@@ -199,5 +201,94 @@ describe('StepConfigPanel form editor (waitForInput)', () => {
 
     expect(screen.getByTestId('workflowFieldEditorSubFlyout')).toBeInTheDocument();
     expect(screen.queryByTestId('workflowFormEditorSubFlyout')).not.toBeInTheDocument();
+  });
+
+  describe('when the workflow cannot be edited', () => {
+    it('opens the questions to look at, without a way to change them', () => {
+      renderPanel(FRAGMENT, true);
+
+      expect(screen.getByTestId('workflowStepConfigField-with.schema-edit')).toHaveTextContent(
+        'View form'
+      );
+      openEditor();
+
+      expect(screen.getByTestId('workflowFormEditorSubFlyout')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormQuestion-add')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormEditorSubFlyoutDone')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormEditorYamlNote')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowFormEditorEditMessage')).toHaveTextContent('View message');
+    });
+
+    it('opens a schema the form editor cannot take as JSON that cannot be typed in', () => {
+      mockCodeEditorState.mountedOptions.length = 0;
+      renderPanel(
+        'name: ask\ntype: waitForInput\nwith:\n  schema:\n    type: object\n    properties:\n      a:\n        type: string\n        minLength: 2\n',
+        true
+      );
+
+      expect(screen.getByTestId('workflowStepConfigField-with.schema-edit')).toHaveTextContent(
+        'View as JSON'
+      );
+      openEditor();
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyout')).toBeInTheDocument();
+      expect(screen.queryByTestId('workflowDataReferenceCatalogTree')).not.toBeInTheDocument();
+      expect(mockCodeEditorState.mountedOptions.at(-1)).toMatchObject({ readOnly: true });
+    });
+  });
+
+  describe('the message and the questions of a step', () => {
+    it('goes from the questions to the message and back with one click each', () => {
+      renderPanel();
+      openEditor();
+
+      fireEvent.click(screen.getByTestId('workflowFormEditorEditMessage'));
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutTitle')).toHaveTextContent('Message');
+      expect(screen.queryByTestId('workflowFormEditorSubFlyout')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutSibling'));
+      expect(screen.getByTestId('workflowFormEditorSubFlyout')).toBeInTheDocument();
+    });
+
+    it('goes back to the questions from a message opened from them, and says so', () => {
+      renderPanel();
+      openEditor();
+      fireEvent.click(screen.getByTestId('workflowFormEditorEditMessage'));
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutBack')).toHaveTextContent(
+        'Back to questions'
+      );
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
+
+      expect(screen.getByTestId('workflowFormEditorSubFlyout')).toBeInTheDocument();
+      // Back from the questions then goes to the step form, as ever.
+      fireEvent.click(screen.getByTestId('workflowFormEditorSubFlyoutBack'));
+      expect(screen.queryByTestId('workflowFormEditorSubFlyout')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyout')).not.toBeInTheDocument();
+    });
+
+    it('goes back to the step form from a message opened there', () => {
+      renderPanel();
+      const messageRow = screen
+        .getByTestId('workflowStepConfigField-with.message')
+        .closest('.workflowStepConfigFieldRow') as HTMLElement;
+      fireEvent.click(within(messageRow).getByTestId('workflowStepConfigDataReferenceExpand'));
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutBack')).toHaveTextContent('Back');
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
+
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyout')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFormEditorSubFlyout')).not.toBeInTheDocument();
+    });
+
+    it('offers to write a message when there is none', () => {
+      renderPanel(
+        'name: ask\ntype: waitForInput\nwith:\n  schema:\n    type: object\n    properties:\n      a:\n        type: string\n'
+      );
+      openEditor();
+
+      expect(screen.getByTestId('workflowFormEditorEditMessage')).toHaveTextContent('Add message');
+      expect(screen.queryByTestId('workflowFormEditorMessage')).not.toBeInTheDocument();
+    });
   });
 });
