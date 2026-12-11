@@ -277,10 +277,22 @@ const EvalsNavigation: React.FC = () => {
         <EuiTab
           isSelected={isLeaderboardSelected}
           onClick={() => history.push(LEADERBOARD_PATH)}
-          append={<EuiIcon type="flask" size="s" title={technicalPreviewLabel} />}
           data-test-subj="evalsLeaderboardTab"
         >
-          {leaderboardTabLabel}
+          <EuiFlexGroup
+            component="span"
+            gutterSize="xs"
+            alignItems="center"
+            responsive={false}
+            wrap={false}
+          >
+            <EuiFlexItem component="span" grow={false}>
+              {leaderboardTabLabel}
+            </EuiFlexItem>
+            <EuiFlexItem component="span" grow={false}>
+              <EuiIcon type="flask" size="s" title={technicalPreviewLabel} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiTab>
       </EuiTabs>
     </div>

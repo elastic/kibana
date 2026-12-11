@@ -104,7 +104,6 @@ export const LeaderboardPage: React.FC = () => {
   const stats = (
     <LeaderboardStats
       models={models}
-      availableModels={data?.availableModels ?? []}
       unrankedSuites={unrankedSuites}
       methodologyHref={methodologyHref}
       onShowMethodology={() => setMethodology(true)}

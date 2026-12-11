@@ -157,20 +157,6 @@ export const getNotRankedCount = (count: number) =>
     values: { count },
   });
 
-export const getElsewhereCount = (count: number) =>
-  i18n.translate('xpack.evals.leaderboard.elsewhereCount', {
-    defaultMessage:
-      '{count, plural, one {# other model was} other {# other models were}} evaluated in this period, but not on these suites',
-    values: { count },
-  });
-
-export const getElsewhereTip = (models: string) =>
-  i18n.translate('xpack.evals.leaderboard.elsewhereTip', {
-    defaultMessage:
-      'These models have runs on other suites in the selected time range and pipelines. They are missing here because they were not run on these suites, not because they did badly: {models}.',
-    values: { models },
-  });
-
 export const getUnrankedSuitesCount = (count: number) =>
   i18n.translate('xpack.evals.leaderboard.unrankedSuitesCount', {
     defaultMessage: '{count, plural, one {# suite} other {# suites}} not ranked',
@@ -318,10 +304,10 @@ export const NO_EFFICIENCY_COLUMNS = i18n.translate('xpack.evals.leaderboard.noE
     'This suite records no token, latency or tool call evaluators. Add the trace-based evaluators to its specs to see them here.',
 });
 
-export const getDatasetSectionTitle = (dataset: string, evaluators: number) =>
-  i18n.translate('xpack.evals.leaderboard.datasetSectionTitle', {
-    defaultMessage: '{dataset} · {evaluators, plural, one {# evaluator} other {# evaluators}}',
-    values: { dataset, evaluators },
+export const getEvaluatorCount = (evaluators: number) =>
+  i18n.translate('xpack.evals.leaderboard.evaluatorCount', {
+    defaultMessage: '{evaluators, plural, one {# evaluator} other {# evaluators}}',
+    values: { evaluators },
   });
 
 export const BREAKDOWN_BY_SUITE = i18n.translate('xpack.evals.leaderboard.breakdownBySuite', {

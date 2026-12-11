@@ -38,33 +38,24 @@ const Stat: React.FC<{ text: string; tip: string }> = ({ text, tip }) => (
 );
 
 /**
- * One line of counts behind the ranking: which models were evaluated, which had too little
- * data, which were only evaluated on other suites and which suites could not be ranked.
+ * One line of counts behind the ranking: how many models were evaluated, which had too
+ * little data and which suites could not be ranked.
  */
 export const LeaderboardStats: React.FC<{
   models: LeaderboardModel[];
-  availableModels: string[];
   unrankedSuites: string[];
   methodologyHref: string;
   onShowMethodology: () => void;
-}> = ({ models, availableModels, unrankedSuites, methodologyHref, onShowMethodology }) => {
-  const evaluated = new Set(models.map(({ modelId }) => modelId));
+}> = ({ models, unrankedSuites, methodologyHref, onShowMethodology }) => {
   const notRanked = models
     .filter(({ status }) => status === 'provisional')
     .map(({ modelId }) => modelId);
-  const elsewhere = availableModels.filter((modelId) => !evaluated.has(modelId));
 
   return (
     <EuiFlexGroup gutterSize="l" alignItems="center" responsive={false} wrap>
       <Stat text={i18n.getEvaluatedCount(models.length)} tip={i18n.EVALUATED_TIP} />
       {notRanked.length > 0 && (
         <Stat text={i18n.getNotRankedCount(notRanked.length)} tip={list(notRanked)} />
-      )}
-      {elsewhere.length > 0 && (
-        <Stat
-          text={i18n.getElsewhereCount(elsewhere.length)}
-          tip={i18n.getElsewhereTip(list(elsewhere))}
-        />
       )}
       {unrankedSuites.length > 0 && (
         <Stat

@@ -15,6 +15,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
+  EuiPanel,
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
@@ -43,7 +44,7 @@ import * as i18n from './translations';
 
 /** Per suite, the datasets to show first when grouping by dataset, in order. */
 const PINNED_DATASETS_STORAGE_KEY = 'evals.leaderboard.pinnedDatasets';
-const ROW_HEIGHT = 40;
+const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 20;
 const MODEL_COLUMN_MIN_WIDTH = 240;
 const SCORE_CELL_MIN_WIDTH = 72;
@@ -228,7 +229,9 @@ const ScoreTable: React.FC<{
         render: (modelId: string, { runs, partialRuns, coverage }: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT}>
             <div css={{ minWidth: MODEL_COLUMN_MIN_WIDTH, whiteSpace: 'nowrap' }}>
-              <div>{modelId}</div>
+              <EuiText size="s">
+                <strong>{modelId}</strong>
+              </EuiText>
               <EuiToolTip content={i18n.getModelDetailsTooltip(partialRuns)}>
                 <EuiText size="xs" color="subdued" tabIndex={0}>
                   {i18n.getModelDetails(runs, formatPercent(coverage))}
@@ -390,6 +393,9 @@ export const LeaderboardScorecard: React.FC<{
             />
           </EuiFlexItem>
         )}
+        <EuiFlexItem grow={false}>
+          <EuiIconTip type="info" color="subdued" content={getLegend(breakdown, view)} />
+        </EuiFlexItem>
         {suites.length > 1 && (
           <EuiFlexItem grow={false}>
             <EuiSelect
@@ -444,11 +450,7 @@ export const LeaderboardScorecard: React.FC<{
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued">
-        <p>{getLegend(breakdown, view)}</p>
-      </EuiText>
-      <EuiSpacer size="s" />
+      <EuiSpacer size="m" />
       {sections.length === 0 && (
         <EuiText size="s" color="subdued" data-test-subj="evalsLeaderboardNoColumns">
           <p>{i18n.NO_EFFICIENCY_COLUMNS}</p>
@@ -457,15 +459,26 @@ export const LeaderboardScorecard: React.FC<{
       {sections.map((section, index) => (
         <React.Fragment key={section.key}>
           {index > 0 && <EuiSpacer size="l" />}
-          {section.title && (
-            <>
-              <EuiTitle size="xxs">
-                <h4>{i18n.getDatasetSectionTitle(section.title, section.columns.length)}</h4>
-              </EuiTitle>
-              <EuiSpacer size="xs" />
-            </>
-          )}
-          <ScoreTable models={models} section={section} isLoading={isLoading} />
+          <EuiPanel hasBorder paddingSize="l" data-test-subj="evalsLeaderboardSection">
+            {section.title && (
+              <>
+                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                  <EuiFlexItem grow={false}>
+                    <EuiTitle size="s">
+                      <h3>{section.title}</h3>
+                    </EuiTitle>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiBadge color="hollow">
+                      {i18n.getEvaluatorCount(section.columns.length)}
+                    </EuiBadge>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+                <EuiSpacer size="m" />
+              </>
+            )}
+            <ScoreTable models={models} section={section} isLoading={isLoading} />
+          </EuiPanel>
         </React.Fragment>
       ))}
     </>

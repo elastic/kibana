@@ -108,7 +108,6 @@ describe('GET /internal/evals/leaderboard', () => {
         aggregations: {
           suites: { buckets: [{ key: 'suite-a' }, { key: 'suite-b' }] },
           pipelines: { buckets: [{ key: 'kibana-evals-daily-llm-evals' }] },
-          models: { ids: { buckets: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
         },
       };
     });
@@ -127,7 +126,6 @@ describe('GET /internal/evals/leaderboard', () => {
     ]);
     expect(response.payload.availableSuites).toEqual(['suite-a', 'suite-b']);
     expect(response.payload.availablePipelines).toEqual(['kibana-evals-daily-llm-evals']);
-    expect(response.payload.availableModels).toEqual(['a', 'b', 'c']);
     expect(response.payload.truncated).toBe(false);
 
     const observationCalls = evaluationScoreService.search.mock.calls.filter(
