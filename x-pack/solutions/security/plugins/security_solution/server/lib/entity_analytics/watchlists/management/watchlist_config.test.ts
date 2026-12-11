@@ -27,7 +27,6 @@ jest.mock('../entity_sources/entity_source_api_key', () => ({
 describe('WatchlistConfigClient', () => {
   let soClientMock: ReturnType<typeof savedObjectsClientMock.create>;
   let esClientMock: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
-  let internalEsClientMock: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let loggerMock: ReturnType<typeof loggingSystemMock.createLogger>;
   let client: WatchlistConfigClient;
 
@@ -35,14 +34,12 @@ describe('WatchlistConfigClient', () => {
     soClientMock = savedObjectsClientMock.create();
 
     esClientMock = elasticsearchServiceMock.createElasticsearchClient();
-    internalEsClientMock = elasticsearchServiceMock.createElasticsearchClient();
 
     loggerMock = loggingSystemMock.createLogger();
 
     client = new WatchlistConfigClient({
       soClient: soClientMock,
       esClient: esClientMock,
-      internalEsClient: internalEsClientMock,
       namespace: 'default',
       logger: loggerMock,
     });
@@ -50,6 +47,35 @@ describe('WatchlistConfigClient', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('create', () => {
+    const SO_ID = 'new-watchlist-id';
+    const attrs = { name: 'Test Watchlist', riskModifier: 0 };
+    const savedObjectResult = {
+      id: SO_ID,
+      type: 'watchlist-config',
+      references: [],
+      attributes: attrs,
+    };
+
+    beforeEach(() => {
+      soClientMock.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 2,
+      });
+      soClientMock.create.mockResolvedValue(savedObjectResult);
+    });
+
+    it('creates the saved object without touching Elasticsearch', async () => {
+      const result = await client.create(attrs);
+
+      expect(result).toMatchObject({ id: SO_ID, name: 'Test Watchlist' });
+      expect(esClientMock.indices.create).not.toHaveBeenCalled();
+      expect(esClientMock.indices.exists).not.toHaveBeenCalled();
+    });
   });
 
   describe('getEntityCounts', () => {
