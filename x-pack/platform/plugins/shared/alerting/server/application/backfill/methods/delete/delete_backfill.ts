@@ -88,6 +88,7 @@ async function deleteWithOCC(context: RulesClientContext, { id }: { id: string }
 
       await updateGaps({
         ruleId: backfillResult.rule.id,
+        namespace: context.namespace,
         start: new Date(backfillResult.start),
         end: backfillResult.end ? new Date(backfillResult.end) : new Date(),
         backfillSchedule: backfillResult.schedule,

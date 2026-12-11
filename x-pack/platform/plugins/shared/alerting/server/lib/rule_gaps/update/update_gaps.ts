@@ -19,6 +19,7 @@ import { updateGapsBatch } from './update_gaps_batch';
 
 interface UpdateGapsParams {
   ruleId: string;
+  namespace?: string;
   backfillSchedule?: BackfillSchedule[];
   start: Date;
   end: Date;
@@ -43,6 +44,7 @@ interface UpdateGapsParams {
 export const updateGaps = async (params: UpdateGapsParams) => {
   const {
     ruleId,
+    namespace,
     start,
     end,
     logger,
@@ -77,6 +79,7 @@ export const updateGaps = async (params: UpdateGapsParams) => {
           alertingEventLogger,
           logger,
           ruleId,
+          namespace,
           eventLogClient,
           initiator,
         });
