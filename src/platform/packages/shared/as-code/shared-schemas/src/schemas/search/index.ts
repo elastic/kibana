@@ -12,4 +12,3 @@ export {
   getAsCodeSearchRequestSchema,
   getAsCodeSearchResponseSchema,
 } from './schema';
-export type { AsCodeSearchResponseOptions } from './schema';

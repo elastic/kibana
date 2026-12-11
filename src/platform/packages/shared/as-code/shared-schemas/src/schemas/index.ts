@@ -17,7 +17,6 @@ export {
   asCodeSearchRequestSchema,
   getAsCodeSearchRequestSchema,
   getAsCodeSearchResponseSchema,
-  type AsCodeSearchResponseOptions,
 } from './search';
 export { asCodeSpacesSchema } from './spaces';
 export { getAsCodeTagsSchema } from './tags';

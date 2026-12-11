@@ -76,13 +76,6 @@ export const getAsCodeSearchRequestSchema = (
 
 export const asCodeSearchRequestSchema = getAsCodeSearchRequestSchema();
 
-export interface AsCodeSearchResponseOptions<TExtra extends z.ZodRawShape = Record<never, never>> {
-  /** Whether each item's `data` includes `tags`. Defaults to `true`; set `false` for item types that do not support tags. */
-  hasTags?: boolean;
-  /** Additional, plugin specific, fields appended to each item's `data`. */
-  extraFields?: TExtra;
-}
-
 /**
  * Creates the shared search response body schema: a page of results with
  * `id`, summary `data` (title, description, optional tags) and `meta`, plus pagination `meta`.
@@ -90,7 +83,12 @@ export interface AsCodeSearchResponseOptions<TExtra extends z.ZodRawShape = Reco
 export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Record<never, never>>({
   hasTags = true,
   extraFields,
-}: AsCodeSearchResponseOptions<TExtra> = {}) =>
+}: {
+  /** Whether each item's `data` includes `tags`. Defaults to `true`; set `false` for item types that do not support tags. */
+  hasTags?: boolean;
+  /** Additional, plugin specific, fields appended to each item's `data`. */
+  extraFields?: TExtra;
+} = {}) =>
   lazySchema(() =>
     z
       .object({
