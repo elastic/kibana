@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AxiosHeaders } from 'axios';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
+import { getHeaderValue } from '../connector_utils';
 import {
   BasicLoginHeaderTokenAuth as BasicLoginHeaderTokenAuthDefinition,
   type BasicLoginHeaderTokenAuthSchema,
@@ -19,6 +19,34 @@ import { configurePemCaTls } from './pem_ca_tls_helpers';
 /** Visible ASCII without spaces: an empty or multi-line header value is not a token. */
 const TOKEN_PATTERN = /^[\x21-\x7e]+$/;
 const MAX_TOKEN_LENGTH = 4096;
+
+const readHeader = (headers: unknown, headerName: string): unknown => {
+  if (
+    headers &&
+    typeof headers === 'object' &&
+    'get' in headers &&
+    typeof headers.get === 'function'
+  ) {
+    return (headers as { get: (name: string) => unknown }).get(headerName);
+  }
+  return getHeaderValue({ headers, headerName });
+};
+
+const deleteAuthorizationHeader = (headers: unknown): void => {
+  if (!headers || typeof headers !== 'object') {
+    return;
+  }
+  if ('delete' in headers && typeof headers.delete === 'function') {
+    (headers as { delete: (name: string) => void }).delete('Authorization');
+    return;
+  }
+  const record = headers as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key.toLowerCase() === 'authorization') {
+      delete record[key];
+    }
+  }
+};
 
 /**
  * How long a cached token is reused. Servers this auth type is for issue no expiry with the
@@ -60,7 +88,7 @@ const login = async (
       maxRedirects: 0,
       basicLoginHeaderToken: 'login',
     } as Partial<HeaderTokenRequestConfig>);
-    const token = AxiosHeaders.from(headers as AxiosHeaders).get(secret.tokenHeader);
+    const token = readHeader(headers, secret.tokenHeader);
     if (
       typeof token !== 'string' ||
       token.length > MAX_TOKEN_LENGTH ||
@@ -74,11 +102,7 @@ const login = async (
     // The request config holds the username and password: keep them out of anything that logs it.
     if (config) {
       config.auth = undefined;
-      if (config.headers instanceof AxiosHeaders) {
-        config.headers.delete('Authorization');
-      } else if (config.headers) {
-        delete (config.headers as Record<string, unknown>).Authorization;
-      }
+      deleteAuthorizationHeader(config.headers);
     }
     const status = response?.status;
     if (status === 401 || status === 403) {
@@ -136,9 +160,7 @@ export const BasicLoginHeaderTokenAuth: AuthTypeSpec<BasicLoginHeaderTokenAuthSc
     axiosInstance.interceptors.response.use(undefined, async (error: AxiosError) => {
       const config = error.config as HeaderTokenRequestConfig | undefined;
       if (error.response?.status === 401 && config?.basicLoginHeaderToken !== 'login') {
-        const rejected = config?.headers
-          ? AxiosHeaders.from(config.headers).get(secret.tokenHeader)
-          : undefined;
+        const rejected = readHeader(config?.headers, secret.tokenHeader);
         await ctx.sessionCache?.delete(typeof rejected === 'string' ? rejected : undefined);
       }
       return Promise.reject(error);
