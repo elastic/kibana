@@ -12,6 +12,7 @@ const PLAIN_NOTATION_MAX = 1e7;
 /**
  * Formats a double as Java's `Double.toString` does. Both pick the shortest digits that
  * round-trip, except for subnormals, where Java may print two digits (`4.9E-324` vs `5e-324`).
+ * Ported from `java.lang.Double.toString`, which `WellKnownText` uses for every coordinate.
  */
 const formatJavaDouble = (value: number): string => {
   if (Number.isNaN(value)) {
@@ -155,6 +156,8 @@ const readGeometry = (reader: WkbReader): string => {
 /**
  * Formats an Arrow `geoarrow.wkb` value as the ES|QL JSON format does
  * (`WellKnownText.fromWKB`), for geo and cartesian points and shapes.
+ * Ported from `WellKnownText.fromWKB` in Elasticsearch's
+ * `libs/geo/src/main/java/org/elasticsearch/geometry/utils/WellKnownText.java`.
  */
 export const decodeWkb = (value: unknown): string => {
   if (!(value instanceof Uint8Array)) {

@@ -22,6 +22,8 @@ const toBigInt = (value: unknown): bigint => {
 /**
  * Formats an Arrow `geohash` cell id as the ES|QL JSON format does (`Geohash.stringEncode`).
  * The id holds the level in its low 4 bits, preceded by 5 bits per base-32 character.
+ * Ported from `Geohash.stringEncode(long)` in Elasticsearch's
+ * `libs/geo/src/main/java/org/elasticsearch/geometry/utils/Geohash.java`.
  */
 export const decodeGeohash = (value: unknown): string => {
   let cellId = toBigInt(value);
@@ -40,11 +42,18 @@ export const decodeGeohash = (value: unknown): string => {
   return chars.join('');
 };
 
-/** Formats an Arrow `geohex` cell id as the ES|QL JSON format does (`Long.toHexString` of the H3 index). */
+/**
+ * Formats an Arrow `geohex` cell id as the ES|QL JSON format does (`Long.toHexString` of the H3 index).
+ * Ported from `H3.h3ToString` in Elasticsearch's `libs/h3/src/main/java/org/elasticsearch/h3/H3.java`.
+ */
 export const decodeGeohex = (value: unknown): string =>
   BigInt.asUintN(UNSIGNED_LONG_BITS, toBigInt(value)).toString(16);
 
-/** Formats an Arrow `geotile` struct as the ES|QL JSON format does (`zoom/x/y`). */
+/**
+ * Formats an Arrow `geotile` struct as the ES|QL JSON format does (`zoom/x/y`).
+ * Ported from `GeoTileUtils.stringEncode(long)` in Elasticsearch's
+ * `server/src/main/java/org/elasticsearch/search/aggregations/bucket/geogrid/GeoTileUtils.java`.
+ */
 export const decodeGeotile = (value: unknown): string => {
   if (
     typeof value !== 'object' ||
