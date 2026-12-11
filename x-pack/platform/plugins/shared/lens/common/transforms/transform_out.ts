@@ -24,6 +24,7 @@ import type {
 } from './types';
 import { findLensReference } from './utils';
 import { stripInheritedContext } from './helpers';
+import { withLensPanelTransformContext } from './transform_error';
 
 /**
  * Transform from Lens Stored State to Lens API format
@@ -93,10 +94,12 @@ export const getTransformOut = (
       title: attributesTitle, // attributes title is only a legacy fallback (see below)
       description: attributesDescription,
       ...apiConfig
-    } = builder.toAPIFormat({
-      ...injectedAttributes,
-      visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
-    });
+    } = withLensPanelTransformContext({ direction: 'to_api', chartType }, () =>
+      builder.toAPIFormat({
+        ...injectedAttributes,
+        visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
+      })
+    );
 
     // For by-value panels the panel-level title/description take precedence and the
     // attributes title/description are ignored. Legacy by-value panels, however, were

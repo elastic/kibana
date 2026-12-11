@@ -31,6 +31,7 @@ import type {
   LensApiConfigLibItemNoESQL,
 } from '../../server/api/routes/types';
 import { getLensBuilder } from '../lazy_builder';
+import { withLensTransformErrorReporting } from '../lens_transform_error';
 
 export interface LensItemResponse<M extends Record<string, string | boolean> = {}> {
   item: LensItem;
@@ -70,7 +71,11 @@ export class LensClient {
     if (this.builder?.isEnabled && this.builder?.isSupported(chartType) && isLensAPIFormat(data)) {
       const config = data as LensApiConfigLibItemNoESQL;
       const { references: tagReferences } = toStoredTags(config);
-      const attributes = this.builder.fromAPIFormat(config);
+      const { builder } = this;
+      const attributes = withLensTransformErrorReporting(
+        { builder, direction: 'from_api', source: 'lens_client_get', chartType },
+        () => builder.fromAPIFormat(config)
+      );
       return {
         item: {
           ...attributes,
@@ -109,14 +114,24 @@ export class LensClient {
       useApiFormat && this.builder
         ? (() => {
             const { tags } = toAsCodeTags(references);
-            const chartConfig = this.builder.toAPIFormat({
-              description,
-              visualizationType,
-              state,
-              title,
-              version,
-              references,
-            });
+            const { builder } = this;
+            const chartConfig = withLensTransformErrorReporting(
+              {
+                builder,
+                direction: 'to_api',
+                source: 'lens_client_create',
+                chartType: visualizationType,
+              },
+              () =>
+                builder.toAPIFormat({
+                  description,
+                  visualizationType,
+                  state,
+                  title,
+                  version,
+                  references,
+                })
+            );
 
             if (isLensDSLConfig(chartConfig)) {
               return { ...chartConfig, tags };
@@ -144,7 +159,16 @@ export class LensClient {
     if (useApiFormat && this.builder) {
       const config = data as LensApiConfigLibItemNoESQL;
       const { references: tagReferences } = toStoredTags(config);
-      const attributes = this.builder.fromAPIFormat(config);
+      const { builder } = this;
+      const attributes = withLensTransformErrorReporting(
+        {
+          builder,
+          direction: 'from_api',
+          source: 'lens_client_create',
+          chartType: visualizationType,
+        },
+        () => builder.fromAPIFormat(config)
+      );
       return {
         item: {
           ...rest,
@@ -185,14 +209,24 @@ export class LensClient {
       useApiFormat && this.builder
         ? (() => {
             const { tags } = toAsCodeTags(references);
-            const chartConfig = this.builder.toAPIFormat({
-              description,
-              visualizationType,
-              state,
-              title,
-              version,
-              references,
-            });
+            const { builder } = this;
+            const chartConfig = withLensTransformErrorReporting(
+              {
+                builder,
+                direction: 'to_api',
+                source: 'lens_client_update',
+                chartType: visualizationType,
+              },
+              () =>
+                builder.toAPIFormat({
+                  description,
+                  visualizationType,
+                  state,
+                  title,
+                  version,
+                  references,
+                })
+            );
 
             if (isLensDSLConfig(chartConfig)) {
               return { ...chartConfig, tags };
@@ -221,7 +255,16 @@ export class LensClient {
     if (useApiFormat && this.builder) {
       const config = data as LensApiConfigLibItemNoESQL;
       const { references: tagReferences } = toStoredTags(config);
-      const attributes = this.builder.fromAPIFormat(config);
+      const { builder } = this;
+      const attributes = withLensTransformErrorReporting(
+        {
+          builder,
+          direction: 'from_api',
+          source: 'lens_client_update',
+          chartType: visualizationType,
+        },
+        () => builder.fromAPIFormat(config)
+      );
       return {
         item: {
           ...rest,
@@ -288,7 +331,11 @@ export class LensClient {
       ) {
         const config = data as LensApiConfigLibItemNoESQL;
         const { references: tagReferences } = toStoredTags(config);
-        const attributes = this.builder.fromAPIFormat(config);
+        const { builder } = this;
+        const attributes = withLensTransformErrorReporting(
+          { builder, direction: 'from_api', source: 'lens_client_search', chartType },
+          () => builder.fromAPIFormat(config)
+        );
         return {
           id,
           ...attributes,
