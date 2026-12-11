@@ -57,6 +57,8 @@ export const testSubjectIds = {
   GROUPED_ITEM_TITLE_TEST_ID_TEXT: 'GraphGroupedNodePreviewPanelGroupedItemTitleText',
   GROUPED_ITEM_ACTOR_TEST_ID: 'GraphGroupedNodePreviewPanelGroupedItemActor',
   GROUPED_ITEM_TARGET_TEST_ID: 'GraphGroupedNodePreviewPanelGroupedItemTarget',
+  GROUPED_ITEM_IP_TEST_ID: 'GraphGroupedNodePreviewPanelGroupedItemIp',
+  GROUPED_ITEM_GEO_TEST_ID: 'GraphGroupedNodePreviewPanelGroupedItemGeo',
   GROUPED_ITEM_ACTIONS_POPOVER_PANEL_TEST_ID:
     'GraphGroupedNodePreviewPanelGroupedItemActionsPopoverPanel',
   GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID: 'GraphGroupedNodePreviewPanelContentBody',

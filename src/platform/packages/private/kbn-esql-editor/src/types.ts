@@ -135,7 +135,8 @@ interface ESQLVariableService {
   addVariable: (variable: ESQLControlVariable) => void;
 }
 
-interface EsqlPluginStartBase {
+/** What the editor uses of the `esql` plugin's start contract. */
+export interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
   hasEnterpriseLicense: () => Promise<boolean>;

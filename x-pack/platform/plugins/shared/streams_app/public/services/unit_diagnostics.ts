@@ -26,7 +26,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const PROCESSOR_POINTER = /^\/processors\/(\d+)(?:\/|$)/;
 const PROCESSOR_LOCATION_PREFIX = /^processors\.(\d+)(?:[.:\s]|$)/;
 
-const readProcessorIndex = (path: string | undefined, message: string): number | undefined => {
+/** The index in the unit as sent of the processor a diagnostic points at. */
+export const readProcessorIndex = (
+  path: string | undefined,
+  message: string
+): number | undefined => {
   const index = path
     ? PROCESSOR_POINTER.exec(path)?.[1]
     : PROCESSOR_LOCATION_PREFIX.exec(message)?.[1];
@@ -74,13 +78,14 @@ const PIPELINE_POINTER = /^\/pipelines\/(\d+)(?:\/config\/(\d+)(?:\/value\/(\d+)
 const PIPELINE_LOCATION_PREFIX =
   /^pipelines\.(\d+)(?:\.config\.(\d+)(?:\.value\.(\d+))?)?(?:[.:\s]|$)/;
 
-interface PipelineLocation {
+export interface PipelineLocation {
   pipelineIndex: number;
   entryIndex?: number;
   routeIndex?: number;
 }
 
-const readPipelineLocation = (
+/** The pipeline, and when there is one the config entry and route, a diagnostic points at in the unit as sent. */
+export const readPipelineLocation = (
   path: string | undefined,
   message: string
 ): PipelineLocation | undefined => {
@@ -96,7 +101,8 @@ const readPipelineLocation = (
   };
 };
 
-const isSameCondition = (left: RouteRule, right: RouteRule): boolean =>
+/** Whether two rules have the same condition and action, which is how a rule is traced between the staged and the sent unit. */
+export const isSameCondition = (left: RouteRule, right: RouteRule): boolean =>
   left.when === right.when && (left.action ?? 'move') === (right.action ?? 'move');
 
 /**

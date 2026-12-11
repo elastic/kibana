@@ -25,7 +25,7 @@ All props are documented on `ESQLEditorProps` in [`@kbn/esql-editor`](../../../p
 
 ## Public exports
 
-`public/index.ts` exports `ESQLLangEditor`, `QuickSearchVisor`, `ESQLMenu`, `EsqlEditorActionsProvider`, `EsqlEditorActionsRegister`, `useESQLQueryStats`, and the editor prop and API types. The editor components are lazy wrappers, so importing them does not load the editor bundle.
+`public/index.ts` exports `ESQLLangEditor`, `QuickSearchVisor`, `ESQLMenu`, `EsqlEditorActionsProvider`, `EsqlEditorActionsRegister`, `useESQLQueryStats`, `useIsNlToEsqlAvailable`, and the editor prop and API types. The editor components are lazy wrappers, so importing them does not load the editor bundle.
 
 ## Setup contract
 
@@ -53,7 +53,7 @@ Add `esql` to `optionalPlugins` in your `kibana.jsonc` and declare `esql?: EsqlP
 
 ## Start contract
 
-`EsqlPluginStart` exposes `variablesService`, `isServerless`, `isInferenceAvailable`, `enrichSources`, `enrichViews` and `getTelemetryService`.
+`EsqlPluginStart` extends `EsqlPluginStartBase` from `@kbn/esql-editor`, the part of the contract the editor uses: `variablesService`, `isServerless`, `isInferenceAvailable`, `getLicense`, `hasEnterpriseLicense`, `hasInferenceConnector`, `enrichSources` and `enrichViews`. It adds `getTelemetryService`.
 
 ## Adding a new ES|QL command
 

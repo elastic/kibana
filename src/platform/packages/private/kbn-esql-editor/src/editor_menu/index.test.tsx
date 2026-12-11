@@ -15,9 +15,9 @@ import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
 import { ESQLMenu } from '.';
 import { searchTooltipLabel, searchWithNlTooltipLabel } from './menu_i18n';
 import { clearNlToEsqlLicenseCache } from '../hooks/use_nl_to_esql_check';
-import { EsqlEditorActionsProvider } from '../editor_actions_context';
-import { EsqlEditorActionsRegister } from '../editor_actions_register';
-import type { EsqlEditorActionsRegisterProps } from '../editor_actions_register';
+import { EsqlEditorActionsProvider } from '../editor_actions/context';
+import { EsqlEditorActionsRegister } from '../editor_actions/register';
+import type { EsqlEditorActionsRegisterProps } from '../editor_actions/register';
 
 jest.mock('./help_popover', () => {
   const ReactActual = jest.requireActual('react');
@@ -70,7 +70,7 @@ const nlToEsqlServices = {
   ...services,
   esql: {
     isInferenceAvailable: true,
-    getLicense: jest.fn().mockResolvedValue({ status: 'active', hasAtLeast: () => true }),
+    hasEnterpriseLicense: jest.fn().mockResolvedValue(true),
   },
 };
 

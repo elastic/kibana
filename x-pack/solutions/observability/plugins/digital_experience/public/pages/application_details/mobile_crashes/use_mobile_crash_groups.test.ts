@@ -6,7 +6,6 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { MAX_CRASH_TYPE_LENGTH } from '../../../../common/mobile/crash_fingerprint';
 import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
@@ -119,8 +118,7 @@ describe('useMobileCrashGroup', () => {
 
   it("sends what the group is, a freeze group's detail fetched again from the crash one's", async () => {
     const { result, rerender } = renderHook(
-      ({ kind }: { kind?: CrashGroupKind }) =>
-        useMobileCrashGroup('trailmap-android', 'npe', undefined, kind),
+      ({ kind }: { kind?: CrashGroupKind }) => useMobileCrashGroup('trailmap-android', 'npe', kind),
       { initialProps: {} }
     );
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));
@@ -131,53 +129,5 @@ describe('useMobileCrashGroup', () => {
     expect(result.current.detail).toBeUndefined();
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));
     expect(lastQuery()).toEqual(expect.objectContaining({ kind: 'freezes' }));
-  });
-
-  it('sends the known type of the group', async () => {
-    const { result } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'npe', 'java.lang.NullPointerException')
-    );
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-
-    expect(lastQuery()).toEqual(
-      expect.objectContaining({ crashType: 'java.lang.NullPointerException' })
-    );
-  });
-
-  it('sends an empty type for a group known to have none, which the route reads as none', async () => {
-    const { result } = renderHook(() => useMobileCrashGroup('trailmap-android', 'npe', null));
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-
-    expect(lastQuery()).toEqual(expect.objectContaining({ crashType: '' }));
-  });
-
-  it('omits crashType when the known type exceeds MAX_CRASH_TYPE_LENGTH', async () => {
-    const atLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH);
-    const { result: limitResult } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'npe', atLimit)
-    );
-    await waitFor(() => expect(limitResult.current.detail).toBe(DETAIL));
-    expect(lastQuery()).toEqual(expect.objectContaining({ crashType: atLimit }));
-
-    const overLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH + 1);
-    const { result: overResult } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'oom', overLimit)
-    );
-    await waitFor(() => expect(overResult.current.detail).toBe(DETAIL));
-    expect(lastQuery()).not.toHaveProperty('crashType');
-  });
-
-  it("sends no type while the list hasn't loaded, nor fetches again when it has", async () => {
-    const { result, rerender } = renderHook(
-      ({ crashType }) => useMobileCrashGroup('trailmap-android', 'npe', crashType),
-      { initialProps: { crashType: undefined as string | undefined } }
-    );
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-    expect(lastQuery()).not.toHaveProperty('crashType');
-
-    rerender({ crashType: 'java.lang.NullPointerException' });
-
-    expect(result.current.detail).toBe(DETAIL);
-    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
