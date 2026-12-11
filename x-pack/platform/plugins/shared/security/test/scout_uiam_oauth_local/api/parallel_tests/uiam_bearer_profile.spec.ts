@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { randomInt, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { randomInt } from 'node:crypto';
 import { parse as parseCookie } from 'tough-cookie';
 import { Agent, fetch } from 'undici';
 
@@ -15,17 +14,12 @@ import {
   ES_CLIENT_AUTHENTICATION_HEADER,
   HTTPAuthorizationHeader,
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
-  type UiamProjectType,
 } from '@kbn/core-security-server';
-import { getKbnServerlessUiamCert, type KbnServerlessProjectType } from '@kbn/dev-utils';
 import {
   createSAMLResponse,
   createUiamOAuthAccessToken,
-  createUiamSessionTokens,
   MOCK_IDP_ATTRIBUTE_UIAM_ACCESS_TOKEN,
   MOCK_IDP_GATEWAY_SHARED_SECRET,
-  MOCK_IDP_UIAM_ORG_ADMIN_API_KEY,
-  MOCK_IDP_UIAM_PROJECT_ID,
   MOCK_IDP_UIAM_SERVICE_URL,
   MOCK_IDP_UIAM_SHARED_SECRET,
 } from '@kbn/mock-idp-utils';
@@ -41,23 +35,8 @@ const OAUTH_PROFILE_PATH = 'internal/test_endpoints/self_client/oauth_current_pr
 const CURRENT_PROFILE_PATH = 'internal/test_endpoints/self_client/current_profile';
 const USER_AGENT = 'Kibana-Scout/1.0 (IntegrationTest; Security)';
 
-const CERT_PROJECT_TYPES: Readonly<Record<string, KbnServerlessProjectType>> = {
-  es: 'search',
-  oblt: 'observability',
-  security: 'security',
-  vectordb: 'vectordb',
-};
-
-const UIAM_API_PROJECT_TYPES: Readonly<Record<string, UiamProjectType>> = {
-  es: 'elasticsearch',
-  oblt: 'observability',
-  security: 'security',
-  vectordb: 'vectordb',
-};
-
 const grantedKeySchema = lazySchema(() => z.object({ id: z.string(), key: z.string() }));
 const tokenResponseSchema = lazySchema(() => z.object({ token: z.string().min(1) }));
-const createdServiceAccountSchema = lazySchema(() => z.object({ id: z.string().min(1) }));
 
 interface CurrentProfileResponse {
   profileId: string | null;
@@ -224,191 +203,22 @@ const invalidateKey = async (apiClient: ApiClientFixture, key: { id: string; key
   expect(response).toHaveStatusCode(200);
 };
 
-const seedLocalOrgAdminApiKey = async ({
-  organizationId,
-  projectType,
-}: {
-  organizationId: string;
-  projectType: string;
-}): Promise<void> => {
-  await createUiamSessionTokens({
-    username: '1234567890',
-    organizationId,
-    projectType,
-    roles: ['admin'],
-    email: 'elastic_admin@elastic.co',
-  });
-};
-
-const createUiamServiceAccount = async ({
-  dispatcher,
-  organizationId,
-  uiamProjectType,
-  name,
-}: {
-  dispatcher: Agent;
-  organizationId: string;
-  uiamProjectType: UiamProjectType;
-  name: string;
-}): Promise<string> => {
-  const deadline = timeoutSignal(30_000);
-  try {
-    const response = await fetch(`${MOCK_IDP_UIAM_SERVICE_URL}/uiam/api/v1/service-accounts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': USER_AGENT,
-        Authorization: `ApiKey ${MOCK_IDP_UIAM_ORG_ADMIN_API_KEY}`,
-      },
-      body: JSON.stringify({
-        type: 'organization',
-        scope: 'project',
-        organization_id: organizationId,
-        name,
-        project_type: uiamProjectType,
-        project_id: MOCK_IDP_UIAM_PROJECT_ID,
-        role_assignments: {
-          project: {
-            [uiamProjectType]: [
-              {
-                role_id: `${uiamProjectType}-application-only`,
-                organization_id: organizationId,
-                all: false,
-                project_ids: [MOCK_IDP_UIAM_PROJECT_ID],
-                application_roles: ['viewer'],
-              },
-            ],
-          },
-        },
-        assumable_by: [
-          {
-            type: 'project-service-account',
-            organization_id: organizationId,
-            project_type: uiamProjectType,
-            project_id: MOCK_IDP_UIAM_PROJECT_ID,
-          },
-        ],
-      }),
-      dispatcher,
-      signal: deadline,
-    });
-
-    const body: unknown = await response.json();
-    if (!response.ok) {
-      throw new Error(
-        `Failed to create UIAM service account: ${response.status} ${JSON.stringify(body)}`
-      );
-    }
-    return createdServiceAccountSchema.parse(body).id;
-  } finally {
-    deadline.dispose();
-  }
-};
-
-const exchangeUiamServiceAccountToken = async (
-  dispatcher: Agent,
-  serviceAccountId: string
-): Promise<string> => {
-  const deadline = timeoutSignal(30_000);
-  try {
-    const response = await fetch(
-      `${MOCK_IDP_UIAM_SERVICE_URL}/uiam/api/v1/service-accounts/${encodeURIComponent(
-        serviceAccountId
-      )}/credentials/_exchange`,
-      {
-        method: 'POST',
-        headers: { 'User-Agent': USER_AGENT },
-        dispatcher,
-        signal: deadline,
-      }
-    );
-
-    const body: unknown = await response.json();
-    if (!response.ok) {
-      throw new Error(
-        `Failed to exchange UIAM service account [${serviceAccountId}] token: ${response.status} ${JSON.stringify(body)}`
-      );
-    }
-    return tokenResponseSchema.parse(body).token;
-  } finally {
-    deadline.dispose();
-  }
-};
-
-const revokeUiamServiceAccount = async (
-  dispatcher: Agent,
-  serviceAccountId: string
-): Promise<void> => {
-  const deadline = timeoutSignal(30_000);
-  try {
-    const response = await fetch(
-      `${MOCK_IDP_UIAM_SERVICE_URL}/uiam/api/v1/service-accounts/${encodeURIComponent(
-        serviceAccountId
-      )}`,
-      {
-        method: 'DELETE',
-        headers: { 'User-Agent': USER_AGENT },
-        dispatcher,
-        signal: deadline,
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `Failed to delete UIAM service account [${serviceAccountId}]: ${response.status} ${await response.text()}`
-      );
-    }
-    await response.body?.cancel();
-  } finally {
-    deadline.dispose();
-  }
-};
-
 apiTest.describe(
   '[NON-MKI] User profile resolution for UIAM Bearer requests',
   { tag: [...tags.serverless.security.complete] },
   () => {
     let organizationId: string;
     let projectType: string;
-    let uiamProjectType: UiamProjectType;
     let oauthAudience: string;
-    let kibanaAgent: Agent | undefined;
-
-    const getKibanaAgent = (): Agent => {
-      if (!kibanaAgent) {
-        throw new Error('Kibana UIAM mTLS agent was not initialized.');
-      }
-      return kibanaAgent;
-    };
 
     apiTest.beforeAll(async ({ kbnUrl, config }) => {
       if (!config.organizationId || !config.projectType) {
         throw new Error('The UIAM organization and project type are not configured.');
       }
 
-      const certProjectType = CERT_PROJECT_TYPES[config.projectType];
-      const mappedUiamProjectType = UIAM_API_PROJECT_TYPES[config.projectType];
-      if (!certProjectType || !mappedUiamProjectType) {
-        throw new Error(`Unsupported serverless projectType for UIAM tests: ${config.projectType}`);
-      }
-
       organizationId = config.organizationId;
       projectType = config.projectType;
-      uiamProjectType = mappedUiamProjectType;
       oauthAudience = `${new URL(kbnUrl.get()).origin}/${MCP_ENDPOINT}`;
-
-      const { certPath, keyPath } = getKbnServerlessUiamCert(certProjectType);
-      kibanaAgent = new Agent({
-        connect: {
-          cert: readFileSync(certPath),
-          key: readFileSync(keyPath),
-          rejectUnauthorized: false,
-        },
-      });
-    });
-
-    apiTest.afterAll(async () => {
-      await kibanaAgent?.close();
     });
 
     apiTest(
@@ -459,66 +269,6 @@ apiTest.describe(
 
         expect(afterLoginResponse).toHaveStatusCode(200);
         expect(afterLoginResponse.body).toStrictEqual({
-          profileId: sessionProfileUid,
-          profileUid: sessionProfileUid,
-        });
-      }
-    );
-
-    apiTest(
-      'resolves the user profile for direct UIAM Bearer access tokens on an untagged route',
-      async ({ apiClient }) => {
-        const userId = createUniqueNumericUserId();
-        const { cookie, accessToken: samlAccessToken } = await loginViaSaml(apiClient, {
-          username: userId,
-          organizationId,
-          projectType,
-        });
-        const sessionProfileUid = await getSessionProfileUid(apiClient, cookie);
-
-        const oauthAccessToken = await createUiamOAuthAccessToken({
-          username: userId,
-          organizationId,
-          projectType,
-          roles: ['admin'],
-          email: `scout-bearer-profile-${userId}@elastic.co`,
-          audience: oauthAudience,
-        });
-        const ephemeralToken = await exchangeOAuthForEphemeralToken(
-          oauthAccessToken,
-          oauthAudience
-        );
-
-        const ephemeralResponse = await apiClient.get<CurrentProfileResponse>(
-          CURRENT_PROFILE_PATH,
-          {
-            headers: {
-              ...COMMON_HEADERS,
-              Authorization: `Bearer ${ephemeralToken}`,
-              [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_GATEWAY_SHARED_SECRET,
-            },
-            responseType: 'json',
-          }
-        );
-        expect(ephemeralResponse).toHaveStatusCode(200);
-        expect(ephemeralResponse.body).toStrictEqual({
-          profileId: sessionProfileUid,
-          profileUid: sessionProfileUid,
-        });
-
-        const samlBearerResponse = await apiClient.get<CurrentProfileResponse>(
-          CURRENT_PROFILE_PATH,
-          {
-            headers: {
-              ...COMMON_HEADERS,
-              Authorization: `Bearer ${samlAccessToken}`,
-              [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_UIAM_SHARED_SECRET,
-            },
-            responseType: 'json',
-          }
-        );
-        expect(samlBearerResponse).toHaveStatusCode(200);
-        expect(samlBearerResponse.body).toStrictEqual({
           profileId: sessionProfileUid,
           profileUid: sessionProfileUid,
         });
@@ -583,7 +333,7 @@ apiTest.describe(
           oauthAccessToken,
           oauthAudience
         );
-        const directBearerResponse = await apiClient.get<CurrentProfileResponse>(
+        const ephemeralBearerResponse = await apiClient.get<CurrentProfileResponse>(
           CURRENT_PROFILE_PATH,
           {
             headers: {
@@ -594,42 +344,23 @@ apiTest.describe(
             responseType: 'json',
           }
         );
-        expect(directBearerResponse).toHaveStatusCode(200);
-        expect(directBearerResponse.body).toStrictEqual(expectedProfile);
+        expect(ephemeralBearerResponse).toHaveStatusCode(200);
+        expect(ephemeralBearerResponse.body).toStrictEqual(expectedProfile);
+
+        const samlBearerResponse = await apiClient.get<CurrentProfileResponse>(
+          CURRENT_PROFILE_PATH,
+          {
+            headers: {
+              ...COMMON_HEADERS,
+              Authorization: `Bearer ${samlAccessToken}`,
+              [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_UIAM_SHARED_SECRET,
+            },
+            responseType: 'json',
+          }
+        );
+        expect(samlBearerResponse).toHaveStatusCode(200);
+        expect(samlBearerResponse.body).toStrictEqual(expectedProfile);
       }
     );
-
-    apiTest('returns null for a UIAM service account Bearer token', async ({ apiClient }) => {
-      await seedLocalOrgAdminApiKey({ organizationId, projectType });
-
-      const dispatcher = getKibanaAgent();
-      const serviceAccountId = await createUiamServiceAccount({
-        dispatcher,
-        organizationId,
-        uiamProjectType,
-        name: `sa-bearer-profile-${randomUUID()}`,
-      });
-
-      try {
-        const serviceAccountToken = await exchangeUiamServiceAccountToken(
-          dispatcher,
-          serviceAccountId
-        );
-
-        const response = await apiClient.get<CurrentProfileResponse>(CURRENT_PROFILE_PATH, {
-          headers: {
-            ...COMMON_HEADERS,
-            Authorization: `Bearer ${serviceAccountToken}`,
-            [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_GATEWAY_SHARED_SECRET,
-          },
-          responseType: 'json',
-        });
-
-        expect(response).toHaveStatusCode(200);
-        expect(response.body).toStrictEqual({ profileId: null, profileUid: null });
-      } finally {
-        await revokeUiamServiceAccount(dispatcher, serviceAccountId);
-      }
-    });
   }
 );

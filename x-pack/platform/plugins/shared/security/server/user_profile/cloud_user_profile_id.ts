@@ -8,7 +8,9 @@
 import { createHash } from 'crypto';
 
 /**
- * Derives the Elasticsearch user profile ID for an Elastic Cloud user outside a security domain.
+ * Elastic Cloud users are not part of a security domain, so Elasticsearch creates their profile ID
+ * from the username alone. Their username is the Cloud user ID, so the profile ID can be derived
+ * without a profile document.
  */
 export const getCloudUserProfileId = (username: string | number): string =>
   `u_${createHash('sha256').update(String(username)).digest('base64url')}_0`;

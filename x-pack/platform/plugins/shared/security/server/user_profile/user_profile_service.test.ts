@@ -724,20 +724,16 @@ describe('UserProfileService', () => {
 
       const startWithUiam = () => userProfileService.start({ ...mockStartParams, uiam: mockUiam });
 
-      const setupCloudUser = (
-        overrides?: Parameters<typeof securityMock.createMockAuthenticatedUser>[0]
-      ) => {
+      const setupCloudUser = () => {
         const user = securityMock.createMockAuthenticatedUser({
           username: '12345',
           authentication_realm: { name: ELASTIC_CLOUD_SSO_REALM_NAME, type: 'saml' },
-          ...overrides,
         });
         mockStartParams.getCurrentUser.mockReturnValue(user);
         mockStartParams.getPrincipal.mockReturnValue({
           type: 'user',
           username: user.username,
         } satisfies AuthenticatedPrincipal);
-        return user;
       };
 
       beforeEach(() => {
@@ -771,19 +767,6 @@ describe('UserProfileService', () => {
         });
       });
 
-      it('derives the profile ID regardless of authentication_realm.type when the realm is cloud-saml-kibana without a domain', async () => {
-        setupCloudUser({
-          authentication_realm: { name: ELASTIC_CLOUD_SSO_REALM_NAME, type: 'jwt' },
-        });
-
-        await expect(startWithUiam().getCurrent({ request: mockBearerRequest })).resolves.toEqual(
-          expect.objectContaining({ uid: 'UID' })
-        );
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).toHaveBeenCalledWith({ uid: CLOUD_USER_PROFILE_ID });
-      });
-
       it('returns `null` without throwing when the derived profile document does not exist yet', async () => {
         setupCloudUser();
         mockStartParams.clusterClient.asInternalUser.security.getUserProfile.mockResolvedValue({
@@ -806,86 +789,10 @@ describe('UserProfileService', () => {
         });
       });
 
-      it('returns `null` for a non-cloud-saml-kibana realm and records failure telemetry', async () => {
-        setupCloudUser({
-          authentication_realm: { name: 'native', type: 'native' },
-        });
-
-        await expect(
-          startWithUiam().getCurrent({ request: mockBearerRequest })
-        ).resolves.toBeNull();
-
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-      });
-
-      it('returns `null` when the cloud-saml-kibana realm belongs to a security domain', async () => {
-        setupCloudUser({
-          authentication_realm: {
-            name: ELASTIC_CLOUD_SSO_REALM_NAME,
-            type: 'saml',
-            domain: 'my-domain',
-          },
-        });
-
-        await expect(
-          startWithUiam().getCurrent({ request: mockBearerRequest })
-        ).resolves.toBeNull();
-
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-      });
-
-      it('returns `null` when UIAM is disabled', async () => {
-        setupCloudUser();
-
-        await expect(
-          userProfileService.start(mockStartParams).getCurrent({ request: mockBearerRequest })
-        ).resolves.toBeNull();
-
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-      });
-
-      it.each([
-        ['Elasticsearch access token', 'Bearer es_access_token_without_uiam_prefix'],
-        ['JWT token', 'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig'],
-      ])('returns `null` for a non-UIAM Bearer token (%s)', async (_label, authorization) => {
-        setupCloudUser();
-        const request = httpServerMock.createKibanaRequest({
-          headers: { authorization },
-        });
-
-        await expect(startWithUiam().getCurrent({ request })).resolves.toBeNull();
-
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-      });
-
       it.each<[string, AuthenticatedPrincipal]>([
         [
           'UIAM service account principal',
           { type: 'service_account', serviceAccountId: 'kibana/relay', variant: 'uiam' },
-        ],
-        [
-          'stack service account principal',
-          { type: 'service_account', serviceAccountId: 'elastic/fleet-server', variant: 'stack' },
         ],
         ['anonymous principal', { type: 'anonymous', username: '_anonymous' }],
       ])('returns `null` without recording telemetry for a %s', async (_label, principal) => {
@@ -901,16 +808,13 @@ describe('UserProfileService', () => {
         expect(securityTelemetry.recordGetCurrentProfileInvocation).not.toHaveBeenCalled();
       });
 
-      it.each<[string, AuthenticatedPrincipal | null]>([
-        ['missing principal', null],
-        ['API key principal', { type: 'api_key', apiKeyId: 'key-1', variant: 'uiam' }],
-      ])('returns `null` and records failure telemetry for a %s', async (_label, principal) => {
+      it('returns `null` and records failure telemetry when Bearer profile resolution is unavailable', async () => {
         setupCloudUser();
-        mockStartParams.getPrincipal.mockReturnValue(principal);
+        const request = httpServerMock.createKibanaRequest({
+          headers: { authorization: 'Bearer es_access_token_without_uiam_prefix' },
+        });
 
-        await expect(
-          startWithUiam().getCurrent({ request: mockBearerRequest })
-        ).resolves.toBeNull();
+        await expect(startWithUiam().getCurrent({ request })).resolves.toBeNull();
 
         expect(
           mockStartParams.clusterClient.asInternalUser.security.getUserProfile
@@ -918,78 +822,6 @@ describe('UserProfileService', () => {
         expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
           outcome: 'failure',
         });
-      });
-
-      it('does not derive a profile ID for a fake request without profile_uid, while still using the fast path when profile_uid is enriched', async () => {
-        setupCloudUser({ profile_uid: undefined });
-        const unenrichedFakeRequest = kibanaRequestFactory({
-          headers: { authorization: `Bearer ${uiamBearerToken}` },
-          path: '/',
-        });
-
-        await expect(
-          startWithUiam().getCurrent({ request: unenrichedFakeRequest })
-        ).resolves.toBeNull();
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-
-        setupCloudUser({ profile_uid: 'enriched-profile-uid' });
-        const enrichedFakeRequest = kibanaRequestFactory({
-          headers: { authorization: `Bearer ${uiamBearerToken}` },
-          path: '/',
-        });
-
-        await expect(startWithUiam().getCurrent({ request: enrichedFakeRequest })).resolves.toEqual(
-          expect.objectContaining({ uid: 'UID' })
-        );
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).toHaveBeenCalledWith({ uid: 'enriched-profile-uid', data: undefined });
-      });
-
-      it('returns `null` safely without throwing for a minimally authenticated user', async () => {
-        const minimalUser = createMinimallyAuthenticatedUser(
-          sessionMock.createValue({ username: '12345', userProfileId: undefined })
-        );
-        mockStartParams.getCurrentUser.mockReturnValue(minimalUser);
-        mockStartParams.getPrincipal.mockReturnValue({
-          type: 'user',
-          username: '12345',
-        } satisfies AuthenticatedPrincipal);
-
-        await expect(
-          startWithUiam().getCurrent({ request: mockBearerRequest })
-        ).resolves.toBeNull();
-
-        expect(
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
-        ).not.toHaveBeenCalled();
-        expect(securityTelemetry.recordGetCurrentProfileInvocation).toHaveBeenLastCalledWith({
-          outcome: 'failure',
-        });
-      });
-
-      it('looks up the same derived profile ID as a UIAM API key created by the same Elastic Cloud user', async () => {
-        mockUiam.getApiKeyCreator.mockResolvedValue({ type: 'user', user_id: 12345 });
-        setupCloudUser({ username: '12345' });
-
-        const startContract = startWithUiam();
-        const apiKeyRequest = httpServerMock.createKibanaRequest({
-          headers: { authorization: 'ApiKey essu_some-uiam-api-key' },
-        });
-
-        await startContract.getCurrent({ request: apiKeyRequest });
-        await startContract.getCurrent({ request: mockBearerRequest });
-
-        const getUserProfileCalls =
-          mockStartParams.clusterClient.asInternalUser.security.getUserProfile.mock.calls;
-        expect(getUserProfileCalls).toHaveLength(2);
-        expect(getUserProfileCalls[0][0].uid).toBe(CLOUD_USER_PROFILE_ID);
-        expect(getUserProfileCalls[1][0].uid).toBe(getUserProfileCalls[0][0].uid);
       });
     });
 

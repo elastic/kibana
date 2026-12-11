@@ -146,91 +146,24 @@ interface GetCurrentTelemetry {
 
 interface ResolvedCurrentUserProfileId {
   profileId?: string;
+  // Set when `profileId` was derived from a UIAM API key creator or UIAM Bearer user instead of read from a profile,
+  // so the profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
   profileIdIsDerived?: boolean;
   sessionId?: string;
   // Only set when the profile was resolved via Basic auth activation, since activation returns the full profile.
   // `getCurrent` uses it to avoid a redundant `getUserProfile` re-fetch; `getCurrentProfileId` ignores it.
   activatedProfile?: UserProfileWithSecurity;
   telemetry: GetCurrentTelemetry;
+  // Set when a user profile isn't applicable for this request (security disabled, an `es-security-runas-user`
+  // proxy header is present, or a non-user Bearer principal) so the caller should return `null` without recording
+  // failure telemetry.
   notApplicable?: boolean;
 }
-
-type BearerProfileResolution =
-  | { status: 'not_applicable' }
-  | { status: 'unavailable' }
-  | { status: 'derived'; profileId: string };
-
-interface ResolveBearerProfileIdParams {
-  request: KibanaRequest;
-  uiamEnabled: boolean;
-  getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
-  getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
-}
-
-interface UserProfileResolutionDeps {
-  clusterClient: IClusterClient;
-  session: PublicMethodsOf<Session>;
-  getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
-  getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
-  uiamEnabled: boolean;
-}
-
-const resolveBearerProfileId = ({
-  request,
-  uiamEnabled,
-  getCurrentUser,
-  getPrincipal,
-}: ResolveBearerProfileIdParams): BearerProfileResolution => {
-  const principal = getPrincipal(request);
-  if (!principal) {
-    return { status: 'unavailable' };
-  }
-
-  switch (principal.type) {
-    case 'service_account':
-    case 'anonymous':
-      return { status: 'not_applicable' };
-    case 'api_key':
-      return { status: 'unavailable' };
-    case 'user':
-      break;
-    default: {
-      const exhaustiveCheck: never = principal;
-      throw new Error(`Unhandled principal type: ${String(exhaustiveCheck)}`);
-    }
-  }
-
-  if (request.isFakeRequest) {
-    return { status: 'unavailable' };
-  }
-
-  if (!uiamEnabled) {
-    return { status: 'unavailable' };
-  }
-
-  const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
-  if (!authorization || !isUiamBearerCredential(authorization)) {
-    return { status: 'unavailable' };
-  }
-
-  const user = getCurrentUser(request);
-  if (!user || isMinimallyAuthenticatedUser(user) || !user.username) {
-    return { status: 'unavailable' };
-  }
-
-  if (
-    user.authentication_realm?.name !== ELASTIC_CLOUD_SSO_REALM_NAME ||
-    user.authentication_realm.domain
-  ) {
-    return { status: 'unavailable' };
-  }
-
-  return { status: 'derived', profileId: getCloudUserProfileId(user.username) };
-};
 
 export class UserProfileService {
   private authz?: AuthorizationServiceSetupInternal;
   private license?: SecurityLicense;
+  private uiamEnabled = false;
   private resolveUiamApiKeyProfileId?: UiamApiKeyProfileIdResolver;
   constructor(private readonly logger: Logger) {}
 
@@ -246,6 +179,7 @@ export class UserProfileService {
     getPrincipal,
     uiam,
   }: UserProfileServiceStartParams) {
+    this.uiamEnabled = Boolean(uiam);
     this.resolveUiamApiKeyProfileId =
       uiam &&
       createUiamApiKeyProfileIdResolver({
@@ -254,18 +188,16 @@ export class UserProfileService {
         logger: this.logger,
       });
 
-    const resolutionDeps: UserProfileResolutionDeps = {
-      clusterClient,
-      session,
-      getCurrentUser,
-      getPrincipal,
-      uiamEnabled: Boolean(uiam),
-    };
-
     return {
       activate: this.activate.bind(this, clusterClient),
-      getCurrent: this.getCurrent.bind(this, resolutionDeps),
-      getCurrentProfileId: this.getCurrentProfileId.bind(this, resolutionDeps),
+      getCurrent: this.getCurrent.bind(this, clusterClient, session, getCurrentUser, getPrincipal),
+      getCurrentProfileId: this.getCurrentProfileId.bind(
+        this,
+        clusterClient,
+        session,
+        getCurrentUser,
+        getPrincipal
+      ),
       bulkGet: this.bulkGet.bind(this, clusterClient),
       getApiKeyProfileId: this.getApiKeyProfileId.bind(this, clusterClient),
       update: this.update.bind(this, clusterClient),
@@ -337,6 +269,11 @@ export class UserProfileService {
     throw new Error('Failed to activate user profile, max retries exceeded.');
   }
 
+  /**
+   * Determines the type of authorization from the Authorization header.
+   * @param authHeader The Authorization header value
+   * @returns The type of authorization ('basic', 'apikey', 'bearer', or null if none match)
+   */
   private getAuthHeaderType(
     authHeader: string | string[] | undefined
   ): 'basic' | 'apikey' | 'bearer' | null {
@@ -457,6 +394,61 @@ export class UserProfileService {
   }
 
   /**
+   * Resolves the user profile ID for a Bearer-authenticated request. Derives the ID for UIAM Bearer
+   * users in the Elastic Cloud SSO realm without a security domain, marks service account and
+   * anonymous principals as not applicable, and leaves other Bearer tokens unresolved.
+   */
+  private getCurrentUserProfileIdViaBearer(
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
+    request: KibanaRequest
+  ): Pick<ResolvedCurrentUserProfileId, 'profileId' | 'profileIdIsDerived' | 'notApplicable'> {
+    const principal = getPrincipal(request);
+    if (!principal) {
+      return {};
+    }
+
+    switch (principal.type) {
+      case 'service_account':
+      case 'anonymous':
+        return { notApplicable: true };
+      case 'api_key':
+        return {};
+      case 'user':
+        break;
+      default: {
+        const exhaustiveCheck: never = principal;
+        throw new Error(`Unhandled principal type: ${String(exhaustiveCheck)}`);
+      }
+    }
+
+    if (request.isFakeRequest || !this.uiamEnabled) {
+      return {};
+    }
+
+    const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+    if (!authorization || !isUiamBearerCredential(authorization)) {
+      return {};
+    }
+
+    const user = getCurrentUser(request);
+    if (
+      !user ||
+      isMinimallyAuthenticatedUser(user) ||
+      !user.username ||
+      user.authentication_realm?.name !== ELASTIC_CLOUD_SSO_REALM_NAME ||
+      user.authentication_realm.domain
+    ) {
+      return {};
+    }
+
+    return {
+      profileId: getCloudUserProfileId(user.username),
+      profileIdIsDerived: true,
+    };
+  }
+
+  /**
    * See {@link UserProfileServiceStartInternal} for documentation.
    */
   private async getApiKeyProfileId(
@@ -556,13 +548,25 @@ export class UserProfileService {
     });
   }
 
+  /**
+   * Resolves the profile identifier of the current user extracted from the specified request, without fetching the
+   * full user profile document from Elasticsearch. Shared by {@link getCurrent} and {@link getCurrentProfileId}.
+   * @param clusterClient The cluster client
+   * @param session Session service instance
+   * @param getCurrentUser Function that returns the `AuthenticatedUser` bound to the request, if any
+   * @param getPrincipal Function that returns the `AuthenticatedPrincipal` bound to the request, if any
+   * @param request The HTTP request
+   * @param recordFailure Callback used to record the caller's own failure telemetry. Only invoked when the Basic
+   * auth activation step throws, since that's the one path that can fail before a `profileId` is determined.
+   */
   private async resolveCurrentUserProfileId(
-    deps: UserProfileResolutionDeps,
+    clusterClient: IClusterClient,
+    session: PublicMethodsOf<Session>,
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     request: KibanaRequest,
     recordFailure: (telemetry: GetCurrentTelemetry) => void
   ): Promise<ResolvedCurrentUserProfileId> {
-    const { clusterClient, session, getCurrentUser, getPrincipal, uiamEnabled } = deps;
-
     if (!this.license?.isEnabled()) {
       this.logger.debug(
         'Skipping user profile retrieval: security features are disabled in Elasticsearch.'
@@ -640,36 +644,25 @@ export class UserProfileService {
           request
         ));
       } else if (authType === 'bearer') {
-        const bearerResolution = resolveBearerProfileId({
-          request,
-          uiamEnabled,
+        let notApplicable: boolean | undefined;
+        ({ profileId, profileIdIsDerived, notApplicable } = this.getCurrentUserProfileIdViaBearer(
           getCurrentUser,
           getPrincipal,
-        });
+          request
+        ));
 
-        switch (bearerResolution.status) {
-          case 'not_applicable':
-            this.logger.debug(
-              `Skipping user profile retrieval for non-user Bearer principal [fake=${!!fakeRequestProfileResolution}].`
-            );
-            return { telemetry: {}, notApplicable: true };
-          case 'unavailable':
-            this.logger.debug(
-              `Cannot derive user profile id for Bearer request [fake=${!!fakeRequestProfileResolution}].`
-            );
-            break;
-          case 'derived':
-            this.logger.debug(
-              `Derived user profile id for UIAM Bearer request [fake=${!!fakeRequestProfileResolution}].`
-            );
-            profileId = bearerResolution.profileId;
-            profileIdIsDerived = true;
-            break;
-          default: {
-            const exhaustiveCheck: never = bearerResolution;
-            throw new Error(`Unhandled bearer profile resolution: ${String(exhaustiveCheck)}`);
-          }
+        if (notApplicable) {
+          this.logger.debug(
+            `Skipping user profile retrieval for non-user Bearer principal [fake=${!!fakeRequestProfileResolution}].`
+          );
+          return { telemetry: {}, notApplicable: true };
         }
+
+        this.logger.debug(
+          profileId
+            ? `Derived user profile id for UIAM Bearer request [fake=${!!fakeRequestProfileResolution}].`
+            : `Cannot derive user profile id for Bearer request [fake=${!!fakeRequestProfileResolution}].`
+        );
       }
     }
 
@@ -690,11 +683,19 @@ export class UserProfileService {
    * See {@link UserProfileServiceStart} for documentation.
    */
   private async getCurrent<D extends UserProfileData>(
-    deps: UserProfileResolutionDeps,
+    clusterClient: IClusterClient,
+    session: PublicMethodsOf<Session>,
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     { request, dataPath }: UserProfileGetCurrentParams
   ) {
-    const resolved = await this.resolveCurrentUserProfileId(deps, request, (telemetry) =>
-      this.recordGetCurrentFailure(telemetry)
+    const resolved = await this.resolveCurrentUserProfileId(
+      clusterClient,
+      session,
+      getCurrentUser,
+      getPrincipal,
+      request,
+      (telemetry) => this.recordGetCurrentFailure(telemetry)
     );
 
     if (resolved.notApplicable) {
@@ -721,7 +722,7 @@ export class UserProfileService {
 
     let body;
     try {
-      body = await deps.clusterClient.asInternalUser.security.getUserProfile({
+      body = await clusterClient.asInternalUser.security.getUserProfile({
         uid: profileId,
         data: dataPath ? prefixCommaSeparatedValues(dataPath, KIBANA_DATA_ROOT) : undefined,
       });
@@ -757,11 +758,19 @@ export class UserProfileService {
    * See {@link UserProfileServiceStart} for documentation.
    */
   private async getCurrentProfileId(
-    deps: UserProfileResolutionDeps,
+    clusterClient: IClusterClient,
+    session: PublicMethodsOf<Session>,
+    getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
+    getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     { request }: UserProfileGetCurrentProfileIdParams
   ): Promise<string | null> {
-    const resolved = await this.resolveCurrentUserProfileId(deps, request, (telemetry) =>
-      this.recordGetCurrentProfileIdFailure(telemetry)
+    const resolved = await this.resolveCurrentUserProfileId(
+      clusterClient,
+      session,
+      getCurrentUser,
+      getPrincipal,
+      request,
+      (telemetry) => this.recordGetCurrentProfileIdFailure(telemetry)
     );
 
     if (resolved.notApplicable) {
