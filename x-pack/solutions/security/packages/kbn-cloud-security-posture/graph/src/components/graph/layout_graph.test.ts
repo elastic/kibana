@@ -8,6 +8,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { NodeViewModel, EdgeViewModel } from '../types';
 import { layoutGraph } from './layout_graph';
+import { ENTITY_NODE_TOTAL_HEIGHT } from '../constants';
 
 describe('layoutGraph', () => {
   describe('fan-out scenario (one label → multiple targets)', () => {
@@ -416,6 +417,57 @@ describe('layoutGraph', () => {
       // Nodes should be laid out left-to-right (increasing X)
       expect(relNode!.position.x).toBeGreaterThan(entity1!.position.x);
       expect(entity2!.position.x).toBeGreaterThan(relNode!.position.x);
+    });
+  });
+
+  describe('fan-out target that has its own outgoing chain', () => {
+    it('should not move a target with a single-child chain into its sibling target', () => {
+      // Graph structure: Actor → Event → Target1
+      //                              └─→ Target2 → Relationship → Entity
+      const entity = (id: string): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: { id, label: id, color: 'primary', kind: 'entity', icon: 'storage' },
+      });
+      // Node and edge order as the graph API returns them (Dagre output depends on it).
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'rel',
+          type: 'relationship',
+          position: { x: 0, y: 0 },
+          data: { id: 'rel', label: 'Communicates with', kind: 'relationship' },
+        },
+        {
+          id: 'event',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'event', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('actor'),
+        entity('target1'),
+        entity('target2'),
+        entity('related'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        { id: 'target2-rel', source: 'target2', target: 'rel' },
+        { id: 'rel-related', source: 'rel', target: 'related' },
+        { id: 'event-target2', source: 'event', target: 'target2' },
+        { id: 'event-target1', source: 'event', target: 'target1' },
+        { id: 'actor-event', source: 'actor', target: 'event' },
+      ];
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const y = (id: string) => laidOut.find((n) => n.id === id)!.position.y;
+
+      // The layout reserves ENTITY_NODE_TOTAL_HEIGHT per entity card so cards never overlap;
+      // aligning target2's chain must not pull it closer to its sibling than that.
+      expect(Math.abs(y('target1') - y('target2'))).toBeGreaterThanOrEqual(
+        ENTITY_NODE_TOTAL_HEIGHT
+      );
+
+      // The chain hanging off target2 stays horizontally aligned with it.
+      expect(y('related')).toBe(y('target2'));
     });
   });
 });

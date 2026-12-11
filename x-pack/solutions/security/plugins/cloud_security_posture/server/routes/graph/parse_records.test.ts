@@ -11,8 +11,9 @@ import {
   type EventNodeDataModel,
   type ConnectorGroupNodeDataModel,
 } from '@kbn/cloud-security-posture-common/types/graph/latest';
-import { parseRecords } from './parse_records';
-import type { EventEdge, RelationshipEdge } from './types';
+import { enrichEventDocData, parseRecords, regroupEvents } from './parse_records';
+import type { EntityEnrichmentFields } from './fetch_entity_enrichment';
+import type { EntityRecord, EventEdge, EventEsqlRow, RelationshipEdge } from './types';
 
 const mockLogger = {
   trace: jest.fn(),
@@ -1921,6 +1922,94 @@ describe('parseRecords', () => {
       expect(eventNodes.length).toBe(2);
       expect(eventNodes[0].parentId).toBeUndefined();
       expect(eventNodes[1].parentId).toBeUndefined();
+    });
+  });
+
+  describe('pinned actor and pinned target in the same event', () => {
+    const alice = 'user:alice@example.com@okta';
+    const host2 = 'host:okta-demo-host-2';
+    const host3 = 'host:okta-demo-host-3';
+    const docId = 'd1';
+
+    // Both hosts share type AND sub-type so only the pinned columns keep them apart.
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      [alice, { name: 'Alice', type: 'Identity', subType: 'Okta User' }],
+      [host2, { name: 'okta-demo-host-2', type: 'Host', subType: 'Linux Server' }],
+      [host3, { name: 'okta-demo-host-3', type: 'Host', subType: 'Linux Server' }],
+    ]);
+
+    const buildRow = (targetEntityId: string, pinnedTarget: string | null): EventEsqlRow => ({
+      action: 'application.user_membership.add',
+      actorEntityId: alice,
+      targetEntityId,
+      isOrigin: false,
+      isOriginAlert: false,
+      isAlert: false,
+      pinnedEvent: null,
+      pinnedActor: alice,
+      pinnedTarget,
+      badge: 1,
+      docs: [`{"id":"${docId}","type":"event"}`],
+      docIds: [docId],
+      alertDocIds: [],
+      nonAlertDocIds: [docId],
+      actorDocData: `{"id":"${alice}","type":"entity","sourceFields":{}}`,
+      targetDocData: `{"id":"${targetEntityId}","type":"entity","sourceFields":{}}`,
+      targetDocMap: [`${targetEntityId}\n${docId}`],
+    });
+
+    // The origin entity as fetchEntities returns it, fetched separately from the events.
+    const hostTwoEntityRecord: EntityRecord = {
+      id: host2,
+      name: 'okta-demo-host-2',
+      type: 'Host',
+      sub_type: 'Linux Server',
+      docData: JSON.stringify({
+        id: host2,
+        type: 'entity',
+        entity: { availableInEntityStore: true },
+      }),
+    };
+
+    it('renders the pinned origin target once, with an edge, and keeps its sibling separate', () => {
+      // Rows exactly as the events query returns them with alice and host-2 pinned.
+      const rows = [buildRow(host2, host2), buildRow(host3, null)];
+      const events = enrichEventDocData(regroupEvents(rows, enrichmentMap), enrichmentMap);
+
+      const result = parseRecords(mockLogger, events, [], [hostTwoEntityRecord]);
+
+      const entityNodes = result.nodes.filter((n): n is EntityNodeDataModel => n.kind === 'entity');
+
+      // Exactly one node stands for host-2, and it is the ungrouped host-2 node.
+      const hostTwoNodes = entityNodes.filter((n) =>
+        n.documentsData?.some((doc) => doc.id === host2)
+      );
+      expect(hostTwoNodes).toHaveLength(1);
+      expect(hostTwoNodes[0].id).toBe(host2);
+      expect(result.edges.some((edge) => edge.target === host2)).toBe(true);
+
+      // host-3 is its own node with an incoming edge.
+      const hostThreeNodes = entityNodes.filter((n) =>
+        n.documentsData?.some((doc) => doc.id === host3)
+      );
+      expect(hostThreeNodes).toHaveLength(1);
+      expect(hostThreeNodes[0].id).toBe(host3);
+      expect(result.edges.some((edge) => edge.target === host3)).toBe(true);
+
+      // Nothing is merged into a grouped node.
+      expect(entityNodes.some((n) => n.count === 2)).toBe(false);
+
+      // alice is a single node with an outgoing edge.
+      const aliceNodes = entityNodes.filter((n) => n.id === alice);
+      expect(aliceNodes).toHaveLength(1);
+      expect(result.edges.some((edge) => edge.source === alice)).toBe(true);
+
+      // No entity node is left without an edge.
+      for (const node of entityNodes) {
+        expect(
+          result.edges.some((edge) => edge.source === node.id || edge.target === node.id)
+        ).toBe(true);
+      }
     });
   });
 });

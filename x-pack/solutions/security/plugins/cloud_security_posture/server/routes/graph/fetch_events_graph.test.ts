@@ -194,6 +194,60 @@ describe('fetchEvents', () => {
     expect(keys.filter((k) => k.startsWith('og_alrt_id'))).toEqual(['og_alrt_id0']);
   });
 
+  describe('pinned columns', () => {
+    const fetchWithPinnedIds = async (pinnedIds?: string[]) => {
+      await fetchEvents({
+        esClient,
+        logger,
+        start: 0,
+        end: 1000,
+        originEventIds: [],
+        showUnknownTarget: false,
+        indexPatterns: ['valid_index'],
+        spaceId: 'default',
+        esQuery: undefined,
+        pinnedIds,
+      });
+      return esClient.asCurrentUser.helpers.esql.mock.calls[0][0];
+    };
+
+    it('groups by one pinned column per role so a pinned actor cannot hide a pinned target', async () => {
+      const { query } = await fetchWithPinnedIds(['host:host-2', 'user:alice']);
+
+      // Only observable as the query string: the STATS BY keys and what each pinned column tests
+      expect(query).toMatch(
+        /BY action,\s*isOrigin,\s*isOriginAlert,\s*pinnedEvent,\s*pinnedActor,\s*pinnedTarget\s*\|/
+      );
+      expect(query).toContain(
+        'pinnedEvent = CASE(COALESCE(_id, "") IN (?pinned_id0, ?pinned_id1), _id, null)'
+      );
+      expect(query).toContain(
+        'pinnedActor = CASE(COALESCE(actorEntityId, "") IN (?pinned_id0, ?pinned_id1), actorEntityId, null)'
+      );
+      expect(query).toContain(
+        'pinnedTarget = CASE(COALESCE(targetEntityId, "") IN (?pinned_id0, ?pinned_id1), targetEntityId, null)'
+      );
+      expect(query).toContain(
+        'CASE(pinnedEvent IS NULL AND pinnedActor IS NULL AND pinnedTarget IS NULL, 1, 0)'
+      );
+    });
+
+    it('passes pinnedIds to the query params as pinned_id{idx}', async () => {
+      const { params } = await fetchWithPinnedIds(['host:host-2', 'user:alice']);
+
+      expect(params).toEqual([{ pinned_id0: 'host:host-2' }, { pinned_id1: 'user:alice' }]);
+    });
+
+    it('leaves every pinned column null when nothing is pinned', async () => {
+      const { query, params } = await fetchWithPinnedIds(undefined);
+
+      expect(query).toMatch(
+        /pinnedEvent = TO_STRING\(null\),\s*pinnedActor = TO_STRING\(null\),\s*pinnedTarget = TO_STRING\(null\)/
+      );
+      expect(params).toEqual([]);
+    });
+  });
+
   describe('Target entity filtering', () => {
     it('should filter unknown targets in ES|QL when showUnknownTarget is false', async () => {
       await fetchEvents({
@@ -331,7 +385,9 @@ const buildEventEsqlRow = (
     isOrigin: false,
     isOriginAlert: false,
     isAlert,
-    pinned: null,
+    pinnedEvent: null,
+    pinnedActor: null,
+    pinnedTarget: null,
     badge: 1,
     docs: [`{"id":"${docId}","type":"event"}`],
     docIds: [docId],
@@ -727,19 +783,17 @@ describe('regroupEvents', () => {
       actorEntityId: 'user:alice',
       action: 'aaa-action',
       isOrigin: false,
-      pinned: null,
     });
     const recordB = buildEventEsqlRow({
       actorEntityId: 'user:bob',
       action: 'zzz-action',
       isOrigin: true,
-      pinned: null,
     });
     const recordC = buildEventEsqlRow({
       actorEntityId: 'user:charlie',
       action: 'mmm-action',
       isOrigin: false,
-      pinned: 'user:charlie',
+      pinnedActor: 'user:charlie',
     });
 
     const result = regroupEvents([recordA, recordB, recordC], new Map());
@@ -747,6 +801,103 @@ describe('regroupEvents', () => {
     expect(result[0].action).toBe('zzz-action');
     expect(result[1].action).toBe('mmm-action');
     expect(result[2].action).toBe('aaa-action');
+  });
+
+  it.each([
+    ['pinnedEvent', { pinnedEvent: 'doc-pinned' }],
+    ['pinnedActor', { pinnedActor: 'user:alice' }],
+    ['pinnedTarget', { pinnedTarget: 'host:server1' }],
+  ] as const)(
+    'sorts an edge with only %s set before an unpinned edge of the same action',
+    (_column, pin) => {
+      const unpinned = buildEventEsqlRow({
+        actorEntityId: 'user:bob',
+        targetEntityId: 'host:server2',
+        isOrigin: true,
+      });
+      const pinned = buildEventEsqlRow({
+        actorEntityId: 'user:alice',
+        targetEntityId: 'host:server1',
+        isOrigin: false,
+        ...pin,
+      });
+
+      const result = regroupEvents([unpinned, pinned], new Map());
+
+      expect(result.map((edge) => edge.actorNodeId)).toEqual(['user:alice', 'user:bob']);
+    }
+  );
+
+  describe('pinned actor and pinned target of the same event', () => {
+    const alice = 'user:alice@example.com@okta';
+    const host2 = 'host:okta-demo-host-2';
+    const host3 = 'host:okta-demo-host-3';
+    const docId = 'd1';
+    const docs = [`{"id":"${docId}","type":"event"}`];
+
+    // Both hosts share type AND sub-type so the type/sub-type regroup alone would merge them.
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      [alice, { name: 'Alice', type: 'Identity', subType: 'Okta User' }],
+      [host2, { name: 'okta-demo-host-2', type: 'Host', subType: 'Linux Server' }],
+      [host3, { name: 'okta-demo-host-3', type: 'Host', subType: 'Linux Server' }],
+    ]);
+
+    const buildRow = (overrides: Partial<EventEsqlRow> & Pick<EventEsqlRow, 'targetEntityId'>) =>
+      buildEventEsqlRow({
+        actorEntityId: alice,
+        action: 'application.user_membership.add',
+        docIds: [docId],
+        docs,
+        nonAlertDocIds: [docId],
+        alertDocIds: [],
+        ...overrides,
+      });
+
+    it('isolates the pinned target when the actor is pinned too, instead of grouping both hosts', () => {
+      // Rows exactly as the events query returns them with alice and host-2 pinned: the same
+      // document, split in two by the pinnedTarget column.
+      const rows = [
+        buildRow({ targetEntityId: host2, pinnedActor: alice, pinnedTarget: host2 }),
+        buildRow({ targetEntityId: host3, pinnedActor: alice, pinnedTarget: null }),
+      ];
+
+      const result = regroupEvents(rows, enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      // Raw host ids, never a grouped (hashed) target node.
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([host2, host3]);
+      for (const edge of result) {
+        expect(edge.actorNodeId).toBe(alice);
+        expect(edge.eventNodeId).toBe(docId);
+        expect(edge.targetIdsCount).toBe(1);
+      }
+    });
+
+    it('isolates the pinned target when only the target is pinned', () => {
+      const rows = [
+        buildRow({ targetEntityId: host2, pinnedTarget: host2 }),
+        buildRow({ targetEntityId: host3 }),
+      ];
+
+      const result = regroupEvents(rows, enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([host2, host3]);
+      expect(result[0].targetNodeId).toBe(host2);
+      expect(result[0].pinnedTarget).toBe(host2);
+      expect(result[1].pinnedTarget).toBeNull();
+    });
+
+    it('keeps same-type targets grouped when only the actor is pinned', () => {
+      const rows = [buildRow({ targetEntityId: [host2, host3], pinnedActor: alice })];
+
+      const result = regroupEvents(rows, enrichmentMap);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].targetNodeId).toBe(hashIds([host2, host3]));
+      expect(result[0].targetIdsCount).toBe(2);
+      expect(result[0].pinnedActor).toBe(alice);
+    });
   });
 
   it('sums badge and unions docs across pre-aggregated rows of the same type group', () => {
@@ -763,7 +914,9 @@ describe('regroupEvents', () => {
         isOrigin: false,
         isOriginAlert: false,
         isAlert: false,
-        pinned: null,
+        pinnedEvent: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 3,
         docs: ['{"id":"d1"}', '{"id":"d2"}', '{"id":"d3"}'],
         docIds: ['d1', 'd2', 'd3'],
@@ -780,7 +933,9 @@ describe('regroupEvents', () => {
         isOrigin: false,
         isOriginAlert: false,
         isAlert: false,
-        pinned: null,
+        pinnedEvent: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 2,
         docs: ['{"id":"d4"}', '{"id":"d5"}'],
         docIds: ['d4', 'd5'],
