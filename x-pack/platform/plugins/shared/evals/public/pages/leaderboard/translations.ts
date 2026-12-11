@@ -366,6 +366,22 @@ export const getModelDetailsTooltip = (partialRuns: number) =>
     values: { partialRuns },
   });
 
+export const COLUMN_QUALITY_TIER = i18n.translate('xpack.evals.leaderboard.columns.qualityTier', {
+  defaultMessage: 'Quality tier',
+});
+
+export const COLUMN_EFFICIENCY = i18n.translate('xpack.evals.leaderboard.columns.efficiency', {
+  defaultMessage: 'Efficiency',
+});
+
+export const COLUMN_EFFICIENCY_TOOLTIP = i18n.translate(
+  'xpack.evals.leaderboard.columns.efficiencyTooltip',
+  {
+    defaultMessage:
+      'How often this model beats the other ranked models on the measurements in this table (fewer tokens, lower latency, fewer tool calls), averaged over them. 100% means it was the leanest on every one. Rows are sorted by it. It does not change the quality ranking.',
+  }
+);
+
 export const COLUMN_COMPLETED = i18n.translate('xpack.evals.leaderboard.columns.completed', {
   defaultMessage: 'Completed',
 });
