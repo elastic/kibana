@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { KbnError } from '@kbn/kibana-utils-plugin/common';
+import { KbnError } from '@kbn/kibana-utils-common';
 
 export class NoSearchIdInSessionError extends KbnError {
   constructor() {

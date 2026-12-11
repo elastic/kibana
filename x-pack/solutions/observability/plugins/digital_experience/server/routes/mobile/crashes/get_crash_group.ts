@@ -5,24 +5,24 @@
  * 2.0.
  */
 
+import type { ComposerQuery } from '@elastic/esql';
 import { sumBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   CRASH_BREAKDOWN_TOP,
   CRASH_DELAY_MS,
-  crashEvents,
-  withCrashBreakdown,
+  sessionCrashEvents,
   withCrashFingerprint,
   withCrashGroup,
-  withCrashTypes,
   withLatestCrash,
   withStoredCrashGroup,
   type CrashBreakdownName,
   type CrashBreakdownRow,
+  type CrashGroupKind,
   type LatestCrashRow,
 } from '../../../../common/mobile/crash_groups';
 import { canBeComputedFingerprint } from '../../../../common/mobile/crash_fingerprint';
-import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { MOBILE_FIELDS, RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../../common/mobile/filters';
 import {
   SESSION_EVENTS_BEFORE_CRASH,
@@ -36,31 +36,46 @@ import type {
   MobileCrashGroupDetailResponse,
 } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
+import {
+  mobileCrashGroupBreakdownQuery,
+  mobileCrashGroupsScopeQuery,
+  mobileLatestCrashGroupSummaryQuery,
+} from '../../../lib/mobile/summary_queries';
 
 export interface GetCrashGroupParams {
   esClient: TracedElasticsearchClient;
   filters: MobilePanelFilters;
   fingerprint: string;
-  /** The group's type, as its list shows it, when the app knows it; `null` for none. */
-  crashType?: string | null;
   start: number;
   end: number;
   environment?: string;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
-/**
- * Whether a latest crash's type is its group's: a computed fingerprint hashes the type, as an
- * ingest-time one with the same rules does, while any other stored one can be of any type. The hash
- * joins the type and the frames with `|`, so only without another `|` in either can no crash of
- * another type have the same fingerprint.
- */
-const hasGroupType = ({
-  [RESULT_COLUMNS.storedFingerprint]: stored,
-  [RESULT_COLUMNS.computedFingerprint]: computed,
-  [RESULT_COLUMNS.computedFrames]: frames,
-  [RESULT_COLUMNS.exceptionType]: type,
-}: LatestCrashRow): boolean =>
-  !type?.includes('|') && !frames?.includes('|') && (!stored || stored === computed);
+interface LatestSummaryRow {
+  [RESULT_COLUMNS.sessionId]: string;
+  [RESULT_COLUMNS.lastSeen]: string;
+}
+
+/** The group's latest crash in one session, without fingerprinting a key only a stored one can be. */
+const latestCrashQuery = (
+  session: { serviceName: string; sessionId: string },
+  fingerprint: string,
+  kind: CrashGroupKind,
+  lastTime: number
+): ComposerQuery => {
+  const crashes = sessionCrashEvents(session, kind);
+  const group = canBeComputedFingerprint(fingerprint)
+    ? withCrashGroup(withCrashFingerprint(crashes), fingerprint)
+    : withStoredCrashGroup(crashes, fingerprint);
+  // Not a newer crash of the session that no summary has yet; the summary keeps milliseconds only
+  return withLatestCrash(
+    group.pipe`WHERE ${resultColumn('crashTime')} < TO_DATETIME(${{
+      crashTimeEnd: new Date(lastTime + 1).toISOString(),
+    }})`
+  );
+};
 
 const toBreakdown = (rows: CrashBreakdownRow[]): CrashBreakdown => {
   const top = rows
@@ -82,6 +97,9 @@ const toCrash = (row: LatestCrashRow): MobileCrash => ({
   osVersion: row[RESULT_COLUMNS.osVersion] ?? null,
   deviceModel: row[RESULT_COLUMNS.deviceModel] ?? null,
   sessionId: row[RESULT_COLUMNS.sessionId] ?? null,
+  durationMs: row[RESULT_COLUMNS.durationMs] ?? null,
+  thresholdMs: row[RESULT_COLUMNS.threshold] ?? null,
+  fatal: row[RESULT_COLUMNS.fatal] ?? null,
 });
 
 /** A session event as the browser's timeline has it, offset from the first one listed. */
@@ -128,76 +146,71 @@ const getEventsBefore = async (
 };
 
 /**
- * A crash group's detail in the range and filters: its latest crash, its crashes by release, OS
- * version and device model, and what the latest crash's session did before it.
+ * A crash group's detail in the range and filters: its crashes by release, OS version and device
+ * model from its crash group summaries, its latest crash, and what that crash's session did before
+ * it. The summaries locate the latest crash's session and time, so its record and events are read
+ * for that one session.
  */
 export const getCrashGroup = async ({
   esClient,
   filters,
   fingerprint,
-  crashType,
   start,
   end,
   environment,
+  kind = 'crashes',
 }: GetCrashGroupParams): Promise<Omit<MobileCrashGroupDetailResponse, 'isPartial'>> => {
-  // A key SHA256 can't print is only ever stored, so its group has no computed crash to look for.
-  const storedOnly = !canBeComputedFingerprint(fingerprint);
-  // `pipe` appends to the query it's called on, so each query starts from its own.
-  const groupCrashes = (types?: ReadonlyArray<string | null>) => {
-    const crashes = crashEvents({ ...filters, start, end });
-    if (storedOnly) {
-      return withStoredCrashGroup(crashes, fingerprint);
-    }
-    return withCrashGroup(
-      withCrashFingerprint(types ? withCrashTypes(crashes, types) : crashes),
-      fingerprint
-    );
-  };
-  const filter = timeFilter(start, end + CRASH_DELAY_MS, environment);
-  const latestOf = async (types?: ReadonlyArray<string | null>) => {
-    const [row] = await runEsql<LatestCrashRow>(
-      esClient,
-      'get_mobile_crash_group_latest',
-      withLatestCrash(groupCrashes(types), { computedFingerprint: !storedOnly }),
-      filter
-    );
-    return row;
-  };
-  // A known type only spares hashing the other crashes. The typed query keeps stored-fingerprint
-  // crashes of any type, so only a latest crash of the group's type proves it. Otherwise a newer
-  // computed crash of another type could be missed.
-  const typedLatest = async () => {
-    const typed = crashType === undefined ? undefined : await latestOf([crashType]);
-    return typed && hasGroupType(typed) ? typed : latestOf();
-  };
-  const latestRow = storedOnly ? await latestOf() : await typedLatest();
-  if (!latestRow) {
-    const none: CrashBreakdown = { top: [], other: 0 };
-    return {
-      latestCrash: null,
-      releases: none,
-      osVersions: none,
-      deviceModels: none,
-      beforeCrash: [],
-    };
-  }
-  const latestCrash = toCrash(latestRow);
-  // The group's computed crashes have the latest one's type when it's the group's, so the
-  // breakdowns only fingerprint the crashes of that type, and the stored ones.
-  const types = !storedOnly && hasGroupType(latestRow) ? [latestCrash.type] : undefined;
+  const { serviceName, osName, release } = filters;
+  const scope = mobileCrashGroupsScopeQuery({
+    serviceName,
+    osName,
+    release,
+    environment,
+    start,
+    end,
+    kind,
+  });
   const breakdown = (name: CrashBreakdownName) =>
     runEsql<CrashBreakdownRow>(
       esClient,
       `get_mobile_crash_group_${name}`,
-      withCrashBreakdown(groupCrashes(types), name),
-      filter
+      mobileCrashGroupBreakdownQuery(fingerprint, name, { start, end }),
+      scope
     ).then(toBreakdown);
 
-  const [releases, osVersions, deviceModels, beforeCrash] = await Promise.all([
+  const [[latest], releases, osVersions, deviceModels] = await Promise.all([
+    runEsql<LatestSummaryRow>(
+      esClient,
+      'get_mobile_crash_group_latest_summary',
+      mobileLatestCrashGroupSummaryQuery(fingerprint, { start, end }),
+      scope
+    ),
     breakdown('releases'),
     breakdown('osVersions'),
     breakdown('deviceModels'),
-    getEventsBefore(esClient, filters.serviceName, latestCrash),
   ]);
-  return { latestCrash, releases, osVersions, deviceModels, beforeCrash };
+  const breakdowns = { releases, osVersions, deviceModels };
+  if (!latest) {
+    return { latestCrash: null, ...breakdowns, beforeCrash: [] };
+  }
+
+  // A crash is sent at most `CRASH_DELAY_MS` after it happened; the window's end is exclusive.
+  const lastTime = Date.parse(latest[RESULT_COLUMNS.lastSeen]);
+  const [row] = await runEsql<LatestCrashRow>(
+    esClient,
+    'get_mobile_crash_group_latest',
+    latestCrashQuery(
+      { serviceName, sessionId: latest[RESULT_COLUMNS.sessionId] },
+      fingerprint,
+      kind,
+      lastTime
+    ),
+    timeFilter(lastTime, lastTime + CRASH_DELAY_MS + 1, undefined)
+  );
+  if (!row) {
+    return { latestCrash: null, ...breakdowns, beforeCrash: [] };
+  }
+  const latestCrash = toCrash(row);
+  const beforeCrash = await getEventsBefore(esClient, serviceName, latestCrash);
+  return { latestCrash, ...breakdowns, beforeCrash };
 };

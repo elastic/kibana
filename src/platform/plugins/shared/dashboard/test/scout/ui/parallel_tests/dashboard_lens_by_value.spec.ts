@@ -11,6 +11,7 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { PageObjects } from '@kbn/scout';
 import {
+  DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_KIBANA_ARCHIVE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TITLE,
@@ -51,10 +52,16 @@ spaceTest.describe('Lens by-value panels (dashboard)', { tag: tags.deploymentAgn
     await pageObjects.dashboard.removePanel(LENS_BASIC_TITLE);
   };
 
-  spaceTest('by-value panel retains count after edit', async ({ pageObjects }) => {
+  spaceTest('by-value panel retains count after edit', async ({ page, pageObjects }) => {
     await spaceTest.step('add by value panel', async () => {
       await addByValueLensPanel(pageObjects);
       expect(await pageObjects.dashboard.getPanelCount()).toBe(1);
+    });
+
+    await spaceTest.step('cloned panel has no accessibility violations', async () => {
+      await pageObjects.toasts.dismissAll();
+      const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+      expect(violations).toStrictEqual([]);
     });
 
     const originalPanelCount = await pageObjects.dashboard.getPanelCount();

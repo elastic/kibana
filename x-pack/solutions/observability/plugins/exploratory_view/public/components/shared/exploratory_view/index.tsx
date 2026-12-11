@@ -13,7 +13,7 @@ import {
   createKbnUrlStateStorage,
   withNotifyOnErrors,
   createSessionStorageStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { TypedLensByValueInput } from '@kbn/lens-plugin/public';
 import { useBreadcrumbs, useTrackPageview } from '@kbn/observability-shared-plugin/public';
 import { ExploratoryView } from './exploratory_view';

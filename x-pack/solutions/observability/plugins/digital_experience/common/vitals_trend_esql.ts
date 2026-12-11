@@ -38,8 +38,8 @@ export const vitalEventConditions = (
   ...applicationConditions(params),
   `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_WEB_VITAL)}`,
   // The SDK names the vitals in upper case, as the searches match it whatever its case.
-  `TO_LOWER(${SOURCE_WEB_VITAL_NAME_FIELD}) == ${escapeStringValue(vital)}`,
-  `${SOURCE_WEB_VITAL_VALUE_FIELD} IS NOT NULL`,
+  `TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})) == ${escapeStringValue(vital)}`,
+  `TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}) IS NOT NULL`,
 ];
 
 /**
@@ -64,7 +64,7 @@ export const vitalTrendQuery = (
     `| WHERE ${conditions.join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-    `| STATS ${p75} = PERCENTILE(${SOURCE_WEB_VITAL_VALUE_FIELD}, 75) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`,
+    `| STATS ${p75} = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`,
     `| SORT ${time}`,
   ].join('\n');
 };

@@ -59,7 +59,6 @@
       "esUiShared",
       "fieldFormats",
       "kibanaReact",
-      "kibanaUtils",
       "lens",
       "maps",
       "savedObjectsFinder",
