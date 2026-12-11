@@ -142,7 +142,25 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(findStepByName(workflow.steps, 'persist_gate_rejection')).toBeDefined();
     expect(findStepByName(workflow.steps, 'stop_rejected_report')).toMatchObject({
       type: 'loop.continue',
-      if: 'variables.gate_is_intelligence: false',
+      if: expect.any(String),
+    });
+  });
+
+  describe('gate reject condition', () => {
+    it('uses the same condition to persist and to stop', () => {
+      const persist = findStepByName(workflow.steps, 'persist_gate_rejection') as { if?: string };
+      const stop = findStepByName(workflow.steps, 'stop_rejected_report') as { if?: string };
+      expect(persist.if).toBeTruthy();
+      expect(persist.if).toBe(stop.if);
+    });
+
+    it('persists the model is_intelligence verdict instead of a hard-coded false', () => {
+      const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+        with?: { body?: { doc?: { extracted?: { gate?: { is_intelligence?: unknown } } } } };
+      };
+      expect(step.with?.body?.doc?.extracted?.gate?.is_intelligence).toBe(
+        '${{ variables.gate_is_intelligence }}'
+      );
     });
   });
 

@@ -378,6 +378,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
             closePopover={closePopover}
             panelPaddingSize="none"
             anchorPosition="downLeft"
+            panelStyle={{ maxHeight: '80vh', overflowY: 'auto' }}
             repositionOnScroll
           >
             <AlertRowActionMenu

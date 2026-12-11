@@ -174,6 +174,24 @@ describe('RangeSliderControlApi', () => {
     });
   });
 
+  describe('isAwaitingFilters', () => {
+    const isAwaiting = (state: Partial<RangeSliderControlState>) =>
+      factory.isAwaitingFilters?.({
+        ...DEFAULT_RANGE_SLIDER_STATE,
+        ...state,
+      } as RangeSliderControlState);
+
+    test.each<[string, Partial<RangeSliderControlState>, boolean]>([
+      ['required with no value', { required: true }, true],
+      ['required with an empty range', { required: true, value: ['', ''] }, true],
+      ['required with a numeric lower bound', { required: true, value: ['5', ''] }, false],
+      ['required with a numeric upper bound', { required: true, value: ['', '10'] }, false],
+      ['not required', { required: false, value: ['', ''] }, false],
+    ])('when %s', (_title, state, expected) => {
+      expect(isAwaiting(state)).toBe(expected);
+    });
+  });
+
   describe('selected range has no results', () => {
     test('should display invalid state', async () => {
       totalResults = 0; // simulate no results by returning hits total of zero

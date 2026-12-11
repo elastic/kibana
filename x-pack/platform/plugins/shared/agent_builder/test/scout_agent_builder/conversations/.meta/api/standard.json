@@ -1,5 +1,5 @@
 {
-  "sha1": "56175c6bf81e3e0bf0063da8232c881b8dbe6e32",
+  "sha1": "c1636d6140cc0a19b5e5fbc2a602aa0c16b09ab2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1441,8 +1441,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-a9826dfa290a4a8",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 400 for a cut at an event that is not a message or an end",
+      "id": "7f6e5f5e0a18156-2db0fec25d2db8e",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 400 for a cut at an event that is not an agent response",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",

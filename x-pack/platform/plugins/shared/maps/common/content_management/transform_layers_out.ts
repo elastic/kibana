@@ -8,7 +8,11 @@
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import { SOURCE_TYPES } from '../constants';
 import type { ESQLSourceDescriptor } from '../descriptor_types';
+import { isMapsOwnedSource } from './is_maps_owned_source';
 import type { StoredLayer } from '../../server';
+
+// Query state contains Elasticsearch DSL. Keys must be returned as stored.
+const SKIP_SNAKE_CASE_KEYS = ['query', 'whereQuery'] as const;
 
 export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
@@ -27,6 +31,25 @@ export function transformLayersOut(layers: StoredLayer[]) {
         };
         transformed.sourceDescriptor = restOfSource;
       }
+      if (isMapsOwnedSource(transformed.sourceDescriptor)) {
+        transformed.sourceDescriptor = convertCamelCasedKeysToSnakeCase(
+          transformed.sourceDescriptor,
+          SKIP_SNAKE_CASE_KEYS
+        ) as typeof transformed.sourceDescriptor;
+      }
+    }
+    if ('joins' in transformed && Array.isArray(transformed.joins)) {
+      transformed.joins = transformed.joins.map((join) =>
+        join.right && isMapsOwnedSource(join.right)
+          ? {
+              ...join,
+              right: convertCamelCasedKeysToSnakeCase(
+                join.right,
+                SKIP_SNAKE_CASE_KEYS
+              ) as typeof join.right,
+            }
+          : join
+      );
     }
     return transformed;
   });

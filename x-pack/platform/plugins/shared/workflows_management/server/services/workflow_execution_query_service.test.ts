@@ -665,6 +665,96 @@ describe('WorkflowExecutionQueryService', () => {
     });
   });
 
+  describe('getDescendantExecutionStatusCounts', () => {
+    it('aggregates the runs below each given execution by status, in one search', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: { hits: [] },
+        aggregations: {
+          byAncestor: {
+            buckets: [
+              {
+                key: 'root',
+                byStatus: { buckets: [{ key: 'waiting_for_input', doc_count: 2 }] },
+              },
+            ],
+          },
+        },
+      } as any);
+      const accessControlFilter = { bool: { must_not: [{ terms: { workflowId: ['hidden'] } }] } };
+
+      const counts = await service.getDescendantExecutionStatusCounts(
+        {
+          executionIds: ['root', 'other', 'root'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          accessControlFilter,
+        },
+        'my-space'
+      );
+
+      expect(counts).toEqual({ root: { waiting_for_input: 2 } });
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+      const call = mockEsClient.search.mock.calls[0][0] as any;
+      expect(call.size).toBe(0);
+      expect(call.query.bool.must).toEqual([
+        { terms: { 'executionChain.executionId': ['root', 'other'] } },
+        buildWorkflowExecutionsSpaceFilter('my-space'),
+        accessControlFilter,
+        { terms: { status: [ExecutionStatus.WAITING_FOR_INPUT] } },
+      ]);
+      expect(call.query.bool.must_not).toEqual([{ exists: { field: 'stepId' } }]);
+      expect(call.aggs.byAncestor.terms).toEqual({
+        field: 'executionChain.executionId',
+        include: ['root', 'other'],
+        size: 2,
+      });
+    });
+
+    it('counts every status when none is given', async () => {
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } } as any);
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).resolves.toEqual({});
+
+      const call = mockEsClient.search.mock.calls[0][0] as any;
+      expect(call.query.bool.must).toEqual([
+        { terms: { 'executionChain.executionId': ['root'] } },
+        buildWorkflowExecutionsSpaceFilter('s'),
+      ]);
+    });
+
+    it('returns no counts without querying when no execution ids are given', async () => {
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: [] }, 's')
+      ).resolves.toEqual({});
+      expect(mockEsClient.search).not.toHaveBeenCalled();
+    });
+
+    it('returns no counts when the executions index does not exist', async () => {
+      mockEsClient.search.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+          headers: {},
+          meta: {} as any,
+          warnings: [],
+        })
+      );
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).resolves.toEqual({});
+    });
+
+    it('rethrows any other search failure', async () => {
+      mockEsClient.search.mockRejectedValue(new Error('boom'));
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).rejects.toThrow('boom');
+    });
+  });
+
   describe('searchStepExecutions', () => {
     it('excludes input and output when not requested', async () => {
       mockEsClient.search.mockResolvedValue({ hits: { hits: [], total: { value: 0 } } } as any);
@@ -1865,6 +1955,21 @@ describe('WorkflowExecutionQueryService', () => {
             }),
           ],
         })
+      );
+    });
+
+    it('forces a refresh when the caller asks to refresh immediately', async () => {
+      mockStepDataClient.bulk.mockResolvedValueOnce({
+        errors: false,
+        items: [{ id: 'step-exec-1', index: '.workflows-step-executions', result: 'updated' }],
+      });
+
+      await service.markStepAsResponded('step-exec-1', 'run-1', audit, 'default', {
+        refreshImmediately: true,
+      });
+
+      expect(mockStepDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
       );
     });
 

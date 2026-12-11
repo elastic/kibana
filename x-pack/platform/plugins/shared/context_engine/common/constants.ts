@@ -39,6 +39,8 @@ export const AI_INDEX_KI_GROUPS_PATH = `${AI_INDEX_KI_LIST_PATH}/_groups`;
 /** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_histogram`. */
 export const AI_INDEX_KI_HISTOGRAM_PATH = `${AI_INDEX_KI_LIST_PATH}/_histogram`;
 export const KI_HISTOGRAM_DAYS = 30;
+/** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_type_counts`. */
+export const AI_INDEX_KI_TYPE_COUNTS_PATH = `${AI_INDEX_KI_LIST_PATH}/_type_counts`;
 export const SESSION_EVENTS_SAVE_PATH = `${PUBLIC_API_PATH}/memory/_save_event`;
 export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
 export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
@@ -69,6 +71,10 @@ export const KI_SUMMARY_PAGE_SIZE = 0;
 /** Default and maximum number of type groups in a KI groups response. */
 export const DEFAULT_KI_GROUPS = 5;
 export const MAX_KI_GROUPS = 10;
+/** Upper bound of distinct types a KI type counts response returns. Matches the ES|QL default row limit. */
+export const MAX_KI_TYPE_COUNTS = 1000;
+/** The most patterns a KI type counts `types` filter takes. */
+export const MAX_KI_TYPE_COUNTS_PATTERNS = 20;
 /** The most types an `exclude_types` filter takes: the tile types plus the "Other" groups. */
 export const MAX_KI_EXCLUDE_TYPES = DEFAULT_KI_GROUPS + MAX_KI_GROUPS;
 /** Default and maximum number of preview rows per KI type group. */

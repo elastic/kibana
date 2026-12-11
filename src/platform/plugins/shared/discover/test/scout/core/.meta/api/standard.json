@@ -1,0 +1,98 @@
+{
+  "sha1": "4fd2af76e1087d64cbc2eddc13402713ffa89c9d",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "e36294ce69657a8-0e5b64dd09bc652",
+      "title": "Discover session change history through the internal routes records the signed-in user as the actor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history_internal.spec.ts",
+        "line": 48,
+        "column": 81
+      }
+    },
+    {
+      "id": "e36294ce69657a8-7981cd640fceea5",
+      "title": "Discover session change history through the internal routes keeps an explicit inline data view ID in the recorded snapshot",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history_internal.spec.ts",
+        "line": 86,
+        "column": 16
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-9bd57d925624dc5",
+      "title": "Discover session change history records create and update events and advances the stored sequence",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 44,
+        "column": 5
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-8a665538a0fa87a",
+      "title": "Discover session change history does not consume a sequence for an update that changes nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 73,
+        "column": 9
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-fd076c153d979e9",
+      "title": "Discover session change history records a delete event and continues the sequence when the ID is recreated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 99,
+        "column": 14
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-3bb8a0fe40dc9cd",
+      "title": "Discover session change history scopes events and the recreated sequence to the space of the session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 125,
+        "column": 9
+      }
+    }
+  ]
+}

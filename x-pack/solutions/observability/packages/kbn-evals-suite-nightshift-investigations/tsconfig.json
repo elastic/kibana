@@ -19,6 +19,7 @@
     "@kbn/repo-info",
     "@kbn/fs",
     "@kbn/nightshift-decision-trees",
+    "@kbn/nightshift-investigation-evaluators",
     "@kbn/nightshift-investigations-plugin",
     "@kbn/nightshift-shared",
     "@kbn/agentic-investigations-plugin",

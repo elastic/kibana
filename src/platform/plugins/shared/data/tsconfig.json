@@ -25,7 +25,6 @@
     "@kbn/share-plugin",
     "@kbn/inspector-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/field-formats-plugin",
     "@kbn/data-views-plugin",
     "@kbn/screenshot-mode-plugin",
@@ -74,6 +73,9 @@
     "@kbn/zod",
     "@kbn/licensing-plugin",
     "@kbn/ui-callout",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-server",
   ],
   "exclude": ["target/**/*"]
 }

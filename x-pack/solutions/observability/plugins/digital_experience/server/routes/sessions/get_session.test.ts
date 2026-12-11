@@ -86,7 +86,7 @@ const summaryResponse = (
 });
 
 const sessionSource = (times: { start_time?: string; end_time?: string }) => ({
-  session: { id: 'abc' },
+  session: { id: 'abc', sampling_rate: 1 },
   service: { name: 'web' },
   ...times,
 });

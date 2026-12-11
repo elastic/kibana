@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { forbidden, internal, notFound } from '@hapi/boom';
+import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
 import type { Logger } from '@kbn/core/server';
 import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
 import { i18n } from '@kbn/i18n';
@@ -25,6 +25,7 @@ import {
   SESSION_VISITS_MAX_PER_REQUEST,
   type SessionDetailResponse,
   type SessionListResponse,
+  type SessionReplayEventsResponse,
   type SessionsStatus,
   type SessionsStatusResponse,
   type SessionVisitMatchesResponse,
@@ -56,6 +57,7 @@ import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
+import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
@@ -64,6 +66,8 @@ export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
+export const SESSION_REPLAY_EVENTS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events';
 export const SESSION_VISITS_ENDPOINT =
   'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visits';
 export const SESSION_VISIT_MATCHES_ENDPOINT =
@@ -389,6 +393,7 @@ const listRoute = createDigitalExperienceServerRoute({
           withJsErrors: z.stringbool().optional(),
           withFailedRequests: z.stringbool().optional(),
           withFrustration: z.stringbool().optional(),
+          withReplay: z.stringbool().optional(),
           frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
           frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
           minDurationMs: durationMs(),
@@ -426,6 +431,7 @@ const listRoute = createDigitalExperienceServerRoute({
       withJsErrors,
       withFailedRequests,
       withFrustration,
+      withReplay,
       frustrationTarget,
       frustrationPage,
       minDurationMs,
@@ -441,6 +447,7 @@ const listRoute = createDigitalExperienceServerRoute({
           withJsErrors,
           withFailedRequests,
           withFrustration,
+          withReplay,
           frustrationTarget,
           frustrationPage,
           minDurationMs,
@@ -552,6 +559,42 @@ const visitMatchesRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** A cursor holds a tab id and the sort values of one record, far below this. */
+const REPLAY_CURSOR_MAX_LENGTH = 2048;
+
+const replayEventsRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_REPLAY_EVENTS_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      // Optional as a request without a query string has none; the first page has no cursor.
+      query: z
+        .object({ cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional() })
+        .optional(),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
+    const { elasticsearch } = await context.core;
+    try {
+      return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        cursor: params.query?.cursor,
+        logger,
+      });
+    } catch (error) {
+      if (error instanceof InvalidReplayCursorError) {
+        throw badRequest(error.message);
+      }
+      throw toReadError(error, logger, `the replay of session [${params.path.sessionId}]`);
+    }
+  },
+});
+
 /** The sessions routes, keyed by endpoint; `plugin.ts` registers them. */
 export const sessionsRouteRepository = {
   ...statusRoute,
@@ -559,6 +602,7 @@ export const sessionsRouteRepository = {
   ...disableRoute,
   ...listRoute,
   ...detailRoute,
+  ...replayEventsRoute,
   ...visitsRoute,
   ...visitMatchesRoute,
 };

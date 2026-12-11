@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
 import { SEARCH_BOOST_APP_ID } from '../common/constants';
 import { SearchBoostPage } from './components/search_boost_page';
+import { SearchBoostServicesProvider } from './services_context';
 import type { IndexManagementServices, SearchBoostStartDependencies } from './types';
 
 export const renderApp = (
@@ -38,15 +39,16 @@ export const renderApp = (
       : undefined;
   root.render(
     core.rendering.addContext(
-      <QueryClientProvider client={queryClient}>
-        <Router history={history}>
-          <SearchBoostPage
-            http={core.http}
-            canEdit={core.application.capabilities[SEARCH_BOOST_APP_ID]?.save === true}
-            indexManagement={indexManagementServices}
-          />
-        </Router>
-      </QueryClientProvider>
+      <SearchBoostServicesProvider services={core}>
+        <QueryClientProvider client={queryClient}>
+          <Router history={history}>
+            <SearchBoostPage
+              canEdit={core.application.capabilities[SEARCH_BOOST_APP_ID]?.save === true}
+              indexManagement={indexManagementServices}
+            />
+          </Router>
+        </QueryClientProvider>
+      </SearchBoostServicesProvider>
     )
   );
 

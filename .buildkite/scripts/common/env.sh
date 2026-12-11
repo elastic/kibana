@@ -24,6 +24,10 @@ export DOCS_REPO_CACHE_DIR="$HOME/.docs-repos"
 if [[ -d /opt/local-ssd/buildkite ]]; then
   export TMPDIR="/opt/local-ssd/buildkite/tmp"
   mkdir -p "$TMPDIR"
+  # @swc/core unpacks its native addon into a cache dir and rejects group- or
+  # world-writable ones without the sticky bit. $HOME/.cache (775) and this
+  # TMPDIR (775, under a 777 /opt/local-ssd) both fail, so use /tmp instead.
+  export SWC_NATIVE_BINDING_CACHE="/tmp"
 fi
 
 if command -v jq >/dev/null 2>&1; then

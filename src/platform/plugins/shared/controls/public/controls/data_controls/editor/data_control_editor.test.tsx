@@ -95,11 +95,13 @@ describe('Data control editor', () => {
     controlId,
     controlType,
     initialDefaultPanelTitle,
+    parentApi = dashboardApi,
   }: {
     initialState?: Partial<DataControlState>;
     controlId?: string;
     controlType?: string;
     initialDefaultPanelTitle?: string;
+    parentApi?: unknown;
   }) => {
     dataViewsService.get = jest.fn().mockResolvedValue(mockDataView);
     (uiActionsService as Writable<typeof uiActionsService>).getTriggerActions = jest
@@ -112,7 +114,7 @@ describe('Data control editor', () => {
           ariaLabelledBy="control-editor-title-input"
           onCancel={() => {}}
           onSave={() => {}}
-          parentApi={dashboardApi}
+          parentApi={parentApi}
           initialState={
             {
               values_source: ControlValuesSource.FIELD,
@@ -326,6 +328,72 @@ describe('Data control editor', () => {
       expect(customSettings).not.toBeInTheDocument();
       const valuesSourceSelect = controlEditor.queryByTestId('control-editor-values-source-select');
       expect(valuesSourceSelect).not.toBeInTheDocument();
+    });
+  });
+
+  describe('required selections capability', () => {
+    const pinningApi = (isPinned: boolean) => ({
+      ...dashboardApi,
+      pinPanel: jest.fn(),
+      unpinPanel: jest.fn(),
+      addPinnedPanel: jest.fn(),
+      panelIsPinned: jest.fn().mockReturnValue(isPinned),
+    });
+
+    const getCanBeRequired = (controlEditor: RenderResult) =>
+      controlEditor.getByTestId('optionsListCustomSettings').getAttribute('data-can-be-required');
+
+    describe.each([
+      {
+        mode: 'new control',
+        mount: (parentApi: unknown) => mountComponent({ parentApi }),
+      },
+      {
+        mode: 'existing control',
+        mount: (parentApi: unknown) =>
+          mountComponent({
+            initialState: { field_name: 'machine.os.raw' },
+            controlType: 'optionsList',
+            controlId: 'testId',
+            parentApi,
+          }),
+      },
+    ])('$mode', ({ mode, mount }) => {
+      // a new control is pinned whenever the parent can pin; an existing one asks `panelIsPinned`
+      const isNew = mode === 'new control';
+
+      test.each([
+        {
+          scenario: 'pinned, in a container that enforces required filters',
+          parentApi: { ...pinningApi(true), supportsRequiredFilters: true },
+          expected: true,
+        },
+        {
+          scenario: 'pinned, in a container that does not enforce required filters',
+          parentApi: { ...pinningApi(true), supportsRequiredFilters: false },
+          expected: false,
+        },
+        {
+          scenario: 'pinned, in a container that does not declare required filter support',
+          parentApi: pinningApi(true),
+          expected: false,
+        },
+        {
+          scenario: 'not pinned, in a container that enforces required filters',
+          parentApi: { ...pinningApi(false), supportsRequiredFilters: true },
+          // new controls are pinned whenever the parent can pin, regardless of `panelIsPinned`
+          expected: isNew,
+        },
+        {
+          scenario: 'in a container that enforces required filters but cannot pin panels',
+          parentApi: { ...dashboardApi, supportsRequiredFilters: true },
+          expected: false,
+        },
+      ])('canBeRequired is $expected when $scenario', async ({ parentApi, expected }) => {
+        const controlEditor = await mount(parentApi);
+        if (isNew) await selectField(controlEditor, 'machine.os.raw');
+        expect(getCanBeRequired(controlEditor)).toBe(String(expected));
+      });
     });
   });
 });

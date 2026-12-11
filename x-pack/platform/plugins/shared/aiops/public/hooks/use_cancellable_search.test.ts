@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { Observable } from 'rxjs';
 import { RequestCancellationManager } from '@kbn/ml-cancellable-search';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 
 import { useAiopsAppContext } from './use_aiops_app_context';
 import { useCancellableSearch } from './use_cancellable_search';

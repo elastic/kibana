@@ -6,16 +6,6 @@
  */
 
 import type { z } from '@kbn/zod';
-import type {
-  mapsCreateOptionsSchema,
-  mapsCreateResultSchema,
-  mapsSearchOptionsSchema,
-  mapsUpdateOptionsSchema,
-} from './cm_services';
+import type { mapsSearchOptionsSchema } from './cm_services';
 
-export type MapsCreateOptions = z.output<typeof mapsCreateOptionsSchema>;
-export type MapsUpdateOptions = z.output<typeof mapsUpdateOptionsSchema>;
 export type MapsSearchOptions = z.output<typeof mapsSearchOptionsSchema>;
-
-export type MapsCreateOut = z.output<typeof mapsCreateResultSchema>;
-export type MapsUpdateOut = z.output<typeof mapsCreateResultSchema>;

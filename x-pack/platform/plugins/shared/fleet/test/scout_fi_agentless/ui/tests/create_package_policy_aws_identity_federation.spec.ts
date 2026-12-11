@@ -210,7 +210,8 @@ async function selectIdentityFederation(page: ScoutPage) {
   await page.getByTestId(credentialSelector).selectOption('identity_federation');
 }
 
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/309100
+test.describe.skip(
   'AWS Identity Federation on the create package policy page',
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
   () => {

@@ -146,7 +146,7 @@ export {
   type SteerMessageEvent,
   type SteerStatus,
 } from './steering';
-export { canStartThreadAt, threadCutAt } from './threads';
+export { canStartThreadAt } from './threads';
 export {
   ChatEventType,
   type ChatEventBase,

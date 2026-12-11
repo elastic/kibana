@@ -92,8 +92,18 @@ while read -r config; do
     echo "USE_CHROME_BETA was set - using google-chrome-beta"
     export TEST_BROWSER_BINARY_PATH="$(which google-chrome-beta)"
 
-    # download the beta version of chromedriver
-    export CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json -s | jq -r '.channels.Beta.version')
+    # Download the chromedriver that matches the google-chrome-beta installed on the
+    # agent. The live Beta channel can be a major version ahead of the agent image, and
+    # a chromedriver from another major version refuses to start a session.
+    CHROME_BETA_BUILD=$("$TEST_BROWSER_BINARY_PATH" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+    CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build.json -s | jq -r --arg build "$CHROME_BETA_BUILD" '.builds[$build].version // empty')
+
+    if [[ -z "$CHROMEDRIVER_VERSION" ]]; then
+      echo "No chromedriver published for Chrome Beta build $CHROME_BETA_BUILD, falling back to the Beta channel"
+      CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json -s | jq -r '.channels.Beta.version')
+    fi
+
+    export CHROMEDRIVER_VERSION
     export DETECT_CHROMEDRIVER_VERSION=false
     node node_modules/chromedriver/install.js --chromedriver-force-download
 

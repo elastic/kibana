@@ -46,6 +46,8 @@ jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
+// The player is tested in its package; it needs a browser to play.
+jest.mock('@kbn/session-replay-player', () => ({ SessionReplayPlayer: () => null }));
 
 const mockFetch = jest.fn();
 const mockDetail = jest.fn();
@@ -476,6 +478,72 @@ beforeEach(() => {
 });
 
 describe('SessionDetailPage', () => {
+  describe('session replay', () => {
+    const withReplay = (hasReplay: boolean | null) => {
+      const base = detail();
+      return { ...base, session: { ...base.session, hasReplay } };
+    };
+
+    it('plays the replay above the timeline when the session has one', async () => {
+      mockDetail.mockResolvedValue(withReplay(true));
+      renderPage();
+
+      const replay = await screen.findByTestId('digitalExperienceSessionReplay');
+      expect(screen.getByRole('heading', { name: 'Replay' })).toBeInTheDocument();
+      const timeline = screen.getByRole('heading', { name: 'Timeline' });
+      expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    describe('focus on the replay', () => {
+      const scrollIntoView = jest.fn();
+      beforeEach(() => {
+        scrollIntoView.mockClear();
+        window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      });
+
+      it('brings the replay into view and focuses it when the link asks for it', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage('&focus=replay');
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        await waitFor(() => expect(section).toHaveFocus());
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      });
+
+      it('leaves the page where it is without the focus', async () => {
+        mockDetail.mockResolvedValue(withReplay(true));
+        renderPage();
+
+        const section = await screen.findByTestId('digitalExperienceSessionReplaySection');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+        expect(section).not.toHaveFocus();
+      });
+
+      it('has nothing to focus when the session has no replay', async () => {
+        mockDetail.mockResolvedValue(withReplay(false));
+        renderPage('&focus=replay');
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+
+        expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'start' });
+      });
+    });
+
+    it.each([false, null])(
+      'leaves the replay out when the session has none (%s)',
+      async (hasReplay) => {
+        mockDetail.mockResolvedValue(withReplay(hasReplay));
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+        expect(screen.queryByTestId('digitalExperienceSessionReplay')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Replay' })).not.toBeInTheDocument();
+      }
+    );
+  });
+
   it('leads back to the sessions list it was opened from', async () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();
@@ -688,6 +756,26 @@ describe('SessionDetailPage', () => {
     expect(
       within(rail).getByTestId('digitalExperienceSessionsRailItem-first111')
     ).toHaveTextContent('1 frustration signal');
+  });
+
+  it('gives the sessions of the list that have a replay a button that opens it with the player in focus', async () => {
+    mockDetail.mockResolvedValue(detail());
+    mockList.mockResolvedValue({
+      sessions: [
+        { ...listedSession('abcdef123456', 'jane@example.com'), hasReplay: true },
+        { ...listedSession('first111', 'sam@example.com'), hasReplay: false },
+      ],
+      total: 2,
+      page: 0,
+      perPage: 25,
+    });
+    renderPage();
+
+    const rail = await screen.findByTestId('digitalExperienceSessionsRail');
+    await within(rail).findByTestId('digitalExperienceSessionsRailItem-first111');
+    const buttons = within(rail).getAllByTestId('digitalExperienceSessionPlayReplay');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('href')).toMatch(/\/sessions\/abcdef123456\?.*focus=replay/);
   });
 
   it('says a session without frustration signals was reported by EDOT Browser with detection', async () => {

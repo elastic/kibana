@@ -57,6 +57,8 @@ export const defaultDataControlComparators: StateComparators<DataControlState> =
   ignore_validations: (a: boolean | undefined, b: boolean | undefined) =>
     (a ?? DEFAULT_DATA_CONTROL_STATE.ignore_validations) ===
     (b ?? DEFAULT_DATA_CONTROL_STATE.ignore_validations),
+  required: (a: boolean | undefined, b: boolean | undefined) =>
+    (a ?? DEFAULT_DATA_CONTROL_STATE.required) === (b ?? DEFAULT_DATA_CONTROL_STATE.required),
 };
 
 export const defaultDataControlState: WithAllKeys<Omit<DataControlState, 'title'>> = {
@@ -100,7 +102,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
     defaultDataControlState,
     defaultDataControlComparators
   );
-
   const blockingError$ = new BehaviorSubject<Error | undefined>(undefined);
   function setBlockingError(error: Error | undefined) {
     blockingError$.next(error);
