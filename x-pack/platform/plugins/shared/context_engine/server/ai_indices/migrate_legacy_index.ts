@@ -39,7 +39,9 @@ export const migrateLegacyAiIndices = async ({
     query: { match_all: {} },
   });
   const total =
-    typeof response.hits.total === 'number' ? response.hits.total : response.hits.total?.value ?? 0;
+    typeof response.hits.total === 'number'
+      ? response.hits.total
+      : (response.hits.total?.value ?? 0);
   if (total > response.hits.hits.length) {
     throw new Error(
       `Legacy registry ${legacyAiIndicesIndexName} holds ${total} entries, above the ${MAX_MIGRATED_AI_INDICES} migration limit`
