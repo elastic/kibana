@@ -41,6 +41,8 @@ export interface EvalsSuiteSpecModelGroup {
 export interface EvalsSuiteMetadataEntry {
   id: string;
   name?: string;
+  /** Team channel that the weekly run posts this suite's failures to. */
+  slackChannel?: string;
   ciLabels?: string[];
   configPath?: string;
   serverConfigSet?: string;
