@@ -1262,6 +1262,22 @@
       "prUrl": "https://github.com/elastic/kibana/pull/307027"
     },
     {
+      "path": "/api/entity_analytics/privileged_user_monitoring/pad/install",
+      "method": "all",
+      "reason": "Intentional removal of the privileged access detection (PAD) install route. The PAD concept is removed with no replacement and the route was not marked deprecated. Approved in elastic/dev#3471, which lists both PAD routes as removed.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation",
+      "prUrl": "https://github.com/elastic/kibana/pull/309770"
+    },
+    {
+      "path": "/api/entity_analytics/privileged_user_monitoring/pad/status",
+      "method": "all",
+      "reason": "Intentional removal of the privileged access detection (PAD) status route. The PAD concept is removed with no replacement and the route was not marked deprecated. Approved in elastic/dev#3471, which lists both PAD routes as removed.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation",
+      "prUrl": "https://github.com/elastic/kibana/pull/309770"
+    },
+    {
       "path": "/api/dashboards",
       "method": "post",
       "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
@@ -1316,6 +1332,22 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-any-of-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/300369"
+    },
+    {
+      "path": "/api/detection_engine/signals/assignees",
+      "method": "post",
+      "reason": "False-positive: the request body changed from one object schema to a oneOf of two object schemas, so oasdiff reports the top-level type as empty. Both variants are objects. Every request that was valid before is still valid.",
+      "approvedBy": "@elastic/security-detection-engineering",
+      "oasdiffId": "request-body-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309461"
+    },
+    {
+      "path": "/api/detection_engine/signals/assignees",
+      "method": "post",
+      "reason": "False-positive: assignees and ids moved from the top-level schema into the oneOf variants, which oasdiff does not read into. assignees stays required in both variants, and ids stays required in the ids variant. No property left the wire contract.",
+      "approvedBy": "@elastic/security-detection-engineering",
+      "oasdiffId": "request-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309461"
     }
   ]
 }
