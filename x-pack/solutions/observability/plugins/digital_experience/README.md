@@ -1555,11 +1555,16 @@ themselves), when the task ran in the last 10 seconds, or, once a session was wr
 summaries are within 10 seconds of the sync delay. So any number of viewers make the task run at
 most that often.
 
-The Sessions tab checks for sessions while its list is empty and unfiltered: each check asks for a
-run and reads the status (again 3 seconds later when a run started). Checks wait 5 seconds at
-first, then up to 30, and stop after 5 minutes; refreshing the list starts them again. The list
-is fetched again only when `lastWriteAt` in the status changes, that is when a run wrote sessions,
-so an application with no sessions does not keep the list being queried.
+The Sessions tab checks for the first sessions while its list is empty and unfiltered, and only
+until a first session has been written (`lastWriteAt` is of the task, so it says nothing of one
+application once any wrote), while sessions are set up and healthy, and while the time range reaches
+the present. Each check asks for a run and reads the status (again 3 seconds later when a run
+started), unless a status request is still waiting for its answer. Checks wait 5 seconds at first,
+then up to 30, and stop after 5 minutes; refreshing the list starts them again. The list is
+fetched again only when `lastWriteAt` in the status changes, that is when a run wrote sessions, so
+an application with no sessions does not keep the list being queried. While sessions rebuild, the
+status is read every 2 seconds for the first 30 seconds of the rebuild and every 30 after that,
+however often a page is left and shown again.
 
 Until a run has written a session (`lastWriteAt` is `null` in the task state), it summarizes the
 events inside the sync delay too, in the same pass (`reachNow`), but keeps the checkpoint at the

@@ -187,6 +187,37 @@ describe('enableSessions', () => {
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
   });
 
+  it('fails only once every platform has settled, so a retry never overlaps with one still writing', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The browser's template fails at once, the mobile's is still on its way.
+    esClient.asInternalUser.indices.putIndexTemplate.mockImplementation((async ({
+      name,
+    }: {
+      name: string;
+    }) => {
+      if (name === SESSIONS_INDEX_TEMPLATE_NAME) {
+        throw new Error('template rejected');
+      }
+      await held;
+      return { acknowledged: true };
+    }) as never);
+
+    let outcome: 'pending' | 'failed' = 'pending';
+    const enabling = enable().catch((error) => {
+      outcome = 'failed';
+      return error;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(outcome).toBe('pending');
+
+    release();
+    expect(String(await enabling)).toContain('template rejected');
+    expect(outcome).toBe('failed');
+  });
+
   it('puts the mobile crash groups template and creates their week’s index, and the browser has none', async () => {
     await enable();
 

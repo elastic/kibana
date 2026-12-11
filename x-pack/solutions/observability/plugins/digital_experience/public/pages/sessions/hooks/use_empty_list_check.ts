@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 
 /**
  * How long to wait before each check of an empty list, the last one repeating: soon at first, as
@@ -38,8 +39,7 @@ export const useEmptyListCheck = ({
   const startedAt = useRef<number | null>(null);
   const [checks, setChecks] = useState(0);
   // Read when a check is due, so a new callback does not restart the wait.
-  const latestOnCheck = useRef(onCheck);
-  latestOnCheck.current = onCheck;
+  const latestOnCheck = useLatest(onCheck);
 
   const restart = useCallback(() => {
     startedAt.current = null;
@@ -67,7 +67,7 @@ export const useEmptyListCheck = ({
       latestOnCheck.current();
     }, wait);
     return () => clearTimeout(timer);
-  }, [isEmpty, checks]);
+  }, [isEmpty, checks, latestOnCheck]);
 
   return { restart };
 };

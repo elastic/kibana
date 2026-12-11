@@ -49,6 +49,7 @@ const mockStatus = ({
     loading: false,
     error: undefined,
     refresh: jest.fn(),
+    refreshIfIdle: jest.fn(),
     enable: jest.fn(),
     enabling: false,
     enableError: undefined,

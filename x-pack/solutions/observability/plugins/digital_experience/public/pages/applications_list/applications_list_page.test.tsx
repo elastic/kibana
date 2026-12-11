@@ -159,6 +159,7 @@ const mockSessionsStatus = (
     loading: false,
     error: undefined,
     refresh: refreshSessionsStatus,
+    refreshIfIdle: refreshSessionsStatus,
     enable: enableSessions,
     enabling: false,
     enableError: undefined,

@@ -20,13 +20,21 @@ export const RUN_FOLLOW_UP_MS = 3_000;
 export const useCheckForSessions = (onRefreshStatus: () => void): (() => void) => {
   const apiClient = useApiClient();
   const followUp = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(followUp.current), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(followUp.current);
+    };
+  }, []);
 
   return useCallback(() => {
     apiClient
       .fetch('POST /internal/digital_experience/sessions/run', {})
       .then(({ started }) => {
-        if (started) {
+        // A run answered after the tab was left has no one to read its status.
+        if (started && mounted.current) {
           clearTimeout(followUp.current);
           followUp.current = setTimeout(onRefreshStatus, RUN_FOLLOW_UP_MS);
         }

@@ -234,9 +234,9 @@ const renderTab = ({
 const searchParams = (history: MemoryHistory) =>
   Object.fromEntries(new URLSearchParams(history.location.search));
 
-const mockTimeRange = (rangeFrom: string) =>
+const mockTimeRange = (rangeFrom: string, rangeTo = 'now') =>
   jest.mocked(useTimeRange).mockReturnValue({
-    timeRange: { rangeFrom, rangeTo: 'now' },
+    timeRange: { rangeFrom, rangeTo },
     isTimeRangeInUrl: true,
     setTimeRange: jest.fn(),
   });
@@ -793,6 +793,35 @@ describe('SessionsTab', () => {
           .some(([, delay]) => EMPTY_LIST_CHECK_STEPS_MS.some((wait) => wait === delay))
       ).toBe(false);
       now.mockRestore();
+      setTimeoutSpy.mockRestore();
+    });
+
+    it.each([
+      [
+        'another application already had sessions written',
+        status({ lastWriteAt: '2026-10-20T10:06:00.000Z' }),
+      ],
+      ['the summaries are degraded', status({ health: 'degraded' })],
+    ])('does not check while %s', async (_, sessionsStatus) => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ sessionsStatus, list: emptyList });
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
+      setTimeoutSpy.mockRestore();
+    });
+
+    it('does not check for a range that ended in the past, which no new session can reach', async () => {
+      const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+      respondWith({ list: emptyList });
+      mockTimeRange('now-2d', 'now-1d');
+      renderTab();
+      await screen.findByTestId('digitalExperienceSessionsEmpty');
+
+      expect(waitingCheck(setTimeoutSpy)).toBeUndefined();
+      expect(fetchesOf(RUN_ENDPOINT)).toHaveLength(0);
       setTimeoutSpy.mockRestore();
     });
 

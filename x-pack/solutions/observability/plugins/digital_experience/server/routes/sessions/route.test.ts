@@ -894,7 +894,7 @@ describe('sessions routes', () => {
       const { result, logger } = runHandler(SESSIONS_RUN_ENDPOINT);
 
       expect(await result).toEqual({ started: false });
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(logger.debug).toHaveBeenCalledWith(
         'Could not run the sessions task now: Task Manager is down'
       );
     });

@@ -23,16 +23,27 @@ import { scheduleSessionsRetentionTask } from './sessions_retention_task';
 import { scheduleSessionsTask } from './sessions_task';
 
 /**
- * Runs a step for every platform at once: they share nothing, and the user waits for each round
- * trip to Elasticsearch and Task Manager while sessions are set up. Enabling again repeats what a
- * failed step left done.
+ * Waits for all of them, and throws the first failure only then: enabling again repeats what a
+ * failed step left done, and a retry made right away never overlaps with work still going on.
  */
-const forEachPlatform = async (
+const settleAll = async (work: ReadonlyArray<Promise<unknown>>) => {
+  const results = await Promise.allSettled(work);
+  const failed = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  );
+  if (failed) {
+    throw failed.reason;
+  }
+};
+
+/**
+ * Runs a step for every platform at once: they share nothing, and the user waits for each round
+ * trip to Elasticsearch and Task Manager while sessions are set up.
+ */
+const forEachPlatform = (
   platforms: readonly SessionsPlatform[],
   run: (platform: SessionsPlatform) => Promise<unknown>
-) => {
-  await Promise.all(platforms.map(run));
-};
+) => settleAll(platforms.map(run));
 
 /** The steps of enabling sessions after the privilege checks, in order. */
 export const SESSIONS_ENABLE_STEPS = ['credentials', 'template', 'index', 'task'] as const;
@@ -146,7 +157,7 @@ export const enableSessions = async ({
     })
   );
   await step('task', async () => {
-    await Promise.all([
+    await settleAll([
       forEachPlatform(platforms, (platform) =>
         scheduleSessionsTask({ platform, taskManager, request, settings })
       ),

@@ -27,6 +27,12 @@ export interface SessionsStatusState {
   loading: boolean;
   error: Error | undefined;
   refresh: () => void;
+  /**
+   * Refreshes unless a request is still waiting for its answer. A refresh aborts the request
+   * before it, so checks that come more often than a slow status answers would never let one
+   * through: whoever checks on a timer asks this way.
+   */
+  refreshIfIdle: () => void;
   /** Sets sessions up, again or back on, with the current user's access. */
   enable: () => Promise<void>;
   enabling: boolean;
@@ -141,33 +147,50 @@ export const useSessionsStatusState = ({
     }
     wasWatched.current = isWatched;
   }, [isWatched, rebuilding, refresh]);
+  const requestInFlight = useRef(false);
+  requestInFlight.current = loading;
+  const refreshIfIdle = useCallback(() => {
+    if (requestInFlight.current) {
+      return;
+    }
+    // Until the next render says so, for a second call in the same tick.
+    requestInFlight.current = true;
+    refresh();
+  }, [refresh]);
+
+  // The fast checks are for the first catch-up after setup, so the window runs from when the
+  // rebuild began, not from when a page came back to show it: leaving and returning during a long
+  // backfill doesn't start the fast checks over.
+  const rebuildStartedAt = useRef<number>();
   const [slowed, setSlowed] = useState(false);
   useEffect(() => {
-    if (!rebuilding || !isWatched) {
+    if (!rebuilding) {
+      rebuildStartedAt.current = undefined;
       setSlowed(false);
       return;
     }
-    const timer = setTimeout(() => setSlowed(true), STATUS_FAST_REFRESH_WINDOW_MS);
+    rebuildStartedAt.current ??= Date.now();
+    if (!isWatched) {
+      return;
+    }
+    const fastFor = rebuildStartedAt.current + STATUS_FAST_REFRESH_WINDOW_MS - Date.now();
+    if (fastFor <= 0) {
+      setSlowed(true);
+      return;
+    }
+    const timer = setTimeout(() => setSlowed(true), fastFor);
     return () => clearTimeout(timer);
   }, [rebuilding, isWatched]);
-  // A refresh aborts the request before it, so one still waiting for its answer is left to finish:
-  // checking over its head again and again would never let a slow status through.
-  const requestInFlight = useRef(false);
-  requestInFlight.current = loading;
   useEffect(() => {
     if (!rebuilding || !isWatched) {
       return;
     }
     const interval = setInterval(
-      () => {
-        if (!requestInFlight.current) {
-          refresh();
-        }
-      },
+      refreshIfIdle,
       slowed ? STATUS_SLOW_REFRESH_MS : STATUS_REFRESH_MS
     );
     return () => clearInterval(interval);
-  }, [rebuilding, isWatched, slowed, refresh]);
+  }, [rebuilding, isWatched, slowed, refreshIfIdle]);
 
   return {
     status,
@@ -175,6 +198,7 @@ export const useSessionsStatusState = ({
     loading: isRequested && (loading || (!status && !error)),
     error,
     refresh,
+    refreshIfIdle,
     enable,
     enabling,
     enableError,

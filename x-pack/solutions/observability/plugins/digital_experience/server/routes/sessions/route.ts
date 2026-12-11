@@ -450,7 +450,8 @@ const runRoute = createDigitalExperienceServerRoute({
     try {
       return { started: await runSessionsSoon({ taskManager, logger }) };
     } catch (error) {
-      logger.warn(`Could not run the sessions task now: ${describeError(error)}`);
+      // Every open empty tab asks every few seconds, so a task that can't be read doesn't flood the log.
+      logger.debug(`Could not run the sessions task now: ${describeError(error)}`);
       return { started: false };
     }
   },
