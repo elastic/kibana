@@ -2,9 +2,9 @@
 
 An external dataset is a federated data source (`FROM <dataset>`) backed by data in
 an external service, not an Elasticsearch index. Do not create an index, ingest
-pipeline, or data view. Do not call `platform.core.generate_esql`,
-`platform.core.get_index_mapping`, or `platform.core.search` on a dataset — they
-look up an index and fail or time out.
+pipeline, or data view. Do not call `platform.core.get_index_mapping` or
+`platform.core.search` on a dataset — they look up an index and fail or time out.
+`platform.core.generate_esql` resolves datasets and can be used normally.
 
 For format details (Parquet, NDJSON, CSV, TSV), schema inference, and dataset
 settings, call `platform.core.product_documentation` with query

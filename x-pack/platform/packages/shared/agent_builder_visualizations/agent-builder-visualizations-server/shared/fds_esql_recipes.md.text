@@ -1,24 +1,20 @@
 # ES|QL Data Federation — query recipes
 
-Copy one recipe into `target.esql` for a standalone chart, or into the
-dashboard panel `esql` field. Replace the placeholders with real column names
-from the profile step. Keep `@timestamp`, `?_tstart`, and `?_tend`.
+`platform.core.generate_esql` resolves datasets and can generate chart queries
+directly. Use it for dashboard panels and standalone charts.
+
+The recipes below cover the **discovery and profiling workflow** (steps 1–4 in
+the dataset discovery guide) and dataset-specific ES|QL patterns that the
+generator may not know.
 
 When using a recipe with `execute_esql`, pass the confirmed sample window as
 `time_range` so the tool binds `?_tstart`/`?_tend` to that window. Without an
 explicit `time_range`, the tool defaults to screen context or the last 24 hours,
 which may return no rows for historical partitions.
 
-**Placeholders:**
-- `<dataset>` — the external dataset name from `list_indices`
-- `<category>` — a low-cardinality column for grouping or filtering (distinct ≤ ~20)
-- `<dimension>` — any column used as a breakdown axis (may be higher cardinality)
-- `<measure>` — a numeric column for aggregation (SUM, AVG, etc.)
-- `<no_data_token>` — the sentinel value the user confirmed (e.g. `"-"`, `"NA"`, `""`)
-
 ---
 
-## Chart recipes
+## Discovery recipes
 
 ### probe
 
@@ -33,139 +29,45 @@ FROM <dataset>
 
 If 0 rows, step backward by one partition unit. Try at most 3 windows.
 
-### metric
-
-Use this for a dashboard KPI. The panel is one number. Do not add a trendline;
-that is a second query. A trend belongs in the xy-over-time recipe.
+### sample
 
 ```esql
 FROM <dataset>
-| KEEP @timestamp
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| STATS `Total` = COUNT(*)
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| LIMIT 20
 ```
 
-### metric with a filter
+### profile
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, <col_1>, <col_2>, <col_3>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| STATS rows = COUNT(*), <col_1>_nulls = COUNT(*) - COUNT(<col_1>), <col_1>_distinct = COUNT_DISTINCT(<col_1>), <col_2>_nulls = COUNT(*) - COUNT(<col_2>), <col_2>_distinct = COUNT_DISTINCT(<col_2>)
+```
+
+### frequent values
+
+For low-cardinality columns (`distinct` at most 20):
 
 ```esql
 FROM <dataset>
 | KEEP @timestamp, <category>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND <category> == "<accepted_value>"
-| STATS `Accepted` = COUNT(*)
-```
-
-### xy over time (dashboard and execute_esql)
-
-Use this in `platform.dashboard.generate_dashboard` as the panel `esql`, with
-`chartType: "xy"`. Also use it in `execute_esql` when sampling a time chart.
-Do not use it in `create_visualization`: `BUCKET` fails there. For a
-standalone chart, use the time-series table below.
-
-Say "bar", "area", or "line" in the panel `query` so Lens picks the series.
-A second series (for example a measure column) uses the same shape with `SUM`.
-
-```esql
-FROM <dataset>
-| KEEP @timestamp
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| STATS `Events` = COUNT(*) BY `Time` = BUCKET(@timestamp, 100, ?_tstart, ?_tend)
-```
-
-### xy horizontal bar (dashboard)
-
-Top-N breakdown on a dashboard. `chartType` is `xy`. Say "horizontal bar" in
-the panel `query`. Exclude the agreed "no data" token.
-
-```esql
-FROM <dataset>
-| KEEP @timestamp, <dimension>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND <dimension> != "<no_data_token>"
-| STATS `Count` = COUNT(*) BY <dimension>
-| SORT `Count` DESC
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| EVAL v = <category>
+| STATS n = COUNT(*) BY v
+| SORT n DESC
 | LIMIT 10
 ```
-
-### time-series table (create_visualization only)
-
-Use this only for a standalone chart in `create_visualization`. `BUCKET` fails
-in that tool. Use `data_table` and `DATE_TRUNC`. Do not use this on a
-dashboard; dashboard time series use the xy-over-time recipe.
-Keep `?_tstart` / `?_tend` so the chart responds to the time picker.
-Pick the interval from the window width: `1 minute` for 1h, `5 minutes` for
-multi-hour, `1 hour` for 1 day.
-
-```esql
-FROM <dataset>
-| KEEP @timestamp
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| EVAL minute = DATE_TRUNC(1 minute, @timestamp)
-| STATS `Events` = COUNT(*) BY minute
-| SORT minute ASC
-| LIMIT 1000
-```
-
-### xy by a category
-
-```esql
-FROM <dataset>
-| KEEP @timestamp, <category>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND <category> != "<no_data_token>"
-| EVAL cat = <category>
-| STATS `Count` = COUNT(*) BY cat
-| SORT `Count` DESC
-| LIMIT 10
-```
-
-### pie
-
-```esql
-FROM <dataset>
-| KEEP @timestamp, <category>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| EVAL label = <category>
-| STATS `Count` = COUNT(*) BY label
-| SORT `Count` DESC
-| LIMIT 10
-```
-
-Use `pie` only when the user confirmed the category and it has fewer than
-about 7 values. Otherwise use `xy`.
-
-### data_table
-
-```esql
-FROM <dataset>
-| KEEP @timestamp, <dimension>, <dimension_2>, <category>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-| SORT @timestamp DESC
-| LIMIT 100
-```
-
-### ratio
-
-```esql
-FROM <dataset>
-| KEEP @timestamp, <category>
-| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
-    AND <category> IN ("<value_1>", "<value_2>")
-| EVAL matched = CASE(<category> == "<value_2>", 1, 0)
-| STATS `Rate` = ROUND(100.0 * SUM(matched) / COUNT(*), 2)
-```
-
-The denominator is only the values the user said belong in it. Do not add
-NULL or a placeholder unless they said to.
 
 ---
 
-## Common ES|QL patterns
+## Dataset-specific ES|QL patterns
 
 ### sum of a text-format number
 
-Use this when the sample shows the column as `keyword`. A Parquet numeric
-column does not need the cast.
+On NDJSON, CSV, or TSV, the sample may show a numeric column as `keyword`.
+Cast before aggregating. Parquet numeric columns do not need this.
 
 ```esql
 FROM <dataset>
