@@ -279,10 +279,10 @@ describe('ProcessingNodeStats', () => {
   });
 
   describe('something went wrong: the stats could not be loaded', () => {
-    it('shows Error in place of the numbers', () => {
+    it('shows Failed in place of the numbers', () => {
       renderRow(ROUTE_SLOT, FAILED);
 
-      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Error');
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Failed');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
       expect(isShown('streamsCanvasProcessingNodeDuration')).toBe(false);
     });
@@ -303,7 +303,7 @@ describe('ProcessingNodeStats', () => {
     ])('replaces the numbers when there is %s', (_description, stats) => {
       renderRow(ROUTE_SLOT, stats, { health: LIVENESS_STATE.down });
 
-      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Error');
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Failed');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
     });
 

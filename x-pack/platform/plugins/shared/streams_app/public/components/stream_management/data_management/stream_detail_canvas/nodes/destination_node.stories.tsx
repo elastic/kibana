@@ -222,13 +222,13 @@ export const Waiting: Story = {
   args: { scenario: 'noData', isAwaitingActivity: true, data: ELASTICSEARCH },
 };
 
-/** The unit is down: red text in place of the stats, even though the window holds rows. */
-export const UnitDown: Story = {
+/** The unit is down: red text in place of the stats, even though the window holds rows. No tooltip. */
+export const SomethingWentWrongUnitDown: Story = {
   args: { scenario: 'data', healthScenario: 'down', data: ELASTICSEARCH },
 };
 
-/** The stats could not be loaded: red text, with the code and reason on hover. */
-export const StatsCouldNotBeLoaded: Story = {
+/** The stats could not be loaded: the same red text, with the code and reason on hover. */
+export const SomethingWentWrongStatsFailed: Story = {
   args: { scenario: 'kindError', data: ELASTICSEARCH },
 };
 
