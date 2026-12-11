@@ -206,6 +206,45 @@ describe('WHEN rendering Console output', () => {
     expect(addDanger).not.toHaveBeenCalled();
   });
 
+  it('SHOULD copy valid JSON, not triple-quoted text, when triple quotes are shown', async () => {
+    const rawJson = '{"script":"say \\"hi\\"\\nthere"}';
+    mockUseEditorReadContext.mockReturnValue({
+      settings: { fontSize: 14, tripleQuotes: true, wrapMode: false },
+    } as any);
+    mockUseRequestReadContext.mockReturnValue({
+      lastResult: {
+        data: [
+          {
+            request: { data: '', method: 'GET', path: '/' },
+            response: {
+              contentType: 'application/json',
+              statusCode: 200,
+              statusText: 'OK',
+              timeMs: 1,
+              value: rawJson,
+            },
+          },
+        ],
+      },
+    } as any);
+
+    render(
+      <I18nProvider>
+        <MonacoEditorOutput />
+      </I18nProvider>
+    );
+
+    await waitFor(() => expect(mockEditorValue).toContain('"""'));
+    mockSelectionEndLineNumber = mockEditorValue.split('\n').length;
+
+    await userEvent.click(screen.getByTestId('copyOutputButton'));
+
+    await waitFor(() => expect(mockCopyTextToClipboard).toHaveBeenCalled());
+    const copied = mockCopyTextToClipboard.mock.calls[0][0];
+    expect(copied).not.toContain('"""');
+    expect(JSON.parse(copied)).toEqual({ script: 'say "hi"\nthere' });
+  });
+
   it('SHOULD show an error when copying the selected output text fails', async () => {
     mockCopyTextToClipboard.mockResolvedValue(false);
 

@@ -168,4 +168,42 @@ describe('MonacoEditorOutputActionsProvider', () => {
 
     expect(getLastActionsCss()).toEqual({ visibility: 'visible', top: 1 });
   });
+
+  describe('getParsedOutput', () => {
+    const TRIPLE_QUOTED_RESPONSE = '{\n  "script": """say "hi"\nthere"""\n}';
+    const COLLAPSED_RESPONSE = '{\n  "script": "say \\"hi\\"\\nthere"\n}';
+
+    const selectAll = (value: string) => {
+      editor.getModel.mockReturnValue(createMockModel(value));
+      editor.getSelection.mockReturnValue({
+        startLineNumber: 1,
+        endLineNumber: value.split('\n').length,
+      } as monaco.Selection);
+    };
+
+    it('returns the displayed text, triple quotes included, by default', async () => {
+      selectAll(TRIPLE_QUOTED_RESPONSE);
+
+      expect(await provider.getParsedOutput()).toBe(`${TRIPLE_QUOTED_RESPONSE}\n`);
+    });
+
+    it('collapses triple-quoted strings into valid JSON when asked to', async () => {
+      selectAll(TRIPLE_QUOTED_RESPONSE);
+
+      const output = await provider.getParsedOutput({ collapseTripleQuotes: true });
+
+      expect(output).toBe(`${COLLAPSED_RESPONSE}\n`);
+      expect(JSON.parse(output)).toEqual({ script: 'say "hi"\nthere' });
+    });
+
+    it('collapses every selected response when several are shown', async () => {
+      const value = `# 200 OK\n${TRIPLE_QUOTED_RESPONSE}\n\n# 200 OK\n${TRIPLE_QUOTED_RESPONSE}`;
+      selectAll(value);
+
+      const output = await provider.getParsedOutput({ collapseTripleQuotes: true });
+
+      expect(output).not.toContain('"""');
+      expect(output.split(COLLAPSED_RESPONSE)).toHaveLength(3);
+    });
+  });
 });

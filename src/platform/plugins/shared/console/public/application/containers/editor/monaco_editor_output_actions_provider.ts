@@ -11,11 +11,14 @@ import type { CSSProperties } from 'react';
 import { debounce } from 'lodash';
 import type { DebouncedFunc } from 'lodash';
 import { monaco } from '@kbn/monaco';
+import { XJson } from '@kbn/es-ui-shared-plugin/public';
 import { createOutputParser } from '@kbn/monaco/src/languages/definitions/console/output_parser';
 
 import { getRequestEndLineNumber, getRequestStartLineNumber } from './utils/request';
 
 import type { AdjustedParsedRequest } from './types';
+
+const { collapseLiteralStrings } = XJson;
 
 const DEBOUNCE_HIGHLIGHT_WAIT_MS = 200;
 const OFFSET_EDITOR_ACTIONS = 1;
@@ -204,7 +207,14 @@ export class MonacoEditorOutputActionsProvider {
     this.editor.setSelection(new monaco.Selection(0, 0, 0, 0));
   }
 
-  public async getParsedOutput(): Promise<string> {
+  /**
+   * The selected responses as displayed. With `collapseTripleQuotes`, triple-quoted strings
+   * (shown instead of escaped JSON strings) are turned back into standard JSON
+   * strings in every selected response, so the text is valid JSON.
+   */
+  public async getParsedOutput({
+    collapseTripleQuotes = false,
+  }: { collapseTripleQuotes?: boolean } = {}): Promise<string> {
     const model = this.editor.getModel();
 
     if (!model) {
@@ -215,7 +225,7 @@ export class MonacoEditorOutputActionsProvider {
     const selectedRequests = await this.getSelectedParsedOutput();
 
     for (const request of selectedRequests) {
-      const dataString = model
+      const rawDataString = model
         .getValueInRange({
           startLineNumber: request.startLineNumber,
           startColumn: 1,
@@ -223,6 +233,9 @@ export class MonacoEditorOutputActionsProvider {
           endColumn: model.getLineMaxColumn(request.endLineNumber),
         })
         .trim();
+      const dataString = collapseTripleQuotes
+        ? collapseLiteralStrings(rawDataString)
+        : rawDataString;
 
       selectedRequestsString += dataString + '\n';
     }

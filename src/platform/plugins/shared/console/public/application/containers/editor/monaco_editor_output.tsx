@@ -209,7 +209,19 @@ export const MonacoEditorOutput: FunctionComponent = () => {
 
   const copyOutputCallback = useCallback(async () => {
     try {
-      const selectedText = await actionsProvider.current?.getParsedOutput();
+      // Triple-quoted strings are only a display format and are not valid JSON: copy standard
+      // JSON strings instead. Only when every response was expanded, so that other content
+      // types that merely contain triple quotes (CSV, text) are copied as they are.
+      const collapseTripleQuotes =
+        Boolean(data?.length) &&
+        (data ?? []).every(
+          ({ response: { contentType } }) =>
+            isMapboxVectorTile(contentType) ||
+            (readOnlySettings.tripleQuotes && isJSONContentType(contentType))
+        );
+      const selectedText = await actionsProvider.current?.getParsedOutput({
+        collapseTripleQuotes,
+      });
 
       if (selectedText === undefined || !(await copyTextToClipboard(selectedText))) {
         throw new Error('Could not copy to clipboard!');
@@ -232,7 +244,7 @@ export const MonacoEditorOutput: FunctionComponent = () => {
       // via the editor blur that the mousedown handler above now prevents).
       actionsProvider.current?.resetOutputActions();
     }
-  }, [notifications.toasts]);
+  }, [notifications.toasts, data, readOnlySettings.tripleQuotes]);
 
   return (
     <div
