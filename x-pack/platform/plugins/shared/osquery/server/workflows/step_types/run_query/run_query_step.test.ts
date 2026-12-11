@@ -618,7 +618,32 @@ describe('osquery.runQuery step', () => {
         const { state } = (await result) as { state: Record<string, unknown> };
 
         // Failures count consecutive reads: a later failure must not find the budget already spent.
-        expect(state).not.toHaveProperty('deadline_read_failures');
+        // The reset is a value, not a dropped key: the engine merges the returned state into the
+        // stored one, so an omitted key would keep its old count after a resume.
+        expect(state).toMatchObject({ deadline_read_failures: 0 });
+      });
+
+      it('counts a failure after a reset as the first one once the engine merged the state', async () => {
+        const deadline = insideGrace();
+        const stored = { deadline, deadline_read_failures: DEADLINE_READ_GRACE_POLLS };
+        const { result: succeeded } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: resultsRoute(0),
+          },
+          stored
+        );
+        const { state: returned } = (await succeeded) as { state: Record<string, unknown> };
+
+        // What the engine reads back on the next poll: the returned state merged over the stored one.
+        const { result: failed } = poll(
+          { [DETAILS]: () => apiError(502) },
+          { ...stored, ...returned }
+        );
+
+        expect(await failed).toEqual({
+          state: expect.objectContaining({ deadline_read_failures: 1 }),
+        });
       });
 
       it('retries a failed count read inside the grace', async () => {

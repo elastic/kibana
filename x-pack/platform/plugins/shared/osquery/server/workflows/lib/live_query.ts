@@ -226,10 +226,11 @@ export const readLiveQuery = async ({
       headers: PUBLIC_API_HEADERS,
     });
     details = body.data.queries;
-    // The retry budget counts consecutive failed reads: a successful one starts it over.
-    if (state.deadline_read_failures !== undefined) {
-      const { deadline_read_failures: _failures, ...rest } = state;
-      state = rest;
+    // The retry budget counts consecutive failed reads: a successful one starts it over. The engine
+    // persists the returned state as a partial update that merges into the stored one, so a dropped
+    // key would keep its old value after a resume: the reset has to be written as a value.
+    if (state.deadline_read_failures) {
+      state = { ...state, deadline_read_failures: 0 };
     }
   } catch (error) {
     // The action was dispatched, but this identity cannot read it back (needs `live_queries_read`)
