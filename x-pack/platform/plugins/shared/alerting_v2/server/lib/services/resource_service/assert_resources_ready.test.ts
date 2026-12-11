@@ -20,7 +20,20 @@ describe('assertResourcesReady', () => {
     expect(resourceManager.isReady).toHaveBeenCalledWith('r2');
   });
 
-  it('throws a retryable 503 ALERTING_NOT_READY when any resource is not ready', () => {
+  it('throws the initialization error when a resource failed', () => {
+    const resourceManager = createMockResourceManager();
+    const initializationError = new Error('invalid mapping');
+    resourceManager.isReady.mockImplementation((key) => key === 'r1');
+    resourceManager.getInitializationError.mockImplementation((key) =>
+      key === 'r3' ? initializationError : undefined
+    );
+
+    expect(() => assertResourcesReady(resourceManager, ['r1', 'r2', 'r3'])).toThrow(
+      initializationError
+    );
+  });
+
+  it('throws a retryable 503 ALERTING_NOT_READY when a resource is still initializing', () => {
     const resourceManager = createMockResourceManager();
     resourceManager.isReady.mockImplementation((key) => key !== 'r2');
 

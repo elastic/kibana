@@ -9,10 +9,7 @@ import { WaitForResourcesStep } from './wait_for_resources_step';
 import { collectStreamResults, createPipelineStream, createRulePipelineState } from '../test_utils';
 import { createRuleExecutionInput } from '../../test_utils';
 import { RuleExecutionCancellationError } from '../../execution_context';
-import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { createMockResourceManager } from '../../services/resource_service/resource_manager.mock';
-import { ResourceManager } from '../../services/resource_service/resource_manager';
-import type { IRetryService } from '../../services/retry_service/types';
 import { ALERT_ACTIONS_RESOURCE_KEY } from '../../../resources/datastreams/alert_actions';
 import { ALERT_EVENTS_RESOURCE_KEY } from '../../../resources/datastreams/alert_events';
 
@@ -51,26 +48,17 @@ describe('WaitForResourcesStep', () => {
   });
 
   it('stops waiting with a cancellation error when the task is cancelled', async () => {
-    const passthroughRetryService: IRetryService = { retry: (callback) => callback() };
-    const manager = new ResourceManager(
-      createLoggerService().loggerService,
-      passthroughRetryService
-    );
-    const neverReady = { initialize: () => new Promise<void>(() => {}) };
-    manager.registerResource(ALERT_EVENTS_RESOURCE_KEY, neverReady);
-    manager.registerResource(ALERT_ACTIONS_RESOURCE_KEY, neverReady);
-    manager.startInitialization();
-
     const controller = new AbortController();
+    resourceManager.waitForResources.mockImplementation(async () => {
+      controller.abort(new Error('task cancelled'));
+      throw controller.signal.reason;
+    });
     const state = createRulePipelineState({
       input: createRuleExecutionInput({ abortSignal: controller.signal }),
     });
 
-    const run = collectStreamResults(
-      new WaitForResourcesStep(manager).executeStream(createPipelineStream([state]))
-    );
-    controller.abort(new Error('task cancelled'));
-
-    await expect(run).rejects.toBeInstanceOf(RuleExecutionCancellationError);
+    await expect(
+      collectStreamResults(step.executeStream(createPipelineStream([state])))
+    ).rejects.toBeInstanceOf(RuleExecutionCancellationError);
   });
 });

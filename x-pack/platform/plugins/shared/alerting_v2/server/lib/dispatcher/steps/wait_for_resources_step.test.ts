@@ -7,8 +7,6 @@
 
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { createMockResourceManager } from '../../services/resource_service/resource_manager.mock';
-import { ResourceManager } from '../../services/resource_service/resource_manager';
-import type { IRetryService } from '../../services/retry_service/types';
 import { ALERT_ACTIONS_RESOURCE_KEY } from '../../../resources/datastreams/alert_actions';
 import { ALERT_EVENTS_RESOURCE_KEY } from '../../../resources/datastreams/alert_events';
 import { DispatcherPipeline } from '../execution_pipeline';
@@ -56,21 +54,16 @@ describe('WaitForResourcesStep', () => {
 
   it('ends the tick as aborted when the tick signal fires while waiting', async () => {
     const { loggerService } = createLoggerService();
-    const passthroughRetryService: IRetryService = { retry: (callback) => callback() };
-    const manager = new ResourceManager(loggerService, passthroughRetryService);
-    const neverReady = { initialize: () => new Promise<void>(() => {}) };
-    manager.registerResource(ALERT_EVENTS_RESOURCE_KEY, neverReady);
-    manager.registerResource(ALERT_ACTIONS_RESOURCE_KEY, neverReady);
-    manager.startInitialization();
-
     const controller = new AbortController();
-    const pipeline = new DispatcherPipeline([new WaitForResourcesStep(manager)]);
+    resourceManager.waitForResources.mockImplementation(async () => {
+      controller.abort();
+      throw controller.signal.reason;
+    });
 
-    const run = pipeline.execute(
+    const run = new DispatcherPipeline([step]).execute(
       createDispatcherPipelineInput({ signal: controller.signal }),
       loggerService
     );
-    controller.abort();
 
     await expect(run).resolves.toMatchObject({ completed: false, haltReason: 'aborted' });
   });

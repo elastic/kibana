@@ -10,15 +10,24 @@ import { ALERTING_ERROR_CODES } from '../../errors/error_codes';
 import type { ResourceManagerContract } from './resource_manager';
 
 /**
- * Throws a retryable 503 `ALERTING_NOT_READY` unless every resource is ready, without waiting:
- * initialization can retry for minutes, which a request must not sit through.
+ * Returns when every resource is ready, without waiting: initialization can retry for minutes,
+ * which a request must not sit through. Throws the error of a failed resource, or a retryable
+ * 503 `ALERTING_NOT_READY` while a resource is still initializing.
  */
 export const assertResourcesReady = (
-  resourceManager: Pick<ResourceManagerContract, 'isReady'>,
+  resourceManager: Pick<ResourceManagerContract, 'isReady' | 'getInitializationError'>,
   keys: readonly string[]
 ): void => {
-  if (keys.every((key) => resourceManager.isReady(key))) {
+  const notReady = keys.filter((key) => !resourceManager.isReady(key));
+  if (notReady.length === 0) {
     return;
+  }
+
+  for (const key of notReady) {
+    const error = resourceManager.getInitializationError(key);
+    if (error) {
+      throw error;
+    }
   }
 
   throw Boom.serverUnavailable('Alerting is not ready yet. Retry the request later.', {

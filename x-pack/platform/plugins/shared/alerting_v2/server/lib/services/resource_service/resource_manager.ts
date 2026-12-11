@@ -34,6 +34,8 @@ export interface ResourceManagerContract {
   startInitialization(options?: { resourceKeys?: string[] }): void;
   waitForResources(keys: readonly string[], options?: WaitForResourcesOptions): Promise<void>;
   isReady(key: string): boolean;
+  /** The error the resource failed with, or `undefined` unless it failed. */
+  getInitializationError(key: string): Error | undefined;
   ensureResourceReady(key: string): Promise<void>;
 }
 
@@ -130,6 +132,11 @@ export class ResourceManager implements ResourceManagerContract {
 
   public isReady(key: string): boolean {
     return this.resources.get(key)?.status === 'ready';
+  }
+
+  public getInitializationError(key: string): Error | undefined {
+    const state = this.resources.get(key);
+    return state?.status === 'failed' ? state.error : undefined;
   }
 
   /**

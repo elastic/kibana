@@ -126,6 +126,45 @@ describe('ResourceManager', () => {
     }
   });
 
+  describe('getInitializationError', () => {
+    it('returns the error of a failed resource', async () => {
+      const manager = createManager();
+      const error = new Error('Error initializing resource');
+      manager.registerResource(
+        'r1',
+        createInitializer(async () => {
+          throw error;
+        })
+      );
+      manager.startInitialization();
+      await expect(manager.waitForResources(['r1'])).rejects.toBe(error);
+
+      expect(manager.getInitializationError('r1')).toBe(error);
+    });
+
+    it('returns undefined for a resource that is initializing or ready', async () => {
+      const manager = createManager();
+      let finishInitialization = () => {};
+      manager.registerResource(
+        'r1',
+        createInitializer(
+          () =>
+            new Promise<void>((resolve) => {
+              finishInitialization = resolve;
+            })
+        )
+      );
+      manager.startInitialization();
+
+      expect(manager.getInitializationError('r1')).toBeUndefined();
+
+      finishInitialization();
+      await manager.waitForResources(['r1']);
+
+      expect(manager.getInitializationError('r1')).toBeUndefined();
+    });
+  });
+
   it('throws if ensureResourceReady is called for an unregistered resource', async () => {
     const manager = createManager();
     await expect(manager.ensureResourceReady('missing')).rejects.toThrow(

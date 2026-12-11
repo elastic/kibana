@@ -46,6 +46,8 @@ import type { StorageServiceContract } from '../services/storage_service/storage
 import { StorageServiceInternalToken } from '../services/storage_service/tokens';
 import { RequestSpaceIdToken } from '../services/spaces_service/tokens';
 
+const ALERT_EVENTS_CLIENT_RESOURCE_KEYS = [ALERT_EVENTS_RESOURCE_KEY] as const;
+
 function sha256(value: string) {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -128,7 +130,7 @@ export class AlertEventsClient {
     event: CreateAlertEventData,
     { abortSignal }: { abortSignal?: AbortSignal } = {}
   ): Promise<CreateAlertEventResponse> {
-    this.assertResourcesReady();
+    await this.ensureResourcesReady(abortSignal);
 
     const { source } = event;
     const groupHash = getGroupHash(event, this.spaceId);
@@ -215,8 +217,11 @@ export class AlertEventsClient {
    * `breached` unless the caller sends a `status`, and `type: 'signal'` keeps it away from
    * the dispatcher.
    */
-  public async createSignalEvent(event: CreateSignalEventData): Promise<CreateSignalEventResponse> {
-    this.assertResourcesReady();
+  public async createSignalEvent(
+    event: CreateSignalEventData,
+    { abortSignal }: { abortSignal?: AbortSignal } = {}
+  ): Promise<CreateSignalEventResponse> {
+    await this.ensureResourcesReady(abortSignal);
 
     // Validate here as well as in the workflow step, so direct callers of the client
     // cannot store a lifecycle status or a rule id. Any source is accepted, because only the
@@ -258,9 +263,20 @@ export class AlertEventsClient {
     return { group_hash: groupHash };
   }
 
-  /** The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing. */
-  private assertResourcesReady(): void {
-    assertResourcesReady(this.resourceManager, [ALERT_EVENTS_RESOURCE_KEY]);
+  /**
+   * The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing.
+   * Initialization can take minutes, so only a caller that can stop the wait, by passing a
+   * signal, waits for it; any other caller fails at once.
+   */
+  private async ensureResourcesReady(abortSignal: AbortSignal | undefined): Promise<void> {
+    if (!abortSignal) {
+      assertResourcesReady(this.resourceManager, ALERT_EVENTS_CLIENT_RESOURCE_KEYS);
+      return;
+    }
+
+    await this.resourceManager.waitForResources(ALERT_EVENTS_CLIENT_RESOURCE_KEYS, {
+      signal: abortSignal,
+    });
   }
 
   /**
