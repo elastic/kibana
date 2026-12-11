@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
+import {
+  CUSTOM_CONTENT_FORBIDDEN_FILTERS,
+  CUSTOM_CONTENT_UNESCAPED_TAGS,
+  CUSTOM_CONTENT_LIQUID_OPTIONS,
+} from '@kbn/custom-content-common';
 import type { ESQLColumn } from '@kbn/es-types';
+import { registerEscapedTags } from './escaped_tags';
 
 /**
  * Loaded on demand, so liquidjs is only fetched where custom content renders once nothing else
@@ -17,7 +22,15 @@ const getEngine = async () => {
   const { createSafeLiquidEngine } = await import('@kbn/liquid-engine');
   // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
   // is a parse error.
-  return createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  // A panel saved through the API never met the server's check, so the engine itself must keep
+  // escaping: a forbidden filter becomes the identity, and the output is escaped as for any value.
+  CUSTOM_CONTENT_FORBIDDEN_FILTERS.forEach((name) => liquid.registerFilter(name, (value) => value));
+  // Only `{{ }}` escapes. `echo` (also inside `liquid`) and `cycle` would write a value as markup, so
+  // they are made to escape it too, and a panel that already uses one keeps rendering (markup it
+  // wrote itself shows as text: the engine cannot tell the author's literal from data).
+  registerEscapedTags(liquid, CUSTOM_CONTENT_UNESCAPED_TAGS);
+  return liquid;
 };
 
 function isFiniteNumber(value: unknown): value is number {
