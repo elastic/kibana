@@ -29,7 +29,11 @@ describe('enableAlertZeroSettings', () => {
       expect.objectContaining({
         method: 'POST',
         body: {
-          changes: { 'contextEngine:enabled': true, 'genAiSettings:tokenUsageTracking': true },
+          changes: {
+            'securitySolution:alertAnalysisWorkflowEnabled': true,
+            'contextEngine:enabled': true,
+            'genAiSettings:tokenUsageTracking': true,
+          },
         },
       })
     );
@@ -38,6 +42,7 @@ describe('enableAlertZeroSettings', () => {
   it('writes nothing when every setting is overridden', async () => {
     const { kbn, request } = createRequester({
       'securitySolution:enableAlertZero': { isOverridden: true, userValue: true },
+      'securitySolution:alertAnalysisWorkflowEnabled': { isOverridden: true, userValue: true },
       'contextEngine:enabled': { isOverridden: true, userValue: true },
       'genAiSettings:tokenUsageTracking': { isOverridden: true, userValue: true },
     });

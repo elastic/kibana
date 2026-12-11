@@ -70,6 +70,11 @@ node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --
   --kibana-url http://localhost:5601 --es-url https://localhost:9200
 ```
 
+If `config/kibana.dev.yml` sets `server.basePath` without `server.rewriteBasePath: true`, every
+Worker step that calls Kibana answers 404: the workflow engine sends its calls with the base path
+straight to the server, which expects a proxy to have stripped it. Set `server.rewriteBasePath:
+true` alongside it, or remove the base path.
+
 `up` can run again against the same target: it reuses the mock connector and service accounts,
 and skips advanced settings a `uiSettings.overrides` entry pins.
 
@@ -77,8 +82,8 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
 
 1. Creates the project through the Cloud serverless API (optionally with `--kibana-image` to test a
    PR build) and waits for it to initialize.
-2. Enables AlertZero, Context Engine (Rule Coverage records its decisions there) and token usage
-   tracking.
+2. Enables AlertZero, alert analysis (Alert Triage refuses to run without it), Context Engine (Rule
+   Coverage records its decisions there) and token usage tracking.
 3. For mock runs, deploys the run's own mock LLM (see below) unless `ALERTZERO_PERF_MOCK_LLM_URL`
    names one, creates an OpenAI compatible connector for it, and pins the efficient, balanced,
    frontier and template tiers to it.
@@ -165,12 +170,8 @@ secret.
   first tracked call, counts as no rows.
 - Without an API key, a project the runner creates falls back to the reset internal credentials,
   which UIAM refuses for service accounts, so `up` stops at the Workers step.
-- On a local stack, workflow steps that call Kibana as the Worker's service account (alert triage's
-  runtime config, rule tuning's rule read) answer 404, while the same routes answer the superuser.
-  Attack discovery and forensics complete. The local UIAM setup is the likely cause, since the
-  runner is out of the loop once a Worker runs; this needs checking on QA.
-- The mock's service account and Artifact Registry repository do not exist yet, so the Cloud Run
-  deploy is untested end to end.
+- The mock's service account does not exist yet, so the Cloud Run deploy is untested end to end.
+  The `alertzero-perf` Artifact Registry repository in `sec-eng-prod` holds the image.
 - CPU and memory: serverless does not expose them to the project. Security Engineering
   Productivity is building a metrics source that will cover them; until it lands, runs record
   only the in-project metrics above.
