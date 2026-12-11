@@ -39,6 +39,7 @@
     "@kbn/share-plugin",
     "@kbn/significant-events-plugin",
     "@kbn/significant-events-schema",
+    "@kbn/streamlang",
     "@kbn/spaces-plugin",
     "@kbn/std",
     "@kbn/ui-callout",

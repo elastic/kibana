@@ -79,6 +79,16 @@ export { type AggregatedFeature, groupFeaturesAcrossSources } from './src/featur
 export { FeatureAccumulator } from './src/feature_accumulator';
 
 export {
+  METRIC_DEFINITION_FEATURE_TYPE,
+  METRIC_DEFINITION_ID_SUFFIX,
+  METRIC_DEFINITION_SCHEMA_VERSION,
+  metricDefinitionSchema,
+  parseMetricDefinition,
+  type MetricDefinition,
+  type ParsedMetricDefinition,
+} from './src/metric_definition';
+
+export {
   type TopologyEdge,
   type TopologyEdgeVariant,
   type TopologyEdgeResolution,

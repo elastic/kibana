@@ -209,6 +209,8 @@ export const AGENT_BUILDER_AGENT_TYPES = [
   `${internalNamespaces.security}.alertzero-type`,
   `${internalNamespaces.platformSignificantEvents}.feature-identification-type`,
   `${internalNamespaces.platformSignificantEvents}.ki-query-generation-type`,
+  `${internalNamespaces.platformSignificantEvents}.metrics-onboarding-type`,
+  `${internalNamespaces.platformSignificantEvents}.metrics-onboarding-generic-type`,
   `${internalNamespaces.platformContextEngine}.setup-type`,
 ] as const;
 
@@ -257,6 +259,9 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'ki-identification-management',
   'feature-identification',
   'ki-query-generation',
+  'metrics-onboarding',
+  'metrics-exploration',
+  'metrics-generic',
   'streams-memory-synthesis',
   'streams-memory-consolidation',
   'streams-conversation-scraper',

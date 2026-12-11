@@ -9,6 +9,7 @@
     "common/**/*",
     "scripts/**/*",
     "server/**/*",
+    "server/**/*.json",
     "public/**/*",
     "test/**/*"
   ],

@@ -138,7 +138,7 @@ const entityPriority = (feature: FeatureUpsert): number => {
 };
 
 /** Lists a metrics source's datasets and writes its deterministic type KIs. */
-const keyRowCoversDataset = (
+export const keyRowCoversDataset = (
   { datasets: keyDatasets, datasetPrefixes = [] }: EntityKeyRow,
   dataset: string
 ): boolean =>

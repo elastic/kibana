@@ -1,0 +1,5 @@
+## Metrics exploration tools
+
+These tools read any metric in one source and what other sources in the space know. None of them writes. Every tool takes the task's `source_id`.
+
+Catalogue answers come from mappings of indices with data in the last hour. Describe answers come from the last 24 hours to 7 days of data. `run_esql` runs any read-only pipeline you write, within the run's query budget.

@@ -118,6 +118,7 @@ import {
   installFeatureIdentificationAgent,
   registerSignificantEventsFeatureIdentificationAgentTypes,
 } from './agent_builder/agents/feature_identification';
+import { registerMetricsOnboardingAgentType } from './agent_builder/agents/metrics_onboarding';
 import {
   installKIQueryGenerationAgent,
   registerSignificantEventsKIQueryGenerationAgentTypes,
@@ -514,6 +515,7 @@ export class SignificantEventsPlugin implements Plugin<
       registerSignificantEventsKIQueryGenerationAgentTypes({
         agentBuilder: plugins.agentBuilder,
       });
+      registerMetricsOnboardingAgentType(plugins.agentBuilder);
       void core
         .getStartServices()
         .then(async () => {

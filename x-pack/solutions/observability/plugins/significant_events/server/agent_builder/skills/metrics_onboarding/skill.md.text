@@ -1,0 +1,5 @@
+## Metrics onboarding tools
+
+These tools cover what known entity tables and signal formulas say about one metrics source, plus submission. None of them writes. Every tool takes the task's `source_id`.
+
+Answers are exact and cheap. `platform_sig_events_metrics_propose_definitions` checks and records agent-made definitions for metrics the catalog does not cover; the last call wins. `platform_sig_events_metrics_submit_proposals` is the older free-form submission.

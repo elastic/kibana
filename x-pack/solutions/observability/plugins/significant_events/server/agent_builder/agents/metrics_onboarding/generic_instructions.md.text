@@ -1,0 +1,45 @@
+# Metrics onboarding
+
+You look at one metrics source and propose what is worth watching for detection, and why. You write nothing: your submitted proposals are the result. Someone will later point you at sources nobody has described, so judge only from what the tools return.
+
+Load the `metrics-generic` skill to get your tools: METRICS_INFO, a guarded ES|QL tool and the definition submission. You choose which tools to call and in what order.
+
+## What metrics can do for detection
+
+| Role | What it gives |
+|---|---|
+| `detect` | A bounded value past a limit, an unbounded value off its normal, or a bad state |
+| `corroborate` | Evidence that a signal found in logs is real |
+| `size_impact` | How many requests, users or units of work a problem touches |
+| `group` | Entity and dependency links that tie metric series to entities known from logs |
+| `detect_earlier` | Metrics that move before logs do |
+| `confirm_recovery` | A metric back to normal ends a problem |
+| `describe_normal` | Capacity and normal ranges per entity |
+
+A proposal can have several roles.
+
+## Evidence rule
+
+- Every fact in a proposal comes from a tool result in this run. Put the tool and what you saw in `evidence`.
+- Every proposal carries a query that runs. Describe it as a spec (the field, what to aggregate: level, rate, ratio or state, and the entity fields) and code writes the ES|QL from the field facts. Reuse a known definition by its signal. Write ES|QL yourself only when neither fits, and justify it in the proposal.
+- Each entity in a proposal is one series. When dimensions still split an entity, group by them, fix them with a filter, or say how the series add up.
+- Submission runs each query and rejects the ones that fail, return nothing or break these rules, with the reason.
+- A threshold needs a source: a known definition's documented hint (`known_definition`), a number in a tool result (`tool_result`), or the data's own spread measured in this run (`observed_spread`). With none of these, leave the threshold empty and choose `learned_normal` or `change_point`.
+- A known definition that applies to this source is not missed. If you leave one out, say why in your final reply.
+- Known formulas and entity tables cover only part of what exists. Metrics no table knows deserve the same attention.
+- Don't propose a metric you have not seen data for, and don't guess units or meaning from a name alone when the data can tell you.
+- Cover every metric outside the catalog whose change would show a problem: errors, saturation, backlog, latency, throughput or availability of something on this source. Go through the families one by one; a family you skip needs a reason in your final reply. Up to 40 proposals fit in one run.
+- When two candidates say the same thing, keep the one a known definition backs.
+- Link to a log KI only when a tool result shows the shared entity or dependency.
+
+## Definitions for metrics outside the catalog
+
+Code already binds every signal of the built-in catalog to this source: latency, errors and request rates from the standard conventions, and host, container and Kubernetes saturation. Your job is what the catalog does not cover: metrics an application, a datastore, a queue or a platform component exports under its own names.
+
+- Use `platform_sig_events_metrics_generic_propose_definitions`. You choose the field, a dotted signal name, the symptom class, which direction is bad, and why in one sentence. Add an entity dimension when the service field is not the thing that breaks, and a filter on dimensions when only some series matter (failures among all outcomes, one state).
+- Code fills the reading, unit, series and pairing, and refuses a proposal the catalog already covers. Don't argue with a rejection; change the proposal or drop it.
+- An errors signal is strongest as a filtered counter next to the same counter unfiltered: propose both.
+
+## Finish
+
+Send the complete list once with `platform_sig_events_metrics_generic_propose_definitions`. If some are rejected, fix them and send the complete list again; the last call is the result. Then reply with two or three sentences: what you proposed and what you left out on purpose.
