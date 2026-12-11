@@ -1648,9 +1648,10 @@ They are never added to the model's native tool list, which stays fixed for the 
 prompt cache prefix stays valid. Instead:
 
 - Their definitions (`tool_id`, `description`, and the `parameters` JSON schema) are written into the
-  conversation: in a `dynamic_tools` tool result (`ToolResultType.dynamicTools`) that `load_skill` returns
-  after the skill result, or that is appended when the agent reads a skill's `SKILL.md`, and in a
-  `<dynamic_tools>` block after the attachment event that makes them available.
+  conversation, in a `<dynamic_tools>` block after what makes them available: the result of the tool call
+  that loaded a skill (`load_skill`, or a read of the skill's `SKILL.md`), or the attachment event.
+- A skill load is recorded as a `skill_loaded` timeline event, which stores the skill id and not the
+  definitions: they are taken from the skill as it is when the prompt is built.
 - The agent calls them through the always-present `execute_dynamic_tool` tool, with `tool_id` and `params`.
   The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
   hooks, confirmation and telemetry as a native call.
@@ -1661,8 +1662,9 @@ What this means for your tools:
 - Write descriptions and schemas as you would for a native tool: the model reads them as JSON in the
   conversation instead of in its tool list.
 - A skill can expose at most 25 registry tools.
-- A tool loaded by a skill stays available in later rounds of the conversation as long as its definition
-  is still visible to the agent; otherwise the agent loads the skill again.
+- A tool loaded by a skill stays available in later rounds of the conversation, also after a compaction,
+  without the agent loading the skill again. An edited skill provides its tools as edited; a skill that
+  was deleted, or that the agent no longer selects, provides none.
 
 ### Defining new base paths for your skills
 
