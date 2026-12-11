@@ -95,14 +95,7 @@ export const ModelExamplesFlyout: React.FC<{
   const titleId = useGeneratedHtmlId();
   const [suiteId, setSuiteId] = useState(target.suiteId);
   const [datasetId, setDatasetId] = useState(target.datasetId ?? ALL_DATASETS);
-  const evaluatorOptions = useMemo(
-    () => suiteEvaluators(evaluators, suiteId),
-    [evaluators, suiteId]
-  );
   const [evaluatorChoice, setEvaluatorChoice] = useState(target.evaluatorName);
-  const evaluator =
-    evaluatorOptions.find(({ evaluatorName }) => evaluatorName === evaluatorChoice) ??
-    evaluatorOptions[0];
   const suiteDatasets = datasets.filter((dataset) => dataset.suiteId === suiteId);
 
   const { data, isFetching, error } = useLeaderboardExamples({
@@ -112,6 +105,20 @@ export const ModelExamplesFlyout: React.FC<{
     model_id: target.modelId,
   });
   const examples = useMemo(() => data?.examples ?? [], [data?.examples]);
+  // A suite's evaluators can belong to different datasets, so only offer the ones that scored
+  // the examples shown.
+  const evaluatorOptions = useMemo(() => {
+    const scored = new Set(
+      examples.flatMap(({ scores }) => scores.map(({ evaluatorName }) => evaluatorName))
+    );
+    const options = suiteEvaluators(evaluators, suiteId);
+    return scored.size === 0
+      ? options
+      : options.filter(({ evaluatorName }) => scored.has(evaluatorName));
+  }, [evaluators, suiteId, examples]);
+  const evaluator =
+    evaluatorOptions.find(({ evaluatorName }) => evaluatorName === evaluatorChoice) ??
+    evaluatorOptions[0];
   const failing = examples.filter(({ failedRuns }) => failedRuns > 0).length;
 
   const columns: Array<EuiBasicTableColumn<LeaderboardExample>> = [
