@@ -279,7 +279,7 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   const publishTableState = (state: SearchEmbeddableTableState) => {
-    tableStateKeys.forEach(<Key extends TableStateKey,>(key: Key) => {
+    tableStateKeys.forEach(<Key extends TableStateKey>(key: Key) => {
       publish<SearchEmbeddableTableState[Key]>(tableSubjects[key], state[key]);
     });
   };

@@ -33,3 +33,6 @@ export {
   JEST_CONFIG_NAMES,
 } from './src/run_jest_via_moon';
 export type { MoonJestResult, MoonJestTaskResult, JestFailedTest } from './src/run_jest_via_moon';
+
+export { escapeCdata, XmlElement } from './src/xml';
+export { getJunitReportPath, getUniqueJunitReportPath } from './src/report_path';
