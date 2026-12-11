@@ -858,7 +858,7 @@ describe('SignificantSecurityEventInlineContent', () => {
           row_count: number;
           hit: boolean;
           row_limit_reached?: boolean;
-          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed';
+          inconclusive_reason?: 'rows_unclassifiable' | 'execute_failed' | 'unlinked_to_report';
         };
       } = {}
     ): Tier2Behavior => ({

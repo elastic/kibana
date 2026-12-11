@@ -997,6 +997,26 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
     );
   }
 
+  // The query ran and matched. The rows are the finding here, so the badge gives them the way
+  // the Worker's message does, not a bare reason code.
+  if (execution.inconclusive_reason === 'unlinked_to_report') {
+    return (
+      <EuiBadge color="warning">
+        {execution.row_limit_reached
+          ? i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorUnlinkedAtLeast', {
+              defaultMessage:
+                'Matched at least {count, plural, one {# row} other {# rows}}, not tied to this report',
+              values: { count: execution.row_count },
+            })
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorUnlinked', {
+              defaultMessage:
+                'Matched {count, plural, one {# row} other {# rows}}, not tied to this report',
+              values: { count: execution.row_count },
+            })}
+      </EuiBadge>
+    );
+  }
+
   if (execution.inconclusive_reason) {
     return (
       <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
