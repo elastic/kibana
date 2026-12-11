@@ -216,6 +216,7 @@ function useTabs(
         defaultMessage: 'Metrics',
       }),
       href: router.link('/service-groups/metrics', { query: linkQuery }),
+      hidden: isAllServices,
     },
     {
       id: 'service-map',

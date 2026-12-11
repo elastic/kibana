@@ -13,6 +13,7 @@ import React, { useMemo } from 'react';
 import { useAdHocApmDataView } from '../../../hooks/use_adhoc_apm_data_view';
 import { useApmParams } from '../../../hooks/use_apm_params';
 import { isFailure, isPending, useFetcher } from '../../../hooks/use_fetcher';
+import { RedirectTo } from '../../routing/redirect_to';
 import { ApmMetricsExperience } from '../metrics/apm_metrics_experience';
 
 export function ServiceGroupMetrics() {
@@ -34,6 +35,10 @@ export function ServiceGroupMetrics() {
     () => (data?.serviceGroup.kuery ? [{ type: 'kql', value: data.serviceGroup.kuery }] : []),
     [data?.serviceGroup.kuery]
   );
+
+  if (!serviceGroup) {
+    return <RedirectTo pathname="/services" />;
+  }
 
   if (serviceGroup && isPending(status)) {
     return (
