@@ -9,6 +9,7 @@ import React from 'react';
 import { shallowWithIntl, mountWithIntl } from '@kbn/test-jest-helpers';
 import { PipelinesTable } from './pipelines_table';
 import { EuiLink } from '@elastic/eui';
+import moment from 'moment';
 
 describe('PipelinesTable component', () => {
   let props;
@@ -60,5 +61,53 @@ describe('PipelinesTable component', () => {
     const wrapper = mountWithIntl(<PipelinesTable.WrappedComponent {...props} />);
     wrapper.find(EuiLink).find('button').simulate('click');
     expect(openPipeline).toHaveBeenCalledWith('testPipeline');
+  });
+
+  describe('sorting by last modified', () => {
+    const getRowIds = (wrapper) =>
+      wrapper.find('tbody tr').map((row) => row.find('td').at(1).text());
+
+    const clickLastModifiedHeader = (wrapper) =>
+      wrapper
+        .find('th button')
+        .filterWhere((button) => button.text().startsWith('Last modified'))
+        .simulate('click');
+
+    beforeEach(() => {
+      props.pipelines = [
+        { id: 'unmanaged', isCentrallyManaged: false },
+        {
+          id: 'older',
+          isCentrallyManaged: true,
+          lastModified: moment('2020-01-01T00:00:00Z'),
+          lastModifiedHumanized: 'Older',
+        },
+        {
+          id: 'newer',
+          isCentrallyManaged: true,
+          lastModified: moment('2024-01-01T00:00:00Z'),
+          lastModifiedHumanized: 'Newer',
+        },
+      ];
+    });
+
+    it('sorts pipelines without lastModified last when ascending', () => {
+      const wrapper = mountWithIntl(<PipelinesTable.WrappedComponent {...props} />);
+      clickLastModifiedHeader(wrapper);
+      const ids = getRowIds(wrapper);
+      expect(ids[0]).toContain('older');
+      expect(ids[1]).toContain('newer');
+      expect(ids[2]).toContain('unmanaged');
+    });
+
+    it('sorts pipelines without lastModified last when descending', () => {
+      const wrapper = mountWithIntl(<PipelinesTable.WrappedComponent {...props} />);
+      clickLastModifiedHeader(wrapper);
+      clickLastModifiedHeader(wrapper);
+      const ids = getRowIds(wrapper);
+      expect(ids[0]).toContain('newer');
+      expect(ids[1]).toContain('older');
+      expect(ids[2]).toContain('unmanaged');
+    });
   });
 });

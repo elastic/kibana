@@ -49,7 +49,8 @@ function getColumns(openPipeline, clonePipeline) {
         defaultMessage: 'Last modified',
       }),
       render: (lastModified) => <span data-test-subj="cellLastModified">{lastModified}</span>,
-      sortable: ({ lastModified }) => lastModified.valueOf(),
+      // Pipelines that are not centrally managed have no lastModified; EUI sorts undefined last.
+      sortable: ({ lastModified }) => lastModified?.valueOf(),
     },
     {
       field: 'username',
