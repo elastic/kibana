@@ -14,7 +14,13 @@ import { SignificantEventsPlugin } from './plugin';
 
 jest.mock('./routes', () => ({ significantEventsRouteRepository: {} }));
 
-const createPlugin = () => new SignificantEventsPlugin(coreMock.createPluginInitializerContext());
+const createPlugin = () =>
+  new SignificantEventsPlugin(
+    coreMock.createPluginInitializerContext({
+      enabled: true,
+      detectionsLearning: { enabled: false },
+    })
+  );
 
 const createCoreSetup = () => {
   const core = coreMock.createSetup();
@@ -69,6 +75,12 @@ describe('SignificantEventsPlugin setup', () => {
 
     expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'significantEvents.resolveModel' })
+    );
+    expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'significantEvents.detectionsLearningEnabled' })
+    );
+    expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'significantEvents.loadInvestigationTranscript' })
     );
   });
 

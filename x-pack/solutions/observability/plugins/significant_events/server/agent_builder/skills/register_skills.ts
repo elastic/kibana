@@ -13,6 +13,7 @@ import type { SignificantEventsKIsOnboardingClient } from '../../lib/workflows/o
 import type { GetScopedClients } from '../../routes/types';
 import type { SignificantEventsServer } from '../../types';
 import { createKIQueryGenerationSkill } from './ki_query_generation';
+import { createDetectionsLearningSkill } from './detections_learning';
 import { knowledgeIndicatorsManagementSkill } from './knowledge_indicators_management';
 import { nightshiftSourcesManagementSkill } from './nightshift_sources_management';
 import { createKiIdentificationManagementSkill } from './ki_identification_management';
@@ -28,7 +29,7 @@ interface RegisterSignificantEventsSkillsOptions {
   streamsKIsOnboardingClient?: SignificantEventsKIsOnboardingClient;
   maintenanceService?: SignificantEventsMaintenanceService;
   getScopedClients: GetScopedClients;
-  server: Pick<SignificantEventsServer, 'security'>;
+  server: SignificantEventsServer;
   logger: Logger;
   isAvailable: () => Promise<boolean>;
   /**
@@ -74,6 +75,7 @@ export const registerSignificantEventsSkills = async ({
     knowledgeIndicatorsManagementSkill,
     nightshiftSourcesManagementSkill,
     createKIQueryGenerationSkill({ getScopedClients, server, logger, telemetry }),
+    createDetectionsLearningSkill({ getScopedClients, server, logger, telemetry }),
     significantEventsKIGroundingSkill,
     significantEventsManagementSkill,
     featureIdentificationSkill,

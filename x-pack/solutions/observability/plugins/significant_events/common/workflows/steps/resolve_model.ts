@@ -13,6 +13,7 @@ import { lazySchema, z } from '@kbn/zod/v4';
 
 const significantEventsModelSteps = [
   'discovery',
+  'detectionsLearning',
   'kiExtraction',
   'kiQueryGeneration',
 ] as const satisfies readonly NightshiftModelStep[];

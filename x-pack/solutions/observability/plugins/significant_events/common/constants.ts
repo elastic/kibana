@@ -121,6 +121,11 @@ export const MAX_SIG_EVENTS_FLAKY_RULE_EXEMPT_SEVERITY_SCORE = 101;
 export const SIGNIFICANT_EVENTS_DISCOVERY_AGENT_ID = 'significant-events.discovery';
 export const KI_QUERY_GENERATION_AGENT_ID = 'significant-events.ki-query-generation';
 export const FEATURE_IDENTIFICATION_AGENT_ID = 'significant-events.feature-identification';
+export const DETECTIONS_LEARNING_AGENT_ID = 'significant-events.detections-learning';
 export const SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID =
   'platform.sig_events.ki_queries_validate';
+export const DETECTIONS_LEARNING_VALIDATE_TOOL_ID =
+  'platform.sig_events.detections_learning_query_validate';
+export const DETECTIONS_LEARNING_CREATE_TOOL_ID =
+  'platform.sig_events.detections_learning_query_create';
 export const FINALIZE_FEATURES_TOOL_ID = 'platform_sig_events_ki_feature_finalize';

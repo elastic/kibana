@@ -29,4 +29,9 @@ export const registerInvestigationsWorkflowTriggers = (
       (module) => module.investigationFailedTriggerCommonDefinition
     )
   );
+  workflowsExtensions.registerTriggerDefinition(() =>
+    import('../../../common/workflows/triggers').then(
+      (module) => module.investigationRoundCompletedTriggerCommonDefinition
+    )
+  );
 };

@@ -57,10 +57,8 @@ export function getEdotCollectorConfig({
         endpoint: elasticsearchEndpoint,
         user: username,
         password,
+        // EDOT Collector 9.6 removed mapping.mode. OTel mapping is the exporter default.
         tls: elasticsearchEndpoint.startsWith('https://') ? { insecure_skip_verify: true } : {},
-        mapping: {
-          mode: 'otel',
-        },
       },
     },
     service: {
