@@ -26,6 +26,8 @@ export interface ObservablesList {
   observables: Observable[];
   /** How many observables match the search and type filter, across every page. */
   total: number;
+  /** A search or a type filter is set, so `total` counts the matches rather than every observable. */
+  isFiltered: boolean;
   /**
    * A search is set and matched no observable. Not while a type filter is set, so the table that
    * holds the filter stays on screen and it can be cleared, and not when the request failed.
@@ -138,6 +140,7 @@ export const useObservablesList = ({
   return {
     observables: hasResults ? data.observables : [],
     total,
+    isFiltered: search.length > 0 || selectedTypeKeys.length > 0,
     searchMatchesNone:
       search.length > 0 &&
       selectedTypeKeys.length === 0 &&

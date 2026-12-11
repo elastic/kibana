@@ -24,6 +24,8 @@ import type { ObservablesList } from './use_observables_list';
 import { useCanRunCaseWorkflow } from '../workflows/use_run_case_workflow';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { ObservableTypeFilter } from './observable_type_filter';
+import { ObservablesLimitCallout } from './observables_limit_callout';
+import { getTotalObservables, useObservablesLimit } from './observables_limit';
 
 const SORT_FIELDS: ReadonlySet<string> = new Set<string>(OBSERVABLE_SORT_FIELDS);
 
@@ -138,6 +140,7 @@ export const ObservablesTable = ({
   const canRunWorkflow = useCanRunCaseWorkflow();
   const { permissions } = useCasesContext();
   const canSelectObservables = canRunWorkflow || permissions.update;
+  const observablesLimit = useObservablesLimit();
 
   const { observables, sort, setSort, selectedTypeKeys, setSelectedTypeKeys } = list;
 
@@ -205,9 +208,14 @@ export const ObservablesTable = ({
     </>
   ) : (
     <>
+      <ObservablesLimitCallout
+        totalObservables={getTotalObservables(caseData)}
+        limit={observablesLimit}
+      />
       <ObservablesUtilityBar
         caseData={caseData}
         totalObservables={list.total}
+        isFiltered={list.isFiltered}
         onExtractObservablesChanged={onExtractObservablesChanged}
         selectedObservables={selected}
         canRunWorkflow={canRunWorkflow}

@@ -40,6 +40,7 @@ export const useHttp = (): StartServices['http'] => useKibana().services.http;
  * Cases UI config flags. Mirrors the shape exposed on `CasesPublicStart['config']`
  * so call sites inside the cases plugin can read flags the same way external
  * consumers do (`cases.config.<flag>`), without poking the singleton directly.
+ * `observablesTypeWritesEnabled` is read only inside the plugin, so it is not on the start contract.
  */
 export const useCasesConfig = () => {
   const config = KibanaServices.getConfig();
@@ -51,12 +52,14 @@ export const useCasesConfig = () => {
       chatEnabled: config?.chat?.enabled ?? false,
       templatesEnabled: config?.templates?.enabled ?? false,
       runWorkflowsEnabled: config?.runWorkflows?.enabled ?? false,
+      observablesTypeWritesEnabled: config?.observablesTypeWrites?.enabled ?? false,
     }),
     [
       config?.attachments?.enabled,
       config?.chat?.enabled,
       config?.templates?.enabled,
       config?.runWorkflows?.enabled,
+      config?.observablesTypeWrites?.enabled,
     ]
   );
 };

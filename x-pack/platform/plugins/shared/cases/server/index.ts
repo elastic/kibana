@@ -25,6 +25,9 @@ export const config: PluginConfigDescriptor<ConfigType> = {
     runWorkflows: {
       enabled: true,
     },
+    observablesTypeWrites: {
+      enabled: true,
+    },
     attachments: {
       enabled: true,
     },
