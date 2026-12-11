@@ -1,5 +1,5 @@
 {
-  "sha1": "33ddae4e396c61806549ee202aef04e1b5c48301",
+  "sha1": "5186a506191927046fd0e2aa4559ec98162229d2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -65,6 +65,32 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_platform_engineer_endpoint_policy_manager.spec.ts",
+        "line": 39,
+        "column": 22
+      }
+    },
+    {
+      "id": "309f7e21d8ac894-0e7c4ab9e1e2935",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as t1_analyst and t2_analyst does not offer Respond in the row actions as t1_analyst",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "309f7e21d8ac894-d440955bcffebc9",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as t1_analyst and t2_analyst does not offer Respond in the row actions as t2_analyst",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
         "line": 39,
         "column": 22
       }
