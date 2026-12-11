@@ -18,6 +18,7 @@ apiTest.describe(
   () => {
     let headers: Record<string, string>;
     let original: { enabled: boolean; periodDays: number };
+    let originalRounding: { rounding: string };
 
     apiTest.beforeAll(async ({ requestAuth, apiClient, kbnClient }) => {
       await kbnClient.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
@@ -30,14 +31,15 @@ apiTest.describe(
       const response = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
       const { enabled, periodDays } = response.body.sliRetention;
       original = { enabled, periodDays };
+      originalRounding = { rounding: response.body.sliIndexRounding.rounding };
     });
 
-    // The API cannot delete the settings: restore the values found, saved if they were defaults.
+    // The API cannot delete the settings: restore the values found, saved even if they were the defaults.
     apiTest.afterAll(async ({ apiClient, kbnClient }) => {
       await kbnClient.spaces.delete(OTHER_SPACE_ID);
       await apiClient.put(GLOBAL_SETTINGS_PATH, {
         headers,
-        body: { sliRetention: original },
+        body: { sliRetention: original, sliIndexRounding: originalRounding },
         responseType: 'json',
       });
     });
@@ -69,6 +71,79 @@ apiTest.describe(
         expect(getResponse.body).toStrictEqual(updateResponse.body);
       }
     );
+
+    apiTest(
+      'PUT saves the SLI index rounding alone and keeps the SLI retention',
+      async ({ apiClient }) => {
+        const before = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
+
+        const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding: 'weekly' } },
+          responseType: 'json',
+        });
+
+        expect(updateResponse).toHaveStatusCode(200);
+        const { updatedAt, ...sliIndexRounding } = updateResponse.body.sliIndexRounding;
+        expect(sliIndexRounding).toStrictEqual({ rounding: 'weekly', source: 'settings' });
+        expect(Number.isNaN(Date.parse(updatedAt))).toBe(false);
+        expect(updateResponse.body.sliRetention).toStrictEqual(before.body.sliRetention);
+
+        const getResponse = await apiClient.get(`s/${OTHER_SPACE_ID}/${GLOBAL_SETTINGS_PATH}`, {
+          headers,
+          responseType: 'json',
+        });
+
+        expect(getResponse).toHaveStatusCode(200);
+        expect(getResponse.body).toStrictEqual(updateResponse.body);
+      }
+    );
+
+    apiTest('PUT rejects a null SLI index rounding', async ({ apiClient }) => {
+      const response = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+        headers,
+        body: { sliIndexRounding: null },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(400);
+      expect(JSON.parse(response.body.message)).toStrictEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'invalid_type', path: ['sliIndexRounding'] }),
+        ])
+      );
+    });
+
+    apiTest('PUT rejects a body without any settings block', async ({ apiClient }) => {
+      const response = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+        headers,
+        body: {},
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(400);
+      expect(JSON.parse(response.body.message)).toStrictEqual([
+        expect.objectContaining({ code: 'custom', path: [] }),
+      ]);
+    });
+
+    for (const rounding of ['hourly', 'automatic']) {
+      apiTest(`PUT rejects the SLI index rounding ${rounding}`, async ({ apiClient }) => {
+        const response = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding } },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(400);
+        expect(JSON.parse(response.body.message)).toStrictEqual([
+          expect.objectContaining({
+            code: 'invalid_value',
+            path: ['sliIndexRounding', 'rounding'],
+          }),
+        ]);
+      });
+    }
 
     for (const [name, sliRetention, field, code] of [
       ['a period below the minimum', { enabled: true, periodDays: 179 }, 'periodDays', 'too_small'],
