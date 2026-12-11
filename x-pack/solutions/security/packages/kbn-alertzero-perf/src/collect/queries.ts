@@ -85,7 +85,7 @@ export const buildMetricQueries = (window: RunWindow): MetricQuery[] => {
     {
       name: 'proposals',
       description: 'Proposals by author, action workflow and status',
-      esql: `FROM .kibana-proposals-*
+      esql: `FROM .kibana-proposals
 | WHERE ${inWindow('createdAt')}
 | STATS proposals = COUNT(*) BY worker = createdBy.username, actionWorkflowId, status
 | SORT proposals DESC

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { KbnClient } from '@kbn/kbn-client';
 import { KbnClientRequesterError } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -29,9 +28,11 @@ import {
   getWorkerRoleName,
 } from '@kbn/alertzero-common';
 import {
+  CONTEXT_ENGINE_ENABLED_SETTING_ID,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING,
 } from '@kbn/management-settings-ids';
+import type { KibanaRequester } from './auth';
 
 /**
  * The Workers a serverless project can run. Continuous Threat Hunt is left out: its enable is
@@ -54,6 +55,9 @@ const TIER_FEATURE_IDS: readonly string[] = [
 
 const PUBLIC_API_VERSION = '2023-10-31';
 const INTERNAL_API_VERSION = '1';
+const SETTINGS_PATH = '/internal/kibana/settings';
+const MOCK_LLM_CONNECTOR_NAME = 'AlertZero perf mock LLM';
+const GEN_AI_CONNECTOR_TYPE = '.gen-ai';
 const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
 const RULES_FIND_PATH = '/api/detection_engine/rules/_find';
 const RULES_BULK_ACTION_PATH = '/api/detection_engine/rules/_bulk_action';
@@ -79,7 +83,7 @@ export const waitForKibana = async ({
   timeoutMs = 10 * 60 * 1000,
   pollIntervalMs = 15_000,
 }: {
-  kbn: KbnClient;
+  kbn: KibanaRequester;
   log: ToolingLog;
   timeoutMs?: number;
   pollIntervalMs?: number;
@@ -102,17 +106,45 @@ export const waitForKibana = async ({
   throw new Error(`Kibana was not available within ${timeoutMs / 1000}s`);
 };
 
-export const enableAlertZeroSettings = async (kbn: KbnClient, log: ToolingLog): Promise<void> => {
-  log.info('Enabling AlertZero and token usage tracking');
-  await kbn.request({
-    method: 'POST',
-    path: '/internal/kibana/settings',
-    body: {
-      changes: {
-        [ALERTZERO_ENABLED_SETTING_ID]: true,
-        [GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING]: true,
-      },
-    },
+type SettingValue = string | boolean;
+
+interface UiSettingsResponse {
+  settings: Record<string, { userValue?: unknown; isOverridden?: boolean }>;
+}
+
+/** Writes advanced settings, skipping the ones a `uiSettings.overrides` entry pins, which refuse writes. */
+const updateSettings = async (
+  kbn: KibanaRequester,
+  log: ToolingLog,
+  changes: Record<string, SettingValue>
+): Promise<void> => {
+  const { data } = await kbn.request<UiSettingsResponse>({
+    method: 'GET',
+    path: SETTINGS_PATH,
+  });
+  const writable: Record<string, SettingValue> = {};
+  for (const [key, value] of Object.entries(changes)) {
+    const current = data.settings[key];
+    if (!current?.isOverridden) {
+      writable[key] = value;
+    } else if (current.userValue !== value) {
+      log.warning(`${key} is overridden to ${JSON.stringify(current.userValue)} by the config`);
+    }
+  }
+  if (Object.keys(writable).length === 0) return;
+  await kbn.request({ method: 'POST', path: SETTINGS_PATH, body: { changes: writable } });
+};
+
+/** Rule Coverage records its decisions through Context Engine, so it is enabled too. */
+export const enableAlertZeroSettings = async (
+  kbn: KibanaRequester,
+  log: ToolingLog
+): Promise<void> => {
+  log.info('Enabling AlertZero, Context Engine and token usage tracking');
+  await updateSettings(kbn, log, {
+    [ALERTZERO_ENABLED_SETTING_ID]: true,
+    [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true,
+    [GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING]: true,
   });
 };
 
@@ -122,26 +154,45 @@ export const createMockLlmConnector = async ({
   url,
   apiKey,
 }: {
-  kbn: KbnClient;
+  kbn: KibanaRequester;
   log: ToolingLog;
   url: string;
   apiKey: string;
 }): Promise<string> => {
+  const connector = {
+    name: MOCK_LLM_CONNECTOR_NAME,
+    config: {
+      apiProvider: 'Other',
+      apiUrl: url,
+      defaultModel: 'mock-llm',
+      enableNativeFunctionCalling: true,
+    },
+    secrets: { apiKey },
+  };
+  const { data: connectors } = await kbn.request<
+    Array<{ id: string; name: string; connector_type_id: string }>
+  >({
+    method: 'GET',
+    path: '/api/actions/connectors',
+  });
+  const existing = connectors.find(
+    ({ name, connector_type_id: typeId }) =>
+      name === MOCK_LLM_CONNECTOR_NAME && typeId === GEN_AI_CONNECTOR_TYPE
+  );
+  if (existing) {
+    log.info(`Pointing the existing mock LLM connector at ${new URL(url).host}`);
+    await kbn.request({
+      method: 'PUT',
+      path: `/api/actions/connector/${existing.id}`,
+      body: connector,
+    });
+    return existing.id;
+  }
   log.info(`Creating the mock LLM connector for ${new URL(url).host}`);
   const { data } = await kbn.request<{ id: string }>({
     method: 'POST',
     path: '/api/actions/connector',
-    body: {
-      name: 'AlertZero perf mock LLM',
-      connector_type_id: '.gen-ai',
-      config: {
-        apiProvider: 'Other',
-        apiUrl: url,
-        defaultModel: 'mock-llm',
-        enableNativeFunctionCalling: true,
-      },
-      secrets: { apiKey },
-    },
+    body: { ...connector, connector_type_id: GEN_AI_CONNECTOR_TYPE },
   });
   return data.id;
 };
@@ -159,7 +210,7 @@ export const pinModelTiers = async ({
   log,
   connectorId,
 }: {
-  kbn: KbnClient;
+  kbn: KibanaRequester;
   log: ToolingLog;
   connectorId: string;
 }): Promise<void> => {
@@ -189,11 +240,7 @@ export const pinModelTiers = async ({
       ],
     },
   });
-  await kbn.request({
-    method: 'POST',
-    path: '/internal/kibana/settings',
-    body: { changes: { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: connectorId } },
-  });
+  await updateSettings(kbn, log, { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: connectorId });
 };
 
 /** Installs the prebuilt rules and enables up to `max` KQL and EQL rules for Geneve to target. */
@@ -202,7 +249,7 @@ export const enableDetectionRules = async ({
   log,
   max = GENEVE_MAX_RULES,
 }: {
-  kbn: KbnClient;
+  kbn: KibanaRequester;
   log: ToolingLog;
   max?: number;
 }): Promise<number> => {
@@ -241,16 +288,23 @@ interface ServiceAccount {
 }
 
 const findServiceAccount = async (
-  kbn: KbnClient,
+  kbn: KibanaRequester,
   name: string
 ): Promise<ServiceAccount | undefined> => {
   let after: string | undefined;
   do {
-    const { data } = await kbn.request<{ serviceAccounts: ServiceAccount[]; nextPage?: string }>({
-      method: 'GET',
-      path: SECURITY_SERVICE_ACCOUNT_URL,
-      query: { limit: 100, ...(after ? { after } : {}) },
-    });
+    const { data } = await kbn
+      .request<{ serviceAccounts: ServiceAccount[]; nextPage?: string }>({
+        method: 'GET',
+        path: SECURITY_SERVICE_ACCOUNT_URL,
+        query: { limit: 100, ...(after ? { after } : {}) },
+      })
+      .catch((error: Error) => {
+        if (statusOf(error) !== 404) throw error;
+        throw new Error(
+          'Workers need service accounts, which are off on the target: set xpack.security.serviceAccounts.enabled: true'
+        );
+      });
     const match = data.serviceAccounts.find((account) => account.name === name);
     if (match) return match;
     after = data.nextPage;
@@ -259,7 +313,10 @@ const findServiceAccount = async (
 };
 
 /** Finds or creates a Worker's service account, as the Worker settings panel does. */
-const ensureWorkerServiceAccount = async (kbn: KbnClient, workerId: string): Promise<string> => {
+const ensureWorkerServiceAccount = async (
+  kbn: KibanaRequester,
+  workerId: string
+): Promise<string> => {
   const name = WORKER_SERVICE_ACCOUNT_NAMES[workerId];
   if (!name) throw new Error(`No service account name is known for Worker "${workerId}"`);
 
@@ -298,7 +355,7 @@ export const enableWorkers = async ({
   log,
   workerIds,
 }: {
-  kbn: KbnClient;
+  kbn: KibanaRequester;
   log: ToolingLog;
   workerIds: readonly string[];
 }): Promise<void> => {

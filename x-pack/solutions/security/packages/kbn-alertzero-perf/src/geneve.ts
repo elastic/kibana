@@ -10,7 +10,7 @@ import { dirname } from 'path';
 import execa from 'execa';
 import { stringify } from 'yaml';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { ProjectCredentials } from './cloud_projects';
+import type { AuthHeaders } from './auth';
 
 export const DEFAULT_GENEVE_CHART =
   'oci://us-central1-docker.pkg.dev/sec-eng-prod/geneve/obvious-tool-geneve:0.6.0-alpha';
@@ -95,21 +95,16 @@ export const renderGeneveSpec = ({
 /** Creates the Elasticsearch API key Geneve writes source events with. */
 export const createGeneveApiKey = async ({
   esUrl,
-  credentials,
+  auth,
   runId,
 }: {
   esUrl: string;
-  credentials: ProjectCredentials;
+  auth: AuthHeaders;
   runId: string;
 }): Promise<string> => {
   const response = await fetch(`${esUrl.replace(/\/$/, '')}/_security/api_key`, {
     method: 'POST',
-    headers: {
-      Authorization: `Basic ${Buffer.from(
-        `${credentials.username}:${credentials.password}`
-      ).toString('base64')}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { ...auth, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: `geneve-${runId}`, metadata: { alertzero_perf_run: runId } }),
   });
   if (!response.ok) {

@@ -10,9 +10,8 @@ import { dirname, join, resolve } from 'path';
 import { RunWithCommands } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
-import type { ToolingLog } from '@kbn/tooling-log';
-import type { ProjectCredentials } from './cloud_projects';
-import { CloudProjectsClient, withCredentials } from './cloud_projects';
+import { isLocalUrl, resolveTargetAuth, withAuth } from './auth';
+import { CloudProjectsClient } from './cloud_projects';
 import {
   DEFAULTS,
   ENV,
@@ -55,22 +54,22 @@ interface Context {
 const isLlmMode = (value: string): value is LlmMode =>
   (LLM_MODES as readonly string[]).includes(value);
 
-const createKbnClient = (
-  log: ToolingLog,
-  kibanaUrl: string,
-  credentials: { username: string; password: string }
-): KbnClient => new KbnClient({ log, url: withCredentials(kibanaUrl, credentials) });
+/** An absent `--workers` flag reads as an empty list, which means every Worker. */
+const readWorkerIds = (flags: string[] = []): readonly string[] => {
+  const ids = flags.flatMap((value) => value.split(',')).filter(Boolean);
+  return ids.length > 0 ? ids : DEFAULT_WORKER_IDS;
+};
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-/** Cloud projects get fresh internal credentials; an existing target brings its own. */
-const getCredentials = async (
-  project: RunManifest['project'],
-  getCloud: () => CloudProjectsClient
-): Promise<ProjectCredentials> =>
-  project.kind === 'cloud'
-    ? getCloud().resetCredentials(project.id)
-    : { username: requireEnv(ENV.targetUsername), password: requireEnv(ENV.targetPassword) };
+const readGeneveOptions = (finishWithinFlag: string | undefined) => {
+  const finishWithin = finishWithinFlag ?? DEFAULTS.finishWithin;
+  assertFinishWithin(finishWithin);
+  return {
+    secret: requireEnv(ENV.geneveSecret),
+    labels: parseObcLabels(optionalEnv(ENV.obcLabels) ?? DEFAULTS.obcLabels),
+    remote: optionalEnv(ENV.obcRemote) ?? DEFAULTS.obcRemote,
+    finishWithin,
+  };
+};
 
 const loadManifest = async (stateDir: string, runId: string | undefined): Promise<RunManifest> => {
   if (!runId) throw createFlagError('--run-id is required');
@@ -121,32 +120,24 @@ export const runCli = (): Promise<void> =>
           --finish-within        how long Geneve keeps generating, defaults to ${DEFAULTS.finishWithin}
           --geneve-chart         Geneve chart reference, defaults to ${DEFAULT_GENEVE_CHART}
           --skip-load            set the project up without starting Geneve
-          --kibana-url, --es-url set up this existing stack instead of creating a project; its
-                                 credentials come from ${ENV.targetUsername} and ${ENV.targetPassword}
+          --kibana-url, --es-url set up this existing stack instead of creating a project; it is
+                                 authenticated with ${ENV.targetApiKey}, or with
+                                 ${ENV.targetUsername} and ${ENV.targetPassword}
         `,
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const llm = flagsReader.string('llm') ?? 'mock';
         if (!isLlmMode(llm)) throw createFlagError(`--llm must be one of ${LLM_MODES.join(', ')}`);
-        const workerIds =
-          flagsReader.arrayOfStrings('workers')?.flatMap((value) => value.split(',')) ??
-          DEFAULT_WORKER_IDS;
+        const workerIds = readWorkerIds(flagsReader.arrayOfStrings('workers'));
         const triggersPerSecond =
           flagsReader.number('triggers-per-second') ?? DEFAULTS.triggersPerSecond;
-        const skipLoad = flagsReader.boolean('skip-load');
         const mockLlm =
           llm === 'mock'
             ? { url: requireEnv(ENV.mockLlmUrl), apiKey: requireEnv(ENV.mockLlmApiKey) }
             : undefined;
-        const geneve = skipLoad
+        const geneve = flagsReader.boolean('skip-load')
           ? undefined
-          : {
-              secret: requireEnv(ENV.geneveSecret),
-              labels: parseObcLabels(optionalEnv(ENV.obcLabels) ?? DEFAULTS.obcLabels),
-              remote: optionalEnv(ENV.obcRemote) ?? DEFAULTS.obcRemote,
-              finishWithin: flagsReader.string('finish-within') ?? DEFAULTS.finishWithin,
-            };
-        if (geneve) assertFinishWithin(geneve.finishWithin);
+          : readGeneveOptions(flagsReader.string('finish-within'));
         const kibanaImage = flagsReader.string('kibana-image');
         const target = readExistingTarget(
           flagsReader.string('kibana-url'),
@@ -155,7 +146,7 @@ export const runCli = (): Promise<void> =>
         if (target && kibanaImage) {
           throw createFlagError('--kibana-image only applies to projects the runner creates');
         }
-        if (target && geneve && LOCAL_HOSTS.has(new URL(target.esUrl).hostname)) {
+        if (target && geneve && isLocalUrl(target.esUrl)) {
           throw createFlagError('Geneve cannot reach a local stack, use --skip-load');
         }
 
@@ -180,9 +171,10 @@ export const runCli = (): Promise<void> =>
         log.info(`Run ${runId} recorded in ${manifestPath}`);
 
         if (project.kind === 'cloud') await getCloud().waitForInitialized(project.id);
-        const credentials = await getCredentials(project, getCloud);
-        const kbn = createKbnClient(log, project.kibanaUrl, credentials);
-        await waitForKibana({ kbn, log });
+        const kbnClient = new KbnClient({ log, url: project.kibanaUrl });
+        await waitForKibana({ kbn: kbnClient, log });
+        const auth = await resolveTargetAuth({ project, getCloud, log });
+        const kbn = withAuth(kbnClient, auth.kibana);
 
         await enableAlertZeroSettings(kbn, log);
         if (mockLlm) {
@@ -196,7 +188,7 @@ export const runCli = (): Promise<void> =>
 
         if (geneve) {
           const { secret, labels, remote, finishWithin } = geneve;
-          const apiKey = await createGeneveApiKey({ esUrl: project.esUrl, credentials, runId });
+          const apiKey = await createGeneveApiKey({ esUrl: project.esUrl, auth: auth.es, runId });
           const apiKeySecret = await storeGeneveApiKey({
             apiKey,
             secret,
@@ -245,7 +237,7 @@ export const runCli = (): Promise<void> =>
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
-        const credentials = await getCredentials(manifest.project, getCloud);
+        const auth = await resolveTargetAuth({ project: manifest.project, getCloud, log });
         const collectedAt = new Date().toISOString();
         const window = {
           from: manifest.load?.startedAt ?? manifest.createdAt,
@@ -253,7 +245,7 @@ export const runCli = (): Promise<void> =>
         };
         const docs = await collectMetrics({
           esUrl: manifest.project.esUrl,
-          credentials,
+          auth: auth.es,
           queries: buildMetricQueries(window),
           labels: buildRunLabels(manifest, window, collectedAt),
           log,

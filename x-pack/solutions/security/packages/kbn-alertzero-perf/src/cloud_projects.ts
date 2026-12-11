@@ -132,14 +132,3 @@ export class CloudProjectsClient {
     return (text ? JSON.parse(text) : {}) as T;
   }
 }
-
-/** Builds a URL with basic-auth credentials, the form `KbnClient` and the ES client accept. */
-export const withCredentials = (
-  url: string,
-  { username, password }: ProjectCredentials
-): string => {
-  const parsed = new URL(url);
-  parsed.username = encodeURIComponent(username);
-  parsed.password = encodeURIComponent(password);
-  return parsed.toString().replace(/\/$/, '');
-};
