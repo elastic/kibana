@@ -25,10 +25,11 @@ import {
   type RelationshipsIndex,
 } from './relationships_reader';
 
-// Reads the whole graph of a space, for the jobs that hold it in memory: every entity of the latest
-// entities index, then every relationship of a RelationshipsIndex. Each read pages one point in
-// time to its end with search_after, from doc values, cut into as many slices as requests may be in
-// flight, so each slice has one request open at a time.
+// Reads the whole graph of a space: every entity of the latest entities index and every
+// relationship of a RelationshipsIndex, for the jobs that hold the graph in memory, and every
+// entity with its relationships, for the jobs that read the graph again on every pass. Each read
+// pages one point in time to its end with search_after, from doc values, cut into as many slices
+// as requests may be in flight, so each slice has one request open at a time.
 
 /** Hits a page may return at default settings (index.max_result_window). */
 const PAGE_SIZE = 10_000;
@@ -62,22 +63,23 @@ const closePointInTime = async (esClient: ElasticsearchClient, id: string): Prom
   }
 };
 
-/** Every document the query matches, a page at a time, as each hit's doc values. */
-const scan = async function* (
-  esClient: ElasticsearchClient,
-  { read, index, query, docvalueFields }: Scan,
-  { requestsInFlight, signal, onSearch }: GraphReaderOptions
-): AsyncGenerator<readonly HitFields[]> {
-  let pitId: string;
-  try {
-    ({ id: pitId } = await esClient.openPointInTime({ index, keep_alive: KEEP_ALIVE }, { signal }));
-  } catch (error) {
-    if (isNotFound(error)) throw new RelationshipsIndexNotFoundError(index);
-    throw error;
-  }
-  const slices = Math.max(1, requestsInFlight);
+/** The point in time a read pages. Elasticsearch may answer a search with a new id for it. */
+interface PointInTime {
+  id: string;
+}
 
-  const readPage = async (slice: number, searchAfter?: SortResults): Promise<SlicePage> => {
+type ReadPage = (slice: number, searchAfter?: SortResults) => Promise<SlicePage>;
+
+/** Reads one page of one slice of the scan, from the point in time. */
+const pageReader =
+  (
+    esClient: ElasticsearchClient,
+    pointInTime: PointInTime,
+    { read, query, docvalueFields }: Omit<Scan, 'index'>,
+    slices: number,
+    { signal, onSearch }: Pick<GraphReaderOptions, 'signal' | 'onSearch'>
+  ): ReadPage =>
+  async (slice, searchAfter) => {
     const sentAt = performance.now();
     const response = await esClient.search<unknown>(
       {
@@ -86,7 +88,7 @@ const scan = async function* (
         _source: false,
         docvalue_fields: [...docvalueFields],
         query,
-        pit: { id: pitId, keep_alive: KEEP_ALIVE },
+        pit: { id: pointInTime.id, keep_alive: KEEP_ALIVE },
         sort: ['_shard_doc'],
         // The client types a slice's id as a string; Elasticsearch reads it as a number either way.
         ...(slices > 1 && { slice: { id: String(slice), max: slices } }),
@@ -94,7 +96,7 @@ const scan = async function* (
       },
       { signal }
     );
-    pitId = response.pit_id ?? pitId;
+    pointInTime.id = response.pit_id ?? pointInTime.id;
     const { hits } = response.hits;
     onSearch?.({
       read,
@@ -110,6 +112,22 @@ const scan = async function* (
     };
   };
 
+/** Every document the query matches, a page at a time, as each hit's doc values, in no order. */
+const scan = async function* (
+  esClient: ElasticsearchClient,
+  { index, ...scanned }: Scan,
+  { requestsInFlight, signal, onSearch }: GraphReaderOptions
+): AsyncGenerator<readonly HitFields[]> {
+  let pointInTime: PointInTime;
+  try {
+    pointInTime = await esClient.openPointInTime({ index, keep_alive: KEEP_ALIVE }, { signal });
+  } catch (error) {
+    if (isNotFound(error)) throw new RelationshipsIndexNotFoundError(index);
+    throw error;
+  }
+  const slices = Math.max(1, requestsInFlight);
+  const readPage = pageReader(esClient, pointInTime, scanned, slices, { signal, onSearch });
+
   // One request per slice: a slice's next page is asked for as soon as its last one arrives,
   // before that page is handed on.
   const inFlight = new Map<number, Promise<SlicePage>>();
@@ -124,7 +142,48 @@ const scan = async function* (
   } finally {
     // A caller that stops early leaves requests in flight. Let them settle before closing.
     await Promise.allSettled(inFlight.values());
-    await closePointInTime(esClient, pitId);
+    await closePointInTime(esClient, pointInTime.id);
+  }
+};
+
+/**
+ * Every page of every slice, in an order that depends only on what the slices hold: the slices
+ * take turns, each handing on its next page, and a slice that has ended is passed over. A point in
+ * time cuts into the same slices on every search and a slice pages in the same order, so two reads
+ * of one point in time give the same pages in the same order, however their answers arrive.
+ *
+ * One request per slice: a slice's next page is asked for when its last one is taken, so a slice
+ * holds one page at most, in flight or waiting for its turn.
+ */
+const pagesInTurn = async function* (
+  slices: number,
+  readPage: ReadPage
+): AsyncGenerator<readonly HitFields[]> {
+  const ask = (slice: number, searchAfter?: SortResults): Promise<SlicePage> => {
+    const asked = readPage(slice, searchAfter);
+    // A failed request is thrown when its slice's turn comes. Until then it must not count as a
+    // rejection nobody handles.
+    asked.catch(() => {});
+    return asked;
+  };
+  const waiting: Array<Promise<SlicePage> | undefined> = Array.from(
+    { length: slices },
+    (_, slice) => ask(slice)
+  );
+  let open = slices;
+  try {
+    for (let slice = 0; open > 0; slice = (slice + 1) % slices) {
+      const asked = waiting[slice];
+      if (asked) {
+        const page = await asked;
+        waiting[slice] = page.next ? ask(slice, page.next) : undefined;
+        if (!page.next) open--;
+        yield page.hits;
+      }
+    }
+  } finally {
+    // A caller that stops early, or a slice that failed, leaves requests in flight. Let them settle.
+    await Promise.allSettled(waiting);
   }
 };
 
@@ -184,19 +243,20 @@ export const graphReader = (
  * Opens a reader of the entities of entitiesIndex, each with the relationships its arrays hold,
  * for a job that reads the graph again on every pass. arraysIndex is the RelationshipsIndex of the
  * relationship arrays on the same index. One point in time is held until close is called, and each
- * read pages it in shard order with one request at a time, so every read gives the entities in
- * the same order.
+ * read pages it in as many slices as requests may be in flight, the slices handing on their pages
+ * in turn, so every read gives the entities in the same order.
  */
 export const openEntityRowsReader = async (
   esClient: ElasticsearchClient,
   entitiesIndex: string,
   arraysIndex: RelationshipsIndex,
-  { signal, onSearch }: EntityRowsReaderOptions
+  { requestsInFlight, signal, onSearch }: EntityRowsReaderOptions
 ): Promise<{ reader: EntityRowsReader; close: () => Promise<void> }> => {
-  let { id: pitId } = await esClient.openPointInTime(
+  const pointInTime: PointInTime = await esClient.openPointInTime(
     { index: entitiesIndex, keep_alive: KEEP_ALIVE },
     { signal }
   );
+  const slices = Math.max(1, requestsInFlight);
   // Each ids field with the kind it holds, in the arrays index's own order.
   const kindFields = arraysIndex.docvalueFields.flatMap((field) => {
     const kind = kindOfIdsField(field);
@@ -218,37 +278,17 @@ export const openEntityRowsReader = async (
   };
 
   const rows = async function* (idsOnly: boolean): AsyncGenerator<readonly EntityRelationships[]> {
-    const docvalueFields = idsOnly
-      ? [ENTITY_ID_FIELD]
-      : [ENTITY_ID_FIELD, ...kindFields.map(({ field }) => field)];
-    let searchAfter: SortResults | undefined;
-    for (;;) {
-      const sentAt = performance.now();
-      const response = await esClient.search<unknown>(
-        {
-          size: PAGE_SIZE,
-          track_total_hits: false,
-          _source: false,
-          docvalue_fields: docvalueFields,
-          query: { match_all: {} },
-          pit: { id: pitId, keep_alive: KEEP_ALIVE },
-          sort: ['_shard_doc'],
-          ...(searchAfter && { search_after: searchAfter }),
-        },
-        { signal }
-      );
-      pitId = response.pit_id ?? pitId;
-      const { hits } = response.hits;
-      onSearch?.({
-        read: 'rows',
-        tookMs: response.took,
-        roundTripMs: performance.now() - sentAt,
-        documents: hits.length,
-      });
-      yield hits.flatMap(({ fields }) => rowOf(fields ?? {}) ?? []);
-      const last = hits[hits.length - 1];
-      if (hits.length < PAGE_SIZE || !last?.sort) return;
-      searchAfter = last.sort;
+    // Every entity is read, with or without relationships: the ids alone are the same entities.
+    const everyRow = {
+      read: 'rows' as const,
+      query: { match_all: {} },
+      docvalueFields: idsOnly
+        ? [ENTITY_ID_FIELD]
+        : [ENTITY_ID_FIELD, ...kindFields.map(({ field }) => field)],
+    };
+    const readPage = pageReader(esClient, pointInTime, everyRow, slices, { signal, onSearch });
+    for await (const page of pagesInTurn(slices, readPage)) {
+      yield page.flatMap((fields) => rowOf(fields) ?? []);
     }
   };
 
@@ -260,6 +300,6 @@ export const openEntityRowsReader = async (
       },
       rows,
     },
-    close: () => closePointInTime(esClient, pitId),
+    close: () => closePointInTime(esClient, pointInTime.id),
   };
 };

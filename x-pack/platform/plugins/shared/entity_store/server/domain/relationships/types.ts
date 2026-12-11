@@ -114,6 +114,8 @@ export interface EntityRowsReader {
 export interface EntityRowsReaderOptions {
   /** Only relationships of these kinds are read. */
   readonly kinds: readonly string[];
+  /** Search requests the reader keeps in flight at once: each read is cut into this many slices. */
+  readonly requestsInFlight: number;
   readonly signal: AbortSignal;
   /** Called after each search, for callers that measure the reader. */
   readonly onSearch?: (search: GraphSearch) => void;

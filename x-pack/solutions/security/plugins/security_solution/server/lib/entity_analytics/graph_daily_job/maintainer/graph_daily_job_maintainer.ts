@@ -211,7 +211,7 @@ const computeInPasses = async ({
   let whole;
   try {
     whole = await relationshipsClient.withEntityRowsReader(
-      { kinds: WALKED_KINDS, signal },
+      { kinds: WALKED_KINDS, requestsInFlight, signal },
       async (rows) => {
         // Counted first: the tables are sized once, and a space past the cap isn't read at all.
         entities = await rows.countEntities();
