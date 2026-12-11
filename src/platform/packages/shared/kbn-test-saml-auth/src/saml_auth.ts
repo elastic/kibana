@@ -459,6 +459,15 @@ export const getSecurityProfile = async ({
   return (await meResponse.json()) as UserProfile;
 };
 
+/**
+ * Logs in to the Cloud console and trades the token it returns for a Kibana session.
+ *
+ * Two credentials are at play. The console token (`ec_session`) authenticates to the Cloud console
+ * and is only used to fetch a SAML assertion from it; it is shared between test processes through
+ * the disk cache, because the login behind it is rate limited. The Kibana session cookie (`sid`)
+ * comes from the SAML handshake and is never cached on disk. One console token therefore yields as
+ * many independent Kibana sessions as there are handshakes.
+ */
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
   const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
   const cacheKey = { hostname, email };

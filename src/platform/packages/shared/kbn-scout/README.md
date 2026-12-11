@@ -876,6 +876,10 @@ once and rate limiting each other, the login is taken under a lock file next to 
 one worker logs in while the rest wait and then reuse the session it cached. A worker that cannot
 take the lock before its budget runs out logs in anyway.
 
+What is cached is the Cloud console token (`ec_session`), which only buys a SAML assertion from the
+console. The Kibana session cookie (`sid`) is never cached on disk, each SAML handshake mints its
+own. So `forceNewSession: true` gives a test a Kibana session of its own without a Cloud login.
+
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
 when present. A retry is only made when the time left covers an attempt as slow as the slowest one
 so far, so the budget is not spent on an attempt that cannot finish. The `ech` and `mki` projects

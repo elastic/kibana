@@ -19,6 +19,9 @@ import type { ToolingLog } from '@kbn/tooling-log';
  * job running against Cloud that starts responding with 429 when many of them log in at once. The
  * session depends on the console hostname and the user credentials only, so it is cached on disk
  * and reused by every test process started from the same checkout.
+ *
+ * What is cached is the console token (`ec_session`), which only buys a SAML assertion. Kibana
+ * session cookies are not cached here, each SAML handshake mints its own.
  */
 
 /** Cache lifetime in minutes, '0' disables caching. */

@@ -17,7 +17,10 @@ export interface CloudSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
-  /** Disk cache for the Cloud session, the session is not reused when it is not set. */
+  /**
+   * Disk cache for the Cloud console token, never for the Kibana session cookie. Every call logs
+   * in to Cloud again when it is not set.
+   */
   sessionCache?: CloudSessionCache;
   cloudLoginRetryBudgetMs?: number;
 }

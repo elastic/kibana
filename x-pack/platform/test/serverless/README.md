@@ -358,6 +358,10 @@ credentials only, so it is cached in `data/cloud_sessions` and reused by every t
 from the same checkout. The cache is only used when running against Cloud, and a token rejected by
 Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
 
+What is cached is the Cloud console token (`ec_session`), which only buys a SAML assertion from the
+console. The Kibana session cookie (`sid`) is never cached on disk, each SAML handshake mints its
+own. So `forceNewSession: true` gives a test a Kibana session of its own without a Cloud login.
+
 Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
 `TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
 logs in for every session. When the cache is enabled, a lock file beside the cache entries keeps
