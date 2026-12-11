@@ -14,7 +14,6 @@ import {
 import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
 import {
-  HEALTH_REQUEST_STATE,
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
@@ -175,14 +174,11 @@ describe('SourceNodeStats', () => {
   });
 
   describe('the health of the unit does not change a source', () => {
-    it.each<UnitHealth>([
-      LIVENESS_STATE.down,
-      LIVENESS_STATE.noHeartbeat,
-      HEALTH_REQUEST_STATE.failed,
-      HEALTH_REQUEST_STATE.pending,
-      HEALTH_REQUEST_STATE.notFound,
-    ])('shows the rate of a source with data when the unit health is %s', (health) => {
-      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) }, { health });
+    it('shows the rate of a source with data when the unit is down', () => {
+      renderFooter(
+        { status: STATS_STATUS.ready, stats: statsWithRate(3700) },
+        { health: LIVENESS_STATE.down }
+      );
 
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
       expect(isShown('streamsCanvasSourceStatus')).toBe(false);

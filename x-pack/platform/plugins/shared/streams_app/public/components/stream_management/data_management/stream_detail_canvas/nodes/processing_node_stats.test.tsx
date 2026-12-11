@@ -12,7 +12,6 @@ import type { Unit } from '../../../../../services/unit_repository';
 import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { SlotStats } from '../../../../unit_stats/state_management/get_slot_stats';
 import {
-  HEALTH_REQUEST_STATE,
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
@@ -305,17 +304,6 @@ describe('ProcessingNodeStats', () => {
 
       expect(text('streamsCanvasProcessingNodeStatus')).toBe('Failed');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
-    });
-
-    it.each<UnitHealth>([
-      LIVENESS_STATE.noHeartbeat,
-      HEALTH_REQUEST_STATE.failed,
-      HEALTH_REQUEST_STATE.notFound,
-    ])('does not replace the numbers when the unit health is %s', (health) => {
-      renderRow(ROUTE_SLOT, READY, { health });
-
-      expect(text('streamsCanvasProcessingNodeRate')).toBe('3.7k/s');
-      expect(isShown('streamsCanvasProcessingNodeStatus')).toBe(false);
     });
   });
 });

@@ -32,10 +32,11 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
 }));
 
 jest.mock('./use_is_awaiting_activity', () => ({
-  useIsAwaitingActivity: (kind: string, id: string) => mockUseIsAwaitingActivity(kind, id),
+  useIsAwaitingActivity: (kind: string, id: string, hasActivity: boolean) =>
+    mockUseIsAwaitingActivity(kind, id, hasActivity),
 }));
 
-const { source, destination, processing } = COMPONENT_WITH_ACTIVITY_KIND;
+const { destination, processing } = COMPONENT_WITH_ACTIVITY_KIND;
 const FAILED: NodeActivityState = {
   state: NODE_ACTIVITY_STATE.error,
   code: 'unavailable',
@@ -68,34 +69,33 @@ beforeEach(() => {
 });
 
 describe('useNodeActivity', () => {
-  it('asks whether the component is new, by its kind and id', () => {
-    renderActivity(NODE_ACTIVITY_DATA, { componentKind: processing });
+  it.each<[string, NodeActivityState, boolean]>([
+    ['data', NODE_ACTIVITY_DATA, true],
+    ['no data', NODE_ACTIVITY_NONE, false],
+    ['loading', NODE_ACTIVITY_LOADING, false],
+  ])(
+    'asks whether the component is awaiting activity, by its kind and id, with %s',
+    (_description, activity, hasActivity) => {
+      renderActivity(activity, { componentKind: processing });
 
-    expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(processing, 'es-prod');
-  });
+      expect(mockUseIsAwaitingActivity).toHaveBeenCalledWith(processing, 'es-prod', hasActivity);
+    }
+  );
 
+  // The rules for every combination are in activity_status.test.ts. These show that the hook feeds
+  // the health and the awaiting answer into them.
   it.each<[string, NodeActivityState, Options, ActivityStatus]>([
-    ['data', NODE_ACTIVITY_DATA, {}, ACTIVITY_STATUS.running],
-    ['no data', NODE_ACTIVITY_NONE, {}, ACTIVITY_STATUS.noData],
     [
-      'no data on a new component',
+      'no data on a component that is awaiting activity',
       NODE_ACTIVITY_NONE,
       { isAwaitingActivity: true },
       ACTIVITY_STATUS.waiting,
     ],
-    ['loading', NODE_ACTIVITY_LOADING, {}, ACTIVITY_STATUS.loading],
-    ['a failed measurement', FAILED, {}, ACTIVITY_STATUS.somethingWentWrong],
     [
       'data on a unit that is down',
       NODE_ACTIVITY_DATA,
       { health: LIVENESS_STATE.down },
       ACTIVITY_STATUS.somethingWentWrong,
-    ],
-    [
-      'data on a source when the unit is down',
-      NODE_ACTIVITY_DATA,
-      { health: LIVENESS_STATE.down, componentKind: source },
-      ACTIVITY_STATUS.running,
     ],
   ])('gives the status for %s', (_description, activity, options, expected) => {
     expect(renderActivity(activity, options).status).toBe(expected);
