@@ -9,16 +9,24 @@ import type { KibanaRequest, ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import { generateEsql, GenerateEsqlNoDataError } from '@kbn/agent-builder-genai-utils';
+import {
+  generateEsql,
+  GenerateEsqlNoDataError,
+  indexExplorer,
+} from '@kbn/agent-builder-genai-utils';
+import { EsResourceType } from '@kbn/agent-builder-common';
 import type { RuleCreationState } from '../../../state';
 import { generateEsqlQueryNode } from './generate_esql_query';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => {
   const actual = jest.requireActual('@kbn/agent-builder-genai-utils');
-  return { ...actual, generateEsql: jest.fn() };
+  return { ...actual, generateEsql: jest.fn(), indexExplorer: jest.fn() };
 });
 
 const generateEsqlMock = generateEsql as jest.MockedFunction<typeof generateEsql>;
+const indexExplorerMock = indexExplorer as jest.MockedFunction<typeof indexExplorer>;
+
+const resource = (name: string) => ({ type: EsResourceType.dataStream, name, reason: 'matches' });
 
 const createState = (): RuleCreationState => ({
   userQuery: 'detect Langflow refresh requests with cross-origin credentials',
@@ -44,6 +52,37 @@ const createNode = () =>
 describe('generateEsqlQueryNode', () => {
   beforeEach(() => {
     generateEsqlMock.mockReset();
+    indexExplorerMock.mockReset();
+    indexExplorerMock.mockResolvedValue({ resources: [] });
+  });
+
+  // generateEsql's own discovery searches `*`, which leaves out remote clusters, so the
+  // node discovers across local and remote clusters and hands the picks over.
+  it('discovers the target across local and remote clusters', async () => {
+    indexExplorerMock.mockResolvedValue({
+      resources: [resource('logs-windows-default'), resource('remote_lab:logs-windows-default')],
+    });
+    generateEsqlMock.mockResolvedValue({ query: 'FROM logs-windows-default' });
+
+    const node = await createNode();
+    await node(createState());
+
+    expect(indexExplorerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ indexPattern: '*,*:*', limit: 3 })
+    );
+    expect(generateEsqlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'logs-windows-default,remote_lab:logs-windows-default' })
+    );
+  });
+
+  // With no pick, generateEsql runs its own discovery, as before.
+  it('leaves discovery to generateEsql when nothing is found', async () => {
+    generateEsqlMock.mockResolvedValue({ query: 'FROM logs-*' });
+
+    const node = await createNode();
+    await node(createState());
+
+    expect(generateEsqlMock).toHaveBeenCalledWith(expect.objectContaining({ index: '' }));
   });
 
   it('sets the generated query on the rule when it reads from an index', async () => {

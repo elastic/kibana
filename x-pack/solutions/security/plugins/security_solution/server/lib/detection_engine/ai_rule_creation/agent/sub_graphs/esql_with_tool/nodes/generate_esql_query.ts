@@ -9,7 +9,11 @@ import type { Logger, KibanaRequest, ElasticsearchClient } from '@kbn/core/serve
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
 import type { ScopedModel, ToolEventEmitter } from '@kbn/agent-builder-server';
-import { generateEsql, GenerateEsqlNoDataError } from '@kbn/agent-builder-genai-utils';
+import {
+  generateEsql,
+  GenerateEsqlNoDataError,
+  indexExplorer,
+} from '@kbn/agent-builder-genai-utils';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import type { RejectionCode, RuleCreationState } from '../../../state';
 
@@ -68,13 +72,31 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         sendUiEvent: () => {},
       };
 
+      const scopedModel = {
+        chatModel: model as ScopedModel['chatModel'],
+        inferenceClient,
+        connector,
+      };
+
+      // Pass target indices to generateEsql, so it skips its own search, which only finds local indices.
+      const { resources } = await indexExplorer({
+        nlQuery: state.userQuery,
+        indexPattern: '*,*:*',
+        limit: 3,
+        esClient,
+        model: scopedModel,
+        logger,
+      });
+      const target = resources.map((resource) => resource.name).join(',');
+
       // Generate ES|QL query using agent_builder tool
       const esqlResponse = await generateEsql({
         nlQuery: state.userQuery,
+        index: target,
         additionalInstructions,
         execute: 'none',
         maxRetries: 3,
-        model: { chatModel: model as ScopedModel['chatModel'], inferenceClient, connector },
+        model: scopedModel,
         esClient,
         logger,
         events: toolEvents,
