@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import * as api from './api';
 import { useToasts } from '../common/lib/kibana/hooks';
+import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_case_view_page';
 import { useFindCaseObservables } from './use_find_case_observables';
 import { mockCase } from './mock';
 import { TestProviders } from '../common/mock';
@@ -50,6 +51,30 @@ describe('useFindCaseObservables', () => {
 
     await waitFor(() => {
       expect(spyOnFindObservables).not.toHaveBeenCalled();
+    });
+  });
+
+  it('refetches when the case view refreshes, as adding, editing or deleting an observable does', async () => {
+    const spyOnFindObservables = jest.spyOn(api, 'findObservables');
+
+    const { result } = renderHook(
+      () => {
+        useFindCaseObservables({ caseId: mockCase.id, params, enabled: true });
+        return useRefreshCaseViewPage();
+      },
+      { wrapper: TestProviders }
+    );
+
+    await waitFor(() => {
+      expect(spyOnFindObservables).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current();
+    });
+
+    await waitFor(() => {
+      expect(spyOnFindObservables).toHaveBeenCalledTimes(2);
     });
   });
 

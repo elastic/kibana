@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import {
   INTERNAL_CASE_OBSERVABLES_FIND_URL,
@@ -14,7 +15,9 @@ import {
   MAX_OBSERVABLES_CURSOR_LENGTH,
   MAX_OBSERVABLES_FIND_PER_PAGE,
   MAX_OBSERVABLES_FIND_TYPE_KEYS,
+  OBSERVABLE_SORT_FIELDS,
 } from '../../../../common/constants';
+import type { ObservableSortField } from '../../../../common/types/api';
 import { createCaseError } from '../../../common/error';
 import { createCasesRoute } from '../create_cases_route';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
@@ -31,11 +34,11 @@ export const findObservablesRoute = createCasesRoute({
       perPage: schema.maybe(schema.number({ min: 1, max: MAX_OBSERVABLES_FIND_PER_PAGE })),
       cursor: schema.maybe(schema.string({ maxLength: MAX_OBSERVABLES_CURSOR_LENGTH })),
       sortField: schema.maybe(
-        schema.oneOf([
-          schema.literal('createdAt'),
-          schema.literal('value'),
-          schema.literal('typeKey'),
-        ])
+        schema.oneOf(
+          OBSERVABLE_SORT_FIELDS.map((field) => schema.literal(field)) as [
+            Type<ObservableSortField>,
+          ]
+        )
       ),
       sortOrder: schema.maybe(schema.oneOf([schema.literal('asc'), schema.literal('desc')])),
       typeKeys: schema.maybe(

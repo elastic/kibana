@@ -18,7 +18,6 @@ describe('ObservablesUtilityBar', () => {
   const props = {
     caseData: { ...mockCase, observables: mockObservables },
     totalObservables: 2,
-    isLoading: false,
     isEnabled: true,
     onExtractObservablesChanged: jest.fn(),
     selectedObservables: [],

@@ -7,7 +7,10 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ISavedObjectsSerializer, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { ObservableSortField } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+
+export type { ObservableSortField };
 
 export interface ObservableServiceContext {
   log: Logger;
@@ -16,8 +19,6 @@ export interface ObservableServiceContext {
   /** The namespace of the request's space; every search runs in it. */
   namespace: string;
 }
-
-export type ObservableSortField = 'createdAt' | 'value' | 'typeKey';
 
 /**
  * The values an observable sorts by, as `getSortFields` lists the fields. `null` is a keyword the
