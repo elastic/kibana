@@ -27,6 +27,7 @@ import {
   IN_PROGRESS_LABEL,
   NEW_RESULT_SCREEN_READER_LABEL,
   moreEntitiesLabel,
+  newResultCardAriaLabel,
   updatedAgoLabel,
 } from './translations';
 
@@ -213,7 +214,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
       <div
         role={isInteractive ? 'button' : undefined}
         tabIndex={isInteractive ? 0 : undefined}
-        aria-label={isInteractive ? title : undefined}
+        aria-label={isInteractive ? (isNew ? newResultCardAriaLabel(title) : title) : undefined}
         aria-pressed={isInteractive ? isSelected : undefined}
         data-test-subj={isInteractive ? 'investigationCardButton' : undefined}
         onClick={isInteractive ? () => onClick(investigation) : undefined}

@@ -224,6 +224,28 @@ describe('InvestigationCard', () => {
     expect(onClick).toHaveBeenCalledWith(item);
   });
 
+  it('announces a new result in the card button name, which replaces its content for screen readers', () => {
+    const item = investigation({ title: 'Checkout latency' });
+    const { rerender } = renderCard({ investigation: item, onClick: jest.fn(), isNew: true });
+
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency, new result'
+    );
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <InvestigationCard investigation={item} onClick={jest.fn()} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency'
+    );
+  });
+
   it('keeps trailing actions outside the card button so they do not open the card', () => {
     const onClick = jest.fn();
     renderCard({
