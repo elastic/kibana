@@ -7,10 +7,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  EuiBetaBadge,
   EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiLoadingChart,
   EuiPageSection,
   EuiSpacer,
@@ -201,27 +198,14 @@ export const LeaderboardPage: React.FC = () => {
         onFiltersChange={setFilters}
       />
       <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem>
-          <EuiTabs size="s" bottomBorder>
-            <EuiTab isSelected={!isMethodology} onClick={() => setMethodology(false)}>
-              {i18n.RANKINGS_TAB}
-            </EuiTab>
-            <EuiTab isSelected={isMethodology} onClick={() => setMethodology(true)}>
-              {i18n.METHODOLOGY_TAB}
-            </EuiTab>
-          </EuiTabs>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiBetaBadge
-            label={i18n.TECHNICAL_PREVIEW_LABEL}
-            tooltipContent={i18n.TECHNICAL_PREVIEW_TOOLTIP}
-            iconType="flask"
-            size="s"
-            data-test-subj="evalsLeaderboardTechnicalPreview"
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <EuiTabs size="s" bottomBorder>
+        <EuiTab isSelected={!isMethodology} onClick={() => setMethodology(false)}>
+          {i18n.RANKINGS_TAB}
+        </EuiTab>
+        <EuiTab isSelected={isMethodology} onClick={() => setMethodology(true)}>
+          {i18n.METHODOLOGY_TAB}
+        </EuiTab>
+      </EuiTabs>
       <EuiSpacer size="m" />
       {isMethodology ? <LeaderboardMethodology /> : renderRankings()}
     </EuiPageSection>

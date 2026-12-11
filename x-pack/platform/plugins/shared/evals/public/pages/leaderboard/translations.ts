@@ -8,19 +8,6 @@
 import { i18n } from '@kbn/i18n';
 import type { LeaderboardUnrankedReason } from '@kbn/evals-common';
 
-export const TECHNICAL_PREVIEW_LABEL = i18n.translate(
-  'xpack.evals.leaderboard.technicalPreviewLabel',
-  { defaultMessage: 'Technical preview' }
-);
-
-export const TECHNICAL_PREVIEW_TOOLTIP = i18n.translate(
-  'xpack.evals.leaderboard.technicalPreviewTooltip',
-  {
-    defaultMessage:
-      'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
-  }
-);
-
 export const RANKINGS_TAB = i18n.translate('xpack.evals.leaderboard.rankingsTab', {
   defaultMessage: 'Rankings',
 });
