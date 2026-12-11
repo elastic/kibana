@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, esql } from '@elastic/esql';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -16,12 +17,16 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
-import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import {
+  jsErrorFingerprint,
+  jsErrorMessageFrames,
+  jsErrorStackFrames,
+} from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
 import {
@@ -224,9 +229,27 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
-/** The `error_group` the ES|QL computes: the hex SHA-256 of `<type>|<stack trace>`. */
-export const getErrorGroupId = (errorType: string, errorStacktrace: string): string =>
-  new Sha256().update(`${errorType}|${errorStacktrace}`, 'utf8').digest('hex');
+/** The column of the stack trace's frames, which the fingerprint reads. */
+const ERROR_STACK_FRAMES = 'stack_frames';
+
+const asString = (field: string) => esql.exp`TO_STRING(${esql.col(field)})`;
+
+/** The frames of the stack trace, read by the rules of the Errors tab, from the stored field. */
+const errorStackFramesExpression = (): string =>
+  BasicPrettyPrinter.expression(jsErrorStackFrames(asString(EXCEPTION_STACKTRACE_FIELD)));
+
+/**
+ * The `error_group` the ES|QL computes: the fingerprint the Errors tab groups JS errors by, from
+ * the `ERROR_STACK_FRAMES` computed before it and the fields the rule queries by their stored names.
+ */
+const errorGroupExpression = (): string =>
+  BasicPrettyPrinter.expression(
+    jsErrorFingerprint(
+      esql.col(ERROR_STACK_FRAMES),
+      jsErrorMessageFrames(asString(SOURCE_EXCEPTION_MESSAGE_FIELD)),
+      asString(SOURCE_EXCEPTION_TYPE_FIELD)
+    )
+  );
 
 const mobileDocumentConditions = ({
   serviceName,
@@ -650,11 +673,10 @@ export const buildAlertRuleData = (
         `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_EXCEPTION)}`,
       ].join(' AND ')}`,
     ];
-    // Matches the Errors tab identity (elastic/rum-dev#49): missing and empty stack traces share one group per type.
+    // Matches the Errors tab identity (elastic/rum-dev#51): the fingerprint of the type and the frames of the stack trace.
     const errorEvals = [
       `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       `exception_type = COALESCE(TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}), "")`,
-      `exception_stacktrace = COALESCE(TO_STRING(${EXCEPTION_STACKTRACE_FIELD}), "")`,
       ...esqlFilterEvals(filters),
     ];
     const errorConditions = [
@@ -666,8 +688,9 @@ export const buildAlertRuleData = (
     ];
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
     lines.push(
-      `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
-      // Matching the hash keeps long stack traces out of the query, which has a length limit.
+      `| EVAL ${ERROR_STACK_FRAMES} = ${errorStackFramesExpression()}`,
+      `| EVAL error_group = ${errorGroupExpression()}`,
+      // Matching the fingerprint keeps long stack traces out of the query, which has a length limit.
       ...(input.errorGroupId !== undefined
         ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),

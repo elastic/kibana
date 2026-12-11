@@ -41,8 +41,9 @@ export const jsErrorStackFrames = (
  * The message of an error as it is grouped on when it has no frames: its first line, numbers aside,
  * as the JavaScript errors React Native reports through the native SDKs are. `NULL` without one.
  */
-export const jsErrorMessageFrames = (): ESQLAstExpression =>
-  withRules(jsErrorColumn('message'), 'javascript');
+export const jsErrorMessageFrames = (
+  message: ESQLAstExpression = jsErrorColumn('message')
+): ESQLAstExpression => withRules(message, 'javascript');
 
 /**
  * What a JS error is grouped on, besides its type, as an ES|QL expression: the frames of its stack
@@ -63,13 +64,15 @@ export const jsErrorFrames = (
 /**
  * A JS error's group: the SHA-256 of its type and `jsErrorFrames`, so that a deploy or another
  * browser lands in the same group. An ingest-time fingerprint must apply the same rules to keep the
- * groups it replaces (https://github.com/elastic/rum-dev/issues/51).
+ * groups it replaces (https://github.com/elastic/rum-dev/issues/51). `type` is the error type's
+ * column, for a query that reads the fields by another name than the Errors tab does.
  */
 export const jsErrorFingerprint = (
   stackFrames: ESQLAstExpression = jsErrorStackFrames(),
-  messageFrames: ESQLAstExpression = jsErrorMessageFrames()
+  messageFrames: ESQLAstExpression = jsErrorMessageFrames(),
+  type: ESQLAstExpression = jsErrorColumn('type')
 ): ESQLAstExpression =>
-  esql.exp`SHA256(CONCAT(COALESCE(${jsErrorColumn('type')}, ""), "|", ${jsErrorFrames(
+  esql.exp`SHA256(CONCAT(COALESCE(${type}, ""), "|", ${jsErrorFrames(
     stackFrames,
     messageFrames
   )}))`;

@@ -125,8 +125,8 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
   /** Optional `exception.type` (empty string matches missing/empty type). */
   errorType?: string;
   /**
-   * Optional error group id from `getErrorGroupId`; scopes to the error group of `errorType`, a
-   * missing type when unset. An id rather than the stack trace keeps the query short.
+   * Optional fingerprint of an error group of the Errors tab; scopes to that group of `errorType`,
+   * a missing type when unset. A fingerprint rather than the stack trace keeps the query short.
    */
   errorGroupId?: string;
   filters?: OverviewFilters;

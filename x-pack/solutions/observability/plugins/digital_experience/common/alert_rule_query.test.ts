@@ -8,7 +8,7 @@
 import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { alertServiceNameFromQuery, parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
-import { buildAlertRuleData, getErrorGroupId, type AlertViewUrlOptions } from './alert_templates';
+import { buildAlertRuleData, type AlertViewUrlOptions } from './alert_templates';
 import type { CreateAlertRuleInput } from './types/alerts';
 
 const OPTIONS: AlertViewUrlOptions = {
@@ -67,7 +67,7 @@ const cases: Array<[string, CreateAlertRuleInput]> = [
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError: "x"\nis \\ undefined',
-      errorGroupId: getErrorGroupId('TypeError', 'at main.js:1'),
+      errorGroupId: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
       threshold: 25,
       groupBy: ['page'],
     },

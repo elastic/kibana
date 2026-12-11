@@ -201,7 +201,7 @@ export function JsErrorsPanel({
                   ...alertContext,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
-                  errorStacktrace: error.stacktrace ?? '',
+                  errorGroupId: error.fingerprint,
                 }}
               />
             ),
