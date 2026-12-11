@@ -12,13 +12,24 @@ import { mergeObjectElements, mergeValueTypes } from '../../../../../common';
 const TYPE_TO_ICON_MAP: Record<string, EuiTokenProps['iconType']> = {
   string: 'tokenString',
   keyword: 'tokenKeyword',
+  constant_keyword: 'tokenConstant',
+  wildcard: 'tokenString',
+  text: 'tokenString',
+  match_only_text: 'tokenString',
   number: 'tokenNumber',
+  byte: 'tokenNumber',
+  short: 'tokenNumber',
+  integer: 'tokenNumber',
   long: 'tokenNumber',
+  unsigned_long: 'tokenNumber',
+  half_float: 'tokenNumber',
   float: 'tokenNumber',
   double: 'tokenNumber',
   date: 'tokenDate',
+  date_nanos: 'tokenDate',
   ip: 'tokenIP',
   geo_point: 'tokenGeo',
+  version: 'tokenTag',
   object: 'tokenObject',
   group: 'tokenObject',
   nested: 'tokenNested',
@@ -65,6 +76,25 @@ export const getFieldType = (value: unknown): string => {
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Normalize pipeline sample docs. Some code paths persist ingest `_source`
+ * objects; others persist the simulate wrapper `{ _source }` or `{ doc: { _source } }`.
+ */
+export const unwrapPipelineDocument = (
+  document: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined => {
+  if (!document) {
+    return undefined;
+  }
+  if (isPlainObject(document._source)) {
+    return document._source;
+  }
+  if (isPlainObject(document.doc) && isPlainObject(document.doc._source)) {
+    return document.doc._source;
+  }
+  return document;
+};
 
 // Diff function based on longest common subsequence used in Git diff algorithm
 export const diffPipelineLines = (
@@ -129,3 +159,26 @@ export const flattenPipelineObject = (
 
   return result;
 };
+
+export interface FlyoutFooterState {
+  isResetDisabled: boolean;
+  isSaveDisabled: boolean;
+  saveTestSubj: string;
+}
+
+/** Save and Reset apply to the field types and the ingest pipeline together. */
+export const getFlyoutFooterState = ({
+  isTableTab,
+  isDirty,
+  isBusy,
+  pipelineText,
+}: {
+  isTableTab: boolean;
+  isDirty: boolean;
+  isBusy: boolean;
+  pipelineText: string;
+}): FlyoutFooterState => ({
+  isResetDisabled: isBusy || !isDirty,
+  isSaveDisabled: isBusy || !isDirty || !pipelineText.trim(),
+  saveTestSubj: isTableTab ? 'mappingEditorApplyButton' : 'editPipelineFlyoutSaveButton',
+});

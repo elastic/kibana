@@ -7,6 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 
+const MAX_LISTED_FIELDS = 10;
+
 export const ADD_DATA_STREAM_BUTTON = i18n.translate(
   'xpack.automaticImport.dataStreams.addDataStreamButton',
   {
@@ -230,6 +232,9 @@ export const TABLE_COLUMN_HEADERS = Object.freeze({
   field: i18n.translate('xpack.automaticImport.dataStreams.table.fieldColumnHeader', {
     defaultMessage: 'Field',
   }),
+  type: i18n.translate('xpack.automaticImport.dataStreams.table.typeColumnHeader', {
+    defaultMessage: 'Type',
+  }),
   value: i18n.translate('xpack.automaticImport.dataStreams.table.valueColumnHeader', {
     defaultMessage: 'Value',
   }),
@@ -322,7 +327,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   filterPlaceholder: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.filterPlaceholder',
     {
-      defaultMessage: 'Filter by field, value',
+      defaultMessage: 'Filter by field, type, value',
     }
   ),
   errorTitle: i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.errorTitle', {
@@ -337,16 +342,145 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   saveButton: i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.saveButton', {
     defaultMessage: 'Save',
   }),
+  resetButton: i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.resetButton', {
+    defaultMessage: 'Reset',
+  }),
   saveErrorTitle: i18n.translate(
-    'xpack.automaticImport.dataStreams.editPipelineFlyout.saveErrorTitle',
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.applyErrorTitle',
     {
-      defaultMessage: 'Unable to save ingest pipeline',
+      defaultMessage: 'Couldn’t save changes',
     }
   ),
-  saveErrorMessage: i18n.translate(
-    'xpack.automaticImport.dataStreams.editPipelineFlyout.saveErrorMessage',
+  pipelineNotObjectError: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineNotObjectError',
     {
-      defaultMessage: 'Failed to save ingest pipeline. Please fix errors and try again.',
+      defaultMessage: 'The ingest pipeline must be a JSON object with a processors array.',
+    }
+  ),
+  pipelineRegressionTitle: (failedSamples: number) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionTitle', {
+      defaultMessage:
+        'The ingest pipeline fails on {failedSamples, plural, one {# sample} other {# samples}}',
+      values: { failedSamples },
+    }),
+  pipelineRegressionDescription: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionDescription',
+    {
+      defaultMessage: 'Fix these errors to save.',
+    }
+  ),
+  pipelineErrorGroup: (error: string, count: number) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineErrorGroup', {
+      defaultMessage: '{error} ({count, plural, one {# sample} other {# samples}})',
+      values: { error, count },
+    }),
+  fieldErrorsTitle: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.fieldErrorsTitle',
+    {
+      defaultMessage: 'Some field types don’t work',
+    }
+  ),
+  fieldProblem: (name: string, message: string) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.fieldProblem', {
+      defaultMessage: '{name}: {message}',
+      values: { name, message },
+    }),
+  droppedFieldTypesTitle: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.droppedFieldTypesTitle',
+    {
+      defaultMessage: 'Some field type changes aren’t saved',
+    }
+  ),
+  droppedFieldTypesDescription: (fieldNames: string[]) =>
+    i18n.translate(
+      'xpack.automaticImport.dataStreams.editPipelineFlyout.droppedFieldTypesDescription',
+      {
+        defaultMessage: 'The ingest pipeline no longer produces {fieldNames}.',
+        values: { fieldNames: i18n.formatList('conjunction', fieldNames) },
+      }
+    ),
+  checkingPipeline: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.checkingPipeline',
+    {
+      defaultMessage: 'Checking the ingest pipeline…',
+    }
+  ),
+  goToLine: (line: number) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.goToLine', {
+      defaultMessage: 'Go to line {line}',
+      values: { line },
+    }),
+  breakingChangesTitle: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesTitle',
+    {
+      defaultMessage: 'Fields from an approved version are missing',
+    }
+  ),
+  breakingChangesDescription: (fieldNames: string[]) =>
+    i18n.translate(
+      'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesDescription',
+      {
+        defaultMessage:
+          'The ingest pipeline no longer produces {fieldNames}. Searches, dashboards, and rules that use {count, plural, one {this field} other {these fields}} might stop finding new data.',
+        values: {
+          fieldNames:
+            fieldNames.length <= MAX_LISTED_FIELDS
+              ? i18n.formatList('conjunction', fieldNames)
+              : i18n.translate(
+                  'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesFieldList',
+                  {
+                    defaultMessage: '{fieldNames}, and {count} more',
+                    values: {
+                      fieldNames: i18n.formatList('unit', fieldNames.slice(0, MAX_LISTED_FIELDS)),
+                      count: fieldNames.length - MAX_LISTED_FIELDS,
+                    },
+                  }
+                ),
+          count: fieldNames.length,
+        },
+      }
+    ),
+  breakingChangesConfirmTitle: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesConfirmTitle',
+    {
+      defaultMessage: 'Save changes that might break existing data?',
+    }
+  ),
+  breakingChangesConfirmSave: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesConfirmSave',
+    {
+      defaultMessage: 'Save anyway',
+    }
+  ),
+  breakingChangesConfirmCancel: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesConfirmCancel',
+    {
+      defaultMessage: 'Cancel',
+    }
+  ),
+  reanalyzingNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.reanalyzingNotice',
+    {
+      defaultMessage:
+        'Analysis is in progress. You can edit this data stream when analysis finishes.',
+    }
+  ),
+  loadingEditStateNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.loadingEditStateNotice',
+    {
+      defaultMessage: 'Checking whether you can edit this data stream…',
+    }
+  ),
+  editStateErrorNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.editStateErrorNotice',
+    {
+      defaultMessage: 'Couldn’t check whether you can edit this data stream. Reload and try again.',
+    }
+  ),
+  readOnlyNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.readOnlyNotice',
+    {
+      defaultMessage: 'You have view-only access, so you can’t edit this data stream.',
     }
   ),
   closeConfirmTitle: i18n.translate(
@@ -358,7 +492,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   closeConfirmBody: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.closeConfirmBody',
     {
-      defaultMessage: 'You have unsaved changes in the ingest pipeline editor.',
+      defaultMessage: 'You have unsaved changes in this editor.',
     }
   ),
   closeConfirmCancel: i18n.translate(

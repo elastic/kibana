@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout/ui';
 import { tags } from '@kbn/scout';
 
+import type { DataStreamResults } from '../../../../common';
 import { test } from '../fixtures';
 import { CONNECTORS_API, CONNECTORS_WITH_ONE, FLEET_PACKAGES_API } from '../fixtures/mock_data';
 
@@ -37,8 +38,23 @@ const MOCK_DATA_STREAM_RESULTS = {
   ingest_pipeline: {
     processors: [{ rename: { field: 'message', target_field: 'event.original' } }],
   },
-  results: [{ '@timestamp': '2024-01-01T00:00:00.000Z', message: 'sample log line' }],
-};
+  results: [
+    {
+      '@timestamp': '2024-01-01T00:00:00.000Z',
+      'event.original': 'sample log line',
+      custom: { bytes: '10' },
+    },
+  ],
+  field_mapping: [
+    { name: '@timestamp', type: 'date', is_ecs: true },
+    { name: 'event.original', type: 'keyword', is_ecs: true },
+    { name: 'custom.bytes', type: 'keyword', is_ecs: false },
+  ],
+  field_type_overrides: [],
+  approved_field_types: [],
+  data_stream_approved: false,
+  version: 'WzEsMV0=',
+} satisfies DataStreamResults;
 
 test.describe(
   'Automatic Import — accessibility — edit pipeline flyout',
@@ -112,8 +128,20 @@ test.describe(
     });
 
     test('has no detectable a11y violations on table tab', async ({ page }) => {
+      // Open a custom field's type picker and its options, so the scan covers the editing controls.
+      await page.testSubj.click('mappingEditorEditType-custom.bytes');
+      await page.testSubj.click('mappingEditorInlineTypeSelect-custom.bytes');
+      // The option list renders outside the flyout, so it's scanned separately.
+      await expect(
+        page.testSubj
+          .locator('mappingEditorTypeSelectPanel')
+          .locator('[data-test-subj="mappingEditorTypeOption-long"]')
+      ).toBeVisible();
       const { violations } = await page.checkA11y({
-        include: ['[data-test-subj="editPipelineFlyout"]'],
+        include: [
+          '[data-test-subj="editPipelineFlyout"]',
+          '[data-test-subj="mappingEditorTypeSelectPanel"]',
+        ],
       });
       expect(violations).toStrictEqual([]);
     });
