@@ -12,11 +12,17 @@ import { GCP_TOKEN_URL } from './auth_types/gcp_jwt_helpers';
 import { AKS_TOKEN_URL } from './auth_types/kubernetes_aks';
 
 describe('getDeclaredTokenUrls', () => {
-  it("returns each auth type's fixed token URL, using the spec's auth defaults", () => {
+  it('returns the fixed token URLs that auth types request through the connector client', () => {
+    expect(getDeclaredTokenUrls({ types: ['gcp_service_account', 'kubernetes_gke'] })).toEqual({
+      gcp_service_account: [GCP_TOKEN_URL],
+      kubernetes_gke: [GCP_TOKEN_URL],
+    });
+  });
+
+  it('leaves out token URLs requested through getToken, which checks allowedHosts itself', () => {
     expect(
       getDeclaredTokenUrls({
         types: [
-          'gcp_service_account',
           'kubernetes_aks',
           {
             type: 'oauth_client_credentials',
@@ -24,11 +30,7 @@ describe('getDeclaredTokenUrls', () => {
           },
         ],
       })
-    ).toEqual({
-      gcp_service_account: [GCP_TOKEN_URL],
-      kubernetes_aks: [AKS_TOKEN_URL],
-      oauth_client_credentials: ['https://login.example.com/oauth/token'],
-    });
+    ).toEqual({});
   });
 
   it('leaves out auth types without a fixed token URL', () => {

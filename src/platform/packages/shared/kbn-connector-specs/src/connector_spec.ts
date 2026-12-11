@@ -182,6 +182,12 @@ export interface AuthTypeTokenRequests {
   readonly authorizes?: boolean;
   /** The authorization URL, when it's fixed. */
   readonly authorizationUrl?: string;
+  /**
+   * Whether the auth type sends the token request itself, through the connector's client, rather
+   * than through `AuthContext.getToken`. Only such a fixed `tokenUrl` is exempt from
+   * `xpack.actions.allowedHosts` on that client; `getToken` checks its own requests.
+   */
+  readonly sentThroughClient?: boolean;
 }
 
 export interface AuthTypeDefinition {

@@ -217,8 +217,9 @@ export interface GetAxiosInstanceWithAuthFnOpts {
   profileUid?: string;
   maxContentLength?: number;
   /**
-   * Token URLs the connector's auth type declares in its spec. Requests to them skip the
-   * `allowedHosts` check, as the auth type's own token requests do.
+   * Fixed token URLs the connector's auth type requests through this client (`tokenRequests` with
+   * `sentThroughClient`). POSTs to them skip the `allowedHosts` check, as the auth type's own
+   * token requests in `configure` do.
    */
   declaredTokenUrls?: readonly string[];
 }
@@ -380,12 +381,17 @@ export const getAxiosInstanceWithAuth = ({
       // Registered after authType.configure so it survives SSL/PFX interceptor clearing.
       // Validates every initial request target (including relative URLs resolved against baseURL)
       // against the Actions allowedHosts policy before any network dispatch.
-      // The spec's declared token URLs are exempt: handlers that exchange tokens themselves, such
-      // as GCP Cloud Functions minting ID tokens, then need no allowedHosts entry for them, just
-      // as an auth type's token requests in configure don't. Redirects from them are still checked.
+      // POSTs to declaredTokenUrls are exempt. Those are the token URLs an auth type requests through
+      // this client in configure, before this check exists, such as GCP's; a handler that requests
+      // them again, as GCP Cloud Functions does for ID tokens, then needs no allowedHosts entry
+      // either. Token URLs requested through getToken aren't listed: it checks them itself.
+      // Redirects from an exempt URL are still checked.
       configuredAxiosInstance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
         const resolvedUrl = configuredAxiosInstance.getUri(config);
-        if (!isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl)) {
+        const isTokenRequest =
+          config.method?.toLowerCase() === 'post' &&
+          isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl);
+        if (!isTokenRequest) {
           configurationUtilities.ensureUriAllowed(resolvedUrl);
         }
         return config;
