@@ -39,7 +39,7 @@ import { useResumeRoundMutation } from './use_resume_round_mutation';
 import type { ResumeRoundVars } from './use_resume_round_mutation';
 import { useAttachExecutionMutation } from './use_attach_execution_mutation';
 import type { AttachExecutionVars } from './use_attach_execution_mutation';
-import type { ActiveStream, StreamRecord } from './types';
+import type { ActiveStream, StreamRecord, UnsentInput } from './types';
 import type { OptimisticAttachments } from '../../utils/build_optimistic_attachments';
 
 export interface StreamingContextValue {
@@ -50,6 +50,8 @@ export interface StreamingContextValue {
   mutateResumeRound: (vars: ResumeRoundVars) => void;
   mutateAttach: (vars: AttachExecutionVars) => void;
   cancelStream: (conversationId: string) => void;
+  setUnsentInput: (conversationId: string, unsentInput: UnsentInput) => void;
+  clearUnsentInput: (conversationId: string) => void;
   /** Closes this UI's connections locally; the runs keep going on the server. */
   detachAllStreams: () => void;
 }
@@ -106,6 +108,24 @@ export const StreamingProvider = ({
         if (draft[conversationId]) {
           delete draft[conversationId].pendingMessage;
           delete draft[conversationId].pendingAttachments;
+        }
+      })
+    );
+  }, []);
+
+  const setUnsentInput = useCallback((conversationId: string, unsentInput: UnsentInput) => {
+    setByConversationId(
+      produce((draft) => {
+        draft[conversationId] = { ...draft[conversationId], unsentInput };
+      })
+    );
+  }, []);
+
+  const clearUnsentInput = useCallback((conversationId: string) => {
+    setByConversationId(
+      produce((draft) => {
+        if (draft[conversationId]) {
+          delete draft[conversationId].unsentInput;
         }
       })
     );
@@ -229,6 +249,8 @@ export const StreamingProvider = ({
       mutateResumeRound,
       mutateAttach,
       cancelStream,
+      setUnsentInput,
+      clearUnsentInput,
       detachAllStreams,
     }),
     [
@@ -239,6 +261,8 @@ export const StreamingProvider = ({
       mutateResumeRound,
       mutateAttach,
       cancelStream,
+      setUnsentInput,
+      clearUnsentInput,
       detachAllStreams,
     ]
   );

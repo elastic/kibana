@@ -43,8 +43,14 @@ export const useConversationStream = () => {
   // An explicit connector overrides the agent's own model server-side.
   const connectorId = isModelSetByAgent ? undefined : selectedConnector;
 
-  const { activeStreams, mutateSendMessage, mutateResumeRound, cancelStream } =
-    useStreamingContext();
+  const {
+    activeStreams,
+    mutateSendMessage,
+    mutateResumeRound,
+    cancelStream,
+    setUnsentInput,
+    clearUnsentInput: clearUnsentInputOf,
+  } = useStreamingContext();
 
   const record = useStreamRecord(conversationId);
 
@@ -122,6 +128,12 @@ export const useConversationStream = () => {
     [mutateResumeRound, conversationId, agentId, connectorId, browserApiTools]
   );
 
+  const clearUnsentInput = useCallback(() => {
+    if (conversationId) {
+      clearUnsentInputOf(conversationId);
+    }
+  }, [clearUnsentInputOf, conversationId]);
+
   const cancel = useCallback(() => {
     if (conversationId) {
       cancelStream(conversationId);
@@ -136,6 +148,9 @@ export const useConversationStream = () => {
       isResponseLoading,
       isResuming,
       pendingMessage: record.pendingMessage,
+      unsentInput: record.unsentInput,
+      setUnsentInput,
+      clearUnsentInput,
       // Stop needs the server to know the run: only once `execution_started` has arrived.
       canCancel: isMyStreamActive && Boolean(myStream?.started),
       isCancelling: Boolean(myStream?.cancelling),
@@ -151,6 +166,9 @@ export const useConversationStream = () => {
       isResponseLoading,
       isResuming,
       record.pendingMessage,
+      record.unsentInput,
+      setUnsentInput,
+      clearUnsentInput,
       isMyStreamActive,
       myStream?.started,
       myStream?.cancelling,

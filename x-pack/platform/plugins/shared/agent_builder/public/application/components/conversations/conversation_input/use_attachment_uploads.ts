@@ -79,6 +79,7 @@ export const useAttachmentUploads = ({
     handlePasteBinary,
     handleAfterInput: handleAfterBinaryInput,
     handleRemoveBinary,
+    adopt: adoptBinary,
   } = useBinaryUpload({ addErrorToast, messageEditorController });
 
   const {
@@ -87,6 +88,7 @@ export const useAttachmentUploads = ({
     handlePasteTextFile,
     handleAfterInput: handleAfterTextFileInput,
     handleRemoveTextFile,
+    adopt: adoptTextFile,
   } = useTextFileUpload({ addErrorToast, messageEditorController });
 
   const loadingFiles = useMemo<LoadingFile[]>(
@@ -180,6 +182,14 @@ export const useAttachmentUploads = ({
     [handleRemoveBinary, removeAttachments, handleRemoveTextFile, handleRemoveImageAttachment]
   );
 
+  const adoptAttachments = useCallback(
+    (toAdopt: readonly ConversationAttachment[]) => {
+      adoptBinary(toAdopt);
+      adoptTextFile(toAdopt);
+    },
+    [adoptBinary, adoptTextFile]
+  );
+
   const handleRemoveLoadingFile = useCallback(
     (name: string) => {
       if (loadingBinaryNames.has(name)) {
@@ -214,5 +224,6 @@ export const useAttachmentUploads = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    adoptAttachments,
   };
 };

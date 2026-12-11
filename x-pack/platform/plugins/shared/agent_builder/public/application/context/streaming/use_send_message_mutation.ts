@@ -195,6 +195,7 @@ export const useSendMessageMutation = ({
       let timelineExecutionId: string | undefined;
       let triggerEventId: string | undefined;
       let streamEventArrived = false;
+      let isRejected = false;
 
       try {
         const browserApiToolsMetadata = vars.browserApiTools?.map(toToolMetadata);
@@ -246,6 +247,7 @@ export const useSendMessageMutation = ({
           if (streamEventArrived || !isRequestRejectedError(error)) {
             return;
           }
+          isRejected = true;
           if (vars.onRejected?.(error)) {
             return;
           }
@@ -258,7 +260,10 @@ export const useSendMessageMutation = ({
 
         // The message and its attachments are persisted whether the run completed or was stopped.
         // Only the sent attachments leave the composer; ones added during the answer stay.
-        vars.removeAttachments?.(vars.attachments ?? []);
+        // A refused send persisted nothing, so its attachments stay for the user to send again.
+        if (!isRejected) {
+          vars.removeAttachments?.(vars.attachments ?? []);
+        }
         clearActiveStream(vars.conversationId, vars.streamId);
         await releaseLocalContent({
           refetch: streamActions.refetchConversation,

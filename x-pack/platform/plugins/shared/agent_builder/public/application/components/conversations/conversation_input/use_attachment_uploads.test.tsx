@@ -69,6 +69,7 @@ const renderUploads = () => {
         messageEditorController: messageEditorController as never,
       }),
       attachments: useConversationContext().attachments,
+      upsertAttachments: useConversationContext().upsertAttachments,
     }),
     { wrapper }
   );
@@ -108,6 +109,21 @@ describe('useAttachmentUploads', () => {
       upsertAttachments([{ type: 'image', data: { file_id: `file-${name}`, name } }]);
       return true;
     });
+  });
+
+  it('lets the chips drop the PDFs and text files that came back into the composer, and keeps the rest', async () => {
+    const { result } = renderUploads();
+    const pdf = { type: 'binary', origin: 'file-1', description: 'a.pdf' };
+    const notes = { type: 'text', data: { content: 'x', name: 'b.md' } };
+    const hostText = { type: 'text', data: { content: 'x', name: 'host.md' } };
+    act(() => result.current.upsertAttachments?.([pdf, notes, hostText]));
+    chips.binary = ['a.pdf'];
+    chips.text = ['b.md'];
+
+    act(() => result.current.uploads.adoptAttachments([pdf, notes, hostText]));
+    deleteChips(result, ['a.pdf', 'b.md']);
+
+    await waitFor(() => expect(result.current.attachments).toEqual([hostText]));
   });
 
   it('accepts PDFs and adds them next to text files, in paste order', async () => {

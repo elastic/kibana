@@ -461,6 +461,48 @@ describe('useSendMessageMutation', () => {
       expect(onRejected).toHaveBeenCalledWith(busy);
     });
 
+    it('keeps the attachments of a refused send in the composer', async () => {
+      const { bindings, source, result } = setup();
+      mockGet.mockResolvedValue(savedConversation([]));
+      const removeAttachments = jest.fn();
+      const pdf = { type: 'binary', origin: 'file-1', description: 'invoice.pdf' };
+      const refused = Object.assign(new Error('Attachment validation failed'), {
+        name: 'HttpFetchError',
+        request: {},
+        response: { status: 400 },
+        body: { statusCode: 400, message: 'Attachment validation failed' },
+      });
+
+      act(() => result.current.mutate({ ...vars, attachments: [pdf], removeAttachments }));
+      await waitFor(() => expect(mockChat).toHaveBeenCalled());
+      act(() => source.error(refused));
+
+      await waitFor(() =>
+        expect(bindings.clearPendingMessage).toHaveBeenCalledWith(conversationId)
+      );
+      expect(mockAddDanger).toHaveBeenCalledWith({ title: 'Attachment validation failed' });
+      expect(removeAttachments).not.toHaveBeenCalled();
+    });
+
+    it('still removes the attachments of a run that started and failed later', async () => {
+      const { bindings, source, result } = setup();
+      mockGet.mockResolvedValue(savedConversation([savedUserMessage, started, terminated]));
+      const removeAttachments = jest.fn();
+      const pdf = { type: 'binary', origin: 'file-1', description: 'invoice.pdf' };
+
+      act(() => result.current.mutate({ ...vars, attachments: [pdf], removeAttachments }));
+      await waitFor(() => expect(mockChat).toHaveBeenCalled());
+      act(() => {
+        source.next(started as ChatEvent);
+        source.error(busy);
+      });
+
+      await waitFor(() =>
+        expect(bindings.clearPendingMessage).toHaveBeenCalledWith(conversationId)
+      );
+      expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+    });
+
     it('does not consult the caller for an error after the run started', async () => {
       const { bindings, source, result } = setup();
       mockGet.mockResolvedValue(savedConversation([savedUserMessage, started, terminated]));

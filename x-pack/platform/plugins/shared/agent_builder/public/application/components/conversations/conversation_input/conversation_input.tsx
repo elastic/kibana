@@ -55,6 +55,7 @@ import { useTriggerMode } from './use_trigger_mode';
 import { useToasts } from '../../../hooks/use_toasts';
 import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
+import { removeMatchingAttachments } from '../../../context/conversation/remove_matching_attachments';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useAttachmentUploads } from './use_attachment_uploads';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
@@ -282,7 +283,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 }) => {
   const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
 
-  const { isResponseLoading, canCancel } = useConversationStream();
+  const { isResponseLoading, canCancel, unsentInput, setUnsentInput, clearUnsentInput } =
+    useConversationStream();
   const { isFetched } = useAgentBuilderAgents();
   const agentId = useAgentId();
   const conversationId = useConversationId();
@@ -368,6 +370,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const {
     attachments,
     upsertAttachments,
+    removeAttachments,
     initialMessage,
     autoSendInitialMessage,
     resetInitialMessage,
@@ -392,6 +395,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    adoptAttachments,
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
@@ -531,6 +535,38 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     updateLeadingMention,
   ]);
 
+  // A refused send in a new chat is given back here: the input that sent it is gone by now, since
+  // the page has moved to the conversation the send created.
+  useEffect(() => {
+    if (!unsentInput) return;
+    if (isConversationReadOnly || isConversationReadOnlyLoading) return;
+    clearUnsentInput();
+    // Newer input wins. Its attachments would be left without chips, so they go as before.
+    if (lastEditorContentRef.current !== '') {
+      removeAttachments?.(unsentInput.attachments);
+      return;
+    }
+    // The ones still pending (the embeddable keeps them) are not added twice.
+    upsertAttachments?.(removeMatchingAttachments(unsentInput.attachments, attachments ?? []));
+    lastEditorContentRef.current = unsentInput.message;
+    messageEditorController.setContent(unsentInput.message);
+    // This input did not add the files, so it must own them for their chips to drop them again.
+    // Only files with a chip: attachments from other features stay.
+    adoptAttachments(unsentInput.attachments);
+    saveDraft(unsentInput.message);
+  }, [
+    unsentInput,
+    clearUnsentInput,
+    isConversationReadOnly,
+    isConversationReadOnlyLoading,
+    attachments,
+    upsertAttachments,
+    removeAttachments,
+    adoptAttachments,
+    messageEditorController,
+    saveDraft,
+  ]);
+
   // Skip auto-focus while a HITL prompt is open, or while another editable control already has
   // focus, since both should own focus instead
   useEffect(() => {
@@ -586,7 +622,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 
     const sentFrom = shownRef.current;
     // Preserve newer drafts on failure.
-    const restoreUnsent = (unsent: string) => {
+    const restoreUnsent = (unsent: string): boolean => {
       const shown = shownRef.current;
       // The composer may show another conversation by now, or be gone: the text goes to the
       // draft of the conversation it was sent to.
@@ -596,14 +632,33 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         shown.agentId !== sentFrom.agentId
       ) {
         keepUnsentFor(sentFrom, unsent);
-        return;
+        return false;
       }
       if (lastEditorContentRef.current !== '') {
-        return;
+        return false;
       }
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
       saveDraft(unsent);
+      return true;
+    };
+
+    // The server refused the send: the input comes back as it was, attachments included.
+    const sentAttachments = attachments ?? [];
+    let isRefusalHandled = false;
+    const restoreRefused = (sentTo: string | undefined) => {
+      if (isRefusalHandled) return;
+      isRefusalHandled = true;
+      if (sentTo && sentTo !== sentFrom.conversationId) {
+        // A new chat: the page moved to the conversation the send created, so another input
+        // shows it. It takes the text and the attachments from there.
+        setUnsentInput(sentTo, { message: content, attachments: sentAttachments });
+        return;
+      }
+      // The attachments never left the composer. Without their chips they would only stay behind.
+      if (!restoreUnsent(content)) {
+        removeAttachments?.(sentAttachments);
+      }
     };
 
     // A command is not a message: it is neither sent nor steered, and the text is kept when refused.
@@ -671,9 +726,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       onSubmitOverride(content);
     } else {
       // A send refused as busy is steered instead, unless it carries what a steer cannot.
-      const steerable = steerRefusal === undefined && (attachments?.length ?? 0) === 0;
+      const steerable = steerRefusal === undefined && sentAttachments.length === 0;
+      const steerRejected = steerIfBusy(content, {
+        onUnsent: () => restoreRefused(sentFrom.conversationId),
+        steerable,
+      });
       submitMessage(content, {
-        onRejected: steerIfBusy(content, { onUnsent: restoreUnsent, steerable }),
+        onRejected: (error, sentTo) => {
+          if (steerRejected(error)) return true;
+          restoreRefused(sentTo.conversationId);
+          return false;
+        },
       });
     }
     clearDraft();

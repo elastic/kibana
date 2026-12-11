@@ -298,6 +298,7 @@ const handlePasteBinary = jest.fn((_file: File, name: string) => {
 });
 const handleAfterBinaryInput = jest.fn();
 const handleRemoveBinary = jest.fn();
+const adoptBinary = jest.fn();
 const binaryUploadState = ({
   loadingBinaryNames = new Set<string>(),
 }: { loadingBinaryNames?: Set<string> } = {}): ReturnType<typeof useBinaryUpload> => ({
@@ -306,12 +307,14 @@ const binaryUploadState = ({
   handlePasteBinary,
   handleAfterInput: handleAfterBinaryInput,
   handleRemoveBinary,
+  adopt: adoptBinary,
 });
 const handlePasteTextFile = jest.fn((_file: File, name: string) => {
   textFileNamesInFlight.add(name);
 });
 const handleAfterTextFileInput = jest.fn();
 const handleRemoveTextFile = jest.fn();
+const adoptTextFile = jest.fn();
 const textFileUploadState = ({
   loadingTextFileNames = new Set<string>(),
 }: { loadingTextFileNames?: Set<string> } = {}): ReturnType<typeof useTextFileUpload> => ({
@@ -320,6 +323,7 @@ const textFileUploadState = ({
   handlePasteTextFile,
   handleAfterInput: handleAfterTextFileInput,
   handleRemoveTextFile,
+  adopt: adoptTextFile,
 });
 const sendUserMessage = jest.fn();
 const addErrorToast = jest.fn();
@@ -467,7 +471,7 @@ describe('ConversationInput', () => {
     fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
     expect(submitMessage).toHaveBeenCalledTimes(1);
-    expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: steerIfBusyHandler });
+    expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: expect.any(Function) });
     expect(editorController.clear).toHaveBeenCalledTimes(1);
   });
 
@@ -537,6 +541,226 @@ describe('ConversationInput', () => {
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
     onUnsent('hello agent');
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
+  });
+
+  describe('a send the server refused', () => {
+    const pdf = { type: 'binary', origin: 'file-1', description: 'invoice.pdf' };
+    const content = 'check [invoice.pdf](binary://invoice.pdf)';
+    const refusal = new Error('Attachment validation failed');
+    const removeAttachments = jest.fn();
+    const upsertAttachments = jest.fn();
+    const setUnsentInput = jest.fn();
+    const clearUnsentInput = jest.fn();
+
+    const givenUnsentInput = (unsentInput?: { message: string; attachments: unknown[] }) =>
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: false,
+        unsentInput,
+        setUnsentInput,
+        clearUnsentInput,
+      } as never);
+
+    const givenPending = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments,
+        removeAttachments,
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+
+    const sendAndGetRejectionHandler = () => {
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      return submitMessage.mock.calls[0][1].onRejected as (
+        error: Error,
+        sentTo: { conversationId: string }
+      ) => boolean;
+    };
+
+    const typeMeanwhile = (typed: string) => {
+      editorController.getContent.mockReturnValue(typed);
+      const lastOptions =
+        mockedUseMessageEditor.mock.calls[mockedUseMessageEditor.mock.calls.length - 1][0];
+      act(() => lastOptions?.onContentChange?.());
+    };
+
+    beforeEach(() => {
+      steerIfBusyHandler.mockReset();
+      editorController.getContent.mockReturnValue(content);
+      givenChips('binary', ['invoice.pdf']);
+      givenPending([pdf]);
+      givenUnsentInput(undefined);
+    });
+
+    afterEach(() => steerIfBusyHandler.mockReset());
+
+    describe('in an existing conversation', () => {
+      beforeEach(() => mockedUseConversationId.mockReturnValue('conv-1'));
+
+      it('puts the text with its chips back and keeps the attachments', () => {
+        renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+
+        expect(onRejected(refusal, { conversationId: 'conv-1' })).toBe(false);
+
+        expect(editorController.setContent).toHaveBeenCalledWith(content);
+        expect(removeAttachments).not.toHaveBeenCalled();
+        expect(upsertAttachments).not.toHaveBeenCalled();
+        expect(setUnsentInput).not.toHaveBeenCalled();
+      });
+
+      it('does not overwrite what the user typed meanwhile, and drops the attachments as before', () => {
+        renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+        typeMeanwhile('a second thought');
+
+        onRejected(refusal, { conversationId: 'conv-1' });
+
+        expect(editorController.setContent).not.toHaveBeenCalled();
+        expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+      });
+
+      it('keeps the text for the conversation it was sent to when the user has moved on, and drops the attachments', () => {
+        mockedUseInputDraft.mockReturnValue({
+          draft: null,
+          saveDraft: jest.fn(),
+          clearDraft: jest.fn(),
+          keepUnsentFor: mockKeepUnsentFor,
+        });
+        const { rerender } = renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+        mockedUseConversationId.mockReturnValue('conv-2');
+        rerenderInput(rerender);
+
+        onRejected(refusal, { conversationId: 'conv-1' });
+
+        expect(mockKeepUnsentFor).toHaveBeenCalledWith(
+          { agentId: 'elastic-ai-agent', conversationId: 'conv-1' },
+          content
+        );
+        expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+      });
+
+      it('leaves a send that is steered alone', () => {
+        steerIfBusyHandler.mockReturnValue(true);
+        renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+
+        expect(onRejected(refusal, { conversationId: 'conv-1' })).toBe(true);
+
+        expect(editorController.setContent).not.toHaveBeenCalled();
+        expect(removeAttachments).not.toHaveBeenCalled();
+      });
+
+      it('restores a busy send that cannot be steered once, with its attachments', () => {
+        steerIfBusyHandler.mockImplementation(() => {
+          mockSteerIfBusy.mock.calls[0][1].onUnsent(content);
+          return false;
+        });
+        renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+
+        expect(onRejected(refusal, { conversationId: 'conv-1' })).toBe(false);
+
+        expect(editorController.setContent).toHaveBeenCalledTimes(1);
+        expect(editorController.setContent).toHaveBeenCalledWith(content);
+        expect(removeAttachments).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('in a new chat', () => {
+      beforeEach(() => mockedUseConversationId.mockReturnValue(undefined));
+
+      it('hands the text and the attachments to the input of the conversation the send created', () => {
+        renderInput(<ConversationInput />);
+        const onRejected = sendAndGetRejectionHandler();
+
+        expect(onRejected(refusal, { conversationId: 'conv-new' })).toBe(false);
+
+        expect(setUnsentInput).toHaveBeenCalledWith('conv-new', {
+          message: content,
+          attachments: [pdf],
+        });
+        expect(editorController.setContent).not.toHaveBeenCalled();
+        expect(mockKeepUnsentFor).not.toHaveBeenCalled();
+      });
+
+      describe('the input of the new conversation', () => {
+        beforeEach(() => {
+          mockedUseConversationId.mockReturnValue('conv-new');
+          givenPending([]);
+        });
+
+        it('shows the text with its chips, brings the attachments back and takes the unsent input', () => {
+          givenUnsentInput({ message: content, attachments: [pdf] });
+
+          renderInput(<ConversationInput />);
+
+          expect(editorController.setContent).toHaveBeenCalledWith(content);
+          expect(upsertAttachments).toHaveBeenCalledWith([pdf]);
+          expect(adoptBinary).toHaveBeenCalledWith([pdf]);
+          expect(adoptTextFile).toHaveBeenCalledWith([pdf]);
+          // The hooks adopt only files with a chip, so the chips must be in the editor first.
+          expect(editorController.setContent.mock.invocationCallOrder[0]).toBeLessThan(
+            adoptBinary.mock.invocationCallOrder[0]
+          );
+          expect(clearUnsentInput).toHaveBeenCalledTimes(1);
+          expect(removeAttachments).not.toHaveBeenCalled();
+        });
+
+        it('shows it when the refusal arrives after the input is on screen', () => {
+          const { rerender } = renderInput(<ConversationInput />);
+          expect(editorController.setContent).not.toHaveBeenCalled();
+
+          givenUnsentInput({ message: content, attachments: [pdf] });
+          rerenderInput(rerender);
+
+          expect(editorController.setContent).toHaveBeenCalledWith(content);
+          expect(upsertAttachments).toHaveBeenCalledWith([pdf]);
+        });
+
+        it('does not add an attachment twice when it is still pending', () => {
+          givenPending([pdf]);
+          givenUnsentInput({ message: content, attachments: [pdf] });
+
+          renderInput(<ConversationInput />);
+
+          expect(editorController.setContent).toHaveBeenCalledWith(content);
+          expect(upsertAttachments).toHaveBeenCalledWith([]);
+          expect(adoptBinary).toHaveBeenCalledWith([pdf]);
+          expect(adoptTextFile).toHaveBeenCalledWith([pdf]);
+        });
+
+        it('does not overwrite what the user typed meanwhile, and drops the attachments', () => {
+          const { rerender } = renderInput(<ConversationInput />);
+          typeMeanwhile('a second thought');
+
+          givenUnsentInput({ message: content, attachments: [pdf] });
+          rerenderInput(rerender);
+
+          expect(editorController.setContent).not.toHaveBeenCalled();
+          expect(upsertAttachments).not.toHaveBeenCalled();
+          expect(adoptBinary).not.toHaveBeenCalled();
+          expect(adoptTextFile).not.toHaveBeenCalled();
+          expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+          expect(clearUnsentInput).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits while the conversation is loading', () => {
+          mockedUseConversationReadOnly.mockReturnValue({ isReadOnly: false, isLoading: true });
+          givenUnsentInput({ message: content, attachments: [pdf] });
+
+          renderInput(<ConversationInput />);
+
+          expect(editorController.setContent).not.toHaveBeenCalled();
+          expect(clearUnsentInput).not.toHaveBeenCalled();
+        });
+      });
+    });
   });
 
   it('retries an unanswered steer through the steer path once the run has ended', async () => {
@@ -703,7 +927,9 @@ describe('ConversationInput', () => {
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: steerIfBusyHandler });
+      expect(submitMessage).toHaveBeenCalledWith('hello agent', {
+        onRejected: expect.any(Function),
+      });
       expect(sendUserMessage).not.toHaveBeenCalled();
     });
 
@@ -760,7 +986,9 @@ describe('ConversationInput', () => {
 
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
 
-      expect(submitMessage).toHaveBeenCalledWith('hello agent', { onRejected: steerIfBusyHandler });
+      expect(submitMessage).toHaveBeenCalledWith('hello agent', {
+        onRejected: expect.any(Function),
+      });
       expect(sendUserMessage).not.toHaveBeenCalled();
     });
 

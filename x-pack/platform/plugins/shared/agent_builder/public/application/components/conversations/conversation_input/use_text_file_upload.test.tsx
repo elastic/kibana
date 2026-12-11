@@ -260,6 +260,63 @@ describe('useTextFileUpload', () => {
     });
   });
 
+  describe('adopt', () => {
+    it('lets a deleted chip remove a text file that came back into the composer', () => {
+      setContext({ attachments: [notesAttachment] });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['notes.md']);
+      const { result } = renderTextFileUpload();
+
+      act(() => result.current.adopt([notesAttachment]));
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).toHaveBeenCalledWith([notesAttachment]);
+    });
+
+    it('does not adopt a text file without a chip, so a text from another feature stays', () => {
+      const hostAttachment = { type: 'text', data: { content: 'x', name: 'host.txt' } };
+      setContext({ attachments: [hostAttachment] });
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      const { result } = renderTextFileUpload();
+
+      act(() => result.current.adopt([hostAttachment]));
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+    });
+
+    it('keeps an adopted text file whose chip is still in the text', () => {
+      setContext({ attachments: [notesAttachment] });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['notes.md']);
+      const { result } = renderTextFileUpload();
+
+      act(() => result.current.adopt([notesAttachment]));
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+    });
+
+    it('keeps the attachments it was not given, and ignores other kinds and groups', () => {
+      const hostAttachment = { type: 'text', data: { content: 'x', name: 'host.txt' } };
+      setContext({ attachments: [hostAttachment, notesAttachment] });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['notes.md']);
+      const { result } = renderTextFileUpload();
+
+      act(() =>
+        result.current.adopt([
+          notesAttachment,
+          { type: 'binary', origin: 'file-1', description: 'invoice.pdf' },
+          { id: 'group-1', items: [] } as never,
+        ])
+      );
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).toHaveBeenCalledTimes(1);
+      expect(removeAttachments).toHaveBeenCalledWith([notesAttachment]);
+    });
+  });
+
   describe('leaving', () => {
     it('forgets the reads in flight when the conversation changes', async () => {
       let finishRead: (result: { status: 'done'; content: string }) => void = () => {};

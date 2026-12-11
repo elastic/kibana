@@ -9,7 +9,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import useSet from 'react-use/lib/useSet';
 import type { ToastInput } from '@kbn/core/public';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
-import type { SupportedBinaryMimeType } from '@kbn/agent-builder-common/attachments';
+import type {
+  ConversationAttachment,
+  SupportedBinaryMimeType,
+} from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
 import { uploadBinary } from './upload_binary';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
@@ -28,6 +31,8 @@ export interface UseBinaryUploadResult {
   handlePasteBinary?: (file: File, name: string, mimeType: SupportedBinaryMimeType) => void;
   handleAfterInput: () => void;
   handleRemoveBinary: (name: string) => void;
+  /** Makes this hook the owner of PDFs that came back into the composer with their chips, so the chips drive them again. */
+  adopt: (attachments: readonly ConversationAttachment[]) => void;
 }
 
 /** Uploads a pasted PDF to Files. The message carries only the file id; the server reads the file on Send. */
@@ -148,6 +153,20 @@ export const useBinaryUpload = ({
     [messageEditorController, stopUpload, removeAttachmentsByName]
   );
 
+  const adopt = useCallback(
+    (toAdopt: readonly ConversationAttachment[]) => {
+      const chipNames = new Set(messageEditorController.getPlaceholderNames('binary'));
+      for (const attachment of toAdopt) {
+        if ('items' in attachment || attachment.type !== AttachmentType.binary) continue;
+        const { origin, description } = attachment;
+        if (origin && description && chipNames.has(description)) {
+          addedFileIds.current.set(description, origin);
+        }
+      }
+    },
+    [messageEditorController]
+  );
+
   const getUploadingNames = useCallback(() => [...controllers.current.keys()], []);
 
   return {
@@ -156,5 +175,6 @@ export const useBinaryUpload = ({
     handlePasteBinary: upsertAttachments ? handlePasteBinary : undefined,
     handleAfterInput,
     handleRemoveBinary,
+    adopt,
   };
 };

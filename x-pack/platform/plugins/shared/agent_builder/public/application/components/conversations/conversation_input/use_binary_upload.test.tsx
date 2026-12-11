@@ -244,6 +244,66 @@ describe('useBinaryUpload', () => {
     });
   });
 
+  describe('adopt', () => {
+    it('lets a deleted chip remove a PDF that came back into the composer', () => {
+      setContext({ conversationId: 'conv-1', attachments: [binaryAttachmentInput] });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['invoice.pdf']);
+      const { result } = renderBinaryUpload();
+
+      act(() => result.current.adopt([binaryAttachmentInput]));
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).toHaveBeenCalledWith([binaryAttachmentInput]);
+    });
+
+    it('does not adopt a PDF without a chip, so a PDF from another feature stays', () => {
+      const hostAttachment = { type: 'binary', origin: 'host-file', description: 'report.pdf' };
+      setContext({ conversationId: 'conv-1', attachments: [hostAttachment] });
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      const { result } = renderBinaryUpload();
+
+      act(() => result.current.adopt([hostAttachment]));
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+    });
+
+    it('keeps an adopted PDF whose chip is still in the text', () => {
+      setContext({ conversationId: 'conv-1', attachments: [binaryAttachmentInput] });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['invoice.pdf']);
+      const { result } = renderBinaryUpload();
+
+      act(() => result.current.adopt([binaryAttachmentInput]));
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+    });
+
+    it('keeps the attachments it was not given, and ignores other kinds and groups', () => {
+      const hostAttachment = { type: 'binary', origin: 'host-file', description: 'report.pdf' };
+      setContext({
+        conversationId: 'conv-1',
+        attachments: [hostAttachment, binaryAttachmentInput],
+      });
+      messageEditorController.getPlaceholderNames.mockReturnValue(['invoice.pdf']);
+      const { result } = renderBinaryUpload();
+
+      act(() =>
+        result.current.adopt([
+          binaryAttachmentInput,
+          { type: 'text', data: { content: 'x', name: 'notes.md' } },
+          { id: 'group-1', items: [] } as never,
+        ])
+      );
+      messageEditorController.getPlaceholderNames.mockReturnValue([]);
+      act(() => result.current.handleAfterInput());
+
+      expect(removeAttachments).toHaveBeenCalledTimes(1);
+      expect(removeAttachments).toHaveBeenCalledWith([binaryAttachmentInput]);
+    });
+  });
+
   describe('leaving', () => {
     it('aborts the uploads in flight when the conversation changes', async () => {
       const upload = deferUpload();

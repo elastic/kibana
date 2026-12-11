@@ -11,6 +11,7 @@ import { useQueryClient } from '@kbn/react-query';
 import type { ToastInput } from '@kbn/core/public';
 import type { Conversation } from '@kbn/agent-builder-common';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
 import { getTextFileName } from './file_type';
 import { readTextFile } from './read_text_file';
@@ -30,6 +31,8 @@ export interface UseTextFileUploadResult {
   handlePasteTextFile?: (file: File, name: string) => void;
   handleAfterInput: () => void;
   handleRemoveTextFile: (name: string) => void;
+  /** Makes this hook the owner of text files that came back into the composer with their chips, so the chips drive them again. */
+  adopt: (attachments: readonly ConversationAttachment[]) => void;
 }
 
 export const useTextFileUpload = ({
@@ -146,6 +149,18 @@ export const useTextFileUpload = ({
     [messageEditorController, stopReading, removeAttachmentsByName]
   );
 
+  const adopt = useCallback(
+    (toAdopt: readonly ConversationAttachment[]) => {
+      const chipNames = new Set(messageEditorController.getPlaceholderNames('text'));
+      for (const attachment of toAdopt) {
+        if ('items' in attachment) continue;
+        const name = getTextFileName(attachment);
+        if (name !== undefined && chipNames.has(name)) addedNames.current.add(name);
+      }
+    },
+    [messageEditorController]
+  );
+
   const getReadingNames = useCallback(() => [...readControllers.current.keys()], []);
 
   return {
@@ -154,5 +169,6 @@ export const useTextFileUpload = ({
     handlePasteTextFile: upsertAttachments ? handlePasteTextFile : undefined,
     handleAfterInput,
     handleRemoveTextFile,
+    adopt,
   };
 };
