@@ -50,7 +50,9 @@ export default function (providerContext: FtrProviderContext) {
 
       // A new custom integration always starts at this version.
       const CUSTOM_INTEGRATION_INITIAL_VERSION = '1.0.0';
-      const integrationName = `privileges-copy-${uuidv4().slice(0, 8)}`;
+      // Underscores, not hyphens: on this branch a package key is split on the first hyphen, so a
+      // hyphenated name makes the version unparseable.
+      const integrationName = `privileges_copy_${uuidv4().slice(0, 8)}`;
       const leftoverAssetId = `leftover-asset-${uuidv4()}`;
       let basePolicyId: string;
       let otherPolicyId: string;
