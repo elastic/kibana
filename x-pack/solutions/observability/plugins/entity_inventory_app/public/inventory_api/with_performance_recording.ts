@@ -28,7 +28,12 @@ const toListDiagnostics = ({
   rowCount: rows.length,
 });
 
-const toDetailsServerMs = ({ timings }: DetailsResponse): number => timings.totalMs;
+const toDetailsDiagnostics = ({
+  queries,
+  probes,
+  timings,
+  truncated,
+}: DetailsResponse): ListCallDiagnostics => ({ queries, probes, timings, truncated });
 
 const toErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -108,8 +113,7 @@ export const withPerformanceRecording = (
             `${type}/_details`,
             options,
             () => client.getEntityDetails(type, request, options),
-            () => null,
-            toDetailsServerMs
+            toDetailsDiagnostics
           )
         : client.getEntityDetails(type, request, options),
   };

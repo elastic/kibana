@@ -94,7 +94,7 @@ describe('withPerformanceRecording', () => {
     expect(recorded.browserMs).toBeGreaterThanOrEqual(0);
   });
 
-  it('records a details call under <type>/_details with its server time and no list diagnostics', async () => {
+  it('records a details call that loaded a series with its failed probe and query, without its series', async () => {
     const { client, recorder, instrumented } = setup({ enabled: true });
     const options = { signal: new AbortController().signal };
 
@@ -103,15 +103,25 @@ describe('withPerformanceRecording', () => {
     );
 
     expect(client.getEntityDetails).toHaveBeenCalledWith('host', DETAILS_REQUEST, options);
-    expect(recorder.getCalls()).toEqual([
+    const [recorded] = recorder.getCalls();
+    expect(recorded).toEqual(
       expect.objectContaining({
         route: 'host/_details',
         status: 'ok',
         serverMs: TIMINGS_FIXTURE.totalMs,
         errorMessage: null,
-        list: null,
-      }),
-    ]);
+        list: {
+          queries: QUERIES_FIXTURE,
+          probes: PROBES_FIXTURE,
+          timings: TIMINGS_FIXTURE,
+          truncated: false,
+        },
+      })
+    );
+    const failed = [...(recorded.list?.probes ?? []), ...(recorded.list?.queries ?? [])].filter(
+      ({ error }) => error !== null
+    );
+    expect(failed.map(({ error }) => error?.status)).toEqual([403, 400]);
   });
 
   it('records a failed details call as an error and rethrows it', async () => {
