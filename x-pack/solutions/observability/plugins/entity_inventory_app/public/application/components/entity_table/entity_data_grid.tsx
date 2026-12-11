@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import type {
   EuiDataGridColumn,
   EuiDataGridCellValueElementProps,
@@ -18,6 +18,8 @@ import { UI_SETTINGS } from '@kbn/data-service';
 import type {
   InventoryType,
   ListResponse,
+  MetricSeriesByEntityId,
+  MetricSeriesPoint,
   OutputColumnKind,
 } from '@kbn/entity-inventory-plugin/common';
 import {
@@ -25,6 +27,9 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useEntitySparklines } from '../../hooks/use_entity_sparklines';
+import { getEntityId, getEntityIdField } from '../../utils/get_entity_id';
+import type { SourceProblem } from '../../utils/list_source_problems';
 import { getDefaultVisibleColumns } from '../../utils/get_default_visible_columns';
 import { getEntityNameFallback } from '../../utils/get_entity_name_fallback';
 import { formatCellValue } from '../../utils/format_cell_value';
@@ -46,16 +51,41 @@ const GRID_STYLE: EuiDataGridStyle = {
 /** Wide enough for the full timestamp, which the grid would otherwise truncate. */
 const LAST_SEEN_COLUMN_WIDTH = 230;
 
+/** Holds the value beside its sparkline, leaving the identity columns to absorb the remaining grid width. */
+const METRIC_COLUMN_WIDTH = 180;
+
+const COLUMN_WIDTH_BY_KIND: Readonly<Partial<Record<OutputColumnKind, number>>> = {
+  last_seen: LAST_SEEN_COLUMN_WIDTH,
+  metric: METRIC_COLUMN_WIDTH,
+};
+
 const getInitialColumnWidth = (kind: OutputColumnKind): number | undefined =>
-  kind === 'last_seen' ? LAST_SEEN_COLUMN_WIDTH : undefined;
+  COLUMN_WIDTH_BY_KIND[kind];
+
+const getMetricSeries = (
+  seriesByEntityId: MetricSeriesByEntityId,
+  entityId: string,
+  columnId: string
+): MetricSeriesPoint[] | undefined => {
+  if (!Object.hasOwn(seriesByEntityId, entityId)) {
+    return undefined;
+  }
+  const seriesByColumn = seriesByEntityId[entityId];
+  return Object.hasOwn(seriesByColumn, columnId) ? seriesByColumn[columnId] : undefined;
+};
 
 export interface EntityDataGridProps {
   entityType: InventoryType;
   list: ListResponse;
+  /** True while the list reloads; the sparklines wait for its new rows. */
+  isListLoading: boolean;
   /** The column, sort and page size choices; the caller keeps them while the table is unmounted. */
   preferences: EntityTablePreferences;
   onPreferencesChange: (preferences: EntityTablePreferences) => void;
+  onDetailsSourceProblemsChange: (problems: SourceProblem[]) => void;
 }
+
+const NO_SOURCE_PROBLEMS: SourceProblem[] = [];
 
 /**
  * One entity type's results as a data grid. It shows the type's default columns in declared order,
@@ -67,8 +97,10 @@ export interface EntityDataGridProps {
 export const EntityDataGrid = ({
   entityType,
   list,
+  isListLoading,
   preferences,
   onPreferencesChange,
+  onDetailsSourceProblemsChange,
 }: EntityDataGridProps) => {
   const {
     services: { uiSettings },
@@ -152,6 +184,26 @@ export const EntityDataGrid = ({
     [list.rows, knownSortingColumns]
   );
 
+  const visibleRows = useMemo(
+    () => sortedRows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
+    [sortedRows, pageIndex, pageSize]
+  );
+  const {
+    data: seriesByEntityId,
+    loading: isSeriesLoading,
+    sourceProblems: detailsSourceProblems,
+  } = useEntitySparklines({
+    entityType: type,
+    list,
+    visibleRows,
+    isListLoading,
+  });
+  useEffect(() => {
+    onDetailsSourceProblemsChange(detailsSourceProblems);
+    return () => onDetailsSourceProblemsChange(NO_SOURCE_PROBLEMS);
+  }, [detailsSourceProblems, onDetailsSourceProblemsChange]);
+  const entityIdField = useMemo(() => getEntityIdField(list.columns), [list.columns]);
+
   const renderCellValue = useCallback(
     ({ rowIndex, columnId }: EuiDataGridCellValueElementProps) => {
       const row = sortedRows[rowIndex];
@@ -160,17 +212,36 @@ export const EntityDataGrid = ({
       }
       const value = row[columnId];
       const usesNameFallback = columnId === nameColumnId && formatCellValue(value) === null;
+      const kind = usesNameFallback ? undefined : columnKinds.get(columnId);
+      const entityId =
+        kind === 'metric' && entityIdField ? getEntityId(row, entityIdField) : undefined;
       // The fallback is an identity value, so it is shown as text whatever the name column's kind.
       return (
         <EntityCell
           value={usesNameFallback ? getEntityNameFallback(row, identityFields) : value}
-          kind={usesNameFallback ? undefined : columnKinds.get(columnId)}
+          kind={kind}
           unit={usesNameFallback ? undefined : columnUnits.get(columnId)}
           dateFormat={dateFormat}
+          series={
+            entityId === undefined
+              ? undefined
+              : getMetricSeries(seriesByEntityId, entityId, columnId)
+          }
+          isSeriesLoading={isSeriesLoading}
         />
       );
     },
-    [sortedRows, nameColumnId, identityFields, columnKinds, columnUnits, dateFormat]
+    [
+      sortedRows,
+      nameColumnId,
+      identityFields,
+      columnKinds,
+      columnUnits,
+      dateFormat,
+      entityIdField,
+      seriesByEntityId,
+      isSeriesLoading,
+    ]
   );
 
   const toolbarVisibility = useMemo<EuiDataGridToolBarVisibilityOptions>(

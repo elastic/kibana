@@ -6,18 +6,23 @@
  */
 
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryHistory } from 'history';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { UI_SETTINGS } from '@kbn/data-service';
 import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
+import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
 import { buildScenarioListResponse } from '../../../__fixtures__/inventory_scenarios';
 import type {
+  DetailsResponse,
   InventoryRow,
   InventoryType,
   ListResponse,
+  MetricSeriesByEntityId,
 } from '@kbn/entity-inventory-plugin/common';
-import { createAppServicesMock } from '../../../mocks';
+import type { StartServices } from '../../../hooks/use_kibana';
+import { createAppServicesMock, MockEntityInventoryProvider } from '../../../mocks';
+import { SPARKLINES_LOAD_ERROR_TOAST_TITLE } from '../../translations';
 import type { EntityDataGridProps } from './entity_data_grid';
 import { EntityDataGrid } from './entity_data_grid';
 import { NO_VALUE_LABEL, RESET_TO_DEFAULT_LABEL } from './translations';
@@ -27,13 +32,24 @@ import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
 
-/** The grid with the preferences kept in state, as `EntityTable` keeps them. */
+const noop = () => {};
+
+/** The grid of a loaded list with the preferences kept in state, as `EntityTable` keeps them. */
 const StatefulEntityDataGrid = (
-  props: Omit<EntityDataGridProps, 'preferences' | 'onPreferencesChange'>
+  props: Omit<
+    EntityDataGridProps,
+    'isListLoading' | 'preferences' | 'onPreferencesChange' | 'onDetailsSourceProblemsChange'
+  >
 ) => {
   const [preferences, setPreferences] = useState<EntityTablePreferences>(NO_PREFERENCES);
   return (
-    <EntityDataGrid {...props} preferences={preferences} onPreferencesChange={setPreferences} />
+    <EntityDataGrid
+      {...props}
+      isListLoading={false}
+      preferences={preferences}
+      onPreferencesChange={setPreferences}
+      onDetailsSourceProblemsChange={noop}
+    />
   );
 };
 
@@ -73,13 +89,33 @@ const smallList = (rows: InventoryRow[]): ListResponse => ({
 
 const NAME_COLUMN_ID = 'host.name';
 
-const renderTable = (list: ListResponse) =>
-  render(
+/** The providers the grid reads: services, and the page's search state for the metric series range. */
+const Providers = ({
+  services,
+  children,
+}: {
+  services: StartServices;
+  children?: React.ReactNode;
+}) => {
+  const [history] = useState(createMemoryHistory);
+  return (
     <I18nProvider>
-      <KibanaContextProvider services={createAppServicesMock()}>
-        <StatefulEntityDataGrid entityType={HOST_TYPE_FIXTURE} list={list} />
-      </KibanaContextProvider>
+      <MockEntityInventoryProvider entityCategory="hosts" services={services} history={history}>
+        {children}
+      </MockEntityInventoryProvider>
     </I18nProvider>
+  );
+};
+
+const renderTable = (
+  list: ListResponse,
+  services: StartServices = createAppServicesMock(),
+  entityType: InventoryType = HOST_TYPE_FIXTURE
+) =>
+  render(
+    <Providers services={services}>
+      <StatefulEntityDataGrid entityType={entityType} list={list} />
+    </Providers>
   );
 
 // A type the app has never seen: the table knows only what the response says about it.
@@ -137,16 +173,16 @@ const renderWidgetTable = (
       key === UI_SETTINGS.DATE_FORMAT ? 'YYYY-MM-DD' : undefined
     );
   return render(
-    <I18nProvider>
-      <KibanaContextProvider services={services}>
-        <EntityDataGrid
-          entityType={entityType}
-          list={list}
-          preferences={preferences}
-          onPreferencesChange={jest.fn()}
-        />
-      </KibanaContextProvider>
-    </I18nProvider>
+    <Providers services={services}>
+      <EntityDataGrid
+        entityType={entityType}
+        list={list}
+        isListLoading={false}
+        preferences={preferences}
+        onPreferencesChange={jest.fn()}
+        onDetailsSourceProblemsChange={jest.fn()}
+      />
+    </Providers>
   );
 };
 
@@ -621,22 +657,159 @@ describe('EntityDataGrid', () => {
       await waitFor(() => expect(getCell(10, NAME_COLUMN_ID)).toHaveTextContent('host-13'));
 
       rerender(
-        <I18nProvider>
-          <KibanaContextProvider services={createAppServicesMock()}>
-            <StatefulEntityDataGrid
-              entityType={HOST_TYPE_FIXTURE}
-              list={smallList(
-                ['fresh-b', 'fresh-a', ...hostNames(22)].map((name) =>
-                  hostRow({ 'host.name': name })
-                )
-              )}
-            />
-          </KibanaContextProvider>
-        </I18nProvider>
+        <Providers services={createAppServicesMock()}>
+          <StatefulEntityDataGrid
+            entityType={HOST_TYPE_FIXTURE}
+            list={smallList(
+              ['fresh-b', 'fresh-a', ...hostNames(22)].map((name) => hostRow({ 'host.name': name }))
+            )}
+          />
+        </Providers>
       );
 
       await waitFor(() => expect(getCell(0, NAME_COLUMN_ID)).toHaveTextContent('fresh-b'));
       expectFirstPage();
+    });
+  });
+
+  describe('metric trends', () => {
+    const CPU_COLUMN_ID = 'system.cpu.utilization';
+    const METRIC_COLUMNS: ListResponse['columns'] = [
+      { name: 'entity.id', kind: 'id' },
+      { name: 'host.name', kind: 'identity' },
+      { name: CPU_COLUMN_ID, kind: 'metric', agg: 'avg', unit: 'percent' },
+    ];
+    // The host type shows only its declared default columns, so the metric column must be one.
+    const METRIC_HOST_TYPE: InventoryType = {
+      ...HOST_TYPE_FIXTURE,
+      defaultColumns: ['host.name', CPU_COLUMN_ID],
+    };
+    // Newest first: host-23 first and host-00 last, with 0.23 down to 0 CPU.
+    const metricList = (count: number): ListResponse => ({
+      ...smallList([]),
+      columns: METRIC_COLUMNS,
+      rows: Array.from({ length: count }, (_, index) => {
+        const position = count - 1 - index;
+        return {
+          'entity.id': `host:${position}`,
+          'host.name': `host-${String(position).padStart(2, '0')}`,
+          [CPU_COLUMN_ID]: position / 100,
+        };
+      }),
+    });
+    const seriesFor = (entityIds: string[]): MetricSeriesByEntityId =>
+      Object.fromEntries(
+        entityIds.map((id) => [id, { [CPU_COLUMN_ID]: [{ x: '2026-12-08T00:00:00.000Z', y: 1 }] }])
+      );
+
+    const fixtureClient = createFixtureEntityInventoryApiClient();
+    const respondWith = async (timeseries: MetricSeriesByEntityId): Promise<DetailsResponse> => ({
+      ...(await fixtureClient.getEntityDetails('host', { from: '', to: '', entities: [] }, {})),
+      timeseries,
+    });
+    const createGetEntityDetails = () => jest.fn(fixtureClient.getEntityDetails);
+    const renderMetricTable = (
+      list: ListResponse,
+      getEntityDetails: ReturnType<typeof createGetEntityDetails>
+    ) => {
+      const services = createAppServicesMock({
+        inventoryApi: { ...fixtureClient, getEntityDetails },
+      });
+      renderTable(list, services, METRIC_HOST_TYPE);
+      return services;
+    };
+
+    // jsdom draws no canvas, so a chart is observable only as its container.
+    const getSparkline = (rowIndex: number) =>
+      within(
+        within(getCell(rowIndex, CPU_COLUMN_ID) as HTMLElement).getByTestId(
+          'entityInventoryMetricSparkline'
+        )
+      );
+    const flushRequests = () => act(async () => {});
+
+    it('shows a loading chart beside each value, then the chart of its series', async () => {
+      const getEntityDetails = createGetEntityDetails();
+      let respond: (response: DetailsResponse) => void = () => {};
+      getEntityDetails.mockImplementationOnce(
+        () =>
+          new Promise<DetailsResponse>((resolve) => {
+            respond = resolve;
+          })
+      );
+      renderMetricTable(metricList(2), getEntityDetails);
+
+      expect(getCell(0, CPU_COLUMN_ID)).toHaveTextContent('1%');
+      expect(getSparkline(0).getByRole('progressbar', { hidden: true })).toBeInTheDocument();
+
+      respond(await respondWith(seriesFor(['host:1', 'host:0'])));
+
+      await waitFor(() =>
+        expect(getSparkline(0).getByRole('graphics-document', { hidden: true })).toBeInTheDocument()
+      );
+      expect(getSparkline(0).queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
+      expect(getCell(0, CPU_COLUMN_ID)).toHaveTextContent('1%');
+    });
+
+    it('keeps the values and shows an error toast when the series fail to load', async () => {
+      const getEntityDetails = createGetEntityDetails();
+      const error = new Error('boom');
+      getEntityDetails.mockRejectedValueOnce(error);
+      const { notifications } = renderMetricTable(metricList(2), getEntityDetails);
+
+      await waitFor(() =>
+        expect(notifications.toasts.addError).toHaveBeenCalledWith(error, {
+          title: SPARKLINES_LOAD_ERROR_TOAST_TITLE,
+        })
+      );
+      expect(notifications.toasts.addError).toHaveBeenCalledTimes(1);
+      expect(getCell(0, CPU_COLUMN_ID)).toHaveTextContent('1%');
+      expect(getCell(1, CPU_COLUMN_ID)).toHaveTextContent('0%');
+      expect(getSparkline(0).queryByRole('graphics-document', { hidden: true })).toBeNull();
+    });
+
+    it('requests no series for a list without metric columns', async () => {
+      const getEntityDetails = createGetEntityDetails();
+      const { notifications } = renderMetricTable(getFixture('normal'), getEntityDetails);
+      await flushRequests();
+
+      expect(getEntityDetails).not.toHaveBeenCalled();
+      expect(notifications.toasts.addError).not.toHaveBeenCalled();
+    });
+
+    it('requests the series once', async () => {
+      const getEntityDetails = createGetEntityDetails();
+      // After the first call a request never answers, so a request loop stops growing here and the
+      // assertion below fails with the call count, instead of the test never finishing.
+      getEntityDetails
+        .mockImplementationOnce(() => respondWith(seriesFor(['host:1', 'host:0'])))
+        .mockImplementation(() => new Promise<DetailsResponse>(() => {}));
+      renderMetricTable(metricList(2), getEntityDetails);
+
+      // The response renders the grid again; each flush gives a request loop another turn to start.
+      await flushRequests();
+
+      expect(getSparkline(0).getByRole('graphics-document', { hidden: true })).toBeInTheDocument();
+      expect(getEntityDetails).toHaveBeenCalledTimes(1);
+    });
+
+    it("requests the series of the new page's entities when a page is picked", async () => {
+      const getEntityDetails = createGetEntityDetails();
+      renderMetricTable(metricList(24), getEntityDetails);
+      await flushRequests();
+      expect(getEntityDetails).toHaveBeenCalledTimes(1);
+      expect(getEntityDetails.mock.calls[0][1].entities).toHaveLength(10);
+      expect(getEntityDetails.mock.calls[0][1].entities[0]).toEqual({ 'host.name': 'host-23' });
+
+      fireEvent.click(screen.getByTestId('pagination-button-1'));
+      await flushRequests();
+
+      expect(getEntityDetails).toHaveBeenCalledTimes(2);
+      expect(getEntityDetails.mock.calls[1][1].entities).toEqual(
+        Array.from({ length: 10 }, (_, index) => ({
+          'host.name': `host-${String(13 - index).padStart(2, '0')}`,
+        }))
+      );
     });
   });
 });
