@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import { getFleetSecretStorageEnabled } from './fleet_secret_storage';
 import type { SyntheticsSecretConnection } from '../../common/runtime_types';
 import { syntheticsSecretConnectionType } from '../../common/types/saved_objects';
@@ -72,7 +73,7 @@ export const getSecretConnectionConfigs = async (
   server: SyntheticsServerSetup,
   spaceId: string
 ): Promise<HeartbeatVaultConfig[]> => {
-  if (!isSecretConnectionsEnabled(server.config)) return [];
+  if (!isSecretConnectionsEnabled(server.config) || spaceId === ALL_SPACES_ID) return [];
   // Resilient by design: this is fetched once per policy-sync (E1) up front, so a
   // failure here must NOT break the whole batch (including monitors that use no
   // vault). Degrade to "no connections" — non-vault monitors are unaffected, and a

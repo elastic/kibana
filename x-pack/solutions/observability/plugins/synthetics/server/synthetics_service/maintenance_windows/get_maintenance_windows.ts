@@ -8,17 +8,35 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SyntheticsServerSetup } from '../../types';
 
-export const getMaintenanceWindows = async (server: SyntheticsServerSetup, spaceId: string) => {
+const MAINTENANCE_WINDOWS_PER_PAGE = 1000;
+const MAX_MAINTENANCE_WINDOWS = 10_000;
+
+export const getMaintenanceWindows = async (
+  server: SyntheticsServerSetup,
+  spaceId: string | string[]
+) => {
   const maintenanceWindowClient = server.getMaintenanceWindowClientInternal({} as KibanaRequest);
 
   if (!maintenanceWindowClient) {
     return [];
   }
 
-  const mws = await maintenanceWindowClient.find({
-    page: 0,
-    perPage: 1000,
-    namespaces: [spaceId],
-  });
-  return mws.data;
+  const namespaces = Array.isArray(spaceId) ? [...new Set(spaceId.filter(Boolean))] : [spaceId];
+  const allWindows = [];
+  let page = 1;
+
+  while (allWindows.length < MAX_MAINTENANCE_WINDOWS) {
+    const mws = await maintenanceWindowClient.find({
+      page,
+      perPage: MAINTENANCE_WINDOWS_PER_PAGE,
+      namespaces,
+    });
+    allWindows.push(...mws.data);
+    if (mws.data.length < MAINTENANCE_WINDOWS_PER_PAGE) {
+      break;
+    }
+    page += 1;
+  }
+
+  return allWindows;
 };
