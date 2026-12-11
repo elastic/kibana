@@ -164,5 +164,6 @@
     "@kbn/context-engine-common",
     "@kbn/core-user-profile-server",
     "@kbn/core-user-profile-server-mocks",
+    "@kbn/core-security-common",
   ]
 }
