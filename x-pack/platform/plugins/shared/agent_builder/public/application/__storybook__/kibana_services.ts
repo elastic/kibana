@@ -148,6 +148,7 @@ export const createStorybookKibanaServices = (): StartServices =>
           has: () => false,
           get: () => ({ iconClass: 'plugs' }),
         },
+        getConnectorTypeIcon: () => 'plugs',
       },
     },
   }) as unknown as StartServices;

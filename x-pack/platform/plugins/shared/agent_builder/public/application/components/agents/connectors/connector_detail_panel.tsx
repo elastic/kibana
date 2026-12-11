@@ -209,7 +209,8 @@ export const ConnectorDetailPanel: React.FC<ConnectorDetailPanelProps> = ({
     ? actionTypeRegistry.get(connector.actionTypeId)
     : null;
 
-  const typeName = actionType?.actionTypeTitle ?? connector.actionTypeId;
+  const typeName =
+    connector.typeDisplayName ?? actionType?.actionTypeTitle ?? connector.actionTypeId;
   const description = actionType?.selectMessage ?? null;
 
   return (
@@ -227,7 +228,7 @@ export const ConnectorDetailPanel: React.FC<ConnectorDetailPanelProps> = ({
           `}
         >
           <EuiFlexItem grow={false}>
-            <ConnectorTypeIcon actionTypeId={connector.actionTypeId} />
+            <ConnectorTypeIcon actionTypeId={connector.actionTypeId} icon={connector.icon} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText size="s" color="subdued">

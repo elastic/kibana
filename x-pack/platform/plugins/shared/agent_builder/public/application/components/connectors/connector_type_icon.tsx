@@ -6,13 +6,14 @@
  */
 
 import React, { Suspense } from 'react';
-import type { EuiSkeletonCircleProps, IconSize, IconType } from '@elastic/eui';
+import type { EuiSkeletonCircleProps, IconSize } from '@elastic/eui';
 import { EuiIcon, EuiSkeletonCircle } from '@elastic/eui';
-import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { useKibana } from '../../hooks/use_kibana';
 
 export interface ConnectorTypeIconProps {
   actionTypeId: string;
+  /** Icon the connector spec serves: an EUI glyph name or a relative internal URL. */
+  icon?: string;
   size?: IconSize;
 }
 
@@ -24,6 +25,7 @@ const toSkeletonSize = (size: IconSize): EuiSkeletonCircleProps['size'] => {
 
 export const ConnectorTypeIcon: React.FC<ConnectorTypeIconProps> = ({
   actionTypeId,
+  icon,
   size = 'm',
 }) => {
   const {
@@ -32,13 +34,7 @@ export const ConnectorTypeIcon: React.FC<ConnectorTypeIconProps> = ({
     },
   } = useKibana();
 
-  const { actionTypeRegistry } = triggersActionsUi;
-
-  const iconType: IconType =
-    ConnectorIconsMap.get(actionTypeId) ?? // v2 connector icons
-    (actionTypeRegistry.has(actionTypeId)
-      ? actionTypeRegistry.get(actionTypeId).iconClass // legacy connector icons
-      : 'plugs');
+  const iconType = triggersActionsUi.getConnectorTypeIcon(actionTypeId, icon);
 
   return (
     <Suspense fallback={<EuiSkeletonCircle size={toSkeletonSize(size)} />}>

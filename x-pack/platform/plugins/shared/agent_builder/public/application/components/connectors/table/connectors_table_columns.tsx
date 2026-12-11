@@ -20,7 +20,6 @@ import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useConnectorOAuthConnect, OAuthRedirectMode } from '@kbn/response-ops-oauth-hooks';
 import React, { useMemo } from 'react';
-import { isEarsExperimentalConnector } from '@kbn/connector-specs';
 import type { ConnectorItem } from '../../../../../common/http_api/tools';
 import { OAUTH_STATUS } from '../../../../../common/http_api/tools';
 import { useConnectorsActions } from '../../../context/connectors_provider';
@@ -98,8 +97,7 @@ export const useConnectorsTableColumns = (): Array<EuiBasicTableColumn<Connector
   return useMemo(() => {
     const isDisabledEarsConnector = (connector: ConnectorItem): boolean =>
       connector.config?.authType === 'ears' &&
-      (!isEarsEnabled ||
-        (isEarsExperimentalConnector(connector.actionTypeId) && !isEarsExperimentalEnabled));
+      (!isEarsEnabled || (Boolean(connector.isEarsExperimental) && !isEarsExperimentalEnabled));
 
     return [
       {
@@ -141,15 +139,17 @@ export const useConnectorsTableColumns = (): Array<EuiBasicTableColumn<Connector
         field: 'actionTypeId',
         name: labels.connectors.typeColumn,
         width: '25%',
-        render: (actionTypeId: string) => {
-          const typeName = actionTypeRegistry.has(actionTypeId)
-            ? (actionTypeRegistry.get(actionTypeId).actionTypeTitle ?? actionTypeId)
-            : actionTypeId;
+        render: (actionTypeId: string, connector: ConnectorItem) => {
+          const typeName =
+            connector.typeDisplayName ??
+            (actionTypeRegistry.has(actionTypeId)
+              ? (actionTypeRegistry.get(actionTypeId).actionTypeTitle ?? actionTypeId)
+              : actionTypeId);
 
           return (
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
-                <ConnectorTypeIcon actionTypeId={actionTypeId} />
+                <ConnectorTypeIcon actionTypeId={actionTypeId} icon={connector.icon} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiText size="s">{typeName}</EuiText>
