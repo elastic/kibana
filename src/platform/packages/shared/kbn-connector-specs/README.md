@@ -463,7 +463,7 @@ When adding an auth type, put its implementation and tests in `src/auth_types` a
 
 The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
 
-Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test.
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test. An auth type may also send its token request through the supplied client while configuring it, as the GCP types do, if it declares that token URL in `tokenRequests` with `sentThroughClient: true`: the network contract checks this, and Actions then exempts POSTs to that URL from `xpack.actions.allowedHosts` on that connector's client. Token URLs requested through `getToken` don't set it, as `getToken` checks them itself.
 
 ### Header-Based Authentication
 
@@ -717,7 +717,7 @@ expect(mock.calls.flatMap(({ requestViolations }) => requestViolations)).toEqual
 
 Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. OAuth auth types get a fixed access token.
 
-`AuthContext` and `ActionContext` have an optional `fetchTestOnly`, set only by contract contexts (never in Kibana, where the global `fetch` is used). It exists so auth helpers that exchange tokens themselves, such as GCP's, can reach the mock, which answers token URLs. Do not use it for vendor calls: those must go through `client`, which applies Kibana's proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
+Auth types and handlers that exchange tokens themselves, such as GCP's, send the exchange through `client`, like vendor calls, so it reaches the mock, which answers token URLs, and in Kibana applies the proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
 
 ## Vendor API artifacts
 

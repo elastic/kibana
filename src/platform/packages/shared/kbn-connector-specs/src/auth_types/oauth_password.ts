@@ -10,6 +10,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
+import { stringDefault } from './string_default';
 
 const authSchema = lazySchema(() =>
   z
@@ -55,6 +56,21 @@ const authSchema = lazySchema(() =>
 export const OAuthPassword: AuthTypeSpec<z.infer<typeof authSchema>> = {
   id: 'oauth_password',
   schema: authSchema,
+  tokenRequests: (defaults) => {
+    const bodyFormat = defaults.requestBodyFormat === 'json' ? 'json' : 'form';
+    const usernameField = stringDefault(defaults, 'usernameField');
+    return {
+      grants: [
+        // Kibana asks for a new token with the password when it expires; it never refreshes.
+        {
+          grantType: 'password',
+          bodyFormat,
+          ...(usernameField === undefined ? {} : { usernameField }),
+        },
+      ],
+      tokenUrl: stringDefault(defaults, 'tokenUrl'),
+    };
+  },
   configure: async (ctx, client, secrets) => {
     const {
       tokenUrl,
