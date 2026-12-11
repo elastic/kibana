@@ -447,6 +447,14 @@ describe('chat_message_text', () => {
   });
 
   describe('<ChatMessageText />', () => {
+    it('renders a table that directly follows a paragraph', () => {
+      const content = 'Open (3)\n| PR | Title |\n|---|---|\n| a | b |';
+      const { container } = render(<ChatMessageText content={content} steps={[]} />);
+
+      expect(container.querySelectorAll('table')).toHaveLength(1);
+      expect(screen.getByText('Open (3)')).toBeInTheDocument();
+    });
+
     it('renders VisualizeESQL for visualization tags with matching tool results', () => {
       useStepsFromSavedTurnsMock.mockReturnValue([toolCallStep]);
 

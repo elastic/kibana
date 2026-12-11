@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import {
   EuiEmptyPrompt,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -25,10 +26,16 @@ import {
 import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
+import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
 import {
   COMPARE_LABEL,
+  MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
+  MOBILE_CRASH_FREE_USERS_DESCRIPTION,
+  MOBILE_CRASH_RATE_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
@@ -43,8 +50,12 @@ import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { Stability } from './stability/stability';
+import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
+import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
+import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const APP_START_KPIS = { cold: 'coldStart', warm: 'warmStart' } as const;
@@ -54,13 +65,16 @@ const APP_START_TEST_SUBJECTS: Readonly<Record<StartType, string>> = {
   warm: 'digitalExperienceMobileKpiWarmStart',
 };
 
-type MobileKpi = 'sessions' | 'users' | 'errorRate' | (typeof APP_START_KPIS)[StartType];
+type MobileKpi =
+  | 'sessions'
+  | 'users'
+  | 'crashRate'
+  | 'crashFreeSessions'
+  | 'crashFreeUsers'
+  | 'errorRate'
+  | (typeof APP_START_KPIS)[StartType];
 
-/**
- * The KPI row, in order, the average cold and warm start last. Crash-free sessions joins it once a
- * crash is defined (#64), rather than showing "Not enough data" while crash reporting may already
- * work.
- */
+/** The KPI tiles, in order, the average cold and warm start last. */
 const MOBILE_KPIS: ReadonlyArray<
   Pick<
     ComparedKpiPanelProps,
@@ -92,6 +106,39 @@ const MOBILE_KPIS: ReadonlyArray<
     }),
     tooltip: MOBILE_USERS_DESCRIPTION,
     changeUnit: 'relative',
+  },
+  {
+    kpi: 'crashRate',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashRate',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashRateLabel', {
+      defaultMessage: 'Crash rate',
+    }),
+    tooltip: MOBILE_CRASH_RATE_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'crashFreeSessions',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashFreeSessions',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashFreeSessionsLabel', {
+      defaultMessage: 'Crash-free sessions',
+    }),
+    tooltip: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: true,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'crashFreeUsers',
+    'data-test-subj': 'digitalExperienceMobileKpiCrashFreeUsers',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.crashFreeUsersLabel', {
+      defaultMessage: 'Crash-free users',
+    }),
+    tooltip: MOBILE_CRASH_FREE_USERS_DESCRIPTION,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: true,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
   },
   {
     kpi: 'errorRate',
@@ -176,6 +223,11 @@ const NO_MATCHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.noMatche
   defaultMessage: 'No mobile data matches the filters',
 });
 
+const SUMMARIES_NOT_READY_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.summariesNotReady.body',
+  { defaultMessage: 'This application’s data shows up here as its mobile sessions are built.' }
+);
+
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches.body', {
   defaultMessage:
     'No mobile data for this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
@@ -196,20 +248,29 @@ export function MobileOverview({
 }) {
   // Fetched here, so only the Overview runs its queries; the toolbar's refresh reloads them with the KPIs.
   const releasesState = useMobileReleases(serviceName);
+  const crashRateState = useMobileCrashRate(serviceName);
   const freezesState = useMobileFreezes(serviceName);
+  const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
+  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
   const refresh = () => {
     refreshKpis();
+    refreshSummariesStatus();
     releasesState.refresh();
+    crashRateState.refresh();
     freezesState.refresh();
+    freezeRatesState.refresh();
     appStartsState.refresh();
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
+  const { environment } = useEnvironment();
   // In the URL, so a reload or a shared link keeps them; the toolbar sets the OS and release.
+  const { value: osName } = useQueryParam('osName');
   const { value: release, setValue: setRelease } = useQueryParam('release');
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
+  const { start: rangeStart } = useDateRange();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
   // Every release of the OS whatever the release filter, so colours don't change when filtering
   const rankedReleases = useMemo(
@@ -218,6 +279,8 @@ export function MobileOverview({
   );
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
+  const areSummariesReady =
+    summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   const errorPrompt = error ? (
     <LoadErrorPrompt
@@ -234,6 +297,11 @@ export function MobileOverview({
     <>
       <MobileToolbar kpis={kpis} isLoading={isLoading} onRefresh={refresh} />
       <EuiSpacer size="m" />
+      <MobileSummariesCallout
+        status={summariesStatus}
+        rangeStart={rangeStart}
+        hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
+      />
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
           <KbnWarningCallout
@@ -264,6 +332,14 @@ export function MobileOverview({
               body={<p>{NO_MATCHES_BODY}</p>}
               actions={clearFiltersButton}
             />
+          ) : // Not built yet: the callout above says so, rather than to instrument the app.
+          !areSummariesReady ? (
+            <EuiEmptyPrompt
+              data-test-subj="digitalExperienceMobileSummariesNotReady"
+              iconType="clock"
+              titleSize="s"
+              body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
+            />
           ) : (
             <MobileOnboardingPrompt
               data-test-subj="digitalExperienceMobileEmpty"
@@ -288,7 +364,7 @@ export function MobileOverview({
                 </EuiFlexItem>
               </EuiFlexGroup>
               <EuiSpacer size="m" />
-              <EuiFlexGroup gutterSize="m" data-test-subj="digitalExperienceMobileKpis" wrap>
+              <EuiFlexGrid columns={4} gutterSize="m" data-test-subj="digitalExperienceMobileKpis">
                 {MOBILE_KPIS.map(({ kpi, formatValue, tooltip, ...panel }) => (
                   <ComparedKpiPanel
                     key={kpi}
@@ -296,13 +372,28 @@ export function MobileOverview({
                     tooltip={
                       typeof tooltip === 'string' ? tooltip : tooltip(currentKpis, isComparing)
                     }
+                    alertAction={
+                      kpi === 'crashFreeSessions' || kpi === 'crashRate' ? (
+                        <CreateAlertIconButton
+                          prefill={{
+                            serviceName,
+                            isMobile: true,
+                            templateId: 'mobile_crash_free_sessions',
+                            environment,
+                            osName,
+                            release,
+                          }}
+                          data-test-subj={`${panel['data-test-subj']}CreateAlert`}
+                        />
+                      ) : undefined
+                    }
                     value={currentKpis?.[kpi]}
                     formatValue={formatValue?.(formatters) ?? formatNumber}
                     isComparing={isComparing}
                     isLoading={isLoading}
                   />
                 ))}
-              </EuiFlexGroup>
+              </EuiFlexGrid>
             </section>
             <EuiSpacer size="l" />
             <ReleaseHealth
@@ -312,7 +403,11 @@ export function MobileOverview({
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />
-            <Stability freezesState={freezesState} />
+            <Stability
+              crashRateState={crashRateState}
+              freezesState={freezesState}
+              freezeRatesState={freezeRatesState}
+            />
             <EuiSpacer size="l" />
             <Performance appStartsState={appStartsState} />
           </>

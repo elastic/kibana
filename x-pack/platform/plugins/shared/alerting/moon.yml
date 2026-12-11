@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/alerting
 dependsOn:
   - '@kbn/core'
+  - '@kbn/core-http-browser'
   - '@kbn/lock-manager'
   - '@kbn/actions-plugin'
   - '@kbn/spaces-plugin'
@@ -29,7 +30,6 @@ dependsOn:
   - '@kbn/monitoring-collection-plugin'
   - '@kbn/features-plugin'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/uiam-api-keys-provisioning-status'
   - '@kbn/utility-types'
   - '@kbn/config-schema'
@@ -96,11 +96,15 @@ dependsOn:
   - '@kbn/core-saved-objects-common'
   - '@kbn/workflows-extensions'
   - '@kbn/response-ops-scheduling-types'
+  - '@kbn/kibana-utils-server'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

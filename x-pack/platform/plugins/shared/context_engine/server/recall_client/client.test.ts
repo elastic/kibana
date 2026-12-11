@@ -9,6 +9,12 @@ import { errors } from '@elastic/elasticsearch';
 import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type {
+  RecallFormat,
+  RecallJsonResponse,
+  RecallResponse,
+  RecallYamlResponse,
+} from '@kbn/context-engine-common';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
@@ -17,7 +23,6 @@ import {
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { apiPrivileges } from '../../common/features';
-import type { RecallJsonResponse } from '../../common/http_api/recall';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import type { RecallService } from '../recall/service';
@@ -68,8 +73,10 @@ describe('recall client', () => {
   let recallService: jest.Mocked<RecallService>;
   let spaces: ReturnType<typeof spacesMock.createStart> | undefined;
   let request: KibanaRequest;
+  let auditLog: jest.Mock;
+  let auditAsScoped: jest.Mock;
 
-  const recall = (input: Partial<RecallInput> = {}) => {
+  const buildClient = () => {
     const uiSettingsClient = {
       get: jest.fn(async (key: string) => {
         if (!(key in settings)) {
@@ -86,7 +93,10 @@ describe('recall client', () => {
           globalAsScopedToClient: jest.fn(() => uiSettingsClient),
         },
         userProfile: { getCurrentProfileId },
-        security: { authc: { getPrincipal: jest.fn(() => principal) } },
+        security: {
+          audit: { asScoped: auditAsScoped },
+          authc: { getPrincipal: jest.fn(() => principal) },
+        },
         elasticsearch: { client: { asScoped } },
       },
       authz: {
@@ -97,13 +107,17 @@ describe('recall client', () => {
       recallService,
       getAiIndexDataReadService,
     } as unknown as RecallClientDeps;
-    return createRecallClient(deps, request).recall({
+    return createRecallClient(deps, request);
+  };
+
+  const recall = (input: Partial<RecallInput> = {}) =>
+    buildClient().recall({
       query: 'Why is checkout slow?',
       include: ['ai_index:*'],
       ...input,
     });
-  };
 
+  const auditedEvents = () => auditLog.mock.calls.map(([event]) => event);
   const recallRequest = () => recallService.recall.mock.calls[0][1];
 
   beforeEach(() => {
@@ -128,12 +142,20 @@ describe('recall client', () => {
     }));
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     asScoped = jest.fn(() => ({ asCurrentUser: esClient }));
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
+    readService = {
+      query: jest.fn(),
+      describe: jest.fn(),
+      export: jest.fn(),
+      list: jest.fn(),
+      search: jest.fn(),
+    };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
     recallService = { recall: jest.fn() };
     recallService.recall.mockResolvedValue(recalled);
     spaces = undefined;
     request = httpServerMock.createKibanaRequest();
+    auditLog = jest.fn();
+    auditAsScoped = jest.fn(() => ({ log: auditLog }));
   });
 
   describe('settings', () => {
@@ -328,7 +350,7 @@ describe('recall client', () => {
       );
     });
 
-    it('passes the session ids and token budget to the service', async () => {
+    it('passes the session ids and token budget to the service without format when omitted', async () => {
       await recall({
         include: ['session_events', 'ai_index:ops-memory'],
         sessionIds: ['s1', 's2'],
@@ -342,6 +364,50 @@ describe('recall client', () => {
         session_ids: ['s1', 's2'],
         token_budget: 2000,
       });
+      expect(recallRequest()).not.toHaveProperty('format');
+    });
+
+    it('defaults to json when format is omitted and forwards explicit json, yaml, and dynamic formats', async () => {
+      const yamlResponse: RecallYamlResponse = {
+        context:
+          'results:\n  - id: ki-1\n    source: ai_index:ops\n    content: Checkout depends on payments\n',
+        took_ms: 9,
+      };
+      const client = buildClient();
+
+      const defaultResponse: RecallJsonResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+      });
+      expect(defaultResponse).toBe(recalled);
+      expect(recallService.recall.mock.calls[0][1]).not.toHaveProperty('format');
+
+      const jsonResponse: RecallJsonResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: 'json',
+      });
+      expect(jsonResponse).toBe(recalled);
+      expect(recallService.recall.mock.calls[1][1]).toMatchObject({ format: 'json' });
+
+      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      const typedYamlResponse: RecallYamlResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: 'yaml',
+      });
+      expect(typedYamlResponse).toBe(yamlResponse);
+      expect(recallService.recall.mock.calls[2][1]).toMatchObject({ format: 'yaml' });
+
+      const dynamicFormat: RecallFormat = 'yaml';
+      recallService.recall.mockResolvedValueOnce(yamlResponse);
+      const dynamicResponse: RecallResponse = await client.recall({
+        query: 'Why is checkout slow?',
+        include: ['ai_index:*'],
+        format: dynamicFormat,
+      });
+      expect(dynamicResponse).toBe(yamlResponse);
+      expect(recallService.recall.mock.calls[3][1]).toMatchObject({ format: 'yaml' });
     });
 
     it.each([
@@ -360,6 +426,466 @@ describe('recall client', () => {
       recallService.recall.mockRejectedValueOnce(error);
 
       await expect(recall()).rejects.toBe(error);
+    });
+  });
+
+  describe('audit', () => {
+    describe('AI-index-only recall emits no memory_recall audit event', () => {
+      it.each<[RecallInput['include']]>([[['ai_index:*']], [['ai_index:ops']]])(
+        'emits no audit event on success for include %j',
+        async (include) => {
+          await recall({ include });
+
+          expect(auditLog).not.toHaveBeenCalled();
+        }
+      );
+
+      it('emits no audit event on authorization failure', async () => {
+        grantedPrivileges.clear();
+
+        await expect(recall({ include: ['ai_index:ops'] })).rejects.toThrow(MemoryForbiddenError);
+        expect(auditLog).not.toHaveBeenCalled();
+      });
+
+      it('emits no audit event when naming another user without manage memory', async () => {
+        await expect(recall({ include: ['ai_index:*'], userId: 'u_other' })).rejects.toThrow(
+          MemoryForbiddenError
+        );
+        expect(auditLog).not.toHaveBeenCalled();
+      });
+
+      it('emits no audit event on service failure', async () => {
+        const error = new Error('cluster unavailable');
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(recall({ include: ['ai_index:ops'] })).rejects.toBe(error);
+        expect(auditLog).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('disabled settings emit no audit event', () => {
+      it('emits no audit event when Context Engine is turned off', async () => {
+        settings = { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: false };
+
+        await expect(recall({ include: ['session_events'] })).rejects.toThrow(
+          ContextEngineDisabledError
+        );
+        expect(auditLog).not.toHaveBeenCalled();
+      });
+
+      it.each<[RecallInput['include']]>([
+        [['session_events']],
+        [['session_memory']],
+        [['session_events', 'ai_index:*']],
+      ])('emits no audit event for include %j when memory is turned off', async (include) => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await expect(recall({ include })).rejects.toThrow(MemoryDisabledError);
+        expect(auditLog).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('successful short-term memory recall', () => {
+      const secretQuery = 'secret-query-canary-9876';
+      const secretContent = 'secret-recalled-content-4321';
+      const secretSessionId = 'secret-session-id-5555';
+
+      beforeEach(() => {
+        recallService.recall.mockResolvedValue({
+          results: [
+            {
+              id: 'm1',
+              session_id: secretSessionId,
+              source: 'session_memory',
+              date: '2026-11-21T10:00:00.000Z',
+              content: secretContent,
+            },
+          ],
+          took_ms: 8,
+        });
+      });
+
+      it.each<[RecallInput['include'], string[], string]>([
+        [['session_events'], ['session_events'], 'User has recalled session_events'],
+        [['session_memory'], ['session_memory'], 'User has recalled session_memory'],
+        [
+          ['session_memory', 'session_events', 'session_memory'],
+          ['session_events', 'session_memory'],
+          'User has recalled session_events, session_memory',
+        ],
+        [
+          ['session_events', 'ai_index:ops'],
+          ['session_events'],
+          'User has recalled session_events',
+        ],
+      ])(
+        'emits one success audit event for include %j with canonical short-term tags',
+        async (include, expectedTags, expectedMessage) => {
+          await recall({
+            query: secretQuery,
+            include,
+            sessionIds: [secretSessionId],
+          });
+
+          expect(auditAsScoped).toHaveBeenCalledWith(request);
+          expect(auditedEvents()).toEqual([
+            {
+              message: expectedMessage,
+              event: {
+                action: 'memory_recall',
+                category: ['database'],
+                type: ['access'],
+                outcome: 'success',
+              },
+              tags: expectedTags,
+              user: { target: { id: 'jdoe' } },
+            },
+          ]);
+          const serialized = JSON.stringify(auditedEvents()[0]);
+          expect(serialized).not.toContain(secretQuery);
+          expect(serialized).not.toContain(secretContent);
+          expect(serialized).not.toContain(secretSessionId);
+          expect(serialized).not.toContain('ai_index');
+        }
+      );
+
+      it('records the service account as target user', async () => {
+        principal = serviceAccount;
+        callerUserId = null;
+
+        await recall({ query: secretQuery, include: ['session_events'] });
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'success' }),
+            tags: ['session_events'],
+            user: { target: { id: SERVICE_ACCOUNT_USER_ID } },
+          }),
+        ]);
+      });
+
+      it('records the named target user when the caller has manage memory', async () => {
+        grantedPrivileges.add(actionOf(apiPrivileges.manageMemory));
+
+        await recall({ query: secretQuery, userId: 'u_other', include: ['session_memory'] });
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'success' }),
+            tags: ['session_memory'],
+            user: { target: { id: 'u_other' } },
+          }),
+        ]);
+      });
+
+      it('emits the same success audit event for yaml without leaking YAML content', async () => {
+        recallService.recall.mockResolvedValueOnce({
+          context: `results:\n  - id: m1\n    session_id: ${secretSessionId}\n    source: session_memory\n    date: 2026-11-21T10:00:00.000Z\n    content: ${secretContent}\n`,
+          took_ms: 8,
+        });
+
+        await recall({
+          query: secretQuery,
+          include: ['session_memory'],
+          sessionIds: [secretSessionId],
+          format: 'yaml',
+        });
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'User has recalled session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'success',
+            },
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+          },
+        ]);
+        const serialized = JSON.stringify(auditedEvents()[0]);
+        expect(serialized).not.toContain(secretQuery);
+        expect(serialized).not.toContain(secretContent);
+        expect(serialized).not.toContain(secretSessionId);
+      });
+    });
+
+    describe('authorization failures', () => {
+      it('audits missing read privilege without user when no userId was named', async () => {
+        grantedPrivileges.clear();
+
+        await expect(recall({ include: ['session_events'] })).rejects.toThrow(
+          new MemoryForbiddenError(READ_REQUIRED_MESSAGE)
+        );
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_events',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_events'],
+            error: {
+              code: 'Forbidden',
+              message: READ_REQUIRED_MESSAGE,
+            },
+          },
+        ]);
+        expect(auditedEvents()[0]).not.toHaveProperty('user');
+      });
+
+      it('audits missing read privilege with user when userId was named', async () => {
+        grantedPrivileges.clear();
+
+        await expect(recall({ userId: 'u_other', include: ['session_memory'] })).rejects.toThrow(
+          new MemoryForbiddenError(READ_REQUIRED_MESSAGE)
+        );
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'failure' }),
+            tags: ['session_memory'],
+            user: { target: { id: 'u_other' } },
+            error: {
+              code: 'Forbidden',
+              message: READ_REQUIRED_MESSAGE,
+            },
+          }),
+        ]);
+      });
+
+      it('audits missing manage memory with target user when naming another user', async () => {
+        await expect(
+          recall({ userId: 'u_other', include: ['session_memory', 'session_events'] })
+        ).rejects.toThrow(new MemoryForbiddenError(MANAGE_MEMORY_REQUIRED_MESSAGE));
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            message: 'Failed attempt to recall session_events, session_memory',
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'failure' }),
+            tags: ['session_events', 'session_memory'],
+            user: { target: { id: 'u_other' } },
+            error: {
+              code: 'Forbidden',
+              message: MANAGE_MEMORY_REQUIRED_MESSAGE,
+            },
+          }),
+        ]);
+      });
+
+      it('audits caller without a profile omitting user when userId is omitted', async () => {
+        callerUserId = null;
+
+        await expect(recall({ include: ['session_events'] })).rejects.toThrow(
+          new MemoryForbiddenError(NO_PROFILE_MESSAGE)
+        );
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'failure' }),
+            tags: ['session_events'],
+            error: {
+              code: 'Forbidden',
+              message: NO_PROFILE_MESSAGE,
+            },
+          }),
+        ]);
+        expect(auditedEvents()[0]).not.toHaveProperty('user');
+      });
+
+      it('audits caller without a profile naming a user without manage memory', async () => {
+        callerUserId = null;
+
+        await expect(recall({ userId: 'jdoe', include: ['session_memory'] })).rejects.toThrow(
+          new MemoryForbiddenError(MANAGE_MEMORY_REQUIRED_MESSAGE)
+        );
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'failure' }),
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'Forbidden',
+              message: MANAGE_MEMORY_REQUIRED_MESSAGE,
+            },
+          }),
+        ]);
+      });
+    });
+
+    describe('runtime failures', () => {
+      const secretQuery = 'sensitive-query-text-7744';
+
+      it('sanitizes an Elasticsearch 429 ResponseError and rethrows the original error', async () => {
+        const esError = new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 429,
+            body: {
+              error: {
+                type: 'es_rejected_execution_exception',
+                reason: `rejected search for "${secretQuery}" on internal shard`,
+              },
+            },
+          })
+        );
+        recallService.recall.mockRejectedValueOnce(esError);
+
+        await expect(
+          recall({ query: secretQuery, include: ['session_events', 'ai_index:ops'] })
+        ).rejects.toBe(esError);
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_events',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_events'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'ResponseError',
+              message: 'ResponseError (status 429)',
+            },
+          },
+        ]);
+        const serialized = JSON.stringify(auditedEvents()[0]);
+        expect(serialized).not.toContain(secretQuery);
+        expect(serialized).not.toContain('es_rejected_execution_exception');
+        expect(serialized).not.toContain('internal shard');
+      });
+
+      it('sanitizes a generic Error whose message contains the query and rethrows it unchanged', async () => {
+        const error = new Error(`search failed for query "${secretQuery}"`);
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(recall({ query: secretQuery, include: ['session_memory'] })).rejects.toBe(
+          error
+        );
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'Error',
+              message: 'Error',
+            },
+          },
+        ]);
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
+      });
+
+      it('preserves a custom Error name while stripping its message', async () => {
+        const error = Object.assign(new Error(`timed out on "${secretQuery}"`), {
+          name: 'TimeoutError',
+        });
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(recall({ query: secretQuery, include: ['session_events'] })).rejects.toBe(
+          error
+        );
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            error: { code: 'TimeoutError', message: 'TimeoutError' },
+            user: { target: { id: 'jdoe' } },
+          }),
+        ]);
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
+      });
+
+      it('sanitizes a non-Error rejection containing the query and rethrows it unchanged', async () => {
+        const rawRejection = `raw rejection containing ${secretQuery}`;
+        recallService.recall.mockRejectedValueOnce(rawRejection);
+
+        await expect(recall({ query: secretQuery, include: ['session_memory'] })).rejects.toBe(
+          rawRejection
+        );
+
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_recall', outcome: 'failure' }),
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'Error',
+              message: 'Error',
+            },
+          }),
+        ]);
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
+      });
+
+      it('sanitizes a failed yaml recall without leaking query details', async () => {
+        const error = new Error(`yaml recall failed for "${secretQuery}"`);
+        recallService.recall.mockRejectedValueOnce(error);
+
+        await expect(
+          recall({ query: secretQuery, include: ['session_memory'], format: 'yaml' })
+        ).rejects.toBe(error);
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_memory'],
+            user: { target: { id: 'jdoe' } },
+            error: {
+              code: 'Error',
+              message: 'Error',
+            },
+          },
+        ]);
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain(secretQuery);
+      });
+
+      it('sanitizes a failed profile lookup and omits user when userId was omitted', async () => {
+        const error = new Error('profile activation failed: internal detail');
+        getCurrentProfileId.mockRejectedValueOnce(error);
+
+        await expect(
+          recall({ query: secretQuery, include: ['session_events', 'session_memory'] })
+        ).rejects.toBe(error);
+
+        expect(auditedEvents()).toEqual([
+          {
+            message: 'Failed attempt to recall session_events, session_memory',
+            event: {
+              action: 'memory_recall',
+              category: ['database'],
+              type: ['access'],
+              outcome: 'failure',
+            },
+            tags: ['session_events', 'session_memory'],
+            error: {
+              code: 'Error',
+              message: 'Error',
+            },
+          },
+        ]);
+        expect(auditedEvents()[0]).not.toHaveProperty('user');
+        expect(JSON.stringify(auditedEvents()[0])).not.toContain('internal detail');
+      });
     });
   });
 });

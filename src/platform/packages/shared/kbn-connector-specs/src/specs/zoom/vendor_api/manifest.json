@@ -113,13 +113,13 @@
   "sources": {
     "meetings": {
       "apiVersion": "2",
-      "fetchedAt": "2026-11-12T23:06:19.496Z",
+      "fetchedAt": "2026-12-07T11:15:01.379Z",
       "format": "openapi",
       "url": "https://developers.zoom.us/api/zoap/meetings/methods"
     },
     "users": {
       "apiVersion": "2",
-      "fetchedAt": "2026-11-12T23:06:19.681Z",
+      "fetchedAt": "2026-12-07T11:15:01.478Z",
       "format": "openapi",
       "url": "https://developers.zoom.us/api/zoap/users/methods"
     }

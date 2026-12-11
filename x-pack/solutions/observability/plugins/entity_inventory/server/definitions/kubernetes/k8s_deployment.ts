@@ -34,7 +34,11 @@ export const k8sDeploymentDefinition: RegistrableEntityDefinition = {
   dynamic: {
     displayLabels: [
       { name: 'kubernetes.namespace', label: 'Namespace' },
+      { name: 'kubernetes.deployment.name', label: 'Deployment' },
       { name: 'k8s.cluster.name', label: 'Cluster' },
+      { name: 'k8s.deployment.paused', label: 'Paused' },
+      { name: 'k8s.deployment.label.app', label: 'App' },
+      { name: 'k8s.deployment.uid', label: 'UID' },
     ],
     sources: [
       {
@@ -89,5 +93,15 @@ export const k8sDeploymentDefinition: RegistrableEntityDefinition = {
       },
     ],
     suggestedFilters: ['k8s.cluster.name', 'kubernetes.namespace'],
+    // The first column leads the row and names the deployment. The identity ranks the namespace
+    // first, so the identity order would name a deployment by its namespace. Last seen stands in
+    // for restarts and up time until metric columns exist.
+    defaultColumns: [
+      'kubernetes.deployment.name',
+      'kubernetes.namespace',
+      'k8s.cluster.name',
+      'k8s.deployment.available',
+      'last_seen',
+    ],
   },
 };
