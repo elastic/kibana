@@ -40,7 +40,9 @@ describe('limitVerticalDensity', () => {
     ['measures against the last kept value, not the previous one', [100, 60, 20], 50, [100, 20]],
     ['keeps one of several equal values', [5, 5, 5], 0, [5]],
   ])('%s', (_, values, threshold, kept) => {
-    expect(getExemplarValues(limitVerticalDensity(allInOneSliceDataset(...values), threshold))).toEqual(kept);
+    expect(
+      getExemplarValues(limitVerticalDensity(allInOneSliceDataset(...values), threshold))
+    ).toEqual(kept);
   });
 
   it('prefers the newer of two equal values', () => {
@@ -84,7 +86,7 @@ describe('limitExemplarDensity', () => {
       const withOutlier = limitExemplarDensity([...firstSlice, outlier], RANGE);
 
       // Alone, the threshold is about 8, so 90 survives. The outlier in the last slice raises it
-      // to about 83, so only 100 does. 
+      // to about 83, so only 100 does.
       expect(getExemplarValues(alone)).toEqual([100, 90]);
       expect(getExemplarValues(withOutlier)).toEqual([100, outlier.value]);
     });
