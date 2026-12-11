@@ -138,7 +138,14 @@ const CompletionCell: React.FC<{ completion: { completed: number; total: number 
   const { completed, total } = completion;
   const rate = completed / total;
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+    <EuiFlexGroup
+      gutterSize="xs"
+      alignItems="center"
+      justifyContent="flexEnd"
+      responsive={false}
+      wrap={false}
+      css={{ fontVariantNumeric: 'tabular-nums' }}
+    >
       {rate < LOW_COMPLETION_RATE && (
         <EuiFlexItem grow={false}>
           <EuiIconTip
@@ -182,6 +189,7 @@ const ScoreCell: React.FC<{
         width: '100%',
         minWidth: SCORE_CELL_MIN_WIDTH,
         textAlign: 'right',
+        fontVariantNumeric: 'tabular-nums',
         padding: `${euiTheme.size.xs} ${euiTheme.size.s}`,
         borderRadius: euiTheme.border.radius.small,
         backgroundColor:

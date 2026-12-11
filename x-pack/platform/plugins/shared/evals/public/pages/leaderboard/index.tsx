@@ -11,6 +11,7 @@ import {
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingChart,
   EuiPageSection,
   EuiSpacer,
   EuiTab,
@@ -130,8 +131,17 @@ export const LeaderboardPage: React.FC = () => {
         />
       );
     }
-    if (!isFetching && models.length === 0) {
-      return <EuiEmptyPrompt iconType="magnify" title={<h3>{i18n.NO_MODELS_TITLE}</h3>} />;
+    if (models.length === 0) {
+      return isFetching ? (
+        <EuiEmptyPrompt
+          icon={<EuiLoadingChart size="xl" />}
+          title={<h3>{i18n.LOADING_TITLE}</h3>}
+          body={<p>{i18n.LOADING_BODY}</p>}
+          data-test-subj="evalsLeaderboardLoading"
+        />
+      ) : (
+        <EuiEmptyPrompt iconType="magnify" title={<h3>{i18n.NO_MODELS_TITLE}</h3>} />
+      );
     }
     return (
       <>
