@@ -12,6 +12,7 @@ import type { Filter, ProjectRouting } from '@kbn/es-query';
 import type { DataViewField, DataView, ISearchSource } from '@kbn/data-plugin/common';
 import type { Query } from '@kbn/data-plugin/common';
 import type { KibanaExecutionContext } from '@kbn/core/public';
+import type { AggregationsAggregate } from '@elastic/elasticsearch/lib/api/types';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common/adapters/request';
 import { lastValueFrom } from 'rxjs';
 import type { TimeRange } from '@kbn/es-query';
@@ -35,9 +36,9 @@ import type {
   AbstractESSourceDescriptor,
   DynamicStylePropertyOptions,
   MapExtent,
+  StyleMetaData,
   VectorSourceRequestMeta,
 } from '../../../../common/descriptor_types';
-import type { IVectorStyle } from '../../styles/vector/vector_style';
 import type { IDynamicStyleProperty } from '../../styles/vector/properties/dynamic_style_property';
 import type { IField } from '../../fields/field';
 import type { FieldFormatter } from '../../../../common/constants';
@@ -415,7 +416,7 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
 
   async loadStylePropsMeta({
     layerName,
-    style,
+    applyGlobalTime,
     dynamicStyleProps,
     registerCancelCallback,
     sourceQuery,
@@ -425,7 +426,7 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
     executionContext,
   }: {
     layerName: string;
-    style: IVectorStyle;
+    applyGlobalTime: boolean;
     dynamicStyleProps: Array<IDynamicStyleProperty<DynamicStylePropertyOptions>>;
     registerCancelCallback: (callback: () => void) => void;
     sourceQuery?: Query;
@@ -459,7 +460,7 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
     if (sourceQuery) {
       searchSource.setField('query', sourceQuery);
     }
-    if (style.isTimeAware() && (await this.isTimeAware())) {
+    if (applyGlobalTime) {
       const timeFilter = getTimeFilter().createFilter(indexPattern, timeFilters);
       if (timeFilter) {
         searchSource.setField('filter', [timeFilter]);
@@ -486,8 +487,15 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
       },
     });
 
+    // Empty extended stats have null bounds and must not override the feature range.
+    const styleMeta = Object.fromEntries(
+      Object.entries<AggregationsAggregate>(resp.aggregations ?? {}).filter(
+        ([, agg]) => !('std_deviation' in agg && 'count' in agg && agg.count === 0)
+      )
+    ) as StyleMetaData;
+
     return {
-      styleMeta: resp.aggregations,
+      styleMeta,
       warnings,
     };
   }

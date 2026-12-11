@@ -514,8 +514,11 @@ export class VectorStyle implements IVectorStyle {
       onStyleDescriptorChange(vectorStyleDescriptor);
     };
 
-    const propertiesWithFieldMeta = this.getDynamicPropertiesArray().filter((dynamicStyleProp) => {
-      return dynamicStyleProp.isFieldMetaEnabled();
+    const showIsTimeAware = this.getDynamicPropertiesArray().some((dynamicStyleProp) => {
+      return (
+        dynamicStyleProp.isFieldMetaEnabled() &&
+        dynamicStyleProp.getField()?.getSource().getApplyGlobalTime()
+      );
     });
 
     const styleProperties: StyleProperties = {};
@@ -533,7 +536,7 @@ export class VectorStyle implements IVectorStyle {
         onIsTimeAwareChange={onIsTimeAwareChange}
         onCustomIconsChange={onCustomIconsChange}
         isTimeAware={this.isTimeAware()}
-        showIsTimeAware={propertiesWithFieldMeta.length > 0}
+        showIsTimeAware={showIsTimeAware}
         customIcons={this._customIcons}
         hasBorder={this._hasBorder()}
       />
