@@ -256,7 +256,11 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         ...(planOnly &&
           batch &&
           context.input.changes && {
-            plans: heldBack.length > 0 ? [] : [{ batch, changes: unplanned, rejected: unreplayed }],
+            plans: [
+              heldBack.length > 0
+                ? { batch, changes: EMPTY_CHANGE_SET, rejected }
+                : { batch, changes: unplanned, rejected: unreplayed },
+            ],
           }),
       };
       return { output };

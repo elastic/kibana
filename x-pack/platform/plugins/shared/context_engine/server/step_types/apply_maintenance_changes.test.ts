@@ -282,6 +282,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
           reason: 'Both claim the plan',
         },
       ],
+      rewrites: [{ id: 'f-1', content: '', reason: 'r' }],
     };
 
     it.each([
@@ -323,7 +324,23 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         })
       );
       expect(output?.held_back[0].changes).toHaveLength(5);
-      expect(output?.plans).toEqual(planOnly ? [] : undefined);
+      expect(output?.plans).toEqual(
+        planOnly
+          ? [
+              {
+                batch: largeBatch,
+                changes: {
+                  merges: [],
+                  contradictions: [],
+                  rewrites: [],
+                  summaries: [],
+                  relationships: [],
+                },
+                rejected: [expect.objectContaining({ item: 'rewrite 1' })],
+              },
+            ]
+          : undefined
+      );
     });
   });
 

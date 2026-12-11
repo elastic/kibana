@@ -310,7 +310,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
           model_needs_review: [],
           model_review_items: [],
           model_removals: 2,
-          rejected: [],
+          model_rejected: [],
           held_back: [],
         },
         steps: {
@@ -335,7 +335,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       model_needs_review: [],
       model_review_items: [reviewItem],
       model_removals: 3,
-      rejected: [{ item: 'x', reason: 'y' }],
+      model_rejected: [{ item: 'x', reason: 'y' }],
       held_back: [heldBack],
     });
 
@@ -349,7 +349,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
           model_needs_review: [],
           model_review_items: [reviewItem, reviewItem],
           model_removals: 0,
-          rejected: [],
+          model_rejected: [],
           held_back: [],
         },
         steps: {
@@ -393,6 +393,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       model_needs_review: [],
       model_review_items: [],
       model_removals: 0,
+      model_rejected: [],
     });
   });
 
@@ -620,6 +621,29 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
   });
 
+  it('keeps the planned model rejections unless the apply loop replays them', () => {
+    const fixRejection = { item: 'fix f-1', reason: 'gone' };
+    const modelRejection = { item: 'merge f-2', reason: 'bad' };
+    const scope = {
+      variables: { rejected: [], model_rejected: [modelRejection] },
+      steps: { apply_fixes: { output: { rejected: [fixRejection] } } },
+    };
+
+    expect(renderWith(findStep(steps(), 'applied').with, scope).rejected).toEqual([
+      fixRejection,
+      modelRejection,
+    ]);
+    expect(
+      renderWith(findStep(findStep(steps(), 'apply').steps ?? [], 'applying').with, scope).rejected
+    ).toEqual([fixRejection]);
+    expect(
+      renderWith(findStep(findStep(steps(), 'report_result').steps ?? [], 'record_report').with, {
+        ...scope,
+        variables: { rejected: [fixRejection], model_rejected: [modelRejection] },
+      }).rejected
+    ).toEqual([fixRejection, modelRejection]);
+  });
+
   it('tallies the applied model changes afresh, apart from the fixes', () => {
     const apply = findStep(steps(), 'apply');
     const change = { id: 'fact-2', change: 'superseded', reason: 'Same' };
@@ -629,6 +653,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       model_changes: [],
       model_needs_review: [],
       model_review_items: [],
+      rejected: '${{ steps.apply_fixes.output.rejected }}',
     });
     expect(
       renderWith(findStep(findStep(apply.steps ?? [], 'plans').steps ?? [], 'tally_applied').with, {

@@ -172,6 +172,7 @@ steps:
       needs_review: '${{ steps.gather.output.needs_review }}'
       review_items: '${{ steps.gather.output.review_items }}'
       rejected: '${{ steps.plan_fixes.output.rejected }}'
+      model_rejected: []
       held_back: '${{ steps.gather.output.held_back }}'
       model_written: 0
       model_changes: []
@@ -387,7 +388,7 @@ steps:
               model_needs_review: '${{ variables.model_needs_review | concat: steps.plan_batch.output.needs_review }}'
               model_review_items: '${{ variables.model_review_items | concat: steps.plan_batch.output.review_items | slice: 0, consts.max_listed_changes }}'
               model_removals: '${{ variables.model_removals | plus: steps.plan_batch.output.removals }}'
-              rejected: '${{ variables.rejected | concat: steps.plan_batch.output.rejected }}'
+              model_rejected: '${{ variables.model_rejected | concat: steps.plan_batch.output.rejected }}'
               held_back: '${{ variables.held_back | concat: steps.plan_batch.output.held_back }}'
 
   - name: dry_run_result
@@ -403,7 +404,7 @@ steps:
           written: '${{ variables.written }}'
           changes: '${{ variables.changes }}'
           needs_review: '${{ variables.needs_review }}'
-          rejected: '${{ variables.rejected }}'
+          rejected: '${{ variables.rejected | concat: variables.model_rejected }}'
           model_written: '${{ variables.model_written }}'
           model_changes: '${{ variables.model_changes }}'
           model_needs_review: '${{ variables.model_needs_review }}'
@@ -448,7 +449,7 @@ steps:
           written: '${{ variables.written }}'
           changes: '${{ variables.changes }}'
           needs_review: '${{ variables.needs_review }}'
-          rejected: '${{ variables.rejected }}'
+          rejected: '${{ variables.rejected | concat: variables.model_rejected }}'
           model_written: '${{ variables.model_written }}'
           model_changes: '${{ variables.model_changes }}'
           model_needs_review: '${{ variables.model_needs_review }}'
@@ -496,7 +497,7 @@ steps:
       changes: '${{ steps.apply_fixes.output.changes }}'
       needs_review: '${{ steps.gather.output.needs_review }}'
       review_items: '${{ steps.gather.output.review_items }}'
-      rejected: '${{ steps.apply_fixes.output.rejected }}'
+      rejected: '${{ steps.apply_fixes.output.rejected | concat: variables.model_rejected }}'
 
   - name: apply
     type: if
@@ -509,6 +510,7 @@ steps:
           model_changes: []
           model_needs_review: []
           model_review_items: []
+          rejected: '${{ steps.apply_fixes.output.rejected }}'
       - name: plans
         type: foreach
         max-iterations: 100
