@@ -262,7 +262,10 @@ const legendSeriesHeaderSchema = lazySchema(() =>
 const sharedLegendSchema = lazySchema(() =>
   z
     .object({
-      visibility: legendVisibilitySchemaWithAuto,
+      visibility: legendVisibilitySchemaWithAuto.meta({
+        description:
+          'Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.',
+      }),
       statistics: z
         .array(statisticsSchema)
         .max(statisticsOptionsSize)
