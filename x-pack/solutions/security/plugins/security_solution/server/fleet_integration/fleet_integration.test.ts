@@ -2627,6 +2627,25 @@ describe('Fleet integrations', () => {
           });
         });
 
+        it('rejects too many providers before reading any key metadata', async () => {
+          const policy = setExportProviders(
+            policyFactory(),
+            Array.from({ length: 11 }, (_, index) => ({
+              ...provider,
+              id: `azure-${index + 1}`,
+              credentials: { type: 'account_key' as const, key_id: `key-${index + 1}` },
+            }))
+          );
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+          await expect(runUpdateWithId(policy)).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message: 'response_actions.export_providers can have at most 10 providers',
+          });
+          expect(keyClient.getKeyMetadata).not.toHaveBeenCalled();
+        });
+
         it.each([
           ['with a request context', true],
           ['without a request context', false],

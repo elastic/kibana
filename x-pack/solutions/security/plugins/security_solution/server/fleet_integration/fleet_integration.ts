@@ -456,6 +456,8 @@ export const getPackagePolicyUpdateCallback = (
 
         // Reject a plaintext key or a malformed reference before deciding which references to keep
         validateExportProviderCredentials(exportProvidersPolicyValue);
+        // Reject invalid providers (incl. too many of them) before any key or stored policy is read
+        validateExportProviderSettings(endpointIntegrationData.inputs[0].config);
 
         const keyClient = endpointServices.getExportProviderKeyClient();
 
@@ -479,8 +481,6 @@ export const getPackagePolicyUpdateCallback = (
         });
 
         policyConfig.value = filteredPolicyValue;
-
-        validateExportProviderSettings(endpointIntegrationData.inputs[0].config);
       }
     } catch (error) {
       // Fleet swallows callback errors lacking `apiPassThrough` and persists the payload unvalidated,
