@@ -236,10 +236,10 @@ describe('find', () => {
         };
 
         await expect(repository.find(findOpts)).rejects.toMatchInlineSnapshot(`
-                          [Error: KQLSyntaxError: Expected "(", "{", NOT, value, whitespace but "<" found.
-                          dashboard.attributes.otherField:<
-                          --------------------------------^: Bad Request]
-                      `);
+          [Error: KQLSyntaxError: no viable alternative at input 'dashboard.attributes.otherField:<'
+          dashboard.attributes.otherField:<
+          --------------------------------^: Bad Request]
+        `);
         expect(mockGetSearchDsl).not.toHaveBeenCalled();
         expect(client.search).not.toHaveBeenCalled();
       });

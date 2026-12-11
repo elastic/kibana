@@ -60,7 +60,7 @@ spaceTest.describe('Discover field data', { tag: '@local-stateful-classic' }, ()
     await pageObjects.discover.submitQuery();
 
     await expect(pageObjects.discover.getErrorCalloutMessage()).toContainText(
-      'Expected ":", "<", "<=", ">", ">=", AND, OR, end of input, whitespace but "(" found.'
+      "mismatched input '(' expecting <EOF>"
     );
   });
 

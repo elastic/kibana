@@ -11,13 +11,27 @@ import { parse as parsePeggy } from './grammar.peggy';
 import { parseWithAntlr } from './antlr_parse';
 import type { KueryNode, KueryParseOptions } from '../types';
 
+const MAX_ANTLR_BOOLEAN_OPERATORS = 1_000;
+
 /**
- * POC: full KQL expressions are parsed with Elasticsearch's ANTLR grammar. Cursor parsing (autocomplete) and the
- * `Literal` start rule still use the peggy grammar, which has the cursor handling built in.
+ * POC: KQL expressions use Elasticsearch's ANTLR grammar, with peggy for cursor parsing, the `Literal` start rule,
+ * and expressions that exceed ANTLR's call stack.
  */
 export const parse = (expression: string, options: Partial<KueryParseOptions>): KueryNode => {
   if (typeof expression !== 'string' || options.parseCursor || options.startRule === 'Literal') {
     return parsePeggy(expression, options);
   }
-  return parseWithAntlr(expression, { allowLeadingWildcards: options.allowLeadingWildcards });
+  // Long boolean chains can exceed the stack while ANTLR parses its right-associative query rule.
+  if ((expression.match(/\b(?:and|or)\b/gi)?.length ?? 0) > MAX_ANTLR_BOOLEAN_OPERATORS) {
+    return parsePeggy(expression, options);
+  }
+  try {
+    return parseWithAntlr(expression, { allowLeadingWildcards: options.allowLeadingWildcards });
+  } catch (error) {
+    // ANTLR's right-associative query rule overflows the stack on very long boolean chains.
+    if (error instanceof RangeError && error.message === 'Maximum call stack size exceeded') {
+      return parsePeggy(expression, options);
+    }
+    throw error;
+  }
 };
