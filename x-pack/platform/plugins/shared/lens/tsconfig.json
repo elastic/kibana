@@ -165,7 +165,8 @@
     "@kbn/coloring-components",
     "@kbn/palettes-components",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-plugin"
   ],
   "exclude": ["target/**/*"]
 }
