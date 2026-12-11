@@ -6,7 +6,7 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { SessionsStatus } from '../../../../common/sessions';
+import type { SessionsStatus, SessionsStatusResponse } from '../../../../common/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { STATUS_REFRESH_MS, useSessionsStatusState } from './use_sessions_status';
 
@@ -113,6 +113,29 @@ describe('useSessionsStatusState', () => {
 
       await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
       await waitFor(() => expect(result.current.status?.rebuilding).toBe(false));
+      await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
+
+      expect(fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT)).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('checks the status again while only the mobile sessions rebuild', async () => {
+    jest.useFakeTimers();
+    try {
+      const mobileOf = (rebuilding: boolean) =>
+        ({
+          installed: true,
+          rebuilding: false,
+          mobile: { installed: true, rebuilding },
+        }) as SessionsStatusResponse;
+      fetch.mockResolvedValueOnce(mobileOf(true)).mockResolvedValue(mobileOf(false));
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.mobile.rebuilding).toBe(true));
+
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      await waitFor(() => expect(result.current.status?.mobile.rebuilding).toBe(false));
       await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
 
       expect(fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT)).toHaveLength(2);
