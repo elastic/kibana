@@ -492,7 +492,9 @@ describe('Chart', () => {
       loadCounts: jest.fn().mockResolvedValue([{ timestamp: 1, count: 3 }]),
       onClear: jest.fn(),
     });
-    const expectComparisonStatus = (status: 'loading' | 'applied' | 'unavailable') => {
+    const expectComparisonStatus = (
+      status: 'loading' | 'applied' | 'approximate' | 'unavailable'
+    ) => {
       const badge = screen.queryByTestId('unifiedHistogramComparisonBadge');
       const note = screen.queryByTestId('unifiedHistogramComparisonNote');
       if (status === 'loading') {
@@ -502,6 +504,10 @@ describe('Chart', () => {
       }
       if (status === 'unavailable') {
         expect(note).toHaveTextContent('Comparison is unavailable.');
+        return;
+      }
+      if (status === 'approximate') {
+        expect(note).toHaveTextContent('Comparison is approximate.');
         return;
       }
       expect(note).not.toBeInTheDocument();
@@ -643,6 +649,17 @@ describe('Chart', () => {
         'remainder',
       ]);
       expect(table?.rows[0]).toEqual({ timestamp: 1, results: 10, overlay: 3, remainder: 7 });
+    });
+
+    it('marks estimated counts as approximate even when they fit the bars', async () => {
+      const comparison = { ...createComparison(), approximate: true };
+      await mountHistogramComparison(comparison);
+
+      await act(async () => {
+        lastLensProps().onLoad?.(false, histogramAdapters());
+      });
+
+      expectComparisonStatus('approximate');
     });
 
     it('does not count against a table loaded for previous fetch params', async () => {

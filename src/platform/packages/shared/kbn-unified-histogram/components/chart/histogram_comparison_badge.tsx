@@ -35,7 +35,7 @@ const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
 
 const badgeItemCss = css({
   minWidth: 0,
-  maxWidth: '24ch',
+  maxWidth: '48ch',
 });
 
 export const HistogramComparisonBadge = ({

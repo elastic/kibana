@@ -534,7 +534,7 @@ describe('Discover documents layout', () => {
         label: 'Failed login',
         column: 'Pattern',
         value: 'Failed login',
-        getCountQuery: () => ({ esql: 'FROM logs' }),
+        documentQuery: 'FROM logs',
       };
       const spy = jest
         .spyOn(histogramComparisonState, 'useHistogramComparisonState')

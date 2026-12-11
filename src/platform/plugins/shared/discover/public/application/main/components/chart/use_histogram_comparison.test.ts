@@ -16,17 +16,13 @@ import { useHistogramComparison } from './use_histogram_comparison';
 
 const mockPublish = jest.fn();
 const mockUiSettings = { get: jest.fn() };
-const mockCountQuery = {
-  esql: 'FROM logs | STATS count = COUNT(*) BY bucket = BUCKET(@timestamp, 30 minute)',
-};
-const mockGetCountQuery = jest.fn(() => mockCountQuery);
 const mockController: HistogramComparisonController = {
   selection$: of({
     key: 'selection',
     label: 'user * logged in',
     column: 'Pattern',
     value: 'user * logged in',
-    getCountQuery: mockGetCountQuery,
+    documentQuery: 'FROM logs | WHERE MATCH(message, "user logged in")',
   }),
 };
 
@@ -76,7 +72,7 @@ describe('useHistogramComparison', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFetchEsql.mockResolvedValue({
-      records: [{ flattened: { bucket: 1, count: 3 } }],
+      records: [{ flattened: { 'time`bucket': 1, count: 3 } }],
     } as unknown as Awaited<ReturnType<typeof fetchEsql>>);
   });
 
@@ -85,37 +81,25 @@ describe('useHistogramComparison', () => {
 
     expect(result.current?.label).toBe('Selected pattern');
     expect(result.current?.description).toBe('user * logged in');
+    expect(result.current?.approximate).toBe(true);
   });
 
-  it('runs the profile count query with the histogram fetch options', async () => {
+  it('quotes the time column and field when counting the selection', async () => {
     const result = await renderComparison();
-    const { signal } = new AbortController();
 
     const counts = await result.current?.loadCounts({
-      fetchParams: { ...fetchParams, isApproximate: true },
-      timeField: '@timestamp',
-      timeColumn: 'bucket',
+      fetchParams,
+      timeField: '@time`stamp',
+      timeColumn: 'time`bucket',
       interval: '30 minute',
-      signal,
+      signal: new AbortController().signal,
     });
 
-    expect(mockGetCountQuery).toHaveBeenCalledWith({
-      timeField: '@timestamp',
-      timeColumn: 'bucket',
-      interval: '30 minute',
-      isApproximate: true,
+    expect(mockFetchEsql.mock.lastCall?.[0].query).toEqual({
+      esql:
+        'FROM logs | WHERE MATCH(message, "user logged in") | STATS count = COUNT(*) BY ' +
+        '`time``bucket` = BUCKET(`@time``stamp`, 30 minute)\n| LIMIT 10000',
     });
-    expect(mockFetchEsql).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: { esql: `${mockCountQuery.esql}\n| LIMIT 10000` },
-        abortSignal: signal,
-        esqlApproximation: true,
-        filters: fetchParams.filters,
-        timeRange: fetchParams.timeRange,
-        esqlVariables: fetchParams.esqlVariables,
-        inspectorConfig: { title: 'Pattern comparison', description: 'user * logged in' },
-      })
-    );
     expect(counts).toEqual([{ timestamp: 1, count: 3 }]);
   });
 

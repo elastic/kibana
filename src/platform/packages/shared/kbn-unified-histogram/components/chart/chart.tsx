@@ -122,6 +122,10 @@ export interface UnifiedHistogramChartProps {
      */
     description: string;
     /**
+     * Marks the counts as an estimate even when they fit the bars.
+     */
+    approximate?: boolean;
+    /**
      * Counts the subset with the request params that produced the loaded histogram.
      * Buckets `timeField` by `interval` and returns each bucket keyed by `timeColumn`.
      */
@@ -400,7 +404,7 @@ export function UnifiedHistogramChart({
           return;
         }
         setComparisonAttributes({ key, histogram: currentHistogram, attributes });
-        reportStatus(split.approximate ? 'approximate' : 'applied');
+        reportStatus(comparison.approximate || split.approximate ? 'approximate' : 'applied');
       })
       .catch((error: { name?: string }) => {
         if (!controller.signal.aborted && error?.name !== 'AbortError') {

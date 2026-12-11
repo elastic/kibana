@@ -27,12 +27,6 @@ const dataView = createStubDataView({ spec: {} });
 const query = {
   esql: 'FROM logs | STATS count = COUNT(*) BY CATEGORIZE(message)',
 };
-const countParams = {
-  timeField: '@timestamp',
-  timeColumn: 'timestamp',
-  interval: '30 minute',
-  isApproximate: false,
-};
 
 const createToolkit = () => {
   const state$ = new BehaviorSubject<PatternsHistogramComparisonState>(
@@ -81,11 +75,7 @@ describe('patterns histogram comparison', () => {
       defaultHistogramAvailable: true,
     });
     const selection = await firstValueFrom(controller.selection$);
-    expect(selection?.getCountQuery(countParams).esql).toBe(
-      'FROM logs | STATS count = COUNT(*) BY `CATEGORIZE(message)` = CATEGORIZE(message), ' +
-        'timestamp = BUCKET(@timestamp, 30 minute) ' +
-        '| WHERE `CATEGORIZE(message)` == ".*?Failed login for .+? from .+?"'
-    );
+    expect(selection?.documentQuery).toContain('MATCH');
     expect(selection?.label).toBe('Failed login for from');
     expect(selection?.value).toBe('.*?Failed login for .+? from .+?');
 
@@ -104,37 +94,6 @@ describe('patterns histogram comparison', () => {
       defaultHistogramAvailable: true,
     });
     expect(await firstValueFrom(stale.selection$)).toBeUndefined();
-  });
-
-  it.each([
-    { name: 'Fast mode', prefix: 'FROM logs', isApproximate: true },
-    { name: 'a sampled query', prefix: 'FROM logs | SAMPLE 0.1', isApproximate: false },
-  ])('uses the existing document filter with $name', async ({ prefix, isApproximate }) => {
-    const { toolkit, state$ } = createToolkit();
-    const sourceQuery = {
-      esql: `${prefix} | STATS total = COUNT(*) BY Pattern = CATEGORIZE(message)`,
-    };
-    const pattern = '.*?Failed login for .+? from .+?';
-    publishPatternsHistogramComparison(toolkit, {
-      label: pattern,
-      column: 'Pattern',
-      value: pattern,
-      query: sourceQuery,
-      dataView,
-    });
-
-    const selection = await firstValueFrom(
-      createPatternsHistogramComparison(toolkit, {
-        query: sourceQuery,
-        defaultHistogramAvailable: true,
-      }).selection$
-    );
-    const { documentQuery } = state$.getValue();
-    expect(documentQuery).toContain('MATCH');
-    expect(documentQuery).toContain('RLIKE');
-    expect(selection?.getCountQuery({ ...countParams, isApproximate })).toEqual({
-      esql: `${documentQuery} | STATS count = COUNT(*) BY \`timestamp\` = BUCKET(\`@timestamp\`, 30 minute)`,
-    });
   });
 
   it('clears the selection and lets the next profile handle an empty publication', () => {

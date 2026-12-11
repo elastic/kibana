@@ -365,12 +365,7 @@ export interface HistogramComparisonSelection {
   label: string;
   column: string;
   value: string;
-  getCountQuery: (params: {
-    timeField: string;
-    timeColumn: string;
-    interval: string;
-    isApproximate: boolean;
-  }) => AggregateQuery;
+  documentQuery: string;
 }
 
 /** Inputs the chart uses to decide whether the current selection still applies. */
@@ -380,7 +375,10 @@ export interface HistogramComparisonContext {
   defaultHistogramAvailable: boolean;
 }
 
-/** Generic table selection used by the owning profile to supply the histogram count query. */
+/**
+ * Generic table selection. The owning profile turns it into a document query.
+ * Discover's histogram only receives that query.
+ */
 export interface HistogramComparisonTableSelection {
   label: string;
   column: string;

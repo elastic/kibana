@@ -70,7 +70,6 @@ export {
   convertTimeseriesCommandToFrom,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
-  constructCategorizeBucketCountQuery,
   appendFilteringWhereClauseForCascadeLayout,
   getStatsGroupFieldType,
   getFieldParamDefinition,
