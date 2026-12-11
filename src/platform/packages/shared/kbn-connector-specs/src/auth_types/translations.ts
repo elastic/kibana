@@ -676,3 +676,38 @@ export const KUBERNETES_AKS_HELP_TEXT = i18n.translate(
       'Requires an AKS cluster with Microsoft Entra ID integration. The service principal must be authorized on the cluster, for example via Azure RBAC for Kubernetes or an in-cluster RBAC binding.',
   }
 );
+
+export const TENABLE_SC_API_KEYS_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.tenableScApiKeysAuth.label',
+  {
+    defaultMessage: 'Tenable Security Center API keys',
+  }
+);
+
+export const TENABLE_SC_ACCESS_KEY_LABEL = i18n.translate(
+  'connectorSpecs.tenableScApiKeysAuth.accessKey.label',
+  {
+    defaultMessage: 'Access key',
+  }
+);
+
+export const TENABLE_SC_ACCESS_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.tenableScApiKeysAuth.accessKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the access key.',
+  }
+);
+
+export const TENABLE_SC_SECRET_KEY_LABEL = i18n.translate(
+  'connectorSpecs.tenableScApiKeysAuth.secretKey.label',
+  {
+    defaultMessage: 'Secret key',
+  }
+);
+
+export const TENABLE_SC_SECRET_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.tenableScApiKeysAuth.secretKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the secret key.',
+  }
+);
