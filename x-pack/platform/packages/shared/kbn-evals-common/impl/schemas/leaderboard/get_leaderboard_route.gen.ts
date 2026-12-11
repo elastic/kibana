@@ -53,18 +53,59 @@ export const LeaderboardSliceMean = lazySchema(() =>
 );
 export type LeaderboardSliceMean = z.infer<typeof LeaderboardSliceMean>;
 
+export const LeaderboardEvaluator = lazySchema(() =>
+  z.object({
+    suiteId: z.string(),
+    evaluatorName: z.string(),
+    direction: z.enum(['maximize', 'minimize', 'neutral']),
+    /**
+     * Datasets this evaluator scored in the suite
+     */
+    datasets: z.number().int().describe('Datasets this evaluator scored in the suite'),
+  })
+);
+export type LeaderboardEvaluator = z.infer<typeof LeaderboardEvaluator>;
+
+export const LeaderboardEvaluatorScore = lazySchema(() =>
+  z.object({
+    suiteId: z.string(),
+    evaluatorName: z.string(),
+    /**
+     * Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones.
+     */
+    mean: z
+      .number()
+      .nullable()
+      .describe(
+        "Mean of the evaluator's per-dataset means, so every dataset weighs the same. Over the shared examples for ranked models, over their own examples for provisional ones."
+      ),
+    examples: z.number().int(),
+  })
+);
+export type LeaderboardEvaluatorScore = z.infer<typeof LeaderboardEvaluatorScore>;
+
 export const LeaderboardModel = lazySchema(() =>
   z.object({
     modelId: z.string(),
     status: LeaderboardModelStatus,
     /**
-     * Mean win rate in [0, 1]: per slice, the share of the other ranked models this model beats, averaged over a suite's slices and then over suites. Null for provisional models or when fewer than two models are ranked.
+     * 1 for the top group. A model starts a new tier when the top model of the current tier beats it in at least 95% of bootstrap resamples, so models in one tier cannot be reliably told apart.
+     */
+    tier: z
+      .number()
+      .int()
+      .nullable()
+      .describe(
+        '1 for the top group. A model starts a new tier when the top model of the current tier beats it in at least 95% of bootstrap resamples, so models in one tier cannot be reliably told apart.'
+      ),
+    /**
+     * Mean win rate in [0, 1]: per evaluator, the share of the other ranked models this model beats, averaged over a suite's evaluators and then over suites. Null for provisional models or when fewer than two models are ranked.
      */
     score: z
       .number()
       .nullable()
       .describe(
-        "Mean win rate in [0, 1]: per slice, the share of the other ranked models this model beats, averaged over a suite's slices and then over suites. Null for provisional models or when fewer than two models are ranked."
+        "Mean win rate in [0, 1]: per evaluator, the share of the other ranked models this model beats, averaged over a suite's evaluators and then over suites. Null for provisional models or when fewer than two models are ranked."
       ),
     /**
      * Lower bound of the 95% bootstrap interval of `score`
@@ -124,6 +165,7 @@ export const LeaderboardModel = lazySchema(() =>
       .describe('Valid scores read for this model, over every repetition and run'),
     suiteScores: z.array(LeaderboardSuiteScore),
     sliceMeans: z.array(LeaderboardSliceMean),
+    evaluatorScores: z.array(LeaderboardEvaluatorScore),
   })
 );
 export type LeaderboardModel = z.infer<typeof LeaderboardModel>;
@@ -167,12 +209,14 @@ export const LeaderboardHeadToHead = lazySchema(() =>
     modelId: z.string(),
     opponentId: z.string(),
     /**
-     * Share of ranked slices where `modelId` beats `opponentId`, ties counting half
+     * Share of ranked evaluators where `modelId` beats `opponentId`, ties counting half
      */
     winRate: z
       .number()
-      .describe('Share of ranked slices where `modelId` beats `opponentId`, ties counting half'),
-    slices: z.number().int(),
+      .describe(
+        'Share of ranked evaluators where `modelId` beats `opponentId`, ties counting half'
+      ),
+    evaluators: z.number().int(),
   })
 );
 export type LeaderboardHeadToHead = z.infer<typeof LeaderboardHeadToHead>;
@@ -230,7 +274,7 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
       .optional()
       .describe('Only count scores graded by this judge model. Code evaluators are always kept.'),
     /**
-     * How many of a model's most recent runs of an example are averaged into its score for that example. Older runs are ignored, so specs that are rerun often do not mix more code versions into a model's score than specs that are rarely rerun.
+     * Only average a model's most recent runs of an example, ignoring older ones. Every run in the time window counts when omitted.
      */
     latest_runs_per_example: z.coerce
       .number()
@@ -238,9 +282,8 @@ export const GetModelLeaderboardRequestQuery = lazySchema(() =>
       .min(1)
       .max(20)
       .optional()
-      .default(3)
       .describe(
-        "How many of a model's most recent runs of an example are averaged into its score for that example. Older runs are ignored, so specs that are rerun often do not mix more code versions into a model's score than specs that are rarely rerun."
+        "Only average a model's most recent runs of an example, ignoring older ones. Every run in the time window counts when omitted."
       ),
     /**
      * Share of the ranked examples a model must have run to be ranked. Models below it are listed as provisional.
@@ -263,6 +306,12 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
   z.object({
     models: z.array(LeaderboardModel),
     slices: z.array(LeaderboardSlice),
+    /**
+     * Evaluators that count towards the score, one per suite and evaluator name.
+     */
+    evaluators: z
+      .array(LeaderboardEvaluator)
+      .describe('Evaluators that count towards the score, one per suite and evaluator name.'),
     headToHead: z.array(LeaderboardHeadToHead),
     /**
      * Suites with scores in the time window, for the suite picker.

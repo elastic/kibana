@@ -95,29 +95,33 @@ describe('buildLeaderboard', () => {
   it('gives a frequently rerun dataset no more weight than a rarely run one', () => {
     const easy = examples(10, 'easy');
     const hard = examples(10, 'hard');
-    const observations = [
-      // A full run of both datasets for each model.
+    const fullRuns = [
       ...observe({ modelId: 'a', datasetId: 'easy', exampleIds: easy, score: 0.9 }),
       ...observe({ modelId: 'a', datasetId: 'hard', exampleIds: hard, score: 0.2 }),
       ...observe({ modelId: 'b', datasetId: 'easy', exampleIds: easy, score: 0.8 }),
       ...observe({ modelId: 'b', datasetId: 'hard', exampleIds: hard, score: 0.4 }),
-      // Engineers rerun only the easy dataset for model a, many times.
-      ...observe({
-        modelId: 'a',
-        datasetId: 'easy',
-        exampleIds: easy,
-        score: 0.9,
-        runs: 30,
-        startedAt: 10_000,
-      }),
     ];
+    // Engineers rerun only the easy dataset for model a, many times.
+    const reruns = observe({
+      modelId: 'a',
+      datasetId: 'easy',
+      exampleIds: easy,
+      score: 0.9,
+      runs: 30,
+      startedAt: 10_000,
+    });
+    const options = { minCoverage: 0.8, bootstrapSamples: 50 };
 
-    const { models } = buildLeaderboard(observations, new Map(), OPTIONS);
+    const without = buildLeaderboard(fullRuns, new Map(), options);
+    const withReruns = buildLeaderboard([...fullRuns, ...reruns], new Map(), options);
 
-    // Each model wins one dataset, so they tie however often `easy` ran.
-    expect(byId(models, 'a').score).toBe(0.5);
-    expect(byId(models, 'b').score).toBe(0.5);
-    expect(byId(models, 'a')).toMatchObject({ runs: 31, partialRuns: 30 });
+    // b is better on average over the two datasets, however often `easy` ran for a.
+    expect(byId(withReruns.models, 'a').evaluatorScores[0].mean).toBeCloseTo(0.55);
+    expect(byId(withReruns.models, 'b').rank).toBe(1);
+    expect(withReruns.models.map(({ modelId, score }) => [modelId, score])).toEqual(
+      without.models.map(({ modelId, score }) => [modelId, score])
+    );
+    expect(byId(withReruns.models, 'a')).toMatchObject({ runs: 31, partialRuns: 30 });
   });
 
   it('averages only the latest runs of each example', () => {
@@ -133,6 +137,42 @@ describe('buildLeaderboard', () => {
 
     expect(byId(models, 'a').sliceMeans[0].mean).toBeCloseTo(0.9);
     expect(byId(models, 'a').rank).toBe(1);
+  });
+
+  it('averages every run in the window when no latest-run limit is set', () => {
+    const ids = examples(10);
+    const observations = [
+      ...observe({ modelId: 'a', exampleIds: ids, score: 0.1, runs: 1, startedAt: 0 }),
+      ...observe({ modelId: 'a', exampleIds: ids, score: 0.9, runs: 3, startedAt: 100_000 }),
+      ...observe({ modelId: 'b', exampleIds: ids, score: 0.5 }),
+    ];
+
+    const { models } = buildLeaderboard(observations, new Map(), {
+      minCoverage: 0.8,
+      bootstrapSamples: 50,
+    });
+
+    expect(byId(models, 'a').sliceMeans[0].mean).toBeCloseTo(0.7);
+  });
+
+  it('reports one score per evaluator, weighting each dataset equally', () => {
+    const small = examples(2, 'small');
+    const large = examples(20, 'large');
+    const observations = [
+      ...observe({ modelId: 'a', datasetId: 'small', exampleIds: small, score: 1 }),
+      ...observe({ modelId: 'a', datasetId: 'large', exampleIds: large, score: 0 }),
+      ...observe({ modelId: 'b', datasetId: 'small', exampleIds: small, score: 0.5 }),
+      ...observe({ modelId: 'b', datasetId: 'large', exampleIds: large, score: 0.5 }),
+    ];
+
+    const { models, evaluators } = buildLeaderboard(observations, new Map(), OPTIONS);
+
+    expect(evaluators).toEqual([
+      { suiteId: 'suite-a', evaluatorName: 'correctness', direction: 'maximize', datasets: 2 },
+    ]);
+    expect(byId(models, 'a').evaluatorScores).toEqual([
+      { suiteId: 'suite-a', evaluatorName: 'correctness', mean: 0.5, examples: 22 },
+    ]);
   });
 
   it('ranks on the examples every ranked model ran and lists low coverage as provisional', () => {
@@ -247,7 +287,11 @@ describe('buildLeaderboard', () => {
       rank: 1,
       rankLower: 1,
       rankUpper: 1,
+      tier: 1,
     });
+    // a and b cannot be told apart, so they share the tier below the winner.
+    expect(byId(first.models, 'a').tier).toBe(2);
+    expect(byId(first.models, 'b').tier).toBe(2);
     const a = byId(first.models, 'a');
     const b = byId(first.models, 'b');
     expect(a.rankLower).toBe(2);
@@ -272,8 +316,8 @@ describe('buildLeaderboard', () => {
     const { headToHead } = buildLeaderboard(observations, new Map(), OPTIONS);
 
     expect(headToHead).toEqual([
-      { modelId: 'a', opponentId: 'b', winRate: 0.75, slices: 2 },
-      { modelId: 'b', opponentId: 'a', winRate: 0.25, slices: 2 },
+      { modelId: 'a', opponentId: 'b', winRate: 0.75, evaluators: 2 },
+      { modelId: 'b', opponentId: 'a', winRate: 0.25, evaluators: 2 },
     ]);
   });
 
@@ -284,7 +328,13 @@ describe('buildLeaderboard', () => {
       OPTIONS
     );
 
-    expect(models[0]).toMatchObject({ status: 'ranked', score: null, rank: null, coverage: 1 });
+    expect(models[0]).toMatchObject({
+      status: 'ranked',
+      tier: null,
+      score: null,
+      rank: null,
+      coverage: 1,
+    });
     expect(headToHead).toEqual([]);
   });
 });
