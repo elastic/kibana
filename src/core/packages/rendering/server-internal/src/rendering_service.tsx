@@ -51,6 +51,7 @@ import {
   getBrowserLoggingConfig,
 } from './render_utils';
 import { resolveLocale } from './resolve_locale';
+import { getAssetsHrefBase, getCdnState } from './cdn_fallback';
 import { filterUiPlugins } from './filter_ui_plugins';
 import { getApmConfig } from './get_apm_config';
 import type { InternalRenderingRequestHandlerContext } from './internal_types';
@@ -80,6 +81,7 @@ export class RenderingService {
   private isCoreRenderingInReactConcurrentMode: boolean = true;
   private exposeNavDependencies: boolean = false;
   private userStorageStart?: UserStorageServiceStart;
+  private cdnFallbackLogged = false;
   constructor(private readonly coreContext: CoreContext) {
     this.logger = coreContext.logger.get('rendering');
   }
@@ -95,6 +97,12 @@ export class RenderingService {
         renderer: bootstrapRendererFactory({
           uiPlugins,
           baseHref: http.staticAssets.getHrefBase(),
+          getCdnState: (request) =>
+            getCdnState({
+              staticAssets: http.staticAssets,
+              serverBasePath: http.basePath.serverBasePath,
+              request,
+            }),
           packageInfo: this.coreContext.env.packageInfo,
           auth: http.auth,
           themeName$: this.themeName$,
@@ -136,6 +144,12 @@ export class RenderingService {
       renderer: bootstrapRendererFactory({
         uiPlugins,
         baseHref: http.staticAssets.getHrefBase(),
+        getCdnState: (request) =>
+          getCdnState({
+            staticAssets: http.staticAssets,
+            serverBasePath: http.basePath.serverBasePath,
+            request,
+          }),
         packageInfo: this.coreContext.env.packageInfo,
         auth: http.auth,
         themeName$: this.themeName$,
@@ -202,10 +216,14 @@ export class RenderingService {
       isCoreRenderingInReactConcurrentMode: this.isCoreRenderingInReactConcurrentMode,
       exposeNavDependencies: this.exposeNavDependencies,
     };
-    const staticAssetsHrefBase = http.staticAssets.getHrefBase();
-    const usingCdn = http.staticAssets.isUsingCdn();
     const basePath = http.basePath.get(request);
     const { serverBasePath, publicBaseUrl } = http.basePath;
+    const cdn = getCdnState({ staticAssets: http.staticAssets, serverBasePath, request });
+    const staticAssetsHrefBase = getAssetsHrefBase(http.staticAssets, cdn);
+    const usingCdn = cdn !== undefined && !cdn.fallbackActive;
+    if (cdn?.fallbackActive) {
+      this.logCdnFallback();
+    }
 
     const {
       defaultSettings,
@@ -295,12 +313,15 @@ export class RenderingService {
     // instance is already wired to English (see kbn-i18n module initialisation).
     // Signal null so the browser skips the HTTP fetch and react re-renders.
     let translationsUrl: string | null = null;
+    let translationsFallbackUrl: string | undefined;
     if (effectiveLocale !== EN_LOCALE) {
+      const translationHash = translationHashes[effectiveLocale] ?? i18n.getTranslationHash();
+      const kibanaTranslationsUrl = `${serverBasePath}/translations/${translationHash}/${effectiveLocale}.json`;
       if (usingCdn) {
         translationsUrl = `${staticAssetsHrefBase}/translations/${effectiveLocale}.json`;
+        translationsFallbackUrl = kibanaTranslationsUrl;
       } else {
-        const translationHash = translationHashes[effectiveLocale] ?? i18n.getTranslationHash();
-        translationsUrl = `${serverBasePath}/translations/${translationHash}/${effectiveLocale}.json`;
+        translationsUrl = kibanaTranslationsUrl;
       }
     }
 
@@ -353,6 +374,7 @@ export class RenderingService {
         spaceId: request.spaceId,
         publicBaseUrl,
         assetsHrefBase: staticAssetsHrefBase,
+        ...(cdn ? { cdn } : {}),
         logging: loggingConfig,
         env,
         featureFlags: {
@@ -365,6 +387,7 @@ export class RenderingService {
         anonymousStatusPage: status?.isStatusPageAnonymous() ?? false,
         i18n: {
           translationsUrl,
+          ...(translationsFallbackUrl ? { translationsFallbackUrl } : {}),
           availableLocales: availableLocales.map(({ id, label }) => ({ id, label })),
           locale: effectiveLocale,
           browserPreferredLocale,
@@ -476,6 +499,17 @@ export class RenderingService {
   }
 
   public async stop() {}
+
+  private logCdnFallback() {
+    const message =
+      'Rendering a page with the static assets served by Kibana because the browser failed to load them from the CDN';
+    if (this.cdnFallbackLogged) {
+      this.logger.debug(message);
+      return;
+    }
+    this.cdnFallbackLogged = true;
+    this.logger.warn(`${message}. Subsequent occurrences are logged at the debug level.`);
+  }
 
   private async fetchUserStorage(
     request: KibanaRequest

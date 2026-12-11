@@ -49,6 +49,7 @@ import { muteLegacyRootWarning } from '@kbn/react-mute-legacy-root-warning';
 import { CoreInjectionService } from '@kbn/core-di-browser-internal';
 import { KBN_LOAD_MARKS } from './events';
 import { fetchOptionalMemoryInfo } from './fetch_optional_memory_info';
+import { CdnFallback } from './cdn_fallback';
 import {
   LOAD_SETUP_DONE,
   LOAD_START_DONE,
@@ -66,6 +67,7 @@ export interface CoreSystemParams {
   rootDomElement: HTMLElement;
   browserSupportsCsp: boolean;
   injectedMetadata: InjectedMetadataParams['injectedMetadata'];
+  cdnFallback?: CdnFallback;
 }
 
 // Expands the definition of navigator to include experimental features
@@ -118,6 +120,7 @@ export class CoreSystem {
   private readonly userProfile: UserProfileService;
   private readonly userStorage: UserStorageService;
   private readonly pricing: PricingService;
+  private readonly cdnFallback: CdnFallback;
   private fatalErrorsSetup: FatalErrorsSetup | null = null;
   private overlayNavigationSubscription: Subscription | undefined;
 
@@ -125,6 +128,7 @@ export class CoreSystem {
     const { rootDomElement, browserSupportsCsp, injectedMetadata } = params;
 
     this.rootDomElement = rootDomElement;
+    this.cdnFallback = params.cdnFallback ?? new CdnFallback(injectedMetadata.cdn);
 
     this.loggingSystem = new BrowserLoggingSystem(injectedMetadata.logging);
 
@@ -247,6 +251,7 @@ export class CoreSystem {
       // able to render any errors.
       const injectedMetadata = this.injectedMetadata.setup();
       const analytics = this.analytics.setup({ injectedMetadata });
+      this.cdnFallback.setup({ analytics, logger: this.coreContext.logger.get('cdn-fallback') });
       const theme = this.theme.setup({ injectedMetadata });
 
       this.fatalErrorsSetup = this.fatalErrors.setup({

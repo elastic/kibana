@@ -68,8 +68,49 @@ function createElement(tagName: string): ElementDouble {
   return element;
 }
 
+const CDN = 'https://cdn.example.com/sha';
+
+function mockCdnParams(fallbackActive = false) {
+  return {
+    ...mockParams(),
+    jsDependencyPaths: [`${CDN}/bundles/js-1.js`, `${CDN}/bundles/js-2.js`],
+    cdn: {
+      hrefBase: CDN,
+      fallbackActive,
+      fallbackCookie: { name: 'kbnCdnFallback', path: '/base-path' },
+    },
+  };
+}
+
+function createSessionStorage(items: Record<string, string> = {}) {
+  return {
+    items,
+    getItem: (key: string) => (key in items ? items[key] : null),
+    setItem: (key: string, value: string) => {
+      items[key] = value;
+    },
+    removeItem: (key: string) => {
+      delete items[key];
+    },
+  };
+}
+
+interface BrowserState {
+  /** The stylesheets server-rendered in <head>; `sheet` is null when they failed to load. */
+  headStylesheets?: Array<{ href: string; sheet: object | null }>;
+  sessionStorage?: ReturnType<typeof createSessionStorage>;
+  cookiesEnabled?: boolean;
+}
+
 /** Executes the generated bootstrap script against the markup it expects from views/template.tsx. */
-async function runBootstrap(params = mockParams()) {
+async function runBootstrap(
+  params: Parameters<typeof renderTemplate>[0] = mockParams(),
+  {
+    headStylesheets = [],
+    sessionStorage = createSessionStorage(),
+    cookiesEnabled = true,
+  }: BrowserState = {}
+) {
   const loadingMessage = createElement('div');
   const errorMessages = {
     errorMessageTitle: 'Elastic did not load properly',
@@ -85,6 +126,7 @@ async function runBootstrap(params = mockParams()) {
     'head meta[name="add-styles-here"]': createElement('meta'),
     'head meta[name="add-scripts-here"]': createElement('meta'),
   };
+  const cookies: string[] = [];
   const document = {
     head: createElement('head'),
     body: createElement('body'),
@@ -97,17 +139,36 @@ async function runBootstrap(params = mockParams()) {
       }
       return elementsBySelector[selector];
     },
+    querySelectorAll: (selector: string) => {
+      if (selector !== 'link[rel="stylesheet"]') {
+        throw new Error(`Unexpected selector: ${selector}`);
+      }
+      return headStylesheets;
+    },
+    get cookie() {
+      return cookies.map((cookie) => cookie.split(';')[0]).join('; ');
+    },
+    set cookie(cookie: string) {
+      if (cookiesEnabled) {
+        cookies.push(cookie);
+      }
+    },
   };
   document.body.appendChild(loadingMessage);
 
   const consoleError = jest.fn();
+  const consoleWarn = jest.fn();
   const window = {
     window: undefined as unknown,
     document,
-    console: { log: jest.fn(), error: consoleError },
+    console: { log: jest.fn(), error: consoleError, warn: consoleWarn },
     performance: { mark: jest.fn() },
-    location: { reload: jest.fn() },
+    location: { reload: jest.fn(), protocol: 'https:' },
+    sessionStorage,
     __kbnPluginIdsToLoad__: [] as string[],
+    __kbnBundles__: undefined as unknown as {
+      define: (key: string, bundleRequire: () => unknown) => void;
+    },
   };
   window.window = window;
 
@@ -117,9 +178,19 @@ async function runBootstrap(params = mockParams()) {
     document,
     loadingMessage,
     consoleError,
+    consoleWarn,
+    cookies,
+    sessionStorage,
     injectedAssets: document.head.children,
     window,
     failToLoad: (asset: ElementDouble) => asset.dispatchEvent('error'),
+    loadAll: async () => {
+      const kbnBootstrap = jest.fn();
+      window.__kbnBundles__.define('entry/core/public', () => ({ __kbnBootstrap__: kbnBootstrap }));
+      document.head.children.forEach((asset) => asset.dispatchEvent('load'));
+      await new Promise((resolve) => setImmediate(resolve));
+      return kbnBootstrap;
+    },
   };
 }
 
@@ -202,6 +273,147 @@ describe('renderTemplate', () => {
       expect(consoleError).toHaveBeenCalledWith(
         'Kibana bootstrap failed: could not load /style-1.css'
       );
+    });
+  });
+
+  describe('CDN fallback', () => {
+    const expectReloadToLoadFromKibana = ({
+      window,
+      cookies,
+      consoleWarn,
+      consoleError,
+      sessionStorage,
+      failedUrl,
+    }: Awaited<ReturnType<typeof runBootstrap>> & { failedUrl: string }) => {
+      expect(cookies).toEqual(['kbnCdnFallback=1; Path=/base-path; SameSite=Lax; Secure']);
+      expect(sessionStorage.items).toEqual({ 'kbn.cdnFallbackReload': '1' });
+      expect(consoleWarn).toHaveBeenCalledWith(
+        `Kibana could not load ${failedUrl} from the CDN. Reloading to load the static assets from Kibana instead.`
+      );
+      expect(window.location.reload).toHaveBeenCalledTimes(1);
+      expect(consoleError).not.toHaveBeenCalled();
+    };
+
+    test('reloads to load the static assets from Kibana when a script fails to load from the CDN', async () => {
+      const bootstrap = await runBootstrap(mockCdnParams());
+
+      bootstrap.failToLoad(bootstrap.injectedAssets[0]);
+      // the scripts already queued fail too while reloading
+      bootstrap.failToLoad(bootstrap.injectedAssets[1]);
+
+      expectReloadToLoadFromKibana({ ...bootstrap, failedUrl: `${CDN}/bundles/js-1.js` });
+      expect(bootstrap.document.body.children).toEqual([bootstrap.loadingMessage]);
+    });
+
+    test('reloads to load the static assets from Kibana when a stylesheet fails to load from the CDN', async () => {
+      const bootstrap = await runBootstrap({
+        ...mockCdnParams(),
+        jsDependencyPaths: [`${CDN}/bundles/style-1.css`],
+      });
+
+      bootstrap.failToLoad(bootstrap.injectedAssets[0]);
+
+      expectReloadToLoadFromKibana({ ...bootstrap, failedUrl: `${CDN}/bundles/style-1.css` });
+    });
+
+    test('reloads without loading any bundle when a stylesheet in <head> failed to load from the CDN', async () => {
+      const bootstrap = await runBootstrap(mockCdnParams(), {
+        headStylesheets: [
+          { href: `${CDN}/ui/legacy_styles.css`, sheet: {} },
+          { href: `${CDN}/bundles/shared.css`, sheet: null },
+        ],
+      });
+
+      expect(bootstrap.injectedAssets).toEqual([]);
+      expectReloadToLoadFromKibana({ ...bootstrap, failedUrl: `${CDN}/bundles/shared.css` });
+    });
+
+    test('loads the bundles when the stylesheets in <head> loaded from the CDN', async () => {
+      const { injectedAssets, window } = await runBootstrap(mockCdnParams(), {
+        headStylesheets: [{ href: `${CDN}/ui/legacy_styles.css`, sheet: {} }],
+      });
+
+      expect(injectedAssets.map(({ src }) => src)).toEqual([
+        `${CDN}/bundles/js-1.js`,
+        `${CDN}/bundles/js-2.js`,
+      ]);
+      expect(window.location.reload).not.toHaveBeenCalled();
+    });
+
+    test('renders the failure screen when an asset that is not on the CDN fails to load', async () => {
+      const { consoleError, injectedAssets, failToLoad, window } = await runBootstrap({
+        ...mockCdnParams(),
+        jsDependencyPaths: ['/plugins/external.js'],
+      });
+
+      failToLoad(injectedAssets[0]);
+
+      expect(consoleError).toHaveBeenCalledWith(
+        'Kibana bootstrap failed: could not load /plugins/external.js'
+      );
+      expect(window.location.reload).not.toHaveBeenCalled();
+    });
+
+    test('renders the failure screen instead of reloading again when the previous reload did not fall back', async () => {
+      const { consoleError, injectedAssets, failToLoad, window } = await runBootstrap(
+        mockCdnParams(),
+        { sessionStorage: createSessionStorage({ 'kbn.cdnFallbackReload': '1' }) }
+      );
+
+      failToLoad(injectedAssets[0]);
+
+      expect(consoleError).toHaveBeenCalledWith(
+        `Kibana bootstrap failed: could not load ${CDN}/bundles/js-1.js`
+      );
+      expect(window.location.reload).not.toHaveBeenCalled();
+    });
+
+    test('renders the failure screen instead of reloading when cookies are disabled', async () => {
+      const { consoleError, injectedAssets, failToLoad, window } = await runBootstrap(
+        mockCdnParams(),
+        { cookiesEnabled: false }
+      );
+
+      failToLoad(injectedAssets[0]);
+
+      expect(consoleError).toHaveBeenCalledWith(
+        `Kibana bootstrap failed: could not load ${CDN}/bundles/js-1.js`
+      );
+      expect(window.location.reload).not.toHaveBeenCalled();
+    });
+
+    test('renders the failure screen when the page already falls back to Kibana', async () => {
+      const { consoleError, injectedAssets, failToLoad, window, cookies } = await runBootstrap({
+        ...mockCdnParams(true),
+        jsDependencyPaths: ['/base-path/sha/bundles/js-1.js'],
+      });
+
+      failToLoad(injectedAssets[0]);
+
+      expect(consoleError).toHaveBeenCalledWith(
+        'Kibana bootstrap failed: could not load /base-path/sha/bundles/js-1.js'
+      );
+      expect(window.location.reload).not.toHaveBeenCalled();
+      expect(cookies).toEqual([]);
+    });
+
+    test('clears the reload guard once the bundles loaded', async () => {
+      const sessionStorage = createSessionStorage({ 'kbn.cdnFallbackReload': '1' });
+      const { loadAll } = await runBootstrap(mockCdnParams(true), { sessionStorage });
+
+      const kbnBootstrap = await loadAll();
+
+      expect(kbnBootstrap).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.items).toEqual({});
+    });
+
+    test('does not touch the session storage when no CDN is configured', async () => {
+      const sessionStorage = createSessionStorage({ 'kbn.cdnFallbackReload': '1' });
+      const { loadAll } = await runBootstrap(mockParams(), { sessionStorage });
+
+      await loadAll();
+
+      expect(sessionStorage.items).toEqual({ 'kbn.cdnFallbackReload': '1' });
     });
   });
 

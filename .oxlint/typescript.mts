@@ -94,6 +94,12 @@ export const typescriptOverrides: OxlintOverride[] = [
           format: ['camelCase'],
         },
         {
+          // The bundler's module variables, e.g. `__webpack_public_path__`
+          selector: 'variable',
+          filter: { regex: '^__webpack_[a-z_]+__$', match: true },
+          format: null,
+        },
+        {
           selector: 'variable',
           format: [
             'camelCase',

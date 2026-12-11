@@ -9,6 +9,7 @@
 
 export type {
   InjectedMetadata,
+  InjectedMetadataCdn,
   InjectedMetadataClusterInfo,
   InjectedMetadataDisplayLanguage,
   InjectedMetadataExternalUrlPolicy,

@@ -41,6 +41,7 @@ import type { UserSettings } from '@kbn/core-user-settings-server-internal';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { DEFAULT_THEME_NAME } from '@kbn/core-ui-settings-common';
 import { BehaviorSubject } from 'rxjs';
+import type { Logger } from '@kbn/logging';
 
 const BUILD_DATE = '2023-05-15T23:12:09+0000';
 const INJECTED_METADATA = {
@@ -803,6 +804,109 @@ describe('RenderingService', () => {
         await render(createKibanaRequest(), uiSettings, { isAnonymousPage: true });
 
         expect(mockRenderingSetupDeps.userSettings.getUserSettings).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('CDN fallback', () => {
+      const cdnHrefBase = 'https://cdn.example.com/sha';
+      const kibanaHrefBase = '/mock-server-basepath/sha';
+      let uiSettings: {
+        client: ReturnType<typeof uiSettingsServiceMock.createClient>;
+        globalClient: ReturnType<typeof uiSettingsServiceMock.createClient>;
+      };
+
+      const renderWithCdn = async (headers: Record<string, string> = {}) => {
+        await service.preboot(mockRenderingPrebootDeps);
+        const { render } = await service.setup(mockRenderingSetupDeps);
+        const { staticAssets } = mockRenderingSetupDeps.http;
+        (staticAssets.isUsingCdn as jest.Mock).mockReturnValueOnce(true);
+        (staticAssets.getHrefBase as jest.Mock).mockReturnValueOnce(cdnHrefBase);
+        (staticAssets.getKibanaHrefBase as jest.Mock).mockReturnValueOnce(kibanaHrefBase);
+        mockRenderingSetupDeps.i18n.getTranslationHashes.mockReturnValueOnce({
+          en: 'MOCK_HASH',
+          fr: 'MOCK_FR_HASH',
+        });
+        mockRenderingSetupDeps.userSettings.getUserSettings.mockResolvedValueOnce({
+          locale: 'fr',
+        } as UserSettings);
+
+        const { body } = await render(createKibanaRequest({ headers }), uiSettings);
+        return JSON.parse(load(body)('kbn-injected-metadata').attr('data') ?? '""');
+      };
+
+      const getLogger = () => mockRenderingServiceParams.logger.get() as jest.Mocked<Logger>;
+
+      beforeEach(() => {
+        uiSettings = {
+          client: uiSettingsServiceMock.createClient(),
+          globalClient: uiSettingsServiceMock.createClient(),
+        };
+        uiSettings.client.getRegistered.mockReturnValue({});
+        getLogger().warn.mockClear();
+        getLogger().debug.mockClear();
+      });
+
+      it('loads the static assets from the CDN, with Kibana as fallback', async () => {
+        const metadata = await renderWithCdn();
+
+        expect(metadata.assetsHrefBase).toBe(cdnHrefBase);
+        expect(metadata.cdn).toEqual({
+          hrefBase: cdnHrefBase,
+          fallbackHrefBase: kibanaHrefBase,
+          fallbackCookie: { name: 'kbnCdnFallback', path: '/mock-server-basepath' },
+          fallbackActive: false,
+        });
+        expect(metadata.i18n.translationsUrl).toBe(`${cdnHrefBase}/translations/fr.json`);
+        expect(metadata.i18n.translationsFallbackUrl).toBe(
+          '/mock-server-basepath/translations/MOCK_FR_HASH/fr.json'
+        );
+        expect(getCommonStylesheetPathsMock).toHaveBeenCalledWith({ baseHref: cdnHrefBase });
+        expect(getThemeStylesheetPathsMock).toHaveBeenCalledWith(
+          expect.objectContaining({ baseHref: cdnHrefBase })
+        );
+        expect(getLogger().warn).not.toHaveBeenCalled();
+      });
+
+      it('loads the static assets from Kibana when the browser failed to load them from the CDN', async () => {
+        const metadata = await renderWithCdn({ cookie: 'kbnCdnFallback=1' });
+
+        expect(metadata.assetsHrefBase).toBe(kibanaHrefBase);
+        expect(metadata.cdn).toEqual(expect.objectContaining({ fallbackActive: true }));
+        expect(metadata.i18n.translationsUrl).toBe(
+          '/mock-server-basepath/translations/MOCK_FR_HASH/fr.json'
+        );
+        expect(metadata.i18n).not.toHaveProperty('translationsFallbackUrl');
+        expect(getCommonStylesheetPathsMock).toHaveBeenCalledWith({ baseHref: kibanaHrefBase });
+        expect(getThemeStylesheetPathsMock).toHaveBeenCalledWith(
+          expect.objectContaining({ baseHref: kibanaHrefBase })
+        );
+      });
+
+      it('logs a warning the first time it falls back, then debug messages', async () => {
+        await renderWithCdn({ cookie: 'kbnCdnFallback=1' });
+        await renderWithCdn({ cookie: 'kbnCdnFallback=1' });
+
+        expect(getLogger().warn).toHaveBeenCalledTimes(1);
+        expect(getLogger().warn).toHaveBeenCalledWith(
+          'Rendering a page with the static assets served by Kibana because the browser failed to load them from the CDN. Subsequent occurrences are logged at the debug level.'
+        );
+        expect(getLogger().debug).toHaveBeenCalledWith(
+          'Rendering a page with the static assets served by Kibana because the browser failed to load them from the CDN'
+        );
+      });
+
+      it('does not inject the CDN state when no CDN is configured', async () => {
+        await service.preboot(mockRenderingPrebootDeps);
+        const { render } = await service.setup(mockRenderingSetupDeps);
+
+        const { body } = await render(
+          createKibanaRequest({ headers: { cookie: 'kbnCdnFallback=1' } }),
+          uiSettings
+        );
+        const metadata = JSON.parse(load(body)('kbn-injected-metadata').attr('data') ?? '""');
+
+        expect(metadata).not.toHaveProperty('cdn');
+        expect(getLogger().warn).not.toHaveBeenCalled();
       });
     });
 
