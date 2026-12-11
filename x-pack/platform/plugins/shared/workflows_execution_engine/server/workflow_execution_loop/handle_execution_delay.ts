@@ -295,11 +295,9 @@ export async function handleExecutionDelay(
       // Arm 1st when the timeout scheduler did not, so the handshake can wake it. A parent parked
       // without a wake task could never be resumed, so it fails like an unschedulable wait.
       if (!scheduledResume) {
-        try {
-          await armSyncParentWakeTask(params, workflowExecution);
-        } catch (error) {
+        await armSyncParentWakeTask(params, workflowExecution).catch((error) => {
           throw new ResumeTaskSchedulingError(error);
-        }
+        });
       }
       await wakeIfSyncChildAlreadyTerminal(
         params,
