@@ -29,6 +29,7 @@ const recordList = (recorder: PerformanceRecorder, browserMs: number) =>
       queries: QUERIES_FIXTURE,
       probes: PROBES_FIXTURE,
       timings: TIMINGS_FIXTURE,
+      alertCountsQuery: null,
       truncated: false,
       unavailableColumns: [
         { column: 'os', indexPattern: 'logs-*', field: 'host.os.name' },
@@ -97,6 +98,36 @@ describe('PerformanceOverlay', () => {
 
     setEnabled(false);
     expect(screen.queryByTestId('entityInventoryPerformanceBadge')).not.toBeInTheDocument();
+  });
+
+  it('shows the alert count query of a list call in its own section', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10),
+        browserMs: 60,
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: {
+          queries: QUERIES_FIXTURE,
+          probes: PROBES_FIXTURE,
+          timings: TIMINGS_FIXTURE,
+          truncated: false,
+          unavailableColumns: [],
+          alertCountsQuery: { ...QUERIES_FIXTURE[0], indexPattern: '.alerts-*', rowCount: 7 },
+          rowCount: 120,
+        },
+      });
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const section = await screen.findByTestId('entityInventoryPerformanceAlertCounts');
+    expect(section).toHaveTextContent('Alert counts');
+    expect(section).toHaveTextContent('.alerts-*');
+    expect(section).toHaveTextContent('7 rows');
   });
 
   it('opens a flyout showing the timings and every query and probe of the latest list call', async () => {
@@ -227,6 +258,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 0,
         },
       })
@@ -319,6 +351,7 @@ describe('PerformanceOverlay', () => {
           timings: { ...TIMINGS_FIXTURE, planningMs: 4.0, probesMs: 4.4 },
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 0,
         },
       })
@@ -348,6 +381,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: true,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 1,
         },
       })
@@ -376,6 +410,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 120,
         },
       })

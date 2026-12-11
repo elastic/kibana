@@ -73,6 +73,7 @@ describe('withPerformanceRecording', () => {
           timings: TIMINGS_FIXTURE,
           truncated: true,
           unavailableColumns: LIST_RESPONSE.unavailableColumns,
+          alertCountsQuery: null,
           rowCount: 2,
         },
       })
