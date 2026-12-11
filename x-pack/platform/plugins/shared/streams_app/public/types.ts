@@ -35,6 +35,8 @@ import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { EvalsPublicStart } from '@kbn/evals-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 /* eslint-disable @typescript-eslint/no-empty-interface*/
 export interface ConfigSchema {}
@@ -78,6 +80,8 @@ export interface StreamsAppStartDependencies {
   console: ConsolePluginStart;
   evals?: EvalsPublicStart;
   agentBuilder?: AgentBuilderPluginStart;
+  lens: LensPublicStart;
+  uiActions: UiActionsStart;
 }
 
 export interface StreamsAppPublicSetup {}
