@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -50,22 +50,33 @@ const columns: Array<EuiBasicTableColumn<LeaderboardSlice>> = [
   },
 ];
 
-export const LeaderboardDataDetails: React.FC<{ slices: LeaderboardSlice[] }> = ({ slices }) => (
-  <EuiAccordion
-    id="evalsLeaderboardDataDetails"
-    buttonContent={i18n.DATA_DETAILS_TITLE}
-    data-test-subj="evalsLeaderboardDataDetails"
-  >
-    <EuiSpacer size="s" />
-    <EuiText size="s" color="subdued">
-      <p>{i18n.DATA_DETAILS_DESCRIPTION}</p>
-    </EuiText>
-    <EuiSpacer size="s" />
-    <EuiBasicTable
-      tableCaption={i18n.DATA_DETAILS_TITLE}
-      items={slices}
-      columns={columns}
-      compressed
-    />
-  </EuiAccordion>
-);
+export const LeaderboardDataDetails: React.FC<{ slices: LeaderboardSlice[] }> = ({ slices }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <EuiAccordion
+      id="evalsLeaderboardDataDetails"
+      buttonContent={i18n.DATA_DETAILS_TITLE}
+      forceState={isOpen ? 'open' : 'closed'}
+      onToggle={setIsOpen}
+      data-test-subj="evalsLeaderboardDataDetails"
+    >
+      {/* Rendered only when open: the table's absolutely positioned screen reader text escapes
+          the collapsed accordion's clipping and would otherwise stretch the page. */}
+      {isOpen && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="s" color="subdued">
+            <p>{i18n.DATA_DETAILS_DESCRIPTION}</p>
+          </EuiText>
+          <EuiSpacer size="s" />
+          <EuiBasicTable
+            tableCaption={i18n.DATA_DETAILS_TITLE}
+            items={slices}
+            columns={columns}
+            compressed
+          />
+        </>
+      )}
+    </EuiAccordion>
+  );
+};
