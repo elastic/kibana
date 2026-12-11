@@ -414,6 +414,10 @@ EOF
         enable_suite_owner_notify="true"
       elif [[ -n "${resolved_pr_number}" ]]; then
         enable_suite_owner_notify="true"
+      elif [[ "${KBN_EVALS_ON_DEMAND:-}" =~ ^(1|true)$ ]]; then
+        # On-demand builds record the triage on the build for the Evals UI, even with no Slack
+        # channel or PR to post it to.
+        enable_suite_owner_notify="true"
       elif [[ -n "${EVAL_SLACK_NOTIFICATION_CHANNEL:-}" ]]; then
         # A daily build on another branch (possible by overriding the pipeline's branch filter)
         # would otherwise report that branch as a daily regression.
@@ -434,6 +438,7 @@ EOF
           KBN_EVALS: "1"
           KBN_EVALS_WEEKLY: "${KBN_EVALS_WEEKLY:-}"
           KBN_EVALS_DAILY: "${KBN_EVALS_DAILY:-}"
+          KBN_EVALS_ON_DEMAND: "${KBN_EVALS_ON_DEMAND:-}"
           EVAL_SUITE_ID: "${EVAL_SUITE_ID}"
           EVAL_SUITE_SLACK_CHANNEL: "${EVAL_SUITE_SLACK_CHANNEL:-}"
           EVAL_SLACK_NOTIFICATION_CHANNEL: "${EVAL_SLACK_NOTIFICATION_CHANNEL:-}"

@@ -25,6 +25,19 @@ import {
   EVALS_REMOTE_KIBANA_CONFIG_SAVED_OBJECT_TYPE,
   evalsRemoteKibanaConfigSavedObjectType,
 } from './saved_objects/remote_kibana_config';
+import {
+  EVALS_CI_BUILDKITE_TOKEN_SAVED_OBJECT_TYPE,
+  evalsCiBuildkiteTokenSavedObjectType,
+} from './saved_objects/ci_buildkite_token';
+import { createBuildkiteClient } from './ci_runs/buildkite_client';
+import { createSuitesRegistry } from './ci_runs/suites_registry';
+import { toCiModels } from './ci_runs/models';
+import {
+  EXPLAIN_OUTPUT_SCHEMA,
+  createExplanationCache,
+  resolveExplainConnector,
+} from './ci_runs/explain';
+import { EVALS_ON_DEMAND_RUNS_FLAG } from '../common/ci_runs/ci_runs';
 import type {
   EvalsRequestHandlerContext,
   EvalsPluginSetup,
@@ -52,6 +65,7 @@ export class EvalsPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly config: EvalsConfig;
   private readonly isServerless: boolean;
+  private readonly isDev: boolean;
   private evaluatorRegistry?: EvaluatorRegistry;
   private datasetService?: DatasetService;
   private evaluationScoreService?: EvaluationScoreService;
@@ -63,6 +77,7 @@ export class EvalsPlugin implements Plugin<
     this.logger = context.logger.get();
     this.config = context.config.get();
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
+    this.isDev = context.env.mode.dev;
   }
 
   setup(
@@ -165,6 +180,15 @@ export class EvalsPlugin implements Plugin<
       attributesToIncludeInAAD: new Set(['createdAt', 'url']),
     });
 
+    coreSetup.savedObjects.registerType(evalsCiBuildkiteTokenSavedObjectType);
+    encryptedSavedObjects.registerType({
+      type: EVALS_CI_BUILDKITE_TOKEN_SAVED_OBJECT_TYPE,
+      attributesToEncrypt: new Set(['token']),
+      attributesToIncludeInAAD: new Set(['owner', 'createdAt']),
+      // The id is derived from the owner so each user has a single token document.
+      enforceRandomId: false,
+    });
+
     coreSetup.http.registerRouteHandlerContext<EvalsRequestHandlerContext, 'evals'>(
       'evals',
       async () => {
@@ -222,6 +246,11 @@ export class EvalsPlugin implements Plugin<
     const internalRemoteConfigsSoClientPromise = coreSetup.getStartServices().then(([coreStart]) =>
       coreStart.savedObjects.getUnsafeInternalClient({
         includedHiddenTypes: [EVALS_REMOTE_KIBANA_CONFIG_SAVED_OBJECT_TYPE],
+      })
+    );
+    const internalCiTokensSoClientPromise = coreSetup.getStartServices().then(([coreStart]) =>
+      coreStart.savedObjects.getUnsafeInternalClient({
+        includedHiddenTypes: [EVALS_CI_BUILDKITE_TOKEN_SAVED_OBJECT_TYPE],
       })
     );
 
@@ -286,6 +315,48 @@ export class EvalsPlugin implements Plugin<
       getAccessibleSpaceIds,
       taskProviderRegistry,
       workflowsManagement,
+      ciRuns: {
+        isEnabled: async (context) => {
+          const { featureFlags } = await context.core;
+          return featureFlags.getBooleanValue(EVALS_ON_DEMAND_RUNS_FLAG, false);
+        },
+        suitesRegistry: createSuitesRegistry({ logger: this.logger, isDev: this.isDev }),
+        listModels: async (request) =>
+          toCiModels(await (await getInferenceStart()).getConnectorList(request)),
+        getTokenSoClient: () => internalCiTokensSoClientPromise,
+        getCurrentUser: async (request) => {
+          const [, pluginsStart] = await coreSetup.getStartServices();
+          const user = pluginsStart.security?.authc.getCurrentUser(request);
+          return user ? { username: user.username, profileUid: user.profile_uid } : undefined;
+        },
+        createBuildkiteClient: (token) => createBuildkiteClient({ token }),
+        resolveAiConnector: async (request, connectorId) => {
+          const inference = await getInferenceStart();
+          const toConnector = (
+            connector: { connectorId: string; name: string } | undefined
+          ): { id: string; name: string } | undefined =>
+            connector ? { id: connector.connectorId, name: connector.name } : undefined;
+          return resolveExplainConnector({
+            requestedId: connectorId,
+            getConnectorById: async (id) =>
+              toConnector(await inference.getConnectorById(id, request)),
+            getDefaultConnector: async () =>
+              toConnector(await inference.getDefaultConnector(request)),
+          });
+        },
+        generateExplanation: async ({ request, connectorId, system, input }) => {
+          const inference = await getInferenceStart();
+          const { output } = await inference.getClient({ request }).output({
+            id: 'evals_on_demand_run_explanation',
+            connectorId,
+            system,
+            input,
+            schema: EXPLAIN_OUTPUT_SCHEMA,
+          });
+          return output;
+        },
+        explanationCache: createExplanationCache(),
+      },
     });
 
     if (workflowsExtensions) {

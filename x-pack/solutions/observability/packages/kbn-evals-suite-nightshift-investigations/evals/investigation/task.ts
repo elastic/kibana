@@ -398,12 +398,12 @@ export const runInvestigation = async (
     output.usage = extractUsage(conversation.rounds);
     output.tool_call_count = countToolCalls(conversation.rounds);
     output.sandbox_egress_denied_count = countSandboxEgressDenials(conversation.rounds);
-    output.traceId = conversation.rounds
+    output.traceIds = conversation.rounds
       .flatMap(({ trace_id: traceId }) =>
         typeof traceId === 'string' ? [traceId] : (traceId ?? [])
       )
-      .filter(Boolean)
-      .at(-1);
+      .filter(Boolean);
+    output.traceId = output.traceIds.at(-1);
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);
     if (accessedTrees.length > 0) {
       output.decision_trees_accessed = accessedTrees.map(({ tree_id: treeId, content }) => ({

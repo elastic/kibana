@@ -9,17 +9,21 @@ import React, { Suspense, useEffect } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiSpacer,
   EuiTab,
   EuiTabs,
   EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui';
 import { Router, Route, Routes } from '@kbn/shared-ux-router';
 import type { AppMountParameters, ChromeBreadcrumb } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { useHistory, useLocation } from 'react-router-dom';
 import { APP_TITLE } from './translations';
+import { ON_DEMAND_RUNS_PATH } from './hooks/use_app_link';
+import { useOnDemandRunsEnabled } from './hooks/use_on_demand_runs_enabled';
 import { ExperimentsListPage } from './pages/experiments_list';
 import { DatasetsListPage } from './pages/datasets_list';
 import { OnlineEvalsListPage } from './pages/online_evals_list';
@@ -60,9 +64,37 @@ const RunOverviewPage = React.lazy(async () => {
   return { default: mod.RunOverviewPage };
 });
 
+const OnDemandRunsPage = React.lazy(async () => {
+  const mod = await import('./pages/on_demand_runs');
+  return { default: mod.OnDemandRunsPage };
+});
+
+const OnDemandRunDetailPage = React.lazy(async () => {
+  const mod = await import('./pages/on_demand_run_detail');
+  return { default: mod.OnDemandRunDetailPage };
+});
+
 const EvaluatorsPage = React.lazy(async () => {
   const mod = await import('./pages/evaluators');
   return { default: mod.EvaluatorsPage };
+});
+
+const LeaderboardPage = React.lazy(async () => {
+  const mod = await import('./pages/leaderboard');
+  return { default: mod.LeaderboardPage };
+});
+
+const leaderboardTabLabel = i18n.translate('xpack.evals.navigation.leaderboard', {
+  defaultMessage: 'Leaderboard',
+});
+
+const leaderboardBetaLabel = i18n.translate('xpack.evals.navigation.leaderboardBeta', {
+  defaultMessage: 'Beta',
+});
+
+const leaderboardBetaTooltip = i18n.translate('xpack.evals.navigation.leaderboardBetaTooltip', {
+  defaultMessage:
+    'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
 });
 
 const experimentsTabLabel = i18n.translate('xpack.evals.navigation.experiments', {
@@ -85,6 +117,16 @@ const tracingTabLabel = i18n.translate('xpack.evals.navigation.tracing', {
   defaultMessage: 'Tracing',
 });
 
+const onDemandRunsTabLabel = i18n.translate('xpack.evals.navigation.onDemandRuns', {
+  defaultMessage: 'CI runs',
+});
+
+const getOnDemandRunBreadcrumb = (buildNumber: string) =>
+  i18n.translate('xpack.evals.breadcrumbs.onDemandRun', {
+    defaultMessage: 'Build #{buildNumber}',
+    values: { buildNumber },
+  });
+
 const onlineTabLabel = i18n.translate('xpack.evals.navigation.online', {
   defaultMessage: 'Online Evaluations',
 });
@@ -93,6 +135,7 @@ const ROOT_PATH = '/' as const;
 const COMPARE_PATH = '/compare' as const;
 const RUNS_PATH = '/runs' as const;
 const DATASETS_PATH = '/datasets' as const;
+const LEADERBOARD_PATH = '/leaderboard' as const;
 const EVALUATORS_PATH = '/evaluators' as const;
 const TRACING_PATH = '/tracing' as const;
 const REMOTES_PATH = '/remotes' as const;
@@ -187,6 +230,22 @@ const getBreadcrumbs = ({
     return [{ text: evaluatorsTabLabel }];
   }
 
+  if (pathname === LEADERBOARD_PATH) {
+    return [{ text: leaderboardTabLabel }];
+  }
+
+  if (pathname === ON_DEMAND_RUNS_PATH) {
+    return [{ text: onDemandRunsTabLabel }];
+  }
+
+  if (pathname.startsWith(`${ON_DEMAND_RUNS_PATH}/`)) {
+    const buildNumber = pathname.slice(ON_DEMAND_RUNS_PATH.length + 1);
+    return [
+      { text: onDemandRunsTabLabel, href: getHref(ON_DEMAND_RUNS_PATH) },
+      { text: getOnDemandRunBreadcrumb(buildNumber) },
+    ];
+  }
+
   if (pathname === REMOTES_PATH) {
     return [{ text: remotesTabLabel }];
   }
@@ -223,12 +282,17 @@ const EvalsNavigation: React.FC = () => {
   const isEvaluatorsSelected = pathname.startsWith(EVALUATORS_PATH);
   const isRemotesSelected = pathname.startsWith(REMOTES_PATH);
   const isOnlineSelected = pathname.startsWith(ONLINE_PATH);
+  const isLeaderboardSelected = pathname.startsWith(LEADERBOARD_PATH);
+  const isOnDemandRunsEnabled = useOnDemandRunsEnabled();
+  const isOnDemandRunsSelected = isOnDemandRunsEnabled && pathname.startsWith(ON_DEMAND_RUNS_PATH);
   const isExperimentsSelected =
+    !isLeaderboardSelected &&
     !isTracingSelected &&
     !isDatasetsSelected &&
     !isEvaluatorsSelected &&
     !isRemotesSelected &&
-    !isOnlineSelected;
+    !isOnlineSelected &&
+    !isOnDemandRunsSelected;
 
   return (
     <div style={{ flex: '0 0 auto' }}>
@@ -253,6 +317,37 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
+        {isOnDemandRunsEnabled && (
+          <EuiTab
+            isSelected={isOnDemandRunsSelected}
+            onClick={() => history.push(ON_DEMAND_RUNS_PATH)}
+            data-test-subj="evalsOnDemandRunsTab"
+          >
+            {onDemandRunsTabLabel}
+          </EuiTab>
+        )}
+        <EuiToolTip title={leaderboardBetaLabel} content={leaderboardBetaTooltip} position="bottom">
+          <EuiTab
+            isSelected={isLeaderboardSelected}
+            onClick={() => history.push(LEADERBOARD_PATH)}
+            data-test-subj="evalsLeaderboardTab"
+          >
+            <EuiFlexGroup
+              component="span"
+              gutterSize="xs"
+              alignItems="center"
+              responsive={false}
+              wrap={false}
+            >
+              <EuiFlexItem component="span" grow={false}>
+                {leaderboardTabLabel}
+              </EuiFlexItem>
+              <EuiFlexItem component="span" grow={false}>
+                <EuiIcon type="flask" size="s" aria-hidden={true} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiTab>
+        </EuiToolTip>
       </EuiTabs>
     </div>
   );
@@ -278,6 +373,7 @@ export const EvalsApp: React.FC<{
   getHref: (path: string) => string;
   breadcrumbPrefix?: ChromeBreadcrumb[];
 }> = ({ history, setBreadcrumbs, getHref, breadcrumbPrefix }) => {
+  const isOnDemandRunsEnabled = useOnDemandRunsEnabled();
   return (
     <Router history={history}>
       <div>
@@ -295,8 +391,19 @@ export const EvalsApp: React.FC<{
               <Route exact path={ROOT_PATH} component={ExperimentsListPage} />
               <Route exact path={COMPARE_PATH} component={CompareExperimentsPage} />
               <Route exact path={RUNS_PATH} component={RunOverviewPage} />
+              <Route exact path={LEADERBOARD_PATH} component={LeaderboardPage} />
               <Route exact path={DATASETS_PATH} component={DatasetsListPage} />
               <Route exact path={EVALUATORS_PATH} component={EvaluatorsPage} />
+              {isOnDemandRunsEnabled && (
+                <Route exact path={ON_DEMAND_RUNS_PATH} component={OnDemandRunsPage} />
+              )}
+              {isOnDemandRunsEnabled && (
+                <Route
+                  exact
+                  path={`${ON_DEMAND_RUNS_PATH}/:buildNumber`}
+                  component={OnDemandRunDetailPage}
+                />
+              )}
               <Route path="/datasets/:datasetId" component={DatasetDetailPage} />
               <Route exact path={REMOTES_PATH} component={RemotesListPage} />
               <Route path="/experiments/:experimentId" component={ExperimentDetailPage} />
