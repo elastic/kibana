@@ -205,6 +205,32 @@ export const validateObservableTypeKeyExists = async (
   }
 };
 
+const MAX_LISTED_OBSERVABLE_TYPE_KEYS = 10;
+
+/**
+ * Throws an error naming the observable type keys the case owner does not have, reading the
+ * owner's types once however many observables use them.
+ */
+export const validateObservableTypeKeysExist = async (
+  casesClient: CasesClient,
+  { caseOwner, observableTypeKeys }: { caseOwner: string; observableTypeKeys: readonly string[] }
+): Promise<void> => {
+  const observableTypes = await getAvailableObservableTypesMap(casesClient, caseOwner);
+  const unknownKeys = [...new Set(observableTypeKeys)].filter((key) => !observableTypes.has(key));
+
+  if (unknownKeys.length === 0) {
+    return;
+  }
+
+  const listed = unknownKeys.slice(0, MAX_LISTED_OBSERVABLE_TYPE_KEYS).join(', ');
+  const unlisted = unknownKeys.length - MAX_LISTED_OBSERVABLE_TYPE_KEYS;
+  throw Boom.badRequest(
+    `Invalid observable type, key does not exist: ${listed}${
+      unlisted > 0 ? ` and ${unlisted} more` : ''
+    }`
+  );
+};
+
 export const validateObservableValue = (
   observableTypeKey: string | undefined,
   observableValue: unknown

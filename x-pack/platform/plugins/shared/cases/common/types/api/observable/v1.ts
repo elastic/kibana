@@ -6,6 +6,7 @@
  */
 import { z, lazySchema, unboundedString } from '@kbn/zod/v4';
 import {
+  MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
@@ -57,6 +58,30 @@ export const BulkAddObservablesRequestSchema = z.object({
   caseId: z.string(),
   observables: z.array(ObservablePostSchema),
 });
+
+export const BulkCreateObservablesRequestSchema = lazySchema(() =>
+  z.object({
+    observables: limitedArraySchema({
+      codec: ObservablePostSchema,
+      min: 1,
+      max: MAX_BULK_CREATE_OBSERVABLES,
+      fieldName: 'observables',
+    }),
+  })
+);
+
+export const BulkCreateObservablesResponseSchema = lazySchema(() =>
+  z.object({
+    /** The observables the request saved, in request order. */
+    added: z.array(CaseObservableSchema),
+    /** Inputs whose value the case already held in either store, or an earlier input had. */
+    skipped_duplicates: z.array(CaseObservableBaseSchema),
+    /** New inputs past the case's observable limit. */
+    skipped_over_limit: z.array(CaseObservableBaseSchema),
+    /** The observables the case holds after the request, across both stores. */
+    total_observables: z.number(),
+  })
+);
 
 const BoundedObservableIdSchema = limitedStringSchema({
   fieldName: 'observableId',
@@ -120,6 +145,8 @@ export type ObservablePatch = z.infer<typeof ObservablePatchSchema>;
 export type AddObservableRequest = z.infer<typeof AddObservableRequestSchema>;
 export type UpdateObservableRequest = z.infer<typeof UpdateObservableRequestSchema>;
 export type BulkAddObservablesRequest = z.infer<typeof BulkAddObservablesRequestSchema>;
+export type BulkCreateObservablesRequest = z.infer<typeof BulkCreateObservablesRequestSchema>;
+export type BulkCreateObservablesResponse = z.infer<typeof BulkCreateObservablesResponseSchema>;
 export type BulkDeleteObservablesRequest = z.infer<typeof BulkDeleteObservablesRequestSchema>;
 export type BulkGetObservablesRequest = z.infer<typeof BulkGetObservablesRequestSchema>;
 export type ObservableSortField = z.infer<typeof ObservableSortFieldSchema>;

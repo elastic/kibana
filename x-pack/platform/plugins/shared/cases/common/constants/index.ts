@@ -133,6 +133,8 @@ export const INTERNAL_CASE_OBSERVABLES_DELETE_URL =
 export const INTERNAL_CASE_OBSERVABLES_BULK_DELETE_URL =
   `${INTERNAL_CASE_OBSERVABLES_URL}/_bulk_delete` as const;
 export const INTERNAL_CASE_OBSERVABLES_FIND_URL = `${INTERNAL_CASE_OBSERVABLES_URL}/_find` as const;
+export const INTERNAL_CASE_OBSERVABLES_BULK_CREATE_URL =
+  `${INTERNAL_CASE_OBSERVABLES_URL}/_bulk_create` as const;
 export const INTERNAL_CASE_WORKFLOW_RUN_URL =
   `${CASES_INTERNAL_URL}/workflows/{workflow_id}/run` as const;
 export const INTERNAL_CASE_FIND_USER_ACTIONS_URL =
@@ -423,6 +425,8 @@ export const MAX_OBSERVABLES_PER_CASE = 50;
 export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
 /** Observables one write to `cases-observables` saves at most, and one batch of an add holds. */
 export const MAX_OBSERVABLES_PER_WRITE_CHUNK = 1_000;
+/** Observables one request to the bulk create route can send. */
+export const MAX_BULK_CREATE_OBSERVABLES = 1_000;
 
 /**
  * Delays
