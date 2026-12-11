@@ -59,3 +59,14 @@ it('exludes items matched by negative patterns', async () => {
   expect(readdirSync(resolve(TMP, 'a'))).toEqual(['b']);
   expect(readdirSync(resolve(TMP, 'a/b'))).toEqual([]);
 });
+
+it('skips directories listed in skipDirs without descending into them', async () => {
+  const deleted = await scanDelete(TMP, {
+    skipDirs: ['foo'],
+    match: ['**/{bar,c}/**'],
+  });
+  expect(deleted).toBe(2);
+  expect(readdirSync(resolve(TMP, 'foo/bar'))).toEqual(expect.arrayContaining(['baz', 'box']));
+  expect(readdirSync(resolve(TMP, 'a'))).toEqual(['b']);
+  expect(readdirSync(resolve(TMP, 'a/b'))).toEqual([]);
+});
