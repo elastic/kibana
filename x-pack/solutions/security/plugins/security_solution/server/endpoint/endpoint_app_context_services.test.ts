@@ -10,7 +10,12 @@ import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { EndpointAppContextService } from './endpoint_app_context_services';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import {
+  EndpointAppContextService,
+  METADATA_TRANSFORMS_CHECK_DELAY_MS,
+  METADATA_TRANSFORMS_CHECK_MAX_RETRIES,
+} from './endpoint_app_context_services';
 import {
   EndpointAppContentServicesNotSetUpError,
   EndpointAppContentServicesNotStartedError,
@@ -168,34 +173,122 @@ describe('test endpoint app context services', () => {
     };
 
     beforeEach(() => {
+      jest.useFakeTimers();
       service = new EndpointAppContextService();
     });
 
     afterEach(() => {
       service.stop();
+      jest.useRealTimers();
     });
 
-    it('requests an immediate run of the metadata transforms check task', async () => {
+    it('merges requests within the delay window into a single task run', async () => {
       const taskManager = taskManagerMock.createStart();
       startService(taskManager);
 
-      await service.requestMetadataTransformsCheck();
+      service.requestMetadataTransformsCheck();
+      service.requestMetadataTransformsCheck();
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
 
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
       expect(taskManager.runSoon).toHaveBeenCalledWith(CHECK_METADATA_TRANSFORMS_TASK_ID);
     });
 
-    it('swallows a runSoon rejection', async () => {
+    it('runs the full delay after the last request', async () => {
       const taskManager = taskManagerMock.createStart();
-      taskManager.runSoon.mockRejectedValue(new Error('task is already running'));
       startService(taskManager);
 
-      await expect(service.requestMetadataTransformsCheck()).resolves.toBeUndefined();
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
+      // e.g. requested by a package policy update callback, before Fleet saves the policy
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
+
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries one window later when the task is already running', async () => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.runSoon
+        .mockRejectedValueOnce(new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID))
+        .mockResolvedValue({ id: CHECK_METADATA_TRANSFORMS_TASK_ID, forced: false });
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops retrying after the maximum number of retries', async () => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.runSoon.mockRejectedValue(
+        new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID)
+      );
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(
+        METADATA_TRANSFORMS_CHECK_DELAY_MS * (METADATA_TRANSFORMS_CHECK_MAX_RETRIES + 5)
+      );
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(METADATA_TRANSFORMS_CHECK_MAX_RETRIES + 1);
+    });
+
+    it('does not retry on other runSoon errors', async () => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.runSoon.mockRejectedValue(new Error('task not found'));
+      startService(taskManager);
+
+      expect(() => service.requestMetadataTransformsCheck()).not.toThrow();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
     });
 
     it('is a no-op when task manager is not available', async () => {
       startService();
 
-      await expect(service.requestMetadataTransformsCheck()).resolves.toBeUndefined();
+      expect(() => service.requestMetadataTransformsCheck()).not.toThrow();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+    });
+
+    it('cancels a pending request on stop', async () => {
+      const taskManager = taskManagerMock.createStart();
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      service.stop();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a task already running rejection that arrives after stop', async () => {
+      const taskManager = taskManagerMock.createStart();
+      const { promise, reject } = Promise.withResolvers<{ id: string; forced: boolean }>();
+      taskManager.runSoon.mockReturnValue(promise);
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+      service.stop();
+      reject(new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID));
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
     });
   });
 

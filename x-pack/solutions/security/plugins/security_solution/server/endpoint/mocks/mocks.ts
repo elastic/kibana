@@ -130,7 +130,7 @@ export const createMockEndpointAppContextService = (
       createLogger: () => loggingSystemMock.create().get(),
       isCcsEnabled: jest.fn().mockResolvedValue(false),
       resetCcsCache: jest.fn(),
-      requestMetadataTransformsCheck: jest.fn().mockResolvedValue(undefined),
+      requestMetadataTransformsCheck: jest.fn(),
     } as unknown as EndpointAppContextService,
     DEFAULT_SPACE_ID
   );
@@ -196,7 +196,7 @@ export const createMockEndpointAppContextService = (
     isServerless: jest.fn().mockReturnValue(false),
     isCcsEnabled: jest.fn().mockResolvedValue(false),
     resetCcsCache: jest.fn(),
-    requestMetadataTransformsCheck: jest.fn().mockResolvedValue(undefined),
+    requestMetadataTransformsCheck: jest.fn(),
     isCpsActive,
     // Mirrors production: a read with no request identity cannot fan out, whatever the flag says
     isCpsRead: jest.fn((request?: KibanaRequest) =>

@@ -2877,10 +2877,10 @@ if (ctx._source.containsKey('tags')) {
     let endpointPolicy: PackagePolicy;
     let nonEndpointPolicy: PackagePolicy;
 
-    const expectRefreshed = ({ scheduled }: { scheduled: boolean }) => {
+    const expectRefreshed = ({ checkRequested = true }: { checkRequested?: boolean } = {}) => {
       expect(endpointServicesMock.resetCcsCache).toHaveBeenCalledTimes(1);
       expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(
-        scheduled ? 1 : 0
+        checkRequested ? 1 : 0
       );
     };
 
@@ -2907,7 +2907,7 @@ if (ctx._source.containsKey('tags')) {
           endpointServicesMock.getInternalEsClient()
         );
 
-        expectRefreshed({ scheduled: true });
+        expectRefreshed();
       });
 
       it('does nothing for non-endpoint policies', async () => {
@@ -2921,15 +2921,70 @@ if (ctx._source.containsKey('tags')) {
       });
     });
 
+    describe('package policy update', () => {
+      const invokeUpdate = async (update: Partial<PackagePolicy>) => {
+        await getPackagePolicyUpdateCallback(
+          endpointServicesMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        )(
+          { ...endpointPolicy, ...update },
+          savedObjectsClientMock.create(),
+          elasticsearchServiceMock.createClusterClient().asInternalUser,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+      };
+
+      beforeEach(() => {
+        licenseEmitter.next(Enterprise);
+        endpointServicesMock.getLicenseService.mockReturnValue(licenseService);
+        endpointPolicy.inputs[0].config!.policy.value = policyFactory();
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue(endpointPolicy);
+      });
+
+      it('requests a metadata transforms check when the output changes', async () => {
+        await invokeUpdate({ output_id: 'remote-es-output' });
+
+        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+      });
+
+      it('requests a metadata transforms check when the output is reset to the agent policy one', async () => {
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue({ ...endpointPolicy, output_id: 'remote-es-output' });
+
+        // the Fleet UI sends `null` to inherit the agent policy output
+        await invokeUpdate({ output_id: null });
+
+        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+      });
+
+      it('requests a metadata transforms check when the agent policies change', async () => {
+        await invokeUpdate({ policy_ids: [...endpointPolicy.policy_ids, 'other-agent-policy'] });
+
+        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not request a metadata transforms check when the output and agent policies are unchanged', async () => {
+        await invokeUpdate({});
+
+        expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
+      });
+    });
+
     describe('package policy post update', () => {
-      it('only resets the CCS cache for endpoint policies, without requesting a transforms check', async () => {
+      it('only resets the CCS cache for endpoint policies', async () => {
         await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
           endpointPolicy,
           savedObjectsClientMock.create(),
           endpointServicesMock.getInternalEsClient()
         );
 
-        expectRefreshed({ scheduled: false });
+        expectRefreshed({ checkRequested: false });
       });
 
       it('does nothing for non-endpoint policies', async () => {
@@ -2967,7 +3022,7 @@ if (ctx._source.containsKey('tags')) {
       it('resets the CCS cache and requests a metadata transforms check when an endpoint policy is deleted', async () => {
         await invokeDelete(deletePackagePolicyMock());
 
-        expectRefreshed({ scheduled: true });
+        expectRefreshed();
       });
 
       it('does nothing when no endpoint policy is deleted', async () => {
@@ -2989,7 +3044,7 @@ if (ctx._source.containsKey('tags')) {
           package_policies: [nonEndpointPolicy, endpointPolicy],
         });
 
-        expectRefreshed({ scheduled: true });
+        expectRefreshed();
       });
 
       it('does nothing when the agent policy holds no endpoint policy', async () => {

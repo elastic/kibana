@@ -29,6 +29,8 @@ import type {
 } from '@kbn/fleet-plugin/server';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import { debounce } from 'lodash';
 import type {
   AlertingAuthorization,
   AlertingServerStart,
@@ -99,6 +101,10 @@ import { setYaraLogger } from './lib/libyara';
 const CCS_CACHE_TTL_SECONDS = 60;
 /** Single cache key used by `isCcsEnabled` (the cache only ever holds this one entry) */
 const CCS_CACHE_KEY = 'isCcsApplicable';
+/** A metadata transforms check runs this long (ms) after the last request, so a burst of requests becomes one task run */
+export const METADATA_TRANSFORMS_CHECK_DELAY_MS = 30_000;
+/** Times a check request is retried while the task is running; covers the task's 4m timeout */
+export const METADATA_TRANSFORMS_CHECK_MAX_RETRIES = 10;
 
 export interface EndpointAppContextServiceSetupContract {
   securitySolutionRequestContextFactory: IRequestContextFactory;
@@ -199,6 +205,11 @@ export class EndpointAppContextService {
   private fleetServicesFactory: EndpointFleetServicesFactoryInterface | null = null;
   private savedObjectsFactoryService: SavedObjectsClientFactory | null = null;
   private readonly ccsCache = new SimpleMemCache({ ttl: CCS_CACHE_TTL_SECONDS });
+  private metadataTransformsCheckRetries = 0;
+  private stopped = false;
+  private readonly scheduleMetadataTransformsCheck = debounce(() => {
+    void this.runMetadataTransformsCheck();
+  }, METADATA_TRANSFORMS_CHECK_DELAY_MS);
   // Endpoint auth is per user. Same request = same user (normally)
   // Add optional cache support for duration of request (via WeakMap).
   private readonly authzCache = new WeakMap<KibanaRequest, Promise<EndpointAuthz>>();
@@ -216,6 +227,7 @@ export class EndpointAppContextService {
 
     this.startDependencies = dependencies;
     this.security = dependencies.security;
+    this.stopped = false;
 
     setYaraLogger(this.createLogger('libyara'));
 
@@ -255,9 +267,12 @@ export class EndpointAppContextService {
   /**
    * Keeps the start dependencies: core stops this plugin while Task Manager can still run its rules,
    * and closes Elasticsearch and saved objects only after all plugins stop, so those rules keep working.
+   * Cancels a pending metadata transforms check request and ignores later ones.
    */
   public stop() {
     setYaraLogger(undefined);
+    this.stopped = true;
+    this.scheduleMetadataTransformsCheck.cancel();
   }
 
   private registerListsExtensions() {
@@ -408,10 +423,22 @@ export class EndpointAppContextService {
   }
 
   /**
-   * Requests an immediate run of the metadata transforms check task, which reconciles the
-   * installed endpoint transforms with the current remote output usage. Never throws.
+   * Requests a run of the metadata transforms check task, which reconciles the
+   * installed endpoint transforms with the current remote output usage. The run starts
+   * `METADATA_TRANSFORMS_CHECK_DELAY_MS` after the last request: bulk policy updates (one Fleet
+   * callback per policy) cause a single task run, and a request made before a policy update is
+   * saved runs after it. Never throws.
    */
-  public async requestMetadataTransformsCheck(): Promise<void> {
+  public requestMetadataTransformsCheck(): void {
+    if (this.stopped) {
+      return;
+    }
+
+    this.metadataTransformsCheckRetries = 0;
+    this.scheduleMetadataTransformsCheck();
+  }
+
+  private async runMetadataTransformsCheck(): Promise<void> {
     const taskManager = this.startDependencies?.taskManager;
 
     if (!taskManager) {
@@ -421,7 +448,18 @@ export class EndpointAppContextService {
     try {
       await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
     } catch (error) {
-      // Expected when the task is already running or not (yet) scheduled
+      if (
+        error instanceof TaskAlreadyRunningError &&
+        !this.stopped &&
+        this.metadataTransformsCheckRetries < METADATA_TRANSFORMS_CHECK_MAX_RETRIES
+      ) {
+        // The running task may have read the transforms before the change that requested this run
+        this.metadataTransformsCheckRetries++;
+        this.scheduleMetadataTransformsCheck();
+        return;
+      }
+
+      // Expected when the task is not (yet) scheduled, or still running once the retries are used up
       this.createLogger('requestMetadataTransformsCheck').debug(
         `Unable to request a run of task [${CHECK_METADATA_TRANSFORMS_TASK_ID}]: ${error.message}`
       );

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { xor } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import type { AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type {
@@ -96,14 +97,25 @@ const isApiPassThroughError = (error: unknown): boolean =>
  * Invalidates the cached CCS state and requests a metadata transforms check, so that endpoint
  * reads and the united transform source follow the current remote output usage of Defend policies.
  */
-const refreshRemoteSearchState = (
-  endpointServices: EndpointAppContextService,
-  logger: Logger
-): void => {
+const refreshRemoteSearchState = (endpointServices: EndpointAppContextService): void => {
   endpointServices.resetCcsCache();
-  endpointServices.requestMetadataTransformsCheck().catch((error) => {
-    logger.error(`Failed to request a metadata transforms check: ${error}`, { error });
-  });
+  endpointServices.requestMetadataTransformsCheck();
+};
+
+/** Whether the update changes the output or agent policies the integration sends data with; omitted fields are unchanged */
+const isDataDestinationChange = (
+  currentPolicy: PackagePolicy,
+  update: NewPackagePolicy
+): boolean => {
+  const {
+    output_id: outputId = currentPolicy.output_id,
+    policy_ids: policyIds = currentPolicy.policy_ids,
+  } = update;
+
+  return (
+    (outputId ?? null) !== (currentPolicy.output_id ?? null) ||
+    xor(policyIds, currentPolicy.policy_ids).length > 0
+  );
 };
 
 const getEndpointPolicyForAgentPolicy = async (
@@ -442,14 +454,21 @@ export const getPackagePolicyUpdateCallback = (
     }
 
     if (endpointIntegrationData.id) {
+      const currentPolicy = (await endpointServices
+        .getInternalFleetServices()
+        .packagePolicy.get(soClient, endpointIntegrationData.id as string)
+        .catch(catchAndWrapError)) as PolicyData;
+
       await notifyProtectionFeatureUsage(
         endpointIntegrationData,
-        (await endpointServices
-          .getInternalFleetServices()
-          .packagePolicy.get(soClient, endpointIntegrationData.id as string)
-          .catch(catchAndWrapError)) as PolicyData,
+        currentPolicy,
         featureUsageService
       );
+
+      if (currentPolicy && isDataDestinationChange(currentPolicy, newPackagePolicy)) {
+        // The request is delayed by the service, so it runs after this update is saved
+        endpointServices.requestMetadataTransformsCheck();
+      }
     }
 
     const newEndpointPackagePolicy = endpointIntegrationData.inputs[0].config?.policy
@@ -520,7 +539,7 @@ export const getPackagePolicyPostUpdateCallback = (
 
     logger.debug(`Processing endpoint integration policy (post update): ${packagePolicy.id}`);
 
-    // Artifact manifest bulk updates fire this callback per policy, so it must not schedule the task
+    // The metadata transforms check is requested by the update callback, only when the integration's output or agent policies change
     endpointServices.resetCcsCache();
 
     // The check below will run in the background - we don't need to wait for it
@@ -550,7 +569,7 @@ export const getPackagePolicyPostCreateCallback = (
       return packagePolicy;
     }
 
-    refreshRemoteSearchState(endpointServices, logger);
+    refreshRemoteSearchState(endpointServices);
 
     if (!exceptionsClient) {
       return packagePolicy;
@@ -647,7 +666,7 @@ export const getAgentPolicyPostUpdateCallback = (
 
     logger.debug(`Processing post-update to Fleet agent policy: [${agentPolicy.id}]`);
 
-    refreshRemoteSearchState(endpointServices, logger);
+    refreshRemoteSearchState(endpointServices);
 
     // We don't need to `await` for this function to execute. It can be done in the background
     createPolicyDataStreamsIfNeeded({
@@ -685,7 +704,7 @@ export const getPackagePolicyDeleteCallback = (
     }
 
     if (hasDeletedEndpointPolicy) {
-      refreshRemoteSearchState(endpointServices, logger);
+      refreshRemoteSearchState(endpointServices);
     }
 
     // Add processing of setting response actions to orphan for integrations (ex. Crowdstrike,
