@@ -473,6 +473,13 @@ export interface SessionSummary {
   exitPage: string | null;
   journey: string[];
   environment: string | null;
+  /**
+   * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
+   * events and replay are read from there.
+   */
+  cluster: string | null;
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibanaUrl: string | null;
   user: string | null;
   userAgent: SessionUserAgent;
   geo: SessionGeo;
