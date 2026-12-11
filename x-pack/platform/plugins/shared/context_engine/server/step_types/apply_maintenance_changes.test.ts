@@ -265,12 +265,17 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         },
         esClient: {},
       });
+    const providerWith = (create: ProposalsProvider['create']): ProposalsProvider => ({
+      create,
+      listPending: jest.fn().mockResolvedValue([]),
+      dismiss: jest.fn(),
+    });
 
     it('puts a change left for a person up as a proposal', async () => {
       const create = jest.fn().mockResolvedValue(true);
       const context = reviewAll();
 
-      const { output } = await definition(true, { create }).handler(context);
+      const { output } = await definition(true, providerWith(create)).handler(context);
 
       expect(putKiRevision).not.toHaveBeenCalled();
       expect(create).toHaveBeenCalledTimes(1);
@@ -298,7 +303,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     it('proposes nothing when it only plans', async () => {
       const create = jest.fn().mockResolvedValue(true);
 
-      await definition(true, { create }).handler(reviewAll({ plan_only: true }));
+      await definition(true, providerWith(create)).handler(reviewAll({ plan_only: true }));
 
       expect(create).not.toHaveBeenCalled();
       expect(putKiRevision).not.toHaveBeenCalled();
@@ -307,10 +312,10 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     it('still lists the change for review when the proposal cannot be created', async () => {
       const create = jest.fn().mockRejectedValue(new Error('no manage_proposals privilege'));
 
-      const { output } = await definition(true, { create }).handler(reviewAll());
+      const { output } = await definition(true, providerWith(create)).handler(reviewAll());
 
       expect(telemetry.logger.warn).toHaveBeenCalledWith(
-        "Could not put the changes left for review in AI index 'support' up as proposals: no manage_proposals privilege"
+        "Could not put 1 of 1 changes left for review in AI index 'support' up as proposals: no manage_proposals privilege"
       );
       expect(putKiRevision).not.toHaveBeenCalled();
       expect(output).toEqual(

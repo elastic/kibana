@@ -15,6 +15,8 @@ consts:
     description: Keeps one fact or entity of an AI index and tombstones the ones it replaces.
     impact: medium
     reversible: false
+    # Read when an agent proposes this action, which then always waits for a person. Maintenance
+    # proposes it without a gate, and a person approves that proposal as well.
     approvalPolicy: always-gate
 triggers:
   - type: manual
@@ -36,9 +38,20 @@ triggers:
               description: What maintenance found.
             trigger:
               type: string
+              enum:
+                - policy
+                - low_confidence
+                - tie
+                - person_edited
+                - user_linked
+                - unreadable_sources
               description: Why maintenance left the change for a person.
             confidence:
               type: string
+              enum:
+                - low
+                - medium
+                - high
               description: How sure the model was. Recorded with the proposal and ignored by this action.
             reason:
               type: string

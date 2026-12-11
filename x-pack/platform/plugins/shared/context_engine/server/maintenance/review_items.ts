@@ -6,8 +6,6 @@
  */
 
 import { chunk } from 'lodash';
-import type { MaintenanceConfidence } from '../../common/dreaming';
-import type { MaintenanceReviewTrigger } from '../../common/step_types/gather_maintenance';
 import type { ReviewItemKind } from '../../common/step_types/resolve_review_item';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
@@ -28,8 +26,6 @@ const KIND_TITLES: Readonly<Record<ReviewItemKind, string>> = {
 /** A change memory maintenance left for a person to decide. */
 export interface ReviewItem {
   kind: ReviewItemKind;
-  trigger: MaintenanceReviewTrigger;
-  confidence?: MaintenanceConfidence;
   reason: string;
   winnerId: string;
   loserIds: string[];

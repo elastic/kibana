@@ -50,7 +50,6 @@ const stepContext = (reviewItem: Record<string, unknown> = {}) =>
       ai_index_id: 'support',
       review_item: {
         kind: 'changed',
-        trigger: 'policy',
         reason: 'The value changed: Upgraded',
         winner_id: 'f-new',
         loser_ids: ['f-old'],
@@ -86,7 +85,12 @@ describe('getResolveReviewItemStepDefinition', () => {
     stored.set('f-new', newer);
     const reader: Partial<MaintenanceReader> = {
       latestByIds: async (ids) =>
-        new Map(ids.flatMap((id) => (stored.has(id) ? [[id, stored.get(id)!] as const] : []))),
+        new Map(
+          ids.flatMap((id) => {
+            const ki = stored.get(id);
+            return ki ? [[id, ki] as const] : [];
+          })
+        ),
       citing: async () => [],
     };
     jest.mocked(createMaintenanceReader).mockReturnValue(reader as MaintenanceReader);
@@ -138,7 +142,8 @@ describe('getResolveReviewItemStepDefinition', () => {
     stored.set('f-old', fact('f-old', { content: 'Plan is Basic.' }));
 
     await expect(definition().handler(stepContext())).rejects.toMatchObject({
-      type: 'ConflictError',
+      type: 'NonRetryableError',
+      retryable: false,
       message:
         'The review item was not resolved: one of its items changed after the change was proposed',
     });
@@ -148,7 +153,8 @@ describe('getResolveReviewItemStepDefinition', () => {
 
   it('fails when keep_id names none of the items', async () => {
     await expect(definition().handler(stepContext({ keep_id: 'f-other' }))).rejects.toMatchObject({
-      type: 'ValidationError',
+      type: 'NonRetryableError',
+      retryable: false,
       message: 'The review item was not resolved: keep_id must name one of its items',
     });
   });

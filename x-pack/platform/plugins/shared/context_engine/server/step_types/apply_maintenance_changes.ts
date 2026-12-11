@@ -201,20 +201,12 @@ export const getApplyMaintenanceChangesStepDefinition = ({
       );
       const proposalsProvider = getProposalsProvider();
       if (!planOnly && proposalsProvider) {
-        try {
-          await proposeReviewItems(
-            proposalsProvider,
-            { aiIndexId, spaceId, request },
-            resolved.held,
-            kis
-          );
-        } catch (error) {
-          logger.warn(
-            `Could not put the changes left for review in AI index '${aiIndexId}' up as proposals: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
+        await proposeReviewItems(
+          proposalsProvider,
+          { aiIndexId, spaceId, request, logger },
+          resolved.held,
+          kis
+        );
       }
 
       const rejected = [...unreplayed, ...resolved.rejected, ...result.rejected];

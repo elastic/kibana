@@ -6,7 +6,6 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { ProposalAlreadyExistsError } from '@kbn/proposals-plugin/server';
 import { createProposalsProvider } from './proposals_provider';
 
@@ -22,48 +21,133 @@ const proposal = {
 
 describe('createProposalsProvider', () => {
   const createProposal = jest.fn();
-  const provider = createProposalsProvider(
-    async () => ({ createProposal }) as unknown as ProposalsPluginStart
-  );
+  const list = jest.fn();
+  const releaseGate = jest.fn();
+  const assertCanRead = jest.fn();
+  const assertCanManage = jest.fn();
+  const provider = createProposalsProvider(async () => ({
+    createProposal,
+    getProposalsService: () => ({ list, releaseGate }),
+    getProposalPrivileges: () => ({ assertCanRead, assertCanManage }),
+  }));
   const request = httpServerMock.createKibanaRequest();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
-  it('creates a gateless Context Engine proposal under the given id', async () => {
-    createProposal.mockResolvedValue({ proposal: {} });
+  describe('create', () => {
+    it('creates a gateless Context Engine proposal under the given id', async () => {
+      createProposal.mockResolvedValue({ proposal: {} });
 
-    await expect(provider.create({ proposal, spaceId: 'default', request })).resolves.toBe(true);
+      await expect(provider.create({ proposal, spaceId: 'default', request })).resolves.toBe(true);
 
-    expect(createProposal).toHaveBeenCalledWith({
-      request,
-      spaceId: 'default',
-      conversationId: 'context-engine:support',
-      proposal: {
-        gate: 'none',
-        origin: 'context_engine',
-        id: proposal.id,
-        title: proposal.title,
-        comment: proposal.comment,
-        actionWorkflowId: proposal.actionWorkflowId,
-        actionInput: proposal.actionInput,
-        confidence: 'high',
-      },
+      expect(createProposal).toHaveBeenCalledWith({
+        request,
+        spaceId: 'default',
+        conversationId: 'context-engine:support',
+        proposal: {
+          gate: 'none',
+          origin: 'context_engine',
+          id: proposal.id,
+          title: proposal.title,
+          comment: proposal.comment,
+          actionWorkflowId: proposal.actionWorkflowId,
+          actionInput: proposal.actionInput,
+          confidence: 'high',
+        },
+      });
+    });
+
+    it('resolves false when the proposal already exists', async () => {
+      createProposal.mockRejectedValue(new ProposalAlreadyExistsError('exists'));
+
+      await expect(provider.create({ proposal, spaceId: 'default', request })).resolves.toBe(false);
+    });
+
+    it('throws any other failure', async () => {
+      createProposal.mockRejectedValue(new Error('forbidden'));
+
+      await expect(provider.create({ proposal, spaceId: 'default', request })).rejects.toThrow(
+        'forbidden'
+      );
     });
   });
 
-  it('resolves false when the proposal already exists', async () => {
-    createProposal.mockRejectedValue(new ProposalAlreadyExistsError('exists'));
+  describe('listPending', () => {
+    const args = { conversationId: 'context-engine:support', spaceId: 'default', request };
 
-    await expect(provider.create({ proposal, spaceId: 'default', request })).resolves.toBe(false);
+    it('lists the pending Context Engine proposals of the conversation', async () => {
+      list.mockResolvedValue({
+        proposals: [{ id: 'p-1', actionInput: { fingerprint: 'a' } }, { id: 'p-2' }],
+        total: 2,
+      });
+
+      await expect(provider.listPending(args)).resolves.toEqual([
+        { id: 'p-1', actionInput: { fingerprint: 'a' } },
+        { id: 'p-2', actionInput: {} },
+      ]);
+
+      expect(assertCanRead).toHaveBeenCalledWith(request);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'pending',
+          conversationId: 'context-engine:support',
+          origin: 'context_engine',
+          excludeSuperseded: true,
+          from: 0,
+        }),
+        'default',
+        request
+      );
+    });
+
+    it('reads every page', async () => {
+      const page = Array.from({ length: 100 }, (_, index) => ({ id: `p-${index}` }));
+      list
+        .mockResolvedValueOnce({ proposals: page, total: 101 })
+        .mockResolvedValueOnce({ proposals: [{ id: 'p-100' }], total: 101 });
+
+      await expect(provider.listPending(args)).resolves.toHaveLength(101);
+
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ from: 100 }),
+        'default',
+        request
+      );
+    });
+
+    it('lists nothing for a user who may not read proposals', async () => {
+      assertCanRead.mockRejectedValue(new Error('forbidden'));
+
+      await expect(provider.listPending(args)).rejects.toThrow('forbidden');
+
+      expect(list).not.toHaveBeenCalled();
+    });
   });
 
-  it('throws any other failure', async () => {
-    createProposal.mockRejectedValue(new Error('forbidden'));
+  describe('dismiss', () => {
+    const args = { id: 'p-1', rationale: 'Outdated', spaceId: 'default', request };
 
-    await expect(provider.create({ proposal, spaceId: 'default', request })).rejects.toThrow(
-      'forbidden'
-    );
+    it('dismisses the proposal with the rationale', async () => {
+      await provider.dismiss(args);
+
+      expect(releaseGate).toHaveBeenCalledWith('p-1', {
+        approved: false,
+        dismissReason: 'other',
+        rationale: 'Outdated',
+        spaceId: 'default',
+        request,
+      });
+    });
+
+    it('dismisses nothing for a user who may not manage proposals', async () => {
+      assertCanManage.mockRejectedValue(new Error('forbidden'));
+
+      await expect(provider.dismiss(args)).rejects.toThrow('forbidden');
+
+      expect(releaseGate).not.toHaveBeenCalled();
+    });
   });
 });

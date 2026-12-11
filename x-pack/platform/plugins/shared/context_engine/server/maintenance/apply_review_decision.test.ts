@@ -45,8 +45,6 @@ const fact = (id: string, overrides: Partial<DreamedKi> = {}): DreamedKi => ({
 /** A review item that proposes `f-new` over `f-old`, as the items are now. */
 const held = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
   kind: 'conflict',
-  trigger: 'person_edited',
-  confidence: 'high',
   reason: 'Both claim the current plan',
   winnerId: 'f-new',
   loserIds: ['f-old'],
@@ -57,7 +55,12 @@ const held = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
 
 const reader: Pick<MaintenanceReader, 'latestByIds' | 'citing'> = {
   latestByIds: async (ids) =>
-    new Map(ids.flatMap((id) => (stored.has(id) ? [[id, stored.get(id)!] as const] : []))),
+    new Map(
+      ids.flatMap((id) => {
+        const ki = stored.get(id);
+        return ki ? [[id, ki] as const] : [];
+      })
+    ),
   citing: async (uris) =>
     [...stored.values()].filter(
       ({ type, references = [] }) =>
@@ -187,18 +190,19 @@ describe('applyReviewDecision', () => {
     expect(deletedIds()).toEqual(['f-new']);
   });
 
-  it('does not apply a proposal once an item says something else, but still keeps one', async () => {
+  it('decides nothing once an item says something else', async () => {
     const reviewItem = held({ kind: 'changed', text: { content: 'Plan is Pro, up from Basic.' } });
     stored.set('f-old', fact('f-old', { content: 'Plan is Free.' }));
 
-    expect(await decide(reviewItem)).toEqual({
+    const stale = {
       status: 'stale',
       reason: 'one of its items changed after the change was proposed',
-    });
+    };
+
+    expect(await decide(reviewItem)).toEqual(stale);
+    expect(await decide(reviewItem, 'f-new')).toEqual(stale);
     expect(putKiRevision).not.toHaveBeenCalled();
     expect(softDeleteKi).not.toHaveBeenCalled();
-
-    expect((await decide(reviewItem, 'f-new')).status).toBe('resolved');
   });
 
   it('reports a review item whose item was deleted as stale', async () => {

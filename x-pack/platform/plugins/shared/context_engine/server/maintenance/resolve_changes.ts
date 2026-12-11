@@ -223,13 +223,14 @@ const mergeInto =
   };
 
 const supersede =
-  (loser: DreamedKi): BuildDocument =>
+  (losers: readonly DreamedKi[]): BuildDocument =>
   (current) =>
     current && {
       ...current,
-      references: addReferences(current.references, [
-        { uri: kiUri(loser.id), relation: 'supersedes' },
-      ]),
+      references: addReferences(
+        current.references,
+        losers.map(({ id }) => ({ uri: kiUri(id), relation: 'supersedes' as const }))
+      ),
     };
 
 const rewrite =
@@ -276,14 +277,14 @@ const mergeGroup = (
 const supersedeGroup = (
   item: string,
   winner: DreamedKi,
-  loser: DreamedKi,
+  losers: readonly DreamedKi[],
   reason: string
 ): MaintenanceGroup => ({
   item,
-  writes: [{ id: winner.id, build: supersede(loser) }],
+  writes: [{ id: winner.id, build: supersede(losers) }],
   moves: [],
-  tombstones: [loser.id],
-  changes: [{ id: loser.id, change: 'superseded', reason }],
+  tombstones: losers.map(({ id }) => id),
+  changes: losers.map(({ id }) => ({ id, change: 'superseded', reason })),
 });
 
 interface MovesContext {
@@ -360,7 +361,7 @@ const movesOf = (
 
 /**
  * The writes of a change a person decided. With text, the kept item absorbs the replaced ones;
- * without, it only supersedes the one replaced.
+ * without, it only supersedes them.
  */
 export const decidedGroup = ({
   item,
@@ -379,7 +380,7 @@ export const decidedGroup = ({
   reason: string;
 } & Pick<MovesContext, 'kis' | 'links' | 'spaceId'>): MaintenanceGroup => {
   if (text === undefined) {
-    return supersedeGroup(item, kept, replaced[0], reason);
+    return supersedeGroup(item, kept, replaced, reason);
   }
   return {
     ...mergeGroup(item, kept, replaced, text, reason),
@@ -683,7 +684,7 @@ export const resolveMaintenanceChanges = (
       supersedeGroup(
         item,
         winner,
-        loser,
+        [loser],
         label === 'changed'
           ? `Replaced by ${winner.id}, which a person edited later: ${reason}`
           : `Conflicts with ${winner.id}: ${reason}`

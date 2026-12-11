@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MaintenancePendingReview } from '../../common/step_types/gather_maintenance';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import type { MaintenanceHeldChange } from './resolve_changes';
@@ -115,23 +115,104 @@ describe('reviewProposalOf', () => {
 });
 
 describe('proposeReviewItems', () => {
-  it('creates a proposal for each change and counts the ones that were new', async () => {
-    const create = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    const request = httpServerMock.createKibanaRequest();
+  const request = httpServerMock.createKibanaRequest();
+  const logger = loggingSystemMock.createLogger();
+  const create = jest.fn();
+  const listPending = jest.fn();
+  const dismiss = jest.fn();
+  const provider = { create, listPending, dismiss };
+  const context = { ...scope, request, logger };
+  const other = fact('f-other');
+  const all = new Map([...kis, [other.id, other]]);
+  const otherHeld = held(
+    {},
+    { ids: ['f-other', 'f-new'], proposed: { winner_id: 'f-new', loser_ids: ['f-other'] } }
+  );
+  const pendingFor = (id: string, items: DreamedKi[], [winner, ...losers] = items) => ({
+    id,
+    actionInput: {
+      winner_id: winner.id,
+      loser_ids: losers.map((loser) => loser.id),
+      fingerprint: fingerprintOf(items),
+    },
+  });
 
-    const created = await proposeReviewItems(
-      { create },
-      { ...scope, request },
-      [held(), held({ content: 'Other text.' }), held({}, { kind: 'lost_sources' })],
-      kis
+  beforeEach(() => {
+    jest.resetAllMocks();
+    create.mockResolvedValue(true);
+    listPending.mockResolvedValue([]);
+  });
+
+  it('creates a proposal for each change a person can decide', async () => {
+    await proposeReviewItems(
+      provider,
+      context,
+      [held(), otherHeld, held({}, { kind: 'lost_sources' })],
+      all
     );
 
-    expect(created).toBe(1);
     expect(create).toHaveBeenCalledTimes(2);
     expect(create).toHaveBeenCalledWith({
       spaceId: 'default',
       request,
       proposal: expect.objectContaining({ conversationId: 'context-engine:support' }),
     });
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('creates the other proposals when one fails, and logs how many failed', async () => {
+    create.mockRejectedValueOnce(new Error('too large'));
+
+    await proposeReviewItems(provider, context, [held(), otherHeld], all);
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Could not put 1 of 2 changes left for review in AI index 'support' up as proposals: too large"
+    );
+  });
+
+  it('closes the pending proposals about the same items as they were before', async () => {
+    const before = fact('f-old', { content: 'Plan is Basic.' });
+    listPending.mockResolvedValue([
+      pendingFor('outdated', [newer, before]),
+      pendingFor('outdated-revision', [before, newer]),
+      pendingFor('current', [newer, older]),
+      pendingFor('other-items', [newer, other]),
+      { id: 'unreadable', actionInput: {} },
+    ]);
+
+    await proposeReviewItems(provider, context, [held()], kis);
+
+    expect(listPending).toHaveBeenCalledWith({
+      spaceId: 'default',
+      request,
+      conversationId: 'context-engine:support',
+    });
+    expect(dismiss.mock.calls.map(([{ id }]) => id)).toEqual(['outdated', 'outdated-revision']);
+    expect(dismiss).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: 'default', request, rationale: expect.any(String) })
+    );
+  });
+
+  it('closes nothing when no proposal is new', async () => {
+    create.mockResolvedValue(false);
+
+    await proposeReviewItems(provider, context, [held()], kis);
+
+    expect(listPending).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it('logs the outdated proposals it could not close', async () => {
+    listPending.mockResolvedValue([
+      pendingFor('outdated', [newer, fact('f-old', { content: 'Plan is Basic.' })]),
+    ]);
+    dismiss.mockRejectedValue(new Error('already released'));
+
+    await expect(proposeReviewItems(provider, context, [held()], kis)).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Could not close the outdated proposals of AI index 'support': 1 were left open: already released"
+    );
   });
 });

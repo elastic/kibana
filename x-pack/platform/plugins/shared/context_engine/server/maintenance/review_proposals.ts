@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/logging';
 import { CONTEXT_ENGINE_ACTION_RESOLVE_REVIEW_ITEM_WORKFLOW_ID } from '@kbn/workflows/managed';
-import type { ReviewItemInput } from '../../common/step_types/resolve_review_item';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { shortHash } from '../dreaming/ids';
 import { samePermissions } from '../dreaming/permissions';
@@ -23,6 +24,21 @@ import type { MaintenanceHeldChange } from './resolve_changes';
 import { contentPartsOf, fingerprintOf, reviewTitleOf } from './review_items';
 
 const MAX_QUOTED_LENGTH = 1200;
+const OUTDATED_RATIONALE =
+  'One of the items changed after this was proposed. A newer proposal replaces it.';
+
+const proposedItemsSchema = lazySchema(() =>
+  z.object({
+    winner_id: z.string(),
+    loser_ids: z.array(z.string()),
+    fingerprint: z.string(),
+  })
+);
+
+const itemsKeyOf = (itemIds: readonly string[]): string => [...itemIds].sort().join('|');
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /**
  * A proposal's id is unique across spaces, so the space is part of it. It changes when one of the
@@ -80,42 +96,103 @@ export const reviewProposalOf = (
     return undefined;
   }
   const fingerprint = fingerprintOf(items);
-  const reviewItem: ReviewItemInput = {
-    kind,
-    trigger,
-    ...(confidence !== undefined && { confidence }),
-    reason,
-    winner_id: proposed.winner_id,
-    loser_ids: [...proposed.loser_ids],
-    ...(text.title !== undefined && { title: text.title }),
-    ...(text.description !== undefined && { description: text.description }),
-    ...(text.content !== undefined && { content: contentPartsOf(text.content) }),
-    fingerprint,
-  };
   return {
     id: reviewProposalId(spaceId, aiIndexId, itemIds, fingerprint),
     conversationId: proposalAnchorFor(aiIndexId),
     title: reviewTitleOf(kind, items).slice(0, MAX_PROPOSAL_TITLE_LENGTH),
     comment: commentOf(reason, items, text.content),
     actionWorkflowId: CONTEXT_ENGINE_ACTION_RESOLVE_REVIEW_ITEM_WORKFLOW_ID,
-    actionInput: { ai_index_id: aiIndexId, ...reviewItem },
+    actionInput: {
+      ai_index_id: aiIndexId,
+      kind,
+      trigger,
+      ...(confidence !== undefined && { confidence }),
+      reason,
+      winner_id: proposed.winner_id,
+      loser_ids: [...proposed.loser_ids],
+      ...(text.title !== undefined && { title: text.title }),
+      ...(text.description !== undefined && { description: text.description }),
+      ...(text.content !== undefined && { content: contentPartsOf(text.content) }),
+      fingerprint,
+    },
     ...(confidence !== undefined && { confidence }),
   };
 };
 
-/** Puts each change left for a person up as a proposal. Returns how many were not proposed before. */
-export const proposeReviewItems = async (
+const dismissOutdated = async (
   provider: ProposalsProvider,
   { aiIndexId, spaceId, request }: ProposalsProviderContext & { aiIndexId: string },
-  held: readonly MaintenanceHeldChange[],
-  kis: ReadonlyMap<string, DreamedKi>
-): Promise<number> => {
-  let created = 0;
-  for (const heldChange of held) {
-    const proposal = reviewProposalOf(heldChange, kis, { aiIndexId, spaceId });
-    if (proposal && (await provider.create({ spaceId, request, proposal }))) {
-      created++;
+  current: readonly ActionProposal[]
+): Promise<void> => {
+  const fingerprints = new Map(
+    current.flatMap(({ actionInput }) => {
+      const { data } = proposedItemsSchema.safeParse(actionInput);
+      return data
+        ? [[itemsKeyOf([data.winner_id, ...data.loser_ids]), data.fingerprint] as const]
+        : [];
+    })
+  );
+  const pending = await provider.listPending({
+    spaceId,
+    request,
+    conversationId: proposalAnchorFor(aiIndexId),
+  });
+  const failures: string[] = [];
+  for (const { id, actionInput } of pending) {
+    const { data } = proposedItemsSchema.safeParse(actionInput);
+    const fingerprint = data && fingerprints.get(itemsKeyOf([data.winner_id, ...data.loser_ids]));
+    if (fingerprint === undefined || fingerprint === data?.fingerprint) {
+      continue;
+    }
+    try {
+      await provider.dismiss({ spaceId, request, id, rationale: OUTDATED_RATIONALE });
+    } catch (error) {
+      failures.push(messageOf(error));
     }
   }
-  return created;
+  if (failures.length > 0) {
+    throw new Error(`${failures.length} were left open: ${failures[0]}`);
+  }
+};
+
+/**
+ * Puts each change left for a person up as a proposal, and closes the pending proposals a new one
+ * replaces; a failure is logged and does not stop the others.
+ */
+export const proposeReviewItems = async (
+  provider: ProposalsProvider,
+  context: ProposalsProviderContext & { aiIndexId: string; logger: Logger },
+  held: readonly MaintenanceHeldChange[],
+  kis: ReadonlyMap<string, DreamedKi>
+): Promise<void> => {
+  const { aiIndexId, spaceId, request, logger } = context;
+  const proposals = held.flatMap(
+    (heldChange) => reviewProposalOf(heldChange, kis, { aiIndexId, spaceId }) ?? []
+  );
+  const created: ActionProposal[] = [];
+  const failures: string[] = [];
+  for (const proposal of proposals) {
+    try {
+      if (await provider.create({ spaceId, request, proposal })) {
+        created.push(proposal);
+      }
+    } catch (error) {
+      failures.push(messageOf(error));
+    }
+  }
+  if (failures.length > 0) {
+    logger.warn(
+      `Could not put ${failures.length} of ${proposals.length} changes left for review in AI index '${aiIndexId}' up as proposals: ${failures[0]}`
+    );
+  }
+  if (created.length === 0) {
+    return;
+  }
+  try {
+    await dismissOutdated(provider, context, created);
+  } catch (error) {
+    logger.warn(
+      `Could not close the outdated proposals of AI index '${aiIndexId}': ${messageOf(error)}`
+    );
+  }
 };

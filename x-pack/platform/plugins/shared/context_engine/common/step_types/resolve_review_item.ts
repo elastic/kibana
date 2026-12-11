@@ -10,12 +10,7 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
-import { MAINTENANCE_CONFIDENCE_LEVELS } from '../dreaming';
-import {
-  MAINTENANCE_BATCH_SIZE,
-  MAINTENANCE_REVIEW_TRIGGERS,
-  MAX_MAINTENANCE_REVIEW_REASON_LENGTH,
-} from './gather_maintenance';
+import { MAINTENANCE_BATCH_SIZE, MAX_MAINTENANCE_REVIEW_REASON_LENGTH } from './gather_maintenance';
 import {
   aiIndexIdSchema,
   MAX_KI_DESCRIPTION_LENGTH,
@@ -37,8 +32,6 @@ const idSchema = lazySchema(() => z.string().min(1).max(MAX_KI_ID_LENGTH));
 export const reviewItemInputSchema = lazySchema(() =>
   z.object({
     kind: z.enum(REVIEW_ITEM_KINDS),
-    trigger: z.enum(MAINTENANCE_REVIEW_TRIGGERS),
-    confidence: z.enum(MAINTENANCE_CONFIDENCE_LEVELS).optional(),
     reason: z.string().max(MAX_MAINTENANCE_REVIEW_REASON_LENGTH),
     winner_id: idSchema.describe('The fact or entity maintenance would keep'),
     loser_ids: z
@@ -107,8 +100,8 @@ export const resolveReviewItemStepCommonDefinition: CommonStepDefinition<
           'Without keep_id, the proposed change is applied: winner_id is kept, takes the proposed ' +
           'text, and the other items are tombstoned. With keep_id, that item is kept as written ' +
           'and the others are tombstoned. The kept item is marked as edited by a person, so ' +
-          'automation leaves the decision alone. The step fails when an item no longer exists, ' +
-          'or when the proposed change is applied after one of its items changed.',
+          'automation leaves the decision alone. The step fails when an item no longer exists ' +
+          'or changed after the change was proposed.',
       }
     ),
   },

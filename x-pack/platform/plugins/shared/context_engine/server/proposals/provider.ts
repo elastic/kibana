@@ -30,10 +30,22 @@ export interface ActionProposal {
   confidence?: string;
 }
 
+/** A proposal nobody decided yet. */
+export interface PendingProposal {
+  id: string;
+  actionInput: Record<string, unknown>;
+}
+
 /** Proposal operations Context Engine uses to put changes up for review. */
 export interface ProposalsProvider {
   /** Resolves `false` when a proposal already exists under the id. */
   create(args: ProposalsProviderContext & { proposal: ActionProposal }): Promise<boolean>;
+  /** The undecided proposals listed under `conversationId`, without the ones a revision replaced. */
+  listPending(
+    args: ProposalsProviderContext & { conversationId: string }
+  ): Promise<PendingProposal[]>;
+  /** Closes an undecided proposal without running its action. */
+  dismiss(args: ProposalsProviderContext & { id: string; rationale: string }): Promise<void>;
 }
 
 /**

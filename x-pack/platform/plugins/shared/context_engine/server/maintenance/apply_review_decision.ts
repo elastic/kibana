@@ -32,11 +32,7 @@ export type ReviewDecisionResult =
   | { status: 'resolved'; keptId: string; tombstonedIds: string[] }
   | { status: 'stale' | 'invalid' | 'failed'; reason: string };
 
-const problemWith = (
-  reviewItem: ReviewItem,
-  items: readonly DreamedKi[],
-  keepId: string | undefined
-): string | undefined => {
+const problemWith = (reviewItem: ReviewItem, items: readonly DreamedKi[]): string | undefined => {
   if (items.length !== reviewItem.loserIds.length + 1) {
     return 'one of its items no longer exists';
   }
@@ -46,7 +42,7 @@ const problemWith = (
   if (!items.every(({ permissions }) => samePermissions(permissions, items[0].permissions))) {
     return 'its items have different permissions';
   }
-  if (keepId === undefined && isStale(reviewItem, items)) {
+  if (isStale(reviewItem, items)) {
     return 'one of its items changed after the change was proposed';
   }
   return undefined;
@@ -104,7 +100,7 @@ export const applyReviewDecision = async (
   const kis = await reader.latestByIds(itemIds);
   const items = liveItemsOf(reviewItem, kis, spaceId);
   const kept = items.find((item) => item.id === keptId);
-  const problem = problemWith(reviewItem, items, keepId);
+  const problem = problemWith(reviewItem, items);
   if (problem || !kept) {
     return { status: 'stale', reason: problem ?? 'one of its items no longer exists' };
   }

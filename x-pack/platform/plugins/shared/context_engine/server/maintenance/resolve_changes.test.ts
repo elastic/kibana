@@ -1280,7 +1280,7 @@ describe('decidedGroup', () => {
   const newer = fact('f-new', { content: 'Plan is Pro.' });
   const kis = new Map([older, newer].map((ki) => [ki.id, ki]));
 
-  it('only supersedes the replaced item without text', () => {
+  it('only supersedes the replaced items without text', () => {
     const group = decidedGroup({
       item: 'review item r-1',
       kept: older,
@@ -1300,6 +1300,31 @@ describe('decidedGroup', () => {
         references: [...derivedFrom('m-f-old'), { uri: 'ki://f-new', relation: 'supersedes' }],
       })
     );
+  });
+
+  it('supersedes every replaced item without text', () => {
+    const other = fact('f-other', { content: 'Plan is Free.' });
+
+    const group = decidedGroup({
+      item: 'review item r-1',
+      kept: older,
+      replaced: [newer, other],
+      reason: 'Decided',
+      kis: new Map([...kis, [other.id, other]]),
+      links: new Map(),
+      spaceId: 'default',
+    });
+
+    expect(group.tombstones).toEqual(['f-new', 'f-other']);
+    expect(group.changes.map(({ id, change }) => [id, change])).toEqual([
+      ['f-new', 'superseded'],
+      ['f-other', 'superseded'],
+    ]);
+    expect(group.writes[0].build(older)?.references).toEqual([
+      ...derivedFrom('m-f-old'),
+      { uri: 'ki://f-new', relation: 'supersedes' },
+      { uri: 'ki://f-other', relation: 'supersedes' },
+    ]);
   });
 
   it('absorbs the replaced items and moves their relationships with text', () => {
