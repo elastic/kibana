@@ -89,3 +89,5 @@ tabbable
 @rrweb/types
 rrweb
 rrweb-snapshot
+@rjsf/core
+@rjsf/utils

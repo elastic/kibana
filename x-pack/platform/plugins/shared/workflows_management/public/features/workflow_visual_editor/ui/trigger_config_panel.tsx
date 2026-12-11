@@ -34,7 +34,9 @@ import {
 } from '@kbn/workflows-ui';
 import { detectIndent } from '@kbn/workflows-yaml';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
+import { FormEditorSubFlyout } from './form_editor_sub_flyout';
 import { KqlConditionInput } from './kql_condition_input';
+import { PagePreviewFooter, PagePreviewHeader, PageTriggerFields } from './page_trigger_fields';
 import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
 import { TriggerConnectorIdField } from './trigger_connector_id_field';
@@ -85,6 +87,8 @@ export interface TriggerConfigPanelProps {
    * fragment inside the full workflow (see `useStepFragmentYamlSupport`), not as a workflow of its own.
    */
   readonly onYamlEditorMount?: (editor: monaco.editor.IStandaloneCodeEditor) => void;
+  /** Tells the canvas shell when the form editor is open, so it can widen the panel. */
+  readonly onExpandedChange?: (expanded: boolean) => void;
 }
 
 type ParametersMode = 'form' | 'yaml';
@@ -124,6 +128,27 @@ const readMapping = (
   }
 };
 
+/** Sets the given keys of a page trigger; an empty description, no questions and no layout hints leave no key. */
+const writePageTrigger = (
+  fragment: string,
+  patch: {
+    readonly title?: string;
+    readonly description?: string;
+    readonly inputs?: unknown;
+    readonly ui?: unknown;
+  },
+  indent: number
+): string => {
+  const doc = parseDocument(fragment);
+  const { contents } = doc;
+  if (!isMap(contents)) return fragment;
+  Object.entries(patch).forEach(([key, value]) => {
+    if (value === undefined || (key === 'description' && value === '')) contents.delete(key);
+    else doc.set(key, doc.createNode(value));
+  });
+  return doc.toString({ indent, lineWidth: 0 });
+};
+
 const writeScheduledWith = (
   fragment: string,
   withValue: Record<string, unknown>,
@@ -153,6 +178,7 @@ export function TriggerConfigPanel({
   readOnly = false,
   onOpenInYaml,
   onYamlEditorMount,
+  onExpandedChange,
 }: TriggerConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
@@ -208,6 +234,18 @@ export function TriggerConfigPanel({
   }, [triggerType, parsed.js]);
 
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [formEditorOpen, setFormEditorOpen] = useState(false);
+
+  useEffect(() => {
+    onExpandedChange?.(formEditorOpen);
+  }, [formEditorOpen, onExpandedChange]);
+
+  useEffect(
+    () => () => {
+      onExpandedChange?.(false);
+    },
+    [onExpandedChange]
+  );
 
   // Edits are applied as they are made, so closing only needs to ask when the draft could not be
   // applied (YAML that does not parse): that is the one thing closing would lose.
@@ -254,6 +292,12 @@ export function TriggerConfigPanel({
       setFragment(root.toString({ indent, lineWidth: 0 }));
     },
     [fragment, indent]
+  );
+
+  const handlePageChange = useCallback(
+    (patch: Parameters<typeof writePageTrigger>[1]) =>
+      setFragment((current) => writePageTrigger(current, patch, indent)),
+    [indent]
   );
 
   const handleScheduleChange = useCallback(
@@ -328,6 +372,8 @@ export function TriggerConfigPanel({
 
   const showManualInputs = triggerType === 'manual';
   const showScheduledSettings = triggerType === 'scheduled';
+  const showPageSettings =
+    triggerType === 'page' && triggerSchemas.getTriggerSchemaOptions().includePageTrigger;
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
   // narrowed with a KQL condition on the event.
   const eventConnectorType = useMemo(
@@ -341,6 +387,7 @@ export function TriggerConfigPanel({
   const showEventSettings =
     !showManualInputs &&
     !showScheduledSettings &&
+    !showPageSettings &&
     (eventConnectorType !== undefined || eventDefinition !== undefined);
   const eventSettings = useMemo(() => readTriggerEventSettings(parsed.js), [parsed.js]);
 
@@ -582,6 +629,14 @@ export function TriggerConfigPanel({
                         />
                       )}
                     </div>
+                  ) : showPageSettings ? (
+                    <PageTriggerFields
+                      value={parsed.js}
+                      readOnly={readOnly}
+                      onTitleChange={(title) => handlePageChange({ title })}
+                      onDescriptionChange={(description) => handlePageChange({ description })}
+                      onEditForm={() => setFormEditorOpen(true)}
+                    />
                   ) : showScheduledSettings ? (
                     <ScheduledTriggerFields
                       value={parsed.js?.with}
@@ -735,6 +790,36 @@ export function TriggerConfigPanel({
             </EuiFlexItem>
           </EuiFlexGroup>
         </div>
+
+        {showPageSettings && formEditorOpen ? (
+          <div
+            css={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 3,
+              background: euiTheme.colors.backgroundBasePlain,
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+            }}
+          >
+            <FormEditorSubFlyout
+              title={i18n.translate('workflows.triggerConfigPanel.pageFormTitle', {
+                defaultMessage: 'Page form',
+              })}
+              schema={parsed.js?.inputs}
+              ui={parsed.js?.ui}
+              intro={
+                <PagePreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
+              }
+              previewFooter={<PagePreviewFooter />}
+              readOnly={readOnly}
+              onChange={({ schema, ui }) => handlePageChange({ inputs: schema, ui })}
+              onBack={() => setFormEditorOpen(false)}
+              onCloseStack={handleClose}
+            />
+          </div>
+        ) : null}
 
         {showDiscardConfirm ? (
           <EuiConfirmModal

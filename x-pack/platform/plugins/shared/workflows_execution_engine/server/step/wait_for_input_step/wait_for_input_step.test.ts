@@ -212,6 +212,57 @@ describe('WaitForInputStepImpl', () => {
       expect(persisted.schema.properties.reason.default).toBe('looks good');
     });
 
+    it('persists the ui hints next to the schema, rendered via the templating engine', async () => {
+      const ui = {
+        'ui:order': ['severity', 'notes'],
+        notes: { 'ui:widget': 'textarea', 'ui:help': 'Add context for {{ inputs.host }}' },
+      };
+      const renderContext = { inputs: { host: 'web-01' } };
+      const templatingEngine = new WorkflowTemplatingEngine();
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => templatingEngine.render(v, renderContext));
+
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui,
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui['ui:order']).toEqual(['severity', 'notes']);
+      expect(persisted.ui.notes['ui:widget']).toBe('textarea');
+      expect(persisted.ui.notes['ui:help']).toBe('Add context for web-01');
+    });
+
+    it('leaves ui out of the input when the step has none', async () => {
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' } } },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted).not.toHaveProperty('ui');
+    });
+
     it('persists the rendered timeout on wait-entry', async () => {
       node.configuration = {
         ...node.configuration,

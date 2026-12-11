@@ -39,6 +39,7 @@ import { detectIndent, isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceRunControls } from './data_reference_catalog_tree';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
+import { FormEditorSubFlyout, FormMessageIntro } from './form_editor_sub_flyout';
 import { StepConfigHeader } from './step_config_header';
 import { StepErrorHandlingSection } from './step_error_handling_section';
 import { StepFieldRow } from './step_field_row';
@@ -46,6 +47,7 @@ import { StepForm } from './step_form';
 import { StepFormReadOnlyContext } from './step_form_read_only_context';
 import { useStepFragment } from './use_step_fragment';
 import { useStepNameEditor } from './use_step_name_editor';
+import { isFormEditable } from '../../../shared/ui/schema_property_builder';
 import { resolveCatalogDisplayName } from '../../../shared/utils/catalog_display_name';
 import type { StepScope } from '../lib/build_data_reference_catalog';
 import { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
@@ -57,6 +59,7 @@ import { isStepFragmentDirty } from '../lib/parse_step_fragment';
 import { parseJsonDraft } from '../lib/reference_value';
 import {
   fieldId,
+  FORM_UI_KEY,
   getStepFormSchema,
   isEmptyFieldValue,
   type StepFormField,
@@ -344,6 +347,22 @@ export function StepConfigPanel({
     [registry, workflowDefinition, currentStepName, connectors, resolveStepScope]
   );
 
+  const formPreviewIntro = <FormMessageIntro message={parsed.read(['with', 'message'])} />;
+  // Slack and email links draw the questions with the older HTML form, which ignores the layout hints.
+  const channels = parsed.read(['with', 'channels']);
+  const formPreviewNote =
+    typeof channels === 'object' && channels !== null && Object.keys(channels).length > 0
+      ? i18n.translate('workflows.stepConfigPanel.formPreviewExternalNote', {
+          defaultMessage: 'Slack and email links show a simpler form for now.',
+        })
+      : undefined;
+
+  // Where the layout hints of a `form` field live: beside it.
+  const formUiPath = (field: StepFormField): readonly string[] => [
+    ...field.path.slice(0, -1),
+    FORM_UI_KEY,
+  ];
+
   const handleFieldChange = useCallback(
     (field: StepFormField, value: unknown) =>
       setFragment((current) => writeFragmentValue(current, field, value, indent)),
@@ -456,7 +475,12 @@ export function StepConfigPanel({
       typedExpandedJsonRef.current = undefined;
       // A list that is not tags is a JSON editor in its row, so it is one when expanded too.
       const isJsonList = field.kind === 'list' && !isTagValue(parsed.read(field.path));
-      setExpandedField(isJsonList ? asJsonField(field) : field);
+      // Questions the form editor cannot take as they are open as JSON, as a field it has no control for.
+      const isJsonForm =
+        field.kind === 'form' &&
+        !isFormEditable(parsed.read(field.path), parsed.read(formUiPath(field)));
+      if (isJsonForm) setExpandedField({ ...field, kind: 'code', language: 'json' });
+      else setExpandedField(isJsonList ? asJsonField(field) : field);
     },
     [parsed]
   );
@@ -890,7 +914,48 @@ export function StepConfigPanel({
             </EuiFlexGroup>
           </div>
 
-          {expandedField ? (
+          {expandedField?.kind === 'form' ? (
+            <div
+              css={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 3,
+                background: euiTheme.colors.backgroundBasePlain,
+                display: 'flex',
+                flexDirection: 'column',
+                minHeight: 0,
+              }}
+            >
+              <FormEditorSubFlyout
+                title={expandedField.label}
+                schema={parsed.read(expandedField.path)}
+                ui={parsed.read(formUiPath(expandedField))}
+                intro={formPreviewIntro}
+                previewNote={formPreviewNote}
+                readOnly={readOnly}
+                onChange={({ schema: nextSchema, ui: nextUi }) => {
+                  handleFieldChange(expandedField, nextSchema);
+                  handleFieldChange(
+                    {
+                      ...expandedField,
+                      key: FORM_UI_KEY,
+                      path: formUiPath(expandedField),
+                      kind: 'code',
+                      language: 'json',
+                    },
+                    nextUi
+                  );
+                }}
+                onBack={handleFieldEditorBack}
+                onCloseStack={attemptClose}
+                onEditAsYaml={() => {
+                  handleFieldEditorBack();
+                  setParametersMode('yaml');
+                }}
+              />
+            </div>
+          ) : null}
+          {expandedField && expandedField.kind !== 'form' ? (
             <div
               css={{
                 position: 'absolute',

@@ -19,12 +19,13 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { FormQuestionsField } from './form_questions_field';
 import { StepFieldRow } from './step_field_row';
 import { SwitchCasesField } from './switch_cases_field';
 import type { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import type { ParsedStepFragment } from '../lib/parse_step_fragment';
 import type { StepFormField } from '../lib/step_form_schema';
-import { fieldId, isEmptyFieldValue } from '../lib/step_form_schema';
+import { fieldId, FORM_UI_KEY, isEmptyFieldValue } from '../lib/step_form_schema';
 
 export function StepForm({
   stepType,
@@ -143,6 +144,21 @@ export function StepForm({
           <SwitchCasesField
             value={step.read(field.path)}
             onChange={(next) => onChange(field, next)}
+          />
+        </div>
+      );
+    }
+
+    if (field.kind === 'form') {
+      return (
+        <div key={fieldId(field)} className="workflowStepConfigFieldRow">
+          <FormQuestionsField
+            label={field.label}
+            description={field.description}
+            schema={step.read(field.path)}
+            ui={step.read([...field.path.slice(0, -1), FORM_UI_KEY])}
+            onEdit={() => onExpandField(field)}
+            data-test-subj={`workflowStepConfigField-${field.path.join('.')}`}
           />
         </div>
       );

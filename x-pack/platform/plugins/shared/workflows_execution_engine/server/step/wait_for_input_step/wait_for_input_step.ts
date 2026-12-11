@@ -108,6 +108,9 @@ export class WaitForInputStepImpl implements NodeImplementation, CancellableNode
       ...(withConfig.schema !== undefined && {
         schema: ctx.renderValueAccordingToContext(withConfig.schema),
       }),
+      ...(withConfig.ui !== undefined && {
+        ui: ctx.renderValueAccordingToContext(withConfig.ui),
+      }),
     };
 
     this.stepExecutionRuntime.setInput(stepInput);

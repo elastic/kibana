@@ -1406,6 +1406,48 @@ describe('HITL external channel schemas', () => {
     );
   };
 
+  describe('waitForInput ui hints', () => {
+    const withUi = (ui: unknown) =>
+      WaitForInputStepSchema.safeParse({
+        name: 's',
+        type: 'waitForInput',
+        with: { schema: { properties: { notes: { type: 'string' } } }, ui },
+      });
+
+    it('keeps the layout hints next to the schema', () => {
+      const ui = {
+        'ui:order': ['notes'],
+        notes: { 'ui:widget': 'textarea', 'ui:help': 'Add context' },
+        'ui:submitButtonOptions': { submitText: 'Send' },
+      };
+
+      const result = withUi(ui);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.with?.ui).toEqual(ui);
+      }
+    });
+
+    it('does not require ui', () => {
+      const result = WaitForInputStepSchema.safeParse({
+        name: 's',
+        type: 'waitForInput',
+        with: { schema: { properties: { notes: { type: 'string' } } } },
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('rejects a widget the form does not ship', () => {
+      expect(withUi({ notes: { 'ui:widget': 'colorPicker' } }).success).toBe(false);
+    });
+
+    it('rejects a hint the form does not accept', () => {
+      expect(withUi({ notes: { 'ui:field': 'CustomField' } }).success).toBe(false);
+    });
+  });
+
   it('keeps an optional channel message on waitForInput', () => {
     const result = WaitForInputStepSchema.safeParse({
       name: 's',

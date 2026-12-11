@@ -1504,6 +1504,8 @@
     "@opentelemetry/sdk-trace": "3.1.1",
     "@opentelemetry/semantic-conventions": "1.45.0",
     "@reduxjs/toolkit": "2.12.0",
+    "@rjsf/core": "6.11.1",
+    "@rjsf/utils": "6.11.1",
     "@rrweb/types": "2.1.7",
     "@slack/webhook": "7.0.6",
     "@smithy/eventstream-codec": "4.5.2",

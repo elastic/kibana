@@ -39,6 +39,7 @@ import {
   approvalLabelsForStepExecution,
   resumeMessageForStepExecution,
   resumeSchemaForStepExecution,
+  resumeUiForStepExecution,
 } from '../model/use_waiting_step_resume';
 
 const closeLabel = i18n.translate('workflows.executionFlyout.close', { defaultMessage: 'Close' });
@@ -143,6 +144,7 @@ const StepResumeAction = ({
         stepStartedAt={selectedLightStep?.startedAt ?? activeStepExecution?.startedAt}
         resumeMessage={resumeMessageForStepExecution(selectedStepForResume ?? undefined)}
         resumeSchema={resumeSchemaForStepExecution(selectedStepForResume ?? undefined)}
+        resumeUi={resumeUiForStepExecution(selectedStepForResume ?? undefined)}
         approvalLabels={approvalLabelsForStepExecution(selectedStepForResume ?? {})}
         waitingStepExecutionId={selectedStepExecutionId}
       />

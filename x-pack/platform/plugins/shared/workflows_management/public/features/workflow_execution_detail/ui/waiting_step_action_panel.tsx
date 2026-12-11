@@ -9,6 +9,7 @@ import { EuiFlexGroup, EuiFlexItem, EuiText, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
 import { type ApprovalLabels, ResumeExecutionButton } from './resume_execution_button';
 
 export interface WaitingStepAction {
@@ -18,6 +19,7 @@ export interface WaitingStepAction {
   workflowId?: string;
   stepStartedAt?: string;
   resumeSchema?: JsonModelSchemaType;
+  resumeUi?: PageUi;
   approvalLabels?: ApprovalLabels;
   isBreakpointPause?: boolean;
   pausedStepInput?: Record<string, unknown>;
@@ -85,6 +87,7 @@ export const WaitingStepActionPanel = React.memo<WaitingStepActionPanelProps>(
                 stepStartedAt={action.stepStartedAt}
                 resumeMessage={action.message}
                 resumeSchema={action.resumeSchema}
+                resumeUi={action.resumeUi}
                 approvalLabels={action.approvalLabels}
                 isBreakpointPause={action.isBreakpointPause}
                 pausedStepInput={action.pausedStepInput}

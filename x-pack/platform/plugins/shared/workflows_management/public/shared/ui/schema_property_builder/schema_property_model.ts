@@ -175,17 +175,23 @@ const parseProperty = (
   }
 
   const hasDefault = schema.default !== undefined && schema.default !== null;
+  // The choices of a multiple choice question are those of its items.
+  const itemChoices =
+    type === 'array' && !Array.isArray(schema.items) && Array.isArray(schema.items?.enum)
+      ? enumToStrings(schema.items.enum)
+      : [];
 
   return {
     id: createId(),
     name,
     type,
+    ...(typeof schema.title === 'string' ? { title: schema.title } : {}),
     description: typeof schema.description === 'string' ? schema.description : '',
     required: requiredNames.has(name),
     hasDefault,
     defaultValue: defaultToString(schema.default),
-    allowedValues,
-    allowOtherValues,
+    allowedValues: type === 'array' ? itemChoices : allowedValues,
+    allowOtherValues: type === 'array' ? false : allowOtherValues,
     properties,
     itemType,
     itemProperties,
@@ -251,6 +257,14 @@ export const isBuilderEditableSchema = (schema: JsonModelSchemaType | undefined)
   return walk(schema as JsonSchema);
 };
 
+/** The builder fields of an object schema's properties; the caller has checked that the builder can take it. */
+export const schemaToProperties = (schema: JsonModelSchemaType): SchemaPropertyField[] => {
+  const required = new Set(schema.required ?? []);
+  return Object.entries(schema.properties ?? {}).map(([name, property]) =>
+    parseProperty(name, property as JsonSchema, required)
+  );
+};
+
 /** Parse workflow trigger `inputs` (legacy array or JSON Schema) into builder fields. */
 export const parseInputsToSchemaProperties = (
   inputs: unknown
@@ -259,10 +273,7 @@ export const parseInputsToSchemaProperties = (
   const normalized = normalizeFieldsToJsonSchema(inputs);
   if (!normalized) return [];
   if (!isBuilderEditableSchema(normalized)) return 'unsupported';
-  const required = new Set(normalized.required ?? []);
-  return Object.entries(normalized.properties ?? {}).map(([name, schema]) =>
-    parseProperty(name, schema as JsonSchema, required)
-  );
+  return schemaToProperties(normalized);
 };
 
 const propertyToJsonSchema = (field: SchemaPropertyField): JsonSchema => {
@@ -281,6 +292,10 @@ const propertyToJsonSchema = (field: SchemaPropertyField): JsonSchema => {
     schema.type = 'array';
   } else {
     schema.type = 'string';
+  }
+
+  if (field.title?.trim()) {
+    schema.title = field.title.trim();
   }
 
   if (field.description.trim()) {
@@ -330,6 +345,8 @@ const propertyToJsonSchema = (field: SchemaPropertyField): JsonSchema => {
       schema.items = { type: 'number' };
     } else if (itemType === 'boolean') {
       schema.items = { type: 'boolean' };
+    } else if (field.allowedValues.length > 0) {
+      schema.items = { type: 'string', enum: [...field.allowedValues] };
     } else {
       schema.items = { type: 'string' };
     }

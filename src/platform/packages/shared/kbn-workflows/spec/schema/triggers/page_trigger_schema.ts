@@ -17,6 +17,86 @@ const PAGE_TITLE_MAX_LENGTH = 200;
 const PAGE_DESCRIPTION_MAX_LENGTH = 1000;
 export const DEFAULT_PAGE_TRIGGER_ID = 'default';
 
+export const PAGE_UI_FIELDS_MAX = 100;
+export const PAGE_UI_TEXT_MAX_LENGTH = 1000;
+export const PAGE_UI_KEY_MAX_LENGTH = 256;
+const PAGE_UI_ROWS_MAX = 50;
+
+/** Page inputs: the JSON Schema of the form fields. */
+export const PageInputsSchema = JsonModelSchema;
+export type PageInputs = z.infer<typeof PageInputsSchema>;
+
+/** The widgets the page form ships. The YAML can pick only from this list. */
+export const PAGE_UI_WIDGETS = [
+  'text',
+  'textarea',
+  'email',
+  'uri',
+  'date',
+  'datetime',
+  'time',
+  'updown',
+  'range',
+  'radio',
+  'select',
+  'checkbox',
+  'checkboxes',
+  'toggle',
+  'hidden',
+] as const;
+export type PageUiWidget = (typeof PAGE_UI_WIDGETS)[number];
+
+/**
+ * Hints for one field: a bounded subset of the RJSF `uiSchema`. All text renders as plain text.
+ * The label and the hint under the field come from the field's `title` and `description`.
+ */
+export const PageUiFieldSchema = lazySchema(() => {
+  const pageUiText = z.string().max(PAGE_UI_TEXT_MAX_LENGTH);
+  return z
+    .object({
+      'ui:widget': z.enum(PAGE_UI_WIDGETS).optional(),
+      'ui:help': pageUiText.optional(),
+      'ui:placeholder': pageUiText.optional(),
+      'ui:autofocus': z.boolean().optional(),
+      'ui:options': z
+        .object({
+          rows: z.number().int().min(1).max(PAGE_UI_ROWS_MAX).optional(),
+          inline: z.boolean().optional(),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict();
+});
+export type PageUiField = z.infer<typeof PageUiFieldSchema>;
+
+/**
+ * Form layout of a page: a bounded subset of the RJSF `uiSchema`. Every key other than
+ * `ui:order` and `ui:submitButtonOptions` names a root field. Custom fields, templates, and
+ * markdown are not accepted.
+ */
+export const PageUiSchema = lazySchema(() =>
+  z
+    .object({
+      'ui:order': z
+        .array(z.string().max(PAGE_UI_KEY_MAX_LENGTH))
+        .max(PAGE_UI_FIELDS_MAX)
+        .optional(),
+      'ui:submitButtonOptions': z
+        .object({ submitText: z.string().max(PAGE_TITLE_MAX_LENGTH).optional() })
+        .strict()
+        .optional(),
+    })
+    .catchall(PageUiFieldSchema)
+    .refine((ui) => Object.keys(ui).length <= PAGE_UI_FIELDS_MAX + 2, {
+      message: `ui can describe at most ${PAGE_UI_FIELDS_MAX} fields`,
+    })
+    .refine((ui) => Object.keys(ui).every((key) => key.length <= PAGE_UI_KEY_MAX_LENGTH), {
+      message: `ui field names can have at most ${PAGE_UI_KEY_MAX_LENGTH} characters`,
+    })
+);
+export type PageUi = z.infer<typeof PageUiSchema>;
+
 export const PAGE_TRIGGER_ID_ERROR =
   'Page id must start with a lowercase letter or digit and contain only lowercase letters, digits, "-" and "_"';
 export const MULTIPLE_PAGE_TRIGGERS_ERROR = 'A workflow can define at most one page trigger';
@@ -37,7 +117,9 @@ export const PageTriggerSchema = lazySchema(() =>
       .default(DEFAULT_PAGE_TRIGGER_ID),
     title: z.string().trim().min(1).max(PAGE_TITLE_MAX_LENGTH),
     description: z.string().max(PAGE_DESCRIPTION_MAX_LENGTH).optional(),
-    inputs: JsonModelSchema.optional(),
+    inputs: PageInputsSchema.optional(),
+    /** Layout hints for the form. See `PageUiSchema`. */
+    ui: PageUiSchema.optional(),
   })
 );
 export type PageTrigger = z.infer<typeof PageTriggerSchema>;

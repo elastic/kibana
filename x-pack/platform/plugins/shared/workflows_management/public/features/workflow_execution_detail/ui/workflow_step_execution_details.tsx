@@ -24,6 +24,7 @@ import type {
 } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
 import { ForeachIterationsSection } from './foreach_iterations_section';
 import { NestedWorkflowExecutionLinks } from './nested_workflow_execution_links';
 import { type ApprovalLabels, ResumeExecutionButton } from './resume_execution_button';
@@ -34,6 +35,7 @@ import {
   approvalLabelsForStepExecution,
   resumeMessageForStepExecution,
   resumeSchemaForStepExecution,
+  resumeUiForStepExecution,
 } from '../model/use_waiting_step_resume';
 
 interface WorkflowStepExecutionDetailsProps {
@@ -47,6 +49,7 @@ interface WorkflowStepExecutionDetailsProps {
   workflowExecutionStatus?: ExecutionStatus;
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
+  resumeUi?: PageUi;
   approvalLabels?: ApprovalLabels;
   isBreakpointPause?: boolean;
   pausedStepInput?: Record<string, unknown>;
@@ -76,6 +79,7 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
     workflowExecutionStatus,
     resumeMessage,
     resumeSchema,
+    resumeUi,
     approvalLabels,
     isBreakpointPause,
     pausedStepInput,
@@ -153,6 +157,7 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
           executionId={workflowExecutionId}
           resumeMessage={resumeMessage}
           resumeSchema={resumeSchema}
+          resumeUi={resumeUi}
           approvalLabels={approvalLabels}
           shouldAutoResume={shouldAutoResume}
           waitingStepExecutionId={waitingStepExecutionId}
@@ -213,6 +218,9 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
                               isOwnWaitingStep
                                 ? resumeSchema
                                 : resumeSchemaForStepExecution(stepExecution)
+                            }
+                            resumeUi={
+                              isOwnWaitingStep ? resumeUi : resumeUiForStepExecution(stepExecution)
                             }
                             approvalLabels={
                               isOwnWaitingStep

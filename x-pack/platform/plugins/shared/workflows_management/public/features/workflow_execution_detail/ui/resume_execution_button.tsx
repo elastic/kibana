@@ -23,6 +23,7 @@ import { useQueryClient } from '@kbn/react-query';
 import type { StepContext } from '@kbn/workflows';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
 import {
   generateSampleFromJsonSchema,
   ResumeExecutionModal,
@@ -58,6 +59,8 @@ interface ResumeExecutionButtonProps {
   stepStartedAt?: string;
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
+  /** Layout hints for the form drawn from `resumeSchema`. */
+  resumeUi?: PageUi;
   approvalLabels?: ApprovalLabels;
   isBreakpointPause?: boolean;
   pausedStepInput?: Record<string, unknown>;
@@ -85,6 +88,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   stepStartedAt,
   resumeMessage,
   resumeSchema,
+  resumeUi,
   approvalLabels,
   isBreakpointPause = false,
   pausedStepInput,
@@ -157,6 +161,12 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
       return undefined;
     }
   }, [isBreakpointPause, pausedStepInput, resumeSchema, isApprovalMode]);
+
+  // A waiting step's questions are answered in a form; a paused breakpoint edits its input as JSON.
+  const form = useMemo(
+    () => (resumeSchema && !isBreakpointPause && !isApprovalMode ? { ui: resumeUi } : undefined),
+    [isApprovalMode, isBreakpointPause, resumeSchema, resumeUi]
+  );
 
   const openModal = useCallback(() => {
     modalOpenedAtRef.current = Date.now();
@@ -439,6 +449,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
             }
             title={isBreakpointPause ? editBreakpointInputTitle : undefined}
             submitLabel={isBreakpointPause ? editBreakpointInputSubmitLabel : undefined}
+            form={form}
             onClose={closeModal}
             onSubmit={handleModalSubmit}
           />
@@ -487,6 +498,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
           }
           title={isBreakpointPause ? editBreakpointInputTitle : undefined}
           submitLabel={isBreakpointPause ? editBreakpointInputSubmitLabel : undefined}
+          form={form}
           onClose={closeModal}
           onSubmit={handleModalSubmit}
         />

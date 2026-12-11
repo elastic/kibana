@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+import { applyAnswerType, createEmptyQuestion } from './form_definition_model';
 import { SchemaPropertyList } from './schema_property_list';
 import { createEmptySchemaProperty } from './schema_property_model';
 import { TestProvider } from '../../mocks/test_providers';
@@ -278,6 +279,131 @@ describe('SchemaPropertyList', () => {
         </TestProvider>
       );
       expect(screen.getByTestId('schemaProperty-allowed-env')).toHaveValue('x, y');
+    });
+  });
+
+  describe('in form mode', () => {
+    const host = createEmptyQuestion({ id: 'host', name: 'host', title: 'Host' });
+
+    const renderForm = (onChange = jest.fn(), properties = [host]) => {
+      render(
+        <TestProvider>
+          <SchemaPropertyList mode="form" properties={properties} onChange={onChange} />
+        </TestProvider>
+      );
+      return onChange;
+    };
+
+    it('shows the label and the answer type, not the schema type', () => {
+      renderForm();
+
+      expect(screen.getByTestId('schemaProperty-label-host')).toHaveValue('Host');
+      expect(screen.getByTestId('schemaProperty-answer-host')).toHaveValue('short_text');
+      expect(screen.queryByTestId('schemaProperty-type-host')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('schemaProperty-hasDefault-host')).not.toBeInTheDocument();
+    });
+
+    it('names a new question as it is labelled', async () => {
+      const onChange = renderForm(jest.fn(), [
+        createEmptyQuestion({ id: 'q', name: 'question_1' }),
+      ]);
+      // The name stands in for a label that was never written, so the first label renames it.
+      fireEvent.change(screen.getByTestId('schemaProperty-label-q'), {
+        target: { value: 'Which host?' },
+      });
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ title: 'Which host?', name: 'which_host' }),
+      ]);
+    });
+
+    it('keeps a name that was edited by hand when the label changes', () => {
+      const onChange = renderForm(jest.fn(), [
+        createEmptyQuestion({ id: 'q', name: 'target', title: 'Host' }),
+      ]);
+      fireEvent.change(screen.getByTestId('schemaProperty-label-q'), {
+        target: { value: 'Which host?' },
+      });
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ title: 'Which host?', name: 'target' }),
+      ]);
+    });
+
+    it('changing the answer to Yes / No writes a boolean with a toggle', async () => {
+      const onChange = renderForm();
+      await userEvent.selectOptions(screen.getByTestId('schemaProperty-answer-host'), 'yes_no');
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ type: 'boolean', ui: { 'ui:widget': 'toggle' } }),
+      ]);
+    });
+
+    it('asks for choices and how to show them on a single choice', () => {
+      renderForm(jest.fn(), [applyAnswerType(host, 'single_choice')]);
+
+      expect(screen.getByTestId('schemaProperty-choices-host')).toHaveTextContent('Option 1');
+      expect(screen.getByTestId('schemaProperty-choices-host')).toHaveTextContent('Option 2');
+      expect(screen.getByTestId('schemaProperty-showAs-host')).toBeInTheDocument();
+    });
+
+    it('adds a choice from what is typed, and picks the default among the choices', async () => {
+      const onChange = renderForm(jest.fn(), [applyAnswerType(host, 'single_choice')]);
+
+      await userEvent.type(
+        within(screen.getByTestId('schemaProperty-choices-host')).getByRole('combobox'),
+        'Option 3{Enter}'
+      );
+      expect(onChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ allowedValues: ['Option 1', 'Option 2', 'Option 3'] }),
+      ]);
+
+      await userEvent.selectOptions(screen.getByTestId('schemaProperty-default-host'), 'Option 2');
+      expect(onChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ hasDefault: true, defaultValue: 'Option 2' }),
+      ]);
+    });
+
+    it('shows the answer name as a field, and keeps the help text behind a button', async () => {
+      renderForm();
+
+      expect(screen.getByTestId('schemaProperty-name-host')).toHaveValue('host');
+
+      expect(screen.queryByTestId('schemaProperty-description-host')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('schemaProperty-addDescription-host'));
+      expect(screen.getByTestId('schemaProperty-description-host')).toBeInTheDocument();
+    });
+
+    it('takes the help text away again, and clears what was typed in it', async () => {
+      const onChange = renderForm(jest.fn(), [{ ...host, description: 'Be brief' }]);
+      expect(screen.getByTestId('schemaProperty-description-host')).toHaveValue('Be brief');
+
+      await userEvent.click(screen.getByTestId('schemaProperty-removeDescription-host'));
+
+      expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ description: '' })]);
+    });
+
+    it('goes back to the button when the help text of a question that had none is removed', async () => {
+      renderForm();
+      await userEvent.click(screen.getByTestId('schemaProperty-addDescription-host'));
+      await userEvent.click(screen.getByTestId('schemaProperty-removeDescription-host'));
+
+      expect(screen.queryByTestId('schemaProperty-description-host')).not.toBeInTheDocument();
+      expect(screen.getByTestId('schemaProperty-addDescription-host')).toBeInTheDocument();
+    });
+
+    it('lists the columns of a list of records, and offers only plain answers there', () => {
+      renderForm(jest.fn(), [
+        {
+          ...applyAnswerType(host, 'list'),
+          itemProperties: [createEmptyQuestion({ id: 'sku', name: 'sku' })],
+        },
+      ]);
+
+      const options = within(screen.getByTestId('schemaProperty-columns-answer-sku'))
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('value'));
+      expect(options).toEqual(['short_text', 'number', 'yes_no', 'single_choice', 'date']);
     });
   });
 });

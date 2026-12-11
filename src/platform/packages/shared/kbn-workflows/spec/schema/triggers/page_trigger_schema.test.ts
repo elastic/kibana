@@ -12,6 +12,8 @@ import {
   DEFAULT_PAGE_TRIGGER_ID,
   MULTIPLE_PAGE_TRIGGERS_ERROR,
   PAGE_TRIGGER_ID_ERROR,
+  PAGE_UI_FIELDS_MAX,
+  PAGE_UI_TEXT_MAX_LENGTH,
   PageTriggerSchema,
 } from './page_trigger_schema';
 import { generateLightweightYamlSchema } from '../../lib/generate_yaml_schema_from_connectors';
@@ -77,6 +79,81 @@ describe('PageTriggerSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('PageTriggerSchema inputs', () => {
+  it('drops a root allOf: pages do not support if/then/else rules yet', () => {
+    const result = PageTriggerSchema.safeParse({
+      type: 'page',
+      title: 'Page',
+      inputs: {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['a', 'b'] } },
+        allOf: [{ if: { properties: { kind: { const: 'a' } } }, then: { required: ['kind'] } }],
+      },
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.inputs).not.toHaveProperty('allOf');
+  });
+});
+
+describe('PageTriggerSchema ui', () => {
+  const parse = (ui: unknown) => PageTriggerSchema.safeParse({ type: 'page', title: 'Page', ui });
+
+  it('accepts the supported uiSchema subset', () => {
+    const ui = {
+      'ui:order': ['kind', 'details', '*'],
+      'ui:submitButtonOptions': { submitText: 'Send report' },
+      kind: { 'ui:widget': 'radio' },
+      details: {
+        'ui:widget': 'textarea',
+        'ui:placeholder': 'Tell us more',
+        'ui:options': { rows: 6 },
+      },
+      notify: { 'ui:widget': 'toggle', 'ui:help': 'We only email you about this report.' },
+    };
+    const result = parse(ui);
+    expect(result.success).toBe(true);
+    expect(result.data?.ui).toEqual(ui);
+  });
+
+  it('rejects an unknown widget', () => {
+    expect(parse({ kind: { 'ui:widget': 'MyCustomWidget' } }).success).toBe(false);
+  });
+
+  it('rejects custom fields', () => {
+    expect(parse({ kind: { 'ui:field': 'SectionField' } }).success).toBe(false);
+  });
+
+  it('rejects markdown options', () => {
+    expect(parse({ kind: { 'ui:options': { enableMarkdownInDescription: true } } }).success).toBe(
+      false
+    );
+    expect(parse({ 'ui:globalOptions': { enableMarkdownInDescription: true } }).success).toBe(
+      false
+    );
+  });
+
+  it('rejects ui:title and ui:description: the field schema holds them', () => {
+    expect(parse({ kind: { 'ui:title': 'Kind' } }).success).toBe(false);
+    expect(parse({ kind: { 'ui:description': 'Pick one' } }).success).toBe(false);
+  });
+
+  it('rejects text over the length limit', () => {
+    expect(parse({ kind: { 'ui:help': 'x'.repeat(PAGE_UI_TEXT_MAX_LENGTH + 1) } }).success).toBe(
+      false
+    );
+  });
+
+  it(`rejects more than ${PAGE_UI_FIELDS_MAX} fields`, () => {
+    const ui = Object.fromEntries(
+      Array.from({ length: PAGE_UI_FIELDS_MAX + 3 }, (_, index) => [
+        `field_${index}`,
+        { 'ui:widget': 'text' },
+      ])
+    );
+    expect(parse(ui).success).toBe(false);
   });
 });
 
