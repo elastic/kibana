@@ -48,7 +48,7 @@ import {
   type BranchThresholds,
   type PreviousIssues,
 } from './markdown';
-import { isHighImpact } from './impact';
+import { highImpactNote, isHighImpact } from './impact';
 import type { FlakySuite } from './suites';
 
 /** Namespace of the hidden `kibanaCiData` block at the end of the issue body and comments. */
@@ -942,18 +942,20 @@ export const SKIP_TIP =
 
 /**
  * Full issue body for a new suite issue, including the hidden metadata. The issues it replaces are
- * named next to their test in the tests table.
+ * named next to their test in the tests table. A high impact suite's says why it has the label.
  */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
   ctx: FlakySuiteIssueContext
 ): string => {
   const unlisted = unlistedPreviousIssues(suite, ctx);
+  const highImpact = highImpactNote(suite, ctx.report);
   return updateIssueMetadata(
     joinSections([
       opening(suite, ctx.report),
       ...reportSections(suite, ctx),
       suiteLine(suite),
+      highImpact ? `> [!IMPORTANT]\n> ${highImpact}` : undefined,
       '### Failures',
       ...failureSections(suite, ctx.report),
       SKIP_TIP,

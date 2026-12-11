@@ -153,8 +153,13 @@ A suite is high impact when, within the report window:
 
 Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
 other `failed-test` issues: when the issue is filed, or by the first daily report that finds the
-suite high impact after that. That report comments right away, even when no comment is due, and
-the comment ends with why the label was added, as a label alone notifies nobody.
+suite high impact after that. That report comments right away, even when no comment is due, as a
+label alone notifies nobody.
+
+Either way the issue says why, with the numbers that got it the label, in its body when it is
+filed with it and at the end of the comment otherwise: "Adding the `impact:high` label because,
+in the past 7 days, a test failed 42 builds on `main` (threshold: 40) and the suite failed in 107
+pull requests (threshold: 100)."
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.

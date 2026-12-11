@@ -73,10 +73,44 @@ describe('isHighImpact', () => {
 });
 
 describe('highImpactNote', () => {
-  it('says what got the issue its label', () => {
-    expect(highImpactNote(flakyReport([]))).toBe(
-      'Labelled `impact:high`: in the past 7 days, a test failed 40 or more builds of one branch, ' +
-        'or 20% or more of at least 50, or the suite failed in 100 or more pull requests.'
+  const report = flakyReport([]);
+  const inPullRequests = (count: number) => [
+    { ...flakyTest().errors[0], branches: Array.from({ length: count }, (_, i) => `dev:pr-${i}`) },
+  ];
+
+  it('gives the failed builds of the branch with the most, once they reach 40', () => {
+    const suite = suiteWith(branch(42, 454), branch(41, 60, '9.6'));
+
+    expect(highImpactNote(suite, report)).toBe(
+      'Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on ' +
+        '`main` (threshold: 40).'
     );
+  });
+
+  it('gives the rate of a branch that only qualifies by it, with the pipeline it is judged in', () => {
+    const suite = suiteWith({ ...branch(19, 89, '9.5'), pipeline: 'kibana-fips' }, branch(30, 454));
+
+    expect(highImpactNote(suite, report)).toBe(
+      'Adding the `impact:high` label because, in the past 7 days, a test failed 21% of builds ' +
+        '(19 / 89) on `9.5` in `kibana-fips` (threshold: 20%).'
+    );
+  });
+
+  it('gives the pull requests the suite failed in, next to its builds when both qualify', () => {
+    const calm = flakyTest({ byBranch: [branch(2, 400)], errors: inPullRequests(107) });
+    const busy = flakyTest({ byBranch: [branch(42, 454)], errors: inPullRequests(107) });
+
+    expect(highImpactNote({ tests: [calm] }, report)).toBe(
+      'Adding the `impact:high` label because, in the past 7 days, the suite failed in 107 pull ' +
+        'requests (threshold: 100).'
+    );
+    expect(highImpactNote({ tests: [busy] }, report)).toBe(
+      'Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on ' +
+        '`main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100).'
+    );
+  });
+
+  it('has nothing to say of a suite that is not high impact', () => {
+    expect(highImpactNote(suiteWith(branch(12, 454)), report)).toBeUndefined();
   });
 });

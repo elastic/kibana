@@ -8,7 +8,7 @@
  */
 
 import type { FlakyTestReport } from '@kbn/scout-reporting';
-import { formatPercent, isPullRequestRef } from './markdown';
+import { formatPercent, formatScope, isPullRequestRef } from './markdown';
 import type { FlakySuite } from './suites';
 
 /** Sets the suites that fail the most builds apart from the other `failed-test` issues. */
@@ -34,26 +34,62 @@ const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number =>
   ).size;
 
 /**
- * A test of the suite failed `MIN_FAILED_BUILDS` builds of a branch in the report window, or
- * `MIN_FAIL_RATE` of at least `MIN_BUILDS_FOR_FAIL_RATE`, pull requests left out; or the suite
- * failed in `MIN_PULL_REQUESTS` pull requests. On a busy branch a low rate is still many failed
- * builds: 9% of a week of `main` is about 40. One pull request can break a test itself, a hundred
- * that fail on it don't.
+ * What makes the suite high impact, each with its own numbers; nothing when it is not:
+ *
+ * - a test failed `MIN_FAILED_BUILDS` builds of a branch in the report window, or `MIN_FAIL_RATE`
+ *   of at least `MIN_BUILDS_FOR_FAIL_RATE`, pull requests left out. On a busy branch a low rate is
+ *   still many failed builds: 9% of a week of `main` is about 40. Of the branches that qualify,
+ *   the one with the most failed builds is named;
+ * - the suite failed in `MIN_PULL_REQUESTS` pull requests. One pull request can break a test
+ *   itself, a hundred that fail on it don't.
  */
-export const isHighImpact = (suite: Pick<FlakySuite, 'tests'>): boolean =>
-  failedPullRequests(suite) >= MIN_PULL_REQUESTS ||
-  suite.tests.some(({ byBranch }) =>
-    byBranch.some(
+const highImpactReasons = (suite: Pick<FlakySuite, 'tests'>): string[] => {
+  const [worst] = suite.tests
+    .flatMap(({ byBranch }) => byBranch)
+    .filter(
       ({ branch, builds, failedBuilds }) =>
         !isPullRequestRef(branch) &&
         (failedBuilds >= MIN_FAILED_BUILDS ||
           (builds >= MIN_BUILDS_FOR_FAIL_RATE && failedBuilds / builds >= MIN_FAIL_RATE))
     )
-  );
+    .sort((a, b) => b.failedBuilds - a.failedBuilds);
+  const pullRequests = failedPullRequests(suite);
+  const reasons: string[] = [];
+  if (worst && worst.failedBuilds >= MIN_FAILED_BUILDS) {
+    reasons.push(
+      `a test failed ${worst.failedBuilds} builds on ${formatScope(worst)} ` +
+        `(threshold: ${MIN_FAILED_BUILDS})`
+    );
+  } else if (worst) {
+    reasons.push(
+      `a test failed ${formatPercent(worst.failedBuilds / worst.builds)} of builds ` +
+        `(${worst.failedBuilds} / ${worst.builds}) on ${formatScope(worst)} ` +
+        `(threshold: ${formatPercent(MIN_FAIL_RATE)})`
+    );
+  }
+  if (pullRequests >= MIN_PULL_REQUESTS) {
+    reasons.push(
+      `the suite failed in ${pullRequests} pull requests (threshold: ${MIN_PULL_REQUESTS})`
+    );
+  }
+  return reasons;
+};
 
-/** Why the label was added, for the comment of the refresh that adds it. */
-export const highImpactNote = ({ window }: Pick<FlakyTestReport, 'window'>): string =>
-  `Labelled \`${HIGH_IMPACT_LABEL}\`: in the past ${window.lookbackDays} days, a test failed ` +
-  `${MIN_FAILED_BUILDS} or more builds of one branch, or ${formatPercent(MIN_FAIL_RATE)} or more ` +
-  `of at least ${MIN_BUILDS_FOR_FAIL_RATE}, or the suite failed in ${MIN_PULL_REQUESTS} or more ` +
-  `pull requests.`;
+export const isHighImpact = (suite: Pick<FlakySuite, 'tests'>): boolean =>
+  highImpactReasons(suite).length > 0;
+
+/**
+ * Why the label is added, with the numbers that got the suite it: for the body of an issue filed
+ * with the label, and the comment of the refresh that adds it. Undefined for a suite that is not
+ * high impact.
+ */
+export const highImpactNote = (
+  suite: Pick<FlakySuite, 'tests'>,
+  { window }: Pick<FlakyTestReport, 'window'>
+): string | undefined => {
+  const reasons = highImpactReasons(suite);
+  return reasons.length > 0
+    ? `Adding the \`${HIGH_IMPACT_LABEL}\` label because, in the past ${window.lookbackDays} ` +
+        `days, ${reasons.join(' and ')}.`
+    : undefined;
+};

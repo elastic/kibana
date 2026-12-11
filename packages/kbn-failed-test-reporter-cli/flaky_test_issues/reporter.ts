@@ -660,8 +660,8 @@ export const reportFlakySuiteIssues = async (
    * comment names them, posted for them even when none is due. They are closed last, in favor of
    * the issue as now open: one left open by a comment that failed is named by the next run.
    *
-   * A suite found high impact for the first time gets the label, and a comment saying why even
-   * when none is due, as a label alone notifies nobody. The label goes first: if the edit that
+   * A suite found high impact for the first time gets the label, and a comment even when none is
+   * due that ends with the numbers that got it the label, as a label alone notifies nobody. The label goes first: if the edit that
    * records it then fails, the next run adds it again, which changes nothing.
    */
   const update = async (
@@ -693,7 +693,7 @@ export const reportFlakySuiteIssues = async (
         );
         await github.addIssueComment(
           issue.number,
-          label ? `${text}\n\n${highImpactNote(report)}` : text
+          label ? `${text}\n\n${highImpactNote(suite, report)}` : text
         );
       }
       log.info(

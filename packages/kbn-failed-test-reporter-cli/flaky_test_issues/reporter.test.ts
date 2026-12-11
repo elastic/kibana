@@ -1038,7 +1038,7 @@ describe('reportFlakySuiteIssues', () => {
           '^2 tests now flaky on `main`:\\n\\n' +
             '- `Default status alert creates default alert, triggers on down status, and recovers`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n' +
             '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n\\n' +
-            'Labelled `impact:high`: .*$'
+            'Adding the `impact:high` label because, .*$'
         )
       );
       expect(
@@ -1121,7 +1121,9 @@ describe('reportFlakySuiteIssues', () => {
       expect(github.addIssueLabels).toHaveBeenCalledWith(42, ['impact:high']);
       expect(github.addIssueComment).toHaveBeenCalledWith(
         42,
-        expect.stringMatching(/^Still flaky on `main`:\n\n- .*\n\nLabelled `impact:high`: /)
+        expect.stringMatching(
+          /^Still flaky on `main`:\n\n- .*\n\nAdding the `impact:high` label because, in the past 7 days, a test failed 49 builds on `main` \(threshold: 40\)\.$/
+        )
       );
       const [[, { body }]] = github.editIssue.mock.calls;
       expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
