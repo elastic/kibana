@@ -5,6 +5,18 @@
 # Beginning of multi stage Dockerfile
 ################################################################################
 
+{{#cloud}}
+################################################################################
+# Build stage `plexus` (proof of concept, not to be merged):
+# Build the PleXus graph engine (Rust) from the sources in plexus_src.tar.gz and
+# unpack the plexus server plugin that starts it as a process of its own.
+################################################################################
+FROM rust:1.100-slim-bookworm AS plexus
+COPY plexus/plexus_src.tar.gz /tmp/plexus_src.tar.gz
+RUN mkdir /plexus && tar -xzf /tmp/plexus_src.tar.gz -C /plexus && \
+    cd /plexus/engine && cargo build --release --locked --bin plexus-cop
+{{/cloud}}
+
 ################################################################################
 # Build stage 0 `builder`:
 # Extract Kibana artifact
@@ -114,6 +126,9 @@ COPY --from=builder --chown=1000:0 /usr/share/kibana /usr/share/kibana
 COPY --from=builder --chown=0:0 /bin/tini /bin/tini
 {{#cloud}}
 COPY --from=builder --chown=0:0 /opt /opt
+# PleXus proof of concept: the engine where the plugin looks for it, and the plugin where Kibana looks for plugins.
+COPY --from=plexus --chown=0:0 /plexus/engine/target/release/plexus-cop /opt/plexus/plexus-cop
+COPY --from=plexus --chown=1000:0 /plexus/plugin /usr/share/kibana/plugins/plexus
 {{/cloud}}
 {{^serverless}}
 # Load reporting fonts

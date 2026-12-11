@@ -121,7 +121,7 @@ describe('HistorySnapshotClient', () => {
     mockInternalEsClient = {} as jest.Mocked<ElasticsearchClient>;
     mockGlobalStateClient = createMockGlobalStateClient();
     mockTaskManager = createMockTaskManager();
-    mockResolveLatestEntitiesIndexName.mockResolvedValue('.entities.v2.latest.default-00001');
+    mockResolveLatestEntitiesIndexName.mockResolvedValue('.entities.v2.latest.default-00002');
     client = createClient();
   });
 

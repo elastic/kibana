@@ -85368,6 +85368,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -85991,6 +86017,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -86646,6 +86698,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -87323,6 +87401,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -88062,6 +88166,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -88685,6 +88815,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -89340,6 +89496,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -90017,6 +90199,32 @@ paths:
                               items:
                                 type: string
                               type: array
+                        blast_radius:
+                          additionalProperties: false
+                          description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                          nullable: true
+                          type: object
+                          properties:
+                            cut_off:
+                              description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                              maximum: 9007199254740991
+                              minimum: 0
+                              nullable: true
+                              type: integer
+                            cut_off_share:
+                              description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                              maximum: 1
+                              minimum: 0
+                              nullable: true
+                              type: number
+                            percentile:
+                              description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                              maximum: 100
+                              minimum: 0
+                              type: number
+                            score:
+                              description: The sum of the entity's contributions to each crown jewel it can reach.
+                              type: number
                         created_by:
                           description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                           type: string
@@ -90756,6 +90964,32 @@ paths:
                                         items:
                                           type: string
                                         type: array
+                                  blast_radius:
+                                    additionalProperties: false
+                                    description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                                    nullable: true
+                                    type: object
+                                    properties:
+                                      cut_off:
+                                        description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                                        maximum: 9007199254740991
+                                        minimum: 0
+                                        nullable: true
+                                        type: integer
+                                      cut_off_share:
+                                        description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                                        maximum: 1
+                                        minimum: 0
+                                        nullable: true
+                                        type: number
+                                      percentile:
+                                        description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                                        maximum: 100
+                                        minimum: 0
+                                        type: number
+                                      score:
+                                        description: The sum of the entity's contributions to each crown jewel it can reach.
+                                        type: number
                                   created_by:
                                     description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                                     type: string
@@ -91379,6 +91613,32 @@ paths:
                                         items:
                                           type: string
                                         type: array
+                                  blast_radius:
+                                    additionalProperties: false
+                                    description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                                    nullable: true
+                                    type: object
+                                    properties:
+                                      cut_off:
+                                        description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                                        maximum: 9007199254740991
+                                        minimum: 0
+                                        nullable: true
+                                        type: integer
+                                      cut_off_share:
+                                        description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                                        maximum: 1
+                                        minimum: 0
+                                        nullable: true
+                                        type: number
+                                      percentile:
+                                        description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                                        maximum: 100
+                                        minimum: 0
+                                        type: number
+                                      score:
+                                        description: The sum of the entity's contributions to each crown jewel it can reach.
+                                        type: number
                                   created_by:
                                     description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                                     type: string
@@ -92034,6 +92294,32 @@ paths:
                                         items:
                                           type: string
                                         type: array
+                                  blast_radius:
+                                    additionalProperties: false
+                                    description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                                    nullable: true
+                                    type: object
+                                    properties:
+                                      cut_off:
+                                        description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                                        maximum: 9007199254740991
+                                        minimum: 0
+                                        nullable: true
+                                        type: integer
+                                      cut_off_share:
+                                        description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                                        maximum: 1
+                                        minimum: 0
+                                        nullable: true
+                                        type: number
+                                      percentile:
+                                        description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                                        maximum: 100
+                                        minimum: 0
+                                        type: number
+                                      score:
+                                        description: The sum of the entity's contributions to each crown jewel it can reach.
+                                        type: number
                                   created_by:
                                     description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                                     type: string
@@ -92711,6 +92997,32 @@ paths:
                                         items:
                                           type: string
                                         type: array
+                                  blast_radius:
+                                    additionalProperties: false
+                                    description: How much of the environment's crown jewels the entity can reach, from the blast radius daily job. Null once a run no longer reaches the entity.
+                                    nullable: true
+                                    type: object
+                                    properties:
+                                      cut_off:
+                                        description: On a choke point only, the most entities it cuts off from any one crown jewel, as a choke node or by a choke link from it. Null on every other entity.
+                                        maximum: 9007199254740991
+                                        minimum: 0
+                                        nullable: true
+                                        type: integer
+                                      cut_off_share:
+                                        description: On a choke point only, the largest share of one crown jewel's reach it cuts off, to 3 decimal places. Comparable across environments of different sizes. Null on every other entity.
+                                        maximum: 1
+                                        minimum: 0
+                                        nullable: true
+                                        type: number
+                                      percentile:
+                                        description: The share of the entities the run reached, of the same entity type, that score strictly lower, as a percentage.
+                                        maximum: 100
+                                        minimum: 0
+                                        type: number
+                                      score:
+                                        description: The sum of the entity's contributions to each crown jewel it can reach.
+                                        type: number
                                   created_by:
                                     description: Identifies which engine created this entity (for example, logs_extraction or risk_score_maintainer).
                                     type: string

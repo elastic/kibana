@@ -16,9 +16,21 @@ import {
 import { ENTITY_METADATA, getEntitiesAlias } from '../../../common/domain/entity_index';
 import { runWithSpan } from '../../telemetry/traces';
 import { searchRelationshipMetadata } from '../../infra/elasticsearch/relationships';
+import { edgesIndex } from '../../infra/elasticsearch/edges';
+import { relationshipArraysIndex } from '../../infra/elasticsearch/relationship_arrays';
+import { openRelationshipsReader } from '../../infra/elasticsearch/relationships_reader';
+import { graphReader, openEntityRowsReader } from '../../infra/elasticsearch/graph_reader';
 import { clearRelationshipIdsByEntitySource } from '../../infra/elasticsearch';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import { EntityStoreNotInstalledError } from '../errors';
+import type {
+  EntityRowsReader,
+  EntityRowsReaderOptions,
+  GraphReader,
+  GraphReaderOptions,
+  RelationshipsReader,
+  RelationshipsReaderOptions,
+} from './types';
 
 // Poll cadence for the background update-by-query behind `clearRelationshipIds`,
 // matching the history-snapshot client's settings for the same helper.
@@ -218,6 +230,75 @@ export class RelationshipsClient {
     }
 
     return result;
+  }
+
+  /**
+   * Runs `run` with a reader over the space's relationships, holding one point in time until
+   * `run` settles, so every read sees the same relationships.
+   */
+  public async withReader<T>(
+    options: RelationshipsReaderOptions,
+    run: (reader: RelationshipsReader) => Promise<T>
+  ): Promise<T> {
+    const { format, kinds } = options;
+    const relationshipsIndex =
+      format === 'arrays'
+        ? await relationshipArraysIndex(
+            this.esClient,
+            await resolveLatestEntitiesIndexName(this.esClient, this.namespace),
+            kinds
+          )
+        : edgesIndex(this.namespace, kinds);
+    const { reader, close } = await openRelationshipsReader(
+      this.esClient,
+      relationshipsIndex,
+      options
+    );
+    try {
+      return await run(reader);
+    } finally {
+      await close();
+    }
+  }
+
+  /**
+   * A reader of the space's whole graph, for a job that holds it in memory: every entity of the
+   * latest entities index, and every relationship of the options' kinds, from the edges index or
+   * the relationship arrays. Each read holds a point in time of its own until it ends.
+   */
+  public async graphReader(options: GraphReaderOptions): Promise<GraphReader> {
+    const { format, kinds } = options;
+    const entitiesIndex = await resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+    const relationshipsIndex =
+      format === 'arrays'
+        ? await relationshipArraysIndex(this.esClient, entitiesIndex, kinds)
+        : edgesIndex(this.namespace, kinds);
+    return graphReader(this.esClient, entitiesIndex, relationshipsIndex, options);
+  }
+
+  /**
+   * Runs `run` with a reader of the space's entities, each with the relationships of the options'
+   * kinds its arrays hold, for a job that reads the graph again on every pass instead of holding
+   * it. One point in time is held until `run` settles, so every read gives the same entities in
+   * the same order.
+   */
+  public async withEntityRowsReader<T>(
+    options: EntityRowsReaderOptions,
+    run: (reader: EntityRowsReader) => Promise<T>
+  ): Promise<T> {
+    const entitiesIndex = await resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+    const arraysIndex = await relationshipArraysIndex(this.esClient, entitiesIndex, options.kinds);
+    const { reader, close } = await openEntityRowsReader(
+      this.esClient,
+      entitiesIndex,
+      arraysIndex,
+      options
+    );
+    try {
+      return await run(reader);
+    } finally {
+      await close();
+    }
   }
 
   /**

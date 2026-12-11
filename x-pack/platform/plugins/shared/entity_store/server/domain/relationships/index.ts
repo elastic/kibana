@@ -6,3 +6,17 @@
  */
 
 export { RelationshipsClient } from './relationships_client';
+export type {
+  EntityRelationships,
+  EntityRowsReader,
+  EntityRowsReaderOptions,
+  GraphEntity,
+  GraphReader,
+  GraphReaderOptions,
+  GraphSearch,
+  Relationship,
+  RelationshipsFormat,
+  RelationshipsReader,
+  RelationshipsReaderOptions,
+  RelationshipsSearch,
+} from './types';

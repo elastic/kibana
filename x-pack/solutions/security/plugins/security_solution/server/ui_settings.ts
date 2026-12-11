@@ -77,6 +77,12 @@ import {
   SUPPRESSION_BEHAVIOR_ON_ALERT_CLOSURE_SETTING_ENUM,
 } from '../common/constants';
 import type { ExperimentalFeatures } from '../common/experimental_features';
+import { BLAST_RADIUS_RELATIONSHIPS_SETTING } from '../common/entity_analytics/blast_radius/constants';
+import {
+  GRAPH_DAILY_JOB_DEFAULT_MODE,
+  GRAPH_DAILY_JOB_MODES,
+  GRAPH_DAILY_JOB_MODE_SETTING,
+} from '../common/entity_analytics/graph_daily_job/constants';
 import { LogLevelSetting } from '../common/api/detection_engine/rule_monitoring';
 
 type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
@@ -367,6 +373,68 @@ export const initUiSettings = (
         category: [APP_ID],
         requiresPageReload: true,
         schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+        technicalPreview: true,
+      },
+    }),
+    ...((experimentalFeatures.entityAnalyticsBlastRadius ||
+      experimentalFeatures.entityAnalyticsGraphDailyJob) && {
+      [BLAST_RADIUS_RELATIONSHIPS_SETTING]: {
+        name: i18n.translate('xpack.securitySolution.uiSettings.blastRadiusRelationshipsLabel', {
+          defaultMessage: 'Blast radius relationships',
+        }),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.blastRadiusRelationshipsDescription',
+          {
+            defaultMessage:
+              'Where the blast radius and graph daily jobs read relationships from in this space: the edges index, with one document per relationship, or the relationship arrays on each entity. Takes effect from the next run.',
+          }
+        ),
+        type: 'select',
+        value: 'edges',
+        options: ['edges', 'arrays'],
+        optionLabels: {
+          edges: i18n.translate('xpack.securitySolution.uiSettings.blastRadiusRelationshipsEdges', {
+            defaultMessage: 'Edges index',
+          }),
+          arrays: i18n.translate(
+            'xpack.securitySolution.uiSettings.blastRadiusRelationshipsArrays',
+            { defaultMessage: 'Relationship arrays' }
+          ),
+        },
+        schema: schema.oneOf([schema.literal('edges'), schema.literal('arrays')]),
+        category: [APP_ID],
+        requiresPageReload: false,
+        solutionViews: ['classic', 'security'],
+        technicalPreview: true,
+      },
+    }),
+    ...(experimentalFeatures.entityAnalyticsGraphDailyJob && {
+      [GRAPH_DAILY_JOB_MODE_SETTING]: {
+        name: i18n.translate('xpack.securitySolution.uiSettings.graphDailyJobModeLabel', {
+          defaultMessage: 'Graph daily job mode',
+        }),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.graphDailyJobModeDescription',
+          {
+            defaultMessage:
+              'How the graph daily job reads the graph in this space: left in Elasticsearch and read again on every pass, which keeps Kibana memory low, or read once into Kibana memory, which is faster and needs a Kibana sized for the graph. Takes effect from the next run.',
+          }
+        ),
+        type: 'select',
+        value: GRAPH_DAILY_JOB_DEFAULT_MODE,
+        options: [...GRAPH_DAILY_JOB_MODES],
+        optionLabels: {
+          passes: i18n.translate('xpack.securitySolution.uiSettings.graphDailyJobModePasses', {
+            defaultMessage: 'Graph left in Elasticsearch',
+          }),
+          memory: i18n.translate('xpack.securitySolution.uiSettings.graphDailyJobModeMemory', {
+            defaultMessage: 'Graph held in Kibana memory',
+          }),
+        },
+        schema: schema.oneOf([schema.literal('passes'), schema.literal('memory')]),
+        category: [APP_ID],
+        requiresPageReload: false,
         solutionViews: ['classic', 'security'],
         technicalPreview: true,
       },
