@@ -85,7 +85,7 @@ describe('collectMetrics', () => {
 
     const docs = await collectMetrics({
       esUrl: manifest.project.esUrl,
-      credentials: { username: 'u', password: 'p' },
+      auth: { Authorization: 'ApiKey test' },
       queries: [
         { name: 'first', description: '', esql: 'FROM a' },
         { name: 'second', description: '', esql: 'FROM b' },
@@ -98,6 +98,36 @@ describe('collectMetrics', () => {
       { ...labels, metric: 'first', error: '400: reserved for system operations' },
       { ...labels, metric: 'second', alerts: 7 },
     ]);
+  });
+});
+
+describe('collectMetrics with a missing index', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('counts an index that does not exist yet as no rows rather than an error', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: { type: 'verification_exception', reason: 'Unknown index [x]' },
+          }),
+          { status: 400 }
+        )
+      );
+
+    const docs = await collectMetrics({
+      esUrl: manifest.project.esUrl,
+      auth: { Authorization: 'ApiKey test' },
+      queries: [{ name: 'first', description: '', esql: 'FROM x' }],
+      labels,
+      log: new ToolingLog(),
+    });
+
+    expect(docs).toEqual([]);
   });
 });
 

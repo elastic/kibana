@@ -30,22 +30,55 @@ project's internal credentials when it needs them. `collect` can run more than o
 every few hours during a long run; every row carries the run id, LLM mode, trigger rate, Kibana
 image and window.
 
-To set up a stack the runner did not create, such as a local serverless one, pass its URLs. Its
-credentials come from `ALERTZERO_PERF_TARGET_USERNAME` and `ALERTZERO_PERF_TARGET_PASSWORD`, no
-Cloud API key is needed, and `down` leaves the stack running:
+To set up a stack the runner did not create, pass its URLs. No Cloud API key is needed, and `down`
+leaves the stack running. Geneve runs on obvious-controller, so it cannot reach a local stack; use
+`--skip-load` there.
+
+### Authentication
+
+Serverless Kibana only creates the Worker service accounts for a UIAM credential (`essu_…`), and
+refuses basic auth with "Provided credential is not compatible with UIAM". The runner therefore
+authenticates Kibana and Elasticsearch separately:
+
+- With `ALERTZERO_PERF_TARGET_API_KEY` set, both get `Authorization: ApiKey <key>`. On QA this is a
+  Cloud API key granted Cloud, Elasticsearch and Kibana API access to the project.
+- Otherwise Elasticsearch gets basic auth: the reset internal credentials for a project the runner
+  created, or `ALERTZERO_PERF_TARGET_USERNAME` and `ALERTZERO_PERF_TARGET_PASSWORD` for an existing
+  target. Kibana gets the same, except on a local target, where the runner logs in through the
+  mock IdP as `admin`, as Scout does.
+
+### Local serverless stack
+
+Service accounts are off by default in serverless and AlertZero is a Complete tier feature, so
+start Kibana with both:
 
 ```sh
-node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --skip-load \
-  --kibana-url http://localhost:5601 --es-url http://localhost:9200
+node scripts/es serverless --projectType security
+node scripts/kibana --dev --serverless=security --xpack.security.serviceAccounts.enabled=true \
+  '--xpack.securitySolutionServerless.productTypes=[{"product_line":"security","product_tier":"complete"},{"product_line":"endpoint","product_tier":"complete"},{"product_line":"cloud","product_tier":"complete"}]'
+node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/start.cjs --port 8090
 ```
 
-Geneve runs on obvious-controller, so it cannot reach a local stack; use `--skip-load` there.
+Local serverless Elasticsearch serves HTTPS with the dev CA, which Node has to trust:
+
+```sh
+export NODE_EXTRA_CA_CERTS=src/platform/packages/shared/kbn-dev-utils/certs/ca.crt
+export ALERTZERO_PERF_TARGET_USERNAME=elastic_serverless ALERTZERO_PERF_TARGET_PASSWORD=changeme
+export ALERTZERO_PERF_MOCK_LLM_URL=http://127.0.0.1:8090/v1/chat/completions
+export ALERTZERO_PERF_MOCK_LLM_API_KEY=<the key the mock was started with>
+node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --skip-load \
+  --kibana-url http://localhost:5601 --es-url https://localhost:9200
+```
+
+`up` can run again against the same target: it reuses the mock connector and service accounts,
+and skips advanced settings a `uiSettings.overrides` entry pins.
 
 `up` does the following:
 
 1. Creates the project through the Cloud serverless API (optionally with `--kibana-image` to test a
    PR build) and waits for it to initialize.
-2. Enables AlertZero and token usage tracking.
+2. Enables AlertZero, Context Engine (Rule Coverage records its decisions there) and token usage
+   tracking.
 3. For mock runs, creates an OpenAI compatible connector for the mock LLM and pins the efficient,
    balanced, frontier and template tiers to it.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
@@ -59,7 +92,9 @@ Geneve runs on obvious-controller, so it cannot reach a local stack; use `--skip
 
 | Variable | Needed for |
 | --- | --- |
-| `ALERTZERO_PERF_CLOUD_API_KEY` | every command; a Cloud API key for the AlertZeroQA organization |
+| `ALERTZERO_PERF_CLOUD_API_KEY` | projects the runner creates; a Cloud API key for the QA organization |
+| `ALERTZERO_PERF_TARGET_API_KEY` | optional; authenticates Kibana and Elasticsearch, see Authentication |
+| `ALERTZERO_PERF_TARGET_USERNAME`, `ALERTZERO_PERF_TARGET_PASSWORD` | existing targets without an API key |
 | `ALERTZERO_PERF_CLOUD_API_URL` | defaults to `https://console.qa.cld.elstc.co` |
 | `ALERTZERO_PERF_MOCK_LLM_URL`, `ALERTZERO_PERF_MOCK_LLM_API_KEY` | mock runs; a mock LLM the project can reach |
 | `ALERTZERO_PERF_GENEVE_SECRET` | runs with load; a Secret Manager secret your obc principal can read |
@@ -89,11 +124,18 @@ secret.
 
 ## Open questions
 
-- Whether `POST /internal/security/service_account` accepts the reset internal credentials on
-  serverless, or needs a session.
-- Whether ES|QL over `.kibana-event-log-*`, `.workflows-executions` and
-  `.kibana-inference-token-usage` is allowed with those credentials on serverless. A rejected query
-  is stored as an error row and does not end the collection.
+- On QA: whether the Cloud API key, granted Elasticsearch and Kibana API access, is accepted as the
+  UIAM credential for creating service accounts, and whether ES|QL over the system indices is
+  allowed with it. Locally both work: `elastic_serverless` can query them, and the mock IdP admin
+  session can create service accounts. A rejected query is stored as an error row and does not end
+  the collection. An index that does not exist yet, such as the token usage data stream before the
+  first tracked call, counts as no rows.
+- Without an API key, a project the runner creates falls back to the reset internal credentials,
+  which UIAM refuses for service accounts, so `up` stops at the Workers step.
+- On a local stack, workflow steps that call Kibana as the Worker's service account (alert triage's
+  runtime config, rule tuning's rule read) answer 404, while the same routes answer the superuser.
+  Attack discovery and forensics complete. The local UIAM setup is the likely cause, since the
+  runner is out of the loop once a Worker runs; this needs checking on QA.
 - The mock LLM is to be hosted permanently on Cloud Run, so any test can point a connector at it;
   until then `ALERTZERO_PERF_MOCK_LLM_URL` can point at any host the project can reach.
 - CPU and memory: serverless does not expose them to the project. Security Engineering

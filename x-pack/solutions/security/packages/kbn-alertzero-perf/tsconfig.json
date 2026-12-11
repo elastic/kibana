@@ -19,6 +19,7 @@
     "@kbn/dev-cli-runner",
     "@kbn/kbn-client",
     "@kbn/management-settings-ids",
+    "@kbn/test-saml-auth",
     "@kbn/tooling-log",
     "@kbn/zod"
   ]

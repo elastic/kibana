@@ -23,6 +23,7 @@ export const ENV = {
   resultsIndex: 'ALERTZERO_PERF_RESULTS_INDEX',
   targetUsername: 'ALERTZERO_PERF_TARGET_USERNAME',
   targetPassword: 'ALERTZERO_PERF_TARGET_PASSWORD',
+  targetApiKey: 'ALERTZERO_PERF_TARGET_API_KEY',
 } as const;
 
 type EnvName = (typeof ENV)[keyof typeof ENV];

@@ -6,7 +6,7 @@
  */
 
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { ProjectCredentials } from '../cloud_projects';
+import type { AuthHeaders } from '../auth';
 import type { RunManifest } from '../manifest';
 import type { MetricQuery, RunWindow } from './queries';
 
@@ -25,23 +25,17 @@ export interface ResultsStore {
   index: string;
 }
 
-const basicAuth = ({ username, password }: ProjectCredentials): string =>
-  `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
-
-const runEsql = async (
-  esUrl: string,
-  credentials: ProjectCredentials,
-  esql: string
-): Promise<EsqlResponse> => {
+const runEsql = async (esUrl: string, auth: AuthHeaders, esql: string): Promise<EsqlResponse> => {
   const response = await fetch(`${esUrl.replace(/\/$/, '')}/_query?format=json`, {
     method: 'POST',
-    headers: { Authorization: basicAuth(credentials), 'Content-Type': 'application/json' },
+    headers: { ...auth, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: esql }),
   });
-  if (!response.ok) {
-    throw new Error(`${response.status}: ${(await response.text()).slice(0, 500)}`);
-  }
-  return (await response.json()) as EsqlResponse;
+  if (response.ok) return (await response.json()) as EsqlResponse;
+  const text = await response.text();
+  // Some indices only come into being with their first document, e.g. at the first token usage.
+  if (response.status === 400 && text.includes('Unknown index')) return { columns: [], values: [] };
+  throw new Error(`${response.status}: ${text.slice(0, 500)}`);
 };
 
 /** Labels every row with the run, so runs stay comparable after their projects are deleted. */
@@ -77,13 +71,13 @@ export const toResultDocs = (
 /** Runs every query; one failing query is recorded as an error row instead of ending the run. */
 export const collectMetrics = async ({
   esUrl,
-  credentials,
+  auth,
   queries,
   labels,
   log,
 }: {
   esUrl: string;
-  credentials: ProjectCredentials;
+  auth: AuthHeaders;
   queries: MetricQuery[];
   labels: ResultDoc;
   log: ToolingLog;
@@ -91,7 +85,7 @@ export const collectMetrics = async ({
   const docs: ResultDoc[] = [];
   for (const { name, esql } of queries) {
     try {
-      const response = await runEsql(esUrl, credentials, esql);
+      const response = await runEsql(esUrl, auth, esql);
       log.info(`${name}: ${response.values.length} rows`);
       docs.push(...toResultDocs(labels, name, response));
     } catch (error) {
