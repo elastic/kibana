@@ -131,6 +131,8 @@ const placeholdersFor = (key: string): readonly string[] => [
   'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
   // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
   'https://contract-mock.zslogin.net/oauth2/v1/token',
+  // For schemas that allow only fixed token URLs, such as Cisco Secure Access's regional ones.
+  'https://api.sse.cisco.com/auth/v2/token',
   'contract-mock@example.com',
   samplePrivateKey(),
 ];

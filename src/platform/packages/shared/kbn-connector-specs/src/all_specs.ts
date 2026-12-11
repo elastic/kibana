@@ -124,3 +124,4 @@ export * from './specs/abnormal_security/abnormal_security';
 export * from './specs/cisco_fmc/cisco_fmc';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/cato/cato';
+export * from './specs/cisco_secure_access/cisco_secure_access';

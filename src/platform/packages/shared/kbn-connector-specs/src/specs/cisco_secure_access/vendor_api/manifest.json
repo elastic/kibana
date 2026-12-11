@@ -1,0 +1,335 @@
+{
+  "operations": {
+    "addDestination": [
+      {
+        "method": "post",
+        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
+        "source": "sse"
+      }
+    ],
+    "createDestinationList": [
+      {
+        "method": "post",
+        "path": "/policies/v2/destinationlists",
+        "source": "sse"
+      }
+    ],
+    "deleteDestinationList": [
+      {
+        "method": "delete",
+        "path": "/policies/v2/destinationlists/{destinationListId}",
+        "source": "sse"
+      }
+    ],
+    "disconnectVpnUser": [
+      {
+        "method": "put",
+        "path": "/admin/v2/vpn/userConnections",
+        "source": "sse"
+      }
+    ],
+    "getDomainIntel": [
+      {
+        "method": "get",
+        "path": "/investigate/v2/domains/categorization/{domain}",
+        "source": "sse"
+      }
+    ],
+    "getDomainRisk": [
+      {
+        "method": "get",
+        "path": "/investigate/v2/domains/risk-score/{domain}",
+        "source": "sse"
+      }
+    ],
+    "getIpAsn": [
+      {
+        "method": "get",
+        "path": "/investigate/v2/bgp_routes/ip/{ip}/as_for_ip.json",
+        "source": "sse"
+      }
+    ],
+    "getIpIntel": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 500,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "records",
+            "totalPath": "pageInfo.totalNumRecords"
+          },
+          "style": "offset"
+        },
+        "path": "/investigate/v2/pdns/ip/{ip}",
+        "source": "sse"
+      }
+    ],
+    "getSummary": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/summary",
+        "source": "sse"
+      }
+    ],
+    "getUrlIntel": [
+      {
+        "method": "get",
+        "path": "/investigate/v2/domains/categorization/{domain}",
+        "source": "sse"
+      }
+    ],
+    "listAccessPolicies": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results",
+            "totalPath": "meta.totalRulesFiltered"
+          },
+          "style": "offset"
+        },
+        "path": "/policies/v2/rules",
+        "source": "sse"
+      }
+    ],
+    "listActivity": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/activity/dns",
+        "source": "sse"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/activity/firewall",
+        "source": "sse"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/activity/proxy",
+        "source": "sse"
+      }
+    ],
+    "listDestinationLists": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/policies/v2/destinationlists",
+        "source": "sse"
+      },
+      {
+        "method": "get",
+        "path": "/policies/v2/destinationlists/{destinationListId}",
+        "source": "sse"
+      }
+    ],
+    "listDestinations": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
+        "source": "sse"
+      }
+    ],
+    "listDeviceCertificates": [
+      {
+        "method": "get",
+        "path": "/admin/v2/ztna/users/{userId}/deviceCertificates",
+        "source": "sse"
+      }
+    ],
+    "listTopCategories": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/top-categories",
+        "source": "sse"
+      }
+    ],
+    "listTopDestinations": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/top-destinations",
+        "source": "sse"
+      }
+    ],
+    "listTopIdentities": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/top-identities",
+        "source": "sse"
+      }
+    ],
+    "listTopThreats": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/top-threats",
+        "source": "sse"
+      }
+    ],
+    "listUsers": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "offset"
+        },
+        "path": "/identities",
+        "source": "sse"
+      }
+    ],
+    "listVpnSessions": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/admin/v2/vpn/userConnections",
+        "source": "sse"
+      }
+    ],
+    "removeDestination": [
+      {
+        "method": "delete",
+        "path": "/policies/v2/destinationlists/{destinationListId}/destinations/remove",
+        "source": "sse"
+      }
+    ],
+    "revokeDeviceTrust": [
+      {
+        "method": "delete",
+        "path": "/admin/v2/ztna/users/{userId}/devices/{deviceId}",
+        "source": "sse"
+      }
+    ]
+  },
+  "sources": {
+    "sse": {
+      "apiVersion": "v2.0.202605140830",
+      "fetchedAt": "2026-12-08T10:03:44.337Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/CiscoDevNet/cisco-secure-access-python-sdk/main/openapi-spec.yaml"
+    }
+  }
+}
