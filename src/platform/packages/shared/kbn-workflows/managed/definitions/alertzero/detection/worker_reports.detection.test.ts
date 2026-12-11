@@ -10,6 +10,7 @@
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
   ALERTZERO_RULE_TUNING_WORKER_WORKFLOW,
 } from '..';
@@ -26,6 +27,20 @@ import {
   topLevelSteps,
 } from '../worker_reports.test_helpers';
 import type { YamlStep } from '../worker_reports.test_helpers';
+
+/** The id the proposal gate returns in these runs. */
+const PROPOSAL_ID = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+
+/** Names of the steps that create a proposal, except the proposal to allow analysis. */
+const changeProposalSteps = (steps: YamlStep[]): string[] =>
+  allSteps(steps)
+    .filter(
+      ({ name, type, with: input }) =>
+        type === 'workflow.execute' &&
+        input?.['workflow-id'] === ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID &&
+        name !== 'propose_entry'
+    )
+    .map(({ name }) => name);
 
 /**
  * The Rule Tuning and Rule Coverage Workers' reports (`alertzero.reportWorkerOutcome`), rendered
@@ -513,6 +528,7 @@ describe('Rule Tuning outcome reports', () => {
                     applied,
                     approved: decision === 'approved',
                     dismissed: decision === 'dismissed',
+                    proposal_id: PROPOSAL_ID,
                   },
                 },
               }
@@ -545,6 +561,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -571,6 +588,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'dismissed',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -589,6 +607,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -613,6 +632,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'undecided',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -631,6 +651,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'none',
           entry_gate: 'skipped',
           investigation_id: '',
+          proposal_id: '',
           rule_source: '',
           rule_type: '',
           rule_unavailable: true,
@@ -649,6 +670,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -668,6 +690,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -706,6 +729,25 @@ describe('Rule Tuning outcome reports', () => {
           reviewContext({ decision: 'approved', rule: { ...rule, type: 'query' } })
         )
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
+    });
+
+    it.each(changeProposalSteps(steps))(
+      'records the proposal id from %s when that step ran',
+      (step) => {
+        expect(
+          renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+            steps: { [step]: { output: { proposalId: PROPOSAL_ID } } },
+          })
+        ).toBe(PROPOSAL_ID);
+      }
+    );
+
+    it('records no proposal id when no proposal step ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+          steps: {},
+        })
+      ).toBe('');
     });
 
     it('sends no text the model wrote', () => {
@@ -1005,6 +1047,7 @@ describe('Rule Coverage outcome reports', () => {
       entry_gate: 'skipped',
       investigation_id: INVESTIGATION_ID,
       ki_processed: false,
+      proposal_id: '',
       rule_created: false,
       rule_source: '',
       rule_type: '',
@@ -1038,7 +1081,9 @@ describe('Rule Coverage outcome reports', () => {
               type: 'new_terms',
             },
           },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: true, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           refetch_rule: { output: { enabled: true, id: 'rule-so-id', type: 'new_terms' } },
           resolve_outcome: {
             output: { enable_approved_not_applied: false, install_approved_not_applied: false },
@@ -1046,6 +1091,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           applied: true,
           decision: 'approved',
           ki_processed: true,
@@ -1198,6 +1244,24 @@ describe('Rule Coverage outcome reports', () => {
       ],
     ])('renders %s', (_scenario, context, expected) => {
       expect(renderReport(report, context)).toEqual(expected);
+    });
+
+    // The rule creation workflow returns the id as `proposal_id`, the gate as `proposalId`.
+    it.each([
+      ...changeProposalSteps(steps).map((step) => [step, 'proposalId']),
+      ['run_rule_creation', 'proposal_id'],
+    ])('records the proposal id from %s when it ran', (step, outputKey) => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, {
+          steps: { [step]: { output: { [outputKey]: PROPOSAL_ID } } },
+        })
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('records no proposal id when no proposal ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, { steps: {} })
+      ).toBe('');
     });
 
     it('sends the free-text outputs only as flags', () => {

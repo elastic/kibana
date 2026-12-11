@@ -20,6 +20,7 @@ export const RULE_TUNING_EVENT_FIXTURES: RuleTuningTelemetryEventPayloads = {
     decision: 'approved',
     entry_gate: 'approved',
     investigation_id: '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f',
+    proposal_id: '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a',
     rule_source: 'custom',
     rule_type: 'esql',
     rule_unavailable: false,
