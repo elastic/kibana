@@ -45,7 +45,7 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), list: jest.fn() };
+  const aiIndexService = { get: jest.fn(), list: jest.fn(), listPage: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -62,6 +62,7 @@ describe('AiIndexDataReadService', () => {
     auditLogger.log.mockReset();
     aiIndexService.get.mockReset();
     aiIndexService.list.mockReset();
+    aiIndexService.listPage.mockReset();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
     exportAiIndexMock.mockReset();
@@ -391,6 +392,63 @@ describe('AiIndexDataReadService', () => {
       aiIndexService.list.mockRejectedValue(new Error('boom'));
 
       await expect(service.list()).rejects.toThrow('boom');
+
+      expect(filterReadableAiIndicesMock).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+          error: { code: 'Error', message: 'boom' },
+        })
+      );
+    });
+  });
+
+  describe('listPage', () => {
+    const withId = (id: string): AiIndexItem => ({ ...aiIndex, id });
+    const registry = ['readable', 'forbidden'].map(withId);
+
+    it('filters the page to readable entries, keeping the registry total', async () => {
+      aiIndexService.listPage.mockResolvedValue({ items: registry, total: 250 });
+      filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
+
+      const { aiIndices, total } = await service.listPage({
+        page: 3,
+        perPage: 20,
+        search: 'read',
+      });
+
+      expect(aiIndexService.listPage).toHaveBeenCalledWith('marketing', {
+        page: 3,
+        perPage: 20,
+        search: 'read',
+      });
+      expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
+        esClient,
+        aiIndices: registry,
+        logger,
+      });
+      expect(aiIndices.map(({ id }) => id)).toEqual(['readable']);
+      expect(total).toBe(250);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'success' }),
+        })
+      );
+    });
+
+    it('reads the whole first page when given no options', async () => {
+      aiIndexService.listPage.mockResolvedValue({ items: [], total: 0 });
+      filterReadableAiIndicesMock.mockResolvedValue([]);
+
+      await service.listPage();
+
+      expect(aiIndexService.listPage).toHaveBeenCalledWith('marketing', {});
+    });
+
+    it('audit-logs failure and rethrows', async () => {
+      aiIndexService.listPage.mockRejectedValue(new Error('boom'));
+
+      await expect(service.listPage()).rejects.toThrow('boom');
 
       expect(filterReadableAiIndicesMock).not.toHaveBeenCalled();
       expect(auditLogger.log).toHaveBeenCalledWith(

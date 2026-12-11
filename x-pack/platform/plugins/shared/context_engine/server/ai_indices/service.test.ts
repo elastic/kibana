@@ -79,11 +79,12 @@ interface SearchHitInput {
   _primary_term?: number;
 }
 
-const searchResponse = (hits: SearchHitInput[] = []) => ({
+const searchResponse = (hits: SearchHitInput[] = [], total: number = hits.length) => ({
   took: 1,
   timed_out: false,
   _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
   hits: {
+    total: { value: total, relation: 'eq' as const },
     hits: hits.map((hit) => ({
       _index: AI_INDICES_INDEX,
       ...hit,
@@ -133,6 +134,12 @@ describe('AiIndexService', () => {
   const mockSearchHits = (...hits: SearchHitInput[]) => {
     storageClient.search.mockResolvedValue(
       searchResponse(hits) as Awaited<ReturnType<AiIndexStorageClient['search']>>
+    );
+  };
+
+  const mockSearchPage = (total: number, ...hits: SearchHitInput[]) => {
+    storageClient.search.mockResolvedValue(
+      searchResponse(hits, total) as Awaited<ReturnType<AiIndexStorageClient['search']>>
     );
   };
 
@@ -1904,8 +1911,9 @@ describe('AiIndexService', () => {
       await service.list(DEFAULT_SPACE);
 
       expect(storageClient.search).toHaveBeenCalledWith({
+        from: 0,
         size: 100,
-        track_total_hits: false,
+        track_total_hits: true,
         query: createSpaceDslFilter(DEFAULT_SPACE),
         sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
       });
@@ -2143,6 +2151,146 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem({ ...documentWithoutTraces, traces: [] }),
       ]);
+    });
+  });
+
+  describe('listPage', () => {
+    const createServiceWithManaged = (ensure: jest.Mock) =>
+      new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        managedBootstrap: {
+          isManaged: (id) => id === 'elastic',
+          getManagedIds: () => ['elastic'],
+          getRegistration: () => undefined,
+          ensure,
+        },
+      });
+
+    it('offsets the read by the page and reports the matching total', async () => {
+      mockSearchPage(250, storedHit(aiIndexDocument));
+
+      await expect(service.listPage(DEFAULT_SPACE, { page: 3, perPage: 20 })).resolves.toEqual({
+        items: [toHttpItem(aiIndexDocument)],
+        total: 250,
+      });
+      expect(storageClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 40, size: 20, track_total_hits: true })
+      );
+    });
+
+    it('defaults to the first page of the maximum size', async () => {
+      mockSearchPage(1, storedHit(aiIndexDocument));
+
+      await service.listPage(DEFAULT_SPACE);
+
+      expect(storageClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 0, size: MAX_AI_INDICES })
+      );
+    });
+
+    it('matches the search against the id, the destination and the description', async () => {
+      mockSearchPage(1, storedHit(aiIndexDocument));
+
+      await service.listPage(DEFAULT_SPACE, { search: 'Support' });
+
+      expect(storageClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                createSpaceDslFilter(DEFAULT_SPACE),
+                {
+                  bool: {
+                    should: [
+                      { wildcard: { id: { value: '*Support*', case_insensitive: true } } },
+                      {
+                        wildcard: {
+                          'dest.value': { value: '*Support*', case_insensitive: true },
+                        },
+                      },
+                      { match_phrase: { description: 'Support' } },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('takes wildcard characters in the search literally', async () => {
+      mockSearchPage(0);
+
+      await service.listPage(DEFAULT_SPACE, { search: 'a*b?c\\d' });
+
+      const [[{ query }]] = storageClient.search.mock.calls;
+      expect(query).toMatchObject({
+        bool: {
+          filter: [
+            expect.anything(),
+            {
+              bool: {
+                should: [
+                  { wildcard: { id: { value: '*a\\*b\\?c\\\\d*', case_insensitive: true } } },
+                  expect.anything(),
+                  expect.anything(),
+                ],
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    it('bootstraps nothing when the page is filtered by a search', async () => {
+      const ensure = jest.fn();
+      mockSearchPage(0);
+      service = createServiceWithManaged(ensure);
+
+      await expect(service.listPage(DEFAULT_SPACE, { search: 'elastic' })).resolves.toEqual({
+        items: [],
+        total: 0,
+      });
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('bootstraps nothing past the first page', async () => {
+      const ensure = jest.fn();
+      mockSearchPage(0);
+      service = createServiceWithManaged(ensure);
+
+      await service.listPage(DEFAULT_SPACE, { page: 2, perPage: 20 });
+
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-reads the same page after bootstrapping a managed AI index into it', async () => {
+      const managedDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'elastic',
+        managed: true,
+      };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(
+        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
+      );
+      service = createServiceWithManaged(ensure);
+
+      await expect(service.listPage(DEFAULT_SPACE, { perPage: 20 })).resolves.toEqual({
+        items: [toHttpItem(managedDocument)],
+        total: 1,
+      });
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ from: 0, size: 20 })
+      );
     });
   });
 

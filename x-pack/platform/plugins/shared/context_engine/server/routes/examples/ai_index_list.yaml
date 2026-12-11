@@ -5,8 +5,9 @@ responses:
         examples:
           listAiIndicesResponseExample:
             summary: "AI Indices the caller can read"
-            description: "Example response listing the AI Indices the caller can read"
+            description: "Example response listing the first page of AI Indices the caller can read"
             value:
+              total: 1
               ai_indices:
                 - id: customer_support
                   description: Knowledge about customer support cases.
@@ -21,6 +22,17 @@ responses:
                   traces: []
                   date_created: "2026-09-22T12:00:00.000Z"
                   date_modified: "2026-09-22T12:00:00.000Z"
+  400:
+    content:
+      application/json:
+        examples:
+          perPageTooLargeExample:
+            summary: "Page size out of bounds"
+            description: "The requested page size is above the maximum"
+            value:
+              statusCode: 400
+              error: Bad Request
+              message: "[request query.per_page]: Value must be equal to or lower than [100]."
   403:
     content:
       application/json:
@@ -47,8 +59,8 @@ x-codeSamples:
   - lang: curl
     source: |
       curl \
-        -X GET "${KIBANA_URL}/api/context_engine/ai_index" \
+        -X GET "${KIBANA_URL}/api/context_engine/ai_index?page=1&per_page=20&search=support" \
         -H "Authorization: ApiKey ${API_KEY}"
   - lang: Console
     source: |
-      GET kbn:/api/context_engine/ai_index
+      GET kbn:/api/context_engine/ai_index?page=1&per_page=20&search=support
