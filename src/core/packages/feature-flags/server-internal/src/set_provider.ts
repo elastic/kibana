@@ -9,30 +9,26 @@
 
 import type { Logger } from '@kbn/logging';
 import { type Provider, OpenFeature } from '@openfeature/server-sdk';
-import pRetry from 'p-retry';
 
 /**
- * Handles the setting of the Feature Flags provider and any retries that may be required.
+ * Sets the Feature Flags provider and logs the outcome of its initialization.
  * This method is intentionally synchronous (no async/await) to avoid holding Kibana's startup on the feature flags setup.
+ *
+ * A failed initialization is not retried: OpenFeature ignores setting the same provider instance again.
+ * Providers keep connecting in the background instead, and emit `PROVIDER_READY` once they recover.
  * @param provider The OpenFeature provider to set up.
  * @param logger You know, for logging.
  */
-export function setProviderWithRetries(provider: Provider, logger: Logger): Promise<void> {
-  return pRetry(() => OpenFeature.setProviderAndWait(provider), {
-    retries: 5,
-    onFailedAttempt: (error) => {
-      logger.warn(
-        `Failed to set up the feature flags provider: ${error.message}. Retrying ${error.retriesLeft} times more...`,
+export function setProvider(provider: Provider, logger: Logger): Promise<void> {
+  return OpenFeature.setProviderAndWait(provider).then(
+    () => {
+      logger.info('Feature flags provider successfully set up.');
+    },
+    (error) => {
+      logger.error(
+        `Failed to set up the feature flags provider: ${error.message}. Flags may evaluate to their default values until it recovers.`,
         { error }
       );
-    },
-  })
-    .then(() => {
-      logger.info('Feature flags provider successfully set up.');
-    })
-    .catch((error) => {
-      logger.error(`Failed to set up the feature flags provider: ${error.message}`, {
-        error,
-      });
-    });
+    }
+  );
 }
