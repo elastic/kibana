@@ -98,5 +98,5 @@ export const useEntitySparklines = ({
   );
 
   const result = toFetchResult(state, NO_SERIES);
-  return { ...result, loading: result.loading };
+  return { ...result, loading: result.loading || isListLoading };
 };
