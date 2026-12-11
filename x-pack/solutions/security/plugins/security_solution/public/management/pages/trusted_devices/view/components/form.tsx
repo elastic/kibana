@@ -379,22 +379,26 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
 
     // The search text is tracked together with the field it was typed for, so switching
     // the field immediately falls back to an empty query instead of reusing the old one.
+    // Only typed text waits for the debounce; a cleared search applies right away.
     const [search, setSearch] = useState({ field, value: '' });
     const [debouncedSearch, setDebouncedSearch] = useState(search);
     useDebounce(() => setDebouncedSearch(search), 500, [search]);
-    const query = debouncedSearch.field === field ? debouncedSearch.value : '';
+    const query =
+      search.field === field && search.value !== '' && debouncedSearch.field === field
+        ? debouncedSearch.value
+        : '';
 
     const {
       data: defaultSuggestions,
       isInitialLoading: isLoadingDefaultSuggestions,
-      isError: isDefaultSuggestionsError,
+      isSuccess: isDefaultSuggestionsLoaded,
     } = useGetTrustedDeviceSuggestions({ field, enabled: suggestionsEnabled });
-    // If the field's default list failed (already reported with a toast), typed searches would
-    // fail too and stack one more toast per search, so they're skipped for that field.
+    // Typed searches only run once the field's default list has loaded. While it fails, or is being
+    // retried after a failure, typed searches would fail too and add one more toast per search.
     const { data: querySuggestions } = useGetTrustedDeviceSuggestions({
       field,
       query,
-      enabled: suggestionsEnabled && query !== '' && !isDefaultSuggestionsError,
+      enabled: suggestionsEnabled && query !== '' && isDefaultSuggestionsLoaded,
     });
 
     // While a refined search (same field, typed text extended) loads, the previous results stay

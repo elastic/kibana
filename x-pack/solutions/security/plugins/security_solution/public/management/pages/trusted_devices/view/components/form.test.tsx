@@ -196,6 +196,7 @@ describe('Trusted devices form', () => {
     (useGetTrustedDeviceSuggestions as jest.Mock).mockReturnValue({
       data: [],
       isLoading: false,
+      isSuccess: true,
       isError: false,
       error: null,
     });
@@ -1050,27 +1051,58 @@ describe('Trusted devices form', () => {
       );
     });
 
-    it('should not search typed text when the default suggestions failed to load', async () => {
-      (useGetTrustedDeviceSuggestions as jest.Mock)
-        .mockImplementation(({ query = '' }) => ({
-          data: undefined,
-          isInitialLoading: false,
-          isError: query === '',
-          error: query === '' ? new Error('boom') : null,
-        }))
-        .mockClear();
+    it.each([
+      ['failed', { isInitialLoading: false, isError: true, error: new Error('boom') }],
+      ['is being retried after a failure', { isInitialLoading: true, isError: false, error: null }],
+    ])(
+      'should not search typed text while the default suggestions request %s',
+      async (_, defaultSuggestionsState) => {
+        (useGetTrustedDeviceSuggestions as jest.Mock)
+          .mockImplementation(({ query = '' }) =>
+            query === ''
+              ? { data: undefined, isSuccess: false, ...defaultSuggestionsState }
+              : { data: undefined, isSuccess: false, isError: false, error: null }
+          )
+          .mockClear();
+
+        await render();
+        await userEvent.type(getEntryValueField(), 'abc');
+
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'abc', enabled: false })
+          )
+        );
+        expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'abc', enabled: true })
+        );
+      }
+    );
+
+    it('should start from an empty search when switching back to a previously searched field', async () => {
+      const hookMock = useGetTrustedDeviceSuggestions as jest.Mock;
+      const selectField = async (field: TrustedDeviceConditionEntryField) => {
+        await userEvent.click(getEntryFieldSelect());
+        await userEvent.click(screen.getByRole('option', { name: CONDITION_FIELD_TITLE[field] }));
+        rerenderWithLatestProps();
+      };
 
       await render();
       await userEvent.type(getEntryValueField(), 'abc');
-
       await waitFor(() =>
-        expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
-          expect.objectContaining({ query: 'abc', enabled: false })
-        )
+        expect(hookMock).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'abc' }))
       );
-      expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
-        expect.objectContaining({ query: 'abc', enabled: true })
+
+      await selectField(TrustedDeviceConditionEntryField.HOST);
+      const callsBeforeSwitchingBack = hookMock.mock.calls.length;
+      await selectField(TrustedDeviceConditionEntryField.DEVICE_ID);
+
+      expect(hookMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ field: TrustedDeviceConditionEntryField.DEVICE_ID, query: '' })
       );
+      expect(
+        hookMock.mock.calls.slice(callsBeforeSwitchingBack).some(([{ query }]) => query === 'abc')
+      ).toBe(false);
     });
 
     describe('when typing a value', () => {
@@ -1085,6 +1117,7 @@ describe('Trusted devices form', () => {
         (useGetTrustedDeviceSuggestions as jest.Mock).mockImplementation(({ query = '' }) => ({
           data: results[query],
           isInitialLoading: !results[query],
+          isSuccess: Boolean(results[query]),
           isError: false,
           error: null,
         }));
