@@ -143,7 +143,9 @@ paths:
                       $ref: '#/components/schemas/LeaderboardSlice'
                   evaluators:
                     type: array
-                    description: Evaluators that count towards the score, one per suite and evaluator name.
+                    description: >-
+                      Evaluators with values for the ranked models, one per suite and
+                      evaluator name; `ranked` tells which count towards the score.
                     items:
                       $ref: '#/components/schemas/LeaderboardEvaluator'
                   headToHead:
@@ -266,11 +268,17 @@ components:
         datasets:
           type: integer
           description: Datasets this evaluator scored in the suite
+        ranked:
+          type: boolean
+          description: >-
+            Whether the evaluator counts towards the ranking. Measurements such
+            as tokens or latency, and neutral evaluators, are reported but not ranked.
       required:
         - suiteId
         - evaluatorName
         - direction
         - datasets
+        - ranked
 
     LeaderboardEvaluatorScore:
       type: object

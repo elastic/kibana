@@ -128,31 +128,40 @@ export const getNextTier = (models: string) =>
     values: { models },
   });
 
-export const getNotEnoughData = (count: number, models: string) =>
-  i18n.translate('xpack.evals.leaderboard.notEnoughData', {
-    defaultMessage:
-      '{count, plural, one {# model} other {# models}} ran too little of the test set to rank: {models}.',
-    values: { count, models },
+export const getEvaluatedCount = (count: number) =>
+  i18n.translate('xpack.evals.leaderboard.evaluatedCount', {
+    defaultMessage: '{count, plural, one {# model} other {# models}} evaluated',
+    values: { count },
   });
 
-export const getEvaluatedModels = (count: number, suites: string) =>
-  i18n.translate('xpack.evals.leaderboard.evaluatedModels', {
-    defaultMessage:
-      '{count, plural, one {# model was} other {# models were}} evaluated on {suites} in the selected time range and pipelines, all listed below. A model that is not listed was not evaluated here, which says nothing about how good it is.',
-    values: { count, suites },
+export const EVALUATED_TIP = i18n.translate('xpack.evals.leaderboard.evaluatedTip', {
+  defaultMessage:
+    'Every model with runs in the selected suites, datasets, time range and pipelines is listed in the table. A model that is not listed was not evaluated here, which says nothing about how good it is.',
+});
+
+export const getNotRankedCount = (count: number) =>
+  i18n.translate('xpack.evals.leaderboard.notRankedCount', {
+    defaultMessage: '{count} with too little data to rank',
+    values: { count },
   });
 
-export const getEvaluatedElsewhere = (models: string) =>
-  i18n.translate('xpack.evals.leaderboard.evaluatedElsewhere', {
-    defaultMessage: 'Evaluated on other suites only: {models}.',
-    values: { models },
+export const getElsewhereCount = (count: number) =>
+  i18n.translate('xpack.evals.leaderboard.elsewhereCount', {
+    defaultMessage:
+      '{count, plural, one {# model} other {# models}} evaluated on other suites only',
+    values: { count },
   });
 
-export const getUnrankedSuites = (count: number, suites: string) =>
-  i18n.translate('xpack.evals.leaderboard.unrankedSuites', {
-    defaultMessage:
-      '{suites} {count, plural, one {is} other {are}} not part of this ranking: not every ranked model ran {count, plural, one {it} other {them}} in the time range.',
-    values: { count, suites },
+export const getUnrankedSuitesCount = (count: number) =>
+  i18n.translate('xpack.evals.leaderboard.unrankedSuitesCount', {
+    defaultMessage: '{count, plural, one {# suite} other {# suites}} not ranked',
+    values: { count },
+  });
+
+export const getUnrankedSuitesTip = (suites: string) =>
+  i18n.translate('xpack.evals.leaderboard.unrankedSuitesTip', {
+    defaultMessage: '{suites}: not every ranked model ran it in the time range.',
+    values: { suites },
   });
 
 export const LIST_SEPARATOR = i18n.translate('xpack.evals.leaderboard.listSeparator', {
@@ -237,15 +246,54 @@ export const GROUP_BY_DATASET_LABEL = i18n.translate(
   { defaultMessage: 'Group by dataset' }
 );
 
+const getDirectionValue = (lowerIsBetter: boolean, neutral: boolean) => {
+  if (neutral) {
+    return 'neutral';
+  }
+  return lowerIsBetter ? 'lower' : 'higher';
+};
+
 export const getDatasetEvaluatorTooltip = (
   evaluator: string,
   dataset: string,
-  lowerIsBetter: boolean
+  lowerIsBetter: boolean,
+  neutral: boolean
 ) =>
   i18n.translate('xpack.evals.leaderboard.columns.datasetEvaluatorTooltip', {
     defaultMessage:
-      '{evaluator} on {dataset}: average score. {lowerIsBetter, select, true {Lower is better.} other {Higher is better.}} The darkest cell is the best ranked model.',
-    values: { evaluator, dataset, lowerIsBetter: String(lowerIsBetter) },
+      '{evaluator} on {dataset}: average per model. {direction, select, lower {Lower is better; the darkest cell is the best ranked model.} neutral {Neither higher nor lower is better, so cells are not shaded.} other {Higher is better; the darkest cell is the best ranked model.}}',
+    values: { evaluator, dataset, direction: getDirectionValue(lowerIsBetter, neutral) },
+  });
+
+export const VIEW_LEGEND = i18n.translate('xpack.evals.leaderboard.viewLegend', {
+  defaultMessage: 'Which evaluators to show',
+});
+
+export const VIEW_QUALITY = i18n.translate('xpack.evals.leaderboard.viewQuality', {
+  defaultMessage: 'Quality',
+});
+
+export const VIEW_EFFICIENCY = i18n.translate('xpack.evals.leaderboard.viewEfficiency', {
+  defaultMessage: 'Tokens, latency and tool calls',
+});
+
+export const SCORECARD_LEGEND_EFFICIENCY = i18n.translate(
+  'xpack.evals.leaderboard.scorecardLegendEfficiency',
+  {
+    defaultMessage:
+      'Each row is a model. The columns after Overall are its average measurement per investigation, such as tokens, latency or tool calls. They do not count towards the ranking.',
+  }
+);
+
+export const NO_EFFICIENCY_COLUMNS = i18n.translate('xpack.evals.leaderboard.noEfficiencyColumns', {
+  defaultMessage:
+    'This suite records no token, latency or tool call evaluators. Add the trace-based evaluators to its specs to see them here.',
+});
+
+export const getDatasetSectionTitle = (dataset: string, evaluators: number) =>
+  i18n.translate('xpack.evals.leaderboard.datasetSectionTitle', {
+    defaultMessage: '{dataset} · {evaluators, plural, one {# evaluator} other {# evaluators}}',
+    values: { dataset, evaluators },
   });
 
 export const BREAKDOWN_BY_SUITE = i18n.translate('xpack.evals.leaderboard.breakdownBySuite', {
@@ -313,11 +361,16 @@ export const COLUMN_OVERALL_TOOLTIP = i18n.translate(
   }
 );
 
-export const getEvaluatorTooltip = (evaluator: string, datasets: number, lowerIsBetter: boolean) =>
+export const getEvaluatorTooltip = (
+  evaluator: string,
+  datasets: number,
+  lowerIsBetter: boolean,
+  neutral: boolean
+) =>
   i18n.translate('xpack.evals.leaderboard.columns.evaluatorTooltip', {
     defaultMessage:
-      '{evaluator}: average score{datasets, plural, one {} other { over # datasets}}. {lowerIsBetter, select, true {Lower is better.} other {Higher is better.}} The darkest cell is the best ranked model.',
-    values: { evaluator, datasets, lowerIsBetter: String(lowerIsBetter) },
+      '{evaluator}: average per model{datasets, plural, one {} other { over # datasets}}. {direction, select, lower {Lower is better; the darkest cell is the best ranked model.} neutral {Neither higher nor lower is better, so cells are not shaded.} other {Higher is better; the darkest cell is the best ranked model.}}',
+    values: { evaluator, datasets, direction: getDirectionValue(lowerIsBetter, neutral) },
   });
 
 export const getSuiteColumnTooltip = (suiteId: string) =>

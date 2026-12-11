@@ -13,11 +13,10 @@ import { useModelLeaderboard } from '../../hooks/use_evals_api';
 import { getErrorMessage } from '../../utils/get_error_message';
 import { DEFAULT_FILTERS, LeaderboardFilterBar, type LeaderboardFilters } from './filter_bar';
 import { LeaderboardDataDetails } from './data_details';
-import { EvaluatedModelsNote } from './evaluated_models_note';
 import { BY_SUITE } from './leaderboard_helpers';
 import { LeaderboardMethodology } from './methodology';
 import { LeaderboardScorecard } from './scorecard';
-import { LeaderboardVerdict } from './verdict';
+import { LeaderboardStats, LeaderboardVerdict } from './verdict';
 import * as i18n from './translations';
 
 const SUITES_PARAM = 'suites';
@@ -85,16 +84,21 @@ export const LeaderboardPage: React.FC = () => {
   const evaluators = useMemo(() => data?.evaluators ?? [], [data?.evaluators]);
   const rankedCount = models.filter(({ status }) => status === 'ranked').length;
   const rankedSuites = useMemo(
-    () => selectedSuites.filter((suiteId) => evaluators.some((e) => e.suiteId === suiteId)),
+    () =>
+      selectedSuites.filter((suiteId) =>
+        evaluators.some((evaluator) => evaluator.ranked && evaluator.suiteId === suiteId)
+      ),
     [evaluators, selectedSuites]
   );
   const unrankedSuites = selectedSuites.filter((suiteId) => !rankedSuites.includes(suiteId));
   const breakdown = resolveBreakdown(rankedSuites, breakdownChoice);
-  const evaluatedModelsNote = (
-    <EvaluatedModelsNote
-      suites={selectedSuites}
-      evaluatedModels={models.map(({ modelId }) => modelId)}
+  const stats = (
+    <LeaderboardStats
+      models={models}
       availableModels={data?.availableModels ?? []}
+      unrankedSuites={unrankedSuites}
+      methodologyHref={methodologyHref}
+      onShowMethodology={() => setMethodology(true)}
     />
   );
 
@@ -142,17 +146,10 @@ export const LeaderboardPage: React.FC = () => {
               text={i18n.TOO_FEW_RANKED_BODY}
             />
             <EuiSpacer size="s" />
-            {evaluatedModelsNote}
+            {stats}
           </>
         ) : (
-          <LeaderboardVerdict
-            suites={rankedSuites}
-            unrankedSuites={unrankedSuites}
-            models={models}
-            methodologyHref={methodologyHref}
-            onShowMethodology={() => setMethodology(true)}
-            note={evaluatedModelsNote}
-          />
+          <LeaderboardVerdict suites={rankedSuites} models={models} stats={stats} />
         )}
         <EuiSpacer size="m" />
         <LeaderboardScorecard

@@ -37,6 +37,9 @@ export const groupByTier = (models: LeaderboardModel[]): string[][] => {
 
 export type ScorecardColumnKind = 'suite' | 'evaluator' | 'dataset_evaluator';
 
+/** Quality evaluators count towards the ranking; efficiency ones (tokens, latency) do not. */
+export type ScorecardView = 'quality' | 'efficiency';
+
 export interface ScorecardColumn {
   key: string;
   kind: ScorecardColumnKind;
@@ -46,10 +49,31 @@ export interface ScorecardColumn {
   /** Datasets an evaluator column averages over. */
   datasets?: number;
   datasetName?: string;
-  /** Dataset heading, set on the first column of each dataset group. */
-  group?: string;
+  format: 'percent' | 'number';
   value: (model: LeaderboardModel) => { value: number | null; examples?: number };
 }
+
+/** A block of scorecard columns; dataset grouping gives one titled section per dataset. */
+export interface ScorecardSection {
+  key: string;
+  title?: string;
+  columns: ScorecardColumn[];
+}
+
+const compactNumber = new Intl.NumberFormat(undefined, {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+export const formatScorecardValue = (
+  column: ScorecardColumn,
+  value: number | null | undefined
+): string => {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  return column.format === 'percent' ? formatPercent(value) : compactNumber.format(value);
+};
 
 /** Datasets in `datasetOrder` first, in that order, then the rest by name. */
 const compareDatasets = (datasetOrder: string[]) => {
@@ -63,57 +87,66 @@ const compareDatasets = (datasetOrder: string[]) => {
     a.evaluatorName.localeCompare(b.evaluatorName);
 };
 
-const buildDatasetColumns = (
+const isInView = (ranked: boolean, view: ScorecardView) => ranked === (view === 'quality');
+
+const sliceColumn = (slice: LeaderboardSlice, view: ScorecardView): ScorecardColumn => ({
+  key: `slice:${slice.sliceId}`,
+  kind: 'dataset_evaluator',
+  label: slice.evaluatorName,
+  suiteId: slice.suiteId,
+  direction: slice.direction,
+  datasetName: slice.datasetName,
+  format: view === 'quality' ? 'percent' : 'number',
+  value: ({ sliceMeans }) => {
+    const sliceMean = sliceMeans.find(({ sliceId }) => sliceId === slice.sliceId);
+    return { value: sliceMean?.mean ?? null, examples: sliceMean?.examples };
+  },
+});
+
+const buildDatasetSections = (
   suiteId: string,
   slices: LeaderboardSlice[],
+  view: ScorecardView,
   datasetOrder: string[]
-): ScorecardColumn[] =>
+): ScorecardSection[] => {
+  const sections = new Map<string, ScorecardSection>();
   slices
-    .filter((slice) => slice.ranked && slice.suiteId === suiteId)
+    .filter(
+      (slice) =>
+        slice.suiteId === suiteId && slice.sharedExamples > 0 && isInView(slice.ranked, view)
+    )
     .sort(compareDatasets(datasetOrder))
-    .map((slice, index, sorted) => ({
-      key: `slice:${slice.sliceId}`,
-      kind: 'dataset_evaluator',
-      label: slice.evaluatorName,
-      suiteId,
-      direction: slice.direction,
-      datasetName: slice.datasetName,
-      ...(sorted[index - 1]?.datasetId !== slice.datasetId && { group: slice.datasetName }),
-      value: ({ sliceMeans }) => {
-        const sliceMean = sliceMeans.find(({ sliceId }) => sliceId === slice.sliceId);
-        return { value: sliceMean?.mean ?? null, examples: sliceMean?.examples };
-      },
-    }));
+    .forEach((slice) => {
+      const section = sections.get(slice.datasetId) ?? {
+        key: `dataset:${slice.datasetId}`,
+        title: slice.datasetName,
+        columns: [],
+      };
+      section.columns.push(sliceColumn(slice, view));
+      sections.set(slice.datasetId, section);
+    });
+  return [...sections.values()];
+};
 
-/**
- * The scorecard's breakdown columns: one per suite when `breakdown` is `BY_SUITE`,
- * otherwise one per evaluator of the suite named by `breakdown`, or one per dataset and
- * evaluator when `groupByDataset` is set.
- */
-export const buildScorecardColumns = (
-  breakdown: string,
+const suiteColumns = (evaluators: LeaderboardEvaluator[]): ScorecardColumn[] =>
+  [...new Set(evaluators.map(({ suiteId }) => suiteId))].sort().map((suiteId) => ({
+    key: `suite:${suiteId}`,
+    kind: 'suite',
+    label: suiteId,
+    suiteId,
+    format: 'percent',
+    value: ({ suiteScores }) => ({
+      value: suiteScores.find((suiteScore) => suiteScore.suiteId === suiteId)?.score ?? null,
+    }),
+  }));
+
+const evaluatorColumns = (
+  suiteId: string,
   evaluators: LeaderboardEvaluator[],
-  slices: LeaderboardSlice[] = [],
-  groupByDataset = false,
-  datasetOrder: string[] = []
-): ScorecardColumn[] => {
-  if (breakdown === BY_SUITE) {
-    const suiteIds = [...new Set(evaluators.map(({ suiteId }) => suiteId))].sort();
-    return suiteIds.map((suiteId) => ({
-      key: `suite:${suiteId}`,
-      kind: 'suite',
-      label: suiteId,
-      suiteId,
-      value: ({ suiteScores }) => ({
-        value: suiteScores.find((suiteScore) => suiteScore.suiteId === suiteId)?.score ?? null,
-      }),
-    }));
-  }
-  if (groupByDataset) {
-    return buildDatasetColumns(breakdown, slices, datasetOrder);
-  }
-  return evaluators
-    .filter(({ suiteId }) => suiteId === breakdown)
+  view: ScorecardView
+): ScorecardColumn[] =>
+  evaluators
+    .filter((evaluator) => evaluator.suiteId === suiteId && isInView(evaluator.ranked, view))
     .map((evaluator) => ({
       key: `evaluator:${evaluator.suiteId}:${evaluator.evaluatorName}`,
       kind: 'evaluator',
@@ -121,19 +154,50 @@ export const buildScorecardColumns = (
       suiteId: evaluator.suiteId,
       direction: evaluator.direction,
       datasets: evaluator.datasets,
+      format: view === 'quality' ? 'percent' : 'number',
       value: ({ evaluatorScores }) => {
         const score = evaluatorScores.find(
-          ({ suiteId, evaluatorName }) =>
-            suiteId === evaluator.suiteId && evaluatorName === evaluator.evaluatorName
+          ({ suiteId: scoreSuiteId, evaluatorName }) =>
+            scoreSuiteId === evaluator.suiteId && evaluatorName === evaluator.evaluatorName
         );
         return { value: score?.mean ?? null, examples: score?.examples };
       },
     }));
+
+/**
+ * The scorecard's column sections: suite scores when `breakdown` is `BY_SUITE`; otherwise the
+ * evaluators of the suite named by `breakdown` that belong to `view`, in one section, or one
+ * section per dataset when `groupByDataset` is set.
+ */
+export const buildScorecardSections = ({
+  breakdown,
+  evaluators,
+  slices,
+  view,
+  groupByDataset,
+  datasetOrder,
+}: {
+  breakdown: string;
+  evaluators: LeaderboardEvaluator[];
+  slices: LeaderboardSlice[];
+  view: ScorecardView;
+  groupByDataset: boolean;
+  datasetOrder: string[];
+}): ScorecardSection[] => {
+  if (breakdown === BY_SUITE) {
+    return [{ key: 'suites', columns: suiteColumns(evaluators.filter(({ ranked }) => ranked)) }];
+  }
+  if (groupByDataset) {
+    return buildDatasetSections(breakdown, slices, view, datasetOrder);
+  }
+  const columns = evaluatorColumns(breakdown, evaluators, view);
+  return columns.length > 0 ? [{ key: 'evaluators', columns }] : [];
 };
 
 /**
  * How strongly to shade a ranked model's cell, from 0 for the worst ranked model in the
- * column to 1 for the best. Undefined for cells that should not be shaded.
+ * column to 1 for the best. Undefined for cells that should not be shaded, including
+ * neutral evaluators, where neither direction is better.
  */
 export const getCellIntensity = (
   column: ScorecardColumn,
@@ -141,7 +205,7 @@ export const getCellIntensity = (
   model: LeaderboardModel
 ): number | undefined => {
   const own = column.value(model).value;
-  if (model.status !== 'ranked' || own === null) {
+  if (model.status !== 'ranked' || own === null || column.direction === 'neutral') {
     return undefined;
   }
   const lowerIsBetter = column.direction === 'minimize';
