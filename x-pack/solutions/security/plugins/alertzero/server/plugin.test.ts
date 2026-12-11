@@ -400,6 +400,43 @@ describe('AlertZeroPlugin feature-flag gating', () => {
 
     const routeDependencies = () => jest.mocked(registerRoutes).mock.calls[0][0];
 
+    it('reports the request space as unsupported when its solution view is not Security or Classic', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      const coreSetup = coreMock.createSetup();
+      const spaces = spacesMock.createStart();
+      spaces.spacesService.getActiveSpace.mockResolvedValue({
+        id: DEFAULT_SPACE_ID,
+        name: 'Default',
+        disabledFeatures: [],
+        solution: 'oblt',
+      });
+      coreSetup.getStartServices.mockResolvedValue([coreMock.createStart(), { spaces }, {}] as never);
+
+      plugin.setup(
+        coreSetup as never,
+        {
+          features: { registerKibanaFeature: jest.fn() },
+          workflowsExtensions: {
+            registerManagedWorkflowOwner: jest.fn(),
+            registerStepDefinition: jest.fn(),
+          },
+          workflowsManagement: { management: {} },
+        } as never
+      );
+
+      const registration = coreSetup.http.registerRouteHandlerContext.mock.calls.find(
+        ([name]) => name === 'alertzero'
+      );
+      expect(registration).toBeDefined();
+      const [, handler] = registration!;
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        handler({ licensing: Promise.resolve({ license: undefined }) }, request)
+      ).resolves.toEqual(expect.objectContaining({ isSpaceSupported: false }));
+      expect(spaces.spacesService.getActiveSpace).toHaveBeenCalledWith(request);
+    });
+
     it('hands routes a cluster-client getter that throws before start', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       setupEnabled(plugin);
