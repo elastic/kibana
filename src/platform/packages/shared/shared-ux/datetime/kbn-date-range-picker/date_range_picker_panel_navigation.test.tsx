@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, type RenderOptions } from '@testing-library/react';
 
 import {
   DateRangePickerPanelNavigationProvider,
@@ -173,7 +173,7 @@ describe('DateRangePickerPanelNavigation', () => {
   });
 
   describe('focus restoration', () => {
-    const renderWithFocusableButtons = () =>
+    const renderWithFocusableButtons = (options?: RenderOptions) =>
       render(
         <DateRangePickerPanelNavigationProvider defaultPanelId="main" panelDescriptors={panels}>
           <NavigationControls />
@@ -188,7 +188,8 @@ describe('DateRangePickerPanelNavigation', () => {
           <DateRangePickerPanel id="calendar">
             <button data-test-subj="calendar-btn-y">Y</button>
           </DateRangePickerPanel>
-        </DateRangePickerPanelNavigationProvider>
+        </DateRangePickerPanelNavigationProvider>,
+        options
       );
 
     it('restores focus to the previously focused element when navigating back', () => {
@@ -203,6 +204,12 @@ describe('DateRangePickerPanelNavigation', () => {
 
     it('leaves focus alone for the panel shown on mount', () => {
       renderWithFocusableButtons();
+
+      expect(screen.getByTestId('main-btn-a')).not.toHaveFocus();
+    });
+
+    it('leaves focus alone for the panel shown on mount, also in Strict Mode', () => {
+      renderWithFocusableButtons({ reactStrictMode: true });
 
       expect(screen.getByTestId('main-btn-a')).not.toHaveFocus();
     });

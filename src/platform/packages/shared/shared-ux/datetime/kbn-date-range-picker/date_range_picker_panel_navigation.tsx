@@ -161,7 +161,7 @@ function useFocusRestore(isActive: boolean) {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusedIndexRef = useRef(-1);
   const wasActiveRef = useRef(false);
-  const hasMountedRef = useRef(false);
+  const prevIsActiveRef = useRef(isActive);
 
   if (wasActiveRef.current && !isActive && containerRef.current) {
     const focusables = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
@@ -172,10 +172,10 @@ function useFocusRestore(isActive: boolean) {
   wasActiveRef.current = isActive;
 
   useLayoutEffect(() => {
-    const isMount = !hasMountedRef.current;
-    hasMountedRef.current = true;
+    const becameActive = isActive && !prevIsActiveRef.current;
+    prevIsActiveRef.current = isActive;
 
-    if (!isActive || isMount) return;
+    if (!becameActive) return;
     const container = containerRef.current;
     if (!container) return;
 
