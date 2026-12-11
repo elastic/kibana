@@ -6,6 +6,7 @@
  */
 
 import type { CasesFeaturesAllRequired } from '../ui/types';
+import { OBSERVABLE_TYPES_BUILTIN } from './observables';
 
 export * from './owners';
 export * from './files';
@@ -47,6 +48,7 @@ export const CASE_RULES_SAVED_OBJECT = 'cases-rules' as const;
 export const CASE_ID_INCREMENTER_SAVED_OBJECT = 'cases-incrementing-id' as const;
 export const CASE_TEMPLATE_SAVED_OBJECT = 'cases-templates' as const;
 export const CASE_FIELD_DEFINITION_SAVED_OBJECT = 'cases-field-definition' as const;
+export const CASE_OBSERVABLE_SAVED_OBJECT = 'cases-observables' as const;
 
 /**
  * If more values are added here please also add them here: x-pack/test/cases_api_integration/common/plugins
@@ -173,13 +175,10 @@ export const MAX_COMMENTS_PER_PAGE = 100 as const;
 export const MAX_CASES_PER_PAGE = 100 as const;
 export const MAX_USER_ACTIONS_PER_PAGE = 100 as const;
 /**
- * Upper bound on how many user actions are pulled into memory when performing a
- * free-text `search` over a case's user actions (see `UserActionFinder.findAll`).
- * This keeps the request bounded for cases with very large activity logs; cases
- * with more user actions than this will only be searched over their most recently
- * fetched actions.
+ * Max user actions loaded for a free-text `search`. Matches `MAX_USER_ACTIONS_PER_CASE`
+ * and the finder page size, so a case within the limit is searched in one page.
  */
-export const MAX_USER_ACTIONS_FOR_SEARCH = 5000 as const;
+export const MAX_USER_ACTIONS_FOR_SEARCH = 10000 as const;
 export const MAX_CATEGORY_FILTER_LENGTH = 100 as const;
 export const MAX_TAGS_FILTER_LENGTH = 100 as const;
 export const MAX_ASSIGNEES_FILTER_LENGTH = 100 as const;
@@ -419,6 +418,8 @@ export const NO_ASSIGNEES_FILTERING_KEYWORD = 'none';
 export const NO_ACTION_SOURCE_FILTERING_KEYWORD = 'none';
 export const KIBANA_SYSTEM_USERNAME = 'elastic/kibana';
 export const MAX_OBSERVABLES_PER_CASE = 50;
+/** Safety limit on the observables a case holds across the case field and `cases-observables`. */
+export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
 
 /**
  * Delays
@@ -504,11 +505,35 @@ export const MAX_OBSERVABLE_TYPE_KEY_LENGTH = 36;
 /** v4 UUID — 8-4-4-4-12 hex + 4 hyphens */
 export const OBSERVABLE_ID_MAX_LENGTH = 36;
 
+export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
+
+export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
+/**
+ * Source attachment ids on one stored observable. Older nodes read newer observables through this
+ * bound, so a later writer's cap must stay at or below it.
+ */
+export const MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS = 10000;
+
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 
 export const MAX_OBSERVABLE_TYPE_LABEL_LENGTH = 50;
 
 export const MAX_CUSTOM_OBSERVABLE_TYPES = 10;
+
+/** One settings entry for each built-in type and each custom type. */
+export const MAX_OBSERVABLE_TYPE_SETTINGS =
+  MAX_CUSTOM_OBSERVABLE_TYPES + OBSERVABLE_TYPES_BUILTIN.length;
+
+export const MAX_OBSERVABLE_TYPE_PATHS = 50;
+
+export const MAX_OBSERVABLE_TYPE_PATH_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES = 50;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH = 256;
 
 /**
  * EBT events

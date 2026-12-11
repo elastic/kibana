@@ -8,9 +8,9 @@
  */
 
 import type { ApplicationStart } from '@kbn/core/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { GLOBAL_STATE_STORAGE_KEY, VISUALIZE_APP_NAME } from '@kbn/visualizations-common';
 import { getUISettings } from '../../services';
 import type { VisualizeUserContent } from '../../utils/to_table_list_view_saved_object';

@@ -7,16 +7,11 @@
 
 import type { CoreSetup } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
-import {
-  ConversationRoundStatus,
-  isSharedConversation,
-  isUserProfileId,
-} from '@kbn/agent-builder-common';
+import { ConversationRoundStatus, isSharedConversation } from '@kbn/agent-builder-common';
 import { HookExecutionMode, HookLifecycle } from '@kbn/agent-builder-server';
 import type { AfterExecutionHookContext } from '@kbn/agent-builder-server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import type { InternalSetupServices, InternalStartServices } from '../../services';
-import { getUserFromRequest } from '../../services/utils';
 import type { AgentBuilderStartDependencies } from '../../types';
 import { roundToSessionEvents } from './round_to_session_events';
 
@@ -30,12 +25,16 @@ const saveRound = async (
   context: AfterExecutionHookContext,
   { getInternalServices, getStartServices, logger }: RegisterSessionEventsHookDeps
 ): Promise<void> => {
-  const { conversationId, conversationAccess, round, agentConfiguration, request, runAs } = context;
+  const {
+    conversationId,
+    conversationAccess,
+    conversationAccessControl,
+    round,
+    agentConfiguration,
+    memoryWritableAiIndexIds = [],
+    request,
+  } = context;
 
-  // Runs bound to a service account have no user to save the round under.
-  if (runAs) {
-    return;
-  }
   // Only `readWrite` runs store the round: this excludes read-only and ephemeral workflow runs.
   if (!conversationId || conversationAccess !== 'readWrite') {
     return;
@@ -43,12 +42,14 @@ const saveRound = async (
   if (round.status !== ConversationRoundStatus.completed) {
     return;
   }
-  const aiIndexIds = agentConfiguration.ai_indices ?? [];
-  if (aiIndexIds.length === 0) {
+  if ((agentConfiguration.ai_indices ?? []).length === 0) {
+    return;
+  }
+  if (isSharedConversation(conversationAccessControl)) {
     return;
   }
 
-  const { uiSettings, savedObjects, conversations } = getInternalServices();
+  const { uiSettings, savedObjects } = getInternalServices();
   const experimentalFeaturesEnabled = await uiSettings
     .asScopedToClient(savedObjects.getScopedClient(request))
     .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID);
@@ -56,31 +57,18 @@ const saveRound = async (
     return;
   }
 
-  const [{ security, elasticsearch }, { contextEngine }] = await getStartServices();
+  const [, { contextEngine }] = await getStartServices();
   if (!contextEngine) {
-    return;
-  }
-
-  const user = await getUserFromRequest({
-    request,
-    security,
-    esClient: elasticsearch.client.asScoped(request).asCurrentUser,
-  });
-  if (!isUserProfileId(user.id)) {
-    return;
-  }
-
-  const conversationClient = await conversations.getScopedClientAsUser({ request, user });
-  const conversation = await conversationClient.get(conversationId);
-  if (isSharedConversation(conversation.access_control)) {
     return;
   }
 
   const sessionMemoryClient = contextEngine.getSessionMemoryClient(request);
 
+  // Tagged only with the AI indices the run's user can write memories to, since Context Engine
+  // refuses a save that names any other. With none, the round is saved untagged.
   const { results } = await sessionMemoryClient.saveEvents({
     sessionId: conversationId,
-    aiIndexIds,
+    aiIndexIds: memoryWritableAiIndexIds,
     events: roundToSessionEvents(round),
   });
 
@@ -104,6 +92,8 @@ export const registerSessionEventsHook = (
     hooks: {
       [HookLifecycle.afterExecution]: {
         mode: HookExecutionMode.nonBlocking,
+        // A run bound to a service account is saved as that account.
+        requiresServiceAccountRequest: true,
         handler: async (context) => {
           try {
             await saveRound(context, { ...deps, logger });

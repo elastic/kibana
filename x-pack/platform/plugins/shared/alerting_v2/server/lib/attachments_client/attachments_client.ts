@@ -83,6 +83,11 @@ export interface TypedAttachmentClientOptions<TData> {
   /** Human-readable type name used in the saved description (`<label>: <name>`) and errors. */
   label?: string;
   getName: (data: Partial<TData>) => string | undefined;
+  /**
+   * Fills in the id of the object a draft will be saved as when `data` has none, so clients can
+   * create it idempotently and a retry cannot duplicate it.
+   */
+  ensureId?: (data: Partial<TData>, draft: { origin?: string }) => Partial<TData>;
 }
 
 interface AttachmentDataSchema<TData> {
@@ -123,7 +128,7 @@ const createTypedAttachmentClient = <TData>(
   attachments: AttachmentStateManager,
   type: string,
   schema: AttachmentDataSchema<TData>,
-  { label, getName }: TypedAttachmentClientOptions<TData>
+  { label, getName, ensureId }: TypedAttachmentClientOptions<TData>
 ): TypedAttachmentClient<TData> => {
   const isData = parsedBy<TData>(schema);
   const isDraft = parsedBy<Partial<TData>>(schema.partial());
@@ -156,7 +161,8 @@ const createTypedAttachmentClient = <TData>(
         data: latest && isDraft(latest.data) ? latest.data : {},
       };
     },
-    saveDraft: async ({ attachmentId, isNew, origin }, data, actor) => {
+    saveDraft: async ({ attachmentId, isNew, origin }, draftData, actor) => {
+      const data = ensureId ? ensureId(draftData, { origin }) : draftData;
       const description = `${label ?? type}: ${getName(data) ?? attachmentId}`;
       const addInput = { id: attachmentId, type, description, data, ...(origin && { origin }) };
       const updateInput = label ? { data, description } : { data };
@@ -181,6 +187,7 @@ export const createAttachmentsClient = (
   rules: createTypedAttachmentClient(attachments, RULE_ATTACHMENT_TYPE, ruleAttachmentDataSchema, {
     label: 'Rule',
     getName: (data) => data.metadata?.name,
+    ensureId: (data, { origin }) => (data.id ? data : { ...data, id: origin ?? uuidv4() }),
   }),
   actionPolicies: createTypedAttachmentClient(
     attachments,

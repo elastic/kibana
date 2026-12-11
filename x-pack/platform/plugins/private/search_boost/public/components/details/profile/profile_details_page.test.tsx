@@ -174,7 +174,8 @@ describe('ProfileDetailsPage', () => {
     const openAllActions = async () =>
       userEvent.click(within(await getRow()).getByRole('button', { name: /^All actions/ }));
 
-    await userEvent.click(within(await getRow()).getByRole('button', { name: 'Edit' }));
+    await openAllActions();
+    await userEvent.click(await screen.findByTestId('searchBoostEditRule'));
     expect(onEditRule).toHaveBeenCalledWith(webLogs);
 
     await openAllActions();
@@ -248,5 +249,34 @@ describe('ProfileDetailsPage', () => {
     );
 
     expect(screen.getByTestId('searchBoostNotFound')).toHaveTextContent('Boost profile not found');
+  });
+
+  describe('data volume per period', () => {
+    const SIZES = { recent: 2_147_483_648, standard: 524_288_000, background: 0 };
+
+    it('shows the data in each period of the timeline', () => {
+      renderPage({
+        profile: dataStreamsProfile,
+        rules: getMockRulesUsing(dataStreamsProfile.name),
+        periodSizes: SIZES,
+      });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent(
+        '2 GB'
+      );
+      expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent(
+        '500 MB'
+      );
+      expect(screen.queryByTestId('searchBoostPeriodSizesCaption')).not.toBeInTheDocument();
+    });
+
+    it('shows dashes and a caption before a rule applies the profile to any data stream', () => {
+      renderPage({ profile: dataStreamsProfile, rules: [], periodSizes: SIZES });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+      expect(screen.getByTestId('searchBoostPeriodSizesCaption')).toHaveTextContent(
+        'How much data is in each phase appears once a boost rule applies this profile to a data stream.'
+      );
+    });
   });
 });

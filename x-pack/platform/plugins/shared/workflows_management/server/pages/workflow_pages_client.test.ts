@@ -277,6 +277,11 @@ describe('WorkflowPagesClient', () => {
       await expect(client.rotateSecret(key)).rejects.toBeInstanceOf(WorkflowPagesUnavailableError);
     });
 
+    it('explains a page missing because there is no encryption key', async () => {
+      const { client } = await setup({ canEncrypt: false, withPage: false });
+      await expect(client.get(key)).rejects.toBeInstanceOf(WorkflowPagesUnavailableError);
+    });
+
     it('reports a page as offline without an encryption key, even with an access level', async () => {
       const { client } = await setup({ canEncrypt: false });
       await client.setAccess(key, { level: 'secret_link' });

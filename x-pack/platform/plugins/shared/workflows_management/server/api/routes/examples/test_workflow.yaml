@@ -14,6 +14,15 @@ requestBody:
             workflowYaml: "name: Example definition\nenabled: true\ndescription: This is a workflow example\ntriggers:\n  - type: manual\ninputs:\n  - name: message\n    type: string\n    default: \"hello world\"\nsteps:\n  - name: hello_world_step\n    type: console\n    with:\n      message: \"{{ inputs.message }}\"\n"
             inputs:
               message: 'test message'
+        testWorkflowWithDebugRequestExample:
+          description: 'Example request to debug a workflow draft with a mocked step and a breakpoint'
+          value:
+            workflowYaml: "name: Example debug definition\nenabled: true\ntriggers:\n  - type: manual\nsteps:\n  - name: fetch_alert\n    type: http\n    with:\n      url: \"https://api.example.com/alerts/latest\"\n      method: GET\n    mock:\n      output:\n        status: 200\n        data:\n          severity: high\n  - name: notify\n    type: console\n    with:\n      message: \"Alert severity: {{ steps.fetch_alert.output.data.severity }}\"\n"
+            inputs: {}
+            debug:
+              enabled: true
+              breakpoints:
+                - notify
 responses:
   200:
     description: 'Indicates a successful response'

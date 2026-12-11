@@ -13,6 +13,7 @@ import type {
   SourceChangeListener,
   SourcesClient,
 } from '@kbn/nightshift-sources-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
 import type { SignificantEventsMaintenanceState } from '../../../../common/maintenance/state_machine';
@@ -630,7 +631,9 @@ export async function reconcileSourceCatalog({
       try {
         await onboardingClient.cancelBySource({ ...runningSource, request });
       } catch (error) {
-        failures.push(error);
+        if (!isRetryableConflict(error)) {
+          failures.push(error);
+        }
       }
     }
   }
@@ -671,9 +674,16 @@ export async function reconcileSourceCatalog({
   return { sources, reconcileIds: survivingReconcileIds };
 }
 
-/** A 409 means a held lease or a cancelled run still winding down, which the next sweep retries. */
+/**
+ * A 409, or a Task Manager task that is already running, means a held lease or a cancelled run
+ * still winding down, which the next sweep retries. An aggregate is retryable only when every
+ * error in it is.
+ */
 export const isRetryableConflict = (error: unknown): boolean =>
-  error instanceof StatusError && error.statusCode === 409;
+  error instanceof AggregateError
+    ? error.errors.every(isRetryableConflict)
+    : (error instanceof StatusError && error.statusCode === 409) ||
+      error instanceof TaskAlreadyRunningError;
 
 /** The sources with a run going, by source id. A run carries the slug its source had at the time. */
 async function loadRunningSources(

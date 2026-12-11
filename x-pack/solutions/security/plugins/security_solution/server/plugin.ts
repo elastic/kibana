@@ -69,6 +69,7 @@ import {
 import { initUiSettings } from './ui_settings';
 import { registerDeprecations } from './deprecations';
 import {
+  ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
   APP_ID,
   APP_UI_ID,
   DEFAULT_ALERTS_INDEX,
@@ -147,8 +148,8 @@ import {
   ENDPOINT_SEARCH_STRATEGY,
 } from '../common/endpoint/constants';
 
-import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privilege_monitoring/tasks/privilege_monitoring_task';
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
+import { removeRetiredPrivmonTasks } from './lib/entity_analytics/utils/remove_retired_privmon_tasks';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
@@ -187,6 +188,7 @@ import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capab
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
+import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
 import {
   registerSecurityManagedWorkflowOwner,
@@ -201,6 +203,7 @@ import { forwardCasesAlertStatusToSecuritySolution } from './workflows/triggers/
 import { registerWatchlistMaintainer } from './lib/entity_analytics/watchlists/maintainer/register_watchlist_maintainer';
 import { registerEndpointExceptionsRoutes } from './endpoint/routes/endpoint_exceptions_per_policy_opt_in';
 import { initializeEndpointExceptionsPerPolicyOptInStatus } from './endpoint/lib/reference_data';
+import { getAttackDiscoveryInferenceFeature } from './lib/attack_discovery_inference_feature';
 
 export type { SetupPlugins, StartPlugins, PluginSetup, PluginStart } from './plugin_contract';
 
@@ -443,16 +446,6 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins.entityStore?.registerEntityMaintainer(supervisesMaintainer);
     plugins.entityStore?.registerEntityMaintainer(ownsMaintainer);
 
-    registerPrivilegeMonitoringTask({
-      getStartServices: core.getStartServices,
-      taskManager: plugins.taskManager,
-      logger: this.logger,
-      telemetry: core.analytics,
-      kibanaVersion: pluginContext.env.packageInfo.version,
-      experimentalFeatures,
-      config: this.config,
-    });
-
     registerLeadGenerationTask({
       getStartServices: core.getStartServices,
       taskManager: plugins.taskManager,
@@ -490,6 +483,15 @@ export class Plugin implements ISecuritySolutionPlugin {
 
       plugins.searchInferenceEndpoints.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
+        featureName: 'Alert AI Summary',
+        featureDescription: 'Alert AI Summary inference endpoint configuration',
+        taskType: 'chat_completion',
+        recommendedEndpoints: [],
+      });
+
+      plugins.searchInferenceEndpoints.features.register({
+        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: 'defend_insights',
         featureName: 'Automatic Troubleshooting',
         featureDescription: 'Automatic Troubleshooting inference endpoint configuration',
@@ -497,14 +499,11 @@ export class Plugin implements ISecuritySolutionPlugin {
         recommendedEndpoints: [],
       });
 
-      plugins.searchInferenceEndpoints.features.register({
-        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
-        featureId: 'attack_discovery',
-        featureName: 'Attack Discovery',
-        featureDescription: 'Attack Discovery inference endpoint configuration',
-        taskType: 'chat_completion',
-        recommendedEndpoints: [],
-      });
+      plugins.searchInferenceEndpoints.features.register(
+        getAttackDiscoveryInferenceFeature({
+          parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        })
+      );
 
       if (experimentalFeatures.leadGenerationEnabled) {
         plugins.searchInferenceEndpoints.features.register({
@@ -914,6 +913,13 @@ export class Plugin implements ISecuritySolutionPlugin {
         },
         endpointAppContextService: this.endpointAppContextService,
       });
+      registerResponseActionWorkflowSteps(plugins.workflowsExtensions, {
+        experimentalFeatures: config.experimentalFeatures,
+        endpointAppContextService: this.endpointAppContextService,
+        productFeaturesService,
+        getStartServices: core.getStartServices,
+        logger: this.logger.get('responseActionWorkflowSteps'),
+      });
       registerSecurityWorkflowTriggers(plugins.workflowsExtensions);
       registerSecurityManagedWorkflowOwner(plugins.workflowsExtensions);
     }
@@ -1155,6 +1161,26 @@ export class Plugin implements ISecuritySolutionPlugin {
           esClient: core.elasticsearch.client.asInternalUser,
         })
         .catch(() => {}); // it shouldn't refuse, but just in case
+
+      // The privilege monitoring task type is no longer registered. Remove any
+      // leftover Task Manager documents so they don't linger as orphans after upgrade.
+      // This does not block startup, and anything it misses is retried on the next start.
+      // Remove this call together with the legacy privilege monitoring saved object types and
+      // API keys (step 3c of https://github.com/elastic/kibana/issues/290283).
+      removeRetiredPrivmonTasks({
+        taskRepo: core.savedObjects.createInternalRepository(['task']),
+        logger: this.logger,
+      })
+        .then((removed) => {
+          if (removed > 0) {
+            this.logger.info(`Removed ${removed} leftover privilege monitoring task document(s)`);
+          }
+        })
+        .catch((error) => {
+          this.logger.warn(
+            `Failed to remove leftover privilege monitoring task documents: ${error.message}`
+          );
+        });
     }
 
     const uiSettingsClient = core.uiSettings.asScopedToClient(

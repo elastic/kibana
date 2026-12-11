@@ -11,10 +11,11 @@ import { EuiLoadingChart } from '@elastic/eui';
 import type { ChangePointCardModel } from '@kbn/change-point-chart-viewer';
 import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import type { AggregateQuery } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,
@@ -32,7 +33,6 @@ import {
   type PublishesEsql,
   type PublishesRendered,
   type PublishesWritableTimeRange,
-  type PublishingSubject,
 } from '@kbn/presentation-publishing';
 import type {
   DefaultEmbeddableApi,
@@ -47,8 +47,16 @@ import { ACTION_EXPLORE_DATA } from '../constants';
 import type { DiscoverServices } from '../../build_services';
 import type { ChangePointGridEmbeddableState } from '../../../server/embeddable/change_point_grid_schema';
 import { ChangePointGridRenderer } from './change_point_grid_renderer';
+import { getChangePointGridDiscoverLocatorParams } from './get_change_point_grid_discover_locator_params';
 import { initializeChangePointGridFetch } from './initialize_change_point_grid_fetch';
 import type { ChangePointGridSearchRequest } from './resolve_change_point_grid_search_request';
+
+// A static panel stores variable values without the dashboard controls Discover needs to restore them.
+const canOpenInDiscover = (
+  searchContext: ChangePointGridSearchRequest | undefined,
+  applyDashboardContext: boolean
+): searchContext is ChangePointGridSearchRequest =>
+  Boolean(searchContext) && (applyDashboardContext || !searchContext?.esqlVariables.length);
 
 const defaultTitle = i18n.translate('discover.changePointGrid.defaultTitle', {
   defaultMessage: 'Change point charts',
@@ -75,10 +83,8 @@ type ChangePointGridApi = DefaultEmbeddableApi<ChangePointGridEmbeddableState> &
   PublishesRendered &
   PublishesDataSources<DataView> &
   PublishesEsql &
-  PublishesWritableTimeRange & {
-    searchContext$: PublishingSubject<ChangePointGridSearchRequest | undefined>;
-    applyDashboardContext: boolean;
-  };
+  PublishesWritableTimeRange &
+  PublishesDiscoverParams;
 
 export const getChangePointGridEmbeddableFactory = ({
   discoverServices,
@@ -97,6 +103,10 @@ export const getChangePointGridEmbeddableFactory = ({
     const esql$ = new BehaviorSubject<AggregateQuery[]>([{ esql: initialState.esql }]);
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const applyDashboardContext = initialState.apply_dashboard_context !== false;
+    const canOpenInDiscover$ = new BehaviorSubject(false);
+    const canOpenInDiscoverSubscription = searchContext$.subscribe((searchContext) =>
+      canOpenInDiscover$.next(canOpenInDiscover(searchContext, applyDashboardContext))
+    );
     const searchLoading$ = new BehaviorSubject<boolean | undefined>(true);
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
     const rendered$ = new BehaviorSubject(false);
@@ -165,8 +175,16 @@ export const getChangePointGridEmbeddableFactory = ({
       blockingError$,
       esql$,
       approximationApplied$,
-      searchContext$,
-      applyDashboardContext,
+      canOpenInDiscover$,
+      getDiscoverParams: async () => {
+        const searchContext = searchContext$.getValue();
+        if (!canOpenInDiscover(searchContext, applyDashboardContext)) return;
+        return getChangePointGridDiscoverLocatorParams({
+          esql: initialState.esql,
+          searchContext,
+          parentApi,
+        });
+      },
       getTypeDisplayName: () => defaultTitle,
       cancelRequests: (reason?: AbortReason) => {
         cancelSearch(reason);
@@ -199,6 +217,7 @@ export const getChangePointGridEmbeddableFactory = ({
     cancelSearch = cancelFetch;
     const cleanup = () => {
       loadingSubscription.unsubscribe();
+      canOpenInDiscoverSubscription.unsubscribe();
       cleanupFetch();
     };
 

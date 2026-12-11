@@ -23,7 +23,6 @@ jest.spyOn(actualHelpers, 'getColumnOrder');
 export const {
   getAvailableOperationsByMetadata,
   memoizedGetAvailableOperationsByMetadata,
-  getOperations,
   getOperationDisplay,
   getOperationTypesForField,
   getOperationResultType,
@@ -40,7 +39,6 @@ export const {
   getColumnOrder,
   deleteColumn,
   updateColumnParam,
-  sortByField,
   hasField,
   updateLayerIndexPattern,
   mergeLayer,
