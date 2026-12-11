@@ -43,7 +43,7 @@ import {
   OBSERVABILITY_ALERTING_RULES_V2_PATH,
 } from '../constants';
 import type { ObservabilityAlertingCases } from '../types';
-import { useInvestigateEpisodeHeaderMenuItems } from '../actions/use_investigate_episode_header_menu_items';
+import { useObservabilityEpisodeHeaderMenuItems } from '../actions/use_observability_episode_header_menu_items';
 import {
   getObservabilityRulesTabVisibility,
   hasObservabilityAlertingCapabilities,
@@ -229,7 +229,7 @@ export const ObservabilityAlertingApp = ({
               privilegeCheck={privilegeCheck}
               createActions={createActions}
               discoverLinkResolvers={OBSERVABILITY_DISCOVER_LINK_RESOLVERS}
-              useAdditionalEpisodeDetailsHeaderMenuItems={useInvestigateEpisodeHeaderMenuItems}
+              useAdditionalEpisodeDetailsHeaderMenuItems={useObservabilityEpisodeHeaderMenuItems}
               manageRulesHref={manageRulesHref}
             />
             <Route exact path={OBSERVABILITY_ALERTING_ALERTS_PATH}>
