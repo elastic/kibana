@@ -234,7 +234,9 @@ export interface SearchStepExecutionsParams {
   includeOutput?: boolean;
   /**
    * When set, only these `_source` paths are returned, and `includeInput`/`includeOutput` are
-   * ignored. For reading a few fields off runs whose `output` can be megabytes.
+   * ignored. `input`, `output`, and paths under them are not read from the step document.
+   * `output.structured_output` is read as `value.structured_output`. A bare `input` or `output`
+   * loads the whole IO document.
    */
   sourceIncludes?: string[];
   page?: number;
@@ -592,11 +594,13 @@ export class WorkflowsManagementApi {
     ids: string[],
     spaceId: string,
     source: string[] | undefined,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
   ): Promise<WorkflowPartialDetailDto[]> {
     const access = await this.workflowsService.getAccessControl();
     return this.workflowsService.getWorkflowsSourceByIds(ids, spaceId, source, {
       accessControlFilter: await access.readFilter(request),
+      ...(options?.includeDeleted && { includeDeleted: true }),
     });
   }
 

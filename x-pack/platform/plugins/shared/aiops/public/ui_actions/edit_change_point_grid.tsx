@@ -22,7 +22,7 @@ import {
   apiIsOfType,
   apiPublishesEsql,
   apiPublishesTimeRange,
-  apiPublishesWritableTitle,
+  apiPublishesTitle,
   getInheritedViewMode,
   getViewModeSubject,
   type CanAccessViewMode,
@@ -33,6 +33,7 @@ import {
   type HasUniqueId,
   type PublishesEsql,
   type PublishesTimeRange,
+  type PublishesTitle,
   type PublishesWritableTitle,
   type PublishingSubject,
 } from '@kbn/presentation-publishing';
@@ -56,7 +57,8 @@ export const EDIT_CHANGE_POINT_GRID_ACTION_ID = 'edit-change-point-grid';
 export type EditableChangePointGridApi = HasType &
   CanAccessViewMode &
   PublishesEsql &
-  PublishesWritableTitle &
+  PublishesTitle &
+  Pick<PublishesWritableTitle, 'setTitle'> &
   Pick<HasSerializableState<ChangePointGridDashboardContext>, 'serializeState'> &
   Partial<HasUniqueId & HasParentApi & PublishesTimeRange> & {
     configuration$: PublishingSubject<ChangePointGridConfiguration | undefined>;
@@ -86,13 +88,14 @@ export const isEditableChangePointGridApi = (api: unknown): api is EditableChang
     !apiIsOfType(api, CHANGE_POINT_GRID_EMBEDDABLE_TYPE) ||
     !apiCanAccessViewMode(api) ||
     !apiPublishesEsql(api) ||
-    !apiPublishesWritableTitle(api)
+    !apiPublishesTitle(api)
   ) {
     return false;
   }
 
   const candidate = api as Partial<EditableChangePointGridApi>;
   return (
+    typeof candidate.setTitle === 'function' &&
     isPublishingConfigurationSubject(candidate.configuration$) &&
     typeof candidate.serializeState === 'function' &&
     typeof candidate.updateChangePointQuery === 'function'

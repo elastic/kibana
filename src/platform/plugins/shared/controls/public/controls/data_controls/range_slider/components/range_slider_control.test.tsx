@@ -9,7 +9,7 @@
 
 import React from 'react';
 
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 
 import type { Props as RangeSliderControlProps } from './range_slider_control';
 import { RangeSliderControl } from './range_slider_control';
@@ -141,6 +141,53 @@ describe('RangeSliderControl', () => {
 
     expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveValue(null);
     expect(rangeSliderControl.getByTestId('rangeSlider__upperBoundFieldNumber')).toHaveValue(80);
+  });
+
+  describe('popover', () => {
+    const lowerBoundTestSubj = 'rangeSlider__lowerBoundFieldNumber';
+
+    const focusLowerBound = async (rangeSliderControl: ReturnType<typeof render>) => {
+      // the popover will open on focus
+      await act(async () => {
+        fireEvent.focus(rangeSliderControl.getByTestId(lowerBoundTestSubj));
+      });
+    };
+
+    it('opens the slider popover when there is a range of values to select from', async () => {
+      const rangeSliderControl = render(<RangeSliderControl {...defaultProps} />);
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+      await focusLowerBound(rangeSliderControl);
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).toBeInTheDocument();
+    });
+
+    it('cannot open the slider popover when there is no data', async () => {
+      const rangeSliderControl = render(
+        <RangeSliderControl {...defaultProps} min={undefined} max={undefined} />
+      );
+      await focusLowerBound(rangeSliderControl);
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+
+      // the inputs stay usable, so that a selection with no results can be corrected
+      expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveAttribute(
+        'placeholder',
+        '-Infinity'
+      );
+      expect(
+        rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')
+      ).not.toHaveAttribute('readonly');
+    });
+
+    it('cannot open the slider popover when the only value is a single number', async () => {
+      const rangeSliderControl = render(<RangeSliderControl {...defaultProps} min={5} max={5} />);
+      await focusLowerBound(rangeSliderControl);
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+    });
+
+    it('cannot open the slider popover while loading', async () => {
+      const rangeSliderControl = render(<RangeSliderControl {...defaultProps} isLoading />);
+      await focusLowerBound(rangeSliderControl);
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+    });
   });
 
   it('should render range slider inputs as enabled by default', () => {

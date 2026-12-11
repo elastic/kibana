@@ -156,10 +156,10 @@ tags:
                     "type": "line",
                     "data_source": {
                       "type": "esql",
-                      "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                      "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
                     },
                     "x": {
-                      "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
+                      "column": "t"
                     },
                     "y": [
                       {
@@ -181,7 +181,11 @@ tags:
         }'
       ```
 
+      The query groups log entries into time buckets named `t`, and the chart reads its x-axis from the `t` column. The `?_tstart` and `?_tend` parameters take the start and end of the dashboard time range, and `BUCKET` splits that range into up to 75 buckets. When you change the time range, the chart rescales to it. For more about these parameters, refer to [Custom time parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#_custom_time_parameters).
+
       All examples on this page use [Kibana sample datasets](https://www.elastic.co/docs/manage-data/ingest/sample-data) (`kibana_sample_data_logs`, `kibana_sample_data_ecommerce`, `kibana_sample_data_flights`). To use your own data, replace the `FROM` pattern and field references.
+
+      You can also start from a dashboard that you build in Kibana. Export its JSON and use it as a template for your code, or edit it and save it back with the [Upsert a dashboard](../operation/operation-upsert-dashboard) endpoint. For the steps, refer to [Edit a dashboard with the Dashboards API](https://www.elastic.co/docs/explore-analyze/dashboards/edit-dashboard-with-api).
 
       ### Dashboard structure
 
@@ -192,8 +196,8 @@ tags:
         - **Panel**: any content type, including visualizations, Discover sessions, images, markdown, and filter controls. The `type` field determines the panel's content and the structure of its `config`.
         - **Section**: a collapsible group of panels. Use sections to organize a large dashboard into logical groups. A section has a `grid.y` position and its own nested `panels` array.
 
-        The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum.
-      - **`pinned_panels`**: filter controls pinned at the top of the dashboard that apply to all panels. Filter controls placed in `panels` apply only to panels in the same section.
+        The grid is 48 columns wide. Use `w: 48` for a full-width panel, `w: 24` for half-width, and so on. Height (`h`) and vertical position (`y`) are in grid rows with no fixed maximum. For recommended sizes for each chart type and sample layouts, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
+      - **`pinned_panels`**: filter controls pinned at the top of the dashboard. They filter the whole dashboard. A control in `panels` also filters the whole dashboard, unless it's inside a [collapsible section](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#collapsible-sections). There, it filters only the panels in that section. For how pinned and unpinned controls differ, refer to [Pinned and unpinned controls](https://www.elastic.co/docs/explore-analyze/visualize/dashboard-controls#pinned-unpinned-controls).
       - **`filters`**, **`query`**, **`time_range`**: filter the data displayed across all panels.
 
       ### Panel types
@@ -346,7 +350,7 @@ tags:
         }
         ```
 
-      - **`xy` charts**: `data_source` goes inside each layer. Use `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` to align time-series buckets with the dashboard's selected time range. For a complete xy chart example, see the [Create a dashboard](../operation/operation-create-dashboard) endpoint.
+      - **`xy` charts**: `data_source` goes inside each layer. To align time-series buckets with the dashboard time range, group by `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` and name the result, for example `t = BUCKET(...)`. Then set the layer's `x.column` to that name. For a complete xy chart, refer to the example in [Try it now](#try-it-now).
     externalDocs:
       description: Dashboards documentation
       url: https://www.elastic.co/docs/explore-analyze/dashboards
@@ -2701,6 +2705,14 @@ paths:
           required: false
           schema:
             type: boolean
+        - description: Adds a `threads` object to each conversation. `threads.results` holds up to 5 of its most recently created threads, newest first, and `threads.total` is the number of threads the conversation has.
+          in: query
+          name: include_threads
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Experimental; added in 9.7.0
       responses:
         '200':
           content:
@@ -2748,6 +2760,35 @@ paths:
                         updated_at: '2025-09-19T17:45:39.554Z'
                         user:
                           username: elastic
+                listConversationsWithThreadsExample:
+                  description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
+                  value:
+                    pagination:
+                      page: 1
+                      per_page: 1000
+                      total: 1
+                    results:
+                      - agent_id: elastic-ai-agent
+                        created_at: '2025-09-19T17:45:39.554Z'
+                        id: bcc176c5-38f6-40be-be0c-898e34fa1480
+                        permissions:
+                          delete: true
+                          rename: true
+                        threads:
+                          results:
+                            - created_at: '2025-09-20T09:10:11.000Z'
+                              id: 5d0c1a52-7e0f-4f0e-9c1f-3a1d2b4c6e90
+                              read: true
+                              status: completed
+                              title: Why is the disk full?
+                              updated_at: '2025-09-20T09:12:04.120Z'
+                              user:
+                                username: elastic
+                          total: 1
+                        title: Checkout latency investigation
+                        updated_at: '2025-09-20T09:12:04.120Z'
+                        user:
+                          username: elastic
           description: Indicates a successful response
       summary: List conversations
       tags:
@@ -2769,6 +2810,13 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/agent_builder/conversations?page=1&sort_order=desc
+        - label: Include each conversation's threads
+          lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/agent_builder/conversations?include_threads=true" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "elastic-api-version: 2023-10-31"
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -21889,6 +21937,43 @@ paths:
                             example: My observable type
                             type: string
                       type: array
+                    observableTypeSettings:
+                      description: |
+                        The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            description: The key of a preset or custom observable type.
+                            example: employee-id
+                            type: string
+                          paths:
+                            description: |
+                              The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                            items:
+                              type: object
+                              properties:
+                                enabled:
+                                  description: When `false`, auto-extract skips this field.
+                                  example: true
+                                  type: boolean
+                                excludedValues:
+                                  description: Values to skip. Matching is exact and case-sensitive.
+                                  example:
+                                    - 'E000000'
+                                  items:
+                                    type: string
+                                  type: array
+                                path:
+                                  description: The alert or event field name.
+                                  example: user.employee_id
+                                  type: string
+                            type: array
+                          valuePattern:
+                            description: An RE2 regular expression that values must match. Custom types only.
+                            example: ^E\d{6}$
+                            type: string
+                      type: array
                     owner:
                       $ref: '#/components/schemas/Cases_owner'
                     templates:
@@ -22100,6 +22185,43 @@ paths:
                           example: My observable type
                           type: string
                     type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
+                          type: string
+                    type: array
                   owner:
                     $ref: '#/components/schemas/Cases_owner'
                   templates:
@@ -22178,6 +22300,8 @@ paths:
         content:
           application/json:
             examples:
+              updateCaseConfigurationObservableTypesRequest:
+                $ref: '#/components/examples/Cases_update_case_configuration_observable_types_request'
               updateCaseConfigurationRequest:
                 $ref: '#/components/examples/Cases_update_case_configuration_request'
             schema:
@@ -22310,6 +22434,43 @@ paths:
                         label:
                           description: The observable type label.
                           example: My observable type
+                          type: string
+                    type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
                           type: string
                     type: array
                   owner:
@@ -23535,11 +23696,13 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` (the caller when omitted) in this space, and `session_events` for the user and assistant events of that user in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
-        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
 
-        The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
+        The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
+
+        The route needs the `contextEngine:read` privilege. Without `user_id`, the route recalls for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
         After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
 
@@ -23568,15 +23731,21 @@ paths:
                   include:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallJsonRequestExample:
+                description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
+                summary: Recall from an AI index in JSON format
+                value:
+                  format: json
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
               recallRequestExample:
-                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, in the default `yaml` format. `user_id` is left out, so the request recalls for the caller's own user profile
                 summary: Recall from an AI index
                 value:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
-                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallSessionMemoryRequestExample:
                 description: Example request that searches the memories of one user, narrowed to one session
                 summary: Recall from session memory
@@ -23592,8 +23761,10 @@ paths:
               type: object
               properties:
                 format:
-                  description: The response shape. Only `json` is supported.
+                  default: yaml
+                  description: How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.
                   enum:
+                    - yaml
                     - json
                   type: string
                 include:
@@ -23624,13 +23795,12 @@ paths:
                   minimum: 1000
                   type: number
                 user_id:
-                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.
+                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
               required:
                 - query
-                - user_id
                 - include
       responses:
         '200':
@@ -23638,14 +23808,15 @@ paths:
             application/json:
               examples:
                 noResultsExample:
-                  description: Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
+                  description: Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
                   summary: No results
                   value:
-                    results: []
+                    context: |
+                      results: []
                     took_ms: 12
-                recallResponseExample:
-                  description: Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from
-                  summary: Recalled results
+                recallJsonResponseExample:
+                  description: Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (JSON)
                   value:
                     results:
                       - attributes:
@@ -23655,20 +23826,36 @@ paths:
                         id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                         source: ai_index:ops-memory
                     took_ms: 48
+                recallResponseExample:
+                  description: Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (YAML)
+                  value:
+                    context: |
+                      results:
+                        - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                          source: ai_index:ops-memory
+                          date: "2026-12-01T09:42:17.000Z"
+                          content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                          attributes:
+                            memory.number_of_occurrences: 2
+                    took_ms: 48
                 sessionMemoryResponseExample:
-                  description: Session memories of the user, most relevant first. Each result names its session
+                  description: Session memories of the user in the default `yaml` format, most relevant first. Each result names its session
                   summary: Recalled session memories
                   value:
-                    results:
-                      - content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
-                        date: '2026-12-01T10:05:41.000Z'
-                        id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
-                        session_id: checkout-incident-2026-12-01
-                        source: session_memory
+                    context: |
+                      results:
+                        - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                          session_id: checkout-incident-2026-12-01
+                          source: session_memory
+                          date: "2026-12-01T10:05:41.000Z"
+                          content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
                     took_ms: 31
               schema:
-                $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
-          description: The recalled results.
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_yaml_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
+          description: The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).
         '403':
           content:
             application/json:
@@ -23679,6 +23866,13 @@ paths:
                   value:
                     error: Forbidden
                     message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
+                    statusCode: 403
+                noUserProfileExample:
+                  description: '`user_id` is missing and the caller has no user profile'
+                  summary: No user profile
+                  value:
+                    error: Forbidden
+                    message: The caller has no user profile, so the request cannot be attributed to a user. Log in to Kibana once to create a profile, use an API key whose owner has one, or set `user_id` if you have the `contextEngine:manage_memory` privilege.
                     statusCode: 403
               schema:
                 additionalProperties: false
@@ -23696,7 +23890,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
@@ -23773,7 +23967,6 @@ paths:
               -H "kbn-xsrf: true" \
               -d '{
                 "query": "What caused the checkout-service latency alert?",
-                "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
                 "include": ["ai_index:ops-memory"]
               }'
         - lang: Console
@@ -23781,7 +23974,6 @@ paths:
             POST kbn:/api/context_engine/_recall
             {
               "query": "What caused the checkout-service latency alert?",
-              "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
               "include": ["ai_index:ops-memory"]
             }
       x-state: Experimental
@@ -26027,6 +26219,233 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/context_engine/memory:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/context_engine/memory</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Lists a user's live session memories in this space in full, most recently revised first. Each memory is its latest revision: a forgotten memory is left out, and a memory revised into another session is listed under the new session. Narrow the list to one session with `session_id`. The list is not paged: it returns every memory that matches, up to 1000. A list shorter than that is complete, and a list of 1000 may have left older memories out.
+
+        Requires the `contextEngine:read` privilege. Without `user_id` the route lists the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+
+        After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, the route writes one `memory_list` audit event per request, including failures such as a forbidden `user_id`.
+
+        A memory shows up after its background write completes and Elasticsearch refreshes, usually within a second.
+
+        Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.
+
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).
+
+        **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:read. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
+      operationId: get-context-engine-memory
+      parameters:
+        - description: The user to read for, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
+          in: query
+          name: user_id
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Only the memories of this session.
+          in: query
+          name: session_id
+          required: false
+          schema:
+            maxLength: 256
+            minLength: 1
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                listSessionMemoriesResponseExample:
+                  description: The caller's live memories of one session, most recently revised first. The first is for an AI index, the second is for none
+                  summary: Memories of one session
+                  value:
+                    memories:
+                      - ai_index_ids:
+                          - ops-memory
+                        attributes:
+                          path: /scratch/ops-memory/checkout-latency.md
+                        content: The checkout latency was caused by the connection pool limit, not the database.
+                        date: '2026-11-16T09:45:12.120Z'
+                        id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                        session_id: incident-4211
+                      - ai_index_ids: []
+                        content: Ask the platform team who owns the pool settings.
+                        date: '2026-11-16T09:31:03.004Z'
+                        id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                        session_id: incident-4211
+                noSessionMemoriesResponseExample:
+                  description: The caller has no live memory in the session
+                  summary: No memories
+                  value:
+                    memories: []
+              schema:
+                additionalProperties: false
+                description: A user's live session memories.
+                type: object
+                properties:
+                  memories:
+                    description: The user's live memories in full, most recently revised first. A list shorter than 1000 is complete. A list of 1000 may have left older memories out.
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        ai_index_ids:
+                          description: The AI indices that dreaming promotes the memory into. Empty when the memory is not tagged with any AI index.
+                          items:
+                            type: string
+                          maxItems: 100
+                          type: array
+                        attributes:
+                          additionalProperties:
+                            type: string
+                          description: The attributes stored with the memory. Left out when the memory has none.
+                          type: object
+                        content:
+                          description: The remembered text.
+                          type: string
+                        date:
+                          description: When the memory was last revised, as an ISO 8601 timestamp.
+                          type: string
+                        id:
+                          description: The memory id. Use it to revise the memory with `_remember` or remove it with `_forget`.
+                          type: string
+                        session_id:
+                          description: The session the memory belongs to.
+                          type: string
+                      required:
+                        - id
+                        - session_id
+                        - ai_index_ids
+                        - date
+                        - content
+                    maxItems: 1000
+                    type: array
+                required:
+                  - memories
+          description: The user's live session memories.
+        '403':
+          content:
+            application/json:
+              examples:
+                manageMemoryRequiredExample:
+                  description: The request names another user in `user_id` and the caller lacks the manage memory privilege
+                  summary: Missing manage memory privilege
+                  value:
+                    error: Forbidden
+                    message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
+                    statusCode: 403
+                noUserProfileExample:
+                  description: '`user_id` is missing and the caller has no user profile'
+                  summary: No user profile
+                  value:
+                    error: Forbidden
+                    message: The caller has no user profile, so it has no memories of its own to read. Log in to Kibana once to create a profile, or use an API key whose owner has one.
+                    statusCode: 403
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+        '404':
+          content:
+            application/json:
+              examples:
+                contextEngineDisabledExample:
+                  description: Context Engine is turned off in this space
+                  summary: Context Engine turned off
+                  value:
+                    error: Not Found
+                    message: Not Found
+                    statusCode: 404
+                memoryDisabledExample:
+                  description: Context Engine memory is turned off in this space
+                  summary: Memory turned off
+                  value:
+                    error: Not Found
+                    message: Context Engine memory is turned off.
+                    statusCode: 404
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Context Engine or memory is turned off in this space.
+        '429':
+          content:
+            application/json:
+              examples:
+                overloadedExample:
+                  description: Elasticsearch rejected the search because it is overloaded. Retry with backoff
+                  summary: Elasticsearch overloaded
+                  value:
+                    error: Too Many Requests
+                    message: 'es_rejected_execution_exception: too many requests'
+                    statusCode: 429
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Elasticsearch rejected the request because it is overloaded; retry with backoff.
+      summary: List session memories
+      tags:
+        - context engine
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/context_engine/memory?session_id=incident-4211" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - lang: Console
+          source: |
+            GET kbn:/api/context_engine/memory?session_id=incident-4211
+      x-state: Experimental
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/context_engine/memory/_forget:
     post:
       description: |-
@@ -26992,10 +27411,10 @@ paths:
           content:
             application/json:
               examples:
-                searchDashboardsResponse:
+                searchByQueryResponse:
                   description: |
-                    Paginated list of dashboard summaries. Each item includes the ID, a subset of dashboard state fields (`title`, `time_range` if set), and metadata. Full panel content is not included - use the GET endpoint to retrieve a specific dashboard.
-                  summary: Search dashboards response
+                    Paginated list of the dashboards that match `web logs` in their title or description. Each item includes the ID, a subset of dashboard state fields (`title`, and `description`, `tags`, and `time_range` when set), and metadata. Full panel content is not included. To get it, use the GET endpoint with the dashboard ID.
+                  summary: Search dashboards
                   value:
                     data:
                       - data:
@@ -27007,6 +27426,7 @@ paths:
                           updated_at: '2026-04-13T10:00:00.000Z'
                           version: WzEwMiwxXQ==
                       - data:
+                          description: Response codes and traffic trends from the sample web logs.
                           time_range:
                             from: now-7d
                             to: now
@@ -27017,6 +27437,64 @@ paths:
                           managed: false
                           updated_at: '2026-04-12T14:22:00.000Z'
                           version: WzEwMSwxXQ==
+                    meta:
+                      page: 1
+                      per_page: 10
+                      total: 2
+                searchByTagNameResponse:
+                  description: |
+                    Dashboards that have at least one of the requested tags (`Security` or `Observability`). The `tags` field lists tag IDs, not tag names.
+                  summary: Filter by tag name
+                  value:
+                    data:
+                      - data:
+                          tags:
+                            - b4f1c2d0-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Security alerts overview
+                        id: 5d9e2b70-f14c-11ef-8c3a-1b6e4d7f2a90
+                        meta:
+                          created_at: '2026-04-10T09:30:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-11T16:05:00.000Z'
+                          version: WzEwMCwxXQ==
+                      - data:
+                          tags:
+                            - c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Host metrics
+                        id: 9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72
+                        meta:
+                          created_at: '2026-04-09T11:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-09T11:00:00.000Z'
+                          version: Wzk5LDFd
+                    meta:
+                      page: 1
+                      per_page: 20
+                      total: 2
+                searchExcludingTagNameResponse:
+                  description: |
+                    Dashboards that do not have the `Deprecated` tag, including dashboards without tags.
+                  summary: Exclude by tag name
+                  value:
+                    data:
+                      - data:
+                          title: Web logs overview
+                        id: 3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
+                        meta:
+                          created_at: '2026-04-13T10:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-13T10:00:00.000Z'
+                          version: WzEwMiwxXQ==
+                      - data:
+                          tags:
+                            - c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10
+                          title: Host metrics
+                        id: 9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72
+                        meta:
+                          created_at: '2026-04-09T11:00:00.000Z'
+                          managed: false
+                          updated_at: '2026-04-09T11:00:00.000Z'
+                          version: Wzk5LDFd
                     meta:
                       page: 1
                       per_page: 20
@@ -27100,31 +27578,31 @@ paths:
       tags:
         - Dashboards
       x-codeSamples:
-        - label: Search dashboards - cURL
+        - label: Search dashboards
           lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?query=web+logs&per_page=10" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Search dashboards - Console
+        - label: Search dashboards
           lang: Console
           source: |
             GET kbn:/api/dashboards?query=web+logs&per_page=10
-        - label: Filter by tag name - cURL
-          lang: cURL_tag_names
+        - label: Filter by tag name
+          lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?tag_names=Security&tag_names=Observability" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Filter by tag name - Console
-          lang: Console_tag_names
+        - label: Filter by tag name
+          lang: Console
           source: |
             GET kbn:/api/dashboards?tag_names=Security&tag_names=Observability
-        - label: Exclude by tag name - cURL
-          lang: cURL_excluded_tag_names
+        - label: Exclude by tag name
+          lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards?excluded_tag_names=Deprecated" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Exclude by tag name - Console
-          lang: Console_excluded_tag_names
+        - label: Exclude by tag name
+          lang: Console
           source: |
             GET kbn:/api/dashboards?excluded_tag_names=Deprecated
       x-state: Generally available
@@ -27132,7 +27610,7 @@ paths:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
     post:
-      description: |-
+      description: |
         **Spaces method and path for this operation:**
 
         <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/dashboards</span></div>
@@ -27140,6 +27618,14 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         Creates a new dashboard and returns its ID, full state, and metadata.
+
+        The only required field is `title`. A request with only a title creates an empty dashboard:
+
+        ```json
+        {
+          "title": "My dashboard"
+        }
+        ```
       operationId: create-dashboard
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -27217,11 +27703,11 @@ paths:
                               visible: false
                         layers:
                           - data_source:
-                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                               type: esql
                             type: line
                             x:
-                              column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              column: t
                             'y':
                               - column: count
                         title: Requests over time
@@ -27234,6 +27720,8 @@ paths:
                       type: vis
                   title: Web logs overview
               createDashboardWithSectionsAndControls:
+                description: |
+                  The **Response code** control in `pinned_panels` filters every panel on the dashboard. The **Operating system** control inside the **Key metrics** section filters only the panels in that section.
                 summary: Create a dashboard with sections and controls
                 value:
                   panels:
@@ -27241,6 +27729,28 @@ paths:
                       grid:
                         'y': 0
                       panels:
+                        - config:
+                            data_view_id: 90943e30-9a47-11e8-b64d-95841ca0b247
+                            exclude: false
+                            exists_selected: false
+                            field_name: machine.os.keyword
+                            ignore_validations: false
+                            run_past_timeout: false
+                            search_technique: prefix
+                            selected_options: []
+                            single_select: false
+                            sort:
+                              by: _count
+                              direction: desc
+                            title: Operating system
+                            use_global_filters: true
+                            values_source: field
+                          grid:
+                            h: 2
+                            w: 24
+                            x: 0
+                            'y': 0
+                          type: options_list_control
                         - config:
                             data_source:
                               index_pattern: kibana_sample_data_logs
@@ -27254,7 +27764,7 @@ paths:
                             h: 5
                             w: 12
                             x: 0
-                            'y': 0
+                            'y': 2
                           type: vis
                         - config:
                             data_source:
@@ -27270,7 +27780,7 @@ paths:
                             h: 5
                             w: 12
                             x: 12
-                            'y': 0
+                            'y': 2
                           type: vis
                       title: Key metrics
                     - collapsed: false
@@ -27308,11 +27818,11 @@ paths:
                                   visible: false
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - column: count
                             title: Requests over time (ES|QL)
@@ -27469,13 +27979,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -27617,7 +28127,7 @@ paths:
                 getDashboardResponse:
                   description: |
                     The full dashboard state including all panels, options, and metadata.
-                  summary: Get dashboard response
+                  summary: Get a dashboard
                   value:
                     data:
                       options:
@@ -27716,13 +28226,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -27760,6 +28270,85 @@ paths:
                       managed: false
                       updated_at: '2026-04-13T10:00:00.000Z'
                       version: WzEwMiwxXQ==
+                getDashboardWithWarningsResponse:
+                  description: |
+                    A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the other panels.
+                  summary: Get a dashboard with unsupported panels
+                  value:
+                    data:
+                      description: Analyze mock web traffic log data for Elastic's website
+                      options:
+                        auto_apply_filters: true
+                        hide_panel_borders: false
+                        hide_panel_titles: false
+                        sync_colors: false
+                        sync_cursor: true
+                        sync_tooltips: false
+                        use_margins: true
+                      panels:
+                        - config:
+                            data_source:
+                              query: FROM kibana_sample_data_logs | STATS COUNT(*) | RENAME `COUNT(*)` as `Visits`
+                              type: esql
+                            ignore_global_filters: false
+                            metrics:
+                              - color:
+                                  type: auto
+                                column: Visits
+                                type: primary
+                            sampling: 1
+                            styling:
+                              primary:
+                                labels:
+                                  alignment: left
+                                position: bottom
+                                value:
+                                  alignment: right
+                                  sizing: auto
+                            title: ''
+                            type: metric
+                          grid:
+                            h: 7
+                            w: 12
+                            x: 24
+                            'y': 0
+                          id: bb94016e-f4a6-49ca-87a9-296a2869d570
+                          type: vis
+                      pinned_panels: []
+                      tags: []
+                      time_range:
+                        from: now-7d/d
+                        to: now
+                      title: '[Logs] Web Traffic'
+                    id: edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b
+                    meta:
+                      created_at: '2026-04-13T10:00:00.000Z'
+                      managed: false
+                      updated_at: '2026-04-13T10:00:00.000Z'
+                      version: WzEwMywxXQ==
+                    warnings:
+                      - message: 'Panel schema not available for panel type: map. Panels without schemas are not supported by dashboard REST endpoints'
+                        panel_config:
+                          hiddenLayers: []
+                          isLayerTOCOpen: false
+                          mapBuffer:
+                            maxLat: 48.9225
+                            maxLon: -56.25
+                            minLat: 31.95216
+                            minLon: -101.25
+                          mapCenter:
+                            lat: 42.27716
+                            lon: -79.65993
+                            zoom: 4.33
+                          openTOCDetails: []
+                          savedObjectId: de71f4f0-1902-11e9-919b-ffe5949a18d2
+                        panel_type: map
+                        type: dropped_panel
+                      - message: 'Panel schema not available for panel type: legacy_vis. Panels without schemas are not supported by dashboard REST endpoints'
+                        panel_config:
+                          savedObjectId: 7cbd2350-2223-11e8-b802-5bcf64c2cfb4
+                        panel_type: legacy_vis
+                        type: dropped_panel
               schema:
                 additionalProperties: false
                 type: object
@@ -27772,7 +28361,7 @@ paths:
                   meta:
                     $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
                   warnings:
-                    description: A list of warnings returned by the Dashboards API. Present only when one or more dashboard properties failed validation.
+                    description: Parts of the dashboard that the API cannot return as stored. The response leaves out a panel when the API does not support its type yet or cannot read its configuration. It leaves out a property, or resets it to its default value, when the property fails validation. Each warning includes the original panel configuration or property value. The response includes `warnings` only when it drops at least one panel or property.
                     items:
                       anyOf:
                         - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-dashboard-dropped-panel-warning'
@@ -27796,15 +28385,24 @@ paths:
       tags:
         - Dashboards
       x-codeSamples:
-        - label: Get a dashboard - cURL
+        - label: Get a dashboard
           lang: cURL
           source: |
             curl -X GET "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \
               -H "Authorization: ApiKey ${API_KEY}"
-        - label: Get a dashboard - Console
+        - label: Get a dashboard
           lang: Console
           source: |
             GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
+        - label: Get a dashboard with unsupported panels
+          lang: cURL
+          source: |
+            curl -X GET "${KIBANA_URL}/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - label: Get a dashboard with unsupported panels
+          lang: Console
+          source: |
+            GET kbn:/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -27889,11 +28487,11 @@ paths:
                               visible: false
                         layers:
                           - data_source:
-                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                               type: esql
                             type: line
                             x:
-                              column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                              column: t
                             'y':
                               - column: count
                         title: Requests over time
@@ -28053,13 +28651,13 @@ paths:
                                   visible: true
                             layers:
                               - data_source:
-                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  query: FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)
                                   type: esql
                                 ignore_global_filters: false
                                 sampling: 1
                                 type: line
                                 x:
-                                  column: BUCKET(@timestamp, 75, ?_tstart, ?_tend)
+                                  column: t
                                 'y':
                                   - axis_id: 'y'
                                     column: count
@@ -31959,6 +32557,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
+                  disable: '#/components/schemas/Security_Detections_API_BulkDisableRules'
+                  duplicate: '#/components/schemas/Security_Detections_API_BulkDuplicateRules'
+                  edit: '#/components/schemas/Security_Detections_API_BulkEditRules'
+                  enable: '#/components/schemas/Security_Detections_API_BulkEnableRules'
+                  export: '#/components/schemas/Security_Detections_API_BulkExportRules'
+                  fill_gaps: '#/components/schemas/Security_Detections_API_BulkManualRuleFillGaps'
+                  run: '#/components/schemas/Security_Detections_API_BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDisableRules'
@@ -33441,6 +34050,8 @@ paths:
         Assign users to detection alerts, and unassign them from alerts.
         > info
         > You cannot add and remove the same assignee in the same request.
+
+        Select the alerts with `ids` or with a `query`. Send exactly one of the two.
       operationId: SetAlertAssignees
       requestBody:
         content:
@@ -33448,11 +34059,13 @@ paths:
             examples:
               add:
                 $ref: '#/components/examples/Security_Detections_API_SetAlertAssigneesBodyAdd'
+              byQuery:
+                $ref: '#/components/examples/Security_Detections_API_SetAlertAssigneesBodyQuery'
               remove:
                 $ref: '#/components/examples/Security_Detections_API_SetAlertAssigneesBodyRemove'
             schema:
               $ref: '#/components/schemas/Security_Detections_API_SetAlertAssigneesBody'
-        description: User profile IDs to add or remove on each listed alert document ID.
+        description: User profile IDs to add or remove on alerts. Select the alerts by document ID or by query.
         required: true
       responses:
         '200':
@@ -37639,7 +38252,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -37653,6 +38266,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Entity_Analytics_API_MonitoringEngineDescriptor'
           description: Successful response
+        '410':
+          content:
+            application/json:
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
         '500':
           content:
             application/json:
@@ -37682,7 +38312,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: ScheduleMonitoringEngine
       responses:
         '200':
@@ -37715,6 +38345,23 @@ paths:
                     description: Error message indicating the engine is already running
                     type: string
           description: Conflict - Monitoring engine is already running
+        '410':
+          content:
+            application/json:
+              examples:
+                ScheduleMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
@@ -38123,112 +38770,6 @@ paths:
                 type: array
           description: List of monitored users
       summary: List all monitored users
-      tags:
-        - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
-  /api/entity_analytics/privileged_user_monitoring/pad/install:
-    post:
-      description: |-
-        **Spaces method and path for this operation:**
-
-        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/entity_analytics/privileged_user_monitoring/pad/install</span></div>
-
-        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
-
-        Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-      operationId: InstallPrivilegedAccessDetectionPackage
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                InstallPrivilegedAccessDetectionPackageResponse:
-                  summary: Package installed successfully
-                  value:
-                    message: Privileged access detection package installed successfully
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                required:
-                  - message
-          description: Successful response
-      summary: Installs the privileged access detection package for the Entity Analytics privileged user monitoring experience
-      tags:
-        - Security Entity Analytics API
-      x-metaTags:
-        - content: Kibana, Elastic Cloud Serverless
-          name: product_name
-  /api/entity_analytics/privileged_user_monitoring/pad/status:
-    get:
-      description: |-
-        **Spaces method and path for this operation:**
-
-        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/entity_analytics/privileged_user_monitoring/pad/status</span></div>
-
-        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
-
-        Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-      operationId: GetPrivilegedAccessDetectionPackageStatus
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                GetPrivilegedAccessDetectionPackageStatusResponse:
-                  summary: Package fully installed and running
-                  value:
-                    jobs:
-                      - description: Detects high-risk login patterns
-                        job_id: pad-high-risk-login
-                        state: opened
-                      - description: Detects privilege escalation events
-                        job_id: pad-privilege-escalation
-                        state: opened
-                    ml_module_setup_status: complete
-                    package_installation_status: complete
-              schema:
-                type: object
-                properties:
-                  jobs:
-                    items:
-                      type: object
-                      properties:
-                        description:
-                          type: string
-                        job_id:
-                          type: string
-                        state:
-                          enum:
-                            - closing
-                            - closed
-                            - opened
-                            - failed
-                            - opening
-                          type: string
-                      required:
-                        - job_id
-                        - state
-                    type: array
-                  ml_module_setup_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                  package_installation_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                required:
-                  - package_installation_status
-                  - ml_module_setup_status
-                  - jobs
-          description: Privileged access detection status retrieved
-      summary: Gets the status of the privileged access detection package for the Entity Analytics privileged user monitoring experience
       tags:
         - Security Entity Analytics API
       x-metaTags:
@@ -55464,15 +56005,19 @@ paths:
 
         Install a package by uploading a .zip or .tar.gz archive (max 100MB).
 
-        Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
+        Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
 
-        The following asset types require the corresponding Kibana API privilege:
+        The following asset types require the corresponding privilege:
 
-        - `security_rule`: `rules-all`
+        - `security_rule`: the `rules-all` Kibana API privilege
         - `security_rule` with type `machine_learning`: `rules-all` and `ml:canCreateJob`
-        - `security_ai_prompt`: `elasticAssistant`
+        - `security_ai_prompt`: the `elasticAssistant` Kibana API privilege
+        - `ml_module`: the `ml:canCreateJob` Kibana API privilege
+        - `ilm_policy`: the `manage_ilm` cluster privilege
+        - `ml_model`: the `manage_ml` cluster privilege
+        - Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
 
-        If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
+        If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
       operationId: post-fleet-epm-packages
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -55587,11 +56132,11 @@ paths:
             'application/gzip; application/zip':
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
               schema:
                 additionalProperties: false
@@ -55614,13 +56159,13 @@ paths:
             application/json:
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
-          description: Forbidden. The caller lacks a Kibana API privilege required by an asset in the archive. No assets are written.
+          description: Forbidden. The caller lacks a privilege required by an asset in the archive. The response lists the missing privileges. No assets are written.
       summary: Install a package by upload
       tags:
         - Elastic Package Manager (EPM)
@@ -69893,7 +70438,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -70000,7 +70545,7 @@ paths:
                     type: object
                     properties:
                       endpoints:
-                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                         items:
                           additionalProperties: false
                           type: object
@@ -70073,7 +70618,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -70134,7 +70679,7 @@ paths:
                     error: Bad Request
                     message: Invalid inference settings
                     statusCode: 400
-          description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+          description: The request has an unknown feature_id, a feature with no models, the same feature or model listed twice, or a reasoning effort the model does not support.
         '409':
           content:
             application/json:
@@ -70234,7 +70779,7 @@ paths:
               type: object
               properties:
                 endpoints:
-                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                   items:
                     additionalProperties: false
                     type: object
@@ -70300,7 +70845,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -70361,7 +70906,7 @@ paths:
                     error: Bad Request
                     message: Invalid inference settings
                     statusCode: 400
-          description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+          description: The feature_id is unknown, the model list is empty, a model is listed twice, or a reasoning effort is not supported by the model.
         '409':
           content:
             application/json:
@@ -152350,6 +152895,27 @@ components:
         owner: cases
         tags:
           - security
+    Cases_update_case_configuration_observable_types_request:
+      description: |
+        Adds a custom type with a value pattern, and skips one value for the preset `observable-type-agent-id` type. This request replaces the existing custom types and settings, so include any you want to keep.
+      summary: Add a custom observable type and adjust auto-extract settings.
+      value:
+        observableTypes:
+          - key: employee-id
+            label: Employee ID
+        observableTypeSettings:
+          - key: observable-type-agent-id
+            paths:
+              - enabled: true
+                excludedValues:
+                  - static-integration-id
+                path: agent.id
+          - key: employee-id
+            paths:
+              - enabled: true
+                path: user.employee_id
+            valuePattern: ^E\d{6}$
+        version: WzExOSw0XQ==
     Cases_update_case_configuration_request:
       summary: Update the case settings.
       value:
@@ -154280,6 +154846,17 @@ components:
           remove: []
         ids:
           - 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+    Security_Detections_API_SetAlertAssigneesBodyQuery:
+      value:
+        assignees:
+          add:
+            - u_MxY0jbrft7EcfC6iNZSUGeI_n6iYrSwZj5mWF5EqmSU_0
+          remove: []
+        query:
+          bool:
+            filter:
+              - match_phrase:
+                  kibana.alert.workflow_status: open
     Security_Detections_API_SetAlertAssigneesBodyRemove:
       value:
         assignees:
@@ -157534,6 +158111,92 @@ components:
         - page
         - perPage
         - total
+    Cases_observable_type_settings_request:
+      description: |
+        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+      items:
+        type: object
+        properties:
+          key:
+            description: |
+              The key of a preset or custom observable type.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          paths:
+            description: |
+              The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+            items:
+              type: object
+              properties:
+                enabled:
+                  description: When `false`, auto-extract skips this field.
+                  example: true
+                  type: boolean
+                excludedValues:
+                  description: |
+                    Values to skip. Matching is exact and case-sensitive.
+                  example:
+                    - 'E000000'
+                  items:
+                    maxLength: 256
+                    minLength: 1
+                    type: string
+                  maxItems: 50
+                  minItems: 0
+                  type: array
+                path:
+                  description: |
+                    The alert or event field name, matched exactly against the flattened `_source`
+                  example: user.employee_id
+                  maxLength: 256
+                  minLength: 1
+                  type: string
+              required:
+                - path
+                - enabled
+            maxItems: 50
+            minItems: 0
+            type: array
+          valuePattern:
+            description: |
+              An RE2 regular expression that values must match. Custom types only.
+            example: ^E\d{6}$
+            maxLength: 256
+            minLength: 1
+            type: string
+        required:
+          - key
+      maxItems: 19
+      minItems: 0
+      type: array
+    Cases_observable_types_request:
+      description: |
+        The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+      items:
+        type: object
+        properties:
+          key:
+            description: The observable type key.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          label:
+            description: The observable type label.
+            example: Employee ID
+            maxLength: 50
+            minLength: 1
+            type: string
+        required:
+          - key
+          - label
+      maxItems: 10
+      minItems: 0
+      type: array
     Cases_owner:
       description: |
         The application that owns the cases: Stack Management, Observability, or Elastic Security.
@@ -158084,6 +158747,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         owner:
           $ref: '#/components/schemas/Cases_owner'
         templates:
@@ -158684,6 +159351,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         templates:
           $ref: '#/components/schemas/Cases_templates'
         version:
@@ -163989,6 +164660,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -164039,6 +164714,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -164168,6 +164847,7 @@ components:
       type: object
     Kibana_HTTP_APIs_context_engine_recall_json_response:
       additionalProperties: false
+      description: The response when `format` is `json`.
       properties:
         results:
           description: The recalled results from all included stores, most relevant first.
@@ -164235,7 +164915,7 @@ components:
           description: The remembered text.
           type: string
         date:
-          description: When the memory was last revised.
+          description: When the memory was last revised, as an ISO 8601 timestamp.
           type: string
         id:
           description: The memory id.
@@ -164255,6 +164935,21 @@ components:
         - date
         - content
       title: context_engine_recall_session_memory_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_yaml_response:
+      additionalProperties: false
+      description: The response when `format` is `yaml`, the default.
+      properties:
+        context:
+          description: The recalled results from all included stores formatted as a YAML document under a top-level `results` key, most relevant first.
+          type: string
+        took_ms:
+          description: How long the recall took, in milliseconds.
+          type: number
+      required:
+        - context
+        - took_ms
+      title: context_engine_recall_yaml_response
       type: object
     Kibana_HTTP_APIs_context_engine_session_event_assistant:
       additionalProperties: true
@@ -172071,7 +172766,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-panel-grid:
       additionalProperties: false
-      description: The position and size of the panel on the dashboard grid.
+      description: The position and size of the panel on the dashboard grid. For recommended sizes for each chart type, refer to [Dashboard grid layout and best practices](https://www.elastic.co/docs/explore-analyze/dashboards/arrange-panels#dashboard-grid-layout).
       properties:
         h:
           default: 15
@@ -174238,7 +174933,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-section:
       additionalProperties: false
-      description: A collapsible group of panels.
+      description: A collapsible group of panels. A filter control in its `panels` filters only the panels in that section.
       properties:
         collapsed:
           default: false
@@ -180582,6 +181277,10 @@ components:
         is_inbound_events_enabled:
           description: When true, this connector can receive inbound events. Only valid for connectors that both send and receive. Defaults to false. Generate the webhook token after create.
           type: boolean
+        is_outbound_actions_enabled:
+          description: When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -191426,6 +192125,10 @@ components:
         is_inbound_events_enabled:
           description: Turn receiving inbound events on or off. Omit to keep the current setting. Only valid for connectors that both send and receive.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -205307,12 +206010,28 @@ components:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadAlertSuppression'
-    Security_Detections_API_BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
+        propertyName: type
     Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
@@ -210080,6 +210799,11 @@ components:
             - severity
         - $ref: '#/components/schemas/Security_Detections_API_SavedQueryRuleCreateFields'
     Security_Detections_API_SetAlertAssigneesBody:
+      description: Select the alerts either by explicit `ids` or by a `query`. A request must contain exactly one of the two.
+      oneOf:
+        - $ref: '#/components/schemas/Security_Detections_API_SetAlertAssigneesByIds'
+        - $ref: '#/components/schemas/Security_Detections_API_SetAlertAssigneesByQuery'
+    Security_Detections_API_SetAlertAssigneesByIds:
       type: object
       properties:
         assignees:
@@ -210090,6 +210814,26 @@ components:
       required:
         - assignees
         - ids
+    Security_Detections_API_SetAlertAssigneesByQuery:
+      type: object
+      properties:
+        assignees:
+          $ref: '#/components/schemas/Security_Detections_API_AlertAssignees'
+          description: Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
+        conflicts:
+          default: proceed
+          description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+          enum:
+            - abort
+            - proceed
+          type: string
+        query:
+          additionalProperties: true
+          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
+          type: object
+      required:
+        - assignees
+        - query
     Security_Detections_API_SetAlertsStatusByIds:
       discriminator:
         mapping:

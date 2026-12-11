@@ -14,6 +14,10 @@ The examples use `<plugin-path>/test/scout/ui/playwright.config.ts`. If your plu
 
 ## Local runs [scout-run-tests-local]
 
+:::::::{tip}
+While you work on a test, `node scripts/scout pick` is usually quicker than the commands below. It asks which config, specs and target to run, reuses the servers you already started or starts the ones you need, and stays open so you can rerun or retry only what failed without retyping anything. The commands below are what it builds on, and what to use in scripts and CI. See the [kbn-scout README](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/kbn-scout/README.md#picking-tests-interactively) for details.
+:::::::
+
 Scout requires Kibana and Elasticsearch to be running before running tests against a **local deployment**.
 
 ::::::{stepper}

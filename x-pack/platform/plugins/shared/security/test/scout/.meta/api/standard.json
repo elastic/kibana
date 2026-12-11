@@ -1,5 +1,5 @@
 {
-  "sha1": "e40ca80e6d7ba5e3c6cf2c15f0f9bf3af62fb986",
+  "sha1": "b23c97d6d4393050d08cf08ec62af41463233f60",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,6 +28,1007 @@
         "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/builtin_roles_kibana_access.spec.ts",
         "line": 105,
         "column": 24
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-89589aec650656b",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 35,
+        "column": 47
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-08dceb5139010c9",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-640cb78e70204e5",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-c458be11ae07048",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-3868169f4ebc080",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-dbd894f77822ba9",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-a2b812bbc183129",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-269e1c7b18c686f",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-263857b80212e65",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-e5b3511ccc71f93",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "93f05cb83b99e94-1b1a088382e15ae",
+      "title": "POST /internal/ftr/kbn_client_so/_bulk_delete returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_bulk_delete.spec.ts",
+        "line": 39,
+        "column": 93
+      }
+    },
+    {
+      "id": "20fed4a844380d9-5d342699ff8e424",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 37,
+        "column": 7
+      }
+    },
+    {
+      "id": "20fed4a844380d9-681a5ed1d2bc6f3",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-964244ddccc2103",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-967776a2fd50e87",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-38b6fb539c75fce",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-6f2b122cbda19b2",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-3ccbf94f627b62c",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-0d01b0dd0f2df1c",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-b55ba3250553eed",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-6018bd6ce5f3afe",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "20fed4a844380d9-be80aaeb0ee7932",
+      "title": "POST /internal/ftr/kbn_client_so/_clean returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_clean.spec.ts",
+        "line": 42,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-366a485af0280ad",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 44,
+        "column": 25
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-b893b38b73c54a0",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-7bd9aee0781290e",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-5ad9ce880dcd3aa",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-cf03935f17b0a45",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-a9c46f2d5554a0a",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-46c700fb3ef84f1",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-d8301cf3d232ab4",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-1581b53e738dbec",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-f6d04d1162a43a3",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "35e9ace6e8b51c0-1c96036d384d6b6",
+      "title": "POST /internal/ftr/kbn_client_so/{type} returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_create.spec.ts",
+        "line": 51,
+        "column": 14
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-2c0d3934606b091",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 34,
+        "column": 13
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-dd89920ee1aed3e",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-ebdfc5eedcbe7fa",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-22dfb39a956c59f",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-10b3f818f1c5456",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-0836150efa1b924",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-397468b2a23044a",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-5a0dc7f5f2986d6",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-13a0456a4239c11",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-3f6195d512694c5",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "b042e3d07e557b9-b25747ae673572e",
+      "title": "DELETE /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_delete.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-215accc1271b80c",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 34,
+        "column": 13
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-dc7147816b8fb18",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-9326f812bd95da5",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-cd37c35d403cccc",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-3cd4c4a67af2252",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-c35190a524e593b",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-5b2ccce1548baef",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-57e5725b76d4584",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-951c773ba39e3ef",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-6392f831da96e81",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "44e890dfdaa794a-09220d845c8880d",
+      "title": "GET /internal/ftr/kbn_client_so/_find returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_find.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-bf6bba414b8caca",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 34,
+        "column": 13
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-cd82237ba493536",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-bb1f077c6b11ac3",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-15be0f5cf705fc0",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-2cecffe56fb59f1",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-48aef9e40f4d522",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-3d23940afda5a49",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-49c0d4ed1560b07",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-97e64aab3fcd773",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-dc7f4eb43d7ea5e",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "9ddc261b7e5365a-8702cf2c041e85d",
+      "title": "GET /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_get.spec.ts",
+        "line": 38,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-c7f504a3fbabcb8",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 200 response for superuser",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 35,
+        "column": 13
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-364154525922fe2",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for user with no access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-873f2552f021e17",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with read on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-e0407e5794b0372",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-473f14366a3be2d",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for rbac user with all on SO management on default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-ddc2722db9359f2",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-77713093dacc4aa",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_so_tagging_write_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-ec066755ccfed9f",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_dashboard_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-eb6c9465aac0d16",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_visualize_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-00506377368fa8a",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_advanced_settings_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
+      }
+    },
+    {
+      "id": "5e3021fd66ba8a8-92ad7229583ae0b",
+      "title": "PUT /internal/ftr/kbn_client_so/{type}/{id} returns expected 403 response for a_kibana_rbac_default_space_maps_read_user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/api/tests/ftr_apis_update.spec.ts",
+        "line": 39,
+        "column": 78
       }
     },
     {
