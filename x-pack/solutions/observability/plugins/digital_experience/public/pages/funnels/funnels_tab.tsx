@@ -26,7 +26,8 @@ import { FUNNEL_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
-import { FunnelBars } from './funnel_bars';
+import { FunnelChart } from '../../components/flow_charts';
+import { DroppedSessions } from './dropped_sessions';
 import { FunnelStepsEditor, emptyStep } from './funnel_steps_editor';
 import { FunnelTable } from './funnel_table';
 import { useFunnel } from './use_funnel';
@@ -159,13 +160,27 @@ export function FunnelsTab({ serviceName }: { serviceName: string }) {
               </>
             )}
             <EuiSpacer size="m" />
-            <FunnelBars steps={response.steps} />
-            <EuiSpacer size="m" />
-            <FunnelTable
-              steps={response.steps}
-              isLoading={isLoading}
-              sessionHref={(sessionId) => sessionHref(sessionId, {}, 'replay')}
+            <FunnelChart
+              stages={response.steps.map(({ label, sessions }, index) => ({
+                id: String(index),
+                label,
+                value: sessions,
+              }))}
+              formatValue={formatNumber}
+              formatPercent={formatPercent}
+              renderStageActions={({ index }) => {
+                const step = response.steps[index];
+                return step && step.droppedSessionIds.length > 0 ? (
+                  <DroppedSessions
+                    step={step}
+                    sessionHref={(sessionId) => sessionHref(sessionId, {}, 'replay')}
+                  />
+                ) : null;
+              }}
+              data-test-subj="digitalExperienceFunnelBars"
             />
+            <EuiSpacer size="m" />
+            <FunnelTable steps={response.steps} isLoading={isLoading} />
           </EuiPanel>
         )
       )}
