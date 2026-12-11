@@ -29,7 +29,13 @@ describe('askQuestion', () => {
         response: { message: 'About 7 days.' },
         steps: [{ type: 'tool_call', tool_id: 'recall' }, { type: 'reasoning' }],
         trace_id: 'trace-1',
-        model_usage: { input_tokens: 81_482, output_tokens: 209, cached_input_tokens: 1_000 },
+        model_usage: {
+          input_tokens: 81_482,
+          output_tokens: 209,
+          cached_input_tokens: 1_000,
+          llm_calls: 2,
+          last_call_input_tokens: 51_104,
+        },
       },
     });
 
@@ -56,6 +62,8 @@ describe('askQuestion', () => {
       message: 'About 7 days.',
       tokens: { inputTokens: 81_482, outputTokens: 209, cachedTokens: 1_000 },
       toolCalls: ['recall'],
+      llmCalls: 2,
+      lastCallInputTokens: 51_104,
       traceId: 'trace-1',
     });
   });

@@ -40,6 +40,12 @@ export interface DreamingEventsOutput extends LongMemEvalTaskOutput {
   knowledge?: DreamingKnowledge[];
   dreamingSpend?: StageSpend;
   answeringSpend?: StageSpend;
+  /** What the answer round did, to tell a larger context from more calls when its cost differs. */
+  answeringCalls?: {
+    llmCalls?: number;
+    toolCalls: number;
+    lastCallInputTokens?: number;
+  };
   priceTableVersion?: string;
   /** Set on a failure that another attempt can get past, such as the embeddings service going down. */
   retryable?: boolean;
@@ -188,7 +194,11 @@ export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   createCostEvaluator({
     name: DREAMING_EVENTS_ANSWERING_COST_EVALUATOR,
     pick: (output) => output.answeringSpend?.costUsd,
-    details: ({ answeringSpend }) => (answeringSpend ? stageDetails(answeringSpend) : {}),
+    details: ({ answeringSpend, answeringCalls, traceId }) => ({
+      ...(answeringSpend ? stageDetails(answeringSpend) : {}),
+      ...answeringCalls,
+      traceId,
+    }),
   }),
   createCostEvaluator({
     name: DREAMING_EVENTS_TOTAL_COST_EVALUATOR,

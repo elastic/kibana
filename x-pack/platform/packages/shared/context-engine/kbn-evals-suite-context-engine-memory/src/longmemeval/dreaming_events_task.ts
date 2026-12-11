@@ -305,6 +305,11 @@ const createExampleTask = ({
         },
         dreamingSpend,
         answeringSpend,
+        answeringCalls: {
+          llmCalls: answer.llmCalls,
+          toolCalls: answer.toolCalls.length,
+          lastCallInputTokens: answer.lastCallInputTokens,
+        },
         priceTableVersion: PRICE_TABLE_VERSION,
         sessionCount: history.sessions.length,
         eventCount,

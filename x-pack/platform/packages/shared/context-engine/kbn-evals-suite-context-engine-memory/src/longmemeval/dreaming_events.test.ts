@@ -154,6 +154,8 @@ describe('cost evaluators', () => {
     dreamingSpend: spend({ inputTokens: 164_641, outputTokens: 14_683, costUsd: 1.05 }),
     answeringSpend: spend({ inputTokens: 81_482, outputTokens: 209, costUsd: 0.37 }),
     dreamingDurationMs: 90_000,
+    answeringCalls: { llmCalls: 2, toolCalls: 1, lastCallInputTokens: 51_104 },
+    traceId: 'trace-1',
     priceTableVersion: '2026-11-11',
     attempts: 2,
     discardedCostUsd: 0.4,
@@ -188,7 +190,14 @@ describe('cost evaluators', () => {
       currentYearShare: 0.25,
       dreamingDurationMs: 90_000,
     });
-    expect(answering.metadata).toMatchObject({ inputTokens: 81_482, outputTokens: 209 });
+    expect(answering.metadata).toMatchObject({
+      inputTokens: 81_482,
+      outputTokens: 209,
+      llmCalls: 2,
+      toolCalls: 1,
+      lastCallInputTokens: 51_104,
+      traceId: 'trace-1',
+    });
     expect((await evaluateWith(byName('total-cost-usd'), withSpend)).metadata).toEqual({
       priceTableVersion: '2026-11-11',
       attempts: 2,

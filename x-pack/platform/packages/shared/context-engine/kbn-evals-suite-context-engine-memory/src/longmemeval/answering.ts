@@ -21,6 +21,10 @@ export interface Answer {
   message: string;
   tokens: TokenCounts;
   toolCalls: string[];
+  /** How many times the model was called. Each call sends the whole context again. */
+  llmCalls?: number;
+  /** The input of the last call, which is the size of the context the round ended with. */
+  lastCallInputTokens?: number;
   traceId?: string;
   durationMs: number;
 }
@@ -85,7 +89,13 @@ interface ConverseResponse {
   response?: { message?: string };
   steps?: Array<{ type?: string; tool_id?: string }>;
   trace_id?: string | string[];
-  model_usage?: { input_tokens?: number; output_tokens?: number; cached_input_tokens?: number };
+  model_usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cached_input_tokens?: number;
+    llm_calls?: number;
+    last_call_input_tokens?: number;
+  };
 }
 
 /**
@@ -122,11 +132,15 @@ export const askQuestion = async ({
     input_tokens: inputTokens = 0,
     output_tokens: outputTokens = 0,
     cached_input_tokens: cachedTokens = 0,
+    llm_calls: llmCalls,
+    last_call_input_tokens: lastCallInputTokens,
   } = data.model_usage ?? {};
 
   return {
     message: data.response?.message ?? '',
     tokens: { inputTokens, outputTokens, cachedTokens },
+    llmCalls,
+    lastCallInputTokens,
     toolCalls: (data.steps ?? []).flatMap(({ type, tool_id: toolId }) =>
       type === 'tool_call' && toolId ? [toolId] : []
     ),
