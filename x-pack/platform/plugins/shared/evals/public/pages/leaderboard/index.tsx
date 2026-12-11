@@ -13,6 +13,7 @@ import { useModelLeaderboard } from '../../hooks/use_evals_api';
 import { getErrorMessage } from '../../utils/get_error_message';
 import { DEFAULT_FILTERS, LeaderboardFilterBar, type LeaderboardFilters } from './filter_bar';
 import { LeaderboardDataDetails } from './data_details';
+import { EvaluatedModelsNote } from './evaluated_models_note';
 import { BY_SUITE } from './leaderboard_helpers';
 import { LeaderboardMethodology } from './methodology';
 import { LeaderboardScorecard } from './scorecard';
@@ -88,6 +89,13 @@ export const LeaderboardPage: React.FC = () => {
   );
   const unrankedSuites = selectedSuites.filter((suiteId) => !rankedSuites.includes(suiteId));
   const breakdown = resolveBreakdown(rankedSuites, breakdownChoice);
+  const evaluatedModelsNote = (
+    <EvaluatedModelsNote
+      suites={selectedSuites}
+      evaluatedModels={models.map(({ modelId }) => modelId)}
+      availableModels={data?.availableModels ?? []}
+    />
+  );
 
   const renderRankings = () => {
     if (error) {
@@ -126,11 +134,15 @@ export const LeaderboardPage: React.FC = () => {
           </>
         )}
         {!isFetching && rankedCount < 2 ? (
-          <KbnWarningCallout
-            size="s"
-            title={i18n.TOO_FEW_RANKED_TITLE}
-            text={i18n.TOO_FEW_RANKED_BODY}
-          />
+          <>
+            <KbnWarningCallout
+              size="s"
+              title={i18n.TOO_FEW_RANKED_TITLE}
+              text={i18n.TOO_FEW_RANKED_BODY}
+            />
+            <EuiSpacer size="s" />
+            {evaluatedModelsNote}
+          </>
         ) : (
           <LeaderboardVerdict
             suites={rankedSuites}
@@ -138,6 +150,7 @@ export const LeaderboardPage: React.FC = () => {
             models={models}
             methodologyHref={methodologyHref}
             onShowMethodology={() => setMethodology(true)}
+            note={evaluatedModelsNote}
           />
         )}
         <EuiSpacer size="m" />

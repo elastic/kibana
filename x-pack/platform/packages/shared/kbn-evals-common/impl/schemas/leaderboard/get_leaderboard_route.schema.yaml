@@ -144,6 +144,13 @@ paths:
                     description: CI pipelines with scores in the time window, for the pipeline picker.
                     items:
                       type: string
+                  availableModels:
+                    type: array
+                    description: >-
+                      Task models with scores in the time window on any suite, so the UI
+                      can tell models evaluated elsewhere apart from models never evaluated.
+                    items:
+                      type: string
                   bootstrapSamples:
                     type: integer
                     description: Resamples behind the score and rank intervals.
@@ -157,6 +164,7 @@ paths:
                   - headToHead
                   - availableSuites
                   - availablePipelines
+                  - availableModels
                   - bootstrapSamples
                   - truncated
 

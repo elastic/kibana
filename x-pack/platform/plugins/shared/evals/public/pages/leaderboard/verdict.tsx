@@ -19,7 +19,8 @@ export const LeaderboardVerdict: React.FC<{
   models: LeaderboardModel[];
   methodologyHref: string;
   onShowMethodology: () => void;
-}> = ({ suites, unrankedSuites, models, methodologyHref, onShowMethodology }) => {
+  note?: React.ReactNode;
+}> = ({ suites, unrankedSuites, models, methodologyHref, onShowMethodology, note }) => {
   const [topTier = [], nextTier] = groupByTier(models);
   const notRanked = models
     .filter(({ status }) => status === 'provisional')
@@ -57,6 +58,9 @@ export const LeaderboardVerdict: React.FC<{
             </EuiText>
           </p>
         )}
+      </EuiText>
+      {note}
+      <EuiText size="s">
         <p>
           <EuiLink
             href={methodologyHref}

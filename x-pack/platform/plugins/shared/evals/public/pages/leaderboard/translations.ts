@@ -122,6 +122,19 @@ export const getNotEnoughData = (count: number, models: string) =>
     values: { count, models },
   });
 
+export const getEvaluatedModels = (count: number, suites: string) =>
+  i18n.translate('xpack.evals.leaderboard.evaluatedModels', {
+    defaultMessage:
+      '{count, plural, one {# model was} other {# models were}} evaluated on {suites} in the selected time range and pipelines, all listed below. A model that is not listed was not evaluated here, which says nothing about how good it is.',
+    values: { count, suites },
+  });
+
+export const getEvaluatedElsewhere = (models: string) =>
+  i18n.translate('xpack.evals.leaderboard.evaluatedElsewhere', {
+    defaultMessage: 'Evaluated on other suites only: {models}.',
+    values: { models },
+  });
+
 export const getUnrankedSuites = (count: number, suites: string) =>
   i18n.translate('xpack.evals.leaderboard.unrankedSuites', {
     defaultMessage:

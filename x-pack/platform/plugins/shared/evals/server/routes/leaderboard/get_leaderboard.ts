@@ -131,7 +131,8 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             judgeModelId,
             spaceId,
           });
-          // The pickers list every suite and pipeline in the window, whatever is selected.
+          // The pickers list every suite and pipeline in the window, whatever is selected;
+          // the model list is narrowed to the selected pipelines inside the aggregation.
           const optionsQuery = buildLeaderboardFilterQuery({
             from,
             to,
@@ -151,12 +152,14 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             evaluationScoreService.search({
               query: optionsQuery,
               size: 0,
-              aggs: buildFilterOptionsAggregation(),
+              aggs: buildFilterOptionsAggregation({ pipelines, includeLocalRuns }),
             }),
           ]);
-          const { suites: availableSuites, pipelines: availablePipelines } = parseFilterOptions(
-            optionsResponse.aggregations
-          );
+          const {
+            suites: availableSuites,
+            pipelines: availablePipelines,
+            models: availableModels,
+          } = parseFilterOptions(optionsResponse.aggregations);
 
           if (truncated) {
             logger.warn(
@@ -174,6 +177,7 @@ export const registerGetLeaderboardRoute = ({ router, logger, getSpaceId }: Rout
             }),
             availableSuites,
             availablePipelines,
+            availableModels,
             bootstrapSamples: DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
             truncated,
           };
