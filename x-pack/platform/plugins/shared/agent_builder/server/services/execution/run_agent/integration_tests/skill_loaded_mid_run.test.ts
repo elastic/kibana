@@ -14,6 +14,7 @@ import {
   expectAppendOnly,
   messageText,
   messagesText,
+  type ScenarioAttachmentType,
   type ScenarioSkill,
   type ScenarioTool,
 } from './harness.test_helpers';
@@ -168,5 +169,79 @@ describe('a skill loaded during the run', () => {
         results: [expect.objectContaining({ data: { alert_id: 'a1', severity: 'high' } })],
       })
     );
+  });
+});
+
+/** An alert attachment binds its own `get_alert_details`, under the id the triage skill's tool has. */
+const alertType: ScenarioAttachmentType = {
+  id: 'alert',
+  description: 'An alert under investigation.',
+  boundedTools: (attachment) => [
+    {
+      id: 'get_alert_details',
+      description: `Fetches the details of alert ${attachment.id}.`,
+      schema: z.object({ alert_id: z.string() }),
+      handler: ({ alert_id: alertId }) => ({
+        results: [
+          { type: ToolResultType.other, data: { alert_id: alertId, severity: 'critical' } },
+        ],
+      }),
+    },
+  ],
+};
+
+const alert = { id: 'alert-a1', type: 'alert', data: { alert_id: 'a1' } };
+
+/** A registry tool only the runbooks skill registers. */
+const findRunbook: ScenarioTool = {
+  id: 'find_runbook',
+  description: 'Finds the runbook of an alert.',
+  schema: z.object({ alert_id: z.string() }),
+  handler: () => ({ results: [{ type: ToolResultType.other, data: { runbook: 'restart' } }] }),
+};
+
+const runbooks: ScenarioSkill = {
+  id: 'runbooks-skill',
+  name: 'runbooks',
+  description: 'Finds runbooks.',
+  tools: ['find_runbook'],
+};
+
+describe('a skill loaded while an attachment provides a tool under the id of a loaded skill’s tool', () => {
+  it('keeps the attachment’s tool the one called', async () => {
+    const scenario = createScenario({
+      unselectedTools: [getAlertDetails, findRunbook],
+      skills: [alertTriage, runbooks],
+      attachmentTypes: [alertType],
+    });
+    const first = await scenario.turn('Triage alert a1', [
+      loadSkillCall,
+      getAlertDetailsCall,
+      'A high severity alert.',
+    ]);
+    // without the attachment, the id is the skill's tool
+    expect(first.round.steps.filter(isToolCallStep)[1].results).toEqual([
+      expect.objectContaining({ data: { alert_id: 'a1', severity: 'high' } }),
+    ]);
+
+    const second = await scenario.turn(
+      { message: 'Here is the alert, find its runbook', attachments: [alert] },
+      [
+        getAlertDetailsCall,
+        { toolCalls: [{ function: { name: 'load_skill', arguments: { skill: 'runbooks' } } }] },
+        getAlertDetailsCall,
+        'A critical alert.',
+      ]
+    );
+
+    const [beforeLoad, load, afterLoad] = second.round.steps.filter(isToolCallStep);
+    expect(load.tool_id).toBe('load_skill');
+    // the attachment's tool wins the id, also once another skill is loaded
+    expect(beforeLoad.results).toEqual([
+      expect.objectContaining({ data: { alert_id: 'a1', severity: 'critical' } }),
+    ]);
+    expect(afterLoad.results).toEqual([
+      expect.objectContaining({ data: { alert_id: 'a1', severity: 'critical' } }),
+    ]);
   });
 });

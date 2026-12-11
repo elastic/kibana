@@ -174,7 +174,7 @@ describe('DynamicTools', () => {
   });
 
   describe('announce', () => {
-    it('prepares, then syncs, only the source of the events a tool batch produced', async () => {
+    it('prepares, then syncs, the skills when a tool batch loaded one', async () => {
       const { attachments, skills, toolManager, dynamicTools } = setup();
 
       await dynamicTools.announce([skillEvent], toolManager);
@@ -184,9 +184,21 @@ describe('DynamicTools', () => {
       expect(skills.prepare.mock.invocationCallOrder[0]).toBeLessThan(
         skills.sync.mock.invocationCallOrder[0]
       );
-      // no attachment changed: their definitions and tools are left as they are
+      // no attachment changed: their definitions are left as they are
       expect(attachments.prepare).not.toHaveBeenCalled();
-      expect(attachments.sync).not.toHaveBeenCalled();
+    });
+
+    it('syncs the attachments after the skills when only a skill was loaded', async () => {
+      const { attachments, skills, toolManager, dynamicTools } = setup();
+
+      await dynamicTools.announce([skillEvent], toolManager);
+
+      // syncing the skills registers their tools last: the attachments are synced again so their
+      // tool still wins an id both provide
+      expect(attachments.sync).toHaveBeenCalledWith(toolManager);
+      expect(skills.sync.mock.invocationCallOrder[0]).toBeLessThan(
+        attachments.sync.mock.invocationCallOrder[0]
+      );
     });
 
     it('leaves the skills as they are when only an attachment changed', async () => {

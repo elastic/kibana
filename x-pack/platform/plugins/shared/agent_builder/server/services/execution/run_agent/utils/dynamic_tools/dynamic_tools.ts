@@ -92,7 +92,9 @@ export class DynamicTools implements DynamicToolSource<NoticeTimelineEvent> {
 
   /**
    * Makes what the events of a tool batch announce available from the next model call: resolves
-   * their definitions, then syncs the tools. Only the sources the events belong to are touched.
+   * their definitions, then syncs the tools. Only the definitions of the sources the events belong
+   * to are resolved. Syncing the skills registers their tools last, so the attachments are synced
+   * after them also when no attachment changed: their tool keeps winning an id both provide.
    */
   async announce(events: readonly NoticeTimelineEvent[], toolManager: ToolManager): Promise<void> {
     const attachmentEvents = events.filter(isAttachmentEvent);
@@ -104,7 +106,7 @@ export class DynamicTools implements DynamicToolSource<NoticeTimelineEvent> {
     if (skillEvents.length > 0) {
       await this.skills.sync(toolManager);
     }
-    if (attachmentEvents.length > 0) {
+    if (skillEvents.length > 0 || attachmentEvents.length > 0) {
       await this.attachments.sync(toolManager);
     }
   }
