@@ -24,6 +24,7 @@ const uploadResults: FileUploadResults = {
     { fileName: 'parks.ndjson', docCount: 3, fileFormat: 'ndjson', documentType: 'json' },
     { fileName: 'more_parks.ndjson', docCount: 2, fileFormat: 'ndjson', documentType: 'json' },
   ],
+  importedDocCount: 5,
   mappings: {
     properties: {
       name: { type: 'keyword' },
@@ -60,8 +61,21 @@ const searchResponse = {
 const data = dataPluginMock.createStartContract();
 const { dsl } = data.search as jest.Mocked<typeof data.search>;
 
-const renderSearch = (results: FileUploadResults = uploadResults) =>
-  renderWithHomeContext(<UploadFileSearch uploadResults={results} />, { services: { data } });
+const renderSearch = ({
+  index,
+  mappings,
+  pipelines,
+  importedDocCount,
+}: FileUploadResults = uploadResults) =>
+  renderWithHomeContext(
+    <UploadFileSearch
+      index={index}
+      mappings={mappings}
+      pipelines={pipelines}
+      documentCount={importedDocCount}
+    />,
+    { services: { data } }
+  );
 
 describe('UploadFileSearch', () => {
   beforeEach(() => {

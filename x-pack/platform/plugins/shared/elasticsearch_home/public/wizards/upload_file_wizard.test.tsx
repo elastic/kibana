@@ -26,6 +26,7 @@ jest.mock('@kbn/file-upload', () => ({
         onAllDocsSearchable?.({
           index: 'places',
           files: [],
+          importedDocCount: 0,
           mappings: { properties: { city: { type: 'text' } } },
         })
       }

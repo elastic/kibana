@@ -68,7 +68,12 @@ export const UploadFileWizard = () => {
       }),
       status: isUploaded ? 'current' : 'incomplete',
       children: uploadedResults ? (
-        <UploadFileSearch uploadResults={uploadedResults} />
+        <UploadFileSearch
+          index={uploadedResults.index}
+          mappings={uploadedResults.mappings}
+          pipelines={uploadedResults.pipelines}
+          documentCount={uploadedResults.importedDocCount}
+        />
       ) : (
         <EuiPanel
           color="subdued"

@@ -16,7 +16,10 @@ import type { SearchType } from './search_utils';
 import { getSearchOptions } from './search_utils';
 
 interface UploadFileSearchProps {
-  uploadResults: FileUploadResults;
+  index: string;
+  mappings: FileUploadResults['mappings'];
+  pipelines?: FileUploadResults['pipelines'];
+  documentCount: number;
 }
 
 const DESCRIPTION = i18n.translate('xpack.elasticsearchHome.uploadFileSearch.description', {
@@ -43,15 +46,18 @@ const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
   }),
 };
 
-export const UploadFileSearch = ({ uploadResults }: UploadFileSearchProps): JSX.Element => {
-  const { index, mappings, pipelines, files } = uploadResults;
+export const UploadFileSearch = ({
+  index,
+  mappings,
+  pipelines,
+  documentCount,
+}: UploadFileSearchProps): JSX.Element => {
   const searchOptions = useMemo(() => getSearchOptions(mappings, pipelines), [mappings, pipelines]);
   const [selectedType, setSelectedType] = useState<SearchType | undefined>(searchOptions[0]?.type);
   const [queryText, setQueryText] = useState('');
   const [requestView, setRequestView] = useState<RequestView>('api');
 
   const selectedOption = searchOptions.find(({ type }) => type === selectedType);
-  const documentCount = files.reduce((total, { docCount }) => total + docCount, 0);
 
   if (selectedOption === undefined) {
     return (
