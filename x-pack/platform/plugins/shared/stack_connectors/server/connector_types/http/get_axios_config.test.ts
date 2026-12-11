@@ -103,6 +103,7 @@ describe('getAxiosConfig', () => {
 
     expect(services.connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: 'test-action-id',
+      tokenType: 'access_token',
     });
   });
 
@@ -120,6 +121,7 @@ describe('getAxiosConfig', () => {
 
     expect(services.connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: 'test-action-id',
+      tokenType: 'access_token',
     });
   });
 

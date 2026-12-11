@@ -102,6 +102,17 @@ export const testUsers: {
     username: 'fleet_settings_all_only',
     password: 'changeme',
   },
+  fleet_settings_all_int_all_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['settings_all'],
+        fleet: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_settings_all_int_all_only',
+    password: 'changeme',
+  },
   fleet_generate_report_only: {
     permissions: {
       feature: {
@@ -151,6 +162,19 @@ export const testUsers: {
       spaces: ['*'],
     },
     username: 'fleet_agent_policies_all_only',
+    password: 'changeme',
+  },
+  // Matches the preconfiguration reset route's required privileges:
+  // Agents: All + Agent policies: All + Settings: All + Integrations: Read.
+  fleet_reset_preconfig_role: {
+    permissions: {
+      feature: {
+        fleetv2: ['agents_all', 'agent_policies_all', 'settings_all'],
+        fleet: ['read'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_reset_preconfig_role',
     password: 'changeme',
   },
   fleet_agent_policies_all_and_agents_all_only: {

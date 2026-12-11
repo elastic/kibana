@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 10663
+  alertzero: 9350
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -54,7 +54,7 @@ pageLoadAssetSize:
   dataViews: 1697
   dataVisualizer: 7461
   devTools: 4281
-  digitalExperience: 10586
+  digitalExperience: 11645
   discover: 21958
   discoverEnhanced: 5265
   discoveries: 31528

@@ -58,6 +58,12 @@ export interface UserProfilesSelectableProps<
   selectedOptions?: Option[];
 
   /**
+   * Users selected for some, but not all, items in a bulk selection.
+   * Only supported when `singleSelection` is false.
+   */
+  mixedOptions?: Option[];
+
+  /**
    * List of users from search results. Should be updated based on the search term provided by `onSearchChange` callback.
    */
   options?: Option[];
@@ -72,8 +78,15 @@ export interface UserProfilesSelectableProps<
   /**
    * Passes back the current selection.
    * @param options Either the list of selected users or `null` (no users).
+   * @param mixedOptions Users that remain selected for only some items when `mixedOptions` is provided.
    */
-  onChange?(options: Option[]): void;
+  onChange?(options: Option[], mixedOptions?: Option[]): void;
+
+  /**
+   * Called by the clear button instead of `onChange`, when provided.
+   * `onChange` is not called on clear in that case, so the consumer must reset its own selection.
+   */
+  onClear?(): void;
 
   /**
    * Passes back the search term.
@@ -134,9 +147,11 @@ export interface UserProfilesSelectableProps<
  */
 export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | null>({
   selectedOptions,
+  mixedOptions,
   defaultOptions,
   options,
   onChange,
+  onClear,
   onSearchChange,
   isLoading = false,
   singleSelection = false,
@@ -159,8 +174,10 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
   const [displayedOptions, setDisplayedOptions] = useState<SelectableOption[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const selectedCount = selectedOptions ? selectedOptions.length : 0;
-  const limitReached = limit ? selectedCount >= limit : false;
+  const selectedCount = selectedOptions?.length ?? 0;
+  // Mixed users still hold a slot on some items, so they count toward the limit.
+  const occupiedCount = selectedCount + (mixedOptions?.length ?? 0);
+  const limitReached = limit ? occupiedCount >= limit : false;
 
   // Resets all displayed options
   const resetDisplayedOptions = () => {
@@ -208,9 +225,8 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
             .map((option) => toSelectableOption(option, nullOptionLabel, nullOptionProps))
         : [];
 
-      // Get any newly added default options
-      const defaultOptionsToAdd: SelectableOption[] = defaultOptions
-        ? defaultOptions
+      const mixedOptionsToAdd: SelectableOption[] = mixedOptions
+        ? mixedOptions
             .filter(
               (profile) =>
                 !nextOptions.find((option) => isMatchingOption(option, profile)) &&
@@ -219,13 +235,25 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
             .map((option) => toSelectableOption(option, nullOptionLabel, nullOptionProps))
         : [];
 
+      // Get any newly added default options
+      const defaultOptionsToAdd: SelectableOption[] = defaultOptions
+        ? defaultOptions
+            .filter(
+              (profile) =>
+                !nextOptions.find((option) => isMatchingOption(option, profile)) &&
+                !selectedOptionsToAdd.find((option) => isMatchingOption(option, profile)) &&
+                !mixedOptionsToAdd.find((option) => isMatchingOption(option, profile))
+            )
+            .map((option) => toSelectableOption(option, nullOptionLabel, nullOptionProps))
+        : [];
+
       // Merge in any new options and add group separator if necessary
       if (defaultOptionsToAdd.length) {
         const separatorIndex = ensureSeparator(nextOptions);
-        nextOptions.splice(separatorIndex, 0, ...selectedOptionsToAdd);
+        nextOptions.splice(separatorIndex, 0, ...selectedOptionsToAdd, ...mixedOptionsToAdd);
         nextOptions.push(...defaultOptionsToAdd);
       } else {
-        nextOptions.push(...selectedOptionsToAdd);
+        nextOptions.push(...selectedOptionsToAdd, ...mixedOptionsToAdd);
       }
 
       return nextOptions;
@@ -236,9 +264,10 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
   const updateCheckedStatus = () => {
     setDisplayedOptions((values) =>
       values.map((option) => {
-        if (selectedOptions) {
-          const match = selectedOptions.find((profile) => isMatchingOption(option, profile));
-          const checked = match === undefined ? undefined : 'on';
+        if (selectedOptions || mixedOptions) {
+          const isSelected = selectedOptions?.some((profile) => isMatchingOption(option, profile));
+          const isMixed = mixedOptions?.some((profile) => isMatchingOption(option, profile));
+          const checked = isSelected ? 'on' : isMixed ? 'mixed' : undefined;
           const disabled = checked ? false : limitReached;
           return {
             ...option,
@@ -260,8 +289,8 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
   };
 
   useEffect(resetDisplayedOptions, [options]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(updateDisplayedOptions, [defaultOptions, selectedOptions]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(updateCheckedStatus, [options, defaultOptions, selectedOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(updateDisplayedOptions, [defaultOptions, selectedOptions, mixedOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(updateCheckedStatus, [options, defaultOptions, selectedOptions, mixedOptions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <EuiSelectable
@@ -272,38 +301,13 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
           return;
         }
 
-        // Take all selected options from `nextOptions` unless already in `props.selectedOptions`
-        // @ts-expect-error
-        const values: Option[] = nextOptions
-          .filter((option) => {
-            if (option.isGroupLabel || option.checked !== 'on') {
-              return false;
-            }
-            if (
-              selectedOptions &&
-              selectedOptions.find((profile) => isMatchingOption(option, profile)) !== undefined
-            ) {
-              return false;
-            }
-            return true;
-          })
-          .map((option) => (option.key === NULL_OPTION_KEY ? null : option.data));
-
-        // Add all options from `props.selectedOptions` unless they have been deselected in `nextOptions`
-        if (selectedOptions && !singleSelection) {
-          selectedOptions.forEach((profile) => {
-            const match = nextOptions.find((option) => isMatchingOption(option, profile));
-            if (match === undefined || match.checked === 'on') {
-              if (match && match.key === NULL_OPTION_KEY) {
-                values.unshift(profile);
-              } else {
-                values.push(profile);
-              }
-            }
-          });
+        const values = getOptionsWithStatus(nextOptions, 'on', singleSelection, selectedOptions);
+        // Only pass the second argument to consumers that use mixed options.
+        if (mixedOptions === undefined) {
+          onChange(values);
+          return;
         }
-
-        onChange(values);
+        onChange(values, getOptionsWithStatus(nextOptions, 'mixed', singleSelection, mixedOptions));
       }}
       css={{ maxHeight: height }}
       singleSelection={singleSelection}
@@ -383,8 +387,22 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
                     </EuiText>
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
-                    {selectedCount ? (
-                      <EuiButtonEmpty size="xs" flush="right" onClick={() => onChange?.([])}>
+                    {occupiedCount ? (
+                      <EuiButtonEmpty
+                        size="xs"
+                        flush="right"
+                        onClick={() => {
+                          if (onClear) {
+                            onClear();
+                            return;
+                          }
+                          if (mixedOptions === undefined) {
+                            onChange?.([]);
+                            return;
+                          }
+                          onChange?.([], []);
+                        }}
+                      >
                         {clearButtonLabel ?? (
                           <FormattedMessage
                             id="userProfileComponents.userProfilesSelectable.clearButtonLabel"
@@ -398,7 +416,7 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
               </>
             ) : undefined}
           </EuiPanel>
-          {limit && selectedCount >= limit ? (
+          {limit && occupiedCount >= limit ? (
             <>
               <EuiHorizontalRule margin="none" />
               <EuiCallOut
@@ -460,4 +478,41 @@ function isMatchingOption<Option extends UserProfileWithAvatar | null>(
   profile: Option
 ) {
   return option.key === (profile ? profile.uid : NULL_OPTION_KEY);
+}
+
+/**
+ * Returns the users with the given checked status, keeping current users that are not displayed.
+ */
+function getOptionsWithStatus<Option extends UserProfileWithAvatar | null>(
+  nextOptions: SelectableOption[],
+  status: 'on' | 'mixed',
+  singleSelection: EuiSelectableProps['singleSelection'],
+  currentOptions?: Option[]
+): Option[] {
+  const values = nextOptions
+    .filter(
+      (option) =>
+        !option.isGroupLabel &&
+        option.checked === status &&
+        !currentOptions?.some((profile) => isMatchingOption(option, profile))
+    )
+    .map((option) => (option.key === NULL_OPTION_KEY ? null : option.data) as Option);
+
+  if (singleSelection) {
+    return values;
+  }
+
+  // The visible list may omit selections when results are supplied by an asynchronous search.
+  currentOptions?.forEach((profile) => {
+    const match = nextOptions.find((option) => isMatchingOption(option, profile));
+    if (match === undefined || match.checked === status) {
+      if (match?.key === NULL_OPTION_KEY) {
+        values.unshift(profile);
+      } else {
+        values.push(profile);
+      }
+    }
+  });
+
+  return values;
 }

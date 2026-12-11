@@ -63,8 +63,8 @@ export const UnifiedAlertingPromoCard: React.FC<UnifiedAlertingPromoCardProps> =
 
   return (
     <EuiPanel
-      hasBorder
-      hasShadow={false}
+      hasShadow
+      hasBorder={false}
       paddingSize="none"
       borderRadius="m"
       color="plain"

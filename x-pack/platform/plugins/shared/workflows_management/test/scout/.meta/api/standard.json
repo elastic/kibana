@@ -1,5 +1,5 @@
 {
-  "sha1": "cd6ac2a56d8ca328e305c541d8dd5506efe2d324",
+  "sha1": "3a9d1219bf08e8a59cb341bc4eb20994e5177340",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -706,8 +706,8 @@
       }
     },
     {
-      "id": "139b76514d3069c-e0a4458f1e424fb",
-      "title": "Workflow composition sync: waits for child workflow and completes with correct step count",
+      "id": "139b76514d3069c-75d6ec6b18279cc",
+      "title": "Workflow composition sync: waits for the child and returns its last step output",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -741,8 +741,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_composition.spec.ts",
-        "line": 290,
-        "column": 12
+        "line": 304,
+        "column": 28
       }
     },
     {
