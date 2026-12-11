@@ -202,6 +202,24 @@ describe('AgentExecutionClient', () => {
       });
     });
 
+    it('returns the abort reason, read without the events', async () => {
+      const abortReason = {
+        source: 'api' as const,
+        actor: { type: EventActorType.user, id: 'u1', username: 'alice' },
+      };
+      stored({ status: ExecutionStatus.aborted, event_count: 4, abort_reason: abortReason });
+
+      expect(await peekClient.peek('exec-1')).toEqual({
+        status: ExecutionStatus.aborted,
+        eventCount: 4,
+        abortReason,
+      });
+      const [request] = esClient.get.mock.calls[0];
+      const { _source_includes: sourceIncludes } = request as { _source_includes: string[] };
+      expect(sourceIncludes).toContain('abort_reason');
+      expect(sourceIncludes).not.toContain('events');
+    });
+
     it('omits the optional fields the document lacks', async () => {
       stored({ status: ExecutionStatus.scheduled });
 

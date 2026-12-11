@@ -21,7 +21,7 @@ import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { discoverServiceMock } from '../../__mocks__/services';
 import { getPersistedTabMock } from '../../application/main/state_management/redux/__mocks__/internal_state.mocks';
 import { deserializeState, serializeState } from './serialization_utils';
-import { applyTableSettingOverrides, toPanelTabAttributes } from './panel_tab';
+import { applyTableSettingOverrides, toTabInitState } from './panel_tab';
 import type { SearchEmbeddablePanelTab, SearchEmbeddableRuntimeState } from '../types';
 import { toDiscoverSessionApiData } from '../../session/session_conversions';
 import { discoverSessionInternalDataSchema } from '../../../server/api/internal_schema';
@@ -157,8 +157,7 @@ describe('Serialization utils', () => {
     });
   };
 
-  const getAttributes = ({ panelTab }: SearchEmbeddableRuntimeState) =>
-    toPanelTabAttributes(panelTab);
+  const getTabInitState = ({ panelTab }: SearchEmbeddableRuntimeState) => toTabInitState(panelTab);
 
   const getSessionTabsWithMetrics = (): DiscoverSessionTab[] => [
     {
@@ -195,7 +194,7 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(getAttributes(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
+      expect(getTabInitState(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
     });
 
     test('by reference - default tab (no selectedTabId)', async () => {
@@ -248,8 +247,8 @@ describe('Serialization utils', () => {
 
       expect(deserializedState.title).toEqual('test panel title');
       // For a valid/default tab, dashboard overrides win on top of resolved tab attributes
-      expect(getAttributes(deserializedState).sort).toEqual([['order_date', 'asc']]);
-      expect(getAttributes(deserializedState).columns).toEqual(['_source']); // from tab-1
+      expect(getTabInitState(deserializedState).sort).toEqual([['order_date', 'asc']]);
+      expect(getTabInitState(deserializedState).columns).toEqual(['_source']); // from tab-1
       expect(deserializedState.selectedTabId).toEqual('tab-1');
       expect(deserializedState.tabs).toEqual([
         {
@@ -289,11 +288,11 @@ describe('Serialization utils', () => {
       expect(deserializedState.savedObjectId).toEqual('savedSearch');
       expect(deserializedState.selectedTabId).toEqual('tab-2');
       // Attributes should come from tab-2
-      expect(getAttributes(deserializedState).columns).toEqual(['col-a', 'col-b']);
-      expect(getAttributes(deserializedState).sort).toEqual([['timestamp', 'asc']]);
+      expect(getTabInitState(deserializedState).columns).toEqual(['col-a', 'col-b']);
+      expect(getTabInitState(deserializedState).sort).toEqual([['timestamp', 'asc']]);
       // Like the session API, an ES|QL tab of a session has no sample size
-      expect(getAttributes(deserializedState).sampleSize).toBeUndefined();
-      expect(getAttributes(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
+      expect(getTabInitState(deserializedState).sampleSize).toBeUndefined();
+      expect(getTabInitState(deserializedState).tabTypeState).toEqual(metricsTabTypeState);
     });
 
     test('by reference - deleted selectedTabId discards stale dashboard overrides', async () => {
@@ -321,8 +320,8 @@ describe('Serialization utils', () => {
       });
       expect(deserializedState.selectedTabId).toEqual('deleted-tab-id');
       // Stale overrides from the deleted tab should not carry over
-      expect(getAttributes(deserializedState).columns).toBeUndefined();
-      expect(getAttributes(deserializedState).sort).toBeUndefined();
+      expect(getTabInitState(deserializedState).columns).toBeUndefined();
+      expect(getTabInitState(deserializedState).sort).toBeUndefined();
     });
 
     test('by reference - valid selectedTabId with dashboard overrides', async () => {
@@ -347,8 +346,8 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
       // For a valid tab, dashboard overrides should win on top of tab-2 attributes
-      expect(getAttributes(deserializedState).columns).toEqual(['custom-col']);
-      expect(getAttributes(deserializedState).sort).toEqual([['timestamp', 'asc']]);
+      expect(getTabInitState(deserializedState).columns).toEqual(['custom-col']);
+      expect(getTabInitState(deserializedState).sort).toEqual([['timestamp', 'asc']]);
     });
 
     test('by reference - partial jsonModeSettings override deep-merges with the source', async () => {
@@ -371,7 +370,7 @@ describe('Serialization utils', () => {
 
       // jsonModeSettings partial-merges: wrap_lines is overridden while hide_nulls is preserved
       // from the source (a shallow replace dropped it).
-      expect(getAttributes(deserializedState).jsonModeSettings).toEqual({
+      expect(getTabInitState(deserializedState).jsonModeSettings).toEqual({
         hideNulls: true,
         wrapLines: false,
       });
@@ -399,7 +398,7 @@ describe('Serialization utils', () => {
       });
 
       // Unlike jsonModeSettings, grid must replace wholesale: B stays dropped, not merged back in.
-      expect(getAttributes(deserializedState).grid).toEqual({ columns: { A: { width: 100 } } });
+      expect(getTabInitState(deserializedState).grid).toEqual({ columns: { A: { width: 100 } } });
     });
 
     test('by reference - empty column settings override keeps the session widths', async () => {
@@ -411,7 +410,7 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(getAttributes(deserializedState).grid).toEqual(grid);
+      expect(getTabInitState(deserializedState).grid).toEqual(grid);
     });
   });
 
@@ -543,8 +542,8 @@ describe('Serialization utils', () => {
         expect(serializedState).toEqual(
           expect.objectContaining({ overrides: { column_order: ['message', 'host.name'] } })
         );
-        expect(getAttributes(reloadedState).columns).toEqual(['message', 'host.name']);
-        expect(getAttributes(reloadedState).serializedSearchSource).toMatchObject({
+        expect(getTabInitState(reloadedState).columns).toEqual(['message', 'host.name']);
+        expect(getTabInitState(reloadedState).serializedSearchSource).toMatchObject({
           index: { id: inlineDataViewId },
           filter: [
             {
@@ -722,7 +721,7 @@ describe('Serialization utils', () => {
         discoverServices: discoverServiceMock,
       });
 
-      expect(getAttributes(deserialized).columns).toEqual(['message']);
+      expect(getTabInitState(deserialized).columns).toEqual(['message']);
       expect(deserialized.title).toBe('Custom panel title');
     });
 
