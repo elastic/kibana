@@ -125,14 +125,8 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.BuildPackages);
       await globalRun(Tasks.AssertPackageEntryPoints);
       await globalRun(Tasks.ReplaceFavicon);
-
-      // BuildBundles compiles client bundles from repo source into target/public/bundles and shared asset dirs;
-      // CreatePackageJson walks built server entries and writes package.json / pnpm-workspace.yaml.
-      await Promise.all([
-        globalRun(Tasks.BuildBundles),
-        createConcurrentRunner()(Tasks.CreatePackageJson),
-      ]);
-
+      await globalRun(Tasks.BuildBundles);
+      await globalRun(Tasks.CreatePackageJson);
       await globalRun(Tasks.InstallDependencies);
 
       await nodeBuilds?.wait();
