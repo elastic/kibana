@@ -24,8 +24,16 @@ export function createLatencyEvaluator({
       name: 'Latency',
       direction: 'minimize',
       coversEveryTrace: true,
-      // One trace's duration is its longest span; a multi-round run adds its traces' durations.
-      buildQuery: (_traceId, traceIds) => `FROM traces-*
+      // Single-trace keeps the one-STATS shape every suite already runs. Multi-round sums each
+      // trace's longest span so a short late round does not replace an earlier long one.
+      buildQuery: (_traceId, traceIds) =>
+        traceIds.length === 1
+          ? `FROM traces-*
+| WHERE ${traceIdFilter(traceIds)}
+| STATS total_duration_ns = MAX(duration)
+| EVAL latency_seconds = TO_DOUBLE(total_duration_ns) / 1000000000
+| KEEP latency_seconds`
+          : `FROM traces-*
 | WHERE ${traceIdFilter(traceIds)}
 | STATS trace_duration_ns = MAX(duration) BY trace.id
 | STATS total_duration_ns = SUM(trace_duration_ns)

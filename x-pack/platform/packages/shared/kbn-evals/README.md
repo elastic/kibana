@@ -631,7 +631,7 @@ Built-in evaluator factories you can use directly or as inspiration for custom e
   - `Criteria` -- scores output against user-defined criteria (most commonly used)
   - `Correctness` -- checks factual accuracy against expected output
   - `Groundedness` -- verifies claims are supported by provided context
-- **Trace-based** -- `createTraceBasedEvaluator` (token usage, latency, tool calls), `createSkillInvocationEvaluator` (checks agent skill reads)
+- **Trace-based** -- `createTraceBasedEvaluator` (token usage, latency, tool calls), `createSkillInvocationEvaluator` (checks agent skill reads). Task output may include `traceId` (last round) and optional `traceIds` (every round). Evaluators that set `coversEveryTrace` read `traceIds` when present and ignore `traceId`; callers scoring only part of a run must pass that part as `traceIds`. Prefer keeping `traceIds` to suites that need whole-run totals (Nightshift investigations today) until a multi-turn contract settles. Suites that build their own queries can import `traceIdFilter` for the matching `WHERE` clause.
 - **IR (information retrieval)** -- `createIrEvaluators` (Precision@K, Recall@K, F1@K, HitRate@K, MRR@K, NDCG@K, MAP@K)
 - **Code evaluators** -- any inline `{ name, kind: 'CODE', direction, evaluate }` object
 

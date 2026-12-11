@@ -141,6 +141,46 @@ describe('createEstimatedCostEvaluator', () => {
     expect(costQuery).toContain(`trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`);
   });
 
+  it('retries a multi-round cost until the delayed round is indexed', async () => {
+    const firstRound = 'b7ad6b7169203331b7ad6b7169203331';
+    let countAttempts = 0;
+    queryMock().mockImplementation(async ({ query }: { query: string }) => {
+      if (query.includes('COUNT_DISTINCT(trace.id)')) {
+        countAttempts += 1;
+        return {
+          columns: [{ name: 'indexed', type: 'long' }],
+          values: [[countAttempts === 1 ? 1 : 2]],
+        };
+      }
+      // Partial then full cost: an early return of the first value would undercount.
+      return {
+        columns: COLUMNS,
+        values: [
+          chat(SOL, {
+            input: countAttempts === 1 ? 1_000_000 : 2_000_000,
+            output: countAttempts === 1 ? 100_000 : 200_000,
+          }),
+        ],
+      };
+    });
+
+    const promise = evaluate({
+      traceId: VALID_TRACE_ID,
+      traceIds: [firstRound, VALID_TRACE_ID],
+    });
+    await jest.advanceTimersByTimeAsync(60_000);
+    const result = await promise;
+
+    expect(result.score).toBeCloseTo(23.4);
+    expect(result.label).toBeUndefined();
+    expect(countAttempts).toBeGreaterThan(1);
+    expect(
+      queryMock().mock.calls.some(([{ query }]: [{ query: string }]) =>
+        query.includes('COUNT_DISTINCT(trace.id)')
+      )
+    ).toBe(true);
+  });
+
   it('prices cache reads at the cached input rate', async () => {
     mockResponse([chat(SOL, { input: 1_000_000, cached: 600_000 })]);
 

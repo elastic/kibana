@@ -33,6 +33,8 @@ export const traceIdFilter = (traceIds: string[]): string =>
 export interface TraceBasedEvaluatorConfig {
   name: string;
   // `traceId` is the task's last trace; `traceIds` holds every trace of the run (at least it).
+  // When both are present, `traceIds` wins for evaluators with `coversEveryTrace`. A caller that
+  // scores only part of a run must pass that part as `traceIds` (not override `traceId` alone).
   // Runs on every attempt, so a query that depends on the cluster mapping sees fields indexed since.
   buildQuery: (traceId: string, traceIds: string[]) => string | Promise<string>;
   extractResult: (response: EsqlResponse) => number | null;

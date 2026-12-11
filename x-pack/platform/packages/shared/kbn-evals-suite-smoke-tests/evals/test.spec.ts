@@ -160,7 +160,7 @@ evaluate.describe('kbn-evals framework smoke tests', { tag: tags.stateful.classi
   evaluate(
     'smoke tests: trace-retrieval',
     async ({ executorClient, inferenceClient, evaluators }) => {
-      const { inputTokens, outputTokens, estimatedCost } = evaluators.traceBasedEvaluators;
+      const { inputTokens, outputTokens, estimatedCost, latency } = evaluators.traceBasedEvaluators;
 
       const result = await executorClient.runExperiment(
         {
@@ -180,15 +180,15 @@ evaluate.describe('kbn-evals framework smoke tests', { tag: tags.stateful.classi
             return { response: response.content };
           },
         },
-        [inputTokens, outputTokens, estimatedCost]
+        [inputTokens, outputTokens, estimatedCost, latency]
       );
 
       const { evaluationRuns } = result[0];
-      const tokenScores = evaluationRuns
+      const tokenAndLatencyScores = evaluationRuns
         .filter((r) => r.name !== estimatedCost.name)
         .map((r) => r.result?.score);
-      expect(tokenScores.every((s) => s !== null && s !== undefined)).toBe(true);
-      expect(tokenScores.some((s) => typeof s === 'number' && s > 0)).toBe(true);
+      expect(tokenAndLatencyScores.every((s) => s !== null && s !== undefined)).toBe(true);
+      expect(tokenAndLatencyScores.some((s) => typeof s === 'number' && s > 0)).toBe(true);
 
       // Only EIS models have prices, so other connectors legitimately score `unavailable`.
       const costResult = evaluationRuns.find((r) => r.name === estimatedCost.name)?.result;
