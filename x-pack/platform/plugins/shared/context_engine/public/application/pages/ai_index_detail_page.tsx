@@ -258,18 +258,10 @@ export const AiIndexDetailPage = () => {
     }
     return buildConnectAgentPrompts({
       aiIndexId: resolvedAiIndexId,
-      aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
       isMemoryEnabled,
     });
-  }, [
-    aiIndex?.dest.value,
-    isMemoryEnabled,
-    kibanaUrl,
-    resolvedAiIndexId,
-    showNoDocsOverview,
-    showOnboardingPanel,
-  ]);
+  }, [isMemoryEnabled, kibanaUrl, resolvedAiIndexId, showNoDocsOverview, showOnboardingPanel]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 

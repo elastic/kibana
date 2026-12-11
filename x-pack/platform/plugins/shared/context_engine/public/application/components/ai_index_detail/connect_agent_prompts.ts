@@ -6,17 +6,14 @@
  */
 
 import type { ConnectAgentPrompts } from './connect_agent_panel';
-import { buildAiIndexOnboardingPrompt } from './onboarding_prompt';
-import type { AiIndexOnboardingPromptParams } from './onboarding_prompt';
+import { buildCodingAgentPrompt } from './coding_agent_prompt';
+import type { ConnectAgentPromptParams } from './context_engine_api_prompt';
 import { buildOwnAgentPrompt } from './own_agent_prompt';
 
 /** The prompt of each Connect agent tab, filled with values for the viewed AI index. */
 export const buildConnectAgentPrompts = (
-  params: AiIndexOnboardingPromptParams
-): ConnectAgentPrompts => {
-  const { aiIndexId, kibanaUrl, isMemoryEnabled } = params;
-  return {
-    ownAgent: buildOwnAgentPrompt({ aiIndexId, kibanaUrl, isMemoryEnabled }),
-    codingAgent: buildAiIndexOnboardingPrompt(params),
-  };
-};
+  params: ConnectAgentPromptParams
+): ConnectAgentPrompts => ({
+  ownAgent: buildOwnAgentPrompt(params),
+  codingAgent: buildCodingAgentPrompt(params),
+});

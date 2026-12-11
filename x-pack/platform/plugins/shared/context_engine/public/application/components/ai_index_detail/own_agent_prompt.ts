@@ -5,12 +5,14 @@
  * 2.0.
  */
 
-export interface OwnAgentPromptParams {
-  aiIndexId: string;
-  kibanaUrl: string;
-  /** Off: the app can only search the AI index, because the memory APIs return 404. */
-  isMemoryEnabled: boolean;
-}
+import type { ConnectAgentPromptParams } from './context_engine_api_prompt';
+import {
+  API_HEADERS,
+  INTERNAL_ROUTES_RULE,
+  README_LINK,
+  buildRecallApi,
+  buildRememberAndForgetApis,
+} from './context_engine_api_prompt';
 
 const buildMemoryApis = (aiIndexId: string): string => `
 - **Save the events of a round:** \`POST /api/context_engine/memory/_save_event\`
@@ -19,12 +21,10 @@ const buildMemoryApis = (aiIndexId: string): string => `
   - \`user\`: \`content\` is the user message.
   - \`assistant\`: \`content\` is the answer text, and/or \`tool_calls\`: \`[{ "id", "name", "args" }]\`.
   - \`tool\`: \`tool_call_id\`, \`tool_name\`, \`result\` (any JSON) and \`status\` (\`successful\` or \`failed\`).
-  - \`reasoning\`: \`content\` is the model's reasoning text, when the model exposes it.
-- **Remember:** \`POST /api/context_engine/memory/_remember\`
-  Body: \`{ "session_id": "<conversation id>", "content": "<the memory>", "ai_index_ids": ["${aiIndexId}"] }\`, plus \`"id"\` to revise an existing memory. Returns 202 with the memory \`id\` and writes it in the background, so it can be found a few seconds later.
-- **Forget:** \`POST /api/context_engine/memory/_forget\`
-  Body: \`{ "ids": ["<memory id>"] }\`. Returns one outcome per id: \`forgotten\`, \`already_forgotten\`, \`not_found\` or \`failed\`.
-`;
+  - \`reasoning\`: \`content\` is the model's reasoning text, when the model exposes it.${buildRememberAndForgetApis(
+    aiIndexId,
+    '<conversation id>'
+  )}`;
 
 const USERS_RULE = `
 ### Users
@@ -35,18 +35,6 @@ Memories and saved conversations belong to one user. The app's code decides who 
 
 With \`user_id\`, the API key needs the Context Engine **Manage memory** privilege (\`contextEngine:manage_memory\`). It is not part of All, so a Kibana administrator grants it to the role of the key's owner in Stack Management → Roles. Without it, requests with \`user_id\` get a 403 that names \`manage_memory\`.
 `;
-
-const buildRecallApi = (aiIndexId: string, isMemoryEnabled: boolean): string => {
-  const include = isMemoryEnabled
-    ? `["ai_index:${aiIndexId}", "session_memory", "session_events"]`
-    : `["ai_index:${aiIndexId}"]`;
-  const searches = isMemoryEnabled
-    ? 'the knowledge in this AI index, the saved memories, and the saved conversations'
-    : 'the knowledge in this AI index';
-  return `- **Recall:** \`POST /api/context_engine/_recall\`
-  Body: \`{ "query": "<what to look for>", "include": ${include} }\`. Searches ${searches}. Returns \`results\`, most relevant first, each with \`source\` and \`content\`.
-`;
-};
 
 const MEMORY_TOOLS = `
 **\`remember\`**
@@ -79,7 +67,7 @@ export const buildOwnAgentPrompt = ({
   aiIndexId,
   kibanaUrl,
   isMemoryEnabled,
-}: OwnAgentPromptParams): string => {
+}: ConnectAgentPromptParams): string => {
   const toolNames = isMemoryEnabled ? '`recall`, `remember` and `forget` tools' : 'a `recall` tool';
   const roundsGoal = isMemoryEnabled
     ? '\n- The app saves every round of a conversation, so Context Engine can learn from it.'
@@ -97,14 +85,14 @@ The app calls the Context Engine HTTP API directly, with an API key. Do not use 
 
 Base URL: \`${kibanaUrl}\`. The app reads it from the \`KIBANA_URL\` environment variable.
 
-Every request sends \`Authorization: ApiKey <key>\` with the key from the \`KIBANA_API_KEY\` environment variable, plus \`elastic-api-version: 2023-10-31\`. POST requests also send \`kbn-xsrf: true\` and \`Content-Type: application/json\`.
+${API_HEADERS}
 
 The endpoints the app calls:
 
 ${buildRecallApi(aiIndexId, isMemoryEnabled)}${isMemoryEnabled ? buildMemoryApis(aiIndexId) : ''}
-Do not use \`/internal/...\` routes: they are not a stable contract.
+${INTERNAL_ROUTES_RULE}
 ${isMemoryEnabled ? USERS_RULE : ''}
-Full reference: https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/context_engine/README.md
+Full reference: ${README_LINK}
 
 Now work the steps below in order. Do not skip ahead. Stop where a step says to.
 

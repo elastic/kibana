@@ -43,11 +43,10 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
     () =>
       buildConnectAgentPrompts({
         aiIndexId: aiIndex.id,
-        aiIndexDest: aiIndex.dest.value,
         kibanaUrl,
         isMemoryEnabled,
       }),
-    [aiIndex.id, aiIndex.dest.value, kibanaUrl, isMemoryEnabled]
+    [aiIndex.id, kibanaUrl, isMemoryEnabled]
   );
   const chatAgents = useChatAgents(aiIndex.id);
   const { isAvailable, hasChanges, hasConnectedAgent, save } = chatAgents;
