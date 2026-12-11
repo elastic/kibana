@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -28,6 +28,12 @@ import {
 import { css } from '@emotion/react';
 import { useController, useForm } from 'react-hook-form';
 
+import {
+  PROFILE_FIELD_FLAGS,
+  hasVisibleProfileFields,
+  resolveProfileFieldFlags,
+} from '../../../common/profile_fields';
+import type { ProfileFieldFlags } from '../../../common/profile_fields';
 import { getBoostInputBounds } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
@@ -90,6 +96,8 @@ export interface ProfileFlyoutProps {
   /** What the profile applies to, shown above the buttons along with `storageSizeInBytes`. */
   matches?: readonly BoostRuleMatch[];
   storageSizeInBytes?: number;
+  /** Which of the optional indices fields to show. Hidden ones aren't sent on save. */
+  fieldFlags?: ProfileFieldFlags;
   /** Left to right. The last one is the primary button. */
   saveButtons: readonly ProfileSaveButton[];
   isSaving?: boolean;
@@ -136,6 +144,7 @@ export const ProfileFlyoutContent = ({
   docsUrl,
   matches,
   storageSizeInBytes,
+  fieldFlags: fieldFlagsProp = PROFILE_FIELD_FLAGS,
   saveButtons,
   isSaving = false,
   isNameTaken = false,
@@ -143,8 +152,11 @@ export const ProfileFlyoutContent = ({
   onBack,
   onClose,
 }: ProfileFlyoutContentProps) => {
-  const typeRadioName = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutType' });
+  const typeRadioName = useGeneratedHtmlId({
+    prefix: 'searchBoostProfileFlyoutType',
+  });
   const isEditing = profile !== undefined;
+  const fieldFlags = useMemo(() => resolveProfileFieldFlags(fieldFlagsProp), [fieldFlagsProp]);
   const [initialValues] = useState(() => getInitialValues(profile, initialType, limits));
   const [savingButtonId, setSavingButtonId] = useState<string>();
 
@@ -156,7 +168,9 @@ export const ProfileFlyoutContent = ({
   const { field: nameField, fieldState: nameState } = useController({
     control,
     name: 'name',
-    rules: { validate: (name) => isEditing || (validateName(name)?.message ?? true) },
+    rules: {
+      validate: (name) => isEditing || (validateName(name)?.message ?? true),
+    },
   });
 
   const { field: typeField } = useController({ control, name: 'type' });
@@ -177,7 +191,7 @@ export const ProfileFlyoutContent = ({
   const save = ({ id, onSave }: ProfileSaveButton) =>
     handleSubmit((submitted) => {
       setSavingButtonId(id);
-      onSave(toProfileInput({ ...submitted, name: profile?.name ?? submitted.name }));
+      onSave(toProfileInput({ ...submitted, name: profile?.name ?? submitted.name }, fieldFlags));
     });
 
   const typeLimits = limits[type];
@@ -311,12 +325,12 @@ export const ProfileFlyoutContent = ({
         >
           <BoostFields control={control} type={type} limits={typeLimits} isDisabled={isSaving} />
         </FormSection>
-        {type === 'indices' ? (
+        {type === 'indices' && hasVisibleProfileFields(fieldFlags) ? (
           <FormSection
             title={ADDITIONAL_OPTIONS_TITLE}
             data-test-subj="searchBoostProfileFlyoutOptionsSection"
           >
-            <IndicesOptions control={control} isDisabled={isSaving} />
+            <IndicesOptions control={control} isDisabled={isSaving} fieldFlags={fieldFlags} />
           </FormSection>
         ) : null}
       </EuiFlyoutBody>
@@ -373,7 +387,9 @@ export const ProfileFlyoutContent = ({
 /** Creates or edits a boost profile, in a flyout of its own. */
 export const ProfileFlyout = (props: ProfileFlyoutProps) => {
   const { onClose } = props;
-  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
+  const titleId = useGeneratedHtmlId({
+    prefix: 'searchBoostProfileFlyoutTitle',
+  });
 
   return (
     <EuiFlyout

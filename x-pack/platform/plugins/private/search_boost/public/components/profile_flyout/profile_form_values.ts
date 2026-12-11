@@ -17,15 +17,14 @@ import type {
   BoostLimitsByType,
   BoostPeriod,
   BoostProfile,
+  BoostProfileInput,
   BoostProfileType,
   DataStreamsBoostProfile,
-  IndicesBoostProfile,
 } from '../../../common/types';
+import type { ProfileFieldFlags } from '../../../common/profile_fields';
+import { INDICES_FIELD_DEFAULTS } from '../../../common/profile_fields';
 
-/** A profile as the boost profile API takes it. */
-export type BoostProfileInput =
-  | Omit<IndicesBoostProfile, 'is_builtin'>
-  | Omit<DataStreamsBoostProfile, 'is_builtin'>;
+export type { BoostProfileInput };
 
 /** The numbers are the text in their fields, so they can be empty while the user retypes them. */
 export interface BoostRangeValues {
@@ -92,7 +91,12 @@ export const getDefaultValues = (
   return {
     name: '',
     type,
-    indices: { ...indicesRange, oneExtraCopy: false, prewarm: true, pinned: true },
+    indices: {
+      ...indicesRange,
+      oneExtraCopy: false,
+      prewarm: true,
+      pinned: true,
+    },
     recent: { ...dataStreamsRange, maxAge: '1', maxAgeUnit: 'd' },
     standard: { ...dataStreamsRange, maxAge: '7', maxAgeUnit: 'd' },
     background: dataStreamsRange,
@@ -119,7 +123,11 @@ export const withProfileSettings = (
   profile: BoostProfile
 ): ProfileFormValues => {
   if (profile.type === 'indices') {
-    const { availability, prewarm, pinned } = profile;
+    const {
+      availability,
+      prewarm = INDICES_FIELD_DEFAULTS.prewarm,
+      pinned = INDICES_FIELD_DEFAULTS.pinned,
+    } = profile;
     return {
       ...values,
       indices: {
@@ -145,27 +153,29 @@ const toPeriod = ({ minBoost, maxBoost }: BoostRangeValues): BoostPeriod => ({
 
 const toAgedPeriod = (values: AgedPeriodValues): BoostAgedPeriod => ({
   ...toPeriod(values),
-  max_age: formatMaxAge({ value: Number(values.maxAge), unit: values.maxAgeUnit }),
+  max_age: formatMaxAge({
+    value: Number(values.maxAge),
+    unit: values.maxAgeUnit,
+  }),
 });
 
 /** The profile to save, from values that passed validation. */
-export const toProfileInput = ({
-  name,
-  type,
-  indices,
-  recent,
-  standard,
-  background,
-}: ProfileFormValues): BoostProfileInput => {
+export const toProfileInput = (
+  { name, type, indices, recent, standard, background }: ProfileFormValues,
+  fieldFlags: ProfileFieldFlags
+): BoostProfileInput => {
   if (type === 'indices') {
     const { oneExtraCopy, prewarm, pinned } = indices;
     return {
       name,
       type,
       ...toPeriod(indices),
-      availability: oneExtraCopy ? 'one_extra_copy' : 'base',
-      prewarm,
-      pinned: prewarm && pinned,
+      // A hidden field is left out, so Elasticsearch applies its default.
+      ...(fieldFlags.oneExtraCopy && {
+        availability: oneExtraCopy ? 'one_extra_copy' : 'base',
+      }),
+      ...(fieldFlags.prewarm && { prewarm }),
+      ...(fieldFlags.pinned && { pinned: prewarm && pinned }),
     };
   }
   return {

@@ -18,18 +18,26 @@ import type {
 
 // Elasticsearch returns `prewarm` and `pinned` as "true" or "false".
 type IndicesBoostProfileResponse = Omit<IndicesBoostProfile, 'prewarm' | 'pinned'> & {
-  prewarm: boolean | string;
-  pinned: boolean | string;
+  prewarm?: boolean | string;
+  pinned?: boolean | string;
 };
 
 type BoostProfileResponse = IndicesBoostProfileResponse | DataStreamsBoostProfile;
 
 const toBoolean = (value: boolean | string) => value === true || value === 'true';
 
-const toProfile = (profile: BoostProfileResponse): BoostProfile =>
-  profile.type === 'indices'
-    ? { ...profile, prewarm: toBoolean(profile.prewarm), pinned: toBoolean(profile.pinned) }
-    : profile;
+// A field Elasticsearch leaves out stays out, for the form and details page to default.
+const toProfile = (profile: BoostProfileResponse): BoostProfile => {
+  if (profile.type !== 'indices') {
+    return profile;
+  }
+  const { prewarm, pinned, ...rest } = profile;
+  return {
+    ...rest,
+    ...(prewarm !== undefined && { prewarm: toBoolean(prewarm) }),
+    ...(pinned !== undefined && { pinned: toBoolean(pinned) }),
+  };
+};
 
 // The `_boost` list responses key each profile or rule by its name.
 export const getBoostProfiles = async (client: ElasticsearchClient): Promise<BoostProfile[]> => {
@@ -85,7 +93,11 @@ export const createBoostRule = async (
   client: ElasticsearchClient,
   rule: BoostRuleInput
 ): Promise<void> => {
-  await client.transport.request({ method: 'POST', path: '/_boost/rule', body: rule });
+  await client.transport.request({
+    method: 'POST',
+    path: '/_boost/rule',
+    body: rule,
+  });
 };
 
 export const putBoostRule = async (

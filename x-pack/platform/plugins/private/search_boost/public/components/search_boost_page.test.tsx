@@ -43,6 +43,11 @@ import { SearchBoostPage } from './search_boost_page';
 
 jest.mock('./error_details/show_error_toast', () => ({ showErrorToast: jest.fn() }));
 
+jest.mock('../../common/profile_fields', () => ({
+  ...jest.requireActual('../../common/profile_fields'),
+  PROFILE_FIELD_FLAGS: { oneExtraCopy: false, prewarm: true, pinned: true },
+}));
+
 const showErrorToastMock = jest.mocked(showErrorToast);
 
 const CATALOG_FALLBACKS: GetRuleFallbacksResponse = {
@@ -857,7 +862,6 @@ describe('SearchBoostPage', () => {
           type: 'indices',
           min_boost: 1,
           max_boost: 20,
-          availability: 'base',
           prewarm: true,
           pinned: true,
         }),

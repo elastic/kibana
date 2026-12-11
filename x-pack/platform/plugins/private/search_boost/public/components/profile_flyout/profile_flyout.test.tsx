@@ -9,6 +9,8 @@ import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { PROFILE_FIELD_FLAGS } from '../../../common/profile_fields';
+import type { ProfileFieldFlags } from '../../../common/profile_fields';
 import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
@@ -75,9 +77,16 @@ const dataStreamsProfile: DataStreamsBoostProfile = {
 const onSaveFirst = jest.fn();
 const onSaveSecond = jest.fn();
 
+const ALL_FIELDS_SHOWN: ProfileFieldFlags = {
+  oneExtraCopy: true,
+  prewarm: true,
+  pinned: true,
+};
+
 const defaultProps: ProfileFlyoutProps = {
   title: 'Create boost profile',
   limits: bothTypes(LIMITS),
+  fieldFlags: ALL_FIELDS_SHOWN,
   saveButtons: [
     { id: 'save', label: 'Save', onSave: onSaveFirst },
     { id: 'saveAndCreateRule', label: 'Save and create rule', onSave: onSaveSecond },
@@ -679,6 +688,83 @@ describe('ProfileFlyout', () => {
 
       expect(onClose).toHaveBeenCalled();
       expect(onSaveFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('field flags', () => {
+    const fillAndSave = async () => {
+      await typeName('storefront-search');
+      await save();
+    };
+
+    const saved = {
+      name: 'storefront-search',
+      type: 'indices',
+      min_boost: 1,
+      max_boost: 19,
+    };
+
+    it('leaves out the hidden fields, as for the default flags', async () => {
+      renderFlyout({ fieldFlags: PROFILE_FIELD_FLAGS });
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutOneExtraCopy')).not.toBeInTheDocument();
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
+
+      await fillAndSave();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith({
+          ...saved,
+          prewarm: true,
+          pinned: true,
+        })
+      );
+      expect(onSaveFirst.mock.calls[0][0]).not.toHaveProperty('availability');
+    });
+
+    it('sends only the fields that are shown', async () => {
+      renderFlyout({
+        fieldFlags: { oneExtraCopy: true, prewarm: false, pinned: false },
+      });
+
+      await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
+      await fillAndSave();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith({
+          ...saved,
+          availability: 'one_extra_copy',
+        })
+      );
+    });
+
+    it('hides pinned along with prewarm, whatever its own flag says', async () => {
+      renderFlyout({ fieldFlags: { oneExtraCopy: true, prewarm: false, pinned: true } });
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutPrewarm')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostProfileFlyoutPinned')).not.toBeInTheDocument();
+
+      await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
+      await fillAndSave();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith({ ...saved, availability: 'one_extra_copy' })
+      );
+    });
+
+    it('leaves out the options section when every field is hidden', async () => {
+      renderFlyout({
+        fieldFlags: { oneExtraCopy: false, prewarm: false, pinned: false },
+      });
+
+      expect(
+        screen.queryByTestId('searchBoostProfileFlyoutOptionsSection')
+      ).not.toBeInTheDocument();
+
+      await fillAndSave();
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalledWith(saved));
     });
   });
 
