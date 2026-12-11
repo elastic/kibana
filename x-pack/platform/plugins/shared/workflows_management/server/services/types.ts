@@ -69,7 +69,7 @@ export interface WorkflowExecutionQueryDeps {
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
-  executionsIoDataClient: ExecutionsIoClient;
+  executionsIoDataClient: Pick<ExecutionsIoClient, 'getByIds'>;
   workflowEventLoggerService: IWorkflowLogsQueryService;
 }
 
