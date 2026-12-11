@@ -65,6 +65,57 @@ const createServerlessClient = ({ indexExists }: { readonly indexExists: boolean
   return client;
 };
 
+describe('EventStore.append', () => {
+  const conflict = () =>
+    new esErrors.ResponseError(
+      elasticsearchClientMock.createApiResponse({
+        statusCode: 409,
+        body: { error: { type: 'version_conflict_engine_exception' } },
+      })
+    );
+
+  const event = (data: unknown, acceptedAt = '2026-12-11T10:00:00.000Z') => ({
+    topic: 'orders.created',
+    publisher: 'ordersPlugin',
+    id: 'order-1',
+    acceptedAt,
+    serializedData: JSON.stringify(data),
+  });
+
+  const createClientWithStoredEvent = (data: unknown, acceptedAt: string) => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.create.mockRejectedValue(conflict());
+    client.get.mockResolvedValue({
+      _index: EVENTS_CONCRETE_INDEX,
+      _id: 'id',
+      found: true,
+      _source: { accepted_at: acceptedAt, data: JSON.stringify(data) },
+    });
+    return client;
+  };
+
+  it('resolves with the acceptedAt of the stored event when the same data is republished in another key order', async () => {
+    const client = createClientWithStoredEvent(
+      { order: { total: 10, lines: [{ sku: 'a', qty: 1 }] }, currency: 'EUR' },
+      '2026-12-11T09:00:00.000Z'
+    );
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).append(
+        event({ currency: 'EUR', order: { lines: [{ qty: 1, sku: 'a' }], total: 10 } })
+      )
+    ).resolves.toEqual({ acceptedAt: '2026-12-11T09:00:00.000Z' });
+  });
+
+  it('rejects a republish of the same id with different data', async () => {
+    const client = createClientWithStoredEvent({ lines: [1, 2] }, '2026-12-11T09:00:00.000Z');
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).append(event({ lines: [2, 1] }))
+    ).rejects.toThrow(/with different data/);
+  });
+});
+
 describe('EventStore.ensureIndex', () => {
   it('creates the index once Elasticsearch recovers from a transient error', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
@@ -108,6 +159,18 @@ describe('EventStore.ensureIndex', () => {
     await expect(
       createEventStore(client, loggerMock.create(), serverless).ensureIndex()
     ).resolves.toBe(undefined);
+  });
+
+  it('fails at once, without restoring it, when the existing index lost its alias', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.indices.create.mockRejectedValue(alreadyExists());
+    client.indices.existsAlias.mockResolvedValue(false);
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).ensureIndex()
+    ).rejects.toThrow(/exists without its alias/);
+    expect(client.indices.create).toHaveBeenCalledTimes(1);
+    expect(client.indices.putAlias).not.toHaveBeenCalled();
   });
 
   it('still fails on serverless when the existing index reports several primary shards', async () => {
