@@ -146,6 +146,12 @@ describe('useEsqlConversionCheck', () => {
     dateRange: { fromDate: '2024-01-01', toDate: '2024-01-02' },
   } as unknown as FramePublicAPI;
 
+  const attributesWithState = (state: Record<string, unknown>) =>
+    ({ state }) as unknown as TypedLensSerializedState['attributes'];
+
+  const attributesWithFilters = (filters: unknown[]) =>
+    attributesWithState({ query: { query: '', language: 'kuery' }, filters });
+
   const hookParams = {
     attributes: {
       state: { query: { query: '', language: 'kuery' } },
@@ -233,12 +239,10 @@ describe('useEsqlConversionCheck', () => {
   it('inlines panel query from attributes when Redux query is empty', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = {
-      state: {
-        query: { query: 'agent.name : "firefox"', language: 'kuery' },
-        filters: [],
-      },
-    } as unknown as TypedLensSerializedState['attributes'];
+    const attributes = attributesWithState({
+      query: { query: 'agent.name : "firefox"', language: 'kuery' },
+      filters: [],
+    });
 
     renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
@@ -259,17 +263,12 @@ describe('useEsqlConversionCheck', () => {
   it('inlines panel filter pills from attributes into each convertible layer ES|QL', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = {
-      state: {
-        query: { query: '', language: 'kuery' },
-        filters: [
-          {
-            meta: { index: 'dv1', key: 'host.name', type: 'phrase', disabled: false },
-            query: { match_phrase: { 'host.name': 'web-1' } },
-          },
-        ],
+    const attributes = attributesWithFilters([
+      {
+        meta: { index: 'dv1', key: 'host.name', type: 'phrase', disabled: false },
+        query: { match_phrase: { 'host.name': 'web-1' } },
       },
-    } as unknown as TypedLensSerializedState['attributes'];
+    ]);
 
     renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
@@ -322,17 +321,12 @@ describe('useEsqlConversionCheck', () => {
   it('disables conversion when a panel filter pill cannot be translated to ES|QL', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = {
-      state: {
-        query: { query: '', language: 'kuery' },
-        filters: [
-          {
-            meta: { index: 'dv1', type: 'custom', disabled: false },
-            query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-          },
-        ],
+    const attributes = attributesWithFilters([
+      {
+        meta: { index: 'dv1', type: 'custom', disabled: false },
+        query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
       },
-    } as unknown as TypedLensSerializedState['attributes'];
+    ]);
 
     const { result } = renderHook(() =>
       useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)
@@ -348,17 +342,12 @@ describe('useEsqlConversionCheck', () => {
   it('allows conversion when the only untranslatable panel filter pill is disabled', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = {
-      state: {
-        query: { query: '', language: 'kuery' },
-        filters: [
-          {
-            meta: { index: 'dv1', type: 'custom', disabled: true },
-            query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-          },
-        ],
+    const attributes = attributesWithFilters([
+      {
+        meta: { index: 'dv1', type: 'custom', disabled: true },
+        query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
       },
-    } as unknown as TypedLensSerializedState['attributes'];
+    ]);
 
     const { result } = renderHook(() =>
       useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)

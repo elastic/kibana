@@ -49,13 +49,10 @@ const normalizePanelQuery = (panelQuery: Query | undefined): Query | undefined =
 };
 
 /**
- * Inlines chart-scoped KQL/Lucene (`panelQuery`) and/or filter pills into an ES|QL string
- * as a `WHERE` immediately after the source command. Empty inputs are a no-op.
- * Non-empty queries that cannot be expressed in ES|QL, or that reference data-view-only
- * fields, fail so conversion can be blocked instead of silently changing results.
- * Filters that cannot be translated also fail: retaining them would leave criteria
- * applying invisibly alongside the ES|QL, with no surface to view or remove them.
- * Disabled and match-all filters are skipped by the translator and never block.
+ * Inlines a chart-scoped KQL/Lucene query and/or filter pills as a `WHERE` after the
+ * source command. Empty inputs are a no-op; anything non-empty that cannot be inlined
+ * fails so conversion can block instead of silently changing results. Disabled and
+ * match-all filters are skipped by the translator and never block.
  */
 export const injectPanelQueryIntoEsql = ({
   esql,

@@ -32,6 +32,14 @@ const phraseFilter = {
   query: { match_phrase: { 'host.name': 'web-1' } },
 } as Filter;
 
+const customFilter = {
+  meta: { index: 'logs', type: 'custom', disabled: false },
+  query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
+} as Filter;
+
+const withDisabled = (filter: Filter): Filter =>
+  ({ ...filter, meta: { ...filter.meta, disabled: true } }) as Filter;
+
 describe('injectPanelQueryIntoEsql', () => {
   it('returns the ES|QL unchanged when the panel query is missing', () => {
     expect(
@@ -116,10 +124,6 @@ describe('injectPanelQueryIntoEsql', () => {
   });
 
   it('rejects filter pills that cannot be translated to ES|QL', () => {
-    const customFilter = {
-      meta: { index: 'logs', type: 'custom', disabled: false },
-      query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-    } as Filter;
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
@@ -131,30 +135,22 @@ describe('injectPanelQueryIntoEsql', () => {
   });
 
   it('does not block on disabled filter pills, which are never inlined', () => {
-    const disabledFilter = {
-      ...phraseFilter,
-      meta: { ...phraseFilter.meta, disabled: true },
-    } as Filter;
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
         panelQuery: undefined,
-        filters: [disabledFilter],
+        filters: [withDisabled(phraseFilter)],
         indexPattern: createIndexPattern(),
       })
     ).toEqual({ success: true, esql: baseQuery });
   });
 
   it('does not block on a disabled filter pill that would be untranslatable if enabled', () => {
-    const disabledCustomFilter = {
-      meta: { index: 'logs', type: 'custom', disabled: true },
-      query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-    } as Filter;
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
         panelQuery: undefined,
-        filters: [disabledCustomFilter],
+        filters: [withDisabled(customFilter)],
         indexPattern: createIndexPattern(),
       })
     ).toEqual({ success: true, esql: baseQuery });
