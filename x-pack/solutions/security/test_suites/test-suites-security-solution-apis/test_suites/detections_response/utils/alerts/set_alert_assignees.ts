@@ -6,20 +6,22 @@
  */
 
 import type { AlertIds } from '@kbn/security-solution-plugin/common/api/model';
-import type { SetAlertAssigneesRequestBody } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { SetAlertAssigneesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 export const setAlertAssignees = ({
   assigneesToAdd,
   assigneesToRemove,
-  ids,
+  ...selector
 }: {
   assigneesToAdd: string[];
   assigneesToRemove: string[];
-  ids: AlertIds;
-}): SetAlertAssigneesRequestBody => ({
+} & (
+  | { ids: AlertIds }
+  | { query: Record<string, unknown> }
+)): SetAlertAssigneesRequestBodyInput => ({
   assignees: {
     add: assigneesToAdd,
     remove: assigneesToRemove,
   },
-  ids,
+  ...selector,
 });
