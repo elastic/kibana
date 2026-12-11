@@ -84,7 +84,7 @@ export const allowedExperimentalValues = Object.freeze({
    * Export `get-file` / `memory-dump` output to external storage for Elastic Defend
    * Release: 9.7
    */
-  responseActionsEndpointFileExport: false,
+  responseActionsEndpointFileExport: true,
 
   /**
    * Enables CCS prefixing of endpoint indices so a Defend agent shipping to a remote ES output
