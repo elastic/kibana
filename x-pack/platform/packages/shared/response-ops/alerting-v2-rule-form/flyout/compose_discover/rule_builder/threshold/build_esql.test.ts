@@ -52,6 +52,64 @@ describe('buildThresholdEsql', () => {
       const result = buildThresholdEsql(makeValues());
       expect(result).toMatch(/^FROM logs-\*/);
     });
+
+    it('emits multi-source comma-separated FROM patterns', () => {
+      const result = buildThresholdEsql(
+        makeValues({ indexPattern: 'metrics-apm.transaction.*, traces-*.otel-*' })
+      );
+      expect(result).toMatch(/^FROM metrics-apm\.transaction\.\*, traces-\*\.otel-\*/);
+    });
+  });
+
+  describe('queryHeader, inline casts, and COUNT(field)', () => {
+    it('prepends queryHeader before FROM', () => {
+      const result = buildThresholdEsql(
+        makeValues({ queryHeader: 'SET unmapped_fields = "nullify";' })
+      );
+      expect(result).toMatch(/^SET unmapped_fields = "nullify";\nFROM logs-\*/);
+    });
+
+    it('emits inline ::cast on stat fields', () => {
+      const result = buildThresholdEsql(
+        makeValues({
+          stats: [
+            {
+              id: '1',
+              label: 'p95',
+              aggregation: Aggregation.P95,
+              field: 'transaction.duration.histogram',
+              cast: 'exponential_histogram',
+            },
+          ],
+          alertConditions: [
+            { id: '1', metric: 'p95', comparator: Comparator.GT, threshold: [100] },
+          ],
+        })
+      );
+      expect(result).toContain(
+        'PERCENTILE(transaction.duration.histogram::EXPONENTIAL_HISTOGRAM, 95)'
+      );
+    });
+
+    it('supports COUNT with an optional field and cast', () => {
+      const result = buildThresholdEsql(
+        makeValues({
+          stats: [
+            {
+              id: '1',
+              label: 'total',
+              aggregation: Aggregation.COUNT,
+              field: 'transaction.duration.histogram',
+              cast: 'exponential_histogram',
+            },
+          ],
+          alertConditions: [
+            { id: '1', metric: 'total', comparator: Comparator.GT, threshold: [10] },
+          ],
+        })
+      );
+      expect(result).toContain('COUNT(transaction.duration.histogram::EXPONENTIAL_HISTOGRAM)');
+    });
   });
 
   describe('global filter', () => {

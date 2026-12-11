@@ -44,6 +44,7 @@
     "optionalPlugins": [
       "actions",
       "alerting",
+      "alertingVTwo",
       "cases",
       "charts",
       "cloud",

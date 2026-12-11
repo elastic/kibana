@@ -316,17 +316,17 @@ export const useComposeDiscoverFlyout = ({
 
   const openCreateFromTemplateFlyout = useCallback(
     (template: RuleTemplateResponse) => {
-      const syntheticRule = templateToSyntheticRule(template);
-      const templateSource: FlyoutSource = { kind: 'template', template, rule: syntheticRule };
-      const result = resolveBuilderMode(syntheticRule);
+      const rule = templateToSyntheticRule(template);
+      const nextSource: FlyoutSource = { kind: 'template', template, rule };
+      const result = resolveBuilderMode(rule);
       if (result !== 'esql' && result !== 'esql-fallback') {
-        setSource(templateSource);
+        setSource(nextSource);
         setFlyoutMode('create');
         setBuilderType(result.builderType);
         setInitialBuilderState(result.initialBuilderState);
         openSession('create');
       } else {
-        openSourceInEsql(templateSource, 'create');
+        openSourceInEsql(nextSource, 'create');
       }
     },
     [resolveBuilderMode, openSourceInEsql, openSession]

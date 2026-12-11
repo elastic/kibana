@@ -29,6 +29,8 @@
     "@kbn/usage-collection-plugin",
     "@kbn/actions-plugin",
     "@kbn/alerting-plugin",
+    "@kbn/alerting-v2-plugin",
+    "@kbn/alerting-v2-schemas",
     "@kbn/cloud-plugin",
     "@kbn/features-plugin",
     "@kbn/licensing-plugin",

@@ -17,6 +17,7 @@ import { RulesClientOptionsToken } from '../lib/rules_client/tokens';
 import { ActionPolicyClient } from '../lib/action_policy_client';
 import { ArtifactTypeRegistry } from '../lib/artifact_types';
 import { BuilderTypeRegistry } from '../lib/builder_types';
+import { RuleTemplateProviderRegistry } from '../lib/rule_template_providers';
 import { AlertEventsClient } from '../lib/alert_events_client';
 import { AlertActionsClient } from '../lib/alert_actions_client';
 import { AlertStatusChangedOptIns } from '../lib/alert_status_changed';
@@ -36,10 +37,14 @@ import type {
 const createSetupContract = (
   registry: ArtifactTypeRegistry,
   alertStatusChangedOptIns: AlertStatusChangedOptIns,
-  builderTypes: BuilderTypeRegistry
+  builderTypes: BuilderTypeRegistry,
+  ruleTemplateProviders: RuleTemplateProviderRegistry
 ): AlertingServerSetup => ({
   registerArtifactType: (definition) => {
     registry.register(definition);
+  },
+  registerRuleTemplateProvider: (provider) => {
+    ruleTemplateProviders.register(provider);
   },
   enableAlertStatusChanged: (optIn) => {
     alertStatusChangedOptIns.register(optIn);
@@ -116,6 +121,7 @@ export function bindContract({ bind }: ContainerModuleLoadOptions) {
     ArtifactTypeRegistry,
     AlertStatusChangedOptIns,
     BuilderTypeRegistry,
+    RuleTemplateProviderRegistry,
   ]);
 
   bind(Start).toResolvedValue(createStartContract, [CoreStart('injection'), InternalRulesClient]);

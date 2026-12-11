@@ -11,6 +11,7 @@ import type { AlertFormatter } from '@kbn/alerts-ui-shared';
 import { createAddToCaseAction } from '@kbn/alerting-v2-episodes-ui/actions/add_to_case';
 import type { EpisodeAction, EpisodeActionsDeps } from '@kbn/alerting-v2-episodes-ui/actions';
 import { createInvestigateEpisodeAction } from './investigate_episode_action';
+import { createOpenInApmAction } from './open_in_apm';
 import { createViewInAppAction } from './view_in_app';
 
 export interface ObservabilityEpisodeActionsCases {
@@ -29,6 +30,7 @@ export const createObservabilityEpisodeActions = (
 ): EpisodeAction[] => [
   createInvestigateEpisodeAction(),
   createViewInAppAction({ http, notifications, getAlertFormatter }),
+  createOpenInApmAction({ http }),
   ...(cases
     ? [
         createAddToCaseAction({

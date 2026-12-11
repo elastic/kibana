@@ -11,7 +11,8 @@ import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { nodeBuilder, nodeTypes } from '@kbn/es-query';
 import { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../../common/saved_object_types';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
-import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
+import type { CreateRuleData, RuleResponse, RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
+import { RuleTemplateProviderRegistry } from '../rule_template_providers';
 import type { RulesClient } from '../rules_client';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { RuleTemplatesClient } from './rule_templates_client';
@@ -47,14 +48,20 @@ const validTemplateAttributes = {
 };
 
 const createClient = (
-  savedObjectsClient: SavedObjectsClientContract = savedObjectsClientMock.create()
+  savedObjectsClient: SavedObjectsClientContract = savedObjectsClientMock.create(),
+  providerRegistry?: RuleTemplateProviderRegistry
 ) => {
   const { loggerService, mockLogger } = createLoggerService();
   const rulesClient = {
     createRule: jest.fn(),
     getRuleCountsByTemplateId: jest.fn().mockResolvedValue({}),
   } as unknown as jest.Mocked<RulesClient>;
-  const client = new RuleTemplatesClient(savedObjectsClient, loggerService, rulesClient);
+  const client = new RuleTemplatesClient(
+    savedObjectsClient,
+    loggerService,
+    rulesClient,
+    providerRegistry
+  );
   return { client, savedObjectsClient, loggerService, mockLogger, rulesClient };
 };
 
@@ -481,6 +488,121 @@ describe('RuleTemplatesClient', () => {
       await expect(client.installRuleTemplate({ id: 'template-1', data })).rejects.toThrow(
         'Invalid rule'
       );
+    });
+  });
+
+  describe('plugin rule template providers', () => {
+    const providerTemplate: RuleTemplateResponse = {
+      id: 'apm-latency',
+      engine: 'v2',
+      rule: {
+        kind: 'alert',
+        enabled: true,
+        metadata: {
+          name: 'APM latency threshold',
+          description: 'Transactions are taking longer than they should.',
+          tags: ['apm', 'latency'],
+          builder: { type: 'threshold' },
+        },
+        time_field: '@timestamp',
+        schedule: { every: '1m', lookback: '5m' },
+        query: {
+          base: 'FROM custom-metrics-apm* | STATS p95 = PERCENTILE(duration, 95)',
+          breach: { segment: 'WHERE p95 > 1000' },
+        },
+      },
+    };
+
+    const createClientWithProvider = () => {
+      const savedObjectsClient = savedObjectsClientMock.create();
+      const registry = new RuleTemplateProviderRegistry();
+      const getTemplates = jest.fn().mockResolvedValue([providerTemplate]);
+      registry.register({ id: 'apm', getTemplates });
+      return {
+        ...createClient(savedObjectsClient, registry),
+        savedObjectsClient,
+        getTemplates,
+      };
+    };
+
+    it('merges provider templates with saved object templates, counts rules, and passes request SO client', async () => {
+      const { client, savedObjectsClient, rulesClient, getTemplates } = createClientWithProvider();
+      savedObjectsClient.find.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'so-template-1',
+            type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+            attributes: validTemplateAttributes,
+            references: [],
+            score: 0,
+          },
+        ],
+        total: 1,
+        page: 1,
+        per_page: 19,
+      });
+      rulesClient.getRuleCountsByTemplateId.mockResolvedValue({
+        'apm-latency': 2,
+        'so-template-1': 1,
+      });
+
+      const result = await client.findRuleTemplates();
+
+      expect(getTemplates).toHaveBeenCalledWith({ savedObjectsClient });
+      expect(result.total).toBe(2);
+      expect(result.items.map(({ id, rule_count }) => ({ id, rule_count }))).toEqual([
+        { id: 'apm-latency', rule_count: 2 },
+        { id: 'so-template-1', rule_count: 1 },
+      ]);
+    });
+
+    it('filters provider templates by search and tags', async () => {
+      const { client, savedObjectsClient } = createClientWithProvider();
+      savedObjectsClient.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 20,
+      });
+
+      const matched = await client.findRuleTemplates({ search: 'custom-metrics', tags: ['apm'] });
+      expect(matched.items.map(({ id }) => id)).toEqual(['apm-latency']);
+
+      const excluded = await client.findRuleTemplates({ excludedTags: ['apm'] });
+      expect(excluded.items).toEqual([]);
+    });
+
+    it('resolves provider templates in getRuleTemplate and installRuleTemplate', async () => {
+      const { client, savedObjectsClient, rulesClient } = createClientWithProvider();
+      const createdRule = { id: 'rule-from-provider' } as RuleResponse;
+      rulesClient.createRule.mockResolvedValue(createdRule);
+
+      await expect(client.getRuleTemplate({ id: 'apm-latency' })).resolves.toEqual(
+        providerTemplate
+      );
+      expect(savedObjectsClient.get).not.toHaveBeenCalled();
+
+      await expect(
+        client.installRuleTemplate({ id: 'apm-latency', data: providerTemplate.rule })
+      ).resolves.toBe(createdRule);
+      expect(rulesClient.createRule).toHaveBeenCalledWith({
+        data: providerTemplate.rule,
+        options: { template: { id: 'apm-latency' } },
+      });
+    });
+
+    it('merges provider tags into getTags', async () => {
+      const { client, savedObjectsClient } = createClientWithProvider();
+      savedObjectsClient.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 0,
+        aggregations: { tags: { buckets: [{ key: 'Kubernetes' }] } },
+      });
+
+      await expect(client.getTags()).resolves.toEqual(['apm', 'Kubernetes', 'latency']);
+      await expect(client.getTags({ search: 'lat' })).resolves.toEqual(['Kubernetes', 'latency']);
     });
   });
 });
