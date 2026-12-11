@@ -482,33 +482,45 @@ export const ALERTING_LOG_CODES = {
    * `xpack.alerting_v2.dispatcher.run.timeout`) fired before the pipeline
    * completed. The pipeline was aborted cooperatively; the returned watermark
    * is safe. This is expected under sustained high load — it is not an error.
+   * The message names the interrupted step and the next scan window: when the
+   * step is `fetch_alerts`, the window was halved (`windowShrinkLevel`). The
+   * same message repeating at shrink level `MAX_WINDOW_SHRINK_LEVEL` means even
+   * the smallest scan does not fit in the deadline.
    */
   DISPATCHER_TICK_DEADLINE_EXCEEDED: 'DISPATCHER_TICK_DEADLINE_EXCEEDED',
   /**
-   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive ticks.
-   * The dispatcher will write terminal `unmatched` records for the blocking
-   * alerts (which will NOT be dispatched) and force-advance the watermark.
+   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive non-transient
+   * ticks with fetched alerts. The dispatcher writes terminal `unmatched` records
+   * for the fetched alerts (which will NOT be dispatched) and advances the watermark.
    */
   DISPATCHER_WATERMARK_STUCK: 'DISPATCHER_WATERMARK_STUCK',
+  /**
+   * A transient-failure streak has lasted MAX_STALENESS_HORIZON_MS while the
+   * persisted eventWatermark lagged by more than that. The scan window was clamped
+   * to start at `startedAt − MAX_STALENESS_HORIZON_MS`; older unread rule events
+   * are skipped.
+   */
+  DISPATCHER_WATERMARK_STALENESS_SKIPPED: 'DISPATCHER_WATERMARK_STALENESS_SKIPPED',
   /**
    * The persisted eventWatermark is not a valid ISO date string. The dispatcher
    * will fall back to cold-start behaviour (scan from now − OVERLAP_WINDOW_MINUTES).
    */
   DISPATCHER_INVALID_WATERMARK: 'DISPATCHER_INVALID_WATERMARK',
   /**
-   * The escape hatch fired but no alerts were fetched for the window (the
-   * pipeline was aborted before or during FetchAlertsStep, or the scan query
-   * was rejected, e.g. `inline_stats_too_large`), and watermark lag is still
-   * within one max scan window. The watermark is held; the stuck counter is
-   * reset so the scan can recover without dropping the window. The message
-   * carries the tick's `halt_reason`.
+   * The escape hatch fired on a non-transient pre-fetch stall (e.g. the scan
+   * query was rejected with `inline_stats_too_large`; never `aborted` or
+   * `commit_failed`), and watermark lag is still within one max scan window.
+   * The watermark is held; the stuck counter is reset so the scan can recover
+   * without dropping the window. The message carries the tick's `halt_reason`.
    */
   DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK',
   /**
-   * The escape hatch fired with no fetched alerts and watermark lag already
-   * exceeds one max scan window. The window is force-advanced without knowing
-   * its alerts; unread events in that window are skipped so the dispatcher
-   * cannot stall indefinitely. The message carries the tick's `halt_reason`.
+   * The escape hatch fired on a non-transient pre-fetch stall (e.g.
+   * `inline_stats_too_large`; never `aborted` or `commit_failed`) and watermark
+   * lag already exceeds one max scan window. The window is force-advanced
+   * without knowing its alerts; unread events in that window are skipped so the
+   * dispatcher cannot stall indefinitely. The message carries the tick's
+   * `halt_reason`.
    */
   DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE:
     'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE',

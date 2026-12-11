@@ -39,10 +39,15 @@ import { createStorageService } from '../services/storage_service/storage_servic
 import { createRuleSoAttributes } from '../test_utils';
 import {
   DISPATCH_CHUNK_SIZE,
+  MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
+  MAX_WINDOW_SHRINK_LEVEL,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   STUCK_TICK_LIMIT,
+  TRANSIENT_STREAK_GAP_MS,
+  getScanWindowMs,
+  getTickBackoffMs,
   getTickDeadlineMs,
 } from './constants';
 import { DispatcherService } from './dispatcher';
@@ -78,6 +83,7 @@ import {
   FetchPoliciesStep,
   FetchRulesStep,
   FetchSuppressionsStep,
+  FETCH_ALERTS_STEP_NAME,
   HydrateAlertDataStep,
 } from './steps';
 import type {
@@ -226,7 +232,29 @@ describe('DispatcherService', () => {
   const indexedDocs = () =>
     storageEsClient.bulk.mock.calls.flatMap((_, callIndex) => docsOfBulkCall(callIndex));
 
+  const FIXED_NOW = new Date('2026-01-22T08:00:00.000Z');
+  const DATE_ONLY_FAKE_TIMERS: Parameters<typeof jest.useFakeTimers>[0] = {
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+    now: FIXED_NOW,
+  };
+
   beforeEach(() => {
+    jest.useFakeTimers(DATE_ONLY_FAKE_TIMERS);
     ({ queryService, mockEsClient: queryEsClient } = createQueryService());
     ({ storageService, mockEsClient: storageEsClient } = createStorageService());
 
@@ -258,6 +286,7 @@ describe('DispatcherService', () => {
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.clearAllMocks();
   });
 
@@ -355,7 +384,7 @@ describe('DispatcherService', () => {
           },
           params: undefined,
         },
-        { signal: expect.any(AbortSignal) }
+        { signal: expect.any(AbortSignal), requestTimeout: 60_000 }
       );
 
       expect(storageEsClient.bulk).toHaveBeenCalledWith({
@@ -492,6 +521,7 @@ describe('DispatcherService', () => {
     });
 
     it('dispatches correct fire/suppress actions across 5 rules with ack, unack, snooze, and deactivate suppressions', async () => {
+      jest.setSystemTime(new Date('2026-01-27T16:20:00.000Z'));
       mockRulesFindByIds(mockFindByIds, [
         'rule-001',
         'rule-002',
@@ -1142,7 +1172,8 @@ describe('DispatcherService', () => {
     }
 
     beforeEach(() => {
-      jest.useFakeTimers();
+      jest.useRealTimers();
+      jest.useFakeTimers({ now: FIXED_NOW });
     });
 
     afterEach(() => {
@@ -1330,6 +1361,9 @@ describe('DispatcherService', () => {
       });
 
       expect(tick1.pipelineResult.haltReason).toBe('aborted');
+      expect(tick1.pipelineResult.abortedStep).toBe('dispatch');
+      expect(tick1.pipelineResult.progressed).toBe(true);
+      expect(tick1.nextBackoffTicks).toBe(0);
       expect(tick1.nextWatermark).toEqual(eventWatermark);
       expect(bulkScheduleWorkflow).toHaveBeenCalledTimes(1);
       expect(storageEsClient.bulk).toHaveBeenCalledTimes(1);
@@ -1415,10 +1449,16 @@ describe('DispatcherService', () => {
       scheduleAll(bulkScheduleWorkflow);
       mockTickQueries(alerts, []);
 
-      const result = await service.run({ eventWatermark, stuckTicks: 2, taskId: 'task-1' });
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: 2,
+        backoffTicks: 1,
+        taskId: 'task-1',
+      });
 
       expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
-      expect(result.nextStuckTicks).toBe(3);
+      expect(result.nextStuckTicks).toBe(2);
+      expect(result.nextBackoffTicks).toBe(2);
       expect(bulkScheduleWorkflow).toHaveBeenCalledTimes(1);
       const dispatchedEvents = logEventSpy.mock.calls.filter(
         ([event]) => event?.event?.action === 'dispatched'
@@ -1435,13 +1475,10 @@ describe('DispatcherService', () => {
 
   // ── Phase 5: stuck-watermark escape hatch ────────────────────────────────────
   describe('stuck-watermark escape hatch (STUCK_TICK_LIMIT)', () => {
-    // Returns a pipeline whose watermark stays pinned. `haltReason: 'aborted'`
-    // returns `input.eventWatermark` unchanged from computeNextWatermark —
-    // simulating a tick where the pipeline was interrupted before DispatchStep
-    // concluded every group. `inline_stats_too_large` pins it too.
-    function buildStuckPipeline(
+    function buildHaltedPipeline(
       alerts: Alert[],
-      haltReason: DispatcherHaltReason = 'aborted'
+      haltReason: DispatcherHaltReason = 'aborted',
+      progressed?: boolean
     ): jest.Mocked<DispatcherPipelineContract> {
       return {
         execute: jest
@@ -1459,10 +1496,10 @@ describe('DispatcherService', () => {
               return Promise.resolve({
                 completed: false,
                 haltReason,
+                progressed,
                 finalState: {
                   input,
                   scan: AlertScan.of({ alerts }),
-                  // aborted → computeNextWatermark returns input.eventWatermark
                 },
               });
             }
@@ -1470,37 +1507,168 @@ describe('DispatcherService', () => {
       };
     }
 
-    it.each<DispatcherHaltReason>(['aborted', 'commit_failed'])(
-      'nextStuckTicks increments when the watermark does not advance (halt_reason: %s)',
-      async (haltReason) => {
-        const { storageService: noopStorage } = createStorageService();
-        const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+    function buildTruncatedStuckPipeline(alerts: Alert[]): jest.Mocked<DispatcherPipelineContract> {
+      return {
+        execute: jest
+          .fn()
+          .mockImplementation(
+            ({ signal, eventWatermark, windowStart, windowEnd, startedAt, executionUuid }) => {
+              const input = {
+                startedAt,
+                eventWatermark,
+                windowStart,
+                windowEnd,
+                executionUuid,
+                signal,
+              };
+              return Promise.resolve({
+                completed: true,
+                finalState: {
+                  input,
+                  scan: AlertScan.of({ alerts, truncated: true }),
+                },
+              });
+            }
+          ),
+      };
+    }
 
-        // Stuck pipeline — alerts present but the tick halted early → watermark won't advance
-        const mockPipeline = buildStuckPipeline(
-          [createAlert({ alert_id: 'e1', last_event_timestamp: '2026-01-22T07:31:00.000Z' })],
+    it('increments nextStuckTicks and resets nextBackoffTicks on non-transient truncated stall', async () => {
+      const { storageService: noopStorage } = createStorageService();
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const mockPipeline = buildTruncatedStuckPipeline([
+        createAlert({ alert_id: 'e1', last_event_timestamp: '2026-01-22T07:30:00.000Z' }),
+      ]);
+      const service = new DispatcherService(
+        mockPipeline,
+        noopStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: 4,
+        backoffTicks: 3,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextStuckTicks).toBe(5);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
+    });
+
+    it('increments nextStuckTicks and resets nextBackoffTicks on inline_stats_too_large', async () => {
+      const { storageService: noopStorage } = createStorageService();
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const mockPipeline = buildHaltedPipeline([], 'inline_stats_too_large');
+      const service = new DispatcherService(
+        mockPipeline,
+        noopStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: 4,
+        backoffTicks: 2,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextStuckTicks).toBe(5);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
+    });
+
+    it.each<DispatcherHaltReason>(['aborted', 'commit_failed'])(
+      'holds nextStuckTicks, increments nextBackoffTicks, and never fires escape hatch on transient halt (%s)',
+      async (haltReason) => {
+        const { loggerService, mockLogger } = createLoggerService();
+        const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+          createStorageService();
+        const eventWatermark = new Date(Date.now() - PRE_FETCH_STUCK_ADVANCE_LAG_MS - 60_000);
+
+        const postFetchPipeline = buildHaltedPipeline(
+          [createAlert({ alert_id: 'e1', last_event_timestamp: eventWatermark.toISOString() })],
           haltReason
         );
-        const service = new DispatcherService(
-          mockPipeline,
-          noopStorage,
-          createLoggerService().loggerService,
+        const postFetchService = new DispatcherService(
+          postFetchPipeline,
+          escapeStorage,
+          loggerService,
           createDispatcherConfigService()
         );
 
-        const result = await service.run({ eventWatermark, stuckTicks: 4, taskId: 'task-1' });
+        const postFetchResult = await postFetchService.run({
+          eventWatermark,
+          stuckTicks: STUCK_TICK_LIMIT - 1,
+          backoffTicks: 50,
+          taskId: 'task-1',
+        });
 
-        // Watermark did not advance → stuckTicks was 4 → nextStuckTicks = 5
-        expect(result.nextStuckTicks).toBe(5);
-        expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
+        expect(postFetchResult.nextWatermark).toEqual(eventWatermark);
+        expect(postFetchResult.nextStuckTicks).toBe(STUCK_TICK_LIMIT - 1);
+        expect(postFetchResult.nextBackoffTicks).toBe(51);
+        expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+
+        const preFetchPipeline = buildHaltedPipeline([], haltReason);
+        const preFetchService = new DispatcherService(
+          preFetchPipeline,
+          escapeStorage,
+          loggerService,
+          createDispatcherConfigService()
+        );
+
+        const preFetchResult = await preFetchService.run({
+          eventWatermark,
+          stuckTicks: STUCK_TICK_LIMIT - 1,
+          backoffTicks: 0,
+          taskId: 'task-1',
+        });
+
+        expect(preFetchResult.nextWatermark).toEqual(eventWatermark);
+        expect(preFetchResult.nextStuckTicks).toBe(STUCK_TICK_LIMIT - 1);
+        expect(preFetchResult.nextBackoffTicks).toBe(1);
+        expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+        expect(mockLogger.error).not.toHaveBeenCalled();
+        const warnCodes = mockLogger.warn.mock.calls.map(([, meta]) => meta?.labels?.code);
+        expect(warnCodes).not.toContain('DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK');
       }
     );
 
-    it('nextStuckTicks resets to 0 when watermark advances', async () => {
+    it('holds nextStuckTicks and resets nextBackoffTicks on an aborted halt that made progress', async () => {
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const service = new DispatcherService(
+        buildHaltedPipeline(
+          [createAlert({ alert_id: 'e1', last_event_timestamp: eventWatermark.toISOString() })],
+          'aborted',
+          true
+        ),
+        escapeStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 3,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWatermark).toEqual(eventWatermark);
+      expect(result.nextStuckTicks).toBe(STUCK_TICK_LIMIT - 1);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('resets both nextStuckTicks and nextBackoffTicks to 0 when watermark advances', async () => {
       const { storageService: noopStorage } = createStorageService();
       const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
 
-      // Pipeline that advances the watermark (no_alerts → windowEnd > eventWatermark)
       const advancingPipeline: jest.Mocked<DispatcherPipelineContract> = {
         execute: jest
           .fn()
@@ -1530,14 +1698,91 @@ describe('DispatcherService', () => {
         createDispatcherConfigService()
       );
 
-      // Had 5 stuck ticks before, but this tick advances → reset
-      const result = await service.run({ eventWatermark, stuckTicks: 5, taskId: 'task-1' });
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: 5,
+        backoffTicks: 4,
+        taskId: 'task-1',
+      });
 
       expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
       expect(result.nextWatermark.getTime()).toBeGreaterThan(eventWatermark.getTime());
     });
 
-    it('fires escape hatch after STUCK_TICK_LIMIT ticks: advances watermark and resets counter', async () => {
+    it('isolates counters so 9 aborted ticks followed by 1 truncated stuck tick does not fire escape hatch', async () => {
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const abortedService = new DispatcherService(
+        buildHaltedPipeline([], 'aborted'),
+        escapeStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+
+      let stuckTicks = 0;
+      let backoffTicks = 0;
+      for (let i = 0; i < STUCK_TICK_LIMIT - 1; i++) {
+        const res = await abortedService.run({
+          eventWatermark,
+          stuckTicks,
+          backoffTicks,
+          taskId: 'task-1',
+        });
+        stuckTicks = res.nextStuckTicks;
+        backoffTicks = res.nextBackoffTicks;
+      }
+
+      expect(stuckTicks).toBe(0);
+      expect(backoffTicks).toBe(STUCK_TICK_LIMIT - 1);
+
+      const truncatedService = new DispatcherService(
+        buildTruncatedStuckPipeline([
+          createAlert({ alert_id: 'e1', last_event_timestamp: '2026-01-22T07:30:00.000Z' }),
+        ]),
+        escapeStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+      const afterStuck = await truncatedService.run({
+        eventWatermark,
+        stuckTicks,
+        backoffTicks,
+        taskId: 'task-1',
+      });
+
+      expect(afterStuck.nextStuckTicks).toBe(1);
+      expect(afterStuck.nextBackoffTicks).toBe(0);
+      expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+
+      const advancingService = new DispatcherService(
+        {
+          execute: jest.fn<
+            ReturnType<DispatcherPipelineContract['execute']>,
+            Parameters<DispatcherPipelineContract['execute']>
+          >(async (input) => ({
+            completed: true,
+            haltReason: 'no_alerts',
+            finalState: { input },
+          })),
+        },
+        escapeStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+      const afterRecovery = await advancingService.run({
+        eventWatermark,
+        stuckTicks: afterStuck.nextStuckTicks,
+        backoffTicks: 5,
+        taskId: 'task-1',
+      });
+
+      expect(afterRecovery.nextStuckTicks).toBe(0);
+      expect(afterRecovery.nextBackoffTicks).toBe(0);
+    });
+
+    it('fires escape hatch after STUCK_TICK_LIMIT non-transient ticks: writes unmatched marks and resets counters', async () => {
       const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
         createStorageService();
       escapeMockEsClient.bulk.mockResolvedValue({ errors: false, took: 0, items: [] });
@@ -1545,11 +1790,11 @@ describe('DispatcherService', () => {
       const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
       const blockingAlert = createAlert({
         alert_id: 'blocked-e1',
-        last_event_timestamp: '2026-01-22T07:31:00.000Z',
+        last_event_timestamp: '2026-01-22T07:30:00.000Z',
         space_id: 'default',
       });
 
-      const mockPipeline = buildStuckPipeline([blockingAlert]);
+      const mockPipeline = buildTruncatedStuckPipeline([blockingAlert]);
       const service = new DispatcherService(
         mockPipeline,
         escapeStorage,
@@ -1557,18 +1802,16 @@ describe('DispatcherService', () => {
         createDispatcherConfigService()
       );
 
-      // Pass stuckTicks = STUCK_TICK_LIMIT - 1 so this tick pushes over the limit
       const result = await service.run({
         eventWatermark,
         stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 2,
         taskId: 'task-1',
       });
 
-      // Watermark must advance to windowEnd (eventWatermark − OVERLAP + MAX_WINDOW)
-      expect(result.nextWatermark.toISOString()).toBe('2026-01-22T07:35:00.000Z');
-      // Counter must reset
+      expect(result.nextWatermark.toISOString()).toBe('2026-01-22T07:30:00.000Z');
       expect(result.nextStuckTicks).toBe(0);
-      // Terminal unmatched records must have been bulk-indexed
+      expect(result.nextBackoffTicks).toBe(0);
       expect(escapeMockEsClient.bulk).toHaveBeenCalledWith(
         expect.objectContaining({
           operations: expect.arrayContaining([
@@ -1593,8 +1836,8 @@ describe('DispatcherService', () => {
 
       const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
 
-      const mockPipeline = buildStuckPipeline([
-        createAlert({ alert_id: 'e1', last_event_timestamp: '2026-01-22T07:31:00.000Z' }),
+      const mockPipeline = buildTruncatedStuckPipeline([
+        createAlert({ alert_id: 'e1', last_event_timestamp: '2026-01-22T07:30:00.000Z' }),
       ]);
       const service = new DispatcherService(
         mockPipeline,
@@ -1617,81 +1860,823 @@ describe('DispatcherService', () => {
       );
     });
 
-    it.each<DispatcherHaltReason>(['aborted', 'inline_stats_too_large'])(
-      'holds the watermark when the pre-fetch hatch fires within one max window (halt_reason: %s)',
-      async (haltReason) => {
-        const { loggerService, mockLogger } = createLoggerService();
+    it('holds the watermark when the pre-fetch hatch fires within one max window on inline_stats_too_large', async () => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      const eventWatermark = new Date(Date.now() - 60_000);
+
+      const mockPipeline = buildHaltedPipeline([], 'inline_stats_too_large');
+      const service = new DispatcherService(
+        mockPipeline,
+        escapeStorage,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 3,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          labels: expect.objectContaining({ code: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK' }),
+        })
+      );
+    });
+
+    it('force-advances when the pre-fetch hatch fires past one max window on inline_stats_too_large', async () => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      const eventWatermark = new Date(Date.now() - PRE_FETCH_STUCK_ADVANCE_LAG_MS - 60_000);
+
+      const mockPipeline = buildHaltedPipeline([], 'inline_stats_too_large');
+      const service = new DispatcherService(
+        mockPipeline,
+        escapeStorage,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 3,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWatermark.getTime()).toBe(
+        eventWatermark.getTime() + (MAX_WINDOW_MINUTES - OVERLAP_WINDOW_MINUTES) * 60_000
+      );
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({
+            code: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE',
+          }),
+        })
+      );
+    });
+
+    it('advances to windowEnd when escape hatch fires on a non-truncated stuck scan', async () => {
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      escapeMockEsClient.bulk.mockResolvedValue({ errors: false, took: 0, items: [] });
+      const caughtUpWatermark = new Date(FIXED_NOW.getTime() - 5_000);
+      const alert = createAlert({
+        alert_id: 'non-trunc-1',
+        last_event_timestamp: caughtUpWatermark.toISOString(),
+      });
+      const nonTruncatedStuckPipeline: jest.Mocked<DispatcherPipelineContract> = {
+        execute: jest.fn(async (input, _logger) => ({
+          completed: true,
+          finalState: {
+            input,
+            scan: AlertScan.of({ alerts: [alert], truncated: false }),
+          },
+        })),
+      };
+      const service = new DispatcherService(
+        nonTruncatedStuckPipeline,
+        escapeStorage,
+        createLoggerService().loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark: caughtUpWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWatermark).toEqual(caughtUpWatermark);
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(escapeMockEsClient.bulk).toHaveBeenCalledTimes(1);
+    });
+
+    it('clamps corrupt last_event_timestamp to eventWatermark without throwing RangeError when escape hatch fires', async () => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      escapeMockEsClient.bulk.mockResolvedValue({ errors: false, took: 0, items: [] });
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const corruptAlert = createAlert({
+        alert_id: 'corrupt-ts-1',
+        last_event_timestamp: 'not-a-valid-date',
+      });
+      const service = new DispatcherService(
+        buildTruncatedStuckPipeline([corruptAlert]),
+        escapeStorage,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const result = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWatermark).toEqual(eventWatermark);
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({ code: 'DISPATCHER_WATERMARK_STUCK' }),
+        })
+      );
+    });
+
+    it('holds watermark, resets stuckTicks, and increments nextBackoffTicks when escape hatch bulk write throws or rejects all items', async () => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+        createStorageService();
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const blockingAlert = createAlert({
+        alert_id: 'e1',
+        last_event_timestamp: '2026-01-22T07:30:00.000Z',
+      });
+      const service = new DispatcherService(
+        buildTruncatedStuckPipeline([blockingAlert]),
+        escapeStorage,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      escapeMockEsClient.bulk.mockRejectedValueOnce(new Error('es write down'));
+      const thrownResult = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 1,
+        taskId: 'task-1',
+      });
+
+      expect(thrownResult.nextWatermark).toEqual(eventWatermark);
+      expect(thrownResult.nextStuckTicks).toBe(0);
+      expect(thrownResult.nextBackoffTicks).toBe(2);
+
+      escapeMockEsClient.bulk.mockResolvedValueOnce({
+        errors: true,
+        took: 1,
+        items: [
+          {
+            create: {
+              _index: ALERT_ACTIONS_DATA_STREAM,
+              _id: '1',
+              status: 429,
+              error: { type: 'es_rejected_execution_exception', reason: 'queue full' },
+            },
+          },
+        ],
+      });
+      const rejectedResult = await service.run({
+        eventWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: thrownResult.nextBackoffTicks,
+        taskId: 'task-1',
+      });
+
+      expect(rejectedResult.nextWatermark).toEqual(eventWatermark);
+      expect(rejectedResult.nextStuckTicks).toBe(0);
+      expect(rejectedResult.nextBackoffTicks).toBe(3);
+
+      const errorCodes = mockLogger.error.mock.calls.map(([, meta]) => meta?.labels?.code);
+      expect(
+        errorCodes.filter((code) => code === 'DISPATCHER_ESCAPE_HATCH_WRITE_FAILED')
+      ).toHaveLength(2);
+    });
+
+    describe('transient failure streak', () => {
+      const eventWatermark = new Date('2026-01-22T07:30:00.000Z');
+      const ongoingStreak = {
+        transientFailingSince: new Date('2026-01-22T06:00:00.000Z'),
+        lastTransientHaltAt: new Date('2026-01-22T07:59:00.000Z'),
+      };
+
+      const runWith = async (
+        pipeline: jest.Mocked<DispatcherPipelineContract>,
+        params: { transientFailingSince?: Date; lastTransientHaltAt?: Date; stuckTicks?: number }
+      ) => {
+        const { storageService: noopStorage } = createStorageService();
+        const service = new DispatcherService(
+          pipeline,
+          noopStorage,
+          createLoggerService().loggerService,
+          createDispatcherConfigService()
+        );
+        return service.run({ eventWatermark, taskId: 'task-1', ...params });
+      };
+
+      it.each<DispatcherHaltReason>(['aborted', 'commit_failed'])(
+        'starts the streak at startedAt on a %s halt without progress',
+        async (haltReason) => {
+          const result = await runWith(buildHaltedPipeline([], haltReason), {});
+
+          expect(result.nextTransientFailingSince).toEqual(FIXED_NOW);
+          expect(result.nextLastTransientHaltAt).toEqual(FIXED_NOW);
+        }
+      );
+
+      it('keeps the streak start and moves lastTransientHaltAt to the tick end on a further halt', async () => {
+        const pipeline = buildHaltedPipeline([], 'aborted');
+        const tickEnd = new Date(FIXED_NOW.getTime() + 45_000);
+        pipeline.execute.mockImplementationOnce(async (input) => {
+          jest.setSystemTime(tickEnd);
+          return { completed: false, haltReason: 'aborted', finalState: { input } };
+        });
+
+        const result = await runWith(pipeline, ongoingStreak);
+
+        expect(result.nextTransientFailingSince).toEqual(ongoingStreak.transientFailingSince);
+        expect(result.nextLastTransientHaltAt).toEqual(tickEnd);
+      });
+
+      it('restarts the streak when the gap since the last halt exceeds TRANSIENT_STREAK_GAP_MS', async () => {
+        const result = await runWith(buildHaltedPipeline([], 'aborted'), {
+          transientFailingSince: ongoingStreak.transientFailingSince,
+          lastTransientHaltAt: new Date(FIXED_NOW.getTime() - TRANSIENT_STREAK_GAP_MS - 1),
+        });
+
+        expect(result.nextTransientFailingSince).toEqual(FIXED_NOW);
+      });
+
+      it('clears the streak on an aborted halt that made progress', async () => {
+        const result = await runWith(buildHaltedPipeline([], 'aborted', true), ongoingStreak);
+
+        expect(result.nextTransientFailingSince).toBeUndefined();
+        expect(result.nextLastTransientHaltAt).toBeUndefined();
+      });
+
+      it('clears the streak when the watermark advances (no_alerts)', async () => {
+        const result = await runWith(buildHaltedPipeline([], 'no_alerts'), ongoingStreak);
+
+        expect(result.nextTransientFailingSince).toBeUndefined();
+        expect(result.nextLastTransientHaltAt).toBeUndefined();
+      });
+
+      const nonTransientStalls: Array<[string, () => jest.Mocked<DispatcherPipelineContract>]> = [
+        ['a truncated stall', () => buildTruncatedStuckPipeline([createAlert({ alert_id: 'e1' })])],
+        ['inline_stats_too_large', () => buildHaltedPipeline([], 'inline_stats_too_large')],
+      ];
+
+      it.each(nonTransientStalls)(
+        'keeps an ongoing streak and moves lastTransientHaltAt to the tick end on %s',
+        async (_, buildPipeline) => {
+          const result = await runWith(buildPipeline(), ongoingStreak);
+
+          expect(result.nextTransientFailingSince).toEqual(ongoingStreak.transientFailingSince);
+          expect(result.nextLastTransientHaltAt).toEqual(FIXED_NOW);
+        }
+      );
+
+      it.each(nonTransientStalls)('does not start a streak on %s', async (_, buildPipeline) => {
+        const result = await runWith(buildPipeline(), {});
+
+        expect(result.nextTransientFailingSince).toBeUndefined();
+        expect(result.nextLastTransientHaltAt).toBeUndefined();
+      });
+
+      it('keeps the streak started by an escape hatch write failure through the following stuck ticks', async () => {
         const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
           createStorageService();
-        // Lag ≈ 1m, well under PRE_FETCH_STUCK_ADVANCE_LAG_MS (15m).
-        const eventWatermark = new Date(Date.now() - 60_000);
-
-        const mockPipeline = buildStuckPipeline([], haltReason);
+        escapeMockEsClient.bulk.mockRejectedValue(new Error('es write down'));
         const service = new DispatcherService(
-          mockPipeline,
+          buildTruncatedStuckPipeline([
+            createAlert({ alert_id: 'e1', last_event_timestamp: eventWatermark.toISOString() }),
+          ]),
           escapeStorage,
-          loggerService,
+          createLoggerService().loggerService,
           createDispatcherConfigService()
         );
 
-        const result = await service.run({
+        let result = await service.run({
+          eventWatermark,
+          stuckTicks: STUCK_TICK_LIMIT - 1,
+          taskId: 'task-1',
+        });
+        expect(result.nextTransientFailingSince).toEqual(FIXED_NOW);
+
+        for (let tick = 1; tick <= STUCK_TICK_LIMIT; tick++) {
+          jest.setSystemTime(new Date(FIXED_NOW.getTime() + tick * 60_000));
+          result = await service.run({
+            eventWatermark,
+            stuckTicks: result.nextStuckTicks,
+            transientFailingSince: result.nextTransientFailingSince,
+            lastTransientHaltAt: result.nextLastTransientHaltAt,
+            taskId: 'task-1',
+          });
+          expect(result.nextTransientFailingSince).toEqual(FIXED_NOW);
+        }
+      });
+
+      it('starts the streak when the escape hatch write fails and clears it when the write succeeds', async () => {
+        const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
+          createStorageService();
+        const service = new DispatcherService(
+          buildTruncatedStuckPipeline([
+            createAlert({ alert_id: 'e1', last_event_timestamp: eventWatermark.toISOString() }),
+          ]),
+          escapeStorage,
+          createLoggerService().loggerService,
+          createDispatcherConfigService()
+        );
+
+        escapeMockEsClient.bulk.mockResolvedValue({ errors: false, took: 0, items: [] });
+        escapeMockEsClient.bulk.mockRejectedValueOnce(new Error('es write down'));
+        const failed = await service.run({
           eventWatermark,
           stuckTicks: STUCK_TICK_LIMIT - 1,
           taskId: 'task-1',
         });
 
-        expect(result.nextWatermark.toISOString()).toBe(eventWatermark.toISOString());
-        expect(result.nextStuckTicks).toBe(0);
-        expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
-        expect(mockLogger.warn).toHaveBeenCalledWith(
-          expect.any(Function),
-          expect.objectContaining({
-            labels: expect.objectContaining({ code: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK' }),
-          })
-        );
-        const [[warnMessage]] = mockLogger.warn.mock.calls;
-        expect(typeof warnMessage === 'function' ? warnMessage() : warnMessage).toContain(
-          `halt_reason: ${haltReason}`
-        );
-      }
-    );
+        expect(failed.nextTransientFailingSince).toEqual(FIXED_NOW);
+        expect(failed.nextLastTransientHaltAt).toEqual(FIXED_NOW);
 
-    it.each<DispatcherHaltReason>(['aborted', 'inline_stats_too_large'])(
-      'force-advances when the pre-fetch hatch fires past one max window (halt_reason: %s)',
-      async (haltReason) => {
+        const escaped = await service.run({
+          eventWatermark,
+          stuckTicks: STUCK_TICK_LIMIT - 1,
+          transientFailingSince: failed.nextTransientFailingSince,
+          lastTransientHaltAt: failed.nextLastTransientHaltAt,
+          taskId: 'task-1',
+        });
+
+        expect(escaped.nextTransientFailingSince).toBeUndefined();
+        expect(escaped.nextLastTransientHaltAt).toBeUndefined();
+      });
+    });
+  });
+
+  describe('staleness horizon (MAX_STALENESS_HORIZON_MS)', () => {
+    function buildCompletedPipeline(): jest.Mocked<DispatcherPipelineContract> {
+      return {
+        execute: jest.fn(async (input, logger) => ({
+          completed: true,
+          finalState: {
+            input,
+            logger,
+            scan: AlertScan.empty(),
+          },
+        })),
+      };
+    }
+
+    const expiredStreak = {
+      transientFailingSince: new Date(FIXED_NOW.getTime() - 25 * 60 * 60_000),
+      lastTransientHaltAt: new Date(FIXED_NOW.getTime() - 60_000),
+    };
+
+    it('clamps eventWatermark older than 24h after a 24h transient-failure streak so windowStart equals startedAt - 24h, resets stuckTicks, and warns once', async () => {
+      const mockPipeline = buildCompletedPipeline();
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        mockPipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const staleWatermark = new Date(FIXED_NOW.getTime() - 30 * 60 * 60_000);
+      const expectedScanFloor = new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS);
+      const expectedClampedWatermark = new Date(
+        expectedScanFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
+      );
+      const expectedWindowEnd = new Date(expectedScanFloor.getTime() + MAX_WINDOW_MINUTES * 60_000);
+
+      const result = await service.run({
+        eventWatermark: staleWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        ...expiredStreak,
+        taskId: 'task-1',
+      });
+
+      const [[executedInput]] = mockPipeline.execute.mock.calls;
+      expect(executedInput.eventWatermark).toEqual(expectedClampedWatermark);
+      expect(executedInput.windowStart).toEqual(expectedScanFloor);
+      expect(executedInput.windowEnd).toEqual(expectedWindowEnd);
+      expect(result.nextWatermark).toEqual(expectedWindowEnd);
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextBackoffTicks).toBe(0);
+      expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({
+            code: 'DISPATCHER_WATERMARK_STALENESS_SKIPPED',
+            task_id: 'task-1',
+          }),
+        })
+      );
+    });
+
+    it('clamps with hysteresis so subsequent aborted ticks neither re-warn nor creep windowStart, keeps the streak, and resets prior stuckTicks', async () => {
+      const mockPipeline: jest.Mocked<DispatcherPipelineContract> = {
+        execute: jest.fn<
+          ReturnType<DispatcherPipelineContract['execute']>,
+          Parameters<DispatcherPipelineContract['execute']>
+        >(async (input) => ({
+          completed: false,
+          haltReason: 'aborted',
+          finalState: {
+            input,
+            scan: AlertScan.empty(),
+          },
+        })),
+      };
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        mockPipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const staleWatermark = new Date(FIXED_NOW.getTime() - 30 * 60 * 60_000);
+      const expectedScanFloor = new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS);
+      const expectedClampedWatermark = new Date(
+        expectedScanFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
+      );
+
+      const tick1 = await service.run({
+        eventWatermark: staleWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        backoffTicks: 0,
+        ...expiredStreak,
+        taskId: 'task-1',
+      });
+
+      expect(tick1.nextWatermark).toEqual(expectedClampedWatermark);
+      expect(tick1.nextStuckTicks).toBe(0);
+      expect(tick1.nextBackoffTicks).toBe(1);
+      expect(tick1.nextTransientFailingSince).toEqual(expiredStreak.transientFailingSince);
+      expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(
+        new Date(
+          FIXED_NOW.getTime() + getTickDeadlineMs('1m') + getTickBackoffMs(tick1.nextBackoffTicks)
+        )
+      );
+      const tick2 = await service.run({
+        eventWatermark: tick1.nextWatermark,
+        stuckTicks: tick1.nextStuckTicks,
+        backoffTicks: tick1.nextBackoffTicks,
+        transientFailingSince: tick1.nextTransientFailingSince,
+        lastTransientHaltAt: tick1.nextLastTransientHaltAt,
+        taskId: 'task-1',
+      });
+
+      expect(tick2.nextWatermark).toEqual(expectedClampedWatermark);
+      expect(tick2.nextStuckTicks).toBe(0);
+      expect(tick2.nextBackoffTicks).toBe(2);
+      expect(mockPipeline.execute.mock.calls[1][0].windowStart).toEqual(expectedScanFloor);
+      expect(tick2.nextTransientFailingSince).toEqual(expiredStreak.transientFailingSince);
+      expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, { transientFailingSince?: Date; lastTransientHaltAt?: Date }]>([
+      ['no streak (outage or pause recovery)', {}],
+      [
+        'a streak broken by a gap longer than TRANSIENT_STREAK_GAP_MS',
+        {
+          transientFailingSince: expiredStreak.transientFailingSince,
+          lastTransientHaltAt: new Date(FIXED_NOW.getTime() - TRANSIENT_STREAK_GAP_MS - 60_000),
+        },
+      ],
+      [
+        'a streak shorter than 24h',
+        {
+          transientFailingSince: new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS + 60_000),
+          lastTransientHaltAt: expiredStreak.lastTransientHaltAt,
+        },
+      ],
+      [
+        'invalid streak dates',
+        { transientFailingSince: new Date('invalid'), lastTransientHaltAt: new Date('invalid') },
+      ],
+    ])(
+      'replays eventWatermark older than 24h without clamping or warning given %s',
+      async (_, streak) => {
+        const mockPipeline = buildCompletedPipeline();
         const { loggerService, mockLogger } = createLoggerService();
-        const { storageService: escapeStorage, mockEsClient: escapeMockEsClient } =
-          createStorageService();
-        const eventWatermark = new Date(Date.now() - PRE_FETCH_STUCK_ADVANCE_LAG_MS - 60_000);
-
-        const mockPipeline = buildStuckPipeline([], haltReason);
         const service = new DispatcherService(
           mockPipeline,
-          escapeStorage,
+          storageService,
           loggerService,
           createDispatcherConfigService()
         );
 
+        const staleWatermark = new Date(FIXED_NOW.getTime() - 72 * 60 * 60_000);
         const result = await service.run({
-          eventWatermark,
-          stuckTicks: STUCK_TICK_LIMIT - 1,
+          eventWatermark: staleWatermark,
+          ...streak,
           taskId: 'task-1',
         });
 
-        expect(result.nextWatermark.getTime()).toBe(
-          eventWatermark.getTime() + (MAX_WINDOW_MINUTES - OVERLAP_WINDOW_MINUTES) * 60_000
+        const [[executedInput]] = mockPipeline.execute.mock.calls;
+        expect(executedInput.eventWatermark).toEqual(staleWatermark);
+        expect(executedInput.windowStart).toEqual(
+          new Date(staleWatermark.getTime() - OVERLAP_WINDOW_MINUTES * 60_000)
         );
-        expect(result.nextStuckTicks).toBe(0);
-        expect(escapeMockEsClient.bulk).not.toHaveBeenCalled();
-        expect(mockLogger.error).toHaveBeenCalledWith(
-          expect.stringContaining(`halt_reason: ${haltReason}`),
-          expect.objectContaining({
-            labels: expect.objectContaining({
-              code: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE',
-            }),
-          })
-        );
+        expect(result.nextWatermark.getTime()).toBeGreaterThan(staleWatermark.getTime());
+        expect(mockLogger.warn).not.toHaveBeenCalled();
       }
     );
+
+    it('clamps once the streak reaches exactly 24h', async () => {
+      const mockPipeline = buildCompletedPipeline();
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        mockPipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      await service.run({
+        eventWatermark: new Date(FIXED_NOW.getTime() - 30 * 60 * 60_000),
+        transientFailingSince: new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS),
+        lastTransientHaltAt: expiredStreak.lastTransientHaltAt,
+        taskId: 'task-1',
+      });
+
+      const [[executedInput]] = mockPipeline.execute.mock.calls;
+      expect(executedInput.windowStart).toEqual(
+        new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS)
+      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({ code: 'DISPATCHER_WATERMARK_STALENESS_SKIPPED' }),
+        })
+      );
+    });
+
+    it('leaves eventWatermark at the exact 24h boundary untouched without warning', async () => {
+      const mockPipeline = buildCompletedPipeline();
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        mockPipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+
+      const boundaryWatermark = new Date(FIXED_NOW.getTime() - MAX_STALENESS_HORIZON_MS);
+      await service.run({
+        eventWatermark: boundaryWatermark,
+        ...expiredStreak,
+        taskId: 'task-1',
+      });
+
+      const [[executedInput]] = mockPipeline.execute.mock.calls;
+      expect(executedInput.eventWatermark).toEqual(boundaryWatermark);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([5 * 60, 23 * 60 + 59])(
+      'leaves eventWatermark within 24h (%im lag) untouched without warning',
+      async (lagMinutes) => {
+        const mockPipeline = buildCompletedPipeline();
+        const { loggerService, mockLogger } = createLoggerService();
+        const service = new DispatcherService(
+          mockPipeline,
+          storageService,
+          loggerService,
+          createDispatcherConfigService()
+        );
+
+        const freshWatermark = new Date(FIXED_NOW.getTime() - lagMinutes * 60_000);
+        await service.run({
+          eventWatermark: freshWatermark,
+          ...expiredStreak,
+          taskId: 'task-1',
+        });
+
+        const [[executedInput]] = mockPipeline.execute.mock.calls;
+        expect(executedInput.eventWatermark).toEqual(freshWatermark);
+        expect(mockLogger.warn).not.toHaveBeenCalled();
+      }
+    );
+
+    it('preserves cold-start and Invalid Date fallback without staleness warning', async () => {
+      const mockPipeline = buildCompletedPipeline();
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        mockPipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+      const expectedSeed = new Date(FIXED_NOW.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
+
+      await service.run({ eventWatermark: undefined, taskId: 'task-1' });
+      await service.run({ eventWatermark: new Date('invalid'), taskId: 'task-1' });
+
+      const { calls } = mockPipeline.execute.mock;
+      expect(calls[0][0].eventWatermark).toEqual(expectedSeed);
+      expect(calls[1][0].eventWatermark).toEqual(expectedSeed);
+      const warnCodes = mockLogger.warn.mock.calls.map(([, meta]) => meta?.labels?.code);
+      expect(warnCodes).toEqual(['DISPATCHER_INVALID_WATERMARK']);
+    });
+  });
+
+  describe('adaptive scan window (windowShrinkLevel)', () => {
+    const lagWatermark = new Date(FIXED_NOW.getTime() - 60 * 60_000);
+
+    const buildPipeline = (
+      execute: DispatcherPipelineContract['execute']
+    ): jest.Mocked<DispatcherPipelineContract> => ({ execute: jest.fn(execute) });
+
+    const buildHaltingPipeline = (haltReason: DispatcherHaltReason, scan?: AlertScan) =>
+      buildPipeline(async (input) => ({
+        completed: false,
+        haltReason,
+        finalState: { input, scan },
+      }));
+
+    const buildAbortedOnSignalPipeline = (abortedStep: string | undefined, scan?: AlertScan) =>
+      buildPipeline(
+        (input) =>
+          new Promise((resolve) => {
+            input.signal.addEventListener('abort', () =>
+              resolve({
+                completed: false,
+                haltReason: 'aborted',
+                abortedStep,
+                finalState: { input, scan },
+              })
+            );
+          })
+      );
+
+    const createService = (pipeline: jest.Mocked<DispatcherPipelineContract>) => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        pipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+      return { service, mockLogger };
+    };
+
+    const runPastDeadline = (
+      service: DispatcherService,
+      params: Parameters<DispatcherService['run']>[0]
+    ) => {
+      const resultPromise = service.run(params);
+      jest.advanceTimersByTime(getTickDeadlineMs('1m'));
+      return resultPromise;
+    };
+
+    beforeEach(() => {
+      jest.useRealTimers();
+      jest.useFakeTimers({ now: FIXED_NOW });
+    });
+
+    it.each([0, 1, 2, MAX_WINDOW_SHRINK_LEVEL])(
+      'halves overlap and span together at shrink level %i',
+      async (windowShrinkLevel) => {
+        const pipeline = buildHaltingPipeline('no_alerts');
+        const { service } = createService(pipeline);
+        const { overlapMs, spanMs } = getScanWindowMs(windowShrinkLevel);
+
+        const result = await service.run({
+          eventWatermark: lagWatermark,
+          windowShrinkLevel,
+          taskId: 'task-1',
+        });
+
+        const [[executedInput]] = pipeline.execute.mock.calls;
+        expect(executedInput.windowStart).toEqual(new Date(lagWatermark.getTime() - overlapMs));
+        expect(executedInput.windowEnd).toEqual(
+          new Date(lagWatermark.getTime() - overlapMs + spanMs)
+        );
+        expect(result.nextWatermark).toEqual(executedInput.windowEnd);
+        expect(result.nextWindowShrinkLevel).toBe(Math.max(windowShrinkLevel - 1, 0));
+      }
+    );
+
+    it('shrinks one level, holds the watermark, and backs off when the alert scan hits the soft deadline', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service, mockLogger } = createService(pipeline);
+
+      const result = await runPastDeadline(service, {
+        eventWatermark: lagWatermark,
+        stuckTicks: 3,
+        windowShrinkLevel: 1,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+      expect(result.nextWatermark).toEqual(lagWatermark);
+      expect(result.nextStuckTicks).toBe(3);
+      expect(result.nextBackoffTicks).toBe(1);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          labels: expect.objectContaining({ code: 'DISPATCHER_TICK_DEADLINE_EXCEEDED' }),
+        })
+      );
+    });
+
+    it('caps the shrink level at MAX_WINDOW_SHRINK_LEVEL and clamps corrupt persisted levels', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service } = createService(pipeline);
+      const { overlapMs } = getScanWindowMs(MAX_WINDOW_SHRINK_LEVEL);
+
+      const result = await runPastDeadline(service, {
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 1_000,
+        taskId: 'task-1',
+      });
+
+      expect(pipeline.execute.mock.calls[0][0].windowStart).toEqual(
+        new Date(lagWatermark.getTime() - overlapMs)
+      );
+      expect(result.nextWindowShrinkLevel).toBe(MAX_WINDOW_SHRINK_LEVEL);
+    });
+
+    it.each([
+      ['a step before the scan', 'wait_for_resources', undefined],
+      ['between steps before the scan', undefined, undefined],
+      ['a step after the completed scan', 'apply_throttling', AlertScan.empty()],
+    ])(
+      'holds the shrink level when the soft deadline aborts %s',
+      async (_label, abortedStep, scan) => {
+        const pipeline = buildAbortedOnSignalPipeline(abortedStep, scan);
+        const { service } = createService(pipeline);
+
+        const result = await runPastDeadline(service, {
+          eventWatermark: lagWatermark,
+          windowShrinkLevel: 2,
+          taskId: 'task-1',
+        });
+
+        expect(result.nextWindowShrinkLevel).toBe(2);
+        expect(result.nextWatermark).toEqual(lagWatermark);
+      }
+    );
+
+    it('holds the shrink level when a Task Manager signal (not the deadline) aborts the scan', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service } = createService(pipeline);
+      const tmController = new AbortController();
+
+      const resultPromise = service.run({
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 2,
+        signal: tmController.signal,
+        taskId: 'task-1',
+      });
+      tmController.abort();
+      const result = await resultPromise;
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+    });
+
+    it.each<[DispatcherHaltReason, AlertScan | undefined]>([
+      ['inline_stats_too_large', undefined],
+      ['commit_failed', AlertScan.empty()],
+    ])('holds the shrink level on a %s halt', async (haltReason, scan) => {
+      const pipeline = buildHaltingPipeline(haltReason, scan);
+      const { service } = createService(pipeline);
+
+      const result = await service.run({
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 2,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+    });
+
+    it('carries the next shrink level through the escape hatch', async () => {
+      const pipeline = buildHaltingPipeline('inline_stats_too_large');
+      const { service } = createService(pipeline);
+
+      const result = await service.run({
+        eventWatermark: lagWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        windowShrinkLevel: 2,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextWindowShrinkLevel).toBe(2);
+    });
   });
 });

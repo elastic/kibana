@@ -9,6 +9,7 @@ import { stateSchemaByVersion } from './task_state';
 
 const v1 = stateSchemaByVersion[1];
 const v2 = stateSchemaByVersion[2];
+const v3 = stateSchemaByVersion[3];
 
 describe('stateSchemaByVersion[1]', () => {
   const { up, schema } = v1;
@@ -150,6 +151,174 @@ describe('stateSchemaByVersion[2]', () => {
       const result = schema.validate(v2Migrated);
       expect(result.eventWatermark).toBe('2026-01-22T07:30:00.000Z');
       expect(result.stuckTicks).toBe(0);
+    });
+  });
+});
+
+describe('stateSchemaByVersion[3]', () => {
+  describe('up()', () => {
+    it('preserves eventWatermark and stuckTicks and defaults backoffTicks and windowShrinkLevel to 0 when absent', () => {
+      const result = v3.up({ eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 4 });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 4,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
+    });
+
+    it('preserves numeric backoffTicks and windowShrinkLevel values (idempotent re-application)', () => {
+      const state = {
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 2,
+        backoffTicks: 6,
+        windowShrinkLevel: 3,
+      };
+      expect(v3.up(v3.up(state))).toEqual(state);
+    });
+
+    it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when values are not numbers', () => {
+      const result = v3.up({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 'bad',
+        backoffTicks: 'bad',
+        windowShrinkLevel: 'bad',
+      });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
+    });
+
+    it('sanitizes negative, NaN, Infinity, fractional, and oversized values in up()', () => {
+      expect(
+        v3.up({
+          eventWatermark: 'a'.repeat(65),
+          stuckTicks: -5,
+          backoffTicks: Number.NaN,
+        })
+      ).toEqual({
+        eventWatermark: undefined,
+        stuckTicks: 0,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
+
+      expect(
+        v3.up({
+          eventWatermark: '2026-01-22T07:30:00.000Z',
+          stuckTicks: Number.POSITIVE_INFINITY,
+          backoffTicks: 3.9,
+          windowShrinkLevel: 1.5,
+        })
+      ).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 3,
+        windowShrinkLevel: 1,
+      });
+    });
+
+    it('preserves transientFailingSince and lastTransientHaltAt strings (idempotent re-application)', () => {
+      const state = {
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 4,
+        windowShrinkLevel: 0,
+        transientFailingSince: '2026-01-21T07:30:00.000Z',
+        lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
+      };
+      expect(v3.up(v3.up(state))).toEqual(state);
+    });
+
+    it('drops non-string and oversized transientFailingSince and lastTransientHaltAt in up()', () => {
+      expect(
+        v3.up({ transientFailingSince: 12345, lastTransientHaltAt: 'a'.repeat(65) })
+      ).toMatchObject({ transientFailingSince: undefined, lastTransientHaltAt: undefined });
+    });
+
+    it('returns undefined eventWatermark and 0 counters for empty state', () => {
+      expect(v3.up({})).toEqual({
+        eventWatermark: undefined,
+        stuckTicks: 0,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
+    });
+  });
+
+  describe('schema', () => {
+    it('validates a full v3 state object', () => {
+      const result = v3.schema.validate({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 3,
+        backoffTicks: 5,
+        windowShrinkLevel: 2,
+      });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 3,
+        backoffTicks: 5,
+        windowShrinkLevel: 2,
+      });
+    });
+
+    it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when absent', () => {
+      const result = v3.schema.validate({ eventWatermark: '2026-01-22T07:30:00.000Z' });
+      expect(result.stuckTicks).toBe(0);
+      expect(result.backoffTicks).toBe(0);
+      expect(result.windowShrinkLevel).toBe(0);
+    });
+
+    it('rejects negative backoffTicks, stuckTicks, or windowShrinkLevel', () => {
+      expect(() => v3.schema.validate({ backoffTicks: -1 })).toThrow();
+      expect(() => v3.schema.validate({ stuckTicks: -1 })).toThrow();
+      expect(() => v3.schema.validate({ windowShrinkLevel: -1 })).toThrow();
+    });
+
+    it('validates transientFailingSince and lastTransientHaltAt when present and leaves them undefined when absent', () => {
+      const streak = {
+        transientFailingSince: '2026-01-21T07:30:00.000Z',
+        lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
+      };
+      expect(v3.schema.validate(streak)).toEqual(expect.objectContaining(streak));
+
+      const result = v3.schema.validate({ eventWatermark: '2026-01-22T07:30:00.000Z' });
+      expect(result.transientFailingSince).toBeUndefined();
+      expect(result.lastTransientHaltAt).toBeUndefined();
+    });
+
+    it('rejects transientFailingSince or lastTransientHaltAt longer than 64 characters', () => {
+      expect(() => v3.schema.validate({ transientFailingSince: 'a'.repeat(65) })).toThrow();
+      expect(() => v3.schema.validate({ lastTransientHaltAt: 'a'.repeat(65) })).toThrow();
+    });
+
+    it('validates chained migration from previousStartedAt (v1 → v2 → v3)', () => {
+      const v1Migrated = v1.up({ previousStartedAt: '2026-01-22T07:30:00.000Z' });
+      const v2Migrated = v2.up(v1Migrated);
+      const v3Migrated = v3.up(v2Migrated);
+      const result = v3.schema.validate(v3Migrated);
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
+    });
+
+    it('validates when Task Manager re-runs v2.up then v3.up on v2 state (v2 → v3)', () => {
+      const v2State = { eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 7 };
+      const v2Reapplied = v2.up(v2State);
+      const v3Migrated = v3.up(v2Reapplied);
+      const result = v3.schema.validate(v3Migrated);
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 7,
+        backoffTicks: 0,
+        windowShrinkLevel: 0,
+      });
     });
   });
 });

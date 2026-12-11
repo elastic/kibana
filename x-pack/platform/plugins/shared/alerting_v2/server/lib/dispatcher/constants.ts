@@ -25,6 +25,20 @@ export const OVERLAP_WINDOW_MINUTES = 10;
  */
 export const MAX_WINDOW_MINUTES = 15;
 
+/** Maximum number of times consecutive alert scan timeouts halve the scan window (`15m` → `~28s`). */
+export const MAX_WINDOW_SHRINK_LEVEL = 5;
+
+/** Computes the scan overlap and span in ms for a shrink level in `[0, MAX_WINDOW_SHRINK_LEVEL]`. */
+export const getScanWindowMs = (
+  windowShrinkLevel: number
+): { overlapMs: number; spanMs: number } => {
+  const divisor = 2 ** windowShrinkLevel;
+  return {
+    overlapMs: (OVERLAP_WINDOW_MINUTES * 60_000) / divisor,
+    spanMs: (MAX_WINDOW_MINUTES * 60_000) / divisor,
+  };
+};
+
 /**
  * Excludes the most recent slice so in-flight indexing is not scanned
  * mid-write. Must exceed the `.rule-events` refresh interval: ES sets
@@ -34,18 +48,42 @@ export const MAX_WINDOW_MINUTES = 15;
 export const SETTLE_BUFFER_SECONDS = 5;
 
 /**
- * Number of consecutive ticks in which the watermark must not advance before
- * the escape hatch fires. After this many stuck ticks the dispatcher writes
- * terminal `unmatched` records for the blocking alerts and force-advances.
+ * Number of consecutive non-transient stuck ticks (e.g. `inline_stats_too_large`
+ * or an un-advancing truncated/deferred scan — never `aborted` or `commit_failed`)
+ * before the escape hatch fires.
  */
 export const STUCK_TICK_LIMIT = 10;
 
 /**
- * When the pre-fetch escape hatch fires (stuck, no alerts known) and watermark
- * lag already exceeds one max scan window, force-advance to `windowEnd` instead
- * of retrying forever. Unread alerts in that window are skipped.
+ * When the pre-fetch escape hatch fires on a non-transient stall (such as
+ * `inline_stats_too_large`) and watermark lag already exceeds one max scan
+ * window, force-advance to `windowEnd` instead of retrying forever. Unread
+ * alerts in that window are skipped.
  */
 export const PRE_FETCH_STUCK_ADVANCE_LAG_MS = MAX_WINDOW_MINUTES * 60_000;
+
+/**
+ * How long a transient-failure streak (halts without progress) may last before the
+ * dispatcher clamps `windowStart` forward to `startedAt − MAX_STALENESS_HORIZON_MS`.
+ */
+export const MAX_STALENESS_HORIZON_HOURS = 24;
+export const MAX_STALENESS_HORIZON_MS = MAX_STALENESS_HORIZON_HOURS * 60 * 60_000;
+
+/**
+ * A gap longer than this between two transient halts ends the failure streak, so
+ * longer outages, pauses, and runs of thrown ticks do not count toward the staleness horizon.
+ */
+export const TRANSIENT_STREAK_GAP_MINUTES = MAX_WINDOW_MINUTES;
+export const TRANSIENT_STREAK_GAP_MS = TRANSIENT_STREAK_GAP_MINUTES * 60_000;
+
+export const TICK_BACKOFF_BASE_MS = 5_000;
+export const TICK_BACKOFF_MAX_MS = 60_000;
+
+/** Computes the post-tick backoff delay in ms for consecutive transient halts (`0` when healthy). */
+export const getTickBackoffMs = (backoffTicks: number): number =>
+  Number.isNaN(backoffTicks) || backoffTicks <= 0
+    ? 0
+    : Math.min(TICK_BACKOFF_MAX_MS, TICK_BACKOFF_BASE_MS * 2 ** Math.min(backoffTicks, 4));
 
 /**
  * Grouping applied when an action policy does not specify one. Applied once at

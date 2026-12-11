@@ -68,8 +68,16 @@ export type SeriesSuppressionRow = Omit<
 
 export interface DispatcherExecutionParams {
   eventWatermark?: Date;
-  /** Current count of consecutive ticks in which the watermark did not advance. */
+  /** Current count of consecutive non-transient ticks in which the watermark did not advance. */
   stuckTicks?: number;
+  /** Current count of consecutive transient halts without progress (`commit_failed`, or `aborted` before any group concluded). */
+  backoffTicks?: number;
+  /** Current number of times the scan window is halved after alert scan timeouts. */
+  windowShrinkLevel?: number;
+  /** Start of the current transient-failure streak (halts without progress), if any. */
+  transientFailingSince?: Date;
+  /** End of the latest halt in the current transient-failure streak, if any. */
+  lastTransientHaltAt?: Date;
   signal?: AbortSignal;
   taskId: string;
 }
@@ -77,19 +85,35 @@ export interface DispatcherExecutionParams {
 export interface DispatcherExecutionResult {
   startedAt: Date;
   nextWatermark: Date;
-  /** Updated stuck-tick counter (reset to 0 on advance, incremented otherwise). */
+  /** Updated stuck-tick counter (reset to 0 on advance, incremented on non-transient stalls, held on transient halts). */
   nextStuckTicks: number;
+  /** Updated transient-halt backoff counter (incremented on transient halts without progress, reset to 0 otherwise). */
+  nextBackoffTicks: number;
+  /** Updated window shrink level (incremented on an alert scan timeout, decremented when the scan completes, held otherwise). */
+  nextWindowShrinkLevel: number;
+  /** Updated streak start (set on a transient halt without progress, cleared by any other outcome). */
+  nextTransientFailingSince?: Date;
+  /** Updated end of the latest streak halt (set alongside nextTransientFailingSince). */
+  nextLastTransientHaltAt?: Date;
   pipelineResult: DispatcherPipelineResult;
 }
 
 export interface DispatcherTaskState {
   eventWatermark?: string;
   stuckTicks?: number;
+  backoffTicks?: number;
+  windowShrinkLevel?: number;
+  transientFailingSince?: string;
+  lastTransientHaltAt?: string;
 }
 
 export interface DispatcherPipelineResult {
   readonly completed: boolean;
   readonly haltReason?: DispatcherHaltReason;
+  /** Name of the step the tick signal interrupted, whether it threw or halted as `aborted` (unset when the abort landed between steps). */
+  readonly abortedStep?: string;
+  /** Whether the step that halted as `aborted` concluded some of its work first (unset when the step does not report it). */
+  readonly progressed?: boolean;
   readonly finalState: DispatcherPipelineState;
 }
 
@@ -233,7 +257,13 @@ export type DispatcherHaltReason =
 
 export type DispatcherStepOutput =
   | { type: 'continue'; data?: Partial<Omit<DispatcherPipelineState, 'input'>> }
-  | { type: 'halt'; reason: DispatcherHaltReason };
+  | {
+      type: 'halt';
+      reason: 'aborted';
+      /** Whether the step concluded some of its work before stopping. */
+      progressed?: boolean;
+    }
+  | { type: 'halt'; reason: Exclude<DispatcherHaltReason, 'aborted'> };
 
 export interface DispatcherStep {
   readonly name: string;
