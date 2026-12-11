@@ -340,7 +340,17 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
         integrations: { uploadPackages: true },
       },
       summary: `Install a package by upload`,
-      description: `Install a package by uploading a .zip or .tar.gz archive (max 100MB).`,
+      description: `Install a package by uploading a .zip or .tar.gz archive (max 100MB).
+
+Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
+
+The following asset types require the corresponding Kibana privileges:
+
+- \`security_rule\`: write access to the Security feature (the \`all\` or \`minimal_all\` privilege level, granted through the current Security feature or the deprecated legacy one)
+- \`security_rule\` with type \`machine_learning\`: the same Security write access and \`ml:canCreateJob\`
+- \`security_ai_prompt\`: \`elasticAssistant\`
+
+If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).`,
     })
     .addVersion(
       {
