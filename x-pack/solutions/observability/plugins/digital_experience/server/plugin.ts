@@ -16,6 +16,7 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
+import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
@@ -74,6 +75,7 @@ interface DigitalExperienceStartDeps {
   actions?: ActionsPluginStart;
   licensing?: LicensingPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
+  alertingVTwo?: AlertingServerStart;
 }
 
 export class Plugin implements PluginType<
@@ -158,6 +160,13 @@ export class Plugin implements PluginType<
             // Init per call because the managed client captures license availability at init time.
             getManagedWorkflowsClient: async () =>
               workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),
+          };
+        },
+        getAlertsServices: async () => {
+          const [coreStart, pluginsStart] = await core.getStartServices();
+          return {
+            alertingVTwo: pluginsStart.alertingVTwo,
+            publicBaseUrl: coreStart.http.basePath.publicBaseUrl,
           };
         },
       },

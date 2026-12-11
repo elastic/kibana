@@ -109,6 +109,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   OPEN_CONNECTORS: 'openConnectors',
   /** The user starts creating a connector to deliver a scheduled report through. */
   CREATE_CONNECTOR: 'createConnector',
+  /** The user opens the Create alert flyout from a page's header. */
+  CREATE_ALERT: 'createAlert',
 } as const;
 
 /*

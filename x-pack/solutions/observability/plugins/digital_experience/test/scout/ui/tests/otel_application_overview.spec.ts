@@ -121,7 +121,9 @@ test.describe(
       await digitalExperience.errorsTab.click();
 
       await expect(digitalExperience.errorsPanel).toContainText('x is undefined');
-      await digitalExperience.errorsPanel.getByRole('button', { name: 'TypeError' }).click();
+      await digitalExperience.errorsPanel
+        .getByRole('button', { name: 'TypeError', exact: true })
+        .click();
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
     });
 
