@@ -7,6 +7,7 @@
 
 import type { SortOrder } from '@elastic/elasticsearch/lib/api/types';
 import type { LogSearchResult, WorkflowLogEvent } from '../repositories/logs_repository';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
 
 /**
  * Event Logger Service Interfaces
@@ -65,6 +66,8 @@ export interface WorkflowEventLoggerContext {
 
 export interface WorkflowEventLoggerOptions {
   enableConsoleLogging?: boolean;
+  /** Removes the secret values of the run from every event before it is logged or queued. */
+  secretScrubber?: SecretScrubber;
 }
 
 export interface WorkflowEventFlushOptions {

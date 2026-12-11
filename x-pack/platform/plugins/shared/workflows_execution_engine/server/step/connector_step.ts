@@ -14,6 +14,7 @@ import { ResponseSizeLimitError } from './errors';
 import type { BaseStep, RunStepResult } from './node_implementation';
 import { BaseAtomicNodeImplementation } from './node_implementation';
 import type { ConnectorExecutor } from '../connector_executor';
+import { canStepUseSecrets } from '../secrets/secret_references';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -89,10 +90,21 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     super(step, stepExecutionRuntime, connectorExecutor, workflowState);
   }
 
-  public getInput() {
-    return this.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync(
-      this.step.with || {}
+  public getInput(): Promise<Record<string, unknown>> {
+    const { contextManager } = this.stepExecutionRuntime;
+    const template = this.step.with || {};
+    const { workflowSecrets } = contextManager.getDependencies();
+    if (!workflowSecrets || !canStepUseSecrets(this.step.type)) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
+    }
+    const names = contextManager.getReferencedSecretNames(this.step.with);
+    if (names.length === 0) {
+      return contextManager.renderObjectAccordingToContextAsync(template);
+    }
+    const secrets = Object.fromEntries(
+      names.map((name) => [name, workflowSecrets.values.get(name)])
     );
+    return contextManager.renderObjectAccordingToContextAsync(template, { secrets });
   }
 
   public async _run(withInputs: Record<string, unknown>): Promise<RunStepResult> {

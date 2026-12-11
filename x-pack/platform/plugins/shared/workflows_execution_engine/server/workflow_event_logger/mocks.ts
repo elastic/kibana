@@ -12,7 +12,10 @@ jest.mock('./workflow_event_logger', () => ({
 
 jest.mock('./workflow_event_logger_factory', () => ({
   WorkflowEventLoggerFactory: jest.fn().mockImplementation(() => ({
-    createLogger: jest.fn(() => createMockWorkflowEventLogger()),
+    createLogger: jest.fn(() => ({
+      ...createMockWorkflowEventLogger(),
+      setSecretScrubber: jest.fn(),
+    })),
     createWorkflowLogger: jest.fn(),
     createExecutionLogger: jest.fn(),
     createStepLogger: jest.fn(),

@@ -9,6 +9,7 @@ import type { Logger } from '@kbn/core/server';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
+  SerializedError,
   StackFrame,
   WorkflowStepTokenUsage,
   WorkflowTokenUsage,
@@ -17,6 +18,8 @@ import { isTerminalStatus } from '@kbn/workflows';
 import { areParallelBranchesCompatible, getParallelBranchScopes } from './parallel_branch_scope';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
 import { sumTokenUsage } from '../utils';
 
 /** Context for the step that failed during this run; used to build workflow_execution_failed event. */
@@ -66,6 +69,8 @@ export class WorkflowExecutionState {
   /** Execution IDs of `data.set` steps in creation order. Avoids scanning every execution. */
   private dataSetExecutionIds = new Set<string>();
 
+  private secretScrubber: SecretScrubber | undefined;
+
   constructor(
     initialWorkflowExecution: EsWorkflowExecution,
     private workflowExecutionRepository: WorkflowExecutionRepository,
@@ -73,6 +78,10 @@ export class WorkflowExecutionState {
     private logger?: Logger
   ) {
     this.workflowExecution = initialWorkflowExecution;
+  }
+
+  public setSecretScrubber(secretScrubber?: SecretScrubber): void {
+    this.secretScrubber = secretScrubber;
   }
 
   public getWorkflowExecution(): EsWorkflowExecution {
@@ -107,7 +116,8 @@ export class WorkflowExecutionState {
     return this.lastFailedStepContext;
   }
 
-  public updateWorkflowExecution(workflowExecution: Partial<EsWorkflowExecution>): void {
+  public updateWorkflowExecution(update: Partial<EsWorkflowExecution>): EsWorkflowExecution {
+    const workflowExecution = this.scrubWorkflowUpdate(update);
     this.workflowExecution = {
       ...this.workflowExecution,
       ...workflowExecution,
@@ -116,6 +126,76 @@ export class WorkflowExecutionState {
       ...(this.workflowDocumentChanges || {}),
       ...workflowExecution,
     };
+    return this.workflowExecution;
+  }
+
+  /**
+   * Removes secret values from workflow execution fields that may carry step-derived text or
+   * payloads (`error`, `cancellationReason`, `context.output`). An uncheckable `context.output`
+   * throws `SecretScrubbingError`, preventing it from being stored.
+   */
+  private scrubWorkflowUpdate(update: Partial<EsWorkflowExecution>): Partial<EsWorkflowExecution> {
+    if (!this.secretScrubber) {
+      return update;
+    }
+    const { error, cancellationReason, context } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(cancellationReason !== undefined
+        ? { cancellationReason: this.secretScrubber.scrubText(cancellationReason) }
+        : {}),
+      ...(context && 'output' in context
+        ? { context: { ...context, output: this.secretScrubber.scrub(context.output) } }
+        : {}),
+    };
+  }
+
+  /**
+   * A step's `error`, and its `state`, which a step may fill with the error it caught, reach
+   * a stored document without passing through step IO. A `state` that cannot be checked throws
+   * `SecretScrubbingError`, so the step fails and the state is never stored.
+   */
+  private scrubStepUpdate(update: Partial<StepExecutionMetadata>): Partial<StepExecutionMetadata> {
+    const { error, state } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(state && this.secretScrubber ? { state: this.secretScrubber.scrubRecord(state) } : {}),
+    };
+  }
+
+  /**
+   * The error of a step or of the execution, without the secret values of the run. When it cannot
+   * be checked, its scrubbed type is kept (falling back to `'Error'`) and its message is replaced
+   * by the reason.
+   */
+  private scrubError(error: SerializedError): SerializedError {
+    if (!this.secretScrubber) {
+      return error;
+    }
+    try {
+      return this.secretScrubber.scrubError(error);
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return {
+        type: this.scrubErrorType(error.type),
+        message: scrubbingError.message,
+      };
+    }
+  }
+
+  private scrubErrorType(type: string): string {
+    try {
+      return this.secretScrubber ? this.secretScrubber.scrubText(type) : type;
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return 'Error';
+    }
   }
 
   /**
@@ -215,7 +295,8 @@ export class WorkflowExecutionState {
    * already excludes them; this runtime guard catches stray callers that
    * bypass typing via casts.
    */
-  public upsertStep(step: Partial<StepExecutionMetadata>): void {
+  public upsertStep(update: Partial<StepExecutionMetadata>): void {
+    const step = this.scrubStepUpdate(update);
     if (!step.id) {
       throw new Error('WorkflowExecutionState: Step execution must have an ID to be upserted');
     }

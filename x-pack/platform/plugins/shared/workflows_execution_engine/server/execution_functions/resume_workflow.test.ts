@@ -189,11 +189,13 @@ describe('resumeWorkflow', () => {
           getWorkflowExecutionById: mockGetWorkflowExecutionById,
         },
         esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        loadSecrets: jest.fn().mockResolvedValue(true),
       } as never);
     });
 
     it('does not resume or run loop when execution is already terminal', async () => {
       const resume = jest.fn().mockResolvedValue(undefined);
+      const loadSecrets = jest.fn().mockResolvedValue(true);
       mockSetupDependencies.mockResolvedValue({
         workflowRuntime: { resume, ...nonFailedRuntimeMethods() },
         stepExecutionRuntimeFactory: {},
@@ -208,6 +210,7 @@ describe('resumeWorkflow', () => {
         esClient: {},
         workflowTaskManager: {},
         workflowExecutionRepository: {},
+        loadSecrets,
       } as never);
 
       await resumeWorkflow({
@@ -223,6 +226,7 @@ describe('resumeWorkflow', () => {
         stepExecutionRepository: mockStepExecutionRepositoryForResume,
       });
 
+      expect(loadSecrets).not.toHaveBeenCalled();
       expect(resume).not.toHaveBeenCalled();
       expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
     });
@@ -234,6 +238,7 @@ describe('resumeWorkflow', () => {
         const retryAt = new Date(startedAt.getTime() + 60_000);
         const expectedRetryAt = timeout ? new Date(startedAt.getTime() + 10_000) : retryAt;
         const resume = jest.fn();
+        const loadSecrets = jest.fn().mockResolvedValue(true);
         // Step metadata is only available after load(); returning resumeAt earlier
         // would hide a missing early-resume load.
         let stepDocsLoaded = false;
@@ -254,6 +259,7 @@ describe('resumeWorkflow', () => {
             getLatestStepExecution: () =>
               stepDocsLoaded ? { state: { resumeAt: retryAt.toISOString() } } : undefined,
           },
+          loadSecrets,
         } as never);
         const result = await resumeWorkflow({
           workflowRunId,
@@ -275,6 +281,7 @@ describe('resumeWorkflow', () => {
         });
         expect(load).toHaveBeenCalledTimes(1);
         expect(result).toEqual({ retryAt: expectedRetryAt });
+        expect(loadSecrets).not.toHaveBeenCalled();
         expect(resume).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       }
@@ -286,6 +293,7 @@ describe('resumeWorkflow', () => {
         jest.setSystemTime(new Date('2025-06-01T12:00:15.000Z'));
         const startedAt = '2025-06-01T12:00:00.000Z';
         const resume = jest.fn();
+        const loadSecrets = jest.fn().mockResolvedValue(true);
         let stepDocsLoaded = false;
         const load = jest.fn().mockImplementation(async () => {
           stepDocsLoaded = true;
@@ -319,6 +327,7 @@ describe('resumeWorkflow', () => {
                   }
                 : undefined,
           },
+          loadSecrets,
         } as never);
 
         const result = await resumeWorkflow({
@@ -342,6 +351,7 @@ describe('resumeWorkflow', () => {
 
         expect(load).toHaveBeenCalledTimes(1);
         expect(result).toEqual({ retryAt: new Date('2025-06-01T12:00:30.000Z') });
+        expect(loadSecrets).not.toHaveBeenCalled();
         expect(resume).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       } finally {
@@ -351,6 +361,7 @@ describe('resumeWorkflow', () => {
 
     it('runs resume and loop when execution is not terminal', async () => {
       const resume = jest.fn().mockResolvedValue(undefined);
+      const loadSecrets = jest.fn().mockResolvedValue(true);
       mockSetupDependencies.mockResolvedValue({
         workflowRuntime: {
           resume,
@@ -370,6 +381,7 @@ describe('resumeWorkflow', () => {
         workflowExecutionRepository: {
           getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
         },
+        loadSecrets,
       } as never);
 
       await resumeWorkflow({
@@ -385,6 +397,7 @@ describe('resumeWorkflow', () => {
         stepExecutionRepository: mockStepExecutionRepositoryForResume,
       });
 
+      expect(loadSecrets).toHaveBeenCalledTimes(1);
       expect(resume).toHaveBeenCalledTimes(1);
       expect(mockWorkflowExecutionLoop).toHaveBeenCalledTimes(1);
     });
@@ -397,6 +410,7 @@ describe('resumeWorkflow', () => {
       ['TIMED_OUT', ExecutionStatus.TIMED_OUT],
     ] as const)('skips resume when already %s (stale TM / duplicate resume)', async (_, status) => {
       const resume = jest.fn().mockResolvedValue(undefined);
+      const loadSecrets = jest.fn().mockResolvedValue(true);
       mockSetupDependencies.mockResolvedValue({
         workflowRuntime: { resume, ...nonFailedRuntimeMethods() },
         stepExecutionRuntimeFactory: {},
@@ -409,6 +423,7 @@ describe('resumeWorkflow', () => {
         esClient: {},
         workflowTaskManager: {},
         workflowExecutionRepository: {},
+        loadSecrets,
       } as never);
 
       await resumeWorkflow({
@@ -424,6 +439,7 @@ describe('resumeWorkflow', () => {
         stepExecutionRepository: mockStepExecutionRepositoryForResume,
       });
 
+      expect(loadSecrets).not.toHaveBeenCalled();
       expect(resume).not.toHaveBeenCalled();
       expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
     });
@@ -432,6 +448,7 @@ describe('resumeWorkflow', () => {
       const stamp = { resumedBy: 'analyst', resumedAt: '2026-10-20T16:00:48.350Z' };
       const resumeWith = async (context: Record<string, unknown>, taken: boolean) => {
         const resume = jest.fn().mockResolvedValue(undefined);
+        const loadSecrets = jest.fn().mockResolvedValue(true);
         mockSetupDependencies.mockResolvedValue({
           workflowRuntime: { resume, ...nonFailedRuntimeMethods() },
           stepExecutionRuntimeFactory: {},
@@ -449,6 +466,7 @@ describe('resumeWorkflow', () => {
           workflowExecutionRepository: {
             getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
           },
+          loadSecrets,
         } as never);
         const workflowExecutionRepository = {
           ...mockWorkflowExecutionRepositoryForResume,
@@ -470,6 +488,7 @@ describe('resumeWorkflow', () => {
         return {
           result,
           resume,
+          loadSecrets,
           tryTakeResumeInput: workflowExecutionRepository.tryTakeResumeInput,
         };
       };
@@ -489,9 +508,10 @@ describe('resumeWorkflow', () => {
       it('is not applied when it was taken back, and the run is retried shortly', async () => {
         const before = Date.now();
 
-        const { result, resume } = await resumeWith(stamp, false);
+        const { result, resume, loadSecrets } = await resumeWith(stamp, false);
 
         expect(result.retryAt?.getTime()).toBeGreaterThanOrEqual(before + 1_000);
+        expect(loadSecrets).not.toHaveBeenCalled();
         expect(resume).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
       });
@@ -525,6 +545,7 @@ describe('resumeWorkflow', () => {
         workflowExecutionRepository: {
           getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
         },
+        loadSecrets: jest.fn().mockResolvedValue(true),
       } as never);
 
       await resumeWorkflow({
@@ -556,6 +577,7 @@ describe('resumeWorkflow', () => {
     let workflowRuntime: ReturnType<typeof createMockWorkflowRuntime>;
     let workflowExecutionRepository: ReturnType<typeof createMockWorkflowExecutionRepository>;
     let stepExecutionRepository: ReturnType<typeof createMockStepExecutionRepository>;
+    let mockLoadSecrets: jest.Mock;
 
     const mockConfig = createMockWorkflowExecutionEngineConfig();
 
@@ -589,9 +611,14 @@ describe('resumeWorkflow', () => {
       workflowRuntime = createMockWorkflowRuntime();
       workflowExecutionRepository = createMockWorkflowExecutionRepository();
       stepExecutionRepository = createMockStepExecutionRepository();
+      mockLoadSecrets = jest.fn().mockResolvedValue(true);
 
       mockSetupDependencies.mockResolvedValue(
-        buildMockSetupDependenciesReturn({ workflowRuntime, workflowExecutionRepository })
+        buildMockSetupDependenciesReturn({
+          workflowRuntime,
+          workflowExecutionRepository,
+          loadSecrets: mockLoadSecrets,
+        })
       );
 
       mockWorkflowExecutionLoop.mockResolvedValue(undefined);
@@ -697,6 +724,28 @@ describe('resumeWorkflow', () => {
         );
       });
 
+      it('ends the run without a rethrow when its secrets cannot be read, and cleans up', async () => {
+        mockLoadSecrets.mockResolvedValueOnce(false);
+        const reportWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+        const meteringService = { reportWorkflowExecution } as unknown as WorkflowsMeteringService;
+        const failedExecution = {
+          workflowId: 'workflow',
+          spaceId: 'default',
+          status: ExecutionStatus.FAILED,
+        };
+        workflowExecutionRepository.getWorkflowExecutionById
+          .mockResolvedValueOnce({ ...failedExecution, status: ExecutionStatus.WAITING })
+          .mockResolvedValue(failedExecution);
+
+        await expect(resumeWorkflowWithDefaults({ meteringService })).resolves.toEqual({});
+
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(reportWorkflowExecution).toHaveBeenCalledWith(
+          failedExecution,
+          dependencies.cloudSetup
+        );
+      });
+
       it('calls reportWorkflowExecution when final execution exists', async () => {
         const reportWorkflowExecution = jest.fn().mockResolvedValue(undefined);
         const meteringService = { reportWorkflowExecution } as unknown as WorkflowsMeteringService;
@@ -796,6 +845,7 @@ describe('resumeWorkflow', () => {
           getWorkflowExecutionById: mockGetWorkflowExecutionById,
         },
         esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        loadSecrets: jest.fn().mockResolvedValue(true),
       } as any);
     });
 
