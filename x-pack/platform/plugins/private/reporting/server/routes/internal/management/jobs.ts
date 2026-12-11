@@ -95,7 +95,7 @@ export function registerJobInfoRoutesInternal(reporting: ReportingCore) {
           return handleUnavailable(res);
         }
 
-        const count = await jobsQuery.count(user);
+        const count = await jobsQuery.count(req, user);
 
         counters.usageCounter();
 
@@ -139,6 +139,7 @@ export function registerJobInfoRoutesInternal(reporting: ReportingCore) {
         const { docId } = req.params;
         return jobManagementPreRouting(
           reporting,
+          req,
           res,
           docId,
           user,

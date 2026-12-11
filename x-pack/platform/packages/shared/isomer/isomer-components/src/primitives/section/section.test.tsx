@@ -73,7 +73,7 @@ describe('section', () => {
     const node = section({ title: 'Impact', body: [prose] });
 
     expect(renderToStaticMarkup(surfaces.react.renderNode(node))).toContain(
-      '<section class="componentsSection-root"><h4 class="componentsSection-title">Impact</h4><div class="componentsMarkdown-root"><p>Latency doubled.</p></div></section>'
+      '<section class="componentsSection-root"><h4 class="componentsSection-title">Impact</h4><div class="componentsMarkdown-root"><p class="componentsMarkdown-paragraph">Latency doubled.</p></div></section>'
     );
     expect(surfaces.markdown.renderNode(node)).toBe('#### Impact\n\nLatency doubled.');
     expect(surfaces.text.renderNode(node)).toBe('Impact\n\nLatency doubled.');
