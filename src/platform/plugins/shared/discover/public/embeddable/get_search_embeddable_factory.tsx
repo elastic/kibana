@@ -156,12 +156,11 @@ export const getSearchEmbeddableFactory = ({
       // Prevent blocking error when inline editing, with no direct way out of this mode
       const blockingErrorSubscription = combineLatest([
         searchError$,
+        searchEmbeddable.missingDataViewError$,
         inlineEditingApi.isInlineEditing$,
-      ]).subscribe(([searchError, isInlineEditing]) => {
+      ]).subscribe(([searchError, missingDataViewError, isInlineEditing]) => {
         // The typed missing data view error lets the panel show its standard message
-        blockingError$.next(
-          isInlineEditing ? undefined : (searchError ?? searchEmbeddable.missingDataViewError)
-        );
+        blockingError$.next(isInlineEditing ? undefined : (searchError ?? missingDataViewError));
       });
 
       const stateApi = initializeStateApi<SearchEmbeddablePanelApiState>({

@@ -166,8 +166,8 @@ export const initializeSearchEmbeddableApi = async ({
   internalApi: {
     setApproximationApplied: (approximationApplied?: boolean) => void;
   };
-  /** Set when the data view the saved search points to no longer exists, as of the initial state */
-  missingDataViewError?: SavedObjectNotFound;
+  /** Set when the data view of the tab the panel shows no longer exists */
+  missingDataViewError$: BehaviorSubject<SavedObjectNotFound | undefined>;
   stateManager: SearchEmbeddableStateManager;
   anyStateChange$: Observable<void>;
   cleanup: () => void;
@@ -186,6 +186,9 @@ export const initializeSearchEmbeddableApi = async ({
     initialState.serializedSearchSource
   );
   const searchSource$ = new BehaviorSubject<ISearchSource>(searchSource);
+  const missingDataViewError$ = new BehaviorSubject<SavedObjectNotFound | undefined>(
+    missingDataViewError
+  );
   const dataSources$ = new BehaviorSubject<DataView[] | undefined>(
     dataView ? [dataView] : undefined
   );
@@ -364,6 +367,7 @@ export const initializeSearchEmbeddableApi = async ({
       searchSource: newSearchSource,
       dataView: newDataView,
       esqlSource: newEsqlSource,
+      missingDataViewError: newMissingDataViewError,
     } = await initializeSearchSource(
       discoverServices,
       state.serializedSearchSource,
@@ -379,6 +383,7 @@ export const initializeSearchEmbeddableApi = async ({
 
     dataSources$.next(newDataView ? [newDataView] : undefined);
     esqlSource$.next(newEsqlSource);
+    missingDataViewError$.next(newMissingDataViewError);
 
     const newQuery = newSearchSource.getField('query');
     const newFilters = newSearchSource.getField('filter') as Filter[] | undefined;
@@ -435,7 +440,7 @@ export const initializeSearchEmbeddableApi = async ({
       }
     },
     esqlSource$,
-    missingDataViewError,
+    missingDataViewError$,
     internalApi: {
       setApproximationApplied,
     },

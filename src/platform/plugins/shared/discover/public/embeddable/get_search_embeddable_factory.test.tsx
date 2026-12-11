@@ -522,6 +522,42 @@ describe('saved search embeddable', () => {
       });
     });
 
+    it('should clear the blocking error when reinitialized with a tab whose data view exists', async () => {
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockRejectedValueOnce(
+          new SavedObjectNotFound({
+            type: 'index-pattern',
+            typeDisplayName: 'data view',
+            id: 'gone',
+          })
+        )
+        .mockImplementation(async () => createSearchSourceMock({}));
+      runtimeState = {
+        time_range: { from: 'now-15m', to: 'now' },
+        panelTab: { tab: classicTab },
+      };
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: (apiRegistration) => ({
+          ...finalizeApiMock(apiRegistration),
+          applySerializedState: apiRegistration.applySerializedState,
+        }),
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+      expect(api.blockingError$.getValue()).toBeInstanceOf(SavedObjectNotFound);
+
+      await act(async () => {
+        await api.applySerializedState({ savedObjectId: 'id' });
+      });
+
+      expect(api.blockingError$.getValue()).toBeUndefined();
+    });
+
     it('should not fetch data when data view is missing', async () => {
       const { search } = createSearchFnMock(0);
       runtimeState = getNoDataViewRuntimeState(search);
