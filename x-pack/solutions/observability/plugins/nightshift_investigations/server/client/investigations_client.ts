@@ -114,6 +114,7 @@ import {
   type InvestigationRunOutcome,
   type NightshiftTelemetryClient,
 } from '../telemetry';
+import type { InvestigationStartedEvent } from '../telemetry/investigation_started_event';
 import { ModelUsageCollector } from '../lib/model_usage_collector';
 import { MAX_AUTOMATION_INSTRUCTIONS_LENGTH } from '../../common/automation_limits';
 import { evaluateInvestigationQuota } from './evaluate_investigation_quota';
@@ -418,6 +419,35 @@ type InstalledWorkflow = StoredWorkflow & {
   definition: NonNullable<StoredWorkflow['definition']>;
 };
 
+export interface OpenInvestigationOptions {
+  automationBudget?: AutomationBudget;
+  automationId?: string;
+  /** Recorded on the subjects of a new investigation, so they show what triggered them. */
+  automationName?: string;
+  entryPoint: InvestigationEntryPoint;
+}
+
+export interface OpenedInvestigation {
+  investigationId: string;
+  outcome: 'opened' | 'continued';
+  startedEvent: Omit<InvestigationStartedEvent, 'workflow_execution_id'>;
+  /** Rolls back an `opened` investigation, unless a run has recorded itself on its conversation. */
+  release?: () => Promise<void>;
+}
+
+interface PreparedInvestigation extends OpenedInvestigation {
+  isFollowUp: boolean;
+  launch: {
+    workflow: InstalledWorkflow;
+    spaceId: string;
+    inputs: Record<string, unknown>;
+    timeoutSeconds?: number;
+    subject: string;
+    conversations: ConversationPublicClient;
+    abandon: () => Promise<void>;
+  };
+}
+
 export interface NightshiftInvestigationsClientDeps {
   request: KibanaRequest;
   workflowsManagement?: WorkflowsServerPluginSetup;
@@ -547,6 +577,36 @@ export class NightshiftInvestigationsClient {
   }
 
   async start(
+    request: StartInvestigationRequest,
+    options: OpenInvestigationOptions
+  ): Promise<StartInvestigationResponse> {
+    const prepared = await this.prepare(request, options, { createConversation: false });
+    const { executionId } = await this.run(prepared);
+    this.telemetry?.reportInvestigationStarted({
+      ...prepared.startedEvent,
+      workflow_execution_id: executionId,
+    });
+    return {
+      investigation_id: prepared.investigationId,
+      ...(options.automationId ? { execution_id: executionId } : {}),
+    };
+  }
+
+  /** Opens or continues an investigation without a run, so it never writes `workflow_execution_ids`. */
+  async open(
+    request: StartInvestigationRequest,
+    options: OpenInvestigationOptions
+  ): Promise<OpenedInvestigation> {
+    const { investigationId, outcome, startedEvent, release } = await this.prepare(
+      request,
+      options,
+      { createConversation: true }
+    );
+    return { investigationId, outcome, startedEvent, ...(release ? { release } : {}) };
+  }
+
+  /** `start` leaves the conversation to its run: one created before the launch races the run's `_ensure` write. */
+  private async prepare(
     {
       subject,
       title,
@@ -559,19 +619,9 @@ export class NightshiftInvestigationsClient {
       notificationDestinations,
       slack_thread: slackThread,
     }: StartInvestigationRequest,
-    {
-      automationBudget,
-      automationId,
-      automationName,
-      entryPoint,
-    }: {
-      automationBudget?: AutomationBudget;
-      automationId?: string;
-      /** Recorded on the subjects of a new investigation, so they show what triggered them. */
-      automationName?: string;
-      entryPoint: InvestigationEntryPoint;
-    }
-  ): Promise<StartInvestigationResponse> {
+    { automationBudget, automationId, automationName, entryPoint }: OpenInvestigationOptions,
+    { createConversation }: { createConversation: boolean }
+  ): Promise<PreparedInvestigation> {
     // First, before anything is installed: the failure sweep workflow is ensured below, and the
     // agent installers further down would otherwise be what refuses, leaving a sweep workflow
     // behind in a space that cannot run an investigation anyway.
@@ -636,18 +686,40 @@ export class NightshiftInvestigationsClient {
       await this.releaseBudget(globalBudget);
       await this.releaseBudget(automationBudget);
     };
-    let investigationId: string;
-    let isFollowUp: boolean;
-    let executionId: string;
+    let investigationId = newInvestigationId;
+    let isFollowUp = false;
     let claimedNew = false;
-    // A start that fails before its workflow launches runs nothing, so it gives its slots back and
-    // drops the claims it took: a retry then opens a new investigation, and is charged for it.
+    let createdConversation = false;
+    const removeNew = async (): Promise<boolean> => {
+      if (!claimedNew) {
+        return true;
+      }
+      if (createConversation && (await this.hasRecordedRun(conversations, investigationId))) {
+        return false;
+      }
+      const conversationGone =
+        !createdConversation || (await this.deleteConversation(conversations, investigationId));
+      const claimsReleased = await this.releaseClaims(agenticInvestigations, newInvestigationId);
+      return conversationGone && claimsReleased;
+    };
+    const abandon = async () => {
+      await removeNew();
+      await releaseBudgets();
+    };
+    // The charge is kept when the investigation could not be fully removed, since it stays live.
+    const release = async () => {
+      if (await removeNew()) {
+        await releaseBudgets();
+      }
+    };
+    let newSubjects: WorkflowSubjectInput[];
     try {
       const { id: resolvedId, recorded } = await this.resolveInvestigation({
         conversations,
         agenticInvestigations,
         subjects,
         newInvestigationId,
+        continueHeldClaim: createConversation,
         // Only a start that opens a new investigation counts against the daily quotas:
         // a follow-up adds a round to an investigation that was already paid for.
         assertCanOpenNew: async () => {
@@ -677,66 +749,33 @@ export class NightshiftInvestigationsClient {
 
       // The `nightshift.ensureInvestigationAgent` workflow step is the general guarantee that the
       // agent exists wherever an investigation runs. This narrower install stays because the run
-      // below executes the *stored* workflow definition, which predates that step until the managed
-      // install has upgraded it — and that install is fire-and-forget. Deliberately without the
+      // executes the *stored* workflow definition, which predates that step until the managed
+      // install has upgraded it, and that install is fire-and-forget. Deliberately without the
       // step's visibility retry: the workflow owns that, and this request path should not pay for it.
       await this.installAgents(agentBuilder, spaceId);
 
-      const newSubjects = withoutRecordedSubjects(subjects, recorded);
-      const newAlertIds = new Set(newSubjects.map(({ id }) => id));
-
-      const roundMessage = isFollowUp
-        ? buildFollowUpMessage({
-            subject: resolvedSubject,
-            message: prepared.message,
-            alerts,
-            newAlerts: alerts.filter(({ id }) => newAlertIds.has(id)),
-          })
-        : prepared.message;
-      const inputs = {
-        message: buildInvestigationRoundMessage({
-          message: roundMessage,
-          instructions,
-          isSlackMessage: subject.type === 'slack_thread' && instructions !== undefined,
-        }),
-        // Kept as a workflow input for callers that read it off the run. Agent Builder titles the
-        // investigation from the first round instead.
-        ...(title ? { title } : {}),
-        ...(connector_id?.trim() ? { connector_id: resolvedConnectorId } : {}),
-        investigation_id: investigationId,
-        subjects: newSubjects,
-        ...(parsedNotificationDestinations?.length
-          ? { notificationDestinations: parsedNotificationDestinations }
-          : {}),
-        context: {
-          ...prepared.context,
-          nightshift_automation_id: automationId,
-          is_follow_up: isFollowUp,
-          source: resolvedSubject.type,
-          [`${resolvedSubject.type}_id`]: resolvedSubject.id,
-          trigger_type,
-          entry_point: entryPoint,
-          ...(resolvedSubject.summary ? { summary: resolvedSubject.summary } : {}),
-        },
-      };
-
-      executionId = await this.runInvestigationWorkflow(workflow, spaceId, inputs, timeout_seconds);
-    } catch (error) {
-      if (claimedNew) {
-        await this.releaseClaims(agenticInvestigations, newInvestigationId);
+      newSubjects = withoutRecordedSubjects(subjects, recorded);
+      if (createConversation) {
+        const conversation = await getOrCreateInvestigationConversation({
+          conversations,
+          id: investigationId,
+        });
+        createdConversation = conversation.created && !isFollowUp;
+        await this.recordOnConversation({
+          conversations,
+          agenticInvestigations,
+          conversation,
+          subjects: newSubjects,
+        });
       }
-      await releaseBudgets();
+    } catch (error) {
+      await (createConversation ? release() : abandon());
       throw error;
     }
 
-    if (!isFollowUp) {
-      await this.createAcceptedInvestigation({ conversations, investigationId, executionId });
-    }
-
     const correlation = correlationFromContext(prepared.context);
-    this.telemetry?.reportInvestigationStarted({
+    const startedEvent = {
       investigation_id: investigationId,
-      workflow_execution_id: executionId,
       trigger_type,
       entry_point: entryPoint,
       subject_type: resolvedSubject.type,
@@ -745,29 +784,123 @@ export class NightshiftInvestigationsClient {
       ...correlation,
       event_id: significantEventIdOf(resolvedSubject, alerts) ?? correlation.event_id,
       ...alertIdentity,
-    });
+    };
 
-    this.logger.info(
-      `${isFollowUp ? 'Continued' : 'Started'} investigation "${investigationId}" for ${
-        subject.type
-      }/${subject.id}, execution_id=${executionId}`
-    );
+    const newAlertIds = new Set(newSubjects.map(({ id }) => id));
+    const roundMessage = isFollowUp
+      ? buildFollowUpMessage({
+          subject: resolvedSubject,
+          message: prepared.message,
+          alerts,
+          newAlerts: alerts.filter(({ id }) => newAlertIds.has(id)),
+        })
+      : prepared.message;
+    const inputs = {
+      message: buildInvestigationRoundMessage({
+        message: roundMessage,
+        instructions,
+        isSlackMessage: subject.type === 'slack_thread' && instructions !== undefined,
+      }),
+      // Kept as a workflow input for callers that read it off the run. Agent Builder titles the
+      // investigation from the first round instead.
+      ...(title ? { title } : {}),
+      ...(connector_id?.trim() ? { connector_id: resolvedConnectorId } : {}),
+      investigation_id: investigationId,
+      subjects: newSubjects,
+      ...(parsedNotificationDestinations?.length
+        ? { notificationDestinations: parsedNotificationDestinations }
+        : {}),
+      context: {
+        ...prepared.context,
+        nightshift_automation_id: automationId,
+        is_follow_up: isFollowUp,
+        source: resolvedSubject.type,
+        [`${resolvedSubject.type}_id`]: resolvedSubject.id,
+        trigger_type,
+        entry_point: entryPoint,
+        ...(resolvedSubject.summary ? { summary: resolvedSubject.summary } : {}),
+      },
+    };
 
     return {
-      investigation_id: investigationId,
-      ...(automationId ? { execution_id: executionId } : {}),
+      investigationId,
+      outcome: isFollowUp ? 'continued' : 'opened',
+      ...(isFollowUp ? {} : { release }),
+      isFollowUp,
+      startedEvent,
+      launch: {
+        workflow,
+        spaceId,
+        inputs,
+        timeoutSeconds: timeout_seconds,
+        subject: `${subject.type}/${subject.id}`,
+        conversations,
+        abandon,
+      },
     };
   }
 
-  /**
-   * Creates the conversation of a new investigation as soon as its start is accepted, with the
-   * accepted run recorded, so the investigation is listed as in progress right away and the
-   * subject claims point at an open investigation even while the run waits in a busy task queue.
-   * Without it, a claim older than its pending window would look abandoned and the next start for
-   * the same subject would open a second investigation. The run's `_ensure` step gets this
-   * conversation and records the subjects. A failure here does not fail the start: the run creates
-   * the conversation itself.
-   */
+  private async run({ investigationId, isFollowUp, launch }: PreparedInvestigation): Promise<{
+    executionId: string;
+  }> {
+    const { workflow, spaceId, inputs, timeoutSeconds, subject, conversations, abandon } = launch;
+    let executionId: string;
+    try {
+      executionId = await this.runInvestigationWorkflow(workflow, spaceId, inputs, timeoutSeconds);
+    } catch (error) {
+      await abandon();
+      throw error;
+    }
+
+    if (!isFollowUp) {
+      await this.createAcceptedInvestigation({ conversations, investigationId, executionId });
+    }
+    this.logger.info(
+      `${
+        isFollowUp ? 'Continued' : 'Started'
+      } investigation "${investigationId}" for ${subject}, execution_id=${executionId}`
+    );
+    return { executionId };
+  }
+
+  /** Only the owner can write these, so a continued investigation's `_ensure` step covers a failure. */
+  private async recordOnConversation({
+    conversations,
+    agenticInvestigations,
+    conversation,
+    subjects,
+  }: {
+    conversations: ConversationPublicClient;
+    agenticInvestigations: AgenticInvestigationsPluginStart;
+    conversation: InvestigationConversation;
+    subjects: WorkflowSubjectInput[];
+  }): Promise<void> {
+    const write = async () => {
+      if (subjects.length > 0) {
+        await agenticInvestigations
+          .getSubjectsClient(this.request)
+          .upsertSubjects(conversation.id, subjects);
+      }
+      if (conversation.status === 'closed') {
+        await conversations.patchMetadata(conversation.id, { status: 'open' });
+      }
+    };
+    if (conversation.created) {
+      await write();
+      return;
+    }
+    try {
+      await write();
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the subjects of investigation "${conversation.id}" on open; its run records them: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
+  /** Never patches an existing conversation: if the run's `_ensure` step created it first, it recorded itself. */
   private async createAcceptedInvestigation({
     conversations,
     investigationId,
@@ -778,8 +911,6 @@ export class NightshiftInvestigationsClient {
     executionId: string;
   }): Promise<void> {
     try {
-      // Records the run in the creating write. If the run's `_ensure` step created the
-      // conversation first, it already recorded itself, so there is nothing to add.
       await getOrCreateInvestigationConversation({
         conversations,
         id: investigationId,
@@ -794,18 +925,55 @@ export class NightshiftInvestigationsClient {
     }
   }
 
+  /** Unknown counts as recorded, so a rollback that cannot tell keeps the conversation and claims. */
+  private async hasRecordedRun(
+    conversations: ConversationPublicClient,
+    investigationId: string
+  ): Promise<boolean> {
+    try {
+      const found = await findInvestigationConversation(conversations, investigationId);
+      return (found?.workflowExecutionIds.length ?? 0) > 0;
+    } catch (error) {
+      this.logger.warn(
+        `Could not read investigation "${investigationId}" to roll it back: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return true;
+    }
+  }
+
+  private async deleteConversation(
+    conversations: ConversationPublicClient,
+    investigationId: string
+  ): Promise<boolean> {
+    try {
+      await conversations.delete(investigationId);
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Could not remove the conversation of investigation "${investigationId}": ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return false;
+    }
+  }
+
   private async releaseClaims(
     agenticInvestigations: AgenticInvestigationsPluginStart,
     investigationId: string
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await agenticInvestigations.getSubjectsClient(this.request).releaseClaims(investigationId);
+      return true;
     } catch (error) {
       this.logger.warn(
         `Could not release the subject claims of investigation "${investigationId}": ${
           error instanceof Error ? error.message : String(error)
         }`
       );
+      return false;
     }
   }
 
@@ -936,12 +1104,15 @@ export class NightshiftInvestigationsClient {
     agenticInvestigations,
     subjects,
     newInvestigationId,
+    continueHeldClaim,
     assertCanOpenNew,
   }: {
     conversations: ConversationPublicClient;
     agenticInvestigations: AgenticInvestigationsPluginStart;
     subjects: WorkflowSubjectInput[];
     newInvestigationId: string;
+    /** Continues the holder of a subject's claim without charging, before any charge or claim. */
+    continueHeldClaim: boolean;
     /** Throws when this start may not open a new investigation. Runs before any claim. */
     assertCanOpenNew: () => Promise<void>;
   }): Promise<{ id: string; recorded: StoredInvestigationSubject[] }> {
@@ -986,6 +1157,34 @@ export class NightshiftInvestigationsClient {
       }
     }
 
+    const continueHolder = async (
+      id: string,
+      pending: boolean
+    ): Promise<{ id: string; recorded: StoredInvestigationSubject[] } | undefined> => {
+      const [holder] = await findInvestigationConversations(conversations, [id]);
+      if (!holder) {
+        return pending ? { id, recorded: [] } : undefined;
+      }
+      return holder.status === 'open' ? withRoom(id) : undefined;
+    };
+
+    if (continueHeldClaim) {
+      // A redelivery of an open whose claim is held by an open investigation, or by one still pending
+      // its conversation, continues it uncharged, even at a full quota. A crash between the charge and the claim loses that charge (the retry charges
+      // again); accepted, since erring toward charging is safer for cost.
+      for (const key of keys) {
+        const held = await subjectsClient.findClaimHolder(key);
+        if (!held) {
+          continue;
+        }
+        const target = await continueHolder(held.conversationId, held.pending);
+        if (target) {
+          return target;
+        }
+        break;
+      }
+    }
+
     // Charged before the claim, so a denied start claims nothing. A start that then loses the
     // claim to a concurrent one becomes a follow-up and releases both budgets. A failed claim
     // attempt rolls back what it took, and the caller gives back both budgets.
@@ -1002,20 +1201,9 @@ export class NightshiftInvestigationsClient {
       return newInvestigation;
     }
 
-    // The holder may not have its conversation yet: a concurrent start claimed the subjects and
-    // its workflow creates the conversation. Continuing it then is right, since that workflow
-    // runs before this one on the investigation's queue.
-    const [holder] = await findInvestigationConversations(conversations, [claim.heldBy]);
-    if (!holder) {
-      return { id: claim.heldBy, recorded: [] };
-    }
-    if (holder.status === 'open') {
-      return (await withRoom(holder.id)) ?? newInvestigation;
-    }
-    this.logger.warn(
-      `Investigation "${claim.heldBy}" holds a subject of this start but is closed; starting a new one`
-    );
-    return newInvestigation;
+    // A lost claim is live, so a holder without a conversation is a concurrent start whose
+    // workflow runs before this one on the investigation's queue.
+    return (await continueHolder(claim.heldBy, true)) ?? newInvestigation;
   }
 
   /**
