@@ -33,8 +33,8 @@ import { parseFieldDefinitionsToInlineFields } from '../../../common/utils';
 
 /**
  * The owners whose `cases-observables` objects a search by observable value reads: the requested
- * owners the user is authorized for, every authorized owner when none is requested, and every
- * owner when authorization is off and none is requested.
+ * owners the user is authorized for, every authorized owner when `owner` is empty, and every
+ * owner when authorization is off and `owner` is empty.
  */
 const getObservableValueOwners = (
   requestedOwners: string[],
@@ -200,6 +200,8 @@ export const search = async (
       caseOptions: {
         ...paramArgs,
         ...caseQueryOptions,
+        // Trimmed as the cases list trims it, so padding never stops a value matching its start.
+        search: paramArgs.search?.trim(),
         searchFields: asArray(paramArgs.searchFields),
       },
       namespaces,

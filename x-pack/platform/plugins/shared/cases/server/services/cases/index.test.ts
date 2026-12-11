@@ -4069,6 +4069,23 @@ describe('CasesService', () => {
         });
       });
 
+      it('rejects when the search of cases-observables objects fails', async () => {
+        const searchMock = mockSearch();
+        const error = new Error('cases-observables search failed');
+        observableService.getter.findCaseIdsByValuePrefix.mockRejectedValueOnce(error);
+
+        await expect(
+          service.searchCasesGroupedByID({
+            caseOptions: { search: '10.0.0', searchFields: ['cases.observables.value'] },
+            namespaces,
+          })
+        ).rejects.toThrow(error);
+
+        expect(searchMock.mock.calls.some(([{ type }]) => type.includes(CASE_SAVED_OBJECT))).toBe(
+          false
+        );
+      });
+
       it.each([
         ['observable values are not searched', { search: '10.0.0', searchFields: ['cases.title'] }],
         ['there is no search', { searchFields: ['cases.observables.value'] }],

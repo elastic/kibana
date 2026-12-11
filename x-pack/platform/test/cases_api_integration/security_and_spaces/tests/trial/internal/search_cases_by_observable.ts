@@ -85,7 +85,7 @@ export default ({ getService }: FtrProviderContext): void => {
     }: { searchFields?: string[]; owner?: string[]; user?: User; space?: string } = {}
   ): Promise<string[]> => {
     const { cases } = await searchCases({
-      supertest: user === superUser ? supertest : supertestWithoutAuth,
+      supertest: supertestWithoutAuth,
       body: { search, searchFields, owner },
       auth: { user, space },
     });
@@ -106,6 +106,8 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(await searchIds('10.0.0')).to.eql([inField.id, inType.id].sort());
       expect(await searchIds('10.0.0.9')).to.eql([inType.id]);
       expect(await searchIds('0.0.8')).to.eql([]);
+      // The search is trimmed, as the cases list trims it.
+      expect(await searchIds(' 10.0.0 ')).to.eql([inField.id, inType.id].sort());
     });
 
     it('ignores case in either store', async () => {
@@ -125,7 +127,11 @@ export default ({ getService }: FtrProviderContext): void => {
     });
 
     describe('rbac', () => {
-      it('finds only cases of the owners the user can read', async () => {
+      // The owner tests check the response only: the case query's own owner and authorization
+      // filters already leave out other owners' cases, so they pass even without the owner filter
+      // on the cases-observables search. That filter, which keeps the 1,000-case cap for cases the
+      // user can see, is covered by the unit tests of the getter and the search client.
+      it('leaves out cases of owners the user cannot read', async () => {
         const securityCase = await createCaseWithObservables({ typeValues: ['10.1.1.1'] });
         await createCaseWithObservables({
           typeValues: ['10.1.1.2'],
@@ -135,7 +141,7 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(await searchIds('10.1.1', { user: secOnly })).to.eql([securityCase.id]);
       });
 
-      it('finds only cases of the requested owner', async () => {
+      it('leaves out cases of owners not requested', async () => {
         await createCaseWithObservables({ typeValues: ['10.1.1.1'] });
         const observabilityCase = await createCaseWithObservables({
           typeValues: ['10.1.1.2'],

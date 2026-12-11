@@ -91,6 +91,14 @@ describe('search', () => {
       expect(call.namespaces).toEqual(['space1']);
     });
 
+    it('trims the search as the cases list does', async () => {
+      const searchRequest = createCasesClientMockSearchRequest({ search: ' 10.0.0 ' });
+      await search(searchRequest, clientArgs, casesClientMock);
+
+      const call = clientArgs.services.caseService.searchCasesGroupedByID.mock.calls[0][0];
+      expect(call.caseOptions.search).toBe('10.0.0');
+    });
+
     it.each<[string, string[], string[] | undefined, string[] | undefined]>([
       [
         'the requested owners the user is authorized for',
@@ -99,7 +107,13 @@ describe('search', () => {
         ['securitySolution'],
       ],
       [
-        'every authorized owner when none is requested',
+        'no owner when the user is authorized for none of the requested owners',
+        ['observability'],
+        ['securitySolution'],
+        [],
+      ],
+      [
+        'every authorized owner when owner is empty',
         [],
         ['securitySolution', 'cases'],
         ['securitySolution', 'cases'],
@@ -110,7 +124,7 @@ describe('search', () => {
         undefined,
         ['observability'],
       ],
-      ['every owner when authorization is off and none is requested', [], undefined, undefined],
+      ['every owner when authorization is off and owner is empty', [], undefined, undefined],
     ])(
       'searches the cases-observables objects of %s',
       async (_, owner, authorizedOwners, expectedOwners) => {
