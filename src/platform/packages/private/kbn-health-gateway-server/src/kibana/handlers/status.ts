@@ -126,6 +126,7 @@ export class StatusHandler {
     try {
       return await fetch(url, {
         ...(url.protocol === 'https:' ? { dispatcher: this.getDispatcher() } : {}),
+        headers: extractCredentials(url),
         signal: controller.signal,
         redirect: 'manual',
       });
@@ -163,6 +164,17 @@ export class StatusHandler {
     return options;
   }
 }
+
+// fetch rejects a URL with a user name and password, so they are sent as Basic authorization instead.
+const extractCredentials = (url: URL): Record<string, string> => {
+  if (!url.username && !url.password) {
+    return {};
+  }
+  const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+  url.username = '';
+  url.password = '';
+  return { Authorization: `Basic ${Buffer.from(credentials).toString('base64')}` };
+};
 
 const appendStatusApiPath = (url: URL) => {
   url.pathname = `${url.pathname}/${statusApiPath}`.replace(/\/{2,}/g, '/');

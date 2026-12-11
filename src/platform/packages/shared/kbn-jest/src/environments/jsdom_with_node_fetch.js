@@ -12,13 +12,12 @@ const { TestEnvironment } = require('jest-environment-jsdom');
 // Server code running in JSDom-based integration tests must reach real HTTP servers (ES snapshots,
 // Kibana's own APIs, etc.), which JSDom's XMLHttpRequest-based fetch polyfill can't do because it
 // enforces CORS. Node's fetch also rejects AbortSignals created by JSDom, so the abort classes come
-// from Node too.
+// from Node too. `FormData` stays JSDom's: browser code appends JSDom `File`s, which Node's rejects.
 const NODE_FETCH_GLOBALS = [
   'fetch',
   'Request',
   'Response',
   'Headers',
-  'FormData',
   'AbortController',
   'AbortSignal',
 ];

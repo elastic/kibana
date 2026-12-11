@@ -295,5 +295,24 @@ describe('StatusHandler', () => {
         expect.any(Object)
       );
     });
+
+    it('should send the credentials in the host as Basic authorization', async () => {
+      kibanaConfig.hosts.splice(0, kibanaConfig.hosts.length);
+      kibanaConfig.hosts.push('http://user:p%40ss@localhost:5601');
+
+      fetchMock.mockResolvedValue(new Response(null, ok));
+
+      await server.inject({
+        method: 'get',
+        url: '/',
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        new URL('http://localhost:5601/api/status'),
+        expect.objectContaining({
+          headers: { Authorization: `Basic ${Buffer.from('user:p@ss').toString('base64')}` },
+        })
+      );
+    });
   });
 });
