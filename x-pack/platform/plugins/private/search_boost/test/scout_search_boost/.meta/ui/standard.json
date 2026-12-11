@@ -1,5 +1,5 @@
 {
-  "sha1": "81b88b44fdaa33039ff5107919448d270aeef6d1",
+  "sha1": "a0988768bf6b9558dde677ad85d98418b55ecd79",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -135,8 +135,8 @@
       }
     },
     {
-      "id": "79eba99270dbe05-65ff81b065688ef",
-      "title": "Search boost rules and profiles shows the boost profiles and opens the rules using one",
+      "id": "79eba99270dbe05-9013ed3a8b9ce53",
+      "title": "Search boost rules and profiles shows what each rule applies to without index privileges",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-vectordb"
@@ -145,6 +145,45 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_lists.spec.ts",
         "line": 37,
         "column": 13
+      }
+    },
+    {
+      "id": "79eba99270dbe05-65ff81b065688ef",
+      "title": "Search boost rules and profiles shows the boost profiles and opens the rules using one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_lists.spec.ts",
+        "line": 46,
+        "column": 63
+      }
+    },
+    {
+      "id": "9e085bd70815036-327d35f4354083c",
+      "title": "Search boost outranked matches shows the rule that outranks a match in the rule details",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_outranked.spec.ts",
+        "line": 20,
+        "column": 8
+      }
+    },
+    {
+      "id": "9e085bd70815036-d04ab61d89b3794",
+      "title": "Search boost outranked matches marks the covered target in the rule flyout until the priority is raised",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_outranked.spec.ts",
+        "line": 38,
+        "column": 11
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "76c4f9acbf8e6cb40e2f7159eaea13606c77edc7",
+  "sha1": "d8edc3470dae885326d5e01b9bc07c433b16ef39",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -104,8 +104,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 50,
-        "column": 13
+        "line": 46,
+        "column": 48
       }
     },
     {
@@ -117,21 +117,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 62,
-        "column": 7
+        "line": 60,
+        "column": 12
       }
     },
     {
-      "id": "f9ac18ac047ec3d-af3396f594dc169",
-      "title": "Search boost list API adds the storage size and retention of each match",
+      "id": "f9ac18ac047ec3d-fc1778bdb832976",
+      "title": "Search boost list API adds the retention of each data stream",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-vectordb"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 108,
-        "column": 27
+        "line": 102,
+        "column": 7
       }
     },
     {
@@ -143,8 +143,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 130,
-        "column": 23
+        "line": 115,
+        "column": 14
       }
     },
     {
@@ -156,7 +156,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 169,
+        "line": 141,
         "column": 21
       }
     },
@@ -169,20 +169,20 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 187,
+        "line": 159,
         "column": 52
       }
     },
     {
-      "id": "f9ac18ac047ec3d-d917115362b5df7",
-      "title": "Search boost list API lists the rules without matches to a user without index privileges",
+      "id": "f9ac18ac047ec3d-62277e9e2fbc3c8",
+      "title": "Search boost list API lists the same matches to a user without index privileges",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-vectordb"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 200,
+        "line": 172,
         "column": 5
       }
     },
@@ -195,8 +195,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 221,
-        "column": 27
+        "line": 208,
+        "column": 15
       }
     },
     {
@@ -208,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 221,
-        "column": 27
+        "line": 208,
+        "column": 15
       }
     },
     {
@@ -221,7 +221,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 62,
+        "line": 63,
         "column": 21
       }
     },
@@ -234,7 +234,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 86,
+        "line": 87,
         "column": 47
       }
     },
@@ -247,7 +247,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 107,
+        "line": 108,
         "column": 18
       }
     },
@@ -260,7 +260,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 122,
+        "line": 123,
         "column": 32
       }
     },
@@ -273,7 +273,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 140,
+        "line": 141,
         "column": 27
       }
     },
@@ -286,7 +286,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 156,
+        "line": 157,
         "column": 16
       }
     },
@@ -299,7 +299,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 166,
+        "line": 167,
         "column": 27
       }
     },
@@ -312,7 +312,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 7
       }
     },
@@ -442,8 +442,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
-        "line": 69,
-        "column": 12
+        "line": 73,
+        "column": 11
       }
     },
     {
@@ -455,8 +455,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
-        "line": 83,
+        "line": 85,
         "column": 5
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-6f8f49ed4a72e82",
+      "title": "Search boost simulate API names the rule that a draft rule ties with",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 93,
+        "column": 11
       }
     },
     {
@@ -468,8 +481,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
-        "line": 91,
-        "column": 11
+        "line": 102,
+        "column": 48
       }
     },
     {

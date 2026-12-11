@@ -6,7 +6,7 @@
  */
 
 import { boundedString, schema } from '@kbn/config-schema';
-import type { IRouter, Logger } from '@kbn/core/server';
+import type { IRouter } from '@kbn/core/server';
 import { AuthzDisabled } from '@kbn/core-security-server';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
 import {
@@ -28,16 +28,16 @@ import { getBoostProfiles } from '../lib/boost_client';
 import { getBoostLimits } from '../lib/boost_limits';
 import { getRuleListItems, groupTargets } from '../lib/coverage';
 import { getDataStreams } from '../lib/data_streams';
+import { toSaveError } from '../lib/es_errors';
+import { explainBoost, toExplanations } from '../lib/explain';
 import { loadCoverage } from '../lib/load_coverage';
-// Temporary until Elasticsearch can explain every index and data stream (see `local_explain.ts`).
-import { getBoostTargets, resolveIndices } from '../lib/local_explain';
-import { simulateBoost, toSimulationSizes } from '../lib/simulate';
-import { getStorageSizes, getTargetDetails } from '../lib/target_details';
+import { getOutrankedByRuleNames, simulateBoost, toSimulationSizes } from '../lib/simulate';
+import { getTargetDetails } from '../lib/target_details';
 import { registerDeleteRoutes } from './delete_routes';
 import { registerSaveRoutes } from './save_routes';
 import { NAME, SECURITY } from './shared';
 
-export const registerRoutes = (router: IRouter, logger: Logger) => {
+export const registerRoutes = (router: IRouter) => {
   router.get(
     { path: PROFILES_API_PATH, security: SECURITY, validate: false },
     async (context, _request, response) => {
@@ -58,13 +58,9 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     async (context, _request, response) => {
       const { client } = (await context.core).elasticsearch;
       try {
-        const [{ rules, profiles, explanations, dataStreams }, storageSizes] = await Promise.all([
-          loadCoverage(client),
-          getStorageSizes(client, logger),
-        ]);
-        const details = getTargetDetails(storageSizes, dataStreams);
+        const { rules, profiles, explanations, dataStreams } = await loadCoverage(client);
         const body: GetBoostRulesResponse = {
-          rules: getRuleListItems(rules, profiles, explanations, details),
+          rules: getRuleListItems(rules, profiles, explanations, getTargetDetails(dataStreams)),
         };
         return response.ok({ body });
       } catch (error) {
@@ -78,16 +74,13 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     async (context, _request, response) => {
       const { client } = (await context.core).elasticsearch;
       try {
-        const [indices, dataStreams, storageSizes] = await Promise.all([
-          resolveIndices(client),
+        const [profiles, explained, dataStreams] = await Promise.all([
+          getBoostProfiles(client.asCurrentUser),
+          explainBoost(client.asCurrentUser),
           getDataStreams(client),
-          getStorageSizes(client, logger),
         ]);
         const body: GetBoostTargetsResponse = {
-          targets: groupTargets(
-            getBoostTargets(indices, dataStreams),
-            getTargetDetails(storageSizes, dataStreams)
-          ),
+          targets: groupTargets(toExplanations(explained, profiles), getTargetDetails(dataStreams)),
         };
         return response.ok({ body });
       } catch (error) {
@@ -150,13 +143,36 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     { path: SIMULATE_API_PATH, security: SECURITY, validate: { body: simulateBody } },
     async (context, request, response) => {
       const { client } = (await context.core).elasticsearch;
+      // A form simulates each draft, so a request the browser drops stops in Elasticsearch too.
+      const controller = new AbortController();
+      const aborted = request.events.aborted$.subscribe(() => controller.abort());
       try {
-        const body: SimulateBoostResponse = toSimulationSizes(
-          await simulateBoost(client.asCurrentUser, request.body)
+        const simulated = await simulateBoost(
+          client.asCurrentUser,
+          request.body,
+          controller.signal
         );
+        const body: SimulateBoostResponse = {
+          ...toSimulationSizes(simulated),
+          outrankedByRuleNames:
+            'rule' in request.body
+              ? getOutrankedByRuleNames(simulated, request.body.rule.name)
+              : {},
+        };
         return response.ok({ body });
       } catch (error) {
+        if (controller.signal.aborted) {
+          return response.custom({ statusCode: 499, body: { message: 'Client closed request' } });
+        }
+        // The rule form shows a tie on its priority as it's entered, not only on save.
+        const saveError = 'rule' in request.body ? toSaveError(error) : undefined;
+        if (saveError?.attributes.code === 'priority_tie') {
+          const { statusCode, message, attributes } = saveError;
+          return response.customError({ statusCode, body: { message, attributes } });
+        }
         return handleEsError({ error, response });
+      } finally {
+        aborted.unsubscribe();
       }
     }
   );

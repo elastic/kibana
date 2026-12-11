@@ -38,10 +38,6 @@ type ExplainBoostResponse = Record<string, { matches: Array<{ name: string }> }>
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-// `_metering/stats` can take a moment to list indices and data streams created for the test.
-// Leaves room in the test's 60 s for the requests before it.
-const METERING_TIMEOUT_MS = 30_000;
-
 apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] }, () => {
   let readHeaders: Record<string, string>;
 
@@ -121,46 +117,22 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
     }
   );
 
-  apiTest('adds the storage size and retention of each match', async ({ apiClient, samlAuth }) => {
-    // Metering runs as the caller, and the UI calls this route with a session.
-    const { cookieHeader } = await samlAuth.asInteractiveUser(SEARCH_BOOST_READ_ROLE);
-    const getRules = async () => {
-      const response = await apiClient.get(RULES_PATH, {
-        headers: { ...COMMON_HEADERS, ...cookieHeader },
-        responseType: 'json',
-      });
-      expect(response).toHaveStatusCode(200);
-      return (response.body as GetBoostRulesResponse).rules;
-    };
-    const findMatch = (rules: BoostRuleListItem[], ruleName: string, matchName: string) =>
+  apiTest('adds the retention of each data stream', async ({ apiClient }) => {
+    const response = await apiClient.get(RULES_PATH, {
+      headers: readHeaders,
+      responseType: 'json',
+    });
+    expect(response).toHaveStatusCode(200);
+    const { rules } = response.body as GetBoostRulesResponse;
+    const findMatch = (ruleName: string, matchName: string) =>
       rules.find(({ name }) => name === ruleName)?.matches.find(({ name }) => name === matchName);
 
-    const rules = await getRules();
-    expect(
-      findMatch(rules, testData.dataStreamsRule, testData.dataStream)?.retention
-    ).toStrictEqual({
+    expect(findMatch(testData.dataStreamsRule, testData.dataStream)?.retention).toStrictEqual({
       type: 'value',
       value: testData.dataStreamRetention,
       inMilliseconds: 36 * 60 * 60 * 1000,
     });
-    expect(findMatch(rules, testData.exactRule, testData.productsIndex)?.retention).toBeUndefined();
-
-    // Both sizes from one response per attempt, within one waiting time. Both hold a document.
-    await expect
-      .poll(
-        async () => {
-          const latestRules = await getRules();
-          const sizes = [
-            findMatch(latestRules, testData.exactRule, testData.productsIndex),
-            findMatch(latestRules, testData.dataStreamsRule, testData.dataStream),
-          ].map((match) =>
-            typeof match?.storageSizeInBytes === 'number' ? match.storageSizeInBytes : 0
-          );
-          return Math.min(...sizes);
-        },
-        { timeout: METERING_TIMEOUT_MS }
-      )
-      .toBeGreaterThan(0);
+    expect(findMatch(testData.exactRule, testData.productsIndex)?.retention).toBeUndefined();
   });
 
   apiTest('ranks the rules the same way as Elasticsearch', async ({ apiClient, esClient }) => {
@@ -231,7 +203,7 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
   });
 
   apiTest(
-    'lists the rules without matches to a user without index privileges',
+    'lists the same matches to a user without index privileges',
     async ({ apiClient, requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
         SEARCH_BOOST_READ_WITHOUT_INDICES_ROLE
@@ -243,7 +215,18 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
 
       expect(response).toHaveStatusCode(200);
       const { rules } = response.body as GetBoostRulesResponse;
-      expect(rules.find(({ name }) => name === testData.patternRule)?.matches).toStrictEqual([]);
+      const getRule = (ruleName: string) => rules.find(({ name }) => name === ruleName);
+      // Explain covers the whole project, whatever the user can read.
+      expect(getMatchNames(getRule(testData.patternRule))?.sort(byName)).toStrictEqual(
+        [
+          { name: testData.hiddenIndex, outrankedByRuleName: undefined },
+          { name: testData.productsIndex, outrankedByRuleName: testData.exactRule },
+          { name: testData.reviewsIndex, outrankedByRuleName: undefined },
+        ].sort(byName)
+      );
+      expect(getMatchNames(getRule(testData.dataStreamsRule))).toStrictEqual([
+        { name: testData.dataStream, outrankedByRuleName: undefined },
+      ]);
     }
   );
 

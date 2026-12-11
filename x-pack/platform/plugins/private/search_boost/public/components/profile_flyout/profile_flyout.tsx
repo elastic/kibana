@@ -321,7 +321,7 @@ export const ProfileFlyoutContent = ({
         ) : null}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        {matches && storageSizeInBytes !== undefined ? (
+        {matches ? (
           <>
             <AppliesToFooter
               type={type}
