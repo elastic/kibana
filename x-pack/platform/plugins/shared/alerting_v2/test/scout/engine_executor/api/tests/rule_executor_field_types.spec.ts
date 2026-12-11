@@ -14,6 +14,7 @@
 
 /* eslint-disable @kbn/eslint/scout_require_api_client_in_api_test */
 
+import { sumBy } from 'lodash';
 import { expect } from '@kbn/scout/api';
 import type { AlertEvent } from '../../../../../server/resources/datastreams/alert_events';
 import {
@@ -21,14 +22,36 @@ import {
   type EsqlResponseFormatName,
 } from '../../../../../server/lib/services/query_service/formats';
 import { buildGroupHash } from '../../../../../server/lib/rule_executor/build_alert_events';
+import type { ReportedRun } from '../../../common/services';
+import { POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from '../../../common/constants';
 import type { AlertingApiServicesFixture } from '../fixtures';
 import { apiTest, buildCreateRuleData, testData } from '../fixtures';
 
 /** The persisted `data` of a rule's breach events, keyed by their `group_hash`. */
 type DataByGroupHash = Record<string, AlertEvent['data']>;
 
+interface RuleCase {
+  name: string;
+  base: string;
+  groupKeyFields: string[];
+  events: number;
+}
+
+/** The breach events of one rule, and the response format of each run that wrote them. */
+interface RuleOutcome {
+  dataByGroupHash: DataByGroupHash;
+  breachingRunFormats: EsqlResponseFormatName[];
+}
+
+/** Leaves room for a second rule after one that ran on a node still on the previous format. */
+const FORMAT_ATTEMPTS_TIMEOUT_MS = 2 * POLL_TIMEOUT_MS;
+
+const TEST_TIMEOUT_MS = ESQL_RESPONSE_FORMAT_NAMES.length * FORMAT_ATTEMPTS_TIMEOUT_MS + 60_000;
+
 const toDataByGroupHash = (events: AlertEvent[]): DataByGroupHash =>
   Object.fromEntries(events.map(({ group_hash: groupHash, data }) => [groupHash, data]));
+
+const breachedEventsOf = (run: ReportedRun): number => run['metrics.breachedEventsGenerated'] ?? 0;
 
 /** Keys each expected row by the group hash the executor computes for it. */
 const expectedDataByGroupHash = (
@@ -45,41 +68,79 @@ const expectedDataByGroupHash = (
  */
 apiTest.describe('Rule executor field types', { tag: testData.API_ENGINE_TAG }, () => {
   const SOURCE_INDEX = 'test-alerting-v2-rule-executor-field-types';
+  const createdRuleIds: string[] = [];
+
+  /** Runs a rule until it breaches, then reads its breach events and the runs that wrote them. */
+  const runRule = async (
+    apiServices: AlertingApiServicesFixture,
+    format: EsqlResponseFormatName,
+    { name, base, groupKeyFields, events }: RuleCase
+  ): Promise<RuleOutcome> => {
+    const { rules, ruleRunner, ruleEvents, ruleExecutorTask } = apiServices.alertingV2;
+    const rule = await rules.create(
+      buildCreateRuleData({
+        metadata: { name: `${name}-${format}` },
+        grouping: { fields: groupKeyFields },
+        query: { base },
+      })
+    );
+    createdRuleIds.push(rule.id);
+
+    await ruleRunner.waitForEvents(rule.id, events, { status: 'breached' });
+    await rules.disable(rule.id);
+    await ruleExecutorTask.waitForTaskDrained({ ruleId: rule.id });
+
+    const breachEvents = await ruleEvents.find(rule.id, { status: 'breached' });
+
+    // Task-run events reach the event log after the rule events of their run.
+    let breachingRuns: ReportedRun[] = [];
+    await expect
+      .poll(
+        async () => {
+          const runs = await ruleExecutorTask.findReportedRuns({ ruleId: rule.id });
+          breachingRuns = runs.filter((run) => breachedEventsOf(run) > 0);
+          return sumBy(breachingRuns, breachedEventsOf);
+        },
+        { timeout: POLL_TIMEOUT_MS, intervals: [POLL_INTERVAL_MS] }
+      )
+      .toBe(breachEvents.length);
+
+    return {
+      dataByGroupHash: toDataByGroupHash(breachEvents),
+      breachingRunFormats: breachingRuns.map((run) => run['query.responseFormat']),
+    };
+  };
 
   /** Runs a rule under each format in turn and returns the data of its breach events per format. */
   const collectUnderEachFormat = async (
     apiServices: AlertingApiServicesFixture,
-    {
-      name,
-      base,
-      groupKeyFields,
-      events,
-    }: {
-      name: string;
-      base: string;
-      groupKeyFields: string[];
-      events: number;
-    }
+    ruleCase: RuleCase
   ): Promise<Record<EsqlResponseFormatName, DataByGroupHash>> => {
-    const { esqlResponseFormat, rules, ruleRunner, ruleEvents, ruleExecutorTask } =
-      apiServices.alertingV2;
     const collected: Partial<Record<EsqlResponseFormatName, DataByGroupHash>> = {};
 
     for (const format of ESQL_RESPONSE_FORMAT_NAMES) {
-      await esqlResponseFormat.set(format);
-      const rule = await rules.create(
-        buildCreateRuleData({
-          metadata: { name: `${name}-${format}` },
-          grouping: { fields: groupKeyFields },
-          query: { base },
-        })
-      );
+      await apiServices.alertingV2.esqlResponseFormat.set(format);
 
-      await ruleRunner.waitForEvents(rule.id, events, { status: 'breached' });
-      await rules.disable(rule.id);
-      await ruleExecutorTask.waitForTaskDrained({ ruleId: rule.id });
-
-      collected[format] = toDataByGroupHash(await ruleEvents.find(rule.id, { status: 'breached' }));
+      // Other Kibana nodes pick up a runtime override on their next poll, so a
+      // rule created right away can still run there on the previous format.
+      await expect
+        .poll(
+          async () => {
+            const { dataByGroupHash, breachingRunFormats } = await runRule(
+              apiServices,
+              format,
+              ruleCase
+            );
+            collected[format] = dataByGroupHash;
+            return [...new Set(breachingRunFormats)];
+          },
+          {
+            message: `every breach event should come from a run that used ${format}`,
+            timeout: FORMAT_ATTEMPTS_TIMEOUT_MS,
+            intervals: [POLL_INTERVAL_MS],
+          }
+        )
+        .toStrictEqual([format]);
     }
 
     return { json: collected.json ?? {}, arrow: collected.arrow ?? {} };
@@ -98,10 +159,16 @@ apiTest.describe('Rule executor field types', { tag: testData.API_ENGINE_TAG }, 
     });
   });
 
+  apiTest.beforeEach(() => {
+    apiTest.setTimeout(TEST_TIMEOUT_MS);
+  });
+
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.esqlResponseFormat.reset();
-    await apiServices.alertingV2.rules.cleanUp();
-    await apiServices.alertingV2.ruleEvents.cleanUp();
+    for (const ruleId of createdRuleIds) {
+      await apiServices.alertingV2.rules.delete(ruleId);
+      await apiServices.alertingV2.ruleEvents.cleanUp({ ruleId });
+    }
     await apiServices.alertingV2.sourceIndex.delete({ index: SOURCE_INDEX });
   });
 
