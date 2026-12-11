@@ -99,6 +99,7 @@ dependsOn:
   - '@kbn/css-utils'
   - '@kbn/es-query-server'
   - '@kbn/controls-schemas'
+  - '@kbn/controls-transforms'
   - '@kbn/controls-constants'
   - '@kbn/controls-renderer'
   - '@kbn/presentation-util'

@@ -20,10 +20,6 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/as-code-shared-schemas'
   - '@kbn/content-management-utils'
-  - '@kbn/controls-constants'
-  - '@kbn/controls-schemas'
-  - '@kbn/presentation-publishing'
-  - '@kbn/esql-types'
 tags:
   - shared-common
   - package

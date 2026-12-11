@@ -9,7 +9,7 @@
 
 import { DEFAULT_AUTO_APPLY_SELECTIONS, DEFAULT_DATA_CONTROL_STATE } from '@kbn/controls-constants';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
-import { transformControlType } from '@kbn/embeddable-plugin/common';
+import { transformControlType } from '@kbn/controls-transforms';
 import { get } from 'lodash';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 

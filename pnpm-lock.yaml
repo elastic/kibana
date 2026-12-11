@@ -1130,6 +1130,9 @@ importers:
       '@kbn/controls-schemas':
         specifier: workspace:*
         version: link:src/platform/packages/shared/controls/controls-schemas
+      '@kbn/controls-transforms':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/controls/controls-transforms
       '@kbn/core':
         specifier: workspace:*
         version: link:src/core/packages/core
@@ -8057,6 +8060,8 @@ importers:
   src/platform/packages/shared/controls/controls-constants: {}
 
   src/platform/packages/shared/controls/controls-schemas: {}
+
+  src/platform/packages/shared/controls/controls-transforms: {}
 
   src/platform/packages/shared/dashboard-markdown-schemas: {}
 

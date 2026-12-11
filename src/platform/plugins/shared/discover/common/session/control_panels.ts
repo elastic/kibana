@@ -10,7 +10,7 @@
 import { isObject } from 'lodash';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
-import { transformControlType } from '@kbn/embeddable-plugin/common';
+import { transformControlType } from '@kbn/controls-transforms';
 import type { DiscoverSessionApiTab } from '@kbn/as-code-discover-schema';
 
 /** Converts the API ES|QL control array to a controlGroupJson string, or undefined when empty. */

@@ -728,6 +728,7 @@ packages:
   - 'src/platform/packages/shared/controls/control-group-renderer'
   - 'src/platform/packages/shared/controls/controls-constants'
   - 'src/platform/packages/shared/controls/controls-schemas'
+  - 'src/platform/packages/shared/controls/controls-transforms'
   - 'src/platform/packages/shared/dashboard-markdown-schemas'
   - 'src/platform/packages/shared/dashboards/dashboard-constants'
   - 'src/platform/packages/shared/dashboards/dashboards-selector'

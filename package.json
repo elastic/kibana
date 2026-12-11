@@ -399,6 +399,7 @@
     "@kbn/controls-plugin": "workspace:*",
     "@kbn/controls-renderer": "workspace:*",
     "@kbn/controls-schemas": "workspace:*",
+    "@kbn/controls-transforms": "workspace:*",
     "@kbn/core": "workspace:*",
     "@kbn/core-analytics-browser": "workspace:*",
     "@kbn/core-analytics-browser-internal": "workspace:*",

@@ -10,7 +10,7 @@
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import { optionsListESQLControlSchema } from '@kbn/controls-schemas';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
-import { toAsCodeEsqlControl } from '@kbn/as-code-shared-transforms';
+import { toAsCodeEsqlControl } from '@kbn/controls-transforms';
 
 export const registerESQLControlTransforms = (embeddable: EmbeddableSetup) => {
   embeddable.registerEmbeddableServerDefinition(ESQL_CONTROL, {

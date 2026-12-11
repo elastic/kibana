@@ -51,7 +51,7 @@
     "@kbn/ui-callout",
     "@kbn/kibana-utils-server",
     "@kbn/scout",
-    "@kbn/as-code-shared-transforms"
+    "@kbn/controls-transforms"
   ],
   "exclude": ["target/**/*"]
 }
