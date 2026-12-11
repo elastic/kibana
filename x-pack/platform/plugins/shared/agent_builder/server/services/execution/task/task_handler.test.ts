@@ -132,6 +132,7 @@ describe('TaskHandler event streaming and finalization', () => {
     handleAgentExecutionMock.mockResolvedValue(of(...events));
     collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
       await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 0 };
     });
     serializeExecutionErrorMock.mockImplementation((error: unknown) => ({
       code: 'internal_error' as never,
@@ -285,6 +286,63 @@ describe('TaskHandler event streaming and finalization', () => {
       'execution-1',
       ExecutionStatus.failed,
       { error: { code: 'internal_error', message: 'setup failed' } }
+    );
+  });
+
+  it('marks the execution as stored in batches when the run starts', async () => {
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenCalledWith(
+      'execution-1',
+      ExecutionStatus.running,
+      { batchCount: 0 }
+    );
+  });
+
+  it('records the response and the batch count with the completed status', async () => {
+    collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
+      await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 1, response: { message: 'done' } };
+    });
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.completed,
+      { response: { message: 'done' }, batchCount: 1 }
+    );
+  });
+
+  it('records the batches created before a failure with the failed status', async () => {
+    collectAndWriteEventsMock.mockImplementation(async ({ onBatchCreated }) => {
+      onBatchCreated?.(1);
+      onBatchCreated?.(2);
+      throw new Error('agent failed');
+    });
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.failed,
+      { error: { code: 'internal_error', message: 'agent failed' }, batchCount: 2 }
+    );
+  });
+
+  it('records a failure when the execution cannot be marked as running', async () => {
+    executionClient.updateStatus.mockRejectedValueOnce(new Error('mapping'));
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.failed,
+      { error: { code: 'internal_error', message: 'mapping' } }
+    );
+    expect(handleAgentExecutionMock).not.toHaveBeenCalled();
+    expect(reportToParentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ execution, request: fakeRequest })
     );
   });
 
@@ -492,6 +550,7 @@ describe('TaskHandler running as a bound service account', () => {
     handleAgentExecutionMock.mockResolvedValue(of());
     collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
       await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 0 };
     });
     serializeExecutionErrorMock.mockImplementation((error: unknown) => ({
       code: 'internal_error' as never,
@@ -559,7 +618,8 @@ describe('TaskHandler running as a bound service account', () => {
     );
     expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
       'execution-1',
-      ExecutionStatus.completed
+      ExecutionStatus.completed,
+      { response: undefined, batchCount: 0 }
     );
   });
 

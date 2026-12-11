@@ -729,9 +729,6 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     }
     const executionClient = this.createExecutionClient();
 
-    // Update status to running
-    await executionClient.updateStatus(executionId, ExecutionStatus.running);
-
     // Set up abort monitoring and heartbeat reporting (same mechanism as TM path)
     const abortMonitor = new AbortMonitor({
       executionId,
@@ -748,6 +745,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     heartbeatReporter.start();
 
     try {
+      // Update status to running. `batchCount` marks the execution as storing its events in
+      // batches; writing it can require a mapping update, which can fail like any other write.
+      await executionClient.updateStatus(executionId, ExecutionStatus.running, { batchCount: 0 });
+
       // Build the live event stream
       const rawEvents$ = await handleAgentExecution({
         deps: this.deps,
@@ -818,15 +819,24 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest;
   }): void {
     const { executionId } = execution;
+    // Kept up to date while the run writes, for the failure path: a run that fails returns no
+    // summary, and the batches it created must still be counted on the execution document.
+    let createdBatchCount = 0;
 
     collectAndWriteEvents({
       events$,
       execution,
       executionClient,
       logger: this.logger,
+      onBatchCreated: (batchCount) => {
+        createdBatchCount = batchCount;
+      },
     })
-      .then(async () => {
-        await executionClient.updateStatus(executionId, ExecutionStatus.completed);
+      .then(async ({ response, batchCount }) => {
+        await executionClient.updateStatus(executionId, ExecutionStatus.completed, {
+          response,
+          batchCount,
+        });
         this.logger.debug(`Local execution ${executionId} completed`);
       })
       .catch(async (error) => {
@@ -839,6 +849,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
         try {
           await executionClient.updateStatus(executionId, status, {
             error: serializeExecutionError(error),
+            ...(createdBatchCount > 0 ? { batchCount: createdBatchCount } : {}),
           });
         } catch (statusErr) {
           this.logger.error(
