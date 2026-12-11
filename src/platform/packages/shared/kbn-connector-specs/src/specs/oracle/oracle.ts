@@ -28,7 +28,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { assertReadOnly, SELECT_OR_WITH_PREFIX } from '../../lib/generic_db_connector';
-import { isSingleHost, MAX_HOST_LENGTH } from '../../lib/oracle_connect_string';
+import { isSingleHost, MAX_HOST_LENGTH } from '../../lib/clients/oracle_connect_string';
 import {
   blankNonCode,
   MAX_MAX_ROWS,

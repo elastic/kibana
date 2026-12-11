@@ -19,7 +19,7 @@ import {
   formatHost,
   OracleConnectStringError,
   type OracleDatabase,
-} from '../oracle_connect_string';
+} from './oracle_connect_string';
 import { parseBasicAuthHeader } from './parse_basic_auth_header';
 
 // Error codes that indicate the user supplied bad configuration (not a transient network error).

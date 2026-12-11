@@ -14,7 +14,7 @@ import {
   MAX_SID_LENGTH,
   SERVICE_NAME_PATTERN,
   SID_PATTERN,
-} from '../../lib/oracle_connect_string';
+} from '../../lib/clients/oracle_connect_string';
 
 const identifier = () => z.string().min(1).max(128);
 
