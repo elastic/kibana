@@ -101,6 +101,7 @@ import { installIndexTemplatesAndPipelines } from './install_index_template_pipe
 import { optimisticallyAddEsAssetReferences } from './es_assets_reference';
 import { setLastUploadInstallCache, getLastUploadInstallCache } from './utils';
 import { removeInstallation } from './remove';
+import { PACKAGES_TO_INSTALL_WITH_STREAMING } from './streaming_packages';
 import {
   checkUploadPackageAssetPrivileges,
   parsePackageAndCollectSignals,
@@ -110,12 +111,6 @@ export const UPLOAD_RETRY_AFTER_MS = 10000; // 10s
 const MAX_ENSURE_INSTALL_TIME = 60 * 1000;
 const MAX_INSTALL_RETRIES = 5;
 const BASE_RETRY_DELAY_MS = 1000; // 1s
-
-const PACKAGES_TO_INSTALL_WITH_STREAMING = [
-  // The security_detection_engine package contains a large number of assets and
-  // is not suitable for regular installation as it might cause OOM errors.
-  'security_detection_engine',
-];
 
 export async function isPackageInstalled(options: {
   savedObjectsClient: SavedObjectsClientContract;
@@ -611,10 +606,6 @@ async function installPackageWithStateMachine(options: {
   skipDataStreamRollover?: boolean;
   retryFromLastState?: boolean;
   useStreaming?: boolean;
-  keepFailedInstallation?: boolean;
-  automaticInstall?: boolean;
-  installedAsDependencyOf?: { name: string; version: string };
-  skipDependencyCheck?: boolean;
 }): Promise<InstallResult> {
   const packageInfo = options.packageInstallContext.packageInfo;
 
@@ -635,8 +626,6 @@ async function installPackageWithStateMachine(options: {
     packageInstallContext,
     retryFromLastState,
     useStreaming,
-    installedAsDependencyOf,
-    skipDependencyCheck,
   } = options;
   let { telemetryEvent } = options;
   const logger = appContextService.getLogger();
@@ -735,8 +724,6 @@ async function installPackageWithStateMachine(options: {
       skipDataStreamRollover,
       retryFromLastState,
       useStreaming,
-      installedAsDependencyOf,
-      skipDependencyCheck,
     })
       .then(async (assets) => {
         logger.debug(`Removing old assets from previous versions of ${pkgName}`);

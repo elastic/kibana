@@ -83,7 +83,6 @@ export interface InstallContext extends StateContext<StateNames> {
   // output values
   esReferences?: EsAssetReference[];
   kibanaAssetPromise?: Promise<KibanaAssetReference[]>;
-  skipDependencyCheck?: boolean;
 }
 /**
  * This data structure defines the sequence of the states and the transitions
