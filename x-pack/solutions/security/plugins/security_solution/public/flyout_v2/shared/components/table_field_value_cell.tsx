@@ -15,6 +15,7 @@ import { getFieldFormat } from '../utils/get_field_format';
 import { getFlyoutFieldFormat, getRawFieldValue } from '../utils/get_flyout_field_format';
 import type { EventFieldsData } from '../../../common/components/event_details/types';
 import { OverflowField } from '../../../common/components/tables/helpers';
+import { FLYOUT_TAB_ID } from '../../../common/lib/telemetry';
 import { FormattedFieldValue } from '../../../timelines/components/timeline/body/renderers/formatted_field';
 import { MESSAGE_FIELD_NAME } from '../../../timelines/components/timeline/body/renderers/constants';
 import { isFlyoutLink } from '../utils/link_utils';
@@ -137,6 +138,7 @@ export const TableFieldValueCell = memo(
                 value={getRawFieldValue(hit.flattened, data.field, i, values)}
                 hit={hit}
                 dataView={formatDataView}
+                tabId={FLYOUT_TAB_ID.TABLE}
                 fallback={defaultContent}
               />
             ) : (
