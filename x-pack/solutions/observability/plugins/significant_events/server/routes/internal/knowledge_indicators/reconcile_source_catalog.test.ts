@@ -283,6 +283,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns(['orphan-a-slug']),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
 
@@ -306,6 +307,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns(['orphan-a-slug']),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
 
@@ -328,6 +330,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns(['orphan-a-slug']),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).rejects.toThrow('Failed to cancel several executions');
 
