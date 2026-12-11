@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createRequestAbortedError } from '@kbn/agent-builder-common';
 import type { Feature } from '@kbn/significant-events-schema';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
@@ -135,98 +136,39 @@ describe('buildTelemetry', () => {
     has_filtered_documents: true,
   };
 
-  it.each(['failure', 'canceled'] as const)(
-    'zero-fills deduplication counters when %s',
-    (state) => {
-      expect(buildTelemetry(context, 100, { state, errorCode: 'aborted' })).toEqual(
-        expect.objectContaining({
-          workflow_execution_id: context.workflow_execution_id,
-          state,
-          error_code: 'aborted',
-          features_remapped: 0,
-        })
-      );
-    }
-  );
+  it('reports aborted and zero-fills counters on cancellation', () => {
+    expect(buildTelemetry(context, 100, { state: 'canceled' })).toMatchObject({
+      workflow_execution_id: context.workflow_execution_id,
+      state: 'canceled',
+      error_code: 'aborted',
+      features_remapped: 0,
+    });
+  });
 
   it('includes deduplication counters on success', () => {
-    expect(
-      buildTelemetry(context, 100, {
-        state: 'success',
-        tokensUsed: { prompt: 10, completion: 5, total: 15 },
-        newCount: 2,
-        updatedCount: 3,
-        llmIgnoredCount: 1,
-        codeIgnoredCount: 1,
-        remappedCount: 2,
-      })
-    ).toEqual(
-      expect.objectContaining({
-        features_remapped: 2,
-      })
-    );
+    const telemetry = buildTelemetry(context, 100, {
+      state: 'success',
+      tokensUsed: { prompt: 10, completion: 5, total: 15 },
+      newCount: 2,
+      updatedCount: 3,
+      llmIgnoredCount: 1,
+      codeIgnoredCount: 1,
+      remappedCount: 2,
+    });
+    expect(telemetry.features_remapped).toBe(2);
+    expect(telemetry).not.toHaveProperty('error_code');
   });
 });
 
 describe('toFeatureIdentificationFailureCode', () => {
-  it('maps other errors to aborted or internal_error by signal state', () => {
-    const controller = new AbortController();
-    expect(toFeatureIdentificationFailureCode(new Error('boom'), controller.signal)).toBe(
-      'internal_error'
-    );
-    controller.abort();
-    expect(toFeatureIdentificationFailureCode(new Error('boom'), controller.signal)).toBe(
-      'aborted'
-    );
+  it('maps unrecognized errors to internal_error', () => {
+    expect(toFeatureIdentificationFailureCode(new Error('boom'))).toBe('internal_error');
   });
 });
 
 describe('identifyInferredFeatures', () => {
-  it('passes the run id to feature identification as the interaction id', async () => {
-    mockExecuteFeatureIdentificationAgent.mockResolvedValue({
-      features: [],
-      ignoredFeatures: [],
-      tokensUsed: { prompt: 0, completion: 0, total: 0 },
-    });
-
-    const kiClient = {
-      getFeatures: jest.fn().mockResolvedValue({ hits: [] }),
-      getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
-      bulk: jest.fn(),
-      getDefaultExpiresAt: jest.fn(),
-    };
-
-    await identifyInferredFeatures({
-      esClient: {},
-      kiClient,
-      agentBuilder: {},
-      request: {},
-      connectorId: 'connector-1',
-      logger: loggerMock.create(),
-      signal: new AbortController().signal,
-      sourceId: 'logs.test',
-      streamType: 'wired',
-      definition: { name: 'logs.test' },
-      runId: 'run-1',
-      documents: [{ _id: 'doc-1', fields: { message: 'hello' } }],
-      totalFilters: 0,
-      filtersCapped: false,
-      hasFilteredDocuments: false,
-      tuning: { maxExcludedFeaturesInPrompt: 10 },
-    } as unknown as Parameters<typeof identifyInferredFeatures>[0]);
-
-    expect(mockExecuteFeatureIdentificationAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ interactionId: 'run-1' })
-    );
-  });
-
-  it('reports the agent error reason as error_code', async () => {
-    mockExecuteFeatureIdentificationAgent.mockRejectedValue(
-      new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize')
-    );
-    const trackFeaturesIdentified = jest.fn();
-
-    await identifyInferredFeatures({
+  const makeOptions = () =>
+    ({
       esClient: {},
       kiClient: {
         getFeatures: jest.fn().mockResolvedValue({ hits: [] }),
@@ -244,11 +186,53 @@ describe('identifyInferredFeatures', () => {
       filtersCapped: false,
       hasFilteredDocuments: false,
       tuning: { maxExcludedFeaturesInPrompt: 10 },
-      trackFeaturesIdentified,
-    } as unknown as Parameters<typeof identifyInferredFeatures>[0]);
+      trackFeaturesIdentified: jest.fn(),
+    }) as unknown as Parameters<typeof identifyInferredFeatures>[0];
 
-    expect(trackFeaturesIdentified).toHaveBeenCalledWith(
+  it('passes the run id to feature identification as the interaction id', async () => {
+    mockExecuteFeatureIdentificationAgent.mockResolvedValueOnce({
+      features: [],
+      ignoredFeatures: [],
+      tokensUsed: { prompt: 0, completion: 0, total: 0 },
+    });
+
+    await identifyInferredFeatures(makeOptions());
+
+    expect(mockExecuteFeatureIdentificationAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ interactionId: 'run-1' })
+    );
+  });
+
+  it('reports the agent error reason as error_code', async () => {
+    mockExecuteFeatureIdentificationAgent.mockRejectedValueOnce(
+      new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize')
+    );
+    const options = makeOptions();
+
+    await expect(identifyInferredFeatures(options)).resolves.toMatchObject({
+      iterationResult: { state: 'failure' },
+    });
+    expect(options.trackFeaturesIdentified).toHaveBeenCalledWith(
       expect.objectContaining({ state: 'failure', error_code: 'agent_did_not_finalize' })
     );
+  });
+
+  it.each([
+    {
+      cause: 'an Agent Builder abort',
+      error: createRequestAbortedError('Converse request was aborted'),
+      signal: new AbortController().signal,
+    },
+    {
+      cause: 'an agent failure after request cancellation',
+      error: new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize'),
+      signal: AbortSignal.abort(),
+    },
+  ])('rethrows $cause', async ({ error, signal }) => {
+    const options = makeOptions();
+    mockExecuteFeatureIdentificationAgent.mockRejectedValueOnce(error);
+
+    await expect(identifyInferredFeatures({ ...options, signal })).rejects.toBe(error);
+    expect(options.trackFeaturesIdentified).not.toHaveBeenCalled();
   });
 });
