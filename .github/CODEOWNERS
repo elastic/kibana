@@ -2752,6 +2752,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/abnormal_security/** 
 src/platform/packages/shared/kbn-connector-specs/src/specs/abuseipdb/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/active_directory/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/alienvault_otx/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/amazon_dynamodb/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/amazon_s3/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/atlassian/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/aws/** @elastic/workflows-eng
@@ -3744,6 +3745,8 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/cloud_trial @elastic/appex-sharedux
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/streams_v2 @elastic/streams-ui
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/secrets @elastic/workflows-eng
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_http @elastic/kibana-security
 # /security_solution/common/endpoint/ and /security_solution/server/endpoint/ children overrides
 /x-pack/solutions/security/plugins/security_solution/common/endpoint/schema/resolver.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/endpoint/routes/resolver.ts @elastic/security-investigations

@@ -25,6 +25,11 @@ const CLEAR_RELATIONSHIP_IDS_SCRIPT = `
       if (relationship.isEmpty()) {
         ctx._source.entity.relationships.remove(params.relationshipKey);
       }
+      // The ids list is a hashed field: drop the stored extraction hash so the next extraction rewrites
+      // the entity instead of treating its row as unchanged.
+      if (ctx._source.entity.EngineMetadata instanceof Map) {
+        ctx._source.entity.EngineMetadata.remove('ExtractionContentHash');
+      }
     }
   }
 `;
