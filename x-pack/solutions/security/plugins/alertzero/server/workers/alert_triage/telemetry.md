@@ -25,7 +25,7 @@ The items are the batch's alerts: `candidates_found` is the alerts in the batch,
 - `degraded_partial`: some alerts have no verdict (`degraded_reason: missing_data`).
 - `produced`: every alert has a verdict.
 
-A batch that fails (Alert Analysis turned off, no alert loaded, a failed classification, a closure review that ended without a decision) never reaches its reports. The engine's failed-run event covers it.
+A batch that fails (no alert loaded, a failed classification, a closure review that ended without a decision) never reaches its reports. The engine's failed-run event covers it.
 
 ## Closes
 

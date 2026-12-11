@@ -30,11 +30,13 @@ import type {
   ContextEngineSetupDependencies,
   ContextEngineStartDependencies,
   DeleteWorkflowsApi,
+  ReadWorkflowsApi,
   GetAiIndexDataReadServiceParams,
 } from './types';
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { registerAiIndexExportRoute } from './routes/ai_index_export';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
@@ -118,6 +120,7 @@ export class ContextEnginePlugin implements Plugin<
   private analyticsService?: ContextEngineAnalyticsService;
   private workflowsManagementApiPromise: Promise<
     | (DeleteWorkflowsApi &
+        ReadWorkflowsApi &
         KiVerifierWorkflowRunner &
         DreamingWorkflowsApi &
         AutomationWorkflowsApi)
@@ -453,6 +456,7 @@ export class ContextEnginePlugin implements Plugin<
         const [, startDeps] = await coreSetup.getStartServices();
         return startDeps.spaces;
       },
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
     });
 
     registerAutomationSuggestionRoutes({
@@ -476,6 +480,17 @@ export class ContextEnginePlugin implements Plugin<
     registerSessionEventsRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryListRoute({ router, getSessionMemoryClient });
+    registerAiIndexExportRoute({
+      router,
+      logger: this.logger.get('routes'),
+      analyticsService,
+      getAiIndexDataReadService: (params) => {
+        if (!this.createAiIndexDataReadService) {
+          throw new Error('AI index read service not available — plugin has not started');
+        }
+        return this.createAiIndexDataReadService(params);
+      },
+    });
 
     const getRecallClient = async (request: KibanaRequest) => {
       const [, , contextEngineStart] = await coreSetup.getStartServices();
@@ -496,6 +511,7 @@ export class ContextEnginePlugin implements Plugin<
         .onSetup<{
           workflowsManagement: {
             management: DeleteWorkflowsApi &
+              ReadWorkflowsApi &
               KiVerifierWorkflowRunner &
               DreamingWorkflowsApi &
               AutomationWorkflowsApi;
@@ -564,11 +580,19 @@ export class ContextEnginePlugin implements Plugin<
         baseUrl: this.priceCatalogBaseUrl,
         logger: this.logger.get('spend', 'pricing'),
       }),
-      sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
+      sources: [
+        createWorkflowExecutionsSpendSource({
+          getEsClient: () => internalEsClient,
+          logger: this.logger.get('spend', 'workflow_executions'),
+        }),
+      ],
     });
 
     const sessionEvents = createSessionEventsService(this.esClient);
     const sessionMemory = createSessionMemoryService(this.esClient);
+    if (!this.analyticsService) {
+      throw new Error('Analytics service not available — plugin has not been set up');
+    }
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
@@ -577,6 +601,7 @@ export class ContextEnginePlugin implements Plugin<
       sessionEvents,
       sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
+      analyticsService: this.analyticsService,
       logger: this.logger.get('session_memory'),
     };
 

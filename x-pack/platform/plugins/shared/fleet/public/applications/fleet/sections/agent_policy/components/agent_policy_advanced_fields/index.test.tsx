@@ -7,7 +7,7 @@
 
 import React from 'react';
 
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../../mock';
@@ -240,6 +240,48 @@ describe('Agent policy advanced options content', () => {
           expect(renderResult.queryByTestId('spaceSelectorInputLink')).not.toBeInTheDocument();
         });
       });
+    });
+  });
+
+  describe.each([
+    ['inactivity_timeout', 'inactivityTimeoutInput'],
+    ['unenroll_timeout', 'unenrollTimeoutInput'],
+  ])('%s input', (field, testSubj) => {
+    const setBadInput = (input: HTMLElement, badInput: boolean) =>
+      Object.defineProperty(input, 'validity', { value: { badInput }, configurable: true });
+
+    beforeEach(() => {
+      usePlatinumLicense();
+      render();
+    });
+
+    it('should report whole numbers', () => {
+      fireEvent.change(renderResult.getByTestId(testSubj), { target: { value: '30' } });
+      expect(mockUpdateAgentPolicy).toHaveBeenLastCalledWith({ [field]: 30 });
+    });
+
+    it('should keep decimal values so validation can reject them', () => {
+      fireEvent.change(renderResult.getByTestId(testSubj), { target: { value: '1.5' } });
+      expect(mockUpdateAgentPolicy).toHaveBeenLastCalledWith({ [field]: 1.5 });
+    });
+
+    it('should report NaN for malformed text that the browser exposes as an empty value', () => {
+      const input = renderResult.getByTestId(testSubj);
+      setBadInput(input, true);
+      fireEvent.input(input, { target: { value: '' } });
+      expect(mockUpdateAgentPolicy).toHaveBeenLastCalledWith({ [field]: NaN });
+    });
+
+    it('should report 0 again after the malformed text is cleared', () => {
+      const input = renderResult.getByTestId(testSubj);
+      setBadInput(input, true);
+      fireEvent.input(input, { target: { value: '' } });
+      expect(mockUpdateAgentPolicy).toHaveBeenLastCalledWith({ [field]: NaN });
+
+      // The value stays '' so React's change tracking drops onChange; only onInput fires.
+      setBadInput(input, false);
+      fireEvent.input(input, { target: { value: '' } });
+      expect(mockUpdateAgentPolicy).toHaveBeenLastCalledWith({ [field]: 0 });
     });
   });
 });
