@@ -25,7 +25,6 @@ import {
   ScoutFlakyTests,
   TEST_FRAMEWORKS,
   type FlakyTestClassification,
-  type FlakyTestSharedFailureOptions,
   type TestFramework,
 } from '../reporting/flaky_tests';
 import { DEFAULT_TERMINAL_WIDTH, displaySummary, terminalWidth } from './flaky_tests_summary';
@@ -47,8 +46,9 @@ const DEFAULT_MIN_FAIL_RATE = defaults.thresholds.minFailRate;
 const DEFAULT_MAX_TESTS = defaults.thresholds.maxTests;
 const DEFAULT_SAMPLES_PER_TEST = defaults.samplesPerTest;
 /**
- * Over three weeks of the Elastic Cloud pipelines, a team had at most 5 files failing in one build,
- * except in builds sharing one cause (an outdated Kibana image, a Fleet bug), with 11 to 18.
+ * Over three weeks of the daily report's pipelines, a team had at most 5 files failing in one
+ * build, except in builds sharing one cause (an outdated Kibana image on Cloud, a Fleet bug, a test
+ * host that couldn't be created on security-solution on-merge), with 8 to 18.
  */
 const DEFAULT_SHARED_FAILURE_MIN_FILES = 8;
 // Only affects the printed summary; the JSON report is bounded by --maxTests
@@ -112,24 +112,6 @@ export const judgedTogetherOf = (
   return read;
 };
 
-/**
- * Where shared failures are looked for: undefined, when `--sharedFailurePipelines` lists none of
- * `pipelines`. Pipelines the report doesn't read are left out, as for `--judgedTogether`.
- */
-export const sharedFailuresOf = (
-  listed: readonly string[],
-  pipelines: readonly string[],
-  minFiles: number,
-  log: ToolingLog
-): FlakyTestSharedFailureOptions | undefined => {
-  const read = listed.filter((pipeline) => pipelines.includes(pipeline));
-  const unread = listed.filter((pipeline) => !pipelines.includes(pipeline));
-  if (unread.length > 0) {
-    log.info(`--sharedFailurePipelines: left out ${unread.join(', ')}, not in --pipelines`);
-  }
-  return read.length > 0 ? { pipelines: read, minFiles } : undefined;
-};
-
 export const discoverFlakyTests: Command<void> = {
   name: 'discover-flaky-tests',
   description: `
@@ -160,9 +142,9 @@ export const discoverFlakyTests: Command<void> = {
     # Show the 25 worst offenders in the summary table
     node scripts/scout discover-flaky-tests --summaryLimit 25
 
-    # Report the Cloud builds where 8 or more files of one team failed together once, rather than
-    # as one flaky suite per file
-    node scripts/scout discover-flaky-tests --pipelines kibana-on-merge,appex-qa-stateful-kibana-scout-tests --sharedFailurePipelines appex-qa-stateful-kibana-scout-tests
+    # Count every failure towards its test, even in builds where many files of one team failed
+    # together
+    node scripts/scout discover-flaky-tests --sharedFailureMinFiles 0
   `,
   flags: {
     string: [
@@ -179,7 +161,6 @@ export const discoverFlakyTests: Command<void> = {
       'minFailedBuilds',
       'minFailRate',
       'maxTests',
-      'sharedFailurePipelines',
       'sharedFailureMinFiles',
       'samplesPerTest',
       'outputPath',
@@ -219,8 +200,7 @@ export const discoverFlakyTests: Command<void> = {
     --minFailedBuilds    (optional)  Builds a branch must have failed the test in to qualify it [default: ${DEFAULT_MIN_FAILED_BUILDS}]
     --minFailRate        (optional)  Fraction (0-1) of its builds a branch must have failed the test in to qualify it; 0 disables [default: ${DEFAULT_MIN_FAIL_RATE}, i.e. 3%]
     --maxTests           (optional)  Maximum tests per list in the report [default: ${DEFAULT_MAX_TESTS}]
-    --sharedFailurePipelines (optional)  Comma-separated pipelines of --pipelines in which a build where --sharedFailureMinFiles files of one team failed is a shared failure: reported once, and not counted towards the flakiness of those files' tests [default: none]
-    --sharedFailureMinFiles  (optional)  Files of one team failing in one build that make it a shared failure [default: ${DEFAULT_SHARED_FAILURE_MIN_FILES}]
+    --sharedFailureMinFiles  (optional)  Files of one team failing in one build that make it a shared failure: reported once, and not counted towards the flakiness of those files' tests; 0 disables [default: ${DEFAULT_SHARED_FAILURE_MIN_FILES}]
     --samplesPerTest     (optional)  Recent failure messages per test [default: ${DEFAULT_SAMPLES_PER_TEST}]
     --outputPath         (optional)  Where to write the flaky test report [default: ${SCOUT_FLAKY_TESTS_PATH}]
     --summaryLimit       (optional)  Tests shown in the summary table; 0 hides it [default: ${DEFAULT_SUMMARY_LIMIT}]
@@ -264,15 +244,13 @@ export const discoverFlakyTests: Command<void> = {
       log
     );
     const sharedFailureMinFiles = flagsReader.requiredNumber('sharedFailureMinFiles');
-    if (!Number.isInteger(sharedFailureMinFiles) || sharedFailureMinFiles < 2) {
-      throw createFlagError('--sharedFailureMinFiles must be an integer of at least 2');
+    if (
+      !Number.isInteger(sharedFailureMinFiles) ||
+      sharedFailureMinFiles < 0 ||
+      sharedFailureMinFiles === 1
+    ) {
+      throw createFlagError('--sharedFailureMinFiles must be 0, or an integer of at least 2');
     }
-    const sharedFailures = sharedFailuresOf(
-      readList(flagsReader, 'sharedFailurePipelines'),
-      pipelines,
-      sharedFailureMinFiles,
-      log
-    );
 
     log.info(`Connecting to Elasticsearch at ${esURL}`);
     const es = await getValidatedESClient(
@@ -301,7 +279,9 @@ export const discoverFlakyTests: Command<void> = {
           minFailRate,
           maxTests: flagsReader.requiredNumber('maxTests'),
         },
-        ...(sharedFailures ? { sharedFailures } : {}),
+        ...(sharedFailureMinFiles > 0
+          ? { sharedFailures: { minFiles: sharedFailureMinFiles } }
+          : {}),
         samplesPerTest: flagsReader.requiredNumber('samplesPerTest'),
       },
       log

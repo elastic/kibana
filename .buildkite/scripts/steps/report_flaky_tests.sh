@@ -25,10 +25,8 @@ FLAKY_TESTS_FRAMEWORKS="${FLAKY_TESTS_FRAMEWORKS:-}"
 # on its own, e.g. one running the tests in another environment; empty, all are judged together.
 # Pipelines not in FLAKY_TESTS_PIPELINES are ignored, so a schedule may override that one alone.
 FLAKY_TESTS_JUDGED_TOGETHER="${FLAKY_TESTS_JUDGED_TOGETHER:-}"
-# Optional; pipelines of FLAKY_TESTS_PIPELINES in which a build where at least
-# FLAKY_TESTS_SHARED_FAILURE_MIN_FILES files of one team failed is a shared failure, reported once
-# rather than as one flaky suite per file. None when empty.
-FLAKY_TESTS_SHARED_FAILURE_PIPELINES="${FLAKY_TESTS_SHARED_FAILURE_PIPELINES:-}"
+# A build where at least this many files of one team failed is a shared failure, reported once
+# rather than as one flaky suite per file; 0 disables
 FLAKY_TESTS_SHARED_FAILURE_MIN_FILES="${FLAKY_TESTS_SHARED_FAILURE_MIN_FILES:-8}"
 # The agent PTY is 160 columns wide, but the build page log pane fits fewer once line numbers and
 # timestamps are shown (about 130 on a laptop), so size the summary table explicitly.
@@ -48,7 +46,7 @@ echo "    Lookback (days) : $FLAKY_TESTS_LOOKBACK_DAYS"
 echo "    Classifications : $FLAKY_TESTS_CLASSIFICATIONS"
 echo "    Branches        : ${FLAKY_TESTS_BRANCHES:-any}"
 echo "    Frameworks      : ${FLAKY_TESTS_FRAMEWORKS:-all}"
-echo "    Shared failures : ${FLAKY_TESTS_SHARED_FAILURE_PIPELINES:-none} (${FLAKY_TESTS_SHARED_FAILURE_MIN_FILES} files of a team at least)"
+echo "    Shared failures : ${FLAKY_TESTS_SHARED_FAILURE_MIN_FILES} files of a team at least (0: off)"
 
 args=(
   --pipelines "$FLAKY_TESTS_PIPELINES"
@@ -56,6 +54,7 @@ args=(
   --classifications "$FLAKY_TESTS_CLASSIFICATIONS"
   --outputPath "$REPORT_PATH"
   --summaryWidth "$FLAKY_TESTS_SUMMARY_WIDTH"
+  --sharedFailureMinFiles "$FLAKY_TESTS_SHARED_FAILURE_MIN_FILES"
 )
 if [[ -n "$FLAKY_TESTS_BRANCHES" ]]; then
   args+=(--branches "$FLAKY_TESTS_BRANCHES")
@@ -65,12 +64,6 @@ if [[ -n "$FLAKY_TESTS_FRAMEWORKS" ]]; then
 fi
 if [[ -n "$FLAKY_TESTS_JUDGED_TOGETHER" ]]; then
   args+=(--judgedTogether "$FLAKY_TESTS_JUDGED_TOGETHER")
-fi
-if [[ -n "$FLAKY_TESTS_SHARED_FAILURE_PIPELINES" ]]; then
-  args+=(
-    --sharedFailurePipelines "$FLAKY_TESTS_SHARED_FAILURE_PIPELINES"
-    --sharedFailureMinFiles "$FLAKY_TESTS_SHARED_FAILURE_MIN_FILES"
-  )
 fi
 
 mkdir -p "$REPORT_DIR"

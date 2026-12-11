@@ -8,7 +8,7 @@
  */
 
 import { ToolingLog } from '@kbn/tooling-log';
-import { judgedTogetherOf, sharedFailuresOf } from './discover_flaky_tests';
+import { judgedTogetherOf } from './discover_flaky_tests';
 
 const log = new ToolingLog();
 const pipelines = ['kibana-on-merge', 'kibana-security-solution-on-merge', 'kibana-fips'];
@@ -42,21 +42,5 @@ describe('judgedTogetherOf', () => {
 
   it('judges every pipeline on its own when the flag lists none', () => {
     expect(judgedTogetherOf([], pipelines, log)).toEqual([]);
-  });
-});
-
-describe('sharedFailuresOf', () => {
-  const cloud = ['appex-qa-stateful-kibana-scout-tests', 'appex-qa-serverless-kibana-scout-tests'];
-
-  it('looks for shared failures in the listed pipelines the report reads', () => {
-    expect(sharedFailuresOf(cloud, [...pipelines, cloud[0]], 8, log)).toEqual({
-      pipelines: [cloud[0]],
-      minFiles: 8,
-    });
-  });
-
-  it('looks for none when the flag lists none, or none the report reads', () => {
-    expect(sharedFailuresOf([], [...pipelines, ...cloud], 8, log)).toBeUndefined();
-    expect(sharedFailuresOf(cloud, pipelines, 8, log)).toBeUndefined();
   });
 });

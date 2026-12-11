@@ -339,11 +339,9 @@ export const FlakyTestSharedFailureSchema = lazySchema(() =>
 );
 export type FlakyTestSharedFailure = z.infer<typeof FlakyTestSharedFailureSchema>;
 
-/** Where shared failures are looked for (`FlakyTestSharedFailureSchema`). */
+/** How shared failures (`FlakyTestSharedFailureSchema`) are found, in every pipeline of the scope. */
 export const FlakyTestSharedFailureOptionsSchema = lazySchema(() =>
   z.object({
-    /** Pipelines of the report scope to look in. */
-    pipelines: z.array(z.string()),
     /** Files of one team failing in one build that make it a shared failure. */
     minFiles: z.int().min(2),
   })

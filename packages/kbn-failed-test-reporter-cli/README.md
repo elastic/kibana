@@ -104,13 +104,13 @@ thresholds again without their builds: it's dropped if it no longer clears them,
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.
 
-Shared failures don't count as flakiness either. With `--sharedFailurePipelines`
-(`FLAKY_TESTS_SHARED_FAILURE_PIPELINES` in the pipeline: the four Elastic Cloud pipelines), a build
-of those pipelines where at least `--sharedFailureMinFiles` test files of one team failed (default
-8) is a shared failure: so many files failing together have one cause, such as a Cloud image
-running a Kibana older than a fix, or a product bug every test of the team hits. Over three weeks
-of Cloud builds, a team had at most 5 files failing in one build, except in such builds, with 11 to
-18. The team is the file's owner as the test events record it. The builds are taken off the counts
+Shared failures don't count as flakiness either. A build where at least `--sharedFailureMinFiles`
+test files of one team failed (`FLAKY_TESTS_SHARED_FAILURE_MIN_FILES` in the pipeline, default 8;
+0 turns it off) is a shared failure: so many files failing together have one cause, such as a Cloud
+image running a Kibana older than a fix, a product bug every test of the team hits, or a test host
+that couldn't be set up. Over three weeks of the daily report's pipelines, a team had at most 5
+files failing in one build, except in such builds, with 8 to 18. The team is the file's owner as
+the test events record it. The builds are taken off the counts
 of the tests of the files that failed in them, as breakage builds are: a test is dropped if it no
 longer clears the thresholds without them (logged as flaky only because of shared failures), and
 otherwise kept, counted without them. The report lists the shared failures (`sharedFailures`), one

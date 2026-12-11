@@ -1366,16 +1366,16 @@ describe('fetchFilePipelineStats', () => {
 });
 
 describe('buildSharedFailuresQuery', () => {
-  it('counts the failing files of each team per build of the given pipelines', () => {
+  it('counts the failing files of each team per build of the pipelines in scope', () => {
     const query = buildSharedFailuresQuery(
-      scope,
+      { ...scope, pipelines: ['kibana-on-merge', 'appex-qa-stateful-kibana-scout-tests'] },
       ['ftr', 'playwright'],
-      ['appex-qa-stateful-kibana-scout-tests'],
       8
     );
 
-    expect(query).toContain('buildkite.pipeline.slug IN ("appex-qa-stateful-kibana-scout-tests")');
-    expect(query).not.toContain('"kibana-on-merge"');
+    expect(query).toContain(
+      'buildkite.pipeline.slug IN ("kibana-on-merge", "appex-qa-stateful-kibana-scout-tests")'
+    );
     expect(query).toContain('test.outcome IN ("unexpected", "flaky")');
     expect(query).toContain('test.file.owner IS NOT NULL');
     expect(query).toContain(
@@ -1386,13 +1386,6 @@ describe('buildSharedFailuresQuery', () => {
 });
 
 describe('fetchSharedFailures', () => {
-  it('queries nothing without pipelines', async () => {
-    const { client, esql } = mockEs([]);
-
-    expect(await fetchSharedFailures(client, scope, ['playwright'], [], 8)).toEqual([]);
-    expect(esql).not.toHaveBeenCalled();
-  });
-
   it('maps rows, sorting file paths and leaving out rows missing a key field', async () => {
     const record = {
       pipeline: 'appex-qa-stateful-kibana-scout-tests',
@@ -1406,7 +1399,7 @@ describe('fetchSharedFailures', () => {
     };
     const { client } = mockEs([record, { ...record, owner: null }]);
 
-    expect(await fetchSharedFailures(client, scope, ['playwright'], [record.pipeline], 8)).toEqual([
+    expect(await fetchSharedFailures(client, scope, ['playwright'], 8)).toEqual([
       {
         pipeline: record.pipeline,
         branch: 'main',

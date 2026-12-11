@@ -1120,23 +1120,19 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
         judgedTogether: ['kibana-on-merge'],
         now: new Date(FIRST_BUILD_AT + 31 * HOUR_MS),
         thresholds: { ...thresholds, maxTests: 5 },
-        sharedFailures: { pipelines: [pipeline, 'not-in-scope'], minFiles: 2 },
+        sharedFailures: { minFiles: 2 },
       },
       log
     );
 
     expect(fetchSharedFailures).toHaveBeenCalledWith(
       es,
+      expect.objectContaining({ pipelines: ['kibana-on-merge', pipeline] }),
       expect.anything(),
-      expect.anything(),
-      [pipeline],
       2
     );
     expect(report.flaky.map((entry) => entry.testId)).toEqual(['other']);
-    expect(report.scope.sharedFailures).toEqual({
-      pipelines: [pipeline, 'not-in-scope'],
-      minFiles: 2,
-    });
+    expect(report.scope.sharedFailures).toEqual({ minFiles: 2 });
     expect(report.sharedFailures).toEqual([
       expect.objectContaining({
         pipeline,

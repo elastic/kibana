@@ -1221,19 +1221,18 @@ export interface SharedFailureRow {
 }
 
 /**
- * Per build of the given pipelines and per team, the team's files with a failed execution, kept
- * when there are at least `minFiles` of them. A file of several teams counts for each.
+ * Per build and per team, the team's files with a failed execution, kept when there are at least
+ * `minFiles` of them. A file of several teams counts for each.
  */
 export const buildSharedFailuresQuery = (
   scope: FlakyTestQueryScope,
   frameworks: readonly TestFramework[],
-  pipelines: readonly string[],
   minFiles: number
 ): string =>
   [
     `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
     `WHERE ${[
-      ...scopeClauses({ ...scope, pipelines: [...pipelines] }),
+      ...scopeClauses(scope),
       anyFailureFilter(frameworks),
       'test.file.owner IS NOT NULL',
     ].join(' AND ')}`,
@@ -1256,12 +1255,8 @@ export const fetchSharedFailures = async (
   es: ESClient,
   scope: FlakyTestQueryScope,
   frameworks: readonly TestFramework[],
-  pipelines: readonly string[],
   minFiles: number
 ): Promise<SharedFailureRow[]> => {
-  if (pipelines.length === 0) {
-    return [];
-  }
   const records = await runEsql<{
     pipeline: string | null;
     branch: string | null;
@@ -1271,7 +1266,7 @@ export const fetchSharedFailures = async (
     owner: string | null;
     file_paths: string | string[] | null;
     failed_at: string;
-  }>(es, buildSharedFailuresQuery(scope, frameworks, pipelines, minFiles));
+  }>(es, buildSharedFailuresQuery(scope, frameworks, minFiles));
 
   return records.flatMap((record) =>
     record.pipeline === null ||

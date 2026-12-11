@@ -386,9 +386,8 @@ const buildReport = async (
   let startedAt = performance.now();
   let sharedFailures: FlakyTestSharedFailure[] | undefined;
   if (options.sharedFailures) {
-    const { pipelines, minFiles } = options.sharedFailures;
-    const inScope = pipelines.filter((pipeline) => scope.pipelines.includes(pipeline));
-    const rows = await fetchSharedFailures(es, scope, frameworks, inScope, minFiles);
+    const { minFiles } = options.sharedFailures;
+    const rows = await fetchSharedFailures(es, scope, frameworks, minFiles);
     warnIfTruncated('Shared failures query', rows.length);
     sharedFailures = groupSharedFailures(
       rows,
@@ -396,8 +395,7 @@ const buildReport = async (
     );
     log.info(
       `Found ${sharedFailures.length} shared failures (at least ${minFiles} files of one team ` +
-        `failing in one build of ${inScope.join(', ') || 'no pipeline in scope'}) in ` +
-        elapsed(startedAt)
+        `failing in one build) in ${elapsed(startedAt)}`
     );
     for (const failure of sharedFailures) {
       log.info(`Shared failure: ${describeSharedFailure(failure)}`);
