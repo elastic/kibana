@@ -32,13 +32,30 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
 export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
 export const MOBILE_SESSIONS_INDEX_PATTERN = `${MOBILE_SESSIONS_BASE_NAME}-*`;
+/** The mobile session summaries of this version only, so a rebuild never shows a session twice. */
+export const MOBILE_SESSIONS_READ_PATTERN = `${MOBILE_SESSIONS_INDEX_BASE}-*`;
 export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
+
+const MOBILE_CRASH_GROUPS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}crashes-mobile`;
+/**
+ * The crash and freeze groups of each mobile session, one index per week as the sessions'. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`, so session readers
+ * never read them.
+ */
+export const MOBILE_CRASH_GROUPS_INDEX_BASE = `${MOBILE_CRASH_GROUPS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_CRASH_GROUPS_INDEX_PATTERN = `${MOBILE_CRASH_GROUPS_BASE_NAME}-*`;
+/** The crash groups of this version only, as `MOBILE_SESSIONS_READ_PATTERN`. */
+export const MOBILE_CRASH_GROUPS_READ_PATTERN = `${MOBILE_CRASH_GROUPS_INDEX_BASE}-*`;
+export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_NAME;
 
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
@@ -153,6 +170,16 @@ export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Dat
     oldestWeekStart + SESSIONS_MAX_SESSION_MS,
     now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
   );
+
+/**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
 
 /**
  * How many days of sessions are kept, for readers to compare a range against. Taken from the
@@ -363,6 +390,11 @@ export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /**
+   * Whether the user can read mobile events to build summaries from, only while the mobile
+   * summaries aren't ready: the applications list then opens on Mobile for an app without web data.
+   */
+  mobileHasEvents?: boolean;
 }
 
 const TIME_VALUE = /^([1-9][0-9]*)(s|m|h)$/;

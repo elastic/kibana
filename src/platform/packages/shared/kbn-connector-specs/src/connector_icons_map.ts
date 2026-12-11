@@ -546,6 +546,11 @@ export const ConnectorIconsMap: Map<
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
 
   [
+    '.postgresql',
+    lazy(() => import(/* webpackChunkName: "connectorIconPostgresql" */ './specs/postgresql/icon')),
+  ],
+
+  [
     '.trend_vision_one',
     lazy(
       () =>
@@ -591,6 +596,19 @@ export const ConnectorIconsMap: Map<
   [
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
+  ],
+  [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
+  [
+    '.cisco_fmc',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
     '.f5_big_ip',

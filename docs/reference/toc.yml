@@ -79,6 +79,7 @@ toc:
           - file: connectors-kibana/xsoar-action-type.md
       - file: connectors-kibana/data-context-sources-connectors.md
         children:
+          - file: connectors-kibana/abnormal-security-action-type.md
           - file: connectors-kibana/abuseipdb-action-type.md
           - file: connectors-kibana/active-directory-action-type.md
           - file: connectors-kibana/alienvault-otx-action-type.md
@@ -106,6 +107,7 @@ toc:
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
+          - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
@@ -162,6 +164,7 @@ toc:
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
           - file: connectors-kibana/pingone-action-type.md
+          - file: connectors-kibana/postgresql-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
           - file: connectors-kibana/redis-action-type.md

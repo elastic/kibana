@@ -97,6 +97,8 @@ export interface InvestigationAgentTypeOptions {
   wikiEnabled: boolean;
   memoryEnabled?: boolean;
   decisionTreesEnabled?: boolean;
+  /** Checks whether alert-outcome tracking is turned on dynamically via feature flag. */
+  isAlertOutcomesEnabled?: () => boolean;
   /** Runs the post-execution optimize hook, so a round can change what later rounds read. */
   learningEnabled?: boolean;
   /** The agentic investigations plugin is enabled, so its tools are registered. */
@@ -176,7 +178,7 @@ const inheritConnectorIds = async ({
 /** Options of the Nightshift agent types that share the investigator's tools and hooks. */
 export type NightshiftAgentTypeOptions = Omit<
   InvestigationAgentTypeOptions,
-  'decisionTreesEnabled'
+  'decisionTreesEnabled' | 'isAlertOutcomesEnabled'
 >;
 
 /**
@@ -193,6 +195,7 @@ export const buildNightshiftAgentConfiguration = ({
   wikiEnabled,
   memoryEnabled = false,
   decisionTreesEnabled = false,
+  isAlertOutcomesEnabled,
   learningEnabled = true,
   investigationToolsEnabled,
   proposalsEnabled,
@@ -205,6 +208,8 @@ export const buildNightshiftAgentConfiguration = ({
   standalone?: boolean;
   /** Only the investigator passes this; the other agent types never hydrate or reinforce trees. */
   decisionTreesEnabled?: boolean;
+  /** Only the investigator tracks external alert outcomes in the post-execution optimize hook. */
+  isAlertOutcomesEnabled?: () => boolean;
 }): AgentTypeDefinition['baseConfiguration'] => {
   // Trees do not require Wiki or Memory, so any one of the three attaches the combined workflows.
   const contextWorkflows = wikiEnabled || memoryEnabled || decisionTreesEnabled;
@@ -250,7 +255,7 @@ export const buildNightshiftAgentConfiguration = ({
       // One post-hook. Decision-tree reinforcement is the tail phase of the combined optimize
       // workflow, so listing the reinforce workflow here as well would reinforce every round
       // twice — two ai.agent runs, up to 900s each, writing the same trees.
-      ...(contextWorkflows && learningEnabled
+      ...((contextWorkflows || isAlertOutcomesEnabled?.()) && learningEnabled
         ? { post_execution_workflow_ids: [optimizeWorkflowId] }
         : {}),
     }) satisfies AgentBaseConfiguration;

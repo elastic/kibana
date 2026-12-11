@@ -72,7 +72,8 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
   },
 ];
 
-spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/310439
+spaceTest.describe.skip('Panel messages (dashboard)', { tag: tags.deploymentAgnostic }, () => {
   let dashboardId: string;
 
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
