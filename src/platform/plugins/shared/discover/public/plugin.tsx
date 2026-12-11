@@ -50,7 +50,7 @@ import { initializeKbnUrlTracking } from './utils/initialize_kbn_url_tracking';
 import { defaultCustomizationContext } from './customizations/defaults';
 import {
   ACTION_ADD_DISCOVER_SESSION_PANEL,
-  ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER,
+  ACTION_OPEN_IN_DISCOVER,
   ACTION_VIEW_SAVED_SEARCH,
   LEGACY_LOG_STREAM_EMBEDDABLE,
 } from './embeddable/constants';
@@ -317,10 +317,10 @@ export class DiscoverPlugin implements Plugin<
 
     plugins.uiActions.addTriggerActionAsync(
       ON_OPEN_PANEL_MENU,
-      ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER,
+      ACTION_OPEN_IN_DISCOVER,
       async () => {
-        const { ExploreChangePointGridInDiscoverAction } = await getEmbeddableServices();
-        return new ExploreChangePointGridInDiscoverAction(core.application, this.locator!);
+        const { OpenInDiscoverAction } = await getEmbeddableServices();
+        return new OpenInDiscoverAction(core.application, this.locator!);
       }
     );
 
