@@ -603,6 +603,7 @@ export interface LeaderboardFilters {
   to: string;
   branch?: string;
   pipelines?: string[];
+  dataset_ids?: string[];
   include_local_runs: boolean;
   judge_model_id?: string;
   latest_runs_per_example?: number;

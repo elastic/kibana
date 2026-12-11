@@ -16,6 +16,7 @@ import {
   EuiSelect,
   type EuiComboBoxOptionOption,
 } from '@elastic/eui';
+import type { LeaderboardDataset } from '@kbn/evals-common';
 import { formatPercent } from './leaderboard_helpers';
 import * as i18n from './translations';
 
@@ -24,6 +25,8 @@ export interface LeaderboardFilters {
   branch: string;
   /** Selected CI pipeline slugs; every CI pipeline when empty. */
   pipelines: string[];
+  /** Selected dataset ids, in the order they were picked; every dataset when empty. */
+  datasets: string[];
   includeLocalRuns: boolean;
   latestRuns?: number;
   minCoverage: number;
@@ -33,6 +36,7 @@ export const DEFAULT_FILTERS: LeaderboardFilters = {
   days: 30,
   branch: 'main',
   pipelines: [],
+  datasets: [],
   includeLocalRuns: false,
   latestRuns: undefined,
   minCoverage: 0.8,
@@ -83,9 +87,28 @@ const BranchField: React.FC<{ branch: string; onChange: (branch: string) => void
   );
 };
 
+const buildDatasetOptions = (
+  datasets: LeaderboardDataset[],
+  selectedSuites: string[]
+): Array<EuiComboBoxOptionOption<string>> => {
+  const toOption = ({ datasetId, datasetName }: LeaderboardDataset) => ({
+    label: datasetName,
+    value: datasetId,
+  });
+  if (selectedSuites.length <= 1) {
+    return datasets.map(toOption);
+  }
+  return selectedSuites.map((suiteId) => ({
+    label: suiteId,
+    isGroupLabelOption: true,
+    options: datasets.filter((dataset) => dataset.suiteId === suiteId).map(toOption),
+  }));
+};
+
 export const LeaderboardFilterBar: React.FC<{
   availableSuites: string[];
   availablePipelines: string[];
+  availableDatasets: LeaderboardDataset[];
   selectedSuites: string[];
   onSuitesChange: (suites: string[]) => void;
   filters: LeaderboardFilters;
@@ -93,6 +116,7 @@ export const LeaderboardFilterBar: React.FC<{
 }> = ({
   availableSuites,
   availablePipelines,
+  availableDatasets,
   selectedSuites,
   onSuitesChange,
   filters,
@@ -132,6 +156,29 @@ export const LeaderboardFilterBar: React.FC<{
             selectedOptions={selectedSuites.map((suiteId) => ({ label: suiteId, value: suiteId }))}
             onChange={(selected) => onSuitesChange(selected.map(({ label }) => label))}
             data-test-subj="evalsLeaderboardSuites"
+          />
+        </EuiFormRow>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ width: 300 }}>
+        <EuiFormRow
+          label={<Label label={i18n.DATASETS_LABEL} tip={i18n.DATASETS_HELP} />}
+          fullWidth
+        >
+          <EuiComboBox
+            fullWidth
+            placeholder={i18n.DATASETS_PLACEHOLDER}
+            isDisabled={selectedSuites.length === 0}
+            options={buildDatasetOptions(availableDatasets, selectedSuites)}
+            selectedOptions={filters.datasets.map((datasetId) => ({
+              label:
+                availableDatasets.find((dataset) => dataset.datasetId === datasetId)?.datasetName ??
+                datasetId,
+              value: datasetId,
+            }))}
+            onChange={(selected) =>
+              set({ datasets: selected.flatMap(({ value }) => (value ? [value] : [])) })
+            }
+            data-test-subj="evalsLeaderboardDatasets"
           />
         </EuiFormRow>
       </EuiFlexItem>

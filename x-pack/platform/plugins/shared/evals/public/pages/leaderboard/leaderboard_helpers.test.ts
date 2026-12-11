@@ -114,6 +114,16 @@ describe('buildScorecardColumns with dataset grouping', () => {
     });
     expect(columns[2].value(model)).toEqual({ value: 0.4, examples: 7 });
   });
+
+  it('puts the picked datasets first, in the order they were picked', () => {
+    const columns = buildScorecardColumns('suite-a', evaluators, slices, true, ['orca']);
+
+    expect(columns.map(({ label, group }) => [group, label])).toEqual([
+      ['orca', 'goal_pass'],
+      ['golden', 'goal_pass'],
+      [undefined, 'truthfulness'],
+    ]);
+  });
 });
 
 describe('getCellIntensity', () => {

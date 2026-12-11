@@ -73,6 +73,22 @@ paths:
           description: >-
             Only count runs from these CI pipelines (Buildkite pipeline slugs).
             Every CI pipeline counts when omitted.
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of datasets instead.
+        - name: dataset_ids
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 1024
+          style: form
+          explode: true
+          description: >-
+            Only rank models on these datasets of the selected suites. Every
+            dataset counts when omitted.
         - name: include_local_runs
           in: query
           required: false
@@ -144,6 +160,13 @@ paths:
                     description: CI pipelines with scores in the time window, for the pipeline picker.
                     items:
                       type: string
+                  availableDatasets:
+                    type: array
+                    description: >-
+                      Datasets of the selected suites with scores in the window, before
+                      the dataset filter, for the dataset picker.
+                    items:
+                      $ref: '#/components/schemas/LeaderboardDataset'
                   availableModels:
                     type: array
                     description: >-
@@ -164,6 +187,7 @@ paths:
                   - headToHead
                   - availableSuites
                   - availablePipelines
+                  - availableDatasets
                   - availableModels
                   - bootstrapSamples
                   - truncated
@@ -211,6 +235,20 @@ components:
         - sliceId
         - mean
         - examples
+
+    LeaderboardDataset:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        datasetId:
+          type: string
+        datasetName:
+          type: string
+      required:
+        - suiteId
+        - datasetId
+        - datasetName
 
     LeaderboardEvaluator:
       type: object
