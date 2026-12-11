@@ -13,7 +13,6 @@ import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
   EuiHighlight,
   EuiInMemoryTable,
   EuiLink,
@@ -24,11 +23,11 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import type { VitalRatings } from '../../../../common/types/applications';
-import type { CoreWebVital, VitalRating } from '../../../../common/core_web_vitals';
+import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
-import { RATING_COLORS, RATING_LABELS } from '../../../utils/web_vitals';
 import { WebVitalValue } from '../../../components/web_vital_badges';
+import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -41,6 +40,8 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../hooks/use_visible_columns';
 import { APPLICATIONS_LABEL, LAST_SEEN_LABEL, SOURCE_LABELS } from '../../../labels';
 import type { ApplicationRow } from '../utils/filter_applications';
+import type { IngestColumnState } from '../components/ingest_column';
+import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 import { renderLastSeen } from '../components/render_last_seen';
 import {
   applicationColumnPreset,
@@ -50,9 +51,6 @@ import {
 
 // Long names shrink and truncate; the badges keep their size.
 const nameCss = css({ minWidth: 0 });
-
-/** In display order. */
-const VITAL_RATINGS: VitalRating[] = ['good', 'needsImprovement', 'poor'];
 
 const vitalTooltip = (
   sampleCount: number,
@@ -67,26 +65,7 @@ const vitalTooltip = (
         values: { sampleCount },
       })}
     </p>
-    {ratings && (
-      <EuiFlexGroup
-        data-test-subj="digitalExperienceVitalRatings"
-        direction="column"
-        gutterSize="xs"
-        responsive={false}
-      >
-        {VITAL_RATINGS.map((rating) => (
-          <EuiFlexGroup
-            key={rating}
-            justifyContent="spaceBetween"
-            gutterSize="l"
-            responsive={false}
-          >
-            <EuiHealth color={RATING_COLORS[rating]}>{RATING_LABELS[rating]}</EuiHealth>
-            <span>{formatPercent(ratings[rating])}</span>
-          </EuiFlexGroup>
-        ))}
-      </EuiFlexGroup>
-    )}
+    {ratings && <VitalRatingShares ratings={ratings} formatPercent={formatPercent} />}
   </>
 );
 
@@ -193,8 +172,6 @@ const FAILED_HTTP_COLUMN = i18n.translate('xpack.digitalExperience.applications.
   defaultMessage: 'Failed HTTP',
 });
 
-const SORT_BY_PAGE_LOADS = { sort: { field: 'pageLoads.count', direction: 'desc' } } as const;
-
 type OptionalColumnId =
   | 'errorRate'
   | 'lcp'
@@ -207,8 +184,8 @@ type OptionalColumnId =
   | 'lastSeen';
 
 /**
- * The columns the user can hide, in display order; the application and its page loads, which the
- * table is sorted by, are always shown.
+ * The columns the user can hide, in display order; the application, its ingest, which the table is
+ * sorted by, and its page loads are always shown.
  */
 const OPTIONAL_COLUMNS: Array<{ id: OptionalColumnId; label: string }> = [
   { id: 'errorRate', label: ERROR_RATE_COLUMN },
@@ -246,15 +223,21 @@ export function WebApplicationsTable({
   noItemsMessage,
   visibleColumns,
   onShowClassicData,
+  ingest,
+  activeAlertCounts,
 }: {
   items: ApplicationRow[];
   searchTerm: string;
   isLoading: boolean;
   /** Shown instead of rows: loading, an error, no match or no web data. */
   noItemsMessage: ReactNode;
+  /** The rows' ingest, which loads apart from them. */
+  ingest: IngestColumnState;
   visibleColumns: ReadonlySet<OptionalColumnId>;
   /** Shows the Classic RUM rows, from the badge of an application that has them too. */
   onShowClassicData: () => void;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -312,6 +295,26 @@ export function WebApplicationsTable({
                   {CLASSIC_DATA_BADGE}
                 </EuiBadge>
               </EuiToolTip>
+            </EuiFlexItem>
+          )}
+          {source === 'otel' && (activeAlertCounts?.[serviceName] ?? 0) > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge
+                data-test-subj="digitalExperienceApplicationActiveAlerts"
+                color="danger"
+                iconType="bell"
+                href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
+                  path: router.link('/{serviceName}/alerts', {
+                    path: { serviceName },
+                    query: { ...listQuery, source },
+                  }),
+                })}
+              >
+                {i18n.translate('xpack.digitalExperience.applications.activeAlertsBadge', {
+                  defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+                  values: { count: activeAlertCounts?.[serviceName] ?? 0 },
+                })}
+              </EuiBadge>
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
@@ -397,12 +400,23 @@ export function WebApplicationsTable({
 
     return [
       applicationColumn,
+      ingestColumn<ApplicationRow>(ingest),
       pageLoadsColumn,
       ...OPTIONAL_COLUMN_IDS.filter((id) => visibleColumns.has(id)).map(
         (id) => optionalColumns[id]
       ),
     ];
-  }, [application, router, listQuery, onShowClassicData, visibleColumns, searchTerm, formatters]);
+  }, [
+    application,
+    router,
+    listQuery,
+    onShowClassicData,
+    visibleColumns,
+    searchTerm,
+    formatters,
+    ingest,
+    activeAlertCounts,
+  ]);
 
   return (
     <EuiInMemoryTable<ApplicationRow>
@@ -416,7 +430,7 @@ export function WebApplicationsTable({
       scrollableInline
       stickyScrollbar
       pagination={true}
-      sorting={SORT_BY_PAGE_LOADS}
+      sorting={SORT_BY_INGEST}
       loading={isLoading}
       noItemsMessage={noItemsMessage}
     />

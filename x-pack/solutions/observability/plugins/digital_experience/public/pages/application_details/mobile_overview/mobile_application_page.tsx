@@ -5,17 +5,24 @@
  * 2.0.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiPageSection } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
-import type { ApplicationTabId, MobilePlatform } from '../../../../common/types/applications';
+import {
+  MOBILE_APPLICATION_TAB_IDS,
+  type ApplicationTabId,
+  type MobileApplicationTabId,
+  type MobilePlatform,
+} from '../../../../common/types/applications';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -23,10 +30,13 @@ import {
   OPEN_IN_DISCOVER_LABEL,
   PLATFORM_LABELS,
 } from '../../../labels';
+import { AlertsTab } from '../../alerts/alerts_tab';
+import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
+import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
-import { useMobileReleases } from './release_health/use_mobile_releases';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
@@ -39,10 +49,13 @@ const platformBadges = (platforms: MobilePlatform[]): AppHeaderBadge[] =>
     'data-test-subj': `digitalExperienceMobilePlatformBadge-${platform}`,
   }));
 
+const isMobileTab = (tab: ApplicationTabId): tab is MobileApplicationTabId =>
+  MOBILE_APPLICATION_TAB_IDS.some((id) => id === tab);
+
 /**
  * A mobile application's page, all its platforms: its header, with its platforms as badges and
- * Open in Discover as an action, as the Session page has it, and its Overview, its only
- * tab, which shows the KPIs and the release health the page fetches.
+ * Open in Discover as an action, as the Session page has it, and its Overview and Crashes tabs.
+ * The page fetches the KPIs for its platform badges and the Overview, refreshed from either tab.
  */
 export function MobileApplicationPage({
   serviceName,
@@ -53,23 +66,55 @@ export function MobileApplicationPage({
 }) {
   const history = useHistory();
   const applicationsHref = useApplicationsHref();
-  const { overviewHref, overviewPath } = useApplicationLinks(serviceName, SOURCE);
-  const shareAction = useShareAction({ serviceName, source: SOURCE, tab: 'overview' });
-  const discoverHref = useMobileDiscoverHref(serviceName);
+  const { overviewHref, overviewPath, crashesHref, alertsHref } = useApplicationLinks(
+    serviceName,
+    SOURCE
+  );
+  const tabHrefs: Record<MobileApplicationTabId, string> = {
+    overview: overviewHref,
+    crashes: crashesHref,
+    alerts: alertsHref,
+  };
+  // A web application's tab isn't one of this page's: its URL is replaced by the Overview's.
+  const tab: MobileApplicationTabId = isMobileTab(selectedTab) ? selectedTab : 'overview';
+  const shareAction = useShareAction({ serviceName, source: SOURCE, tab });
+  const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
-  const releasesState = useMobileReleases(serviceName);
-
-  // Any other tab's URL is replaced by the Overview's.
-  const isOverview = selectedTab === 'overview';
+  const { readyKey } = useMobileSummariesReady();
+  const { refresh: refreshKpis } = kpisState;
+  // Summaries built since the KPIs were read: read them again, and the tabs with them.
+  const refreshedKey = useRef(readyKey);
   useEffect(() => {
-    if (!isOverview) {
+    if (refreshedKey.current !== readyKey) {
+      refreshedKey.current = readyKey;
+      refreshKpis();
+    }
+  }, [readyKey, refreshKpis]);
+  const isUnsupportedTab = !isMobileTab(selectedTab);
+  const { environment } = useEnvironment();
+  const { value: osName } = useQueryParam('osName');
+  const { value: release } = useQueryParam('release');
+  const createAlertMenuItem = useCreateAlertMenuItem(
+    tab !== 'alerts' && !isUnsupportedTab
+      ? {
+          serviceName,
+          isMobile: true,
+          templateId: 'mobile_crash_free_sessions',
+          environment,
+          osName,
+          release,
+        }
+      : undefined
+  );
+  useEffect(() => {
+    if (isUnsupportedTab) {
       history.replace(overviewPath);
     }
-  }, [history, isOverview, overviewPath]);
+  }, [history, isUnsupportedTab, overviewPath]);
 
   useRouteBreadcrumb([
     { text: serviceName, href: overviewHref },
-    { text: APPLICATION_TAB_LABELS.overview },
+    { text: APPLICATION_TAB_LABELS[tab] },
   ]);
 
   return (
@@ -94,21 +139,26 @@ export function MobileApplicationPage({
                   },
                 ]
               : []),
+            ...(createAlertMenuItem ? [createAlertMenuItem] : []),
           ],
         }}
-        tabs={[
-          {
-            id: 'overview',
-            label: APPLICATION_TAB_LABELS.overview,
-            isSelected: true,
-            href: overviewHref,
-            'data-test-subj': 'digitalExperienceTab-overview',
-          },
-        ]}
+        tabs={MOBILE_APPLICATION_TAB_IDS.map((id) => ({
+          id,
+          label: APPLICATION_TAB_LABELS[id],
+          isSelected: id === tab,
+          href: tabHrefs[id],
+          'data-test-subj': `digitalExperienceTab-${id}`,
+        }))}
       />
-      {isOverview && (
+      {!isUnsupportedTab && (
         <EuiPageSection paddingSize="m" restrictWidth={false}>
-          <MobileOverview kpisState={kpisState} releasesState={releasesState} />
+          {tab === 'crashes' ? (
+            <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
+          ) : tab === 'alerts' ? (
+            <AlertsTab serviceName={serviceName} isMobile />
+          ) : (
+            <MobileOverview key={readyKey} serviceName={serviceName} kpisState={kpisState} />
+          )}
         </EuiPageSection>
       )}
     </>

@@ -7,8 +7,8 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { partitionFilterValues } from '../../../common/filter_values';
+import { matchedFilterValues } from '../../../common/page_url';
 import type { FacetBucket } from '../../../common/sessions';
-import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {
   isFreeTextFilter,
   OVERVIEW_FILTER_MAX_LENGTHS,
@@ -22,41 +22,12 @@ import {
 } from '../../../common/overview_filters';
 import { ENVIRONMENT_FIELDS, EVENT_NAVIGATION_TIMING } from '../../../common/otel_data';
 import {
-  DEVICE_DESKTOP_LABEL,
-  DEVICE_MOBILE_LABEL,
-  SOURCE_APP_VERSION_FIELDS,
-  SOURCE_MOBILE_FIELDS,
-  SOURCE_URL_FIELD,
-  SOURCE_URL_TEMPLATE_FIELD,
-} from '../../../common/otel_source_fields';
+  FIELD_VALUE_LABELS,
+  FILTER_SOURCE_FIELDS,
+  PAGE_PATH_FIELDS,
+} from '../../../common/overview_filter_fields';
 import { environmentFilter } from '../helpers/environment';
 import { eventCount } from './queries';
-
-/** What a field that is not a name says, per value: the device name of `browser.mobile`. */
-export const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = Object.fromEntries(
-  SOURCE_MOBILE_FIELDS.map((field) => [
-    field,
-    { true: DEVICE_MOBILE_LABEL, false: DEVICE_DESKTOP_LABEL },
-  ])
-);
-
-/**
- * The fields each filter reads, in priority order. The session summaries' lists come first, so a
- * browser, OS, device or country means the same in the Overview and the Sessions where they have
- * one; the device then falls back to `browser.mobile`.
- */
-export const FILTER_SOURCE_FIELDS: Record<OverviewFilterName, readonly string[]> = {
-  browser: SESSION_ATTRIBUTE_FIELDS.browser,
-  os: SESSION_ATTRIBUTE_FIELDS.os,
-  device: [...SESSION_ATTRIBUTE_FIELDS.device, ...SOURCE_MOBILE_FIELDS],
-  country: SESSION_ATTRIBUTE_FIELDS.countryIso,
-  appVersion: SOURCE_APP_VERSION_FIELDS,
-  // The route the app reports, like `/products/{slug}`, groups the URLs of a page; without one, as
-  // with an SDK that doesn't add routes, the page is its URL
-  pageUrl: [SOURCE_URL_TEMPLATE_FIELD, SOURCE_URL_FIELD],
-  // The text of the URL itself, which the route doesn't have
-  pageContains: [SOURCE_URL_FIELD],
-};
 
 /** The runtime field that coalesces the alternatives of a filter. */
 const runtimeFieldOf = (name: OverviewFilterName) => `digital_experience_filter_${name}`;
@@ -69,12 +40,39 @@ export const filterFieldOf = (name: OverviewFilterName): string =>
  * Takes the first non-empty value of the fields, like the session summaries do, so a
  * document with the same value in both scopes is counted once. Unmapped fields are skipped: the
  * OTel indices map only what their data had. A field with `params.labels` says its value in other
- * words, e.g. `true` as "Mobile"; a value without a label is skipped.
+ * words, e.g. `true` as "Mobile"; a value without a label is skipped. A field of
+ * `params.pathFields` is read as a page: its URL without the query string and the fragment (unless
+ * that is a route), as the ES|QL queries' `pagePathValue` does.
  */
 const COALESCE_SCRIPT = `
+  String pagePath(String url) {
+    StringBuilder kept = new StringBuilder();
+    boolean inQuery = false;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c == (char) '?') {
+        inQuery = true;
+      } else if (c == (char) '#') {
+        inQuery = false;
+      }
+      if (!inQuery) {
+        kept.append(c);
+      }
+    }
+    String path = kept.toString();
+    int hash = path.indexOf('#');
+    if (hash >= 0 && !(hash + 1 < path.length() && path.charAt(hash + 1) == (char) '/')) {
+      path = path.substring(0, hash);
+    }
+    return path;
+  }
+
   for (def field : params.fields) {
     if (doc.containsKey(field) && doc[field].size() > 0) {
       String value = doc[field].value.toString().trim();
+      if (params.pathFields.contains(field)) {
+        value = pagePath(value);
+      }
       def labels = params.labels.get(field);
       if (labels != null) {
         value = labels.getOrDefault(value, '');
@@ -96,7 +94,11 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
         type: 'keyword' as const,
         script: {
           source: COALESCE_SCRIPT,
-          params: { fields: [...FILTER_SOURCE_FIELDS[name]], labels: FIELD_VALUE_LABELS },
+          params: {
+            fields: [...FILTER_SOURCE_FIELDS[name]],
+            labels: FIELD_VALUE_LABELS,
+            pathFields: [...PAGE_PATH_FIELDS],
+          },
         },
       },
     ])
@@ -119,7 +121,9 @@ const filterClause = (
   name: OverviewFilterName,
   filters: OverviewFilters
 ): estypes.QueryDslQueryContainer[] => {
-  const { include, exclude } = partitionFilterValues(filters[name] ?? []);
+  const partitioned = partitionFilterValues(filters[name] ?? []);
+  const include = matchedFilterValues(name, partitioned.include);
+  const exclude = matchedFilterValues(name, partitioned.exclude);
   const field = filterFieldOf(name);
   if (isFreeTextFilter(name)) {
     return [

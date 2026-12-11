@@ -146,11 +146,13 @@ const getAutomationRunsQuery = (
 });
 
 const RUNS_PAGE_SIZE = 100;
+const RUN_ACTIVITY_POLL_INTERVAL_MS = 5_000;
 
 export const useAutomationRunsInRange = (
   id: string,
   startedAfter: string,
-  startedBefore: string
+  startedBefore: string,
+  selectedRunId?: string
 ) => {
   const investigationsClient = useKibana().services.nightshiftInvestigations?.investigationsClient;
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage, refetch, isLoading, isError } =
@@ -171,6 +173,17 @@ export const useAutomationRunsInRange = (
       },
       getNextPageParam: (lastPage, pages) =>
         pages.length * RUNS_PAGE_SIZE < lastPage.total ? pages.length + 1 : undefined,
+      refetchInterval: (result) =>
+        selectedRunId &&
+        result?.pages.some(({ runs }) =>
+          runs.some(
+            ({ id: runId, investigationExecutionId, status }) =>
+              status === 'running' &&
+              (runId === selectedRunId || investigationExecutionId === selectedRunId)
+          )
+        )
+          ? RUN_ACTIVITY_POLL_INTERVAL_MS
+          : false,
       retry: false,
     });
 
@@ -224,10 +237,27 @@ export const useAutomationsRunCounts = (
   }).data;
 };
 
+export const useAutomationsLastRuns = (enabled: boolean) => {
+  const investigationsClient = useKibana().services.nightshiftInvestigations?.investigationsClient;
+  return useQuery({
+    queryKey: [...AUTOMATIONS_QUERY_KEY, 'lastRuns'],
+    enabled: investigationsClient != null && enabled,
+    queryFn: async ({ signal }) => {
+      if (!investigationsClient) {
+        throw new Error('Nightshift investigations plugin is unavailable');
+      }
+      const { lastRuns } = await investigationsClient.fetch(
+        'GET /internal/nightshift/automations/last_runs',
+        { signal: signal ?? null }
+      );
+      return lastRuns;
+    },
+    retry: false,
+  });
+};
+
 type AutomationRunActivity =
   NightshiftInvestigationsAPIReturnType<'GET /internal/nightshift/automations/{id}/run_activity'>;
-const RUN_ACTIVITY_POLL_INTERVAL_MS = 5_000;
-
 export const useAutomationRunActivity = (
   automation: Pick<Automation, 'id' | 'isEnabled' | 'trigger' | 'runtime'>,
   { enabled = true }: { enabled?: boolean } = {}

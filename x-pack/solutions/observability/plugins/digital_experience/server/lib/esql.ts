@@ -25,8 +25,9 @@ const isUnknownIndexError = (error: unknown): boolean => {
 
 /**
  * The rows of an ES|QL query, traced as `operationName`; none when its indices don't exist.
- * A wildcard that matches nothing already answers with no rows; a concrete index name that doesn't
- * exist fails with "Unknown index" instead, which counts as no rows too.
+ * A wildcard that matches nothing has no columns, so a query that reads its fields fails with
+ * "Unknown column" unless it nullifies unmapped fields; a concrete index name that doesn't exist
+ * fails with "Unknown index" instead, which counts as no rows.
  * A failed shard fails the query, as partial counts would pass for complete ones.
  */
 export const runEsql = async <TRow extends object>(
@@ -58,10 +59,6 @@ export const runEsql = async <TRow extends object>(
     throw error;
   }
 };
-
-/** A field's value as the session summaries keep it: trimmed, and empty or `null` as missing. */
-export const cleanedValue = (field: string): string =>
-  `CASE(TRIM(TO_STRING(${field})) IN ("", "null"), null, TRIM(TO_STRING(${field})))`;
 
 /**
  * The documents of `[start, end)`, in `environment` when set, as an ES|QL `filter`. Half-open, so

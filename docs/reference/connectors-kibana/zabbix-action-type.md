@@ -11,9 +11,7 @@ applies_to:
 
 The Zabbix connector connects directly to a self-hosted Zabbix server's JSON-RPC API. It lets an agent read current problems and full event history, acknowledge and annotate problems, close and re-rank them, suppress noise, open and manage maintenance windows, and enable or disable hosts and triggers — without an operator opening the Zabbix frontend.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Overview
 

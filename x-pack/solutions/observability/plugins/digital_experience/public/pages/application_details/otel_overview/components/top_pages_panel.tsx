@@ -6,27 +6,31 @@
  */
 
 import React from 'react';
-import { EuiBasicTable, EuiLink } from '@elastic/eui';
+import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
+import type { OverviewFilters } from '../../../../../common/overview_filters';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../../../ebt_constants';
-import { loadTimeLabel, PAGE_LOADS_LABEL } from '../../../../labels';
+import { CREATE_ALERT_LABEL, loadTimeLabel, PAGE_LOADS_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import { pageListPagination } from '../../../../utils/page_list_pagination';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
+import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', {
   defaultMessage: 'Top pages',
@@ -34,7 +38,12 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'The ten pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one. Select a page to filter the Overview by it.',
+    'The pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one and by URL without its query string otherwise. Select a page to filter the Overview by it.',
+});
+
+const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
+  defaultMessage:
+    'The web vitals and JS errors of a page are matched to it by its route, which this app does not report, so they are left out.',
 });
 
 const PAGE_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.pageLabel', {
@@ -61,6 +70,7 @@ export function TopPagesPanel({
   isLoading,
   selectedUrls,
   onSelectPage,
+  alertContext,
 }: {
   pages: TopPage[];
   isLoading: boolean;
@@ -68,8 +78,10 @@ export function TopPagesPanel({
   selectedUrls: readonly string[];
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
+  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber } = useFormatters();
+  const { canManageRules } = useCreateAlert();
 
   const vitalColumn = (
     field: 'lcpP75Ms' | 'inpP75Ms' | 'clsP75',
@@ -152,23 +164,59 @@ export function TopPagesPanel({
         return jsErrors === null ? <EmptyCellValue /> : formatNumber(jsErrors);
       },
     },
+    ...(canManageRules && alertContext
+      ? [
+          {
+            name: '',
+            width: '40px',
+            align: 'right' as const,
+            render: (page: TopPage) => (
+              <CreateAlertIconButton
+                tooltip={i18n.translate(
+                  'xpack.digitalExperience.overview.topPages.createAlertForPage',
+                  {
+                    defaultMessage: 'Create alert for {page}',
+                    values: { page: toPagePath(page.url) ?? page.url },
+                  }
+                )}
+                ariaLabel={`${CREATE_ALERT_LABEL}: ${page.url}`}
+                data-test-subj="digitalExperienceTopPageCreateAlert"
+                prefill={{
+                  ...alertContext,
+                  templateId: 'web_vital',
+                  vital: 'lcp',
+                  filters: {
+                    ...alertContext.filters,
+                    pageUrl: [{ value: page.url, exclude: false }],
+                  },
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
+
+  // Signals are joined to a page by its route, which the page of an app without one is not: its
+  // key is a URL.
+  const hasNoRoutes = pages.length > 0 && pages.every(({ url }) => url.includes('://'));
 
   return (
     <DataPanel
       title={TITLE}
-      subtitle={SUBTITLE}
+      subtitle={hasNoRoutes ? `${SUBTITLE} ${NO_ROUTE_NOTE}` : SUBTITLE}
       isLoading={isLoading}
       isEmpty={pages.length === 0}
       emptyMessage={EMPTY_MESSAGE}
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewTopPages"
     >
-      <EuiBasicTable<TopPage>
+      <EuiInMemoryTable<TopPage>
         tableCaption={TITLE}
         items={pages}
         columns={columns}
         rowHeader="url"
+        pagination={pageListPagination(pages.length)}
         tableLayout="auto"
         // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
         scrollableInline

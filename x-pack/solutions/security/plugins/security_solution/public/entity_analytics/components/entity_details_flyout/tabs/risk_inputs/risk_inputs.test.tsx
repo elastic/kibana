@@ -13,7 +13,7 @@ import { EXPAND_ALERT_TEST_ID, RiskInputsTab } from './risk_inputs_tab';
 import { alertInputDataMock } from '../../mocks';
 import { RiskSeverity } from '../../../../../../common/search_strategy';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
-import { RiskScoreLeftPanelSubTab } from '../../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import { RiskScoreLeftPanelSubTab } from '../../../../../flyout_v2/shared/components/left_panel_header';
 
 const mockUseRiskContributingAlerts = jest
   .fn()
@@ -128,7 +128,7 @@ jest.mock('../../../../hooks/use_new_entity_analytics_page', () => ({
 
 const mockUseEntityFromStore = jest.fn().mockReturnValue({ entityRecord: null });
 
-jest.mock('../../../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => ({
+jest.mock('../../../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
   useEntityFromStore: (params: unknown) => mockUseEntityFromStore(params),
 }));
 
@@ -200,16 +200,16 @@ describe('RiskInputsTab', () => {
             data: [],
           }
         : isResolutionFilter(params)
-        ? {
-            loading: false,
-            error: false,
-            data: [],
-          }
-        : {
-            loading: false,
-            error: false,
-            data: [riskScore],
-          }
+          ? {
+              loading: false,
+              error: false,
+              data: [],
+            }
+          : {
+              loading: false,
+              error: false,
+              data: [riskScore],
+            }
     );
   });
 
@@ -1108,8 +1108,8 @@ describe('RiskInputsTab', () => {
       params?.skip
         ? { loading: false, error: false, data: [] }
         : isResolutionFilter(params)
-        ? { loading: false, error: false, data: [riskScore] }
-        : { loading: false, error: false, data: [] }
+          ? { loading: false, error: false, data: [riskScore] }
+          : { loading: false, error: false, data: [] }
     );
 
     const { getByRole } = render(
@@ -1147,8 +1147,8 @@ describe('RiskInputsTab', () => {
       params?.skip
         ? { loading: false, error: false, data: [] }
         : isResolutionFilter(params)
-        ? { loading: false, error: false, data: [riskScore] }
-        : { loading: false, error: false, data: [riskScore] }
+          ? { loading: false, error: false, data: [riskScore] }
+          : { loading: false, error: false, data: [riskScore] }
     );
 
     const { getByText, getByRole, getByTestId } = render(
@@ -1224,8 +1224,8 @@ describe('RiskInputsTab', () => {
       params?.skip
         ? { loading: false, error: false, data: [] }
         : isResolutionFilter(params)
-        ? { loading: false, error: false, data: [resolutionScore] }
-        : { loading: false, error: false, data: [entityScore] }
+          ? { loading: false, error: false, data: [resolutionScore] }
+          : { loading: false, error: false, data: [entityScore] }
     );
 
     const { getByText, getByTestId } = render(
@@ -1421,8 +1421,8 @@ describe('RiskInputsTab', () => {
         params?.skip
           ? { loading: false, error: false, data: [] }
           : isResolutionFilter(params)
-          ? { loading: false, error: false, data: [resolutionRiskScore] }
-          : { loading: false, error: false, data: [entityRiskScore] }
+            ? { loading: false, error: false, data: [resolutionRiskScore] }
+            : { loading: false, error: false, data: [entityRiskScore] }
       );
       mockUseRiskContributingAlerts.mockReturnValue({
         loading: false,
@@ -1779,8 +1779,8 @@ describe('RiskInputsTab', () => {
           params?.skip
             ? { loading: false, error: false, data: [] }
             : isResolutionFilter(params)
-            ? { loading: false, error: false, data: [resolutionRiskScore] }
-            : { loading: false, error: false, data: [riskScore] }
+              ? { loading: false, error: false, data: [resolutionRiskScore] }
+              : { loading: false, error: false, data: [riskScore] }
         );
       };
 

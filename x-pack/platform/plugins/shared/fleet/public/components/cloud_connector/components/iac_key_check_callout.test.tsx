@@ -64,7 +64,9 @@ describe('IacKeyCheckCallout', () => {
       />
     );
     expect(screen.getByText('CloudFormation stack update required')).toBeInTheDocument();
-    expect(screen.getByText(/generated without the permissions needed for/)).toBeInTheDocument();
+    // One message whether inputs were added or removed: the role must grant exactly what they need.
+    expect(screen.getByText(/needs have changed/)).toBeInTheDocument();
+    expect(screen.getByText(/grants only what the enabled inputs need/)).toBeInTheDocument();
     expect(screen.queryByText(/static/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/continue without updating/i)).not.toBeInTheDocument();
     expect(
@@ -202,6 +204,55 @@ describe('IacKeyCheckCallout', () => {
         screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
       );
       expect(onUpdateStack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // An edit that keeps its identity and inputs saves whatever the check says.
+  describe('optional update', () => {
+    const mismatch: VerifyCloudConnectorIacKeyResponse = {
+      matches: false,
+      reason: 'key_mismatch',
+      outcome: 'key_mismatch',
+      integrations: [],
+      deploymentId: STACK_ARN,
+    };
+
+    it('says an update is available, that Save works, and what can fail until it is applied', () => {
+      renderWithIntl(<IacKeyCheckCallout {...baseProps} result={mismatch} isUpdateOptional />);
+
+      expect(screen.getByText('CloudFormation stack update available')).toBeInTheDocument();
+      expect(screen.getByText(/You can save\./)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Collection for the affected inputs can fail until the stack is updated/)
+      ).toBeInTheDocument();
+      expect(screen.queryByText('CloudFormation stack update required')).not.toBeInTheDocument();
+      expect(screen.queryByText(/then complete setup/)).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
+      ).toBeInTheDocument();
+    });
+
+    it('points to the identity details without asking to come back when the stack ARN is unknown', () => {
+      renderWithIntl(
+        <IacKeyCheckCallout
+          {...baseProps}
+          result={{ ...mismatch, deploymentId: undefined }}
+          isUpdateOptional
+        />
+      );
+
+      expect(
+        screen.getByText(/Add the stack ARN from the identity's details in Fleet/)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/come back to complete setup/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the launched copy once the update has been launched', () => {
+      renderWithIntl(
+        <IacKeyCheckCallout {...baseProps} result={mismatch} isUpdateOptional updateLaunched />
+      );
+
+      expect(screen.getByText('CloudFormation stack update opened')).toBeInTheDocument();
     });
   });
 });

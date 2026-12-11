@@ -347,7 +347,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(skills.register).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'alertzero-action-discovery',
-          availability: expect.objectContaining({ cacheMode: 'none' }),
+          availability: expect.objectContaining({ cacheMode: 'space-user' }),
         })
       );
       expect(tools.register.mock.calls.map(([tool]) => tool.id)).toEqual([
@@ -518,6 +518,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           'alertzero.investigation.summarize',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
+          'alertzero.resolveRemoteIndexTargets',
           ...workerStepIds,
         ].sort()
       );

@@ -1,12 +1,12 @@
 {
-  "sha1": "a27157f1fa9d3529ff9cbbf433aab683cbb889dd",
+  "sha1": "33ddae4e396c61806549ee202aef04e1b5c48301",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "09db0f9b251af6a-62e78b299821a45",
-      "title": "Global setup",
+      "id": "09db0f9b251af6a-f9b99f9ae44f969",
+      "title": "Prepare Fleet for EDR response-action seeds",
       "expectedStatus": "passed",
       "tags": [],
       "location": {
@@ -41,6 +41,32 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_essentials_row_actions.spec.ts",
         "line": 32,
         "column": 35
+      }
+    },
+    {
+      "id": "6ba87989afab75a-9e17d723f9d746a",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as platform_engineer and endpoint_policy_manager does not offer Respond in the row actions as platform_engineer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_platform_engineer_endpoint_policy_manager.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "6ba87989afab75a-d4b1d817c583ffb",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as platform_engineer and endpoint_policy_manager does not offer Respond in the row actions as endpoint_policy_manager",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_platform_engineer_endpoint_policy_manager.spec.ts",
+        "line": 39,
+        "column": 22
       }
     },
     {

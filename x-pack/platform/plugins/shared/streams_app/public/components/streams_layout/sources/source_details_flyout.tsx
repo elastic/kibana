@@ -36,6 +36,9 @@ import type { SourcesController } from './sources_context';
 import { DeleteSourcesConfirmation } from './delete_sources_confirmation';
 import type { SourceApiKeyPrivilegeFailure } from './source_api_keys';
 
+const SOURCE_DETAILS_FLYOUT_WIDTH = 640;
+const SOURCE_DETAILS_FLYOUT_MIN_WIDTH = 384;
+
 const getSourceApiKeyPrivilegeHint = (
   failure: SourceApiKeyPrivilegeFailure,
   sourceId: string
@@ -73,6 +76,8 @@ interface SourceDetailsFlyoutProps {
   >;
   source: SourceViewModel;
   onClose: () => void;
+  onDelete?: (sourceId: string) => void;
+  isDeleteDisabled?: boolean;
   /** Hides API key management and deletion for users without the V2 manage privilege. */
   readOnly?: boolean;
 }
@@ -81,6 +86,8 @@ export const SourceDetailsFlyout = ({
   sources,
   source,
   onClose,
+  onDelete,
+  isDeleteDisabled = false,
   readOnly = false,
 }: SourceDetailsFlyoutProps) => {
   const {
@@ -131,7 +138,9 @@ export const SourceDetailsFlyout = ({
         ownFocus
         aria-labelledby={flyoutTitleId}
         onClose={onClose}
-        size="s"
+        size={SOURCE_DETAILS_FLYOUT_WIDTH}
+        resizable
+        minWidth={SOURCE_DETAILS_FLYOUT_MIN_WIDTH}
         data-test-subj="streamsSourceDetailsFlyout"
       >
         <EuiFlyoutHeader hasBorder>
@@ -277,6 +286,7 @@ export const SourceDetailsFlyout = ({
           <EuiFlyoutFooter>
             <EuiButton
               color="danger"
+              isDisabled={isDeleteDisabled}
               onClick={() => setIsConfirmingDelete(true)}
               data-test-subj="streamsSourceDeleteButton"
             >
@@ -290,9 +300,10 @@ export const SourceDetailsFlyout = ({
       {isConfirmingDelete && (
         <DeleteSourcesConfirmation
           count={1}
+          mapRemovalName={onDelete ? sourceName : undefined}
           onCancel={() => setIsConfirmingDelete(false)}
           onConfirm={() => {
-            deleteSource(source.id);
+            (onDelete ?? deleteSource)(source.id);
             setIsConfirmingDelete(false);
             onClose();
           }}

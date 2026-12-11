@@ -73,7 +73,11 @@ export const AlertEpisodeTimelineHeatmapsSection = ({
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeTimelineHeatmapsSection">
       <React.Suspense fallback={<HeatmapSkeleton />}>
-        <AlertEpisodeAlertTimeline eventRows={eventRows ?? []} compressed={compressed} />
+        <AlertEpisodeAlertTimeline
+          key={episodeId}
+          eventRows={eventRows ?? []}
+          compressed={compressed}
+        />
       </React.Suspense>
     </EuiPanel>
   );

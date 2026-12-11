@@ -32,7 +32,7 @@ import { isFormulaIndexPatternColumn } from './formula';
 import { getColumnOrder } from '../../layer_helpers';
 
 /** @internal **/
-export function getManagedId(mainId: string, index: number) {
+function getManagedId(mainId: string, index: number) {
   return `${mainId}X${index}`;
 }
 
@@ -283,10 +283,10 @@ function generateFormulaColumns(
   columns[id] = {
     ...column,
     label: !column.customLabel
-      ? formula ??
+      ? (formula ??
         i18n.translate('xpack.lens.indexPattern.formulaLabel', {
           defaultMessage: 'Formula',
-        })
+        }))
       : column.label,
     references: !isValid ? [] : [getManagedId(id, extracted.length - 1)],
     params: {

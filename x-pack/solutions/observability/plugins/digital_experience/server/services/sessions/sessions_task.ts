@@ -17,21 +17,37 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  sessionsSummariesEarliest,
+  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
 import {
-  createSessionsIndex,
+  getSessionsIndices,
+  oldestSessionsWeek,
   putSessionsIndexTemplate,
-  sessionsIndexExists,
+  sessionsIndexTemplateExists,
 } from './sessions_index';
-import type { SessionsPlatform } from './sessions_platforms';
+import { withKibanaUrl, type SessionsPlatform } from './sessions_platforms';
+import {
+  floorToBucket,
+  isHourlyProbeDue,
+  isRecentProbeDue,
+  mergeBucketCounts,
+  pruneBucketCounts,
+  reconcileDirtyBuckets,
+  reconcileRecentBuckets,
+  type BucketReconcileState,
+} from './reconcile_buckets';
 import {
   INITIAL_WINDOW_MS,
   summarizeSessions,
+  syncWatermark,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** No window starts after this much of a run, so it ends well before its timeout. */
 const RUN_BUDGET_MS = 45 * 1000;
@@ -41,6 +57,18 @@ const RUN_BUDGET_MS = 45 * 1000;
  * window without end.
  */
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
+
+/**
+ * A run this long makes the next ones skip the work that only reflects late events sooner: the
+ * 10-minute probe, and waiting for Elasticsearch to refresh what they write. The hourly probe
+ * still runs with what a run has left, so late events are reflected within the hour. They go back
+ * to it once a run takes no longer than `FAST_RUN_MS`, so runs near the line don't switch back and
+ * forth.
+ */
+export const SLOW_RUN_MS = 30 * 1000;
+export const FAST_RUN_MS = 15 * 1000;
+
+/** The expired summaries are deleted at most this often, not on every run. */
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
 export const RECONCILE_MS = MOBILE_SESSIONS_RECONCILE_HOURS * 60 * 60 * 1000;
@@ -69,6 +97,17 @@ const stateSchemaV1 = schema.object({
    * by enabling sessions again isn't taken for invalid while a run of the old one finishes.
    */
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * When the oldest week the run still has starts, or `null` before any is written. Readers bound
+   * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
+   */
+  summariesFrom: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * The first event the first run, the last rebuild, or the last run that skipped ahead of a stale
+   * checkpoint summarized. Readers use it to tell where the summaries really start, because those
+   * runs begin mid-week, at the lookback.
+   */
+  summarizedFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -81,18 +120,31 @@ const reconcilingStateSchemaV1 = stateSchemaV1.extends({
   lastReconcileStartedAt: schema.maybe(schema.nullable(schema.string())),
 });
 
-/** A task's state; the browser task's has none of the reconcile fields. */
-export type SessionsTaskState = TypeOf<typeof reconcilingStateSchemaV1>;
+const bucketReconcileFields = {
+  /** Observed raw event counts per fixed bucket start (epoch ms), pruned to the horizon. */
+  bucketCounts: schema.maybe(schema.recordOf(schema.string(), schema.number())),
+  /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
+  bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
+  lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** When the recent probe, over the newest buckets, last ran. */
+  lastRecentProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** How long the last run took. */
+  lastRunMs: schema.maybe(schema.number()),
+  /** True while runs are slow, from `SLOW_RUN_MS` until one takes no longer than `FAST_RUN_MS`. */
+  slowRuns: schema.maybe(schema.boolean()),
+};
+
+/** The state of a platform's task that probes bucket event counts for late arrivals. */
+const bucketReconcileStateSchemaV1 = stateSchemaV1.extends(bucketReconcileFields);
+
+const allTaskStateSchemaV1 = reconcilingStateSchemaV1.extends(bucketReconcileFields);
+
+/** A task's state across platforms. */
+export type SessionsTaskState = TypeOf<typeof allTaskStateSchemaV1>;
 type ReconcileState = Pick<
   SessionsTaskState,
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
 >;
-
-/** The sessions settings the task runs with. */
-export interface SessionsTaskSettings extends SessionsSettings {
-  /** Summary queries run at once. */
-  concurrency: number;
-}
 
 export interface RunSessionsTaskParams {
   platform: SessionsPlatform;
@@ -106,6 +158,8 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
+  /** Bounds how far back the run summarizes: retention deletes whatever is older. */
+  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -217,6 +271,7 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
+  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -241,31 +296,94 @@ export const runSessionsTask = async ({
   const started = Date.now();
   // A deleted index, or a new version, is rebuilt from the lookback, also after a failed run.
   let rebuild = state.version !== platform.version;
+  let outcome: { state: SessionsTaskState; runAt?: Date };
+  let summarizingFailed = false;
+  let oldestWeek: number | null = null;
   try {
-    // The template has to be in place before the index is created, or the index gets dynamic
-    // mappings and nothing repairs it until the next version. Put it while rebuilding, and
-    // whenever the index is missing, which covers a template that was deleted by hand.
-    if (rebuild || !(await sessionsIndexExists(esClient, platform, signal))) {
+    // Elasticsearch creates a week's index on the first write to it, so the template has to be
+    // in place before any of them, or that index takes dynamic mappings and nothing repairs them
+    // until the next version. Put it while rebuilding, and whenever it is missing, which covers
+    // one deleted by hand.
+    if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    const created = await createSessionsIndex(esClient, platform, signal);
-    rebuild = rebuild || created;
+    for (const companion of platform.companions) {
+      if (rebuild || !(await sessionsIndexTemplateExists(internalClient, companion, signal))) {
+        await putSessionsIndexTemplate(internalClient, companion, signal);
+      }
+    }
+    const indices = await getSessionsIndices(esClient, platform, signal);
+    // The weeks of this version are the only ones holding its summaries, so the oldest of them
+    // answers both what readers may ask for and whether any are left; the listing also returns
+    // other versions' weeks and anything else sharing the prefix.
+    oldestWeek = oldestSessionsWeek(indices, platform.indexBase);
+    // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
+    // all never has one and nothing has gone missing. Having had weeks and having none now has:
+    // the checkpoint then stands for summaries that are no longer there. A single week going
+    // missing is not a drop either, as retention takes weeks away by design. A companion's weeks
+    // aren't checked: retention empties the crash groups of an app that stopped crashing.
+    rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
+    // Summarizing an event that retention would delete as soon as it was written only makes work
+    // for both tasks, and the week holding it would come straight back after every drop.
+    const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
+    const bucketConfig = platform.bucketReconcile;
+    const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
+    // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
+    // point, so the regular pass doesn't pass events by before they land. Only near the events:
+    // a run still catching up doesn't reach the sync delay anyway.
+    // While runs are slow, they leave out what only reflects late events sooner.
+    const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
+    const until =
+      bucketConfig && !rebuild && state.caughtUp === true
+        ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
+        : undefined;
     const result = await summarizeSessions({
       platform,
       esClient,
       signal,
       now,
-      checkpoint: rebuild ? null : state.checkpoint ?? null,
-      windowMs: rebuild ? INITIAL_WINDOW_MS : state.windowMs ?? INITIAL_WINDOW_MS,
+      checkpoint: rebuild ? null : (state.checkpoint ?? null),
+      earliest,
+      windowMs: rebuild ? INITIAL_WINDOW_MS : (state.windowMs ?? INITIAL_WINDOW_MS),
       budgetMs: RUN_BUDGET_MS,
       timeLimitMs: RUN_TIME_LIMIT_MS,
       concurrency,
       logger,
       maxRows,
+      ...(trackBuckets && bucketConfig
+        ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
+        : {}),
+      ...(until !== undefined ? { until } : {}),
+      // A probe later in the run diffs against what the pass writes inside its horizon, which
+      // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
+      // about half a second a write. Not while runs are slow, which a wait on every write slows
+      // further.
+      ...(bucketConfig &&
+      !rebuild &&
+      !slowRuns &&
+      state.caughtUp === true &&
+      (isHourlyProbeDue(state, bucketConfig, now) || isRecentProbeDue(state, bucketConfig, now))
+        ? { waitForRefreshAfter: now - bucketConfig.horizonMs }
+        : {}),
     });
+
+    // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
+    // a refresh: failing to list them keeps the weeks found before, not the run's work.
+    if (rebuild || oldestWeek === null) {
+      try {
+        oldestWeek = oldestSessionsWeek(
+          await getSessionsIndices(esClient, platform, signal),
+          platform.indexBase
+        );
+      } catch (error) {
+        logger.debug(
+          `Could not list the ${platform.label} weeks after the run: ${describeError(error)}`
+        );
+      }
+    }
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
     if (caughtUp && state.caughtUp !== true) {
@@ -273,6 +391,7 @@ export const runSessionsTask = async ({
     }
 
     let reconcileState: ReconcileState = {};
+    let bucketState: BucketReconcileState = {};
     let reconcileError: string | null = null;
     if (platform.reconcile) {
       // A rebuild reads every event anyway, so the first pass waits for the interval after it.
@@ -297,6 +416,7 @@ export const runSessionsTask = async ({
               signal,
               now,
               checkpoint: pass.from,
+              earliest,
               until: Date.parse(pass.until),
               rebuildUntil: Date.parse(result.checkpoint),
               windowMs: pass.windowMs,
@@ -318,12 +438,134 @@ export const runSessionsTask = async ({
           logErrorChange(logger, platform, state, reconcileError);
         }
       }
+    } else if (bucketConfig) {
+      const checkpointMs = Date.parse(result.checkpoint);
+      const horizonFromMs = floorToBucket(
+        checkpointMs - bucketConfig.horizonMs,
+        bucketConfig.bucketMs
+      );
+      bucketState =
+        rebuild || !state.bucketTrackedFrom
+          ? {
+              bucketCounts: {},
+              bucketTrackedFrom: null,
+              lastReconcileProbeAt: null,
+              lastRecentProbeAt: null,
+            }
+          : {
+              bucketCounts: pruneBucketCounts(
+                mergeBucketCounts(state.bucketCounts, result.observedBucketCounts ?? {}),
+                horizonFromMs
+              ),
+              bucketTrackedFrom: state.bucketTrackedFrom,
+              lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+              lastRecentProbeAt: state.lastRecentProbeAt ?? null,
+            };
+      const elapsed = Date.now() - started;
+      if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
+        // One probe a run: the hourly one when due, or else the recent one when due and the run has
+        // its budget left, also when the hourly one failed.
+        let probed = false;
+        try {
+          const reconciled = await reconcileDirtyBuckets({
+            platform,
+            config: bucketConfig,
+            state: bucketState,
+            esClient,
+            checkpointMs,
+            now,
+            budgetMs: RUN_BUDGET_MS - elapsed,
+            timeLimitMs: RUN_TIME_LIMIT_MS - elapsed,
+            concurrency,
+            logger,
+            maxRows,
+            signal,
+          });
+          bucketState = reconciled.state;
+          probed = reconciled.probed;
+          // How often events arrive late enough to need this is not known yet; this says so.
+          if (reconciled.dirtyBuckets > 0) {
+            logger.info(
+              `${platform.label}: the hourly probe found events arrived late in ${
+                reconciled.dirtyBuckets
+              } buckets; rebuilt ${reconciled.rebuiltSessions} sessions${
+                reconciled.finished ? '' : ', the rest are left for the next run'
+              }.`
+            );
+          }
+        } catch (error) {
+          reconcileError = describeError(error);
+          logErrorChange(logger, platform, state, reconcileError);
+        }
+        if (
+          !probed &&
+          !slowRuns &&
+          isRecentProbeDue(bucketState, bucketConfig, now) &&
+          RUN_BUDGET_MS - (Date.now() - started) >= bucketConfig.recentBudgetMs
+        ) {
+          // The hourly probe covers whatever this one misses, so its failure is only a warning
+          // and waits for its next turn instead of retrying every run.
+          try {
+            const recent = await reconcileRecentBuckets({
+              platform,
+              config: bucketConfig,
+              state: bucketState,
+              esClient,
+              checkpointMs,
+              now,
+              budgetMs: bucketConfig.recentBudgetMs,
+              concurrency,
+              logger,
+              maxRows,
+              signal,
+            });
+            bucketState = recent.state;
+            if (recent.dirtyBuckets > 0) {
+              logger.debug(
+                `${platform.label}: the recent probe found events arrived late in ${
+                  recent.dirtyBuckets
+                } buckets; rebuilt ${recent.rebuiltSessions} sessions${
+                  recent.skippedBuckets > 0
+                    ? `, left ${recent.skippedBuckets} too busy to diff to the hourly probe`
+                    : ''
+                }${recent.finished ? '' : ', stopped at its budget'}.`
+              );
+            }
+          } catch (error) {
+            bucketState = { ...bucketState, lastRecentProbeAt: at };
+            logger.warn(
+              `${platform.label}: the recent probe for late events failed, its buckets wait for the next probe: ${describeError(
+                error
+              )}`
+            );
+          }
+        }
+      }
     }
 
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
-    return {
+    // A checkpoint older than the earliest event to summarize is skipped ahead of, which leaves a
+    // gap after the summaries before it, so they only hold every session from where this run began.
+    const skippedAhead =
+      state.checkpoint != null && Date.parse(result.from) > Date.parse(state.checkpoint);
+    const runMs = Date.now() - started;
+    const nextSlowRuns = slowRuns ? runMs > FAST_RUN_MS : runMs >= SLOW_RUN_MS;
+    if (bucketConfig && nextSlowRuns !== slowRuns) {
+      logger.info(
+        nextSlowRuns
+          ? `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs skip the 10-minute probe for late events and the refresh waits until one takes ${
+              FAST_RUN_MS / 1000
+            }s or less; the hourly probe still runs.`
+          : `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs probe for late events every 10 minutes again.`
+      );
+    }
+    outcome = {
       state: {
         version: platform.version,
         checkpoint: result.checkpoint,
@@ -334,20 +576,42 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
+        summarizedFrom:
+          rebuild || !state.checkpoint || skippedAhead
+            ? result.from
+            : (state.summarizedFrom ?? null),
         ...reconcileState,
+        ...bucketState,
+        ...(bucketConfig ? { lastRunMs: runMs, slowRuns: nextSlowRuns } : {}),
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),
     };
   } catch (error) {
+    summarizingFailed = true;
     const message = describeError(error);
     const unauthorized = isResponseError(error) && error.statusCode === 401;
     logErrorChange(logger, platform, state, message);
-    return {
+    outcome = {
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
-        ...(rebuild ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS } : {}),
+        ...(rebuild
+          ? {
+              checkpoint: null,
+              caughtUp: false,
+              windowMs: INITIAL_WINDOW_MS,
+              summarizedFrom: null,
+              ...(platform.bucketReconcile
+                ? {
+                    bucketCounts: {},
+                    bucketTrackedFrom: null,
+                    lastReconcileProbeAt: null,
+                    lastRecentProbeAt: null,
+                  }
+                : {}),
+            }
+          : {}),
         lastRunAt: at,
         lastError: { message, at },
         apiKeyInvalid: unauthorized,
@@ -355,6 +619,22 @@ export const runSessionsTask = async ({
       },
     };
   }
+
+  // What readers can ask the summaries for follows the weeks that are there, not the period that
+  // should have left them: a period raised, or retention turned off, reaches no further than the
+  // weeks already dropped, and grows back as new ones are written. A run that failed keeps what
+  // the last one recorded, as it may not have listed the indices at all. The retention task runs
+  // this one as soon as it drops a week, so the bound never names one that has gone.
+  if (summarizingFailed) {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    state: {
+      ...outcome.state,
+      summariesFrom: oldestWeek === null ? null : new Date(oldestWeek).toISOString(),
+    },
+  };
 };
 
 /**
@@ -370,8 +650,17 @@ export const withConfiguredInterval = (
     ? result
     : { state: result.state, schedule: { interval: frequency } };
 
-/** Kibana memory each summary query in flight holds, about. */
-const MB_PER_SUMMARY_QUERY = 50;
+/**
+ * Kibana memory a window's session ids hold, about: one hash range of 100,000 (6 MB) and the response
+ * it came in, as a window queries a range only when it needs more.
+ */
+const MB_FOR_SESSION_IDS = 10;
+/**
+ * Kibana memory each summary query in flight holds, at most, about: a batch of 5,000 browser
+ * sessions held 8 MB, and one whose rows reach 10,000, as applications share session ids, twice
+ * that and the text of its response.
+ */
+const MB_PER_SUMMARY_QUERY = 20;
 /** The most memory Task Manager budgets a task of each cost for, about. */
 const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
   [TaskCost.Normal, 50],
@@ -381,12 +670,13 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers the summary queries in flight, so one is an ordinary task, the default of two a
- * large one, and up to the maximum of four an extra large one. A task type's cost is fixed at
- * registration, so it follows the configured concurrency rather than a single run's.
+ * memory covers a window's ids and the summary queries in flight. A concurrency of one or the
+ * default of two is an ordinary task, and three or the maximum of four a large one. A companion's
+ * rows are few and written page by page, so they add no cost. A task type's cost is fixed at
+ * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {
-  const mb = concurrency * MB_PER_SUMMARY_QUERY;
+  const mb = MB_FOR_SESSION_IDS + concurrency * MB_PER_SUMMARY_QUERY;
   return TASK_COST_MB.find(([, budget]) => mb <= budget)?.[0] ?? TaskCost.ExtraLarge;
 };
 
@@ -394,21 +684,31 @@ export const taskCostOf = (concurrency: number): TaskCost => {
  * Registers the task that builds a platform's session summaries with ES|QL. It runs with the API
  * key Task Manager granted on behalf of the user who enabled sessions, never as the internal user,
  * so it only summarizes what that user can read. Only the index template is the internal user's.
+ * It reads its settings at the start of every run, so settings saved in the app apply from the
+ * next.
  */
 export const registerSessionsTask = ({
   platform,
   core,
   logger,
   taskManager,
-  settings,
+  configuredConcurrency,
+  getSettings,
 }: {
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
   taskManager: TaskManagerSetupContract;
-  settings: SessionsTaskSettings;
+  /** kibana.yml's concurrency, which sets the task's cost. */
+  configuredConcurrency: number;
+  /** The settings saved in the app over kibana.yml's; never fails. */
+  getSettings: () => Promise<SessionsSettings>;
 }): void => {
-  const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
+  const stateSchema = platform.reconcile
+    ? reconcilingStateSchemaV1
+    : platform.bucketReconcile
+      ? bucketReconcileStateSchemaV1
+      : stateSchemaV1;
   taskManager.registerTaskDefinitions({
     [platform.taskType]: {
       title: platform.taskTitle,
@@ -416,13 +716,14 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      cost: taskCostOf(settings.concurrency),
+      cost: taskCostOf(configuredConcurrency),
       stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
+          const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
-            platform,
+            platform: withKibanaUrl(platform, coreStart.http.basePath.publicBaseUrl),
             state: taskInstance.state,
             esClient: fakeRequest
               ? coreStart.elasticsearch.client.asScoped(fakeRequest).asCurrentUser
@@ -432,13 +733,10 @@ export const registerSessionsTask = ({
             signal,
             logger,
             now: Date.now(),
-            concurrency: settings.concurrency,
+            concurrency,
+            retention,
           });
-          return withConfiguredInterval(
-            result,
-            taskInstance.schedule?.interval,
-            settings.frequency
-          );
+          return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },
       }),
     },

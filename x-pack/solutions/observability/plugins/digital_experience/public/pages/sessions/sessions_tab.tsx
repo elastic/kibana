@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
   EuiButton,
@@ -19,6 +19,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
@@ -32,17 +33,21 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useTimeRange } from '../../hooks/use_time_range';
+import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useIndices } from '../../hooks/use_indices';
+import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsKpis } from './components/sessions_kpis';
 import {
+  EnableError,
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
+  SessionsRetentionErrorCallout,
   SessionsStatusCallout,
 } from './components/sessions_status_prompts';
-import { TurnOffSessionsButton } from './components/turn_off_sessions_button';
 import {
   SESSIONS_HIDDEN_BY_DEFAULT,
   SESSIONS_OPTIONAL_COLUMNS,
@@ -52,6 +57,7 @@ import {
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 
 /** The attribute EDOT Browser stamps on every span and log of a session. */
@@ -172,14 +178,11 @@ function SessionsList({
   source,
   status,
   onRefreshStatus,
-  headerAction,
 }: {
   serviceName: string;
   source: ApplicationSource;
   status: SessionsStatus;
   onRefreshStatus: () => void;
-  /** Shown beside how fresh the sessions are. */
-  headerAction?: ReactNode;
 }) {
   const { rebuilding } = status;
   const formatters = useFormatters();
@@ -190,7 +193,8 @@ function SessionsList({
   const { sessionHref } = useApplicationLinks(serviceName, source);
   // The list's state goes along to the session, so its Sessions breadcrumb leads back to it.
   const sessionsQuery = pickSessionsListQuery(query);
-  const toSessionHref = (sessionId: string) => sessionHref(sessionId, sessionsQuery);
+  const toSessionHref = (sessionId: string, focus?: SessionDetailFocus) =>
+    sessionHref(sessionId, sessionsQuery, focus);
   const { visibleColumns, setVisibleColumns } = useVisibleColumns({
     storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
     columnIds: SESSIONS_OPTIONAL_COLUMN_IDS,
@@ -260,20 +264,16 @@ function SessionsList({
     <>
       <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <SessionsFreshness status={status} formatters={formatters} />
-            </EuiFlexItem>
-            {headerAction && <EuiFlexItem grow={false}>{headerAction}</EuiFlexItem>}
-          </EuiFlexGroup>
+          <SessionsFreshness status={status} formatters={formatters} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <TimeRangePicker onRefresh={refreshAll} />
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
-        retentionDays={response?.retentionDays ?? status.retentionDays}
+        retentionDays={status.retentionDays}
         rangeStart={rangeStart}
         formatters={formatters}
       />
@@ -287,6 +287,8 @@ function SessionsList({
             sessionsWithJsErrors={response?.kpis.sessionsWithJsErrors}
             sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
             sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
+            sessionsWithReplay={response?.kpis.sessionsWithReplay}
+            sessionsWithoutUser={response?.kpis.sessionsWithoutUser}
             hasActiveFilters={hasActiveFilters}
             isLoading={loading}
             formatters={formatters}
@@ -327,21 +329,22 @@ function SessionsList({
 export function SessionsTab({
   serviceName,
   source,
+  onOpenSettings,
 }: {
   serviceName: string;
   source: ApplicationSource;
+  /** Opens the session summaries settings, for users who manage sessions in every space. */
+  onOpenSettings?: () => void;
 }) {
-  const {
-    status,
-    error,
-    refresh,
-    enable,
-    enabling,
-    enableError,
-    disable,
-    disabling,
-    disableError,
-  } = useSessionsStatus();
+  const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
+  // Sessions this cluster doesn't build can still be read from the remote clusters that do.
+  const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
+    useRemoteClustersStatusState();
+  const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
+  // Under cross-project search the linked projects' summaries are read by routing, and there is no
+  // list of clusters to ask which have them: the list can't be told empty before it is read.
+  const { isCrossProjectSearch, isLoading: isIndicesLoading } = useIndices();
+  const readsOtherSummaries = clustersWithSummaries.length > 0 || isCrossProjectSearch;
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -369,28 +372,72 @@ export function SessionsTab({
   if (!status) {
     return statusLoadingPrompt;
   }
-  if (!status.installed) {
+  // Not the prompt for a moment while the remote clusters' status is on its way.
+  if (!status.installed && !readsOtherSummaries && (isRemoteStatusLoading || isIndicesLoading)) {
+    return statusLoadingPrompt;
+  }
+  if (!status.installed && !readsOtherSummaries) {
     return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} />
+      {status.installed ? (
+        <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      ) : (
+        <KbnInfoCallout
+          data-test-subj="digitalExperienceSessionsRemoteOnly"
+          size="s"
+          title={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyTitle', {
+                  defaultMessage: 'This project builds no sessions of its own',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+                  defaultMessage: 'This cluster builds no sessions of its own',
+                })
+          }
+          text={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyText', {
+                  defaultMessage: 'Showing the sessions of the linked projects.',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+                  defaultMessage:
+                    'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+                  values: {
+                    count: clustersWithSummaries.length,
+                    clusters: clustersWithSummaries.join(', '),
+                  },
+                })
+          }
+          actionProps={
+            enableProps.canEnable
+              ? {
+                  primary: {
+                    children: i18n.translate('xpack.digitalExperience.sessions.remoteOnlyEnable', {
+                      defaultMessage: 'Turn on sessions here',
+                    }),
+                    isLoading: enabling,
+                    onClick: enable,
+                    'data-test-subj': 'digitalExperienceSessionsRemoteOnlyEnable',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ENABLE_SESSIONS,
+                      element: SESSIONS_EBT_ELEMENTS.ENABLE,
+                    }),
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
+      {!status.installed && enableError && <EnableError error={enableError} />}
       <SessionsList
         serviceName={serviceName}
         source={source}
         status={status}
         onRefreshStatus={refresh}
-        headerAction={
-          canManage && !status.disabled ? (
-            <TurnOffSessionsButton
-              onDisable={disable}
-              disabling={disabling}
-              disableError={disableError}
-            />
-          ) : undefined
-        }
       />
     </>
   );

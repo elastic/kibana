@@ -53,11 +53,14 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/config'
   - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/liquid-engine'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
 fileGroups:
