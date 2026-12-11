@@ -91,5 +91,6 @@ export interface WorkflowsExtensionsPublicPluginSetupDeps {}
 /**
  * Dependencies for the public plugin start phase.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface WorkflowsExtensionsPublicPluginStartDeps {}
+export interface WorkflowsExtensionsPublicPluginStartDeps {
+  actions: unknown;
+}

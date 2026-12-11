@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/actions-plugin/server';
 import type { CustomRequestHandlerContext, KibanaRequest } from '@kbn/core/server';
 import type {
   ManagedWorkflowsSystemApiProvider,
@@ -123,7 +124,9 @@ export type ServerStepDefinitionOrLoader<
 /**
  * Dependencies for the server plugin start phase.
  */
-export type WorkflowsExtensionsServerPluginStartDeps = Record<string, never>;
+export interface WorkflowsExtensionsServerPluginStartDeps {
+  actions: ActionsPluginStartContract;
+}
 
 export type WorkflowsExtensionsRequestHandlerContext = CustomRequestHandlerContext<{
   workflows: WorkflowsApiRequestHandlerContext;

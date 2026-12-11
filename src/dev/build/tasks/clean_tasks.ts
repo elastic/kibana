@@ -102,6 +102,9 @@ export const CleanExtraFilesFromModules: Task = {
           // prebuilt Thick-mode binaries; the Oracle connector uses Thin mode, which loads none of them
           '**/oracledb/build',
 
+          // optional ssh2 crypto binding; the connector runs on the pure JavaScript implementation
+          '**/ssh2/lib/protocol/crypto/build',
+
           // linters
           '**/.eslintrc',
           '**/.eslintrc.js',

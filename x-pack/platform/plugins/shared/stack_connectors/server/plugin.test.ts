@@ -26,7 +26,9 @@ describe('Stack Connectors Plugin', () => {
     let coreSetup: ReturnType<typeof coreMock.createSetup>;
 
     beforeEach(() => {
-      context = coreMock.createPluginInitializerContext();
+      context = coreMock.createPluginInitializerContext({
+        sshHost: { allowLegacyAlgorithms: false },
+      });
       mockParseExperimentalConfigValue.mockReturnValue({
         ...experimentalFeaturesMock,
       });
@@ -189,7 +191,7 @@ describe('Stack Connectors Plugin', () => {
       });
 
       // SubAction Connectors
-      expect(actionsSetup.registerSubActionConnectorType).toHaveBeenCalledTimes(15);
+      expect(actionsSetup.registerSubActionConnectorType).toHaveBeenCalledTimes(16);
       expect(actionsSetup.registerSubActionConnectorType).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({
@@ -286,7 +288,9 @@ describe('Stack Connectors Plugin', () => {
 
   describe('Elastic Cloud trial detection (isElasticCloudTrial)', () => {
     const setupPlugin = (cloud?: CloudSetup) => {
-      const context = coreMock.createPluginInitializerContext();
+      const context = coreMock.createPluginInitializerContext({
+        sshHost: { allowLegacyAlgorithms: false },
+      });
       mockParseExperimentalConfigValue.mockReturnValue({ ...experimentalFeaturesMock });
       const plugin = new StackConnectorsPlugin(context);
 

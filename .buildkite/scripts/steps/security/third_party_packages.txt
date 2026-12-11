@@ -85,6 +85,7 @@ bump-cli
 @types/oracledb
 @types/pg
 monaco-marker-data-provider
+ssh2
 @opentelemetry/core
 @opentelemetry/resources
 @opentelemetry/sdk-metrics

@@ -15,6 +15,8 @@ jest.mock('./steps', () => ({
 
 const { registerInternalStepDefinitions } = jest.requireMock('./steps');
 
+const mockSetupDeps = {} as any;
+
 const createPlugin = () => {
   const initContext = coreMock.createPluginInitializerContext();
   return new WorkflowsExtensionsPublicPlugin(initContext);
@@ -32,14 +34,15 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
   describe('setup', () => {
     it('calls registerInternalStepDefinitions', () => {
       const plugin = createPlugin();
-      plugin.setup(coreMock.createSetup(), {});
+      plugin.setup(coreMock.createSetup(), mockSetupDeps);
 
       expect(registerInternalStepDefinitions).toHaveBeenCalledTimes(1);
+      expect(registerInternalStepDefinitions).toHaveBeenCalledWith(expect.anything());
     });
 
     it('returns registerStepDefinition that delegates to step registry', () => {
       const plugin = createPlugin();
-      const setup = plugin.setup(coreMock.createSetup(), {});
+      const setup = plugin.setup(coreMock.createSetup(), mockSetupDeps);
 
       const definition = { id: 'test.step' } as any;
       setup.registerStepDefinition(definition);
@@ -50,7 +53,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
 
     it('returns registerTriggerDefinition that delegates to trigger registry', () => {
       const plugin = createPlugin();
-      const setup = plugin.setup(coreMock.createSetup(), {});
+      const setup = plugin.setup(coreMock.createSetup(), mockSetupDeps);
 
       const definition = { id: 'test.trigger' } as any;
       setup.registerTriggerDefinition(definition);
@@ -62,11 +65,11 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
   describe('start', () => {
     it('returns step registry accessors', () => {
       const plugin = createPlugin();
-      const setup = plugin.setup(coreMock.createSetup(), {});
+      const setup = plugin.setup(coreMock.createSetup(), mockSetupDeps);
       const definition = { id: 'my.step' } as any;
       setup.registerStepDefinition(definition);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       expect(start.hasStepDefinition('my.step')).toBe(true);
       expect(start.getStepDefinition('my.step')).toEqual(
@@ -80,11 +83,11 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
 
     it('returns trigger registry accessors', () => {
       const plugin = createPlugin();
-      const setup = plugin.setup(coreMock.createSetup(), {});
+      const setup = plugin.setup(coreMock.createSetup(), mockSetupDeps);
       const definition = { id: 'my.trigger' } as any;
       setup.registerTriggerDefinition(definition);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       expect(start.hasTriggerDefinition('my.trigger')).toBe(true);
       expect(start.getTriggerDefinition('my.trigger')).toEqual(
@@ -97,8 +100,8 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
 
     it('isReady resolves when both registries have settled', async () => {
       const plugin = createPlugin();
-      plugin.setup(coreMock.createSetup(), {});
-      const start = plugin.start(coreMock.createStart(), {});
+      plugin.setup(coreMock.createSetup(), mockSetupDeps);
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       // No async loaders registered, should resolve immediately
       await expect(start.isReady()).resolves.toBeUndefined();
@@ -106,7 +109,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
 
     it('isReady waits for async step loaders', async () => {
       const plugin = createPlugin();
-      const setup = plugin.setup(coreMock.createSetup(), {});
+      const setup = plugin.setup(coreMock.createSetup(), mockSetupDeps);
 
       let resolveLoader!: (def: any) => void;
       const loaderPromise = new Promise<any>((resolve) => {
@@ -114,7 +117,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       });
       setup.registerStepDefinition(() => loaderPromise);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       let ready = false;
       const readyPromise = start.isReady().then(() => {
@@ -139,7 +142,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
         Promise.resolve([{ id: 'first.step' }, { id: 'second.step' }] as PublicStepDefinition[])
       );
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
       await start.isReady();
 
       expect(start.hasStepDefinition('first.step')).toBe(true);
@@ -160,7 +163,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       );
       setup.registerStepDefinition(() => Promise.resolve(undefined));
 
-      plugin.start(coreMock.createStart(), {});
+      plugin.start(coreMock.createStart(), { actions: {} });
 
       const stepIds = await window.__workflowsExtensionsTestBridge?.getStepDefinitionIds();
       expect(stepIds).toEqual(['sync.step', 'async.step']);
@@ -169,7 +172,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
     it('is removed on stop', () => {
       const plugin = createPlugin();
       plugin.setup(coreMock.createSetup(), {});
-      plugin.start(coreMock.createStart(), {});
+      plugin.start(coreMock.createStart(), { actions: {} });
       expect(window.__workflowsExtensionsTestBridge).toBeDefined();
 
       plugin.stop();

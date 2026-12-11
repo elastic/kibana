@@ -195,7 +195,7 @@ pageLoadAssetSize:
   share: 379
   shared-core: 343301
   shared-misc: 155260
-  shared-packages: 6693571
+  shared-packages: 7455214
   shared-plugins: 13536562
   shared-solution-packages: 386709
   significantEvents: 4439
@@ -238,5 +238,5 @@ pageLoadAssetSize:
   visualizationListing: 1488
   visualizations: 1147
   watcher: 5497
-  workflowsExtensions: 38186
+  workflowsExtensions: 42020
   workflowsManagement: 41800

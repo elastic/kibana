@@ -21,6 +21,10 @@ const ALLOWED_PROD_NATIVE_MODULES = new Map([
     'oracledb',
     'Ships prebuilt Thick-mode binaries; the Oracle connector uses Thin mode (pure JS), which loads none of them',
   ],
+  [
+    'ssh2',
+    'Optional native crypto binding. The SSH Host connector uses the pure JavaScript implementation when the binding is absent',
+  ],
 ]);
 
 // Checks if a given path contains a native module or not recursively

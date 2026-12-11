@@ -179,6 +179,7 @@ toc:
           - file: connectors-kibana/snowflake-action-type.md
           - file: connectors-kibana/solarwinds-platform-action-type.md
           - file: connectors-kibana/sophos-central-action-type.md
+          - file: connectors-kibana/ssh-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
           - file: connectors-kibana/tavily-action-type.md
           - file: connectors-kibana/threatq-action-type.md

@@ -31,11 +31,14 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/logging'
   - '@kbn/core-http-common'
+  - '@kbn/connector-schemas'
+  - '@kbn/actions-plugin'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:
