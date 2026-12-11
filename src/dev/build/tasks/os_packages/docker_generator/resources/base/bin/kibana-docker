@@ -511,6 +511,12 @@ kibana_vars=(
     serverless
 )
 
+# TEST ONLY (do not merge): can the image override the control plane's CDN URL?
+echo "cdn-url-test: SERVER_CDN_URL from environment: ${SERVER_CDN_URL:-<unset>}" >&2
+echo "cdn-url-test: args: $*" >&2
+grep -rn "cdn" /usr/share/kibana/config/ >&2 || echo "cdn-url-test: no cdn in config dir" >&2
+export SERVER_CDN_URL="https://storage.googleapis.com/kibana-cdn-prod"
+
 longopts=''
 for kibana_var in ${kibana_vars[*]}; do
     # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'
