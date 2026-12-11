@@ -50,11 +50,13 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
   const localIndex = 'metrics-endpoint.metadata_current_default*';
   const remoteIndex = '*:metrics-endpoint.metadata_current_default*';
   const sourceWithRemote = [localIndex, remoteIndex, '.fleet-agents*'];
+  // What Fleet sets on every transform before installing it
+  const fleetMeta = { managed_by: 'fleet', managed: true, package: { name: 'endpoint' } };
 
   const buildTransform = (index: string | string[]): TransformArg =>
     ({
       installationName: 'endpoint.metadata_united-default-9.5.0-prerelease.1',
-      content: { source: { index } },
+      content: { source: { index }, _meta: { ...fleetMeta } },
     }) as unknown as TransformArg;
 
   beforeEach(() => {
@@ -79,6 +81,7 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
 
       expect(transform.content.source?.index).toEqual([localIndex, '.fleet-agents*']);
       expect(transform.content._meta).toEqual({
+        ...fleetMeta,
         fleet_removed_remote_source_indices: [remoteIndex],
       });
       expect(isPackageUsingRemoteElasticsearchOutputMock).not.toHaveBeenCalled();
@@ -93,19 +96,19 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(transform.content.source?.index).toEqual([remoteIndex]);
-      expect(transform.content._meta).toBeUndefined();
+      expect(transform.content._meta).toEqual(fleetMeta);
       expect(logger.info).not.toHaveBeenCalled();
     });
 
     it('does nothing when the transform content has no source index', async () => {
       const transform = {
         installationName: 'endpoint.metadata_united-default-9.5.0-prerelease.1',
-        content: {},
+        content: { _meta: { ...fleetMeta } },
       } as unknown as TransformArg;
 
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
-      expect(transform.content).toEqual({});
+      expect(transform.content).toEqual({ _meta: fleetMeta });
       expect(logger.info).not.toHaveBeenCalled();
     });
   });
@@ -117,14 +120,13 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
 
     it('strips remote entries and records them in _meta when no Defend policy uses a remote ES output', async () => {
       const transform = buildTransform([...sourceWithRemote]);
-      transform.content._meta = { managed: true };
 
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(isPackageUsingRemoteElasticsearchOutputMock).toHaveBeenCalledWith('endpoint');
       expect(transform.content.source?.index).toEqual([localIndex, '.fleet-agents*']);
       expect(transform.content._meta).toEqual({
-        managed: true,
+        ...fleetMeta,
         fleet_removed_remote_source_indices: [remoteIndex],
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -139,7 +141,7 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(transform.content.source?.index).toEqual(sourceWithRemote);
-      expect(transform.content._meta).toBeUndefined();
+      expect(transform.content._meta).toEqual(fleetMeta);
       expect(logger.info).not.toHaveBeenCalled();
     });
 
@@ -152,8 +154,25 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
       expect(transform.content.source?.index).toEqual([localIndex, '.fleet-agents*']);
       expect(transform.content._meta).toEqual({
+        ...fleetMeta,
         fleet_removed_remote_source_indices: [remoteIndex],
       });
+    });
+
+    it('does not touch the metadata_united transform of another package', async () => {
+      const transform = {
+        installationName: 'my_endpoint.metadata_united-default-1.0.0',
+        content: {
+          source: { index: [...sourceWithRemote] },
+          _meta: { ...fleetMeta, package: { name: 'my_endpoint' } },
+        },
+      } as unknown as TransformArg;
+
+      await removeUnusedRemoteClusterSourceIndices(transform, logger);
+
+      expect(transform.content.source?.index).toEqual(sourceWithRemote);
+      expect(transform.content._meta).toEqual({ ...fleetMeta, package: { name: 'my_endpoint' } });
+      expect(isPackageUsingRemoteElasticsearchOutputMock).not.toHaveBeenCalled();
     });
 
     it('does not touch transforms other than the Defend metadata_united transform', async () => {
@@ -178,7 +197,7 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(transform.content.source?.index).toEqual(index);
-      expect(transform.content._meta).toBeUndefined();
+      expect(transform.content._meta).toEqual(fleetMeta);
       expect(isPackageUsingRemoteElasticsearchOutputMock).not.toHaveBeenCalled();
     });
 
@@ -188,7 +207,7 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(transform.content.source?.index).toEqual([remoteIndex]);
-      expect(transform.content._meta).toBeUndefined();
+      expect(transform.content._meta).toEqual(fleetMeta);
       expect(isPackageUsingRemoteElasticsearchOutputMock).not.toHaveBeenCalled();
     });
   });

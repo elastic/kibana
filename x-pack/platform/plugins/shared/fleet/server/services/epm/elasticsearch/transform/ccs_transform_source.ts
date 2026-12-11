@@ -16,17 +16,23 @@ import { appContextService } from '../../../app_context';
 import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
 
 // The only transform that ships a cross-cluster (`*:`) source today is Elastic Defend's
-// `metadata_united`, so the strip below is scoped to it by name. The fragment matches both
-// the v1 (`endpoint.metadata_united-…`) and v2 (`logs-endpoint.metadata_united-…`) ids.
+// `metadata_united`. The strip below is scoped to it by package and name to keep the blast
+// radius minimal — this is a temporary bridge until per-environment transform variants land
+// (a `_meta.environments`-gated install). The fragment matches both the v1
+// (`endpoint.metadata_united-…`) and v2 (`logs-endpoint.metadata_united-…`) ids.
 const DEFEND_METADATA_UNITED_TRANSFORM_ID_FRAGMENT = 'endpoint.metadata_united-';
 
 /**
  * Minimal shape of a transform being installed that this module needs. Kept structural so
- * this module does not depend on `install.ts`.
+ * this (temporary) module does not depend on `install.ts`.
  */
 interface InstallableTransform {
   installationName: string;
-  content: { source?: { index?: string | string[] }; _meta?: Record<string, unknown> };
+  content: {
+    source?: { index?: string | string[] };
+    // Set by Fleet (`getESAssetMetadata`) before the transform is installed
+    _meta?: Record<string, unknown> & { package?: { name?: string } };
+  };
 }
 
 const shouldKeepRemoteSources = async (
@@ -58,7 +64,11 @@ export const removeUnusedRemoteClusterSourceIndices = async (
   transform: InstallableTransform,
   logger: Logger
 ): Promise<void> => {
-  if (!transform.installationName.includes(DEFEND_METADATA_UNITED_TRANSFORM_ID_FRAGMENT)) {
+  // The id fragment alone also matches other packages, e.g. an uploaded `my_endpoint`
+  if (
+    transform.content._meta?.package?.name !== FLEET_ENDPOINT_PACKAGE ||
+    !transform.installationName.includes(DEFEND_METADATA_UNITED_TRANSFORM_ID_FRAGMENT)
+  ) {
     return;
   }
   const source = transform.content?.source;
