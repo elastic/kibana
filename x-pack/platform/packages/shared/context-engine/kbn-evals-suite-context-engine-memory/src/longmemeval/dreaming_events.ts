@@ -146,16 +146,18 @@ const stageDetails = ({
 
 const createCostEvaluator = ({
   name,
+  direction,
   pick,
   details,
 }: {
   name: string;
+  direction: DreamingEventsEvaluator['direction'];
   pick: (output: DreamingEventsOutput) => number | null | undefined;
   details: (output: DreamingEventsOutput) => Record<string, unknown>;
 }): DreamingEventsEvaluator => ({
   name,
   kind: 'CODE',
-  direction: 'minimize',
+  direction,
   evaluate: async ({ output }) => {
     if (output.taskStatus !== 'ok') {
       return { score: null, label: 'unavailable' };
@@ -178,8 +180,10 @@ export const totalCostUsd = ({
     : null;
 
 /**
- * The cost of each stage and of both, lower is better, so a run that costs more shows as worse.
- * The tokens, and what dreaming wrote, are in the metadata of the stage they belong to.
+ * The cost of each stage and of both. Only dreaming is the memory's to move, so it alone has a
+ * direction, lower being better. The answering round is mostly the harness's, and the total is the
+ * bill, so both are shown but never judged as a regression. The tokens, and what dreaming wrote,
+ * are in the metadata of the stage they belong to.
  *
  * Each stage is named for who owns it. Dreaming is the memory's own spend. Answering is the Agent
  * Builder agent's round, so its prompt, tools and loop are the harness's, and the recall results it
@@ -188,6 +192,7 @@ export const totalCostUsd = ({
 export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   createCostEvaluator({
     name: DREAMING_EVENTS_DREAMING_COST_EVALUATOR,
+    direction: 'minimize',
     pick: (output) => output.dreamingSpend?.costUsd,
     details: (output) => ({
       component: 'memory',
@@ -198,6 +203,7 @@ export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   }),
   createCostEvaluator({
     name: DREAMING_EVENTS_ANSWERING_COST_EVALUATOR,
+    direction: 'neutral',
     pick: (output) => output.answeringSpend?.costUsd,
     details: ({ answeringSpend, answeringCalls, traceId }) => ({
       component: 'agent_builder',
@@ -208,6 +214,7 @@ export const createCostEvaluators = (): DreamingEventsEvaluator[] => [
   }),
   createCostEvaluator({
     name: DREAMING_EVENTS_TOTAL_COST_EVALUATOR,
+    direction: 'neutral',
     pick: totalCostUsd,
     details: ({ priceTableVersion, attempts, discardedCostUsd }) => ({
       priceTableVersion,

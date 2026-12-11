@@ -154,7 +154,11 @@ describe('cost evaluators', () => {
     dreamingSpend: spend({ inputTokens: 164_641, outputTokens: 14_683, costUsd: 1.05 }),
     answeringSpend: spend({ inputTokens: 81_482, outputTokens: 209, costUsd: 0.37 }),
     dreamingDurationMs: 90_000,
-    answeringCalls: { llmCalls: 2, toolCalls: 1, lastCallInputTokens: 51_104 },
+    answeringCalls: {
+      llmCalls: 2,
+      toolCalls: 1,
+      lastCallInputTokens: 51_104,
+    },
     traceId: 'trace-1',
     priceTableVersion: '2026-11-11',
     attempts: 2,
@@ -169,7 +173,12 @@ describe('cost evaluators', () => {
       'agent-builder-answering-cost-usd',
       'total-cost-usd',
     ]);
-    expect(evaluators.every(({ direction }) => direction === 'minimize')).toBe(true);
+    // Only dreaming is the memory's to move, so only it is judged as a regression.
+    expect(evaluators.map(({ direction }) => direction)).toEqual([
+      'minimize',
+      'neutral',
+      'neutral',
+    ]);
     expect((await evaluateWith(byName('memory-dreaming-cost-usd'), withSpend)).score).toBe(1.05);
     expect((await evaluateWith(byName('agent-builder-answering-cost-usd'), withSpend)).score).toBe(
       0.37
