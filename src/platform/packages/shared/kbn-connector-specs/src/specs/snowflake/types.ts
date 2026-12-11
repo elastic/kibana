@@ -13,6 +13,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 const MAX_IDENTIFIER_LENGTH = 255;
 // https://docs.snowflake.com/en/user-guide/query-size-limits
 const MAX_QUERY_TEXT_BYTES = 1024 * 1024;
+// A quoted identifier, an unquoted one, or a positional `$1`. Snowflake's spec spells the same
+// rule with its alternatives anchored unevenly, which would accept a quoted name with anything
+// after it.
+const SNOWFLAKE_IDENTIFIER = /^("([^"]|"")+"|[a-zA-Z_][a-zA-Z0-9_$]*|\$[0-9]+)$/;
+const QUOTED_NAME_HINT =
+  'Wrap a name with characters other than letters, digits, _ and $ in double quotes, e.g. `"my-db"`.';
 const MAX_BINDING_VALUE_LENGTH = 1_048_576;
 const MAX_BINDING_KEY_LENGTH = 10;
 // https://docs.snowflake.com/en/sql-reference/parameters#query-tag
@@ -90,30 +96,34 @@ export const ExecuteStatementInputSchema = lazySchema(() =>
     database: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Database to use for execution. Case-sensitive — must match the value returned by SHOW DATABASES. If omitted, uses the user default (DEFAULT_NAMESPACE).'
+        `Database to use for execution. Case-sensitive — must match the value returned by SHOW DATABASES. If omitted, uses the user default (DEFAULT_NAMESPACE). ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Schema to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_NAMESPACE).'
+        `Schema to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_NAMESPACE). ${QUOTED_NAME_HINT}`
       ),
     warehouse: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Warehouse to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_WAREHOUSE).'
+        `Warehouse to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_WAREHOUSE). ${QUOTED_NAME_HINT}`
       ),
     role: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Role to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_ROLE).'
+        `Role to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_ROLE). ${QUOTED_NAME_HINT}`
       ),
     bindings: z
       .record(z.string().max(MAX_BINDING_KEY_LENGTH), BindingValueSchema)
@@ -161,30 +171,34 @@ export const RunQueryInputSchema = lazySchema(() =>
     database: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Database to use for execution. Case-sensitive — must match the value returned by SHOW DATABASES. If omitted, uses the user default (DEFAULT_NAMESPACE).'
+        `Database to use for execution. Case-sensitive — must match the value returned by SHOW DATABASES. If omitted, uses the user default (DEFAULT_NAMESPACE). ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Schema to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_NAMESPACE).'
+        `Schema to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_NAMESPACE). ${QUOTED_NAME_HINT}`
       ),
     warehouse: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Warehouse to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_WAREHOUSE).'
+        `Warehouse to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_WAREHOUSE). ${QUOTED_NAME_HINT}`
       ),
     role: z
       .string()
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .optional()
       .describe(
-        'Role to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_ROLE).'
+        `Role to use for execution. Case-sensitive. If omitted, uses the user default (DEFAULT_ROLE). ${QUOTED_NAME_HINT}`
       ),
     bindings: z
       .record(z.string().max(MAX_BINDING_KEY_LENGTH), BindingValueSchema)
@@ -309,8 +323,9 @@ export const ListSchemasInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name (e.g. "PROD_DB") whose schemas to list. Use listDatabases to discover available databases.'
+        `Case-sensitive database name (e.g. "PROD_DB") whose schemas to list. Use listDatabases to discover available databases. ${QUOTED_NAME_HINT}`
       ),
   })
 );
@@ -326,15 +341,17 @@ export const ListTablesInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the schema. Use listDatabases to discover available databases.'
+        `Case-sensitive database name containing the schema. Use listDatabases to discover available databases. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name whose tables to list (e.g. "PUBLIC"). Use listSchemas to discover available schemas.'
+        `Case-sensitive schema name whose tables to list (e.g. "PUBLIC"). Use listSchemas to discover available schemas. ${QUOTED_NAME_HINT}`
       ),
     history: z
       .boolean()
@@ -356,15 +373,17 @@ export const ListViewsInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the schema. Use listDatabases to discover available databases.'
+        `Case-sensitive database name containing the schema. Use listDatabases to discover available databases. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name whose views to list (e.g. "PUBLIC"). Use listSchemas to discover available schemas.'
+        `Case-sensitive schema name whose views to list (e.g. "PUBLIC"). Use listSchemas to discover available schemas. ${QUOTED_NAME_HINT}`
       ),
   })
 );
@@ -380,22 +399,25 @@ export const DescribeTableInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the table (e.g. "PROD_DB"). Must match the value returned by listDatabases.'
+        `Case-sensitive database name containing the table (e.g. "PROD_DB"). Must match the value returned by listDatabases. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name containing the table (e.g. "PUBLIC"). Must match the value returned by listSchemas.'
+        `Case-sensitive schema name containing the table (e.g. "PUBLIC"). Must match the value returned by listSchemas. ${QUOTED_NAME_HINT}`
       ),
     name: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive table name (e.g. "ORDERS"). Must match the value returned by listTables. Returns columns (name, type, nullable, default, comment), clustering keys, row count, and other metadata.'
+        `Case-sensitive table name (e.g. "ORDERS"). Must match the value returned by listTables. Returns columns (name, type, nullable, default, comment), clustering keys, row count, and other metadata. ${QUOTED_NAME_HINT}`
       ),
   })
 );
@@ -411,22 +433,25 @@ export const DescribeViewInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the view. Must match the value returned by listDatabases.'
+        `Case-sensitive database name containing the view. Must match the value returned by listDatabases. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name containing the view. Must match the value returned by listSchemas.'
+        `Case-sensitive schema name containing the view. Must match the value returned by listSchemas. ${QUOTED_NAME_HINT}`
       ),
     name: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive view name. Must match the value returned by listViews. Returns the view definition, columns, and the underlying query text.'
+        `Case-sensitive view name. Must match the value returned by listViews. Returns the view definition, columns, and the underlying query text. ${QUOTED_NAME_HINT}`
       ),
   })
 );
@@ -445,15 +470,17 @@ export const ListCortexSearchServicesInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the schema. Use listDatabases to discover available databases.'
+        `Case-sensitive database name containing the schema. Use listDatabases to discover available databases. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name whose Cortex Search services to list. Use listSchemas to discover available schemas.'
+        `Case-sensitive schema name whose Cortex Search services to list. Use listSchemas to discover available schemas. ${QUOTED_NAME_HINT}`
       ),
   })
 );
@@ -465,22 +492,25 @@ export const CortexSearchInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive database name containing the Cortex Search service. Use listDatabases or listCortexSearchServices to discover.'
+        `Case-sensitive database name containing the Cortex Search service. Use listDatabases or listCortexSearchServices to discover. ${QUOTED_NAME_HINT}`
       ),
     schema: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive schema name containing the Cortex Search service. Use listCortexSearchServices to discover.'
+        `Case-sensitive schema name containing the Cortex Search service. Use listCortexSearchServices to discover. ${QUOTED_NAME_HINT}`
       ),
     serviceName: z
       .string()
       .min(1)
       .max(MAX_IDENTIFIER_LENGTH)
+      .regex(SNOWFLAKE_IDENTIFIER)
       .describe(
-        'Case-sensitive name of the Cortex Search service to query. Use listCortexSearchServices to discover available services.'
+        `Case-sensitive name of the Cortex Search service to query. Use listCortexSearchServices to discover available services. ${QUOTED_NAME_HINT}`
       ),
     query: z
       .string()

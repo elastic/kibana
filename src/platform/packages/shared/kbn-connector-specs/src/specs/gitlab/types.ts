@@ -185,6 +185,7 @@ export const ListMergeRequestsInputSchema = lazySchema(() =>
       .describe('Filter by source branch name. Example: "feature/my-branch".'),
     targetBranch: z
       .string()
+      .min(1)
       .max(200)
       .optional()
       .describe('Filter by target branch name. Example: "main".'),
@@ -240,6 +241,7 @@ export const GetFileInputSchema = lazySchema(() =>
       ),
     ref: z
       .string()
+      .min(1)
       .max(200)
       .optional()
       .describe(
@@ -286,6 +288,7 @@ export const ListPipelinesInputSchema = lazySchema(() =>
     projectId: projectIdField(),
     ref: z
       .string()
+      .min(1)
       .max(200)
       .optional()
       .describe('Filter pipelines by branch or tag name. Example: "main".'),
@@ -503,6 +506,7 @@ export const UpdateMergeRequestInputSchema = lazySchema(() =>
         .describe('Transition the MR state: "close" to close it, "reopen" to reopen it.'),
       targetBranch: z
         .string()
+        .min(1)
         .max(200)
         .optional()
         .describe('New target branch for the merge request.'),
@@ -721,6 +725,7 @@ export const SearchCodeInputSchema = lazySchema(() =>
         .describe('Restrict to a group (numeric ID or full path). Also requires Advanced Search.'),
       ref: z
         .string()
+        .min(1)
         .max(200)
         .optional()
         .describe(
