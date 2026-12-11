@@ -2171,4 +2171,22 @@ describe('Slack', () => {
       await expect(testSpec.handler(mockContext)).rejects.toThrow();
     });
   });
+
+  describe('cursor page limits', () => {
+    it.each([
+      ['resolveChannelId', SlackResolveChannelIdInputSchema, { name: 'general' }],
+      ['listChannels', SlackListChannelsInputSchema, {}],
+      ['getConversationHistory', SlackGetConversationHistoryInputSchema, { channel: 'C123' }],
+      ['listUsers', SlackListUsersInputSchema, {}],
+      ['listUserConversations', SlackListUserConversationsInputSchema, {}],
+      [
+        'getConversationReplies',
+        SlackGetConversationRepliesInputSchema,
+        { channel: 'C123', ts: '1699990000.000100' },
+      ],
+    ] as const)('%s accepts a limit of 999 and rejects 1000', (_name, schema, base) => {
+      expect(schema.safeParse({ ...base, limit: 999 }).success).toBe(true);
+      expect(schema.safeParse({ ...base, limit: 1000 }).success).toBe(false);
+    });
+  });
 });
