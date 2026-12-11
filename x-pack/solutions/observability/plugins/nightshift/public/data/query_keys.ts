@@ -66,3 +66,6 @@ export const detectionByIdQueryKey = (detectionId: string | undefined) =>
 
 export const detectionHistoryQueryKey = (ruleUuid: string | undefined) =>
   [...DETECTION_HISTORY_QUERY_KEY, ruleUuid] as const;
+
+export const NIGHTSHIFT_HEALTH_QUERY_KEY = ['nightshift.health'] as const;
+export const NIGHTSHIFT_DETECTION_HEALTH_QUERY_KEY = ['nightshift.detectionHealth'] as const;

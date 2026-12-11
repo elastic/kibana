@@ -29,6 +29,8 @@ import {
   SETTINGS_PAGE_TITLE,
   SOURCES_PAGE_TITLE,
 } from '../components/app_header';
+import { HealthFlyout } from '../components/health/health_flyout';
+import { useHealth } from '../data/health/use_health';
 import { useSignificantEventsAvailability } from '../data/availability/use_significant_events_availability';
 import {
   isNightshiftSetUp,
@@ -354,6 +356,15 @@ export function NightshiftPage(): React.ReactElement | null {
     }
   }, [application, canManageAndConfigure, isSettingsPage]);
 
+  const canReadHealth =
+    isLandingContent && canShow && nightshiftInvestigations?.investigationsClient != null;
+  const health = useHealth({ enabled: canReadHealth });
+  const [isHealthFlyoutOpen, setIsHealthFlyoutOpen] = useState(false);
+  const openHealthFlyout = useCallback(() => {
+    setIsHealthFlyoutOpen(true);
+    health.refetch();
+  }, [health]);
+
   if (!isAvailable) {
     return null;
   }
@@ -501,6 +512,8 @@ export function NightshiftPage(): React.ReactElement | null {
             onDetectionsClick={!hidesHeaderActions ? navigateToDetections : undefined}
             detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
+            onHealthClick={canReadHealth ? openHealthFlyout : undefined}
+            healthStatus={health.status}
             back={
               canUseAutomationsPage
                 ? {
@@ -549,6 +562,17 @@ export function NightshiftPage(): React.ReactElement | null {
             )}
           </EuiPageTemplate.Section>
         </>
+      )}
+      {canReadHealth && isHealthFlyoutOpen && (
+        <HealthFlyout
+          checks={health.checks}
+          isComplete={health.isComplete}
+          summary={health.summary}
+          checkedAt={health.checkedAt}
+          canRepair={canManage}
+          onRepaired={health.refetch}
+          onClose={() => setIsHealthFlyoutOpen(false)}
+        />
       )}
       {canStartInvestigation && isStartInvestigationOpen && (
         <StartInvestigationPanel onClose={closeStartInvestigation} />

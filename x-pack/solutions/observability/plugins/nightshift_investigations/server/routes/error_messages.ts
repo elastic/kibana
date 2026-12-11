@@ -177,3 +177,90 @@ export const getAlertSourceFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.alertSourceFiltersTooLong', {
     defaultMessage: 'The alert source filters are too long. Remove some sources.',
   });
+
+export const getHealthFlagOffMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.flagOff', {
+    defaultMessage: 'Nightshift is turned off.',
+  });
+
+export const getHealthMissingPluginMessage = (plugin: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.health.missingPlugin', {
+    defaultMessage: 'Required plugin is missing: {plugin}.',
+    values: { plugin },
+  });
+
+export const getHealthServiceAccountsDisabledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.serviceAccountsDisabled', {
+    defaultMessage: 'Service accounts are disabled.',
+  });
+
+export const getHealthServiceAccountNotSetUpMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.serviceAccountNotSetUp', {
+    defaultMessage: 'The Nightshift service account is not set up.',
+  });
+
+export const getHealthEntryPointNotReadyMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.entryPointNotReady', {
+    defaultMessage: 'The investigation workflow is missing, disabled or invalid.',
+  });
+
+export const getHealthAgentMissingMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.agentMissing', {
+    defaultMessage: 'The investigation agent is missing.',
+  });
+
+export const getHealthAutomationWorkflowMissingMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.automationWorkflowMissing', {
+    defaultMessage: 'The automation workflow is missing.',
+  });
+
+export const getHealthAutomationWorkflowDisabledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.automationWorkflowDisabled', {
+    defaultMessage: 'The automation workflow is disabled.',
+  });
+
+export const getHealthAutomationDisabledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.automationDisabled', {
+    defaultMessage: 'The automation is disabled.',
+  });
+
+export const getHealthAutomationRunsAsAuthorMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.automationRunsAsAuthor', {
+    defaultMessage: 'The automation still runs as its author.',
+  });
+
+export const getHealthSlackChannelNotConnectedMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.slackChannelNotConnected', {
+    defaultMessage: 'The Slack channel is not connected.',
+  });
+
+export const getHealthModelUnresolvedMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.modelUnresolved', {
+    defaultMessage: 'The model cannot be resolved.',
+  });
+
+export const getHealthConnectorBrokenMessage = (connectorId: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.health.connectorBroken', {
+    defaultMessage: 'The connector {connectorId} is missing or lacks secrets.',
+    values: { connectorId },
+  });
+
+export const getHealthNoMatchingRuleMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.noMatchingRule', {
+    defaultMessage: 'No rule matches this trigger.',
+  });
+
+export const getHealthMatchingRulesFailingMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.matchingRulesFailing', {
+    defaultMessage: 'The only matching rule is disabled or failing.',
+  });
+
+export const getHealthRuleTypeNoAutoRecoverMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.ruleTypeNoAutoRecover', {
+    defaultMessage: 'The matching rule type does not auto-recover alerts.',
+  });
+
+export const getHealthUnverifiedMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.health.unverified', {
+    defaultMessage: 'This check could not be verified.',
+  });
