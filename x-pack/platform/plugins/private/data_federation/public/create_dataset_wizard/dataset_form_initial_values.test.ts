@@ -13,6 +13,7 @@ import {
   dataSetToFormValues,
   emptyDatasetFormValues,
   getClonedDatasetName,
+  getManagedSettingKeys,
 } from './dataset_form_initial_values';
 
 describe('dataset_form_initial_values', () => {
@@ -46,6 +47,34 @@ describe('dataset_form_initial_values', () => {
     expect(values.settings.fieldValues.encoding).toBe('');
     expect(values.settings.fieldValues.column_prefix).toBe('');
     expect(values.settings.fieldValues.trim_spaces).toBe('');
+  });
+
+  describe('getManagedSettingKeys', () => {
+    it('SHOULD include the typed settings and every field definition id', () => {
+      expect([...getManagedSettingKeys()].sort()).toEqual(
+        [
+          'format',
+          'file_exclusions',
+          'partition_detection',
+          'schema_resolution',
+          'partition_path',
+          'error_mode',
+          'max_errors',
+          'max_error_ratio',
+          'delimiter',
+          'mode',
+          'header_row',
+          'skip_rows',
+          'datetime_format',
+          'null_value',
+          'encoding',
+          'quote',
+          'escape',
+          'column_prefix',
+          'trim_spaces',
+        ].sort()
+      );
+    });
   });
 
   it('maps list-table item and defaults description to empty string', () => {

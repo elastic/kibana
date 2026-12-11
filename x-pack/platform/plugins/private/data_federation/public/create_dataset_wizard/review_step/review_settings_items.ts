@@ -10,6 +10,7 @@ import { getSchemaResolutionDisplayLabel } from '../components/fields/schema_res
 import { getPartitionDetectionDisplayLabel } from '../components/fields/partition_detection_select';
 import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { getManagedSettingKeys } from '../dataset_form_initial_values';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import {
@@ -39,11 +40,7 @@ export interface ReviewItem {
 /** The wizard steps the review groups its rows by. */
 export type ReviewStep = 'dataset' | 'additional' | 'mapping';
 
-/**
- * Labels for the settings the review lists, grouped by the step that sets them and in the
- * order the form asks for them. Settings without a label are kept in the request but
- * intentionally left out of the review.
- */
+/** Labels for the settings, grouped by the step that sets them and in the order the form asks for them. */
 const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
   ({
     dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
@@ -66,6 +63,33 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
       { key: 'schema_resolution', label: createDatasetWizardStrings.settingsSchemaResolutionLabel },
     ],
   }) satisfies Record<ReviewStep, ReadonlyArray<{ key: string; label: string }>>;
+
+/**
+ * The settings the review lists, grouped by step: those the form manages. Settings it doesn't
+ * manage are kept in the request but intentionally left out of the review. A managed setting
+ * without a label is listed last in the Additional step under its key.
+ */
+const getReviewedSettingsByStep = (
+  format: DatasetFormatFormValue
+): Record<ReviewStep, ReadonlyArray<{ key: string; label: string }>> => {
+  const managedKeys = getManagedSettingKeys();
+  const labelsByStep = getSettingLabelsByStep(format);
+  const labeledKeys = new Set(
+    Object.values(labelsByStep)
+      .flat()
+      .map(({ key }) => key)
+  );
+  const isManaged = ({ key }: { key: string }) => managedKeys.has(key);
+  const unlabeled = [...managedKeys]
+    .filter((key) => !labeledKeys.has(key))
+    .map((key) => ({ key, label: key }));
+
+  return {
+    dataset: labelsByStep.dataset.filter(isManaged),
+    additional: [...labelsByStep.additional.filter(isManaged), ...unlabeled],
+    mapping: labelsByStep.mapping.filter(isManaged),
+  };
+};
 
 /** Values read the same as the option picked in the form. */
 const getValueLabelGetters = (
@@ -111,7 +135,7 @@ const formatValue = (format: DatasetFormatFormValue, key: string, value: Setting
 };
 
 /**
- * Review rows for the labeled settings the request payload carries, grouped by step.
+ * Review rows for the managed settings the request payload carries, grouped by step.
  * Settings left unset are omitted, since Elasticsearch decides them.
  */
 export const getSettingsReviewItems = (
@@ -119,7 +143,7 @@ export const getSettingsReviewItems = (
 ): Record<ReviewStep, ReviewItem[]> => {
   const applied = settings ?? {};
   const format = applied.format ?? '';
-  const settingLabelsByStep = getSettingLabelsByStep(format);
+  const reviewedSettingsByStep = getReviewedSettingsByStep(format);
   const settingValues = new Map<string, SettingValue | undefined>(Object.entries(applied));
   const toItems = (labels: ReadonlyArray<{ key: string; label: string }>) =>
     labels.flatMap<ReviewItem>(({ key, label }) => {
@@ -137,8 +161,8 @@ export const getSettingsReviewItems = (
     });
 
   return {
-    dataset: toItems(settingLabelsByStep.dataset),
-    additional: toItems(settingLabelsByStep.additional),
-    mapping: toItems(settingLabelsByStep.mapping),
+    dataset: toItems(reviewedSettingsByStep.dataset),
+    additional: toItems(reviewedSettingsByStep.additional),
+    mapping: toItems(reviewedSettingsByStep.mapping),
   };
 };

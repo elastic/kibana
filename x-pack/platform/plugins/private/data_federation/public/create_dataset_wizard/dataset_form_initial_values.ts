@@ -58,17 +58,24 @@ const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEd
   };
 };
 
+const FIELD_VALUES_KEY = 'fieldValues' satisfies keyof CreateDatasetSettingsFormValues;
+
+/** Dataset settings the form manages: its typed settings and the fields definitions configure. */
+export const getManagedSettingKeys = (): ReadonlySet<string> =>
+  new Set([
+    ...Object.keys(emptyCreateDatasetSettingsFormValues()).filter(
+      (key) => key !== FIELD_VALUES_KEY
+    ),
+    ...getAllFieldDefinitionIds(),
+  ]);
+
 const getUnmanagedDatasetSettings = (
   settings: DataSetWithName['settings'] | undefined
 ): SerializableRecord => {
   if (!settings) return {};
 
   // Preserve settings keys we don't manage in the UI so edits don't drop them.
-  // Managed keys are the form's settings keys and the ids of the fields definitions configure.
-  const managedKeys = new Set([
-    ...Object.keys(emptyCreateDatasetSettingsFormValues()),
-    ...getAllFieldDefinitionIds(),
-  ]);
+  const managedKeys = getManagedSettingKeys();
   const unmanaged: SerializableRecord = {};
   for (const [key, value] of Object.entries(settings as unknown as SerializableRecord)) {
     if (!managedKeys.has(key) && value !== undefined) {
