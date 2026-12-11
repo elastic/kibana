@@ -122,6 +122,8 @@ export const ActivityItem: React.FunctionComponent<{
     </EuiText>
   );
 
+  const actionText = getAction(action.type, action.actionId);
+
   const displayByStatus: {
     [key: string]: {
       icon: ReactNode;
@@ -202,17 +204,28 @@ export const ActivityItem: React.FunctionComponent<{
       titleColor: theme.euiTheme.colors.textSubdued,
       title: (
         <EuiText>
-          <FormattedMessage
-            id="xpack.fleet.agentActivityFlyout.cancelledTitle"
-            defaultMessage="{nbAgents, plural, one {Agent {cancelledText} cancelled} other {{cancelledTextCapitalized} of # agents cancelled}}"
-            values={{
-              nbAgents: action.nbAgentsActioned,
-              cancelledText: getAction(action.type, action.actionId).cancelledText,
-              cancelledTextCapitalized: upperFirst(
-                getAction(action.type, action.actionId).cancelledText
-              ),
-            }}
-          />
+          {action.nbAgentsAck > 0 || action.nbAgentsFailed > 0 ? (
+            <FormattedMessage
+              id="xpack.fleet.agentActivityFlyout.cancelledPartialTitle"
+              defaultMessage="{cancelledTextCapitalized} cancelled, {nbAgentsAck} of {nbAgents} {nbAgents, plural, one {agent} other {agents}} {completedText}"
+              values={{
+                cancelledTextCapitalized: upperFirst(actionText.cancelledText),
+                nbAgentsAck: action.nbAgentsAck,
+                nbAgents: action.nbAgentsActioned,
+                completedText: actionText.completedText,
+              }}
+            />
+          ) : (
+            <FormattedMessage
+              id="xpack.fleet.agentActivityFlyout.cancelledTitle"
+              defaultMessage="{nbAgents, plural, one {Agent {cancelledText} cancelled} other {{cancelledTextCapitalized} of # agents cancelled}}"
+              values={{
+                nbAgents: action.nbAgentsActioned,
+                cancelledText: actionText.cancelledText,
+                cancelledTextCapitalized: upperFirst(actionText.cancelledText),
+              }}
+            />
+          )}
         </EuiText>
       ),
       description: (
@@ -236,7 +249,7 @@ export const ActivityItem: React.FunctionComponent<{
             id="xpack.fleet.agentActivityFlyout.expiredTitle"
             defaultMessage="Agent {expiredText} expired"
             values={{
-              expiredText: getAction(action.type, action.actionId).cancelledText,
+              expiredText: actionText.cancelledText,
             }}
           />
         </EuiText>
