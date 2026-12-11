@@ -36,6 +36,13 @@ export const OTEL_REPLAY_LOGS_INDEX = 'logs-rum.replay.otel-*';
  */
 export const OTEL_TELEMETRY_LOGS_INDEX = `${OTEL_LOGS_INDEX},-${OTEL_REPLAY_LOGS_INDEX}`;
 
+/**
+ * The signal of an OTel data stream's documents, a `constant_keyword`: unlike the index name, it
+ * survives the renames of searchable snapshots (`restored-`, `partial-`).
+ */
+export const DATA_STREAM_TYPE = 'data_stream.type';
+export const LOGS_DATA_STREAM_TYPE = 'logs';
+
 /** `telemetry.sdk.language` of the browser SDKs; the OTel indices also hold backend services. */
 export const BROWSER_SDK_LANGUAGE = 'webjs';
 

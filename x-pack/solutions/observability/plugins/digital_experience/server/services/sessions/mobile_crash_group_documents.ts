@@ -11,6 +11,7 @@ import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileCrashGroupDocument, MobileCrashGroupKind } from './mobile_crash_groups_index';
 import { platformOf } from './mobile_summary_documents';
 import type { EsqlRow } from './summary_documents';
+import { attributeColumn } from './summary_queries';
 
 const KINDS: readonly MobileCrashGroupKind[] = ['crash', 'anr', 'hang'];
 
@@ -31,18 +32,38 @@ export const crashGroupDocumentId = ({
     .update(JSON.stringify([service.name, session.id, kind, fingerprint]))
     .digest('base64url');
 
-/** One crash group summary per row of the mobile crash group query. */
-export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDocument[] =>
-  rows.flatMap((row) => {
-    const serviceName = stringOrNull(row.service);
-    // The summaries are keyed by the lowercased id, whichever case the SDK sent.
-    const sessionId = stringOrNull(row.session)?.toLowerCase() ?? null;
+// The summaries are keyed by the lowercased id, whichever case the SDK sent.
+const sessionKeyOf = (row: EsqlRow): { serviceName: string | null; sessionId: string | null } => ({
+  serviceName: stringOrNull(row.service),
+  sessionId: stringOrNull(row.session)?.toLowerCase() ?? null,
+});
+
+const KEY_SEPARATOR = '\n';
+
+/**
+ * One crash group summary per row of the mobile crash group query. Its network and country are its
+ * session's, from the row of the same batch's session query, so the sessions and the crash groups a
+ * network or country filter keeps are the same.
+ */
+export const toMobileCrashGroupDocuments = (
+  rows: EsqlRow[],
+  sessionRows: EsqlRow[]
+): MobileCrashGroupDocument[] => {
+  const sessionsByKey = new Map(
+    sessionRows.map((sessionRow) => {
+      const { serviceName, sessionId } = sessionKeyOf(sessionRow);
+      return [`${serviceName}${KEY_SEPARATOR}${sessionId}`, sessionRow];
+    })
+  );
+  return rows.flatMap((row) => {
+    const { serviceName, sessionId } = sessionKeyOf(row);
     const fingerprint = stringOrNull(row.fingerprint);
     const firstTime = stringOrNull(row.first_time);
     const lastTime = stringOrNull(row.last_time);
     if (!serviceName || !sessionId || !fingerprint || !firstTime || !lastTime) {
       return [];
     }
+    const session = sessionsByKey.get(`${serviceName}${KEY_SEPARATOR}${sessionId}`) ?? {};
     const osName = stringOrNull(row.os_name);
     return [
       {
@@ -65,11 +86,14 @@ export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDo
           model: stringOrNull(row.device_model),
           model_name: stringOrNull(row.device_model_name),
         },
-        network: { connection_type: stringOrNull(row.network_type) },
-        geo: { country_iso: stringOrNull(row.country_iso) },
+        network: {
+          connection_type: stringOrNull(session[attributeColumn('networkConnectionType')]),
+        },
+        geo: { country_iso: stringOrNull(session[attributeColumn('countryIso')]) },
         app: { installation_id: stringOrNull(row.installation_id) },
         environment: stringOrNull(row.environment),
         platform: platformOf(osName, stringOrNull(row.sdk_name)),
       },
     ];
   });
+};

@@ -136,8 +136,8 @@ export function MobileToolbar({
   onRefresh: () => void;
 }) {
   const formatters = useFormatters();
-  const { filters, setFilter, hasActiveFilters } = useMobileFilters();
-  const clearFilters = useClearMobileFilters();
+  // The pills are the page's filters, so clearing them keeps the environment, as the Overview's do.
+  const { filters, setFilter, clearFilters, hasActiveFilters } = useMobileFilters();
   // GeoIP needs the ingest pipeline, so without it no session has a country to pick.
   const isShown = (name: MobileFilterName): boolean =>
     name !== 'country' ||

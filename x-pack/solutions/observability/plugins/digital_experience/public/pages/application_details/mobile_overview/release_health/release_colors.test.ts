@@ -46,4 +46,17 @@ describe('getReleaseColors', () => {
     expect(colors.get('B')).toBe('euiColorVis1');
     expect(colors.get('C')).toBe('euiColorVis0');
   });
+
+  it('gives no two shown releases a colour, when their ranks are a palette apart', () => {
+    const ranked = Array.from({ length: 12 }, (_, rank) => `1.${rank}.0`);
+    // Ranks 1 and 11, shown in either order
+    const colors = getReleaseColors([row('1.11.0'), row('1.1.0')], TEST_VIS_COLORS, ranked);
+
+    expect(colors.get('1.1.0')).toBe('euiColorVis1');
+    expect(colors.get('1.11.0')).toBe('euiColorVis0');
+    // Alone, rank 11 keeps the colour of its rank
+    expect(getReleaseColors([row('1.11.0')], TEST_VIS_COLORS, ranked).get('1.11.0')).toBe(
+      'euiColorVis1'
+    );
+  });
 });

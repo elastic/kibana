@@ -5,14 +5,16 @@
  * 2.0.
  */
 
-import { BasicPrettyPrinter, esql, type ESQLAstExpression } from '@elastic/esql';
+import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
 import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
   BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
+  DATA_STREAM_TYPE,
   ELASTIC_DISTRO,
   EVENT_WIDGET_CLICK,
+  LOGS_DATA_STREAM_TYPE,
   MOBILE_OS_NAMES,
   MOBILE_SDK_NAMES,
   OS_NAME,
@@ -133,14 +135,12 @@ const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
 
 export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
-/** `mobileSessionEvents` with its source index, so only log signals count as reports. */
-export const mobileSessionEventsWithIndex = sessionEventsOf(MOBILE_SESSION_CONDITION, undefined, [
-  '_index',
-]);
+/** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
+export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
 
-/** A row from the OTel logs data stream or one of its concrete backing indices. */
-export const isOtelLogIndex = (): ESQLAstExpression =>
-  esql.exp`_index LIKE ${OTEL_LOGS_INDEX} OR _index LIKE ${`.ds-${OTEL_LOGS_INDEX}`}`;
+// A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
+// groups and their detail read them.
+const IS_LOG_RECORD = `${DATA_STREAM_TYPE} == ${escapeStringValue(LOGS_DATA_STREAM_TYPE)}`;
 
 const {
   errorKind: ERROR_KIND,
@@ -233,7 +233,7 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
   maxRows = ESQL_MAX_ROWS
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${mobileSessionEventsWithIndex('rebuild_from', 'changed_to')}
+${mobileSessionEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
 | EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
@@ -248,12 +248,8 @@ ${mobileSessionEventsWithIndex('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
        ${SEEN_EVALS.join(',\n       ')}
-| EVAL is_anr = (${BasicPrettyPrinter.expression(isOtelLogIndex())}) AND error_kind == ${escapeStringValue(
-    FREEZE_KINDS.anr
-  )},
-       is_hang = (${BasicPrettyPrinter.expression(isOtelLogIndex())}) AND error_kind == ${escapeStringValue(
-         FREEZE_KINDS.hang
-       )}
+| EVAL is_anr = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
+       is_hang = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
 | EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
        hang_duration_ms = TO_DOUBLE(${ERROR_DURATION}),
        hang_threshold_ms = TO_LONG(${ERROR_THRESHOLD}),

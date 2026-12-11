@@ -103,7 +103,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first crash of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
+        'The first crash of the group, whatever the filters, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -228,7 +228,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first ANR or hang of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
+        'The first ANR or hang of the group, whatever the filters, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),

@@ -116,10 +116,13 @@ on serverless and stateful.
   the Overview's.
 - **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
   environment and the mobile filters (see **Filters** under the mobile summaries) as
-  `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the date picker
-  pinned to the right. The selected values show as pills in a row below the toolbar, which
-  moves the sections below it down while a filter is set. The filters are in the URL, so a reload or a shared link keeps them; the router drops
-  a `mobileFilters` param the mobile routes reject (`common/filter_lengths.ts`). Below, the
+  `MultiFacetFilter`s, each option with its sessions as the Sessions list's facets, and the date
+  picker pinned to the right. The selected values show as pills in a row below the toolbar, which
+  moves the sections below it down while a filter is set; its **Clear filters** removes the mobile
+  filters and keeps the environment, as the Overview's pills do. The filters are in the URL, so a
+  reload or a shared link keeps them; the router drops a `mobileFilters` param the mobile routes
+  reject (`filtersParamRt` in `public/utils/filters_param_rt.ts`, with `mobileFiltersParam`).
+  Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
   rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
@@ -282,7 +285,8 @@ on serverless and stateful.
   `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
   Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
   configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
-  application to have reported a freeze of its kind (whatever the OS and release filters) in a
+  application to have reported a freeze of its kind (in the environment, whatever the page
+  filters) in a
   session running in the 30 days before the range's end (`FREEZE_REPORTS_LOOKBACK_MS`,
   `getMobileFreezeReports`), however long the range: without
   one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
@@ -1358,7 +1362,9 @@ The same task also writes `digital-experience-sessions-crashes-mobile-<MOBILE_SE
 (`MOBILE_CRASH_GROUPS_INDEX_BASE`; template `digital-experience-sessions-crashes-mobile`): one
 document per crash or freeze group of each session. It is the mobile platform's one companion
 (`MOBILE_CRASH_GROUPS_COMPANION`, named `crash_groups`); the browser platform has none. For each batch it runs a second query (`mobileCrashGroupSummaryQuery`) over
-the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records, fingerprinted with
+the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records of the logs alone
+(`mobileSessionLogEvents`: a span with `elastic.error.kind` is no freeze report, and the session
+query's freeze counts check `data_stream.type == "logs"` alike), fingerprinted with
 `withCrashFingerprint` and grouped `BY service, session, fingerprint, kind`, so a crash and a
 freeze that share a stored grouping key stay two groups. Either query filling the row limit splits
 the batch, and a single session's groups are read in pages. The indices match `digital-experience-sessions-*` (so the documented
@@ -1378,13 +1384,11 @@ them.
   (each crash's, one per millisecond, so a range counts only its own), `release`
   (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (the
   `device.model.identifier` the device filter matches, as in the session summaries) and
-  `device.model_name` (`deviceModelOf()`, the name the device breakdown shows),
-  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: read as the
-  session summary reads them, from the same log records and spans (`mobileSessionEvents`) and
-  attribute groups (`MOBILE_SESSION_ATTRIBUTE_GROUPS`, so the country is that of the latest event
-  with any geo field), a crash ranked below the other events, by an `INLINE STATS` over the
-  session's events before the crashes are kept, so the network and country filters keep a session
-  and its crashes alike), `app.installation_id`, `environment` and `platform`.
+  `device.model_name` (`deviceModelOf()`, the name the device breakdown shows), the release, OS and
+  device trimmed and without `""` or `"null"`, as the session summaries clean them,
+  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: taken from the
+  session's row of the same batch's session query, so the network and country filters keep a
+  session and its crashes alike), `app.installation_id`, `environment` and `platform`.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
   `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
   `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
@@ -1422,8 +1426,9 @@ before the crash, each read for one session located through the summaries.
   groups' latest sessions only (a term filter on their ids), each up to the latest crash its summary
   counted, so a crash not summarized yet never relabels it; a user who can't read the logs
   gets the groups without them, as partial. "New in" and the first crash come from the same
-  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
-  new when the newest release, by `withLatestReleases` over the session summaries, is its only one
+  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), of the service and
+  environment whatever the page filters, so a group is never new for a device or country it only
+  now reached: a group is new when the newest release, by `withLatestReleases` over the session summaries, is its only one
   in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
   the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a
   summaries index is unreadable: a missing older release could be one retention or an unreadable

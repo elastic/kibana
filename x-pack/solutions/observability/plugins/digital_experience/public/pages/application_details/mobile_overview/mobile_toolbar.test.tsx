@@ -41,6 +41,7 @@ const OPTIONS: MobileFilterOptions = {
 };
 
 const setFilter = jest.fn();
+const clearFilters = jest.fn();
 const updateUrlQuery = jest.fn();
 
 const filterProps = (testSubj: string) =>
@@ -59,7 +60,7 @@ const mockFilters = (filters: MobileFilters, environment?: string) => {
     param: undefined,
     setFilter,
     setFilters: jest.fn(),
-    clearFilters: jest.fn(),
+    clearFilters,
     hasActiveFilters: Object.keys(filters).length > 0,
   });
 };
@@ -164,7 +165,7 @@ describe('MobileToolbar', () => {
     expect(FilterPills).not.toHaveBeenCalled();
   });
 
-  it('shows the selected values as pills, whose Clear drops the filters and the environment', () => {
+  it('shows the selected values as pills, whose Clear drops the filters and keeps the environment', () => {
     const filters = { os: [{ value: 'iOS', exclude: false }] };
     mockFilters(filters, 'production');
     renderToolbar();
@@ -178,12 +179,8 @@ describe('MobileToolbar', () => {
       })
     );
     props.onClear();
-    // One history entry, so Back restores them all.
-    expect(updateUrlQuery).toHaveBeenCalledTimes(1);
-    expect(updateUrlQuery).toHaveBeenCalledWith({
-      environment: undefined,
-      mobileFilters: undefined,
-    });
+    expect(clearFilters).toHaveBeenCalledTimes(1);
+    expect(updateUrlQuery).not.toHaveBeenCalled();
   });
 });
 

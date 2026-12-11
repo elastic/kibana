@@ -13,8 +13,10 @@ describe('mobileCrashGroupSummaryQuery', () => {
   const { query, params } = mobileCrashGroupSummaryQuery(REBUILD, ['Abc-1', 'def'], 500);
 
   it('reads the on-time mobile events of the batch’s sessions in the rebuild window', () => {
-    // The spans too, as the session summary reads them: their network and country are the session's
-    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-* METADATA _index');
+    // Crashes and freezes are log records, so the traces are never read
+    expect(query).toContain('FROM logs-*.otel-*');
+    expect(query).not.toContain('traces-*.otel-*');
+    expect(query).not.toContain('METADATA');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
     expect(query).toContain(
@@ -32,7 +34,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
 
   it('keeps the crashes and the freezes, dated by when the crash happened', () => {
     expect(query).toContain(
-      'WHERE (_index LIKE "logs-*.otel-*" OR _index LIKE ".ds-logs-*.otel-*") AND ((event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")))'
+      'WHERE (event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
     );
     expect(query).toContain(
       'crash_time = CASE(event_name IN ("app.crash", "crash"), LEAST(@timestamp'
@@ -71,31 +73,24 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');
   });
 
-  // As the session summaries do, so the network and country filters keep a session and its crashes alike
-  it("takes the network and country of each group's session, last seen on its records before the crashes", () => {
-    const sessionStats = query.indexOf('| INLINE STATS');
-    const crashesOnly = query.indexOf('| WHERE (_index LIKE "logs-*.otel-*"');
-
+  // As the session summaries clean them, so the same release or OS filter keeps both
+  it('cleans the release, OS name and OS version as the session summaries do', () => {
     expect(query).toContain(
-      'EVAL attribute_rank = CASE(COALESCE(event_name IN ("app.crash", "crash"), FALSE), @timestamp - 100 years, @timestamp)'
+      'crash_release = COALESCE(CASE(TRIM(TO_STRING(crash_release)) IN ("", "null"), NULL, TRIM(TO_STRING(crash_release))), CASE(TRIM(TO_STRING(`resource.attributes.service.version`)) IN ("", "null"), NULL'
     );
-    expect(query).toContain('EVAL session_key = TO_LOWER(attributes.session.id)');
-    expect(query).toContain('BY resource.attributes.service.name, session_key');
-    expect(sessionStats).toBeGreaterThan(-1);
-    expect(sessionStats).toBeLessThan(crashesOnly);
-    expect(query).toContain('network_type = LAST(attribute_network_connection_type, crash_time)');
-    expect(query).toContain('country_iso = LAST(attribute_country_iso, crash_time)');
+    expect(query).toContain(
+      'crash_os_version = COALESCE(CASE(TRIM(TO_STRING(crash_os_version)) IN ("", "null"), NULL, TRIM(TO_STRING(crash_os_version))), CASE(TRIM(TO_STRING(`resource.attributes.os.version`)) IN ("", "null"), NULL'
+    );
+    expect(query).toContain(
+      'os_name = LAST(CASE(TRIM(TO_STRING(`resource.attributes.os.name`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.os.name`))), crash_time)'
+    );
   });
 
-  // A record with a region and no country is the session's latest geo, so its country is none
-  it('times the country by the whole geo group, as the session summary does', () => {
-    const from = query.indexOf('seen_geo = CASE(');
-    const geoSeen = query.slice(from, query.indexOf('attribute_rank, NULL)', from));
-
-    expect(from).toBeGreaterThan(-1);
-    expect(geoSeen).toContain('attributes.client.geo.country_iso_code');
-    expect(geoSeen).toContain('attributes.client.geo.region_name');
-    expect(geoSeen).toContain('attributes.client.geo.city_name');
+  // The session's, from its summary row of the same batch
+  it('reads no network or country', () => {
+    expect(query).not.toContain('INLINE STATS');
+    expect(query).not.toContain('network_type');
+    expect(query).not.toContain('country_iso');
   });
 
   it('reads the stored release and environment, as the source indices have no aliases', () => {
