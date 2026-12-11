@@ -71,6 +71,7 @@
     "@kbn/workflows-management-plugin",
     "@kbn/workflows-extensions",
     "@kbn/workflows",
+    "@kbn/connector-topics",
     "@kbn/core-http-server-utils",
     "@kbn/eval-kql",
     "@kbn/react-query",

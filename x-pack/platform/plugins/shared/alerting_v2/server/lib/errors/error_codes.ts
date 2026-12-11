@@ -377,6 +377,12 @@ export const ALERTING_LOG_CODES = {
    */
   EVENTS_ALERT_STATUS_CHANGED_PUBLISH_FAILED: 'EVENTS_ALERT_STATUS_CHANGED_PUBLISH_FAILED',
   /**
+   * The Datadog connector event subscriber failed to create an alert event from
+   * an inbound Datadog alert. The event bus does not retry, so this alert event
+   * was lost.
+   */
+  EVENTS_DATADOG_ALERT_SUBSCRIBER_FAILED: 'EVENTS_DATADOG_ALERT_SUBSCRIBER_FAILED',
+  /**
    * The rule-changes-history subscriber failed to record a change entry for a
    * rule domain event. The rule operation itself already succeeded; only the
    * audit entry for this change was lost.
