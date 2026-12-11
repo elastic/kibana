@@ -1981,13 +1981,24 @@ describe('runDefaultAgentMode attachment bound tools', () => {
 
   it('selects the tools while the definitions resolve, and syncs once they are', async () => {
     const order: string[] = [];
-    prepare.mockReturnValueOnce(
-      new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
-        order.push('prepared');
-      })
-    );
+    let selectToolsCalled = () => {};
+    const selectToolsStarted = new Promise<void>((resolve) => {
+      selectToolsCalled = resolve;
+    });
+    let prepareCalled = () => {};
+    const prepareStarted = new Promise<void>((resolve) => {
+      prepareCalled = resolve;
+    });
+    // Each waits for the other to be called: run one after the other, neither would resolve.
+    prepare.mockImplementationOnce(async () => {
+      prepareCalled();
+      await selectToolsStarted;
+      order.push('prepared');
+    });
     selectToolsMock.mockImplementationOnce(async () => {
-      order.push('selectTools');
+      selectToolsCalled();
+      await prepareStarted;
+      order.push('selected');
       return { staticTools: [] };
     });
     sync.mockImplementationOnce(async () => {
@@ -1996,7 +2007,8 @@ describe('runDefaultAgentMode attachment bound tools', () => {
 
     await run();
 
-    expect(order).toEqual(['selectTools', 'prepared', 'sync']);
+    expect(order.toSorted()).toEqual(['prepared', 'selected', 'sync']);
+    expect(order.at(-1)).toBe('sync');
   });
 });
 
@@ -2140,8 +2152,12 @@ describe('runDefaultAgentMode skill dynamic tools', () => {
     expect(prepare.mock.invocationCallOrder.at(-1)).toBeLessThan(
       sync.mock.invocationCallOrder.at(-1)!
     );
-    // no attachment changed: their tools are left as they are
-    expect(mockAttachmentDynamicTools.sync).toHaveBeenCalledTimes(1);
+    // no attachment changed, and their tools are synced again, after the skills': an attachment's
+    // tool keeps winning an id both provide
+    expect(mockAttachmentDynamicTools.sync).toHaveBeenCalledTimes(2);
+    expect(sync.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      mockAttachmentDynamicTools.sync.mock.invocationCallOrder.at(-1)!
+    );
   });
 
   it('gives the compaction the loaded skills to list in its summary', async () => {
