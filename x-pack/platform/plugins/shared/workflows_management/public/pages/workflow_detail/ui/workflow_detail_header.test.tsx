@@ -239,7 +239,7 @@ describe('WorkflowDetailHeader', () => {
   });
 
   describe('Share page', () => {
-    const renderWithPage = (permissions: { execute: boolean }) => {
+    const renderWithPage = (permissions: { execute: boolean }, withHistory = false) => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
         includePageTrigger: true,
       });
@@ -255,12 +255,34 @@ describe('WorkflowDetailHeader', () => {
           definition: { triggers: [{ type: 'page', id: 'default', title: 'Form' }] },
         } as unknown as Parameters<typeof setWorkflow>[0])
       );
-      return render(<WorkflowDetailHeader {...defaultProps} />, {
-        wrapper: ({ children }) => <TestWrapper store={store}>{children}</TestWrapper>,
-      });
+      const header = <WorkflowDetailHeader {...defaultProps} />;
+      return render(
+        withHistory ? (
+          <ChangeHistoryModalContext.Provider
+            value={{ isOpen: false, openModal: jest.fn(), closeModal: jest.fn() }}
+          >
+            {header}
+          </ChangeHistoryModalContext.Provider>
+        ) : (
+          header
+        ),
+        { wrapper: ({ children }) => <TestWrapper store={store}>{children}</TestWrapper> }
+      );
     };
 
     afterEach(() => jest.restoreAllMocks());
+
+    it('keeps Executions and Share page inline, with History in the overflow, as before the visual editor', async () => {
+      const result = renderWithPage({ execute: true }, true);
+
+      // The header fits two items: a workflow with a page shows Share page next to Executions.
+      expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
+      expect(result.getByTestId('workflowDetailSharePageButton')).toBeInTheDocument();
+      expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
+
+      await openAppMenuOverflow();
+      expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
+    });
 
     it('shows Share page when the user can run this workflow', async () => {
       const result = renderWithPage({ execute: true });
@@ -662,7 +684,7 @@ describe('WorkflowDetailHeader', () => {
     });
   });
 
-  it('exposes the change history entry point inline left of Executions when a workflow id is present', () => {
+  it('exposes the change history entry point on the workflow tab when a workflow id is present', async () => {
     const changeHistoryModal = {
       isOpen: false,
       openModal: jest.fn(),
@@ -674,9 +696,11 @@ describe('WorkflowDetailHeader', () => {
       </ChangeHistoryModalContext.Provider>
     );
 
+    // History lives in the overflow ("More") menu, so open it before locating the entry point.
+    await openAppMenuOverflow();
+
     const historyItem = getByTestId('workflowDetailHistoryButton');
     expect(historyItem).toBeInTheDocument();
-    expect(getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
 
     fireEvent.click(historyItem);
     expect(changeHistoryModal.openModal).toHaveBeenCalledTimes(1);

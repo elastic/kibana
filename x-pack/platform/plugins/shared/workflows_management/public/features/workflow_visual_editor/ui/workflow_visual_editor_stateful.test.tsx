@@ -33,9 +33,13 @@ const mockCanvas: {
   renders: number;
 } = { props: undefined, renders: 0 };
 
+const mockCapabilities = { canUpdateWorkflow: true };
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
-  useWorkflowsCapabilities: () => ({ canUpdateWorkflow: true, canExecuteWorkflow: true }),
+  useWorkflowsCapabilities: () => ({
+    canUpdateWorkflow: mockCapabilities.canUpdateWorkflow,
+    canExecuteWorkflow: true,
+  }),
   WorkflowGraphCanvasWithoutProvider: (props: object) => {
     mockCanvas.props = props;
     mockCanvas.renders += 1;
@@ -185,11 +189,21 @@ describe('WorkflowVisualEditorStateful', () => {
     mockStepPanel.props = undefined;
     mockTriggerPanel.props = undefined;
     mockExperimentalFeatures.enabled = true;
+    mockCapabilities.canUpdateWorkflow = true;
     mockUrlState.selectedStepId = undefined;
     mockUrlState.listeners.clear();
   });
 
   it('renders the canvas with edit actions for a user who can edit', () => {
+    renderEditor(yamlWithMessage('one'));
+
+    expect(mockCanvas.props?.edit).toBeDefined();
+  });
+
+  it('does not ask for the Update capability: whether the workflow can be edited is the read-only hook’s call', () => {
+    // A new workflow is created, not updated: a user with Create but not Update can still build it.
+    mockCapabilities.canUpdateWorkflow = false;
+
     renderEditor(yamlWithMessage('one'));
 
     expect(mockCanvas.props?.edit).toBeDefined();

@@ -301,7 +301,7 @@ export const WorkflowDetailHeader = React.memo(
     const executionsToggleItem = useMemo<AppMenuItemType>(
       () => ({
         id: 'toggleExecutions',
-        order: 1,
+        order: 0,
         label: i18n.translate('workflows.workflowDetailHeader.executionsButton', {
           defaultMessage: 'Executions',
         }),
@@ -333,8 +333,7 @@ export const WorkflowDetailHeader = React.memo(
 
       return {
         id: 'workflowHistory',
-        // Left of Executions (order 1) — primary chrome, not overflow.
-        order: 0,
+        order: 2,
         label: i18n.translate('workflows.workflowDetailHeader.historyButton', {
           defaultMessage: 'History',
         }),
@@ -523,12 +522,11 @@ export const WorkflowDetailHeader = React.memo(
 
     const appMenu = useMemo<AppMenuConfig>(() => {
       const items: AppMenuItemType[] = [];
-      // History first (order 0), then Executions (order 1) — matches header chrome.
-      if (historyItem) {
-        items.push(historyItem);
-      }
       if (workflowId) {
         items.push(executionsToggleItem);
+      }
+      if (historyItem) {
+        items.push(historyItem);
       }
       if (sharePageItem) {
         items.push(sharePageItem);
