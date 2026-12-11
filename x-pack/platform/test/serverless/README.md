@@ -360,8 +360,12 @@ Cloud is replaced with a new login. Temporary Cloud failures leave the cached to
 
 Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
 `TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
-logs in for every session. Cloud login retries 429, 5xx and network failures with jittered backoff,
-for one minute by default and two minutes in Scout, and honors `Retry-After` when present.
+logs in for every session. When the cache is enabled, a lock file beside the cache entries keeps
+test processes from logging in as the same user at the same time: one logs in while the rest wait
+and then reuse the session it cached. Cloud login retries 429, 5xx and network failures with
+jittered backoff, for one minute by default and two minutes in Scout, and honors `Retry-After` when
+present. A retry is only made when the time left covers an attempt as slow as the slowest one so
+far.
 
 ## Skipping tests for MKI run
 
