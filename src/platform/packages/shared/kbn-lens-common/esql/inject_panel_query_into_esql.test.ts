@@ -40,7 +40,7 @@ describe('injectPanelQueryIntoEsql', () => {
         panelQuery: undefined,
         indexPattern: createIndexPattern(),
       })
-    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+    ).toEqual({ success: true, esql: baseQuery });
   });
 
   it('returns the ES|QL unchanged when the panel query is empty or whitespace', () => {
@@ -51,14 +51,14 @@ describe('injectPanelQueryIntoEsql', () => {
         panelQuery: { query: '', language: 'kuery' },
         indexPattern,
       })
-    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+    ).toEqual({ success: true, esql: baseQuery });
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
         panelQuery: { query: '   ', language: 'kuery' },
         indexPattern,
       })
-    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+    ).toEqual({ success: true, esql: baseQuery });
   });
 
   it('injects a KQL panel query after the source command', () => {
@@ -71,7 +71,6 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({
       success: true,
       esql: 'FROM logs-*\n| WHERE KQL("""host.name : "web-1"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
-      untranslatableFilters: [],
     });
   });
 
@@ -85,7 +84,6 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({
       success: true,
       esql: 'FROM logs-*\n| WHERE QSTR("""host:\\"web-1\\"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
-      untranslatableFilters: [],
     });
   });
 
@@ -100,7 +98,6 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({
       success: true,
       esql: 'FROM logs-*\n| WHERE `host.name` : "web-1" | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
-      untranslatableFilters: [],
     });
   });
 
@@ -115,7 +112,6 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({
       success: true,
       esql: 'FROM logs-*\n| WHERE KQL("""agent.name : "firefox"""") AND `host.name` : "web-1" | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
-      untranslatableFilters: [],
     });
   });
 
@@ -146,7 +142,7 @@ describe('injectPanelQueryIntoEsql', () => {
         filters: [disabledFilter],
         indexPattern: createIndexPattern(),
       })
-    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+    ).toEqual({ success: true, esql: baseQuery });
   });
 
   it('does not block on a disabled filter pill that would be untranslatable if enabled', () => {
@@ -161,7 +157,7 @@ describe('injectPanelQueryIntoEsql', () => {
         filters: [disabledCustomFilter],
         indexPattern: createIndexPattern(),
       })
-    ).toEqual({ success: true, esql: baseQuery, untranslatableFilters: [] });
+    ).toEqual({ success: true, esql: baseQuery });
   });
 
   it('rejects a non-empty panel query in an unsupported language', () => {

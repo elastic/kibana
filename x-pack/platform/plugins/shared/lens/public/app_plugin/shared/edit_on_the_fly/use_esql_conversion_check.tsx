@@ -122,7 +122,9 @@ const makeNonConvertibleLayer = (
 });
 
 interface PanelSearch {
+  /** Chart-scoped KQL/Lucene query from the query bar, if any. */
   panelQuery: Query | undefined;
+  /** Chart-scoped filter pills saved with the panel. */
   panelFilters: Filter[];
 }
 
