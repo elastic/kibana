@@ -124,6 +124,7 @@ export class ServiceManager {
   startServices({
     logger,
     security,
+    userProfile,
     spaces,
     elasticsearch,
     http,
@@ -294,6 +295,7 @@ export class ServiceManager {
       logger: logger.get('task-handler'),
       elasticsearch,
       security,
+      userProfile,
       inference,
       conversationService: conversations,
       agentService: agents,
@@ -315,6 +317,7 @@ export class ServiceManager {
       logger: logger.get('execution'),
       elasticsearch,
       security,
+      userProfile,
       taskManager,
       spaces,
       inference,

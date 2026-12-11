@@ -58,6 +58,7 @@ import { placeClonePanel, runPanelPlacementStrategy } from '../../panel_placemen
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
 import { coreServices, usageCollectionService } from '../../services/kibana_services';
 import { DASHBOARD_UI_METRIC_ID } from '../../utils/telemetry_constants';
+import { reportPanelsRemoved } from '../telemetry/report_panels_removed';
 import type { initializeTrackPanel } from '../track_panel';
 import type { initializeViewModeManager } from '../view_mode_manager';
 import {
@@ -379,12 +380,16 @@ export function initializeLayoutManager(
     return (await getChildApi(uuid)) as ApiType;
   };
 
-  // Removes grid and pinned panels in a single layout update, so subscribers never see a partial removal
-  const removePanels = (uuids: string[], reorder: boolean = true) => {
+  const applyPanelRemoval = (uuids: string[], reorder: boolean = true): string[] => {
     const currentLayout = layout$.value;
     const gridPanelIds = uuids.filter((uuid) => Boolean(currentLayout.panels[uuid]));
     const pinnedPanelIds = uuids.filter((uuid) => Boolean(currentLayout.pinnedPanels[uuid]));
-    if (!gridPanelIds.length && !pinnedPanelIds.length) return;
+    if (!gridPanelIds.length && !pinnedPanelIds.length) return [];
+
+    const removedPanelTypes = [
+      ...gridPanelIds.map((uuid) => currentLayout.panels[uuid].type),
+      ...pinnedPanelIds.map((uuid) => currentLayout.pinnedPanels[uuid].type),
+    ];
 
     // Panels whose API never registered (e.g. in a collapsed section) are not in children$, so
     // removeOrphanedChildrenSubscription would not clear their state
@@ -400,9 +405,17 @@ export function initializeLayoutManager(
           : omit(currentLayout.pinnedPanels, pinnedPanelIds)
         : currentLayout.pinnedPanels,
     });
+
+    return removedPanelTypes;
   };
 
-  const removePanel = (uuid: string, reorder?: boolean) => removePanels([uuid], reorder);
+  // Removes grid and pinned panels in a single layout update, so subscribers never see a partial removal
+  const removePanels = (uuids: string[]) => {
+    const removedPanelTypes = applyPanelRemoval(uuids);
+    if (removedPanelTypes.length) reportPanelsRemoved(removedPanelTypes);
+  };
+
+  const removePanel = (uuid: string) => removePanels([uuid]);
 
   const replacePanel = (idToRemove: string, panelPackage: PanelPackage) =>
     setApplyingChildStateWhile(async () => {
@@ -411,7 +424,7 @@ export function initializeLayoutManager(
       if (!existingGridData && !existingPinnedPanelData) throw new PanelNotFoundError();
 
       // don't renumber the pinned panels, so the replacement can take the removed panel's `order`
-      removePanel(idToRemove, false);
+      applyPanelRemoval([idToRemove], false);
       if (existingGridData) {
         const newPanel = await addNewPanel<DefaultEmbeddableApi>(
           panelPackage,

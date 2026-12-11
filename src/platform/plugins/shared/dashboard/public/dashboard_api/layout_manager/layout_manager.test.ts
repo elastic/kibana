@@ -29,10 +29,13 @@ import { initializeTitleManager } from '@kbn/presentation-publishing';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { getSampleDashboardState } from '../../mocks';
+import { reportPanelsRemoved } from '../telemetry/report_panels_removed';
 import type { initializeTrackPanel } from '../track_panel';
 import type { initializeViewModeManager } from '../view_mode_manager';
 import { deserializeLayout } from '../../../common/dashboard_state/layout/deserialize_layout';
 import { initializeLayoutManager } from './layout_manager';
+
+jest.mock('../telemetry/report_panels_removed');
 
 jest.mock('uuid', () => ({
   v4: jest.fn().mockReturnValue('54321'),
@@ -551,6 +554,7 @@ describe('layout manager', () => {
         control3: { ...pick(pinnedControl3, ['grow', 'width', 'type']), order: 1 },
       });
       expect(layoutManager.api.children$.getValue()[PANEL_ONE_ID]).toBeUndefined();
+      expect(reportPanelsRemoved).toHaveBeenCalledWith(['testPanelType', 'options_list_control']);
       subscription.unsubscribe();
     });
 
@@ -582,6 +586,7 @@ describe('layout manager', () => {
       layoutManager.api.removePanels(['unknownPanel']);
 
       expect(layoutListener).not.toHaveBeenCalled();
+      expect(reportPanelsRemoved).not.toHaveBeenCalled();
       subscription.unsubscribe();
     });
 
@@ -599,6 +604,28 @@ describe('layout manager', () => {
         control2: { ...pick(pinnedControls[1], ['grow', 'width', 'type']), order: 0 },
       });
       expect(Object.keys(layoutManager.api.layout$.getValue().panels)).toEqual([PANEL_ONE_ID]);
+      expect(reportPanelsRemoved).toHaveBeenCalledWith(['options_list_control']);
+    });
+
+    test('does not report a removal when replacing a panel', async () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        [],
+        trackPanelMock
+      );
+
+      const replacePromise = layoutManager.api.replacePanel(PANEL_ONE_ID, {
+        panelType: 'replacementPanelType',
+        serializedState: {},
+      });
+      await waitFor(() => {
+        expect(layoutManager.api.layout$.value.panels['54321']).toBeDefined();
+      });
+      layoutManager.api.registerChildApi({ uuid: '54321' } as DefaultEmbeddableApi);
+      await replacePromise;
+
+      expect(reportPanelsRemoved).not.toHaveBeenCalled();
     });
   });
 

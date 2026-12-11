@@ -9,6 +9,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import React, { useState } from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
 import type { LoadedDreamingTemplate } from '../../../../../../common/dreaming_templates';
+import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import type { SetupWizardProgress } from '../../../../utils/setup_wizard_view';
 import { createTestLayoutControls, renderWithServices, testAiIndex } from '../test_utils';
 import { dreamingStep } from './dreaming_step';
@@ -54,6 +55,8 @@ const SAVED_DREAMING: AiIndexDreamingConfig = {
   facts: [{ type: 'solution', description: 'A confirmed fix.' }],
 };
 
+const { setupWizard: setupWizardAction } = CONTEXT_ENGINE_UI_EBT.action;
+
 const mockApplyTemplate = jest.fn();
 const mockSaveConfig = jest.fn();
 
@@ -86,7 +89,7 @@ const pickTemplate = (id: string) =>
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 
@@ -123,16 +126,21 @@ describe('dreamingStep', () => {
     expect(dreamingStep.isDone({ ...progress, dreaming: { enabled: true } })).toBe(true);
   });
 
-  it('opens with no template picked and offers Skip', () => {
-    renderStep();
+  it('opens with no template picked, and Skip moves on without saving', () => {
+    const { onContinue } = renderStep();
 
     expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
       'aria-pressed',
       'false'
     );
     expect(screen.queryByTestId('contextDreamingConfigFacts')).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
-    expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
+    const skipButton = screen.getByTestId('contextSetupWizardSkip');
+    expect(skipButton).toHaveTextContent('Skip');
+    expect(skipButton).toHaveAttribute('data-ebt-action', setupWizardAction.SKIP);
+
+    fireEvent.click(skipButton);
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
   });
 
   it('shows the template description and its fact types once a template is picked', () => {
@@ -145,7 +153,10 @@ describe('dreamingStep', () => {
     );
     expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument();
     expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
-    expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveAttribute(
+      'data-ebt-action',
+      setupWizardAction.SAVE_AND_CONTINUE
+    );
   });
 
   it('shows the description filled from the template, and entities off', () => {
@@ -159,8 +170,8 @@ describe('dreamingStep', () => {
     expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).not.toBeChecked();
   });
 
-  it('offers Skip again with a hint when dreaming would learn nothing', () => {
-    renderStep();
+  it('shows a hint when dreaming would learn nothing, and Skip moves on without saving', () => {
+    const { onContinue } = renderStep();
 
     pickTemplate('legal_assistant');
     fireEvent.click(screen.getByRole('button', { name: 'Delete obligation' }));
@@ -168,8 +179,9 @@ describe('dreamingStep', () => {
     expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
       'Add a fact type, or turn on entities and add an entity type'
     );
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
-    expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
   });
 
   it('starts from scratch with no fact types', () => {
@@ -291,7 +303,7 @@ describe('dreamingStep', () => {
       expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toHaveTextContent(
         'Settings'
       );
-      expect(screen.queryByText(/Pick the template closest/)).toBeNull();
+      expect(screen.queryByText(/Start from your agent’s use case/)).toBeNull();
       expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Continue');
 
       fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
