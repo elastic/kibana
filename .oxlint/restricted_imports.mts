@@ -119,6 +119,15 @@ const FP_TS_SUBSETS = [
 ];
 
 /** Restricted imports with suggested alternatives */
+const XYFLOW_STYLESHEETS = [
+  '@xyflow/react/dist/style.css',
+  '@xyflow/react/dist/base.css',
+  '@xyflow/react/dist/xy-theme.css',
+  '@xyflow/react/style.css',
+  '@xyflow/react/base.css',
+  '@xyflow/react/xy-theme.css',
+];
+
 const RESTRICTED_IMPORTS = [
   {
     name: 'react-use',
@@ -167,6 +176,11 @@ const RESTRICTED_IMPORTS = [
     message:
       'rrweb-snapshot is wrapped by @kbn/session-replay-player, the only package allowed to import it. Use that package instead.',
   },
+  ...XYFLOW_STYLESHEETS.map((name) => ({
+    name,
+    message:
+      "React Flow's stylesheet loses to EUI's global styles. Import @kbn/xyflow-styles instead, which loads it and restores the overridden rules.",
+  })),
 ];
 
 /**
@@ -620,6 +634,16 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
       'no-restricted-imports': [
         'error',
         ...RESTRICTED_IMPORTS.filter(({ name }) => name !== 'rrweb' && name !== 'rrweb-snapshot'),
+      ],
+    },
+  },
+  {
+    // The styles package is the only code that may import React Flow's stylesheet.
+    files: ['src/platform/packages/shared/kbn-xyflow-styles/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        ...RESTRICTED_IMPORTS.filter(({ name }) => !XYFLOW_STYLESHEETS.includes(name)),
       ],
     },
   },

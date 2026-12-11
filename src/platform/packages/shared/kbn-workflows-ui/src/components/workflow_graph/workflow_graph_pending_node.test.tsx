@@ -35,7 +35,7 @@ jest.mock('@xyflow/react', () => ({
   ...jest.requireActual('@xyflow/react'),
   ViewportPortal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useReactFlow: () => ({ getViewport: mockGetViewport }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
+  useViewportStore: (selector: (s: { width: number; height: number }) => unknown) =>
     selector({ width: 1000, height: 800 }),
 }));
 

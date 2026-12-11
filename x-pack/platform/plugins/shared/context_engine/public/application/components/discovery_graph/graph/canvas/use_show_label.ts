@@ -6,7 +6,7 @@
  */
 
 import { useEuiTheme } from '@elastic/eui';
-import { useStore } from '@xyflow/react';
+import { useViewportStore } from '@xyflow/react';
 
 /** Whether a label of `fontSize` world units is at least EUI's smallest font size on screen. */
 export const useShowLabel = (fontSize: number): boolean => {
@@ -14,5 +14,5 @@ export const useShowLabel = (fontSize: number): boolean => {
   const minFontSizePx = euiTheme.base * euiTheme.font.scale.xxxs;
 
   // The selector returns a boolean, so the node only re-renders when it crosses the threshold.
-  return useStore(({ transform }) => fontSize * transform[2] >= minFontSizePx);
+  return useViewportStore(({ transform }) => fontSize * transform[2] >= minFontSizePx);
 };

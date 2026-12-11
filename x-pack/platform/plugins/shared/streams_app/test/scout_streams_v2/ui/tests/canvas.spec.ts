@@ -14,6 +14,9 @@ const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
 
+// Starts from the search field, which sits right above the map.
+const MAX_TABS_FROM_SEARCH_TO_NODE = 20;
+
 /**
  * Unit writes go through the config distributor, which the test stack does not
  * run, so the map is served from a mocked unit instead. The map only renders
@@ -217,6 +220,33 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(streams.canvasUndo).toBeEnabled();
     await page.keyboard.press('Control+z');
     await expect(streams.canvasUndo).toBeDisabled();
+  });
+
+  test('selects the Tab-focused node so arrow keys reposition it', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    await expect(streams.getCanvasDestinationNode(DESTINATION_NAME)).toBeVisible();
+    await streams.canvasSearch.focus();
+    // The fixture has one destination, so the wrapper selector matches a single node.
+    await page.keyTo(
+      streams.canvasDestinationNodeWrapperSelector,
+      'Tab',
+      MAX_TABS_FROM_SEARCH_TO_NODE
+    );
+
+    const destinationNode = streams.getCanvasDestinationNodeWrapper();
+    await expect(destinationNode).toHaveClass(/selected/);
+    // The node's position on the canvas, from its own transform, so a canvas pan doesn't count.
+    const readFlowX = () =>
+      destinationNode.evaluate(
+        (node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41
+      );
+    const flowXBefore = await readFlowX();
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect.poll(readFlowX).toBeGreaterThan(flowXBefore);
   });
 
   test('warns before leaving the map with unsaved changes, but not for a flyout', async ({

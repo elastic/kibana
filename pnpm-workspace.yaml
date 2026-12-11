@@ -1005,6 +1005,7 @@ packages:
   - 'src/platform/packages/shared/kbn-workflows-yaml'
   - 'src/platform/packages/shared/kbn-workspaces'
   - 'src/platform/packages/shared/kbn-xstate-utils'
+  - 'src/platform/packages/shared/kbn-xyflow-styles'
   - 'src/platform/packages/shared/kbn-yaml-loader'
   - 'src/platform/packages/shared/kbn-zod'
   - 'src/platform/packages/shared/kbn-zod-helpers'

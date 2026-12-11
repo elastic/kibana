@@ -32,8 +32,8 @@ export const CAMERA_DURATION_MS = 600;
 /** Animation length of a single zoom in/out button click. */
 export const ZOOM_STEP_DURATION_MS = 200;
 
-/** Fractional padding passed to React Flow `fitView` when flying the camera. */
-export const FIT_PADDING = 0.12;
+/** Padding passed to React Flow `fitView` when flying the camera. */
+export const FIT_PADDING = '5.4%';
 
 /** Gap between packed groups and types, in world units. */
 export const PACK_PADDING = 170;

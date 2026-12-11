@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useStore } from '@xyflow/react';
+import { useViewportStore } from '@xyflow/react';
 import { INITIAL_VIEWPORT } from '../../constants';
 
 const POSITION_TOLERANCE_PX = 1;
@@ -14,7 +14,7 @@ const ZOOM_TOLERANCE = 0.001;
 /** Whether the camera is on the initial viewport. The animation can land a hair off the target. */
 export const useIsAtHome = (): boolean =>
   // The selector returns a boolean, so the component only re-renders when it flips.
-  useStore(
+  useViewportStore(
     ({ transform: [x, y, zoom] }) =>
       Math.abs(x - INITIAL_VIEWPORT.x) < POSITION_TOLERANCE_PX &&
       Math.abs(y - INITIAL_VIEWPORT.y) < POSITION_TOLERANCE_PX &&

@@ -50,7 +50,7 @@ jest.mock('./use_workflow_layout', () => ({
 // Replace React Flow with light stand-ins: `ReactFlow` captures the `onInit`
 // callback and interaction props, and renders its children; the store hooks
 // return our controllable measured dimensions. jsdom never lays the canvas
-// out, so injecting the dimensions through `useStore`/`useNodesInitialized`
+// out, so injecting the dimensions through `useViewportStore`/`useNodesInitialized`
 // is the only way to exercise the "measured vs. not-yet-measured" branch.
 let mockCapturedReactFlowProps: Record<string, unknown> | undefined;
 
@@ -81,7 +81,7 @@ jest.mock('@xyflow/react', () => ({
     zoomOut: jest.fn(),
     getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
+  useViewportStore: (selector: (s: { width: number; height: number }) => unknown) =>
     selector({ width: mockStoreWidth, height: mockStoreHeight }),
   useNodesInitialized: () => mockNodesInitialized,
   ViewportPortal: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
@@ -558,7 +558,7 @@ describe('WorkflowGraphCanvas Fit to view button', () => {
     expect(instance.fitBounds).toHaveBeenCalledTimes(1);
     expect(instance.fitBounds).toHaveBeenCalledWith(
       { x: 0, y: 0, width: 200, height: 214 },
-      { duration: 200, padding: 0.08 }
+      { duration: 200, padding: '3.7%' }
     );
   });
 });

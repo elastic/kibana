@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { useReactFlow, useStore } from '@xyflow/react';
+import { useOptionsStore, useReactFlow, useViewportStore } from '@xyflow/react';
 import { Graph, type GraphProps } from '../graph/graph';
 import { TestProviders } from '../mock/test_providers';
 import {
@@ -19,12 +19,22 @@ import {
 
 jest.mock('@xyflow/react', () => ({
   ...jest.requireActual('@xyflow/react'),
+  useOptionsStore: jest.fn(),
   useReactFlow: jest.fn(),
-  useStore: jest.fn(),
+  useViewportStore: jest.fn(),
 }));
 
 const useReactFlowMock = useReactFlow as jest.Mock;
-const useStoreMock = useStore as jest.Mock;
+
+// Keep the current zoom between the limits so both zoom buttons stay enabled.
+const mockZoomWithinLimits = () => {
+  (useViewportStore as jest.Mock).mockImplementation((selector) =>
+    selector({ transform: [0, 0, 1] })
+  );
+  (useOptionsStore as jest.Mock).mockImplementation((selector) =>
+    selector({ minZoom: 0.1, maxZoom: 2 })
+  );
+};
 
 describe('Controls integration with Graph', () => {
   const renderGraphPreview = (props: GraphProps) =>
@@ -41,7 +51,7 @@ describe('Controls integration with Graph', () => {
       fitView: jest.fn(),
     });
 
-    useStoreMock.mockReturnValue({ minZoomReached: false, maxZoomReached: false });
+    mockZoomWithinLimits();
   });
 
   describe('center graph on nodes with isOrigin or isOriginAlert flags', () => {

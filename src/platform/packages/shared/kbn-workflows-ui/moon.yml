@@ -47,6 +47,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/core-chrome-browser-hooks'
   - '@kbn/core-chrome-browser-mocks'
+  - '@kbn/xyflow-styles'
 tags:
   - shared-browser
   - package

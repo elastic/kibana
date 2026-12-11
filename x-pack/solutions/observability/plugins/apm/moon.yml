@@ -185,6 +185,7 @@ dependsOn:
   - '@kbn/genai-common'
   - '@kbn/slo-constants'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod

@@ -36,14 +36,14 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type EdgeTypes,
-  type NodeChange,
+  type NodeChangeset,
   type NodeMouseHandler,
   type NodeTypes,
-  type ReactFlowState,
+  type ViewportStore,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import { SubjectList } from '../../subjects/attachments/subject_view';
 import { HypothesisDetail } from '../attachments/hypotheses_view';
@@ -78,7 +78,7 @@ import {
 const nodeTypes: NodeTypes = { hypothesisTree: HypothesisTreeNode };
 const edgeTypes: EdgeTypes = { hypothesisTree: HypothesisTreeEdge };
 
-const FIT_VIEW_OPTIONS = { padding: 0.08, maxZoom: 1, duration: 300 } as const;
+const FIT_VIEW_OPTIONS = { padding: '3.7%', maxZoom: 1, duration: 300 } as const;
 const DETAIL_PANEL_WIDTH = 380;
 /** Gap React Flow's `Panel` leaves between the detail panel and the canvas edge. */
 const DETAIL_PANEL_MARGIN = 15;
@@ -99,8 +99,8 @@ const FAN_IN_TARGETS: ReadonlySet<string> = new Set([
 /** How long the node that should take focus after the "+N more" chip is used waits to be shown. */
 const HYPOTHESES_FOCUS_TIMEOUT_MS = 2000;
 
-const selectCanvasWidth = ({ width }: ReactFlowState): number => width;
-const selectCanvasHeight = ({ height }: ReactFlowState): number => height;
+const selectCanvasWidth = ({ width }: ViewportStore): number => width;
+const selectCanvasHeight = ({ height }: ViewportStore): number => height;
 
 export interface HypothesisTreeFlyoutProps {
   input: HypothesisTreeInput;
@@ -185,8 +185,8 @@ const NodeDetail = ({
 const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.ReactElement => {
   const { euiTheme, colorMode } = useEuiTheme();
   const { fitView, getViewport, getZoom, setCenter } = useReactFlow();
-  const canvasWidth = useStore(selectCanvasWidth);
-  const canvasHeight = useStore(selectCanvasHeight);
+  const canvasWidth = useViewportStore(selectCanvasWidth);
+  const canvasHeight = useViewportStore(selectCanvasHeight);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
   const [measuredSizes, setMeasuredSizes] = useState<Record<string, NodeSize>>({});
@@ -283,12 +283,12 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   );
 
   const handleNodesChange = useCallback(
-    (changes: Array<NodeChange<HypothesisTreeFlowNode>>) => {
+    (changes: NodeChangeset<HypothesisTreeFlowNode>) => {
       onNodesChange(changes);
       const measured: Record<string, NodeSize> = {};
-      changes.forEach((change) => {
-        if (change.type === 'dimensions' && change.dimensions) {
-          measured[change.id] = change.dimensions;
+      changes.getByType('dimensions').forEach(({ id, dimensions }) => {
+        if (dimensions) {
+          measured[id] = dimensions;
         }
       });
       if (Object.keys(measured).length === 0) {
@@ -400,8 +400,9 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     // An update can remove the fold, for example when the row gets too short to fold.
     toggledFoldIdRef.current = null;
     const keepInViewId = keepInViewIdRef.current;
-    void fitView(FIT_VIEW_OPTIONS).then(() => {
+    void fitView(FIT_VIEW_OPTIONS).then((fitCompleted) => {
       if (
+        !fitCompleted ||
         keepInViewId === null ||
         keepInViewIdRef.current !== keepInViewId ||
         isNodeInViewRef.current(keepInViewId)
@@ -602,7 +603,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         elementsSelectable={false}
         minZoom={0.2}
         maxZoom={1}
-        colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+        forceColorMode={colorMode === 'DARK' ? 'dark' : 'light'}
         proOptions={{ hideAttribution: true }}
         data-test-subj="investigationHypothesisTreeCanvas"
       >

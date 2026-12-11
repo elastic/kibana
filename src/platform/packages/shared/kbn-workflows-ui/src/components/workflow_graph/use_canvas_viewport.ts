@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { type Node, type ReactFlowInstance, useStore, type Viewport } from '@xyflow/react';
+import {
+  type FitViewOptions,
+  type Node,
+  type ReactFlowInstance,
+  useViewportStore,
+  type Viewport,
+} from '@xyflow/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LayoutDirection } from '@kbn/workflows';
 import {
@@ -27,7 +33,7 @@ interface UseCanvasViewportParams {
   readonly fitView: boolean;
   readonly fitViewOptions:
     | {
-        readonly padding?: number;
+        readonly padding?: FitViewOptions['padding'];
         readonly minZoom?: number;
         readonly maxZoom?: number;
       }
@@ -105,8 +111,8 @@ export const useCanvasViewport = ({
   // the initial centering can wait until they are known. (Not `useNodesInitialized`: in this
   // canvas it stays false after load and only flips on a later node update, e.g. the first node
   // click, so gating on it fired the centering then, over the zoom and position the user chose.)
-  const measuredWidth = useStore((s) => s.width);
-  const measuredHeight = useStore((s) => s.height);
+  const measuredWidth = useViewportStore((s) => s.width);
+  const measuredHeight = useViewportStore((s) => s.height);
   // React Flow writes `width || 500` into its store, so a non-zero store size only proves its
   // ResizeObserver ran, not that the container is laid out (a 0×0 container reports 500×500).
   // Framing against that fallback would use up the one-time initial frame, so also require the
@@ -184,7 +190,7 @@ export const useCanvasViewport = ({
         width: graphBounds.maxX - graphBounds.minX,
         height: graphBounds.maxY - graphBounds.minY,
       },
-      { duration: 200, padding: 0.08 }
+      { duration: 200, padding: '3.7%' }
     );
   }, [nodes.length, graphBounds]);
 
@@ -363,7 +369,7 @@ export const useCanvasViewport = ({
         previousDirectionRef.current = direction;
         if (fitViewProp) {
           void instance.fitView({
-            padding: fitViewOptionsProp?.padding ?? 0.08,
+            padding: fitViewOptionsProp?.padding ?? '3.7%',
             minZoom: fitViewOptionsProp?.minZoom ?? 0.2,
             maxZoom: fitViewOptionsProp?.maxZoom ?? 2,
             duration: 200,

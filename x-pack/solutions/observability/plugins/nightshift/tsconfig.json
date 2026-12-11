@@ -87,6 +87,7 @@
     "@kbn/user-profile-components",
     "@kbn/shared-ux-utility",
     "@kbn/alerting-v2-constants",
-    "@kbn/alerting-v2-schemas"
+    "@kbn/alerting-v2-schemas",
+    "@kbn/xyflow-styles"
   ]
 }

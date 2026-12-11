@@ -11,7 +11,7 @@ import { EuiSpacer, EuiText } from '@elastic/eui';
 import { Ips as IpsComponent, useIpPopover, type IpsProps } from './ips';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 const meta: Meta<IpsProps> = {
   title: 'Components/Graph Components/Additional Components',

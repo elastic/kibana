@@ -157,6 +157,7 @@
     "@kbn/core-http-browser",
     "@kbn/core-feature-flags-server",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/xyflow-styles"
   ]
 }

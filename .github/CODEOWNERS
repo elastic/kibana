@@ -796,6 +796,7 @@ src/platform/packages/shared/kbn-workflows-ui @elastic/workflows-eng
 src/platform/packages/shared/kbn-workflows-yaml @elastic/workflows-eng
 src/platform/packages/shared/kbn-workspaces @elastic/kibana-core
 src/platform/packages/shared/kbn-xstate-utils @elastic/streams-ui
+src/platform/packages/shared/kbn-xyflow-styles @elastic/contextual-security-apps
 src/platform/packages/shared/kbn-yaml-loader @elastic/streams-ui
 src/platform/packages/shared/kbn-zod @elastic/kibana-core
 src/platform/packages/shared/kbn-zod-helpers @elastic/security-detection-engineering

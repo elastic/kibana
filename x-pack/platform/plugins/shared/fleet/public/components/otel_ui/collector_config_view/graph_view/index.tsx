@@ -20,7 +20,7 @@ import {
   type NodeTypes,
   useReactFlow,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 
@@ -86,7 +86,7 @@ const GraphViewInner: React.FunctionComponent<GraphViewProps> = ({
   }, [selectedPipelineId, health, setNodes, config]);
 
   useEffect(() => {
-    fitView({ padding: 0.1 });
+    fitView({ padding: '4.5%' });
   }, [selectedPipelineId, fitView]);
 
   const updateNodesVisualState = useCallback(
@@ -162,6 +162,8 @@ const GraphViewInner: React.FunctionComponent<GraphViewProps> = ({
           `}
         >
           <ReactFlow
+            forceColorMode="light"
+            elevateEdgesOnSelect={false}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -171,7 +173,7 @@ const GraphViewInner: React.FunctionComponent<GraphViewProps> = ({
             onNodeClick={handleNodeClick}
             onPaneClick={handleClose}
             fitView
-            fitViewOptions={{ padding: 0.1 }}
+            fitViewOptions={{ padding: '4.5%' }}
             nodesDraggable={false}
             nodesConnectable={false}
             proOptions={{ hideAttribution: true }}

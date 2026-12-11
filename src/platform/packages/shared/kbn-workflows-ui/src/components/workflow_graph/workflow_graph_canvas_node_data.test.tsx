@@ -111,7 +111,7 @@ jest.mock('@xyflow/react', () => ({
   Position: { Top: 'top', Bottom: 'bottom', Left: 'left', Right: 'right' },
   useUpdateNodeInternals: () => jest.fn(),
   useReactFlow: () => ({ zoomIn: jest.fn(), zoomOut: jest.fn() }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
+  useViewportStore: (selector: (s: { width: number; height: number }) => unknown) =>
     selector({ width: 0, height: 0 }),
   useNodesInitialized: () => false,
   ViewportPortal: ({ children }: { children?: React.ReactNode }) => <>{children}</>,

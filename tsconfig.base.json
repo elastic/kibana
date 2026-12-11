@@ -3129,6 +3129,8 @@
       "@kbn/workspaces/*": ["./src/platform/packages/shared/kbn-workspaces/*"],
       "@kbn/xstate-utils": ["./src/platform/packages/shared/kbn-xstate-utils"],
       "@kbn/xstate-utils/*": ["./src/platform/packages/shared/kbn-xstate-utils/*"],
+      "@kbn/xyflow-styles": ["./src/platform/packages/shared/kbn-xyflow-styles"],
+      "@kbn/xyflow-styles/*": ["./src/platform/packages/shared/kbn-xyflow-styles/*"],
       "@kbn/yaml-loader": ["./src/platform/packages/shared/kbn-yaml-loader"],
       "@kbn/yaml-loader/*": ["./src/platform/packages/shared/kbn-yaml-loader/*"],
       "@kbn/yaml-rule-editor": ["./x-pack/platform/packages/shared/response-ops/yaml-rule-editor"],

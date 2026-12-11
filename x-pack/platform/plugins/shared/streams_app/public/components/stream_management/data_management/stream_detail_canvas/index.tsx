@@ -21,7 +21,7 @@ import { useSelector } from '@xstate/react';
 import {
   useEdgesState,
   useNodesState,
-  type NodeChange,
+  type NodeChangeset,
   type NodeMouseHandler,
   type OnConnect,
   type OnConnectStart,
@@ -426,12 +426,10 @@ function StreamsCanvasInner() {
   const isPointerDraggingRef = useRef(false);
 
   const onNodesChange = useCallback(
-    (changes: Array<NodeChange<ClassicCanvasNode>>) => {
-      const positionChanges = changes.filter((change) => change.type === 'position');
-      const isDragStart = positionChanges.some((change) => 'dragging' in change && change.dragging);
-      const isDragEnd = positionChanges.some(
-        (change) => 'dragging' in change && change.dragging === false
-      );
+    (changes: NodeChangeset<ClassicCanvasNode>) => {
+      const positionChanges = changes.getByType('position');
+      const isDragStart = positionChanges.some(({ dragging }) => dragging === true);
+      const isDragEnd = positionChanges.some(({ dragging }) => dragging === false);
 
       let shouldRecord = false;
       if (isDragStart) {
@@ -454,10 +452,8 @@ function StreamsCanvasInner() {
         record();
       }
       const completedPositions = Object.fromEntries(
-        positionChanges.flatMap((change) =>
-          'position' in change && change.position && change.dragging === false
-            ? [[change.id, change.position]]
-            : []
+        positionChanges.flatMap(({ id, position, dragging }) =>
+          position && dragging === false ? [[id, position]] : []
         )
       );
       if (Object.keys(completedPositions).length > 0) {

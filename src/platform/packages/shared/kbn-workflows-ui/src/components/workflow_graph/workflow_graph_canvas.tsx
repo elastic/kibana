@@ -14,6 +14,7 @@ import {
   Background,
   type ColorMode,
   type EdgeTypes,
+  type FitViewOptions,
   type NodeTypes,
   Panel,
   ReactFlow,
@@ -27,7 +28,7 @@ import type {
   WorkflowStepExecutionDto,
   WorkflowYaml,
 } from '@kbn/workflows';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { CanvasMinimap, CanvasZoomControls, chromeAppearCss } from './canvas_chrome';
 import { computeInsertionPoints } from './compute_insertion_points';
 import { ensureWorkflowGraphEuiIcons } from './ensure_eui_icons';
@@ -110,7 +111,7 @@ export interface WorkflowGraphCanvasProps {
   readonly fitView?: boolean;
   /** Options forwarded to ReactFlow's fitView when `fitView` is true. */
   readonly fitViewOptions?: {
-    readonly padding?: number;
+    readonly padding?: FitViewOptions['padding'];
     readonly minZoom?: number;
     readonly maxZoom?: number;
   };
@@ -449,7 +450,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
               nodeTypes={NODE_TYPES}
               edgeTypes={EDGE_TYPES}
               defaultEdgeOptions={defaultEdgeOptions}
-              colorMode={colorMode}
+              forceColorMode={colorMode ?? 'light'}
               onInit={handleInit}
               fitView={fitViewProp}
               fitViewOptions={fitViewProp ? fitViewOptionsProp : undefined}

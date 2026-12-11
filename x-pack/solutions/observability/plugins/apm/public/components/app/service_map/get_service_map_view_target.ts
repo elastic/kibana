@@ -7,7 +7,7 @@
 
 import type { Rect } from '@xyflow/react';
 import type { ServiceMapNode } from '../../../../common/service_map';
-import { FIT_VIEW_PADDING, MIN_ZOOM } from './constants';
+import { FIT_VIEW_PADDING_RATIO, MIN_ZOOM } from './constants';
 import { getNodeWidth, getNodeHeight } from './get_node_dimensions';
 
 /**
@@ -57,7 +57,8 @@ export function getServiceMapViewTarget({
   const graphHeight = Math.max(bounds.height, 1);
 
   const fitZoom =
-    Math.min(viewportWidth / graphWidth, viewportHeight / graphHeight) * (1 - FIT_VIEW_PADDING);
+    Math.min(viewportWidth / graphWidth, viewportHeight / graphHeight) *
+    (1 - FIT_VIEW_PADDING_RATIO);
 
   if (fitZoom >= MIN_ZOOM) {
     return { kind: 'fit' };

@@ -30,7 +30,7 @@ jest.mock('@elastic/eui', () => {
 });
 
 jest.mock('@xyflow/react', () => ({
-  useStore: (selector: (state: { transform: Transform }) => boolean) =>
+  useViewportStore: (selector: (state: { transform: Transform }) => boolean) =>
     selector({ transform: mockTransform }),
 }));
 

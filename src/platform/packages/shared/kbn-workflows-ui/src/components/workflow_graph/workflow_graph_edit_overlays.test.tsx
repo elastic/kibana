@@ -46,7 +46,7 @@ let mockZoom = 1;
 jest.mock('@xyflow/react', () => ({
   ...jest.requireActual('@xyflow/react'),
   ViewportPortal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
+  useViewportStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
     selector({ transform: [0, 0, mockZoom] }),
 }));
 

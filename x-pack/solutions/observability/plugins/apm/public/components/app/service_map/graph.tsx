@@ -13,7 +13,7 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
-  useStore as useReactFlowStore,
+  useViewportStore,
   ReactFlowProvider,
   type Node,
   type NodeTypes,
@@ -36,13 +36,13 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { css } from '@emotion/react';
 import type { ApmPluginStartDeps, ApmServices } from '../../../plugin';
 import { getDagreLayoutFailureDiagnostics } from './dagre_layout_failure_diagnostics';
 import { applyServiceMapLayout } from '../../shared/service_map/layout';
 import {
-  FIT_VIEW_PADDING,
+  FIT_VIEW_PADDING_PERCENT,
   FIT_VIEW_DURATION,
   FIT_VIEW_DEFER_MS,
   MIN_ZOOM,
@@ -233,8 +233,8 @@ function GraphInner({
   const { euiTheme } = useEuiTheme();
   const { fitView, zoomIn, zoomOut, setCenter, getNodes, getNodesBounds, getViewport } =
     useReactFlow<ServiceMapNode>();
-  const viewportWidth = useReactFlowStore((state) => state.width);
-  const viewportHeight = useReactFlowStore((state) => state.height);
+  const viewportWidth = useViewportStore((state) => state.width);
+  const viewportHeight = useViewportStore((state) => state.height);
   const makeAlertsNavigateHandler = useServiceMapAlertsNavigateFactory();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeForPopover, setSelectedNodeForPopover] = useState<ServiceMapNode | null>(null);
@@ -333,7 +333,7 @@ function GraphInner({
   const { getAnimationDuration } = useReducedMotion();
   const getFitViewOptions = useCallback(
     (animate = true): FitViewOptions<ServiceMapNode> => ({
-      padding: FIT_VIEW_PADDING,
+      padding: FIT_VIEW_PADDING_PERCENT,
       duration: animate ? getAnimationDuration(FIT_VIEW_DURATION) : 0,
     }),
     [getAnimationDuration]
@@ -503,7 +503,7 @@ function GraphInner({
         const { zoom } = getViewport();
         fitView({
           nodes: [{ id: switchedGroup.id }],
-          padding: FIT_VIEW_PADDING,
+          padding: FIT_VIEW_PADDING_PERCENT,
           duration: getAnimationDuration(FIT_VIEW_DURATION),
           ...(switchedGroup.isOpened
             ? { maxZoom: OPENED_GROUP_MAX_ZOOM }
@@ -951,6 +951,8 @@ function GraphInner({
             </EuiScreenReaderOnly>
             <EuiScreenReaderLive>{screenReaderAnnouncement}</EuiScreenReaderLive>
             <ReactFlow
+              forceColorMode="light"
+              elevateEdgesOnSelect={false}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}

@@ -15,7 +15,7 @@ import { INITIAL_ZOOM } from './viewport_framing';
 // The canvas is measured (the store knows its size) from the start; a test can resize it.
 const mockStore = { width: 1000, height: 800 };
 jest.mock('@xyflow/react', () => ({
-  useStore: (selector: (state: typeof mockStore) => number) => selector(mockStore),
+  useViewportStore: (selector: (state: typeof mockStore) => number) => selector(mockStore),
 }));
 
 const NODE_WIDTH = 300;

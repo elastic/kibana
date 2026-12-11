@@ -24,7 +24,7 @@ import {
   type Edge,
 } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../../constants';
 import type { DiscoveryFocus, RenderedNode } from '../../types';
@@ -134,7 +134,7 @@ export const DiscoveryGraphCanvas = ({
         nodes={flowNodes}
         edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
-        colorMode={reactFlowColorMode}
+        forceColorMode={reactFlowColorMode}
         defaultViewport={INITIAL_VIEWPORT}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}

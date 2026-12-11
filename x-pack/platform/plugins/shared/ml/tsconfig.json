@@ -170,6 +170,7 @@
     "@kbn/date-range-picker",
     "@kbn/date-range-picker-presets",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/xyflow-styles"
   ]
 }
