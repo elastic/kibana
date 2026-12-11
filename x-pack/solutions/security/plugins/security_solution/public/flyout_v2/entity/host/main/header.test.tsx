@@ -125,6 +125,18 @@ describe('Header', () => {
     expect(getByText('Risk: High')).toBeInTheDocument();
   });
 
+  it('orders badges as type, then criticality, then metadata', () => {
+    const { getByTestId } = render(
+      <TestProviders>
+        <Header {...mockProps} isEntityInStore riskLevel={RiskSeverity.Critical} />
+      </TestProviders>
+    );
+
+    const badges = getByTestId('host-panel-header-badges').textContent ?? '';
+    expect(badges.indexOf('Host')).toBeLessThan(badges.indexOf('Risk: Critical'));
+    expect(badges.indexOf('Risk: Critical')).toBeLessThan(badges.indexOf('Entity Store'));
+  });
+
   it('does not render risk level badge when isEntityInStore is false', () => {
     const { queryByText } = render(
       <TestProviders>

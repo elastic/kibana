@@ -67,7 +67,7 @@ export const Footer = ({ userName, identityFields, entity }: FooterProps) => {
   });
 
   return (
-    <EuiFlexGroup justifyContent="flexEnd" alignItems="center">
+    <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" alignItems="center">
       <EuiFlexItem grow={false}>
         <AiAssistantButton
           entityType={EntityType.user}
