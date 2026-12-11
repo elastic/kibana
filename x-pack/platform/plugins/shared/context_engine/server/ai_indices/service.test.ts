@@ -2375,6 +2375,18 @@ describe('AiIndexService', () => {
       expect(migrateLegacy).toHaveBeenCalledTimes(2);
     });
 
+    it('gates spend target reads', async () => {
+      const migrateLegacy = jest.fn().mockRejectedValueOnce(new Error('boom'));
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
+    });
+
     it('retries after a failure that settled before any read', async () => {
       const migrateLegacy = jest
         .fn()

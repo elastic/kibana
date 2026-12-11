@@ -602,6 +602,7 @@ export class AiIndexService {
 
   /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
+    await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
       size: MAX_AI_INDICES,
       track_total_hits: false,
