@@ -48,21 +48,70 @@ const ALL_EVALUATORS = '';
 const TEXT_COLUMN_MAX_WIDTH = 220;
 const NO_WRAP = { whiteSpace: 'nowrap' } as const;
 
-/** Long ids and names, cut to one line with the full text in a tooltip. */
-const TruncatedText: React.FC<{ text: string }> = ({ text }) => (
-  <EuiToolTip content={text} anchorProps={{ css: { maxWidth: TEXT_COLUMN_MAX_WIDTH } }}>
-    <span
-      tabIndex={0}
-      css={{
-        ...NO_WRAP,
-        display: 'block',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        maxWidth: TEXT_COLUMN_MAX_WIDTH,
+interface AppLocation {
+  pathname: string;
+  search?: string;
+}
+
+/** A link to another page of the Evals app that also opens in a new tab on Cmd/Ctrl+click. */
+const AppLink: React.FC<{ to: AppLocation; truncate?: boolean; children: React.ReactNode }> = ({
+  to,
+  truncate = false,
+  children,
+}) => {
+  const history = useHistory();
+  return (
+    <EuiLink
+      css={
+        truncate
+          ? {
+              ...NO_WRAP,
+              display: 'block',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: TEXT_COLUMN_MAX_WIDTH,
+            }
+          : NO_WRAP
+      }
+      href={history.createHref(to)}
+      onClick={(event: React.MouseEvent) => {
+        if (event.metaKey || event.ctrlKey) {
+          return;
+        }
+        event.preventDefault();
+        history.push(to);
       }}
     >
+      {children}
+    </EuiLink>
+  );
+};
+
+const datasetLocation = (datasetId: string): AppLocation => ({
+  pathname: `/datasets/${encodeURIComponent(datasetId)}`,
+});
+
+/** The experiment page of an example's latest run, opened on that example. */
+const latestRunLocation = ({
+  latestExperimentId,
+  latestExecutionId,
+  datasetId,
+  exampleId,
+}: LeaderboardExample): AppLocation => ({
+  pathname: `/experiments/${encodeURIComponent(latestExperimentId)}`,
+  search: new URLSearchParams({
+    execution_id: latestExecutionId,
+    dataset_id: datasetId,
+    example_id: exampleId,
+  }).toString(),
+});
+
+/** A long id or name as a link, cut to one line with the full text in a tooltip. */
+const TruncatedLink: React.FC<{ text: string; to: AppLocation }> = ({ text, to }) => (
+  <EuiToolTip content={text} anchorProps={{ css: { maxWidth: TEXT_COLUMN_MAX_WIDTH } }}>
+    <AppLink to={to} truncate>
       {text}
-    </span>
+    </AppLink>
   </EuiToolTip>
 );
 
@@ -77,33 +126,6 @@ const suiteEvaluators = (evaluators: LeaderboardEvaluator[], suiteId: string) =>
 
 const getScore = ({ scores }: LeaderboardExample, evaluatorName: string | undefined) =>
   scores.find((score) => score.evaluatorName === evaluatorName)?.mean ?? null;
-
-const ExampleLink: React.FC<{ example: LeaderboardExample }> = ({ example }) => {
-  const history = useHistory();
-  const { latestExperimentId, latestExecutionId, datasetId, exampleId } = example;
-  const location = {
-    pathname: `/experiments/${encodeURIComponent(latestExperimentId)}`,
-    search: new URLSearchParams({
-      execution_id: latestExecutionId,
-      dataset_id: datasetId,
-      example_id: exampleId,
-    }).toString(),
-  };
-  return (
-    <EuiLink
-      href={history.createHref(location)}
-      onClick={(event: React.MouseEvent) => {
-        if (event.metaKey || event.ctrlKey) {
-          return;
-        }
-        event.preventDefault();
-        history.push(location);
-      }}
-    >
-      {i18n.EXAMPLES_OPEN}
-    </EuiLink>
-  );
-};
 
 /** The examples behind one model's leaderboard scores on one suite. */
 export const ModelExamplesFlyout: React.FC<{
@@ -150,7 +172,9 @@ export const ModelExamplesFlyout: React.FC<{
             field: 'datasetName',
             name: i18n.EXAMPLES_DATASET_LABEL,
             sortable: true,
-            render: (datasetName: string) => <TruncatedText text={datasetName} />,
+            render: (datasetName: string, example: LeaderboardExample) => (
+              <TruncatedLink text={datasetName} to={datasetLocation(example.datasetId)} />
+            ),
           },
         ]
       : []),
@@ -158,7 +182,15 @@ export const ModelExamplesFlyout: React.FC<{
       field: 'exampleId',
       name: i18n.EXAMPLES_COLUMN_EXAMPLE,
       sortable: true,
-      render: (exampleId: string) => <TruncatedText text={exampleId} />,
+      render: (exampleId: string, example: LeaderboardExample) => (
+        <TruncatedLink text={exampleId} to={datasetLocation(example.datasetId)} />
+      ),
+    },
+    {
+      name: i18n.EXAMPLES_COLUMN_LATEST_RUN,
+      render: (example: LeaderboardExample) => (
+        <AppLink to={latestRunLocation(example)}>{i18n.EXAMPLES_OPEN}</AppLink>
+      ),
     },
     ...shownEvaluators.map((evaluator): EuiBasicTableColumn<LeaderboardExample> => ({
       name: evaluator.evaluatorName,
@@ -183,15 +215,6 @@ export const ModelExamplesFlyout: React.FC<{
             </EuiText>
           )}
         </div>
-      ),
-    },
-    {
-      name: '',
-      align: 'right',
-      render: (example: LeaderboardExample) => (
-        <span css={NO_WRAP}>
-          <ExampleLink example={example} />
-        </span>
       ),
     },
   ];

@@ -574,7 +574,7 @@ export const EXAMPLES_FLYOUT_DESCRIPTION = i18n.translate(
   'xpack.evals.leaderboard.examples.description',
   {
     defaultMessage:
-      'The examples behind this model’s scores, with the leaderboard’s filters. Examples with failed runs come first; open one to see it in its latest run.',
+      'The examples behind this model’s scores, with the leaderboard’s filters. Examples with failed runs come first. Open an example’s latest run to see how the model handled it, or follow its id to the dataset.',
   }
 );
 
@@ -631,8 +631,15 @@ export const getExamplesRuns = (completed: number, total: number) =>
   });
 
 export const EXAMPLES_OPEN = i18n.translate('xpack.evals.leaderboard.examples.open', {
-  defaultMessage: 'Open latest run',
+  defaultMessage: 'Open',
 });
+
+export const EXAMPLES_COLUMN_LATEST_RUN = i18n.translate(
+  'xpack.evals.leaderboard.examples.columns.latestRun',
+  {
+    defaultMessage: 'Latest run',
+  }
+);
 
 export const getExamplesSummary = (examples: number, failing: number) =>
   i18n.translate('xpack.evals.leaderboard.examples.summary', {
