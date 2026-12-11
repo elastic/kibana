@@ -111,7 +111,9 @@ describe('alert analysis workflow library template', () => {
     // These field names and defaults are the contract of the template. A caller that installs it
     // with values (for example one that copies the settings of a space) fills them by name, and a
     // rename silently leaves the value out.
-    it('declares the fields, types and defaults that the standalone settings had', () => {
+    // Auto-close is off by default, unlike the standalone setting: a user who installs the template
+    // without reading the form must not have alerts closed. A migration copies the old values.
+    it('declares the fields and types of the standalone settings, with auto-close off by default', () => {
       expect(
         getMetadata().install.form.map(({ name, inputType, default: value }) => ({
           name,
@@ -123,7 +125,7 @@ describe('alert analysis workflow library template', () => {
         { name: 'connector-id', inputType: 'text', value: '' },
         { name: 'agent-id', inputType: 'text', value: 'elastic-ai-agent' },
         { name: 'create-conversation', inputType: 'boolean', value: true },
-        { name: 'auto-close-enabled', inputType: 'boolean', value: true },
+        { name: 'auto-close-enabled', inputType: 'boolean', value: false },
         { name: 'auto-close-min-threshold', inputType: 'number', value: 0.85 },
         { name: 'auto-close-max-threshold', inputType: 'number', value: 1 },
         { name: 'tag-prefix', inputType: 'text', value: 'alert-analysis' },
@@ -153,7 +155,7 @@ describe('alert analysis workflow library template', () => {
         connector_id: '',
         agent_id: 'elastic-ai-agent',
         create_conversation: true,
-        auto_close_enabled: true,
+        auto_close_enabled: false,
         auto_close_confidence_score_min_threshold: 0.85,
         auto_close_confidence_score_max_threshold: 1,
         tag_prefix: 'alert-analysis',
@@ -164,7 +166,7 @@ describe('alert analysis workflow library template', () => {
       const rendered = install({
         'use-prompt': true,
         'connector-id': 'My connector',
-        'auto-close-enabled': false,
+        'auto-close-enabled': true,
         'auto-close-min-threshold': 0.9,
         'tag-prefix': 'custom-aa',
       });
@@ -172,7 +174,7 @@ describe('alert analysis workflow library template', () => {
       expect(rendered.consts).toMatchObject({
         use_prompt: true,
         connector_id: 'My connector',
-        auto_close_enabled: false,
+        auto_close_enabled: true,
         auto_close_confidence_score_min_threshold: 0.9,
         tag_prefix: 'custom-aa',
       });

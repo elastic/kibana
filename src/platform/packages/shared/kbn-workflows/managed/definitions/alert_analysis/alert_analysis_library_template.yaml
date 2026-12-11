@@ -52,7 +52,7 @@ template-metadata:
           Close alerts that are classified as false positive with a confidence
           score between the two thresholds below.
         inputType: boolean
-        default: true
+        default: false
       - name: auto-close-min-threshold
         label: "Auto-close minimum confidence"
         description: "A number from 0 to 1."
