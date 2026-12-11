@@ -352,6 +352,51 @@ describe('PageApp', () => {
     expect(screen.getByLabelText('Token')).toHaveAttribute('autocomplete', 'new-password');
   });
 
+  it('keeps a list at its minItems and marks only the list as required', async () => {
+    setup({
+      title: 'Tags',
+      inputs: {
+        type: 'object',
+        properties: {
+          tags: { type: 'array', title: 'Tags', minItems: 1, items: { type: 'string' } },
+        },
+        required: ['tags'],
+      },
+    });
+
+    expect(await screen.findByTestId('workflowPageArrayAdd')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove item' })).toBeNull();
+    expect(screen.getAllByText('Required')).toHaveLength(1);
+
+    await userEvent.click(screen.getByTestId('workflowPageArrayAdd'));
+
+    expect(screen.getAllByRole('button', { name: 'Remove item' })).toHaveLength(2);
+    expect(screen.getAllByText('Required')).toHaveLength(1);
+  });
+
+  it('shows Required next to a required checkbox and a choice description above the choices', async () => {
+    setup({
+      title: 'Terms',
+      inputs: {
+        type: 'object',
+        properties: {
+          agree: { type: 'boolean', title: 'I agree' },
+          plan: { type: 'string', title: 'Plan', description: 'Pick one', enum: ['a', 'b'] },
+        },
+        required: ['agree'],
+      },
+      ui: { plan: { 'ui:widget': 'radio' } },
+    });
+
+    expect(await screen.findByLabelText('I agree')).toBeInTheDocument();
+    expect(screen.getByText('Required')).toBeInTheDocument();
+    // Document order: the description comes before the first choice.
+    const ordered = Array.from(document.querySelectorAll('p, input[type="radio"]'));
+    expect(ordered.indexOf(screen.getByText('Pick one'))).toBeLessThan(
+      ordered.indexOf(screen.getByLabelText('a'))
+    );
+  });
+
   it('offers no JSON editor for an object that keeps no keys', async () => {
     setup({
       title: 'Bare',

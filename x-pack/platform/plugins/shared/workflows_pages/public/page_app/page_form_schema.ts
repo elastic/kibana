@@ -38,6 +38,14 @@ import {
 type FieldSchemas = Record<string, JSONSchema7>;
 
 /** The component for each `ui:widget` name a page YAML can use. */
+/** The `ui:options` of a list that the list templates read. */
+export interface PageListOptions {
+  /** The fewest items the list keeps. An item cannot be removed below it. */
+  minItems: number;
+  /** True when each item is a group of fields, not a single control. */
+  objectItems: boolean;
+}
+
 const WIDGETS_BY_NAME: Record<PageUiWidget, Widget> = {
   text: TextWidget,
   textarea: TextareaWidget,
@@ -235,8 +243,13 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
     isSchemaObject(items as JSONSchema7Definition) &&
     !Array.isArray(items)
   ) {
+    const listOptions: PageListOptions = {
+      minItems: field.minItems ?? 0,
+      objectItems: (items as JSONSchema7).type === 'object',
+    };
     return {
       ...fieldUi,
+      'ui:options': { ...(fieldUi['ui:options'] as object | undefined), ...listOptions },
       items: withFieldWidgets(items as JSONSchema7, (fieldUi.items ?? {}) as UiSchema),
     };
   }

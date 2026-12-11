@@ -283,9 +283,11 @@ export const JsonObjectField = ({
   );
 };
 
+/** A number input. The field's `minimum`, `maximum` and `multipleOf` bound its arrows. */
 export const UpDownWidget = ({
   id,
   value,
+  schema,
   placeholder,
   disabled,
   readonly,
@@ -299,6 +301,9 @@ export const UpDownWidget = ({
   <EuiFieldNumber
     id={id}
     value={typeof value === 'number' ? value : ''}
+    min={schema.minimum}
+    max={schema.maximum}
+    step={schema.multipleOf}
     placeholder={placeholder}
     disabled={disabled || readonly}
     autoFocus={autofocus}

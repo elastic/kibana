@@ -13,12 +13,13 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiIconTip,
-  EuiPanel,
   EuiSpacer,
   EuiText,
   EuiTitle,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type {
   ArrayFieldItemTemplateProps,
   ArrayFieldTemplateProps,
@@ -32,7 +33,16 @@ import type {
 import { getSubmitButtonOptions } from '@rjsf/utils';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { CheckboxesWidget, HiddenWidget, JsonObjectField, RadioWidget } from './page_widgets';
+import type { PageListOptions } from './page_form_schema';
+import {
+  CheckboxWidget,
+  CheckboxesWidget,
+  HiddenWidget,
+  JsonObjectField,
+  RadioWidget,
+  RangeWidget,
+  ToggleWidget,
+} from './page_widgets';
 
 const moveUpLabel = i18n.translate('workflowsPages.form.array.moveUp', {
   defaultMessage: 'Move up',
@@ -47,9 +57,43 @@ const removeLabel = i18n.translate('workflowsPages.form.array.remove', {
   defaultMessage: 'Remove item',
 });
 const addLabel = i18n.translate('workflowsPages.form.array.add', { defaultMessage: 'Add item' });
+const requiredLabel = i18n.translate('workflowsPages.form.required', {
+  defaultMessage: 'Required',
+});
 const clearLabel = i18n.translate('workflowsPages.form.clear', { defaultMessage: 'Clear' });
 
 const ROOT_ID = 'root';
+
+/** A choice, a switch or a slider is read after its description, so the description sits above it. */
+const DESCRIPTION_ABOVE_WIDGETS: ReadonlySet<unknown> = new Set([
+  RadioWidget,
+  CheckboxesWidget,
+  ToggleWidget,
+  RangeWidget,
+]);
+
+/** RJSF ends the path of a list item with its index. */
+const isListItemPath = (path: ReadonlyArray<string | number>): boolean =>
+  typeof path[path.length - 1] === 'number';
+
+const getListOptions = (uiSchema: unknown): PageListOptions => {
+  const options = (uiSchema as { 'ui:options'?: Partial<PageListOptions> } | undefined)?.[
+    'ui:options'
+  ];
+  return { minItems: options?.minItems ?? 0, objectItems: options?.objectItems ?? false };
+};
+
+/**
+ * EuiFormRow gives its child the field id. The control inside already has that id, so a wrapper
+ * around the control drops it.
+ */
+const RowContent = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
+
+const RequiredBadge = () => (
+  <EuiText size="xs" color="subdued">
+    {requiredLabel}
+  </EuiText>
+);
 
 /** The page state that the form templates read. */
 export interface PageFormContext {
@@ -71,6 +115,7 @@ const FieldTemplate = ({
   hidden,
   schema,
   uiSchema,
+  fieldPathId,
   children,
 }: FieldTemplateProps) => {
   // RJSF sets `hidden` only for the widget name. The page resolves names to components.
@@ -82,15 +127,49 @@ const FieldTemplate = ({
   if (schema.type === 'object' && !isJsonObject) {
     return children;
   }
+  const widget = uiSchema?.['ui:widget'];
   // RJSF hides the label of a list and a JSON object, but they need their name above them.
-  const showLabel = displayLabel || schema.type === 'array' || isJsonObject;
+  // A checkbox draws its label on the control, so its row has no label.
+  const showLabel =
+    widget !== CheckboxWidget && (displayLabel || schema.type === 'array' || isJsonObject);
   // EUI help pattern: the description is the hint under the field, and `ui:help` is a tooltip
   // next to the label. A field without a label row (a checkbox) shows both under the field.
   const showHelpTip = showLabel && Boolean(rawHelp);
-  const helpText = [rawDescription, showHelpTip ? undefined : rawHelp].filter(Boolean).join(' ');
+  const descriptionAbove =
+    showLabel &&
+    Boolean(rawDescription) &&
+    (schema.type === 'array' || DESCRIPTION_ABOVE_WIDGETS.has(widget));
+  const helpText = [
+    descriptionAbove ? undefined : rawDescription,
+    showHelpTip ? undefined : rawHelp,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  // RJSF marks every list item required. The list row shows whether the list is required.
+  const showRequired = required && !isListItemPath(fieldPathId.path);
+  // A list of items, not a list of choices, uses the list templates.
+  const isItemList = schema.type === 'array' && widget !== CheckboxesWidget;
   // A group of controls is named by a legend. A single control by a label for its id.
-  const widget = uiSchema?.['ui:widget'];
   const isGroup = schema.type === 'array' || widget === RadioWidget || widget === CheckboxesWidget;
+  // A checkbox draws its label on the control, so its Required badge sits on the same line.
+  const control =
+    widget === CheckboxWidget && showRequired ? (
+      <RowContent>
+        <EuiFlexGroup
+          justifyContent="spaceBetween"
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
+        >
+          <EuiFlexItem grow={false}>{children}</EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <RequiredBadge />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </RowContent>
+    ) : (
+      children
+    );
   return (
     <EuiFormRow
       id={id}
@@ -108,57 +187,105 @@ const FieldTemplate = ({
           </>
         ) : undefined
       }
-      labelAppend={
-        showLabel && required ? (
-          <EuiText size="xs" color="subdued">
-            {i18n.translate('workflowsPages.form.required', { defaultMessage: 'Required' })}
-          </EuiText>
-        ) : undefined
-      }
+      labelAppend={showLabel && showRequired ? <RequiredBadge /> : undefined}
       helpText={helpText || undefined}
       isInvalid={Boolean(rawErrors?.length)}
       error={rawErrors}
       fullWidth
     >
-      {children}
+      {descriptionAbove ? (
+        <RowContent>
+          <EuiText size="xs" color="subdued">
+            <p>{rawDescription}</p>
+          </EuiText>
+          {/* A list of items draws its own space above the first item. */}
+          {!isItemList && <EuiSpacer size="s" />}
+          {control}
+        </RowContent>
+      ) : (
+        control
+      )}
     </EuiFormRow>
   );
 };
 
-/** The root object draws only its fields: the page draws the heading. A nested object gets a titled group. */
+/** The title of a group, one heading level per depth. A list item is the smallest. */
+const GroupTitle = ({
+  title,
+  depth,
+  isListItem,
+}: {
+  title: string;
+  depth: number;
+  isListItem: boolean;
+}) => {
+  if (isListItem) {
+    return (
+      <EuiTitle size="xxxs">
+        <h4>{title}</h4>
+      </EuiTitle>
+    );
+  }
+  return depth <= 1 ? (
+    <EuiTitle size="xs">
+      <h2>{title}</h2>
+    </EuiTitle>
+  ) : (
+    <EuiTitle size="xxs">
+      <h3>{title}</h3>
+    </EuiTitle>
+  );
+};
+
+/**
+ * The root object draws only its fields: the page draws the heading. A nested object gets a
+ * title over its fields, without a box. Space keeps groups apart: a group is close to its own
+ * title and has more space below it than between its fields.
+ */
 const ObjectFieldTemplate = ({
   properties,
   title,
   description,
   fieldPathId,
+  uiSchema,
 }: ObjectFieldTemplateProps) => {
+  const isRoot = fieldPathId.$id === ROOT_ID;
+  const isHiddenWidget = (name: string) =>
+    (uiSchema?.[name] as { 'ui:widget'?: unknown } | undefined)?.['ui:widget'] === HiddenWidget;
+  const shown = properties.filter((property) => !property.hidden && !isHiddenWidget(property.name));
+  // A hidden field still renders, outside the column, so it takes no gap.
+  const hidden = properties.filter((property) => !property.hidden && isHiddenWidget(property.name));
   const fields = (
-    <EuiFlexGroup direction="column" gutterSize="m">
-      {properties
-        .filter((property) => !property.hidden)
-        .map((property) => (
+    <>
+      <EuiFlexGroup direction="column" gutterSize={isRoot ? 'l' : 'm'}>
+        {shown.map((property) => (
           <div key={property.name}>{property.content}</div>
         ))}
-    </EuiFlexGroup>
+      </EuiFlexGroup>
+      {hidden.map((property) => (
+        <React.Fragment key={property.name}>{property.content}</React.Fragment>
+      ))}
+    </>
   );
-  if (fieldPathId.$id === ROOT_ID) {
+  if (isRoot) {
     return fields;
   }
+  const { path } = fieldPathId;
+  const isListItem = isListItemPath(path);
+  const hasDescription = typeof description === 'string' && Boolean(description);
   return (
-    <EuiPanel hasBorder paddingSize="m">
-      {title && (
-        <EuiTitle size="xxs">
-          <h3>{title}</h3>
-        </EuiTitle>
-      )}
-      {typeof description === 'string' && description && (
+    <div>
+      {title && <GroupTitle title={title} depth={path.length} isListItem={isListItem} />}
+      {hasDescription && (
         <EuiText size="xs" color="subdued">
           <p>{description}</p>
         </EuiText>
       )}
-      {(title || description) && <EuiSpacer size="s" />}
+      {(title || hasDescription) && <EuiSpacer size="s" />}
       {fields}
-    </EuiPanel>
+      {/* A list draws the space between its items. */}
+      {!isListItem && <EuiSpacer size="m" />}
+    </div>
   );
 };
 
@@ -188,14 +315,30 @@ const ArrayFieldItemTemplate = ({
   hasToolbar,
   disabled,
   readonly,
+  totalItems,
+  parentUiSchema,
 }: ArrayFieldItemTemplateProps) => {
   const { hasMoveUp, hasMoveDown, hasCopy, hasRemove } = buttonsProps;
+  const { minItems, objectItems } = getListOptions(parentUiSchema);
+  const { euiTheme } = useEuiTheme();
   const isLocked = Boolean(disabled || readonly);
+  // A list keeps at least `minItems` items, so no item can be removed at that count.
+  const showRemove = hasRemove && totalItems > minItems;
+  const showToolbar = hasToolbar && (hasMoveUp || hasMoveDown || hasCopy || showRemove);
   return (
-    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+    // The buttons line up with the title of a group item, and with the control of a single one.
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems={objectItems ? 'flexStart' : 'flexEnd'}
+      responsive={false}
+    >
       <EuiFlexItem>{children}</EuiFlexItem>
-      {hasToolbar && (
-        <EuiFlexItem grow={false}>
+      {showToolbar && (
+        <EuiFlexItem
+          grow={false}
+          // An icon button is shorter than a control. This margin centers it on the control.
+          css={objectItems ? undefined : css({ marginBottom: euiTheme.size.xs })}
+        >
           <EuiFlexGroup gutterSize="xs" responsive={false}>
             {(hasMoveUp || hasMoveDown) && (
               <>
@@ -221,7 +364,7 @@ const ArrayFieldItemTemplate = ({
                 onClick={buttonsProps.onCopyItem}
               />
             )}
-            {hasRemove && (
+            {showRemove && (
               <IconAction
                 iconType="trash"
                 color="danger"
@@ -244,24 +387,31 @@ const ArrayFieldTemplate = ({
   onAddClick,
   disabled,
   readonly,
+  uiSchema,
 }: ArrayFieldTemplateProps) => (
-  <EuiFlexGroup direction="column" gutterSize="s">
-    {items}
-    {canAdd && (
-      <div>
-        <EuiButtonEmpty
-          iconType="plus"
-          size="s"
-          flush="left"
-          onClick={onAddClick}
-          isDisabled={disabled || readonly}
-          data-test-subj="workflowPageArrayAdd"
-        >
-          {addLabel}
-        </EuiButtonEmpty>
-      </div>
-    )}
-  </EuiFlexGroup>
+  <>
+    {/* The list header is further from the first item than an item title is from its fields. */}
+    {items.length > 0 && <EuiSpacer size="m" />}
+    {/* Single controls are as far apart as the fields of a group. Items that are groups of
+        fields are as far apart as the fields of the form. */}
+    <EuiFlexGroup direction="column" gutterSize={getListOptions(uiSchema).objectItems ? 'l' : 'm'}>
+      {items}
+      {canAdd && (
+        <div>
+          <EuiButtonEmpty
+            iconType="plus"
+            size="s"
+            flush="left"
+            onClick={onAddClick}
+            isDisabled={disabled || readonly}
+            data-test-subj="workflowPageArrayAdd"
+          >
+            {addLabel}
+          </EuiButtonEmpty>
+        </div>
+      )}
+    </EuiFlexGroup>
+  </>
 );
 
 /** EUI icon buttons for the places RJSF draws a button outside a list item. */

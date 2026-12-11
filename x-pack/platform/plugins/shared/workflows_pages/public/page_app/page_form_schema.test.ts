@@ -187,6 +187,24 @@ describe('toFormUiSchema', () => {
     expect(ui.email['ui:widget']).toBe(HiddenWidget);
   });
 
+  it('gives a list its minItems and whether its items are groups', () => {
+    const ui = toFormUiSchema(
+      {
+        type: 'object',
+        properties: {
+          labels: { type: 'array', minItems: 1, items: { type: 'string' } },
+          people: {
+            type: 'array',
+            items: { type: 'object', properties: { name: { type: 'string' } } },
+          },
+        },
+      } as PageInputs,
+      { labels: { 'ui:options': { copyable: true } } } as PageUi
+    );
+    expect(ui.labels['ui:options']).toEqual({ copyable: true, minItems: 1, objectItems: false });
+    expect(ui.people['ui:options']).toEqual({ minItems: 0, objectItems: true });
+  });
+
   it('keeps only declared fields in ui:order and adds the rest wildcard', () => {
     const ui = toFormUiSchema(inputs, { 'ui:order': ['reason', 'kind', 'name'] } as PageUi);
     expect(ui['ui:order']).toEqual(['kind', 'name', '*']);
