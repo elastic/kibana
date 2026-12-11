@@ -1867,6 +1867,32 @@ describe('AwsIdentityFederationSetup', () => {
 
       expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(false);
     });
+
+    it("reports the check's wait on a launched stack update the same way", async () => {
+      // The Existing Identity check waits for the updated stack to report; its template grants
+      // the inputs enabled at launch, so the host locks them as it does for a new stack.
+      mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
+      callbackWith('idle');
+      const onCallbackWaitingChange = jest.fn();
+
+      renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        onCallbackWaitingChange,
+      });
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(false));
+
+      act(() => {
+        lastIacKeyCheckProps()?.onWaitingChange?.(true);
+      });
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true);
+
+      act(() => {
+        lastIacKeyCheckProps()?.onWaitingChange?.(false);
+      });
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(false);
+    });
   });
 
   describe('edit page', () => {

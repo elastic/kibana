@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import { EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 
 import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/services/cloud_connectors/test_subjects';
@@ -17,11 +18,13 @@ import {
   type IacKeyCheckActionSurface,
 } from '../../../../common/telemetry/iac_provisioner_events';
 import type { RenderIacTemplateIntegration } from '../../../../common/types/rest_spec/iac_provisioner';
+import type { CloudConnectorIacState } from '../../../../common/types/models/cloud_connector';
 import type { AccountType } from '../../../types';
 import { useIacProvisioner, useStartServices } from '../../../hooks';
 import { useVerifyIacKey, VERIFY_IAC_KEY_QUERY_KEY } from '../hooks/use_verify_iac_key';
 import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 import { updateCloudConnector } from '../hooks/use_update_cloud_connector';
+import { useProvisioningCallback } from '../hooks/use_provisioning_callback';
 import {
   useCloudConnectorTemplate,
   type TemplateRendered,
@@ -29,7 +32,7 @@ import {
 import type { CloudSetupForCloudConnector } from '../types';
 import { AWS_PROVIDER } from '../constants';
 
-import { IacKeyCheckCallout } from './iac_key_check_callout';
+import { IacKeyCheckCallout, IacKeyCheckUpdatedCallout } from './iac_key_check_callout';
 
 /** Template details of a rendered template, in the shape the connector API stores it. */
 export interface IacRenderedTemplate {
@@ -55,7 +58,9 @@ export interface IacKeyCheckProps {
   /**
    * Store the rendered key and blueprint on the connector as soon as the Update click renders
    * (default). Hosts that must not record the template before their own flow succeeds pass
-   * false and take the template details from `onTemplateRecorded` instead.
+   * false and take the template details from `onTemplateRecorded` instead. The deferral is
+   * about the launch, which proves nothing: once the updated stack reports back, the server
+   * records the template on the connector whatever the host does, since the stack now runs it.
    */
   writeOnRender?: boolean;
   /**
@@ -69,6 +74,12 @@ export interface IacKeyCheckProps {
   telemetrySurface?: IacKeyCheckActionSurface;
   /** The host saves whatever the check says, so a failed check reads "update available". */
   isUpdateOptional?: boolean;
+  /**
+   * Fired with true while the check waits for a launched stack update to report (its template
+   * grants the inputs enabled at launch, so the host locks them), and with false when the wait
+   * ends or the check unmounts.
+   */
+  onWaitingChange?: (isWaiting: boolean) => void;
 }
 
 /**
@@ -87,11 +98,32 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onTemplateRecorded,
   telemetrySurface = 'onboarding',
   isUpdateOptional = false,
+  onWaitingChange,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
-  const { analytics, http } = useStartServices();
+  const { analytics, http, notifications } = useStartServices();
 
   const isCheckEnabled = isIacProvisionerEnabled && integrations.length > 0;
+
+  // The updated stack reports back to a record of its own, as a new stack does: the stack's
+  // callback custom resource only runs again when one of its properties changes, and the record's
+  // URL and token are the only ones Kibana can change on an update. The report records the
+  // rendered template on the identity, so Kibana sees the update applied instead of only trusting
+  // the launch. Without the callback (no public https URL) the launch alone lifts the block, as
+  // before. The record outlives the poll: applying an update often takes longer than the poll
+  // allows once someone has reviewed the IAM changes, and its report makes nothing a user has to
+  // be watching for, so it is left for the server to apply whenever the stack reports.
+  const {
+    available: isCallbackAvailable,
+    status: callbackStatus,
+    created: callbackReported,
+    start: startCallback,
+    cancel: cancelCallback,
+  } = useProvisioningCallback({
+    enabled: isCheckEnabled,
+    provider: 'aws',
+    retireAtDeadline: false,
+  });
 
   const { data, isInitialLoading } = useVerifyIacKey({
     cloudConnectorId,
@@ -153,6 +185,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       if (!key || !cloudConnectorId) {
         return;
       }
+      launchHoldsRecordRef.current = false;
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
       if (!writeOnRender) {
@@ -191,6 +224,33 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     [cloudConnectorId, http, integrations, integrationsKey, queryClient, writeOnRender]
   );
 
+  // The identity whose report was last handled: every record of this check names the same
+  // identity, so the ref is cleared at each launch for the new record's report to count.
+  const handledReportIdRef = useRef<string | undefined>(undefined);
+  // True from the moment the launch in progress has made its record until the console opened on
+  // it. A launch that fails in between is the only one whose record has to be retired: a failure
+  // before the record exists (the render failed) must leave an earlier launch's record alone.
+  const launchHoldsRecordRef = useRef(false);
+
+  // The record carries the rendered template details, which the report writes to the identity.
+  // Hosts that defer the click-time write (`writeOnRender` false) defer it because a launch is
+  // no proof the template was applied. The report is that proof, so it is written on arrival
+  // even when the host's own flow (a Save, a Deploy) has not happened yet, or never does.
+  const getLaunchStackParams = useCallback(
+    async (iac: CloudConnectorIacState | undefined) => {
+      handledReportIdRef.current = undefined;
+      const stackParams = await startCallback({
+        cloudConnectorId: cloudConnectorId!,
+        iacKey: iac?.iac_key,
+        iacBlueprintId: iac?.iac_blueprint_id,
+        iacBlueprintVersion: iac?.iac_blueprint_version,
+      });
+      launchHoldsRecordRef.current = stackParams !== undefined;
+      return stackParams;
+    },
+    [cloudConnectorId, startCallback]
+  );
+
   const { launchButtonProps, isGeneratingTemplate, templateGenerationError } =
     useCloudConnectorTemplate({
       provider: AWS_PROVIDER,
@@ -203,7 +263,72 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       // would downgrade it.
       staticTemplateFallback: false,
       onTemplateRendered,
+      getLaunchStackParams:
+        isCallbackAvailable && cloudConnectorId ? getLaunchStackParams : undefined,
     });
+
+  // The record is made once the template has rendered, before the console opens on it. A launch
+  // that fails after that (the console tab was blocked, or the stack ARN makes no update link)
+  // never reaches the stack, so nothing will report to the record: retire it, as the New Identity
+  // form does. Only the failing launch's own record: a click that failed to render made none, and
+  // the record of the launch before it may still be reported to. Best effort: a record that
+  // cannot be retired expires on its own.
+  useEffect(() => {
+    if (callbackStatus === 'pending' && templateGenerationError && launchHoldsRecordRef.current) {
+      launchHoldsRecordRef.current = false;
+      cancelCallback();
+    }
+  }, [callbackStatus, templateGenerationError, cancelCallback]);
+
+  // Once the stack has reported, the template it runs is on record: fetch the verdict again so
+  // the callout settles on what is stored, and let the identity lists pick the change up. The
+  // check remembers the report: a verdict that matches because of it keeps a callout in place,
+  // in a success state, for whoever looked away while CloudFormation ran, since the toast is
+  // gone in seconds. The host keys the check by identity and set, so either change forgets it.
+  const [hasReported, setHasReported] = useState(false);
+  useEffect(() => {
+    if (!callbackReported || handledReportIdRef.current === callbackReported.id) {
+      return;
+    }
+    handledReportIdRef.current = callbackReported.id;
+    setHasReported(true);
+    queryClient.invalidateQueries([VERIFY_IAC_KEY_QUERY_KEY]);
+    queryClient.invalidateQueries(['get-cloud-connectors']);
+    queryClient.invalidateQueries(['cloud-connector-usage', callbackReported.id]);
+    notifications.toasts.addSuccess({
+      title: i18n.translate('xpack.fleet.cloudConnector.iacCheck.stackUpdatedToast', {
+        defaultMessage: 'CloudFormation stack updated',
+      }),
+    });
+  }, [callbackReported, notifications, queryClient]);
+
+  // Waiting on the stack, or on the server recording its report. Only for an update launched
+  // from this check: the hook's status alone says nothing about this identity and set.
+  const isWaitingForReport =
+    updateLaunched && (callbackStatus === 'pending' || callbackStatus === 'receiving');
+  const onWaitingChangeRef = useRef(onWaitingChange);
+  onWaitingChangeRef.current = onWaitingChange;
+  useEffect(() => {
+    onWaitingChangeRef.current?.(isWaitingForReport);
+  }, [isWaitingForReport]);
+  useEffect(() => () => onWaitingChangeRef.current?.(false), []);
+
+  // The way out of a wait the user does not want to see through, since the host locks the
+  // inputs for it: the record is retired, the launch still counts ("let them finish").
+  const [isStoppingWait, setIsStoppingWait] = useState(false);
+  const handleStopWaiting = useCallback(async () => {
+    setIsStoppingWait(true);
+    const outcome = await cancelCallback();
+    setIsStoppingWait(false);
+    if (outcome === 'failed') {
+      notifications.toasts.addDanger({
+        title: i18n.translate('xpack.fleet.cloudConnector.iacCheck.stopWaitingFailed', {
+          defaultMessage:
+            'Could not stop waiting for CloudFormation. Try again, or wait for the stack to report back.',
+        }),
+      });
+    }
+  }, [cancelCallback, notifications]);
 
   // A missing key blocks like a mismatched one: either way the deployed template is not known to
   // cover the selection.
@@ -257,7 +382,11 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
 
   const shown = data ?? pendingPlaceholder;
   if (!shown || shown.matches) {
-    return null;
+    // A verdict that matched from the start says nothing happened; one that matches after the
+    // stack reported is the update landing, and stays on screen.
+    return hasReported && data?.matches ? (
+      <IacKeyCheckUpdatedCallout integrationCount={integrations.length} />
+    ) : null;
   }
 
   return (
@@ -278,6 +407,10 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
         isUpdateOptional={isUpdateOptional}
+        isWaitingForReport={isWaitingForReport}
+        onStopWaiting={handleStopWaiting}
+        isStoppingWait={isStoppingWait}
+        isReportUnwatched={updateLaunched && callbackStatus === 'unwatched'}
       />
       {templateGenerationError && (
         <>

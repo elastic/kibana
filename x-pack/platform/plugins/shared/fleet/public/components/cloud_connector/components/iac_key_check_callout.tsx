@@ -6,10 +6,16 @@
  */
 
 import React from 'react';
-import { EuiTextColor } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingSpinner,
+  EuiTextColor,
+} from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import { KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnSuccessCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
 import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/services/cloud_connectors/test_subjects';
@@ -37,7 +43,43 @@ export interface IacKeyCheckCalloutProps {
    * inputs), so the callout says an update is available and that Save works, instead of required.
    */
   isUpdateOptional?: boolean;
+  /** The launched stack can report its update back, and has not yet. */
+  isWaitingForReport?: boolean;
+  /** Offered while waiting for the report: give the wait up, keeping the launch. */
+  onStopWaiting?: () => void;
+  isStoppingWait?: boolean;
+  /**
+   * The wait for the report ended without one, but a report is still recorded on the identity
+   * whenever the stack sends it; nothing here will show it.
+   */
+  isReportUnwatched?: boolean;
 }
+
+/** Shown in place of the check's callout once the updated stack has reported and the template now covers the selection. */
+export const IacKeyCheckUpdatedCallout: React.FC<{ integrationCount?: number }> = ({
+  integrationCount = 1,
+}) => (
+  <KbnSuccessCallout
+    title={
+      <FormattedMessage
+        id="xpack.fleet.cloudConnector.iacCheck.updatedTitle"
+        defaultMessage="CloudFormation stack updated"
+      />
+    }
+    size="m"
+    announceOnMount
+    data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATED_CALLOUT}
+    text={
+      <p>
+        <FormattedMessage
+          id="xpack.fleet.cloudConnector.iacCheck.updatedBody"
+          defaultMessage="This identity's IAM role now grants what {count, plural, one {this integration} other {these integrations}} needs."
+          values={{ count: integrationCount }}
+        />
+      </p>
+    }
+  />
+);
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
 export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
@@ -48,6 +90,10 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   updateLaunched = false,
   isNewIdentity = false,
   isUpdateOptional = false,
+  isWaitingForReport = false,
+  onStopWaiting,
+  isStoppingWait = false,
+  isReportUnwatched = false,
 }) => {
   if (result.matches || !result.reason) {
     return null;
@@ -114,6 +160,50 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   const text = (
     <>
       <p>{bodyText}</p>
+      {isWaitingForReport && (
+        <EuiFlexGroup
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
+          data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT}
+        >
+          <EuiFlexItem grow={false}>
+            <EuiLoadingSpinner size="m" />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <FormattedMessage
+              id="xpack.fleet.cloudConnector.iacCheck.waitingForReport"
+              defaultMessage="Waiting for CloudFormation to report the updated stack"
+            />
+          </EuiFlexItem>
+          {onStopWaiting && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="both"
+                onClick={onStopWaiting}
+                isLoading={isStoppingWait}
+                data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.STOP_WAITING_BUTTON}
+              >
+                <FormattedMessage
+                  id="xpack.fleet.cloudConnector.iacCheck.stopWaitingButton"
+                  defaultMessage="Stop waiting"
+                />
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+      )}
+      {isReportUnwatched && (
+        <p data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED}>
+          <EuiTextColor color="subdued">
+            <FormattedMessage
+              id="xpack.fleet.cloudConnector.iacCheck.reportUnwatched"
+              defaultMessage="No longer waiting for CloudFormation to report. An update applied later is still recorded on this identity when the stack reports it."
+            />
+          </EuiTextColor>
+        </p>
+      )}
       {!canUpdate && !isNewIdentity && (
         <p>
           <EuiTextColor color="subdued">
