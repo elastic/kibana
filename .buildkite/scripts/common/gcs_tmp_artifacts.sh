@@ -4,20 +4,18 @@
 
 GCS_CI_ARTIFACT_REGIONS=("asia-south2" "europe-west2" "northamerica-northeast2" "southamerica-east1" "us-central1" "us-east1" "us-west1")
 
-is_gcs_artifact_region() {
-  local candidate="${1:-}" region
-  for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
-    if [[ "$candidate" == "$region" ]]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
 download_tmp_artifact() {
   local artifact_name="$1" dest_dir="$2" build_id="$3" fallback="${4:-true}"
+  local region use_gcs=false
 
-  if is_gcs_artifact_region "${BUILDKITE_AGENT_GCP_REGION:-}"; then
+  for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
+    if [[ "${BUILDKITE_AGENT_GCP_REGION:-}" == "$region" ]]; then
+      use_gcs=true
+      break
+    fi
+  done
+
+  if [[ "$use_gcs" == "true" ]]; then
     local expected_sha256
     expected_sha256="$(tmp_artifact_expected_sha256 "$artifact_name" "$build_id")"
 
@@ -44,7 +42,7 @@ download_tmp_artifact() {
 
 upload_tmp_artifact() {
   local local_path="$1" artifact_name="$2" build_id="$3"
-  local region target_regions=() pids=() failures=0 sha256
+  local region pids=() failures=0 sha256
 
   # Downloads only trust GCS objects matching the checksum recorded in the producing build's meta-data
   if ! sha256="$(sha256_of "$local_path")" || ! buildkite-agent meta-data set "tmp-artifact-sha256:${artifact_name}" "$sha256"; then
@@ -57,13 +55,7 @@ upload_tmp_artifact() {
     return 0
   fi
 
-  if [[ "${GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY:-}" == "true" ]] && is_gcs_artifact_region "${BUILDKITE_AGENT_GCP_REGION:-}"; then
-    target_regions=("$BUILDKITE_AGENT_GCP_REGION")
-  else
-    target_regions=("${GCS_CI_ARTIFACT_REGIONS[@]}")
-  fi
-
-  for region in "${target_regions[@]}"; do
+  for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
     upload_tmp_artifact_to_region "$local_path" "$(tmp_artifact_object "$region" "$build_id" "$sha256" "$artifact_name")" &
     pids+=("$!")
   done
@@ -75,7 +67,7 @@ upload_tmp_artifact() {
   done
 
   if [[ "$failures" -gt 0 ]]; then
-    echo "GCS upload of ${artifact_name} failed for ${failures}/${#target_regions[@]} bucket(s); same-region downloads will fall back to the buildkite artifact." >&2
+    echo "GCS upload of ${artifact_name} failed for ${failures}/${#GCS_CI_ARTIFACT_REGIONS[@]} bucket(s); same-region downloads will fall back to the buildkite artifact." >&2
   fi
 
   return 0

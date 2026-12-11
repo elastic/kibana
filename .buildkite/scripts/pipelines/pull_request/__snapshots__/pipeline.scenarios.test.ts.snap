@@ -3,7 +3,6 @@
 exports[`pull_request pipeline scenarios agent builder path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -29,7 +28,6 @@ exports[`pull_request pipeline scenarios agent builder path 1`] = `
 exports[`pull_request pipeline scenarios agent builder smoke tests label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -55,7 +53,6 @@ exports[`pull_request pipeline scenarios agent builder smoke tests label 1`] = `
 exports[`pull_request pipeline scenarios agent builder smoke tests skipped 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -78,7 +75,6 @@ exports[`pull_request pipeline scenarios agent builder smoke tests skipped 1`] =
 exports[`pull_request pipeline scenarios agent builder smoke tests step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -104,7 +100,6 @@ exports[`pull_request pipeline scenarios agent builder smoke tests step definiti
 exports[`pull_request pipeline scenarios ai infra gen ai step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -129,7 +124,6 @@ exports[`pull_request pipeline scenarios ai infra gen ai step definition path 1`
 exports[`pull_request pipeline scenarios ai infra path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -157,7 +151,6 @@ exports[`pull_request pipeline scenarios ai infra path 1`] = `
 exports[`pull_request pipeline scenarios alerting_v2 path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -180,7 +173,6 @@ exports[`pull_request pipeline scenarios alerting_v2 path 1`] = `
 exports[`pull_request pipeline scenarios all cypress suites 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -241,7 +233,6 @@ exports[`pull_request pipeline scenarios all cypress suites 1`] = `
 exports[`pull_request pipeline scenarios all gen ai suites 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -269,7 +260,6 @@ exports[`pull_request pipeline scenarios all gen ai suites 1`] = `
 exports[`pull_request pipeline scenarios all ui test suites 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -341,7 +331,6 @@ exports[`pull_request pipeline scenarios all ui test suites 1`] = `
 exports[`pull_request pipeline scenarios asset inventory path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -398,7 +387,6 @@ exports[`pull_request pipeline scenarios automated version bump 1`] = `[]`;
 exports[`pull_request pipeline scenarios benchmarks 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -424,7 +412,6 @@ exports[`pull_request pipeline scenarios benchmarks 1`] = `
 exports[`pull_request pipeline scenarios cases path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -452,7 +439,6 @@ exports[`pull_request pipeline scenarios cases path 1`] = `
 exports[`pull_request pipeline scenarios cloud deploy 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -476,7 +462,6 @@ exports[`pull_request pipeline scenarios cloud deploy 1`] = `
 exports[`pull_request pipeline scenarios cloud fips image 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -500,7 +485,6 @@ exports[`pull_request pipeline scenarios cloud fips image 1`] = `
 exports[`pull_request pipeline scenarios cloud image 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -524,7 +508,6 @@ exports[`pull_request pipeline scenarios cloud image 1`] = `
 exports[`pull_request pipeline scenarios cloud image with deploy label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -548,7 +531,6 @@ exports[`pull_request pipeline scenarios cloud image with deploy label 1`] = `
 exports[`pull_request pipeline scenarios cloud security posture path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -574,7 +556,6 @@ exports[`pull_request pipeline scenarios cloud security posture path 1`] = `
 exports[`pull_request pipeline scenarios code quality 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -598,7 +579,6 @@ exports[`pull_request pipeline scenarios code quality 1`] = `
 exports[`pull_request pipeline scenarios cps test 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -622,7 +602,6 @@ exports[`pull_request pipeline scenarios cps test 1`] = `
 exports[`pull_request pipeline scenarios cspm agentless scout step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -646,7 +625,6 @@ exports[`pull_request pipeline scenarios cspm agentless scout step definition pa
 exports[`pull_request pipeline scenarios cypress burn 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -673,7 +651,6 @@ exports[`pull_request pipeline scenarios cypress burn 1`] = `
 exports[`pull_request pipeline scenarios default, no changes 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -696,7 +673,6 @@ exports[`pull_request pipeline scenarios default, no changes 1`] = `
 exports[`pull_request pipeline scenarios defend workflows test path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -721,7 +697,6 @@ exports[`pull_request pipeline scenarios defend workflows test path 1`] = `
 exports[`pull_request pipeline scenarios docker fips 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -745,7 +720,6 @@ exports[`pull_request pipeline scenarios docker fips 1`] = `
 exports[`pull_request pipeline scenarios docs definition path on main 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -769,7 +743,6 @@ exports[`pull_request pipeline scenarios docs definition path on main 1`] = `
 exports[`pull_request pipeline scenarios docs path off main 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -792,7 +765,6 @@ exports[`pull_request pipeline scenarios docs path off main 1`] = `
 exports[`pull_request pipeline scenarios docs path on main 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -816,7 +788,6 @@ exports[`pull_request pipeline scenarios docs path on main 1`] = `
 exports[`pull_request pipeline scenarios edr real fleet path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -843,7 +814,6 @@ exports[`pull_request pipeline scenarios edr real fleet path 1`] = `
 exports[`pull_request pipeline scenarios entity store performance 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -867,7 +837,6 @@ exports[`pull_request pipeline scenarios entity store performance 1`] = `
 exports[`pull_request pipeline scenarios evals trigger step 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -891,7 +860,6 @@ exports[`pull_request pipeline scenarios evals trigger step 1`] = `
 exports[`pull_request pipeline scenarios fips verification 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -915,7 +883,6 @@ exports[`pull_request pipeline scenarios fips verification 1`] = `
 exports[`pull_request pipeline scenarios fleet cypress step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -939,7 +906,6 @@ exports[`pull_request pipeline scenarios fleet cypress step definition path 1`] 
 exports[`pull_request pipeline scenarios fleet path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -964,7 +930,6 @@ exports[`pull_request pipeline scenarios fleet path 1`] = `
 exports[`pull_request pipeline scenarios gen ai evals 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -989,7 +954,6 @@ exports[`pull_request pipeline scenarios gen ai evals 1`] = `
 exports[`pull_request pipeline scenarios kbn handlebars definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1013,7 +977,6 @@ exports[`pull_request pipeline scenarios kbn handlebars definition path 1`] = `
 exports[`pull_request pipeline scenarios kbn-handlebars path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1037,7 +1000,6 @@ exports[`pull_request pipeline scenarios kbn-handlebars path 1`] = `
 exports[`pull_request pipeline scenarios next docs label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1061,7 +1023,6 @@ exports[`pull_request pipeline scenarios next docs label 1`] = `
 exports[`pull_request pipeline scenarios osquery path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1086,7 +1047,6 @@ exports[`pull_request pipeline scenarios osquery path 1`] = `
 exports[`pull_request pipeline scenarios osquery skipped 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1145,7 +1105,6 @@ exports[`pull_request pipeline scenarios osquery skipped 1`] = `
 exports[`pull_request pipeline scenarios project build off main 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1169,7 +1128,6 @@ exports[`pull_request pipeline scenarios project build off main 1`] = `
 exports[`pull_request pipeline scenarios project deploy on main 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1193,7 +1151,6 @@ exports[`pull_request pipeline scenarios project deploy on main 1`] = `
 exports[`pull_request pipeline scenarios prompt change path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1240,7 +1197,6 @@ exports[`pull_request pipeline scenarios prompt change path 1`] = `
 exports[`pull_request pipeline scenarios prompt changes definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1264,7 +1220,6 @@ exports[`pull_request pipeline scenarios prompt changes definition path 1`] = `
 exports[`pull_request pipeline scenarios renovate.json changed with other files 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1294,7 +1249,6 @@ exports[`pull_request pipeline scenarios renovate.json is the only change 1`] = 
 exports[`pull_request pipeline scenarios response ops cases step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1318,7 +1272,6 @@ exports[`pull_request pipeline scenarios response ops cases step definition path
 exports[`pull_request pipeline scenarios response ops path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1365,7 +1318,6 @@ exports[`pull_request pipeline scenarios response ops path 1`] = `
 exports[`pull_request pipeline scenarios response ops step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1389,7 +1341,6 @@ exports[`pull_request pipeline scenarios response ops step definition path 1`] =
 exports[`pull_request pipeline scenarios scout cspm label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1413,7 +1364,6 @@ exports[`pull_request pipeline scenarios scout cspm label 1`] = `
 exports[`pull_request pipeline scenarios scout edr label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1438,7 +1388,6 @@ exports[`pull_request pipeline scenarios scout edr label 1`] = `
 exports[`pull_request pipeline scenarios scout edr real fleet step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1463,7 +1412,6 @@ exports[`pull_request pipeline scenarios scout edr real fleet step definition pa
 exports[`pull_request pipeline scenarios scout fleet real agent step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1487,7 +1435,6 @@ exports[`pull_request pipeline scenarios scout fleet real agent step definition 
 exports[`pull_request pipeline scenarios scout-tests-only diff 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1506,7 +1453,6 @@ exports[`pull_request pipeline scenarios scout-tests-only diff 1`] = `
 exports[`pull_request pipeline scenarios security solution ai_assistant step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1548,7 +1494,6 @@ exports[`pull_request pipeline scenarios security solution ai_assistant step pat
 exports[`pull_request pipeline scenarios security solution ai4dsoc step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1590,7 +1535,6 @@ exports[`pull_request pipeline scenarios security solution ai4dsoc step path 1`]
 exports[`pull_request pipeline scenarios security solution asset_inventory step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1615,7 +1559,6 @@ exports[`pull_request pipeline scenarios security solution asset_inventory step 
 exports[`pull_request pipeline scenarios security solution cloud_security_posture step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1640,7 +1583,6 @@ exports[`pull_request pipeline scenarios security solution cloud_security_postur
 exports[`pull_request pipeline scenarios security solution cypress_burn step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1667,7 +1609,6 @@ exports[`pull_request pipeline scenarios security solution cypress_burn step pat
 exports[`pull_request pipeline scenarios security solution defend_workflows step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1692,7 +1633,6 @@ exports[`pull_request pipeline scenarios security solution defend_workflows step
 exports[`pull_request pipeline scenarios security solution detection_engine step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1734,7 +1674,6 @@ exports[`pull_request pipeline scenarios security solution detection_engine step
 exports[`pull_request pipeline scenarios security solution entity_analytics step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1776,7 +1715,6 @@ exports[`pull_request pipeline scenarios security solution entity_analytics step
 exports[`pull_request pipeline scenarios security solution explore step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1801,7 +1739,6 @@ exports[`pull_request pipeline scenarios security solution explore step path 1`]
 exports[`pull_request pipeline scenarios security solution investigations step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1826,7 +1763,6 @@ exports[`pull_request pipeline scenarios security solution investigations step p
 exports[`pull_request pipeline scenarios security solution osquery_cypress step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1851,7 +1787,6 @@ exports[`pull_request pipeline scenarios security solution osquery_cypress step 
 exports[`pull_request pipeline scenarios security solution path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1904,7 +1839,6 @@ exports[`pull_request pipeline scenarios security solution path 1`] = `
 exports[`pull_request pipeline scenarios security solution rule_management step path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1948,7 +1882,6 @@ exports[`pull_request pipeline scenarios skippable changes 1`] = `[]`;
 exports[`pull_request pipeline scenarios storybook lockfile path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1972,7 +1905,6 @@ exports[`pull_request pipeline scenarios storybook lockfile path 1`] = `
 exports[`pull_request pipeline scenarios storybook path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -1996,7 +1928,6 @@ exports[`pull_request pipeline scenarios storybook path 1`] = `
 exports[`pull_request pipeline scenarios storybook toolchain package affected 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2020,7 +1951,6 @@ exports[`pull_request pipeline scenarios storybook toolchain package affected 1`
 exports[`pull_request pipeline scenarios storybooks definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2044,7 +1974,6 @@ exports[`pull_request pipeline scenarios storybooks definition path 1`] = `
 exports[`pull_request pipeline scenarios storybooks label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2068,7 +1997,6 @@ exports[`pull_request pipeline scenarios storybooks label 1`] = `
 exports[`pull_request pipeline scenarios sync model labels 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2092,7 +2020,6 @@ exports[`pull_request pipeline scenarios sync model labels 1`] = `
 exports[`pull_request pipeline scenarios workflow oom label 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2116,7 +2043,6 @@ exports[`pull_request pipeline scenarios workflow oom label 1`] = `
 exports[`pull_request pipeline scenarios workflows oom testing step definition path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",
@@ -2140,7 +2066,6 @@ exports[`pull_request pipeline scenarios workflows oom testing step definition p
 exports[`pull_request pipeline scenarios workflows schema path 1`] = `
 [
   "build",
-  "replicate_build_artifact",
   "quick_checks",
   "checks",
   "linting",

@@ -284,26 +284,6 @@ describe('tmp artifact helpers', () => {
     expect(download.calls.some((call) => call.includes('artifact download'))).toBe(false);
   });
 
-  it('uploads only to the local regional bucket when GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY is true', () => {
-    const { dirs, run } = sandbox;
-    const localPath = Path.join(dirs.root, 'kibana-default.tar.zst');
-    Fs.writeFileSync(localPath, 'archive');
-
-    const upload = run(`upload_tmp_artifact "${localPath}" kibana-default.tar.zst "${BUILD_ID}"`, {
-      GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY: 'true',
-    });
-    expect(upload.status).toBe(0);
-    expect(upload.calls).toContain(
-      `buildkite-agent meta-data set tmp-artifact-sha256:kibana-default.tar.zst ${sha256('archive')}`
-    );
-    const uploads = upload.calls.filter((call) => call.startsWith('gcloud storage cp'));
-    expect(uploads).toEqual([
-      `gcloud storage cp --if-generation-match=0 ${localPath} gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256(
-        'archive'
-      )}/kibana-default.tar.zst`,
-    ]);
-  });
-
   it('ignores recorded checksums that are not sha256 digests', () => {
     const { dirs, run } = sandbox;
     Fs.writeFileSync(Path.join(dirs.root, 'meta-data'), 'tmp-artifact-sha256:a.json=../other\n');
