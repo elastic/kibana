@@ -53,6 +53,30 @@ const getEstimatedOutputBytes = (
   return typeof estimatedOutputBytes === 'number' ? estimatedOutputBytes : undefined;
 };
 
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Adds the executed spec version under `metadata.specVersion`. Outputs that are not a plain
+ * object (or `undefined`), or that carry a non-object `metadata`, are returned unchanged.
+ */
+const attachSpecVersionToStepOutput = (data: unknown, specVersion: string | undefined): unknown => {
+  if (specVersion === undefined) {
+    return data;
+  }
+  if (data === undefined) {
+    return { metadata: { specVersion } };
+  }
+  if (!isPlainRecord(data)) {
+    return data;
+  }
+  const { metadata } = data;
+  if (metadata !== undefined && !isPlainRecord(metadata)) {
+    return data;
+  }
+  return { ...data, metadata: { ...metadata, specVersion } };
+};
+
 const isSpecConnectorType = (connectorType: string): boolean =>
   getConnectorSpec(`.${connectorType}`) !== undefined;
 
@@ -188,12 +212,12 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
         }
       }
 
-      const { data, status, message, serviceMessage, errorMeta } = output;
+      const { data, status, message, serviceMessage, errorMeta, specVersion } = output;
 
       if (status === 'ok') {
         return {
           input: withInputs,
-          output: data,
+          output: attachSpecVersionToStepOutput(data, specVersion),
           error: undefined,
         };
       } else {

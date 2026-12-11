@@ -66,6 +66,8 @@ export interface ActionTypeExecutorResult<Data> {
   errorSource?: TaskErrorSource;
   errorName?: string;
   errorMeta?: Record<string, unknown>;
+  /** Exact spec version that ran, set for versioned spec-backed connectors. Internal, not part of the HTTP response. */
+  specVersion?: string;
 }
 
 export type ActionTypeExecutorRawResult<Data> = ActionTypeExecutorResult<Data> & {

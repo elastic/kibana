@@ -3367,6 +3367,50 @@ describe('execute() - spec version dispatch', () => {
     });
   });
 
+  describe('returning the executed spec version', () => {
+    const specTypeAt = (specVersion: string): ConnectorType => ({
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+      },
+      executor: jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID }),
+      spec: { metadata: { id: 'test', specVersion } } as unknown as ConnectorType['spec'],
+    });
+
+    test('returns specVersion for a versioned spec-backed connector', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.0')
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({ actionId: CONNECTOR_ID, status: 'ok', specVersion: '1.0' });
+    });
+
+    test('omits specVersion for non-versioned connectors', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough() },
+          secrets: { schema: z.object({}).passthrough() },
+          params: { schema: z.object({}).passthrough() },
+        },
+        executor: jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID }),
+      });
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({ actionId: CONNECTOR_ID, status: 'ok' });
+      expect(result).not.toHaveProperty('specVersion');
+    });
+  });
+
   describe('connector_execute audit event', () => {
     let scopedAuditLogger: ReturnType<typeof auditLoggerMock.create>;
 

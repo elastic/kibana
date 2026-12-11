@@ -781,7 +781,11 @@ export class ActionExecutor {
 
         event.event = event.event || {};
 
-        const { error, ...resultWithoutError } = result;
+        const { error, ...rawResultWithoutError } = result;
+        const resultWithoutError: ActionTypeExecutorResult<unknown> = {
+          ...rawResultWithoutError,
+          ...(executedSpecVersion !== undefined ? { specVersion: executedSpecVersion } : {}),
+        };
 
         function completeEventLogging() {
           eventLogger.stopTiming(event);

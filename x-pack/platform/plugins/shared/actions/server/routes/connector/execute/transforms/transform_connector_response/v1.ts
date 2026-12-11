@@ -14,6 +14,8 @@ export const transformExecuteConnectorResponse = ({
   serviceMessage,
   errorName,
   errorMeta,
+  // Internal field: the HTTP response schema does not expose the executed spec version.
+  specVersion: _specVersion,
   ...res
 }: ActionTypeExecutorResult<unknown>): ConnectorExecuteResponseV1 => ({
   ...res,
