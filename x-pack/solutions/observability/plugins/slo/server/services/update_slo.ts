@@ -220,6 +220,14 @@ export class UpdateSLO {
           : this.transformManager.start(updatedRollupTransformId, { signal }),
         this.summaryTransformManager.start(updatedSummaryTransformId, { signal }),
       ]);
+
+      // last step of the install: a failure rolls the new revision back instead of leaving it without a key
+      if (apiKey) {
+        await this.esqlExecutionRepository.create(
+          { sloId: updatedSlo.id, revision: updatedSlo.revision, spaceId: this.spaceId },
+          apiKey
+        );
+      }
     } catch (err) {
       this.logger.warn('Cannot update the SLO. Rolling back.', {
         service: { name: 'update_slo' },
@@ -244,12 +252,6 @@ export class UpdateSLO {
       throw err;
     }
 
-    if (apiKey) {
-      await this.esqlExecutionRepository.create(
-        { sloId: updatedSlo.id, revision: updatedSlo.revision, spaceId: this.spaceId },
-        apiKey
-      );
-    }
     if (requireRevisionBump && isEsqlSLO(originalSlo)) {
       await this.esqlExecutionRepository.invalidateAndDelete(originalSlo.id, originalSlo.revision);
     }

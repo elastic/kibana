@@ -423,6 +423,38 @@ describe('UpdateSLO', () => {
       expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
     });
 
+    it('rolls back the new revision when its execution document cannot be created', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 1,
+        indicator: createESQLCustomIndicator(),
+      });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+      mockScopedClusterClient.asCurrentUser.esql.query.mockResolvedValueOnce({
+        columns: [
+          { name: 'slo.numerator', type: 'long' },
+          { name: 'slo.denominator', type: 'long' },
+          { name: '@timestamp', type: 'date' },
+        ],
+        values: [],
+      });
+      mockExecutionRepository.create.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(
+        updateSLO.execute(slo.id, {
+          indicator: createESQLCustomIndicator({ good: 'COUNT(*) WHERE latency < 500' }),
+        })
+      ).rejects.toThrow('boom');
+
+      expect(mockExecutionRepository.invalidateApiKey).toHaveBeenCalledWith('new-key-id');
+      expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
+      expect(mockSummaryTransformManager.uninstall).toHaveBeenCalledWith(
+        getSLOSummaryTransformId('esql-slo', 2),
+        expect.anything()
+      );
+      expect(mockRepository.update).toHaveBeenLastCalledWith(slo);
+    });
+
     it('deletes the execution document when an ES|QL SLO moves to another indicator', async () => {
       const slo = createSLO({
         id: 'esql-slo',

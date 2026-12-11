@@ -276,6 +276,26 @@ describe('EsqlRollupTask', () => {
       ]);
     });
 
+    it('does not fail the run when the progress of an SLO cannot be saved', async () => {
+      givenSLOs(['slo-aaaa', 'slo-bbbb']);
+      executionRepository.updateProgress.mockImplementation(async (sloId: string) => {
+        if (sloId === 'slo-aaaa') {
+          throw new Error('conflict');
+        }
+      });
+      const { task } = await startTask();
+
+      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
+
+      expect(progressOf('slo-bbbb')).toEqual([
+        expect.objectContaining({ lastSuccessAt: expect.any(String), lastError: null }),
+      ]);
+      expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([
+        ['ES|QL rollup of SLO [slo-aaaa] failed: conflict'],
+        ['Failed to record the ES|QL rollup error of SLO [slo-aaaa]: conflict'],
+      ]);
+    });
+
     it('skips an SLO whose execution document was deleted since the run started', async () => {
       givenSLOs(['slo-aaaa', 'slo-bbbb']);
       executionRepository.getDecryptedApiKey.mockImplementation(async (sloId: string) =>

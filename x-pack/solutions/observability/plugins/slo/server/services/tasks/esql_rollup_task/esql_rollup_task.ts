@@ -69,7 +69,7 @@ export class EsqlRollupTask {
         timeout: '1m',
         maxAttempts: 1,
         cost: TaskCost.Normal,
-        priority: TaskPriority.Normal,
+        priority: TaskPriority.Standard,
         createTaskRunner: ({
           taskInstance,
           signal,
@@ -232,10 +232,17 @@ export class EsqlRollupTask {
             failed++;
             this.logger.warn(`ES|QL rollup of SLO [${slo.id}] failed: ${err.message}`);
             // the checkpoint saved by the completed chunks of this run is kept by the partial update
-            await executionRepository.updateProgress(slo.id, slo.revision, {
-              lastAttemptAt: now.toISOString(),
-              lastError: err.message,
-            });
+            // a progress write that fails must not stop the rollups of the other SLOs
+            await executionRepository
+              .updateProgress(slo.id, slo.revision, {
+                lastAttemptAt: now.toISOString(),
+                lastError: err.message,
+              })
+              .catch((progressErr) =>
+                this.logger.warn(
+                  `Failed to record the ES|QL rollup error of SLO [${slo.id}]: ${progressErr.message}`
+                )
+              );
           }
         },
         { concurrency: CONCURRENCY }

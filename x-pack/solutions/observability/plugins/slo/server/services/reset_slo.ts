@@ -82,6 +82,12 @@ export class ResetSLO {
 
     try {
       await this.installResetedSLO(resetedSlo, signal);
+      if (apiKey) {
+        await this.esqlExecutionRepository.create(
+          { sloId: resetedSlo.id, revision: resetedSlo.revision, spaceId: this.spaceId },
+          apiKey
+        );
+      }
     } catch (err) {
       if (apiKey) {
         await this.esqlExecutionRepository.invalidateApiKey(apiKey.id);
@@ -89,10 +95,6 @@ export class ResetSLO {
       throw err;
     }
     if (apiKey) {
-      await this.esqlExecutionRepository.create(
-        { sloId: resetedSlo.id, revision: resetedSlo.revision, spaceId: this.spaceId },
-        apiKey
-      );
       await this.esqlExecutionRepository.invalidateAndDelete(originalSlo.id, originalSlo.revision);
     }
 

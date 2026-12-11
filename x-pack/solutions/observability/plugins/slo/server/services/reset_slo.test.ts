@@ -155,6 +155,22 @@ describe('ResetSLO', () => {
       expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
     });
 
+    it('invalidates the new key when the execution document cannot be created', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 2,
+        indicator: createESQLCustomIndicator(),
+      });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+      mockExecutionRepository.create.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(resetSLO.execute(slo.id)).rejects.toThrow('boom');
+
+      expect(mockExecutionRepository.invalidateApiKey).toHaveBeenCalledWith('new-key-id');
+      expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
+      expect(mockRepository.update).not.toHaveBeenCalled();
+    });
+
     it('reports the slo_reset telemetry event', async () => {
       const slo = createSLO({ id: 'irrelevant', version: 1 });
       mockRepository.findById.mockResolvedValueOnce(slo);
