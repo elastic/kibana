@@ -11,6 +11,8 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import { UrlFormat } from '@kbn/field-formats-plugin/common';
 import { TestProviders } from '../../../common/mock';
+import { createTelemetryServiceMock } from '../../../common/lib/telemetry/telemetry_service.mock';
+import { FlyoutV2EventTypes, type FlyoutTabId } from '../../../common/lib/telemetry';
 import {
   FLYOUT_FORMATTED_IMAGE_TEST_ID,
   FLYOUT_FORMATTED_LINK_TEST_ID,
@@ -20,13 +22,34 @@ import {
 } from './flyout_formatted_value';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
 
-const hit = { id: '1', raw: {}, flattened: {} } as unknown as DataTableRecord;
+const mockedTelemetry = createTelemetryServiceMock();
+jest.mock('../../../common/lib/kibana', () => {
+  const actual = jest.requireActual('../../../common/lib/kibana');
+  return {
+    ...actual,
+    useKibana: () => ({
+      ...actual.useKibana(),
+      services: {
+        ...actual.useKibana().services,
+        telemetry: mockedTelemetry,
+      },
+    }),
+  };
+});
+
+const createHit = () => ({ id: '1', raw: {}, flattened: {} }) as unknown as DataTableRecord;
 const FALLBACK_TEST_ID = 'fallback';
 const fallback = <span data-test-subj={FALLBACK_TEST_ID}>{'raw value'}</span>;
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-const renderValue = (format: FlyoutFieldFormat, value: unknown, fieldName = 'custom.field') =>
+const renderValue = (
+  format: FlyoutFieldFormat,
+  value: unknown,
+  fieldName = 'custom.field',
+  hit = createHit(),
+  tabId: FlyoutTabId = 'table'
+) =>
   render(
     <TestProviders>
       <FlyoutFormattedValue
@@ -34,10 +57,13 @@ const renderValue = (format: FlyoutFieldFormat, value: unknown, fieldName = 'cus
         format={format}
         value={value}
         hit={hit}
+        tabId={tabId}
         fallback={fallback}
       />
     </TestProviders>
   );
+
+const eventBase = { flyoutType: 'document', tabId: 'table', fieldName: 'custom.field' };
 
 const createTextFormat = (convertToReact: FieldFormat['convertToReact']): FlyoutFieldFormat => ({
   kind: 'text',
@@ -45,6 +71,10 @@ const createTextFormat = (convertToReact: FieldFormat['convertToReact']): Flyout
 });
 
 describe('FlyoutFormattedValue', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   describe('text', () => {
     it('should render the formatter output with the raw value', () => {
       const convertToReact = jest.fn().mockReturnValue('1.2KB');
@@ -54,6 +84,26 @@ describe('FlyoutFormattedValue', () => {
       expect(convertToReact).toHaveBeenCalledWith(
         1234,
         expect.objectContaining({ field: { name: 'custom.field' } })
+      );
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, formatId: 'bytes' }
+      );
+    });
+
+    it('should report a field once per document and tab', () => {
+      const convertToReact = jest.fn().mockReturnValue('1.2KB');
+      const format = createTextFormat(convertToReact);
+      const hit = createHit();
+
+      renderValue(format, 1234, 'custom.field', hit).unmount();
+      renderValue(format, 5678, 'custom.field', hit).unmount();
+      renderValue(format, 1234, 'custom.field', hit, 'overview');
+
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledTimes(2);
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, tabId: 'overview', formatId: 'bytes' }
       );
     });
 
@@ -67,6 +117,10 @@ describe('FlyoutFormattedValue', () => {
       );
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldFallback,
+        { ...eventBase, formatId: 'bytes', reason: 'render_error' }
+      );
     });
 
     it('should render a url formatter link with a template', () => {
@@ -86,6 +140,19 @@ describe('FlyoutFormattedValue', () => {
       expect(screen.getByRole('link')).toHaveAttribute(
         'href',
         `http://localhost:5601/app/${scriptUrl}`
+      );
+    });
+
+    it.each([
+      ['a', 'url'],
+      ['img', 'image'],
+      ['audio', 'audio'],
+    ])('should report a url formatter of %s type as %s', (type, formatId) => {
+      renderValue({ kind: 'text', formatter: new UrlFormat({ type }) }, 'https://example.com');
+
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, formatId }
       );
     });
   });
@@ -117,6 +184,10 @@ describe('FlyoutFormattedValue', () => {
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldFallback,
+        { ...eventBase, formatId: 'image', reason: 'invalid_value' }
+      );
     });
 
     it.each([
@@ -128,6 +199,10 @@ describe('FlyoutFormattedValue', () => {
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldFallback,
+        { ...eventBase, formatId: 'image', reason: 'invalid_value' }
+      );
     });
   });
 
@@ -142,6 +217,16 @@ describe('FlyoutFormattedValue', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link.getAttribute('rel')).toContain('noopener');
       expect(link.getAttribute('rel')).toContain('noreferrer');
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, fieldName: 'event.url', formatId: 'url' }
+      );
+
+      fireEvent.click(link);
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedLinkClicked,
+        { ...eventBase, fieldName: 'event.url' }
+      );
     });
 
     const scriptUrl = ['javascript', 'alert(1)'].join(':');
@@ -158,10 +243,14 @@ describe('FlyoutFormattedValue', () => {
   });
 
   describe('blocked', () => {
-    it('should render the fallback for a blocked formatter', () => {
+    it('should render the fallback and report the blocked formatter', () => {
       renderValue({ kind: 'blocked', formatId: 'custom' }, 'open');
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldFallback,
+        { ...eventBase, formatId: 'custom', reason: 'blocked_formatter' }
+      );
     });
   });
 });

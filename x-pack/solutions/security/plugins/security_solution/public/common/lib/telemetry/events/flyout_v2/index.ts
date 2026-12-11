@@ -9,10 +9,12 @@ import type { FlyoutV2TelemetryEvent } from './types';
 import {
   FlyoutV2EventTypes,
   FLYOUT_ACTION,
+  FLYOUT_FORMATTED_FIELD_FALLBACK_REASON,
   FLYOUT_HEADER_ITEM,
   FLYOUT_ORIGIN,
   FLYOUT_SESSION_KIND,
   FLYOUT_SURFACE,
+  FLYOUT_TAB_ID,
   FLYOUT_TYPE,
 } from './types';
 
@@ -168,10 +170,124 @@ export const flyoutHeaderItemClickedEvent: FlyoutV2TelemetryEvent = {
   },
 };
 
+const FORMAT_ID_DESCRIPTION =
+  'The data view formatter id (e.g. bytes, url). URL formatters of image or audio type report image or audio';
+
+const FIELD_TAB_ID_DESCRIPTION = `Tab ID the field is rendered in (${FLYOUT_TAB_ID.OVERVIEW}|${FLYOUT_TAB_ID.TABLE})`;
+
+const FIELD_NAME_DESCRIPTION = 'The name of the field';
+
+export const formattedFieldRenderedEvent: FlyoutV2TelemetryEvent = {
+  eventType: FlyoutV2EventTypes.FormattedFieldRendered,
+  schema: {
+    flyoutType: {
+      type: 'keyword',
+      _meta: {
+        description: FLYOUT_TYPE_DESCRIPTION,
+        optional: false,
+      },
+    },
+    tabId: {
+      type: 'keyword',
+      _meta: {
+        description: FIELD_TAB_ID_DESCRIPTION,
+        optional: false,
+      },
+    },
+    fieldName: {
+      type: 'keyword',
+      _meta: {
+        description: FIELD_NAME_DESCRIPTION,
+        optional: false,
+      },
+    },
+    formatId: {
+      type: 'keyword',
+      _meta: {
+        description: FORMAT_ID_DESCRIPTION,
+        optional: false,
+      },
+    },
+  },
+};
+
+export const formattedFieldFallbackEvent: FlyoutV2TelemetryEvent = {
+  eventType: FlyoutV2EventTypes.FormattedFieldFallback,
+  schema: {
+    flyoutType: {
+      type: 'keyword',
+      _meta: {
+        description: FLYOUT_TYPE_DESCRIPTION,
+        optional: false,
+      },
+    },
+    tabId: {
+      type: 'keyword',
+      _meta: {
+        description: FIELD_TAB_ID_DESCRIPTION,
+        optional: false,
+      },
+    },
+    fieldName: {
+      type: 'keyword',
+      _meta: {
+        description: FIELD_NAME_DESCRIPTION,
+        optional: false,
+      },
+    },
+    formatId: {
+      type: 'keyword',
+      _meta: {
+        description: FORMAT_ID_DESCRIPTION,
+        optional: false,
+      },
+    },
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description: `Why the raw value was shown (${list(
+          FLYOUT_FORMATTED_FIELD_FALLBACK_REASON
+        )})`,
+        optional: false,
+      },
+    },
+  },
+};
+
+export const formattedLinkClickedEvent: FlyoutV2TelemetryEvent = {
+  eventType: FlyoutV2EventTypes.FormattedLinkClicked,
+  schema: {
+    flyoutType: {
+      type: 'keyword',
+      _meta: {
+        description: FLYOUT_TYPE_DESCRIPTION,
+        optional: false,
+      },
+    },
+    tabId: {
+      type: 'keyword',
+      _meta: {
+        description: FIELD_TAB_ID_DESCRIPTION,
+        optional: false,
+      },
+    },
+    fieldName: {
+      type: 'keyword',
+      _meta: {
+        description: 'The name of the field whose link was clicked',
+        optional: false,
+      },
+    },
+  },
+};
+
 export const flyoutV2TelemetryEvents = [
   flyoutOpenedEvent,
   flyoutClosedEvent,
   flyoutTabClickedEvent,
   flyoutActionClickedEvent,
   flyoutHeaderItemClickedEvent,
+  formattedFieldRenderedEvent,
+  formattedFieldFallbackEvent,
+  formattedLinkClickedEvent,
 ];

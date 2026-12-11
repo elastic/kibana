@@ -266,12 +266,24 @@ export const FLYOUT_ACTION = {
 } as const;
 export type FlyoutActionType = (typeof FLYOUT_ACTION)[keyof typeof FLYOUT_ACTION];
 
+/** Why the raw value was rendered instead of the formatted one. */
+export const FLYOUT_FORMATTED_FIELD_FALLBACK_REASON = {
+  BLOCKED_FORMATTER: 'blocked_formatter',
+  INVALID_VALUE: 'invalid_value',
+  RENDER_ERROR: 'render_error',
+} as const;
+export type FlyoutFormattedFieldFallbackReason =
+  (typeof FLYOUT_FORMATTED_FIELD_FALLBACK_REASON)[keyof typeof FLYOUT_FORMATTED_FIELD_FALLBACK_REASON];
+
 export enum FlyoutV2EventTypes {
   FlyoutOpened = 'Flyout V2 Opened',
   FlyoutClosed = 'Flyout V2 Closed',
   FlyoutTabClicked = 'Flyout V2 Tab Clicked',
   FlyoutActionClicked = 'Flyout V2 Action Clicked',
   FlyoutHeaderItemClicked = 'Flyout V2 Header Item Clicked',
+  FormattedFieldRendered = 'Flyout V2 Formatted Field Rendered',
+  FormattedFieldFallback = 'Flyout V2 Formatted Field Fallback',
+  FormattedLinkClicked = 'Flyout V2 Formatted Link Clicked',
 }
 
 interface ReportFlyoutOpenedParams {
@@ -304,12 +316,32 @@ interface ReportFlyoutHeaderItemClickedParams {
   item: FlyoutHeaderItem;
 }
 
+interface ReportFormattedFieldRenderedParams {
+  flyoutType: FlyoutType;
+  tabId: FlyoutTabId;
+  fieldName: string;
+  formatId: string;
+}
+
+interface ReportFormattedFieldFallbackParams extends ReportFormattedFieldRenderedParams {
+  reason: FlyoutFormattedFieldFallbackReason;
+}
+
+interface ReportFormattedLinkClickedParams {
+  flyoutType: FlyoutType;
+  tabId: FlyoutTabId;
+  fieldName: string;
+}
+
 export interface FlyoutV2TelemetryEventsMap {
   [FlyoutV2EventTypes.FlyoutOpened]: ReportFlyoutOpenedParams;
   [FlyoutV2EventTypes.FlyoutClosed]: ReportFlyoutClosedParams;
   [FlyoutV2EventTypes.FlyoutTabClicked]: ReportFlyoutTabClickedParams;
   [FlyoutV2EventTypes.FlyoutActionClicked]: ReportFlyoutActionClickedParams;
   [FlyoutV2EventTypes.FlyoutHeaderItemClicked]: ReportFlyoutHeaderItemClickedParams;
+  [FlyoutV2EventTypes.FormattedFieldRendered]: ReportFormattedFieldRenderedParams;
+  [FlyoutV2EventTypes.FormattedFieldFallback]: ReportFormattedFieldFallbackParams;
+  [FlyoutV2EventTypes.FormattedLinkClicked]: ReportFormattedLinkClickedParams;
 }
 
 export interface FlyoutV2TelemetryEvent {
