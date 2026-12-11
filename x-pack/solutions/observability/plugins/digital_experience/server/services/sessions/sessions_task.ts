@@ -340,14 +340,15 @@ export const runSessionsTask = async ({
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
     // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
     // point, so the regular pass doesn't pass events by before they land. Only near the events:
-    // a run still catching up doesn't reach the sync delay anyway, and neither does one before the
-    // first session is written, which goes up to now (`reachNow`) rather than wait for any delay.
+    // a run still catching up doesn't reach the sync delay anyway. Before the first session is
+    // written the pass goes up to now (`reachNow`), so the watermark bounds only its checkpoint.
     // While runs are slow, they leave out what only reflects late events sooner.
     const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
-    const until =
-      bucketConfig && !rebuild && state.caughtUp === true && lastWriteBefore !== null
+    const watermark =
+      bucketConfig && !rebuild && state.caughtUp === true
         ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
         : undefined;
+    const reachNow = lastWriteBefore === null;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -362,11 +363,15 @@ export const runSessionsTask = async ({
       logger,
       maxRows,
       // Until a first session is written, so it shows up within seconds of its events.
-      reachNow: lastWriteBefore === null,
+      reachNow,
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
-      ...(until !== undefined ? { until } : {}),
+      ...(watermark === undefined
+        ? {}
+        : reachNow
+          ? { settledUntil: watermark }
+          : { until: watermark }),
       // Not while runs are slow either: the wait adds to what makes them slow.
       ...(slowRuns ? { waitForRefreshAtEnd: false } : {}),
       // A probe later in the run diffs against what the pass writes inside its horizon, which

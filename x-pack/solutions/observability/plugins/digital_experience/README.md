@@ -1568,11 +1568,12 @@ however often a page is left and shown again.
 
 Until a run has written a session (`lastWriteAt` is `null` in the task state), it summarizes the
 events inside the sync delay too, in the same pass (`reachNow`), but keeps the checkpoint at the
-delay: the next run summarizes those events again from the checkpoint and rewrites the sessions,
-so events that were still arriving are not lost. The first sessions of a deployment then show up
-within seconds of their events rather than after the 60-second sync delay, at no more queries
-than a regular pass, and sessions are never summarized twice in steady state. A new application
-in a deployment that already has sessions still waits for the delay.
+delay, or where the events have landed when the browser's ingest lags behind it: the next run
+summarizes those events again from the checkpoint and rewrites the sessions, so events that were
+still arriving are not lost. The first sessions of a deployment then show up within seconds of their
+events rather than after the 60-second sync delay, at no more queries than a regular pass, and
+sessions are never summarized twice in steady state. A new application in a deployment that already
+has sessions still waits for the delay.
 
 Turning sessions off leaves the task's key valid, unused, until they are turned back on. Revoking
 it then was considered:

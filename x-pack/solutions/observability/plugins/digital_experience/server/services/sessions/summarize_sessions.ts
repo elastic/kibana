@@ -95,6 +95,12 @@ export interface SummarizeSessionsParams {
    */
   reachNow?: boolean;
   /**
+   * With `reachNow`, the checkpoint goes no further than it either: where the events have landed,
+   * from `syncWatermark`, so a lagging ingest pipeline's events are still summarized as they land.
+   * Never before the checkpoint the run started from.
+   */
+  settledUntil?: number;
+  /**
    * Rebuilds the sessions from their events up to it rather than up to their window's end: a
    * reconcile pass must not drop the events the regular pass has summarized past the window.
    */
@@ -649,13 +655,13 @@ export const summarizeSessions = async ({
   logger,
   maxRows = ESQL_MAX_ROWS,
   reachNow = false,
+  settledUntil = Infinity,
   bucketTracking,
   waitForRefreshAfter = Infinity,
   waitForRefreshAtEnd = true,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const settledAt = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
   const until = Math.min(untilParam, reachNow ? now : settledAt);
-  const checkpointAt = (time: number): string => iso(reachNow ? Math.min(time, settledAt) : time);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;
@@ -663,6 +669,8 @@ export const summarizeSessions = async ({
   const maxSessions = maxSessionsPerWindow(maxRows);
   let from = Math.max(checkpoint ? Date.parse(checkpoint) : earliest, earliest);
   const runFrom = from;
+  const checkpointAt = (time: number): string =>
+    iso(reachNow ? Math.max(runFrom, Math.min(time, settledAt, settledUntil)) : time);
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
   const trackFromMs = bucketTracking

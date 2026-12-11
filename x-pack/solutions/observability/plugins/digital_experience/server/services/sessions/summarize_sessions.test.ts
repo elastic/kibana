@@ -1004,6 +1004,37 @@ describe('summarizeSessions', () => {
       );
     });
 
+    it('holds the checkpoint at where the events have landed, when that is before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const settledUntil = UNTIL - 2 * MINUTE;
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * MINUTE).toISOString(),
+        reachNow: true,
+        settledUntil,
+      });
+
+      expect(progress).toMatchObject({ checkpoint: new Date(settledUntil).toISOString() });
+      // The pass itself still goes up to now.
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('never moves the checkpoint back for events that landed before it', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * MINUTE).toISOString();
+
+      const progress = await run(esClient, {
+        checkpoint,
+        reachNow: true,
+        settledUntil: UNTIL - 3 * MINUTE,
+      });
+
+      expect(progress).toMatchObject({ checkpoint });
+    });
+
     it('keeps an earlier checkpoint when it stopped before the delay', async () => {
       const esClient = setUp({ changed: () => 0 });
       const checkpoint = new Date(UNTIL - 2 * HOUR).toISOString();
