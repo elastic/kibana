@@ -266,9 +266,9 @@ const countBulletItems = (content: string): number =>
 
 /**
  * Why the panel is not a data table decorating exactly the `asked` columns, if it is not.
- * A column matches an asked one by name, else as the visualization suite matches columns,
- * because an edit that regenerates the query may rename them: decorated names through the
- * panel's query, asked names through the seed panel's query when there is one.
+ * Each asked column pairs with a decorated column of its own: by name, else as the visualization
+ * suite matches columns, because an edit that regenerates the query may rename them: decorated
+ * names through the panel's query, asked names through the seed panel's query when there is one.
  */
 const getTableDecorationMismatch = (
   panel: AttachmentPanel,
@@ -284,18 +284,25 @@ const getTableDecorationMismatch = (
   if (decorated.length !== askedColumns.length) {
     return mismatch;
   }
-  // Exactly the asked names, so no query needs parsing.
-  if (askedColumns.every((askedColumn) => decorated.includes(askedColumn))) {
-    return undefined;
-  }
   const [query = ''] = getPanelQueries(panel);
   const [askedQuery = query] = seed ? getPanelQueries(seed) : [];
-  const isAsked = (column: string, askedColumn: string): boolean =>
-    column === askedColumn || columnsReferToSameExpression(askedColumn, askedQuery, column, query);
-  const matches =
-    decorated.every((column) => askedColumns.some((askedColumn) => isAsked(column, askedColumn))) &&
-    askedColumns.every((askedColumn) => decorated.some((column) => isAsked(column, askedColumn)));
-  return matches ? undefined : mismatch;
+  // Same names pair first, so a column that only computes the same expression can't take a
+  // column asked for by name. Each remaining asked column claims the first unclaimed column
+  // behind the same expression.
+  const unclaimed = decorated.filter((column) => !askedColumns.includes(column));
+  const paired = askedColumns
+    .filter((askedColumn) => !decorated.includes(askedColumn))
+    .every((askedColumn) => {
+      const at = unclaimed.findIndex((column) =>
+        columnsReferToSameExpression(askedColumn, askedQuery, column, query)
+      );
+      if (at === -1) {
+        return false;
+      }
+      unclaimed.splice(at, 1);
+      return true;
+    });
+  return paired ? undefined : mismatch;
 };
 
 /** The panel as config gold sees it: a Vega spec parsed into an object. */

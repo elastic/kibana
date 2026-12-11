@@ -288,6 +288,48 @@ describe('dashboard panel edits evaluator', () => {
         );
         expect((await evaluateEdits([gold], twoCounts)).score).toBe(0);
       });
+
+      it('fails when two asked columns can only pair with the same decorated column', async () => {
+        // `url.keyword` and `url` both stand for `page`, and `Count` and `Hits` both count like
+        // `Requests`: every column matches one on the other side, but no pairing covers them all.
+        const result = await evaluateEdits(
+          [{ ...gold, decoratedTableColumns: ['url.keyword', 'url', 'Requests'] }],
+          regenerate(
+            'top-urls',
+            'FROM kibana_sample_data_logs | STATS Count = COUNT(*), Hits = COUNT() BY page = url.keyword',
+            {
+              rows: [{ column: 'page', ...badge }],
+              metrics: [
+                { column: 'Count', ...badge },
+                { column: 'Hits', ...badge },
+              ],
+            }
+          )
+        );
+        expect(result.score).toBe(0);
+        expect(result.explanation).toContain(
+          'decorates [page, Count, Hits], asked for [url.keyword, url, Requests]'
+        );
+      });
+
+      it('pairs a column asked for by name before one asked for by expression', async () => {
+        // Both columns now count `url.keyword`, so the asked expression could take `Requests`.
+        const result = await evaluateEdits(
+          [{ ...gold, decoratedTableColumns: ['COUNT(url.keyword)', 'Requests'] }],
+          regenerate(
+            'top-urls',
+            'FROM kibana_sample_data_logs | STATS Requests = COUNT(url.keyword), Count = COUNT(url.keyword) BY url.keyword',
+            {
+              rows: [{ column: 'url.keyword' }],
+              metrics: [
+                { column: 'Requests', ...badge },
+                { column: 'Count', ...badge },
+              ],
+            }
+          )
+        );
+        expect(result.score).toBe(1);
+      });
     });
   });
 
