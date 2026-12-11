@@ -7,16 +7,16 @@
 
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { Evaluator } from '../../types';
-import { createTraceBasedEvaluator, type EsqlResponse } from './factory';
 import {
   estimateCostUsd,
+  getLongContextThresholds,
   getModelPrice,
   getTokenRates,
-  LONG_CONTEXT_THRESHOLDS,
   PRICE_TABLE_VERSION,
   type TokenUsage,
-} from './model_prices';
+} from '@kbn/eis-model-pricing';
+import type { Evaluator } from '../../types';
+import { createTraceBasedEvaluator, traceIdCondition, type EsqlResponse } from './factory';
 export const ESTIMATED_COST_EVALUATOR_NAME = 'Estimated Cost (USD)';
 
 const UNKNOWN_MODEL = 'unknown';
@@ -58,11 +58,14 @@ const getCacheColumns = async (traceEsClient: EsClient): Promise<CacheColumns> =
 
 // Buckets each request by the largest tier boundary its prompt exceeds (0 below all of them).
 // A prompt of exactly the boundary stays in the lower tier, matching the catalog's `<=272K` rows.
-const promptTierExpression = `CASE(${LONG_CONTEXT_THRESHOLDS.map(
-  (threshold) => `prompt_tokens > ${threshold}, ${threshold}`
-).join(', ')}, 0)`;
+const promptTierExpression = `CASE(${getLongContextThresholds()
+  .map((threshold) => `prompt_tokens > ${threshold}, ${threshold}`)
+  .join(', ')}, 0)`;
 
-const buildCostQuery = (traceId: string, { withCacheReads, withCacheWrites }: CacheColumns) => {
+const buildCostQuery = (
+  traceIds: readonly string[],
+  { withCacheReads, withCacheWrites }: CacheColumns
+) => {
   const cacheStats = [
     withCacheReads ? `cached_tokens = SUM(TO_LONG(${CACHE_READ_FIELD})),` : '',
     withCacheWrites ? `cache_write_tokens = SUM(TO_LONG(${CACHE_WRITE_FIELD})),` : '',
@@ -73,7 +76,7 @@ const buildCostQuery = (traceId: string, { withCacheReads, withCacheWrites }: Ca
   // directly. The tracer writes "unknown" as the request model when it has no model id, so that
   // falls back too.
   return `FROM traces-*
-        | WHERE trace.id == "${traceId}"
+        | WHERE ${traceIdCondition(traceIds)}
         | EVAL prompt_tokens = TO_LONG(attributes.gen_ai.usage.input_tokens)
         | WHERE prompt_tokens IS NOT NULL
         | STATS
@@ -171,7 +174,9 @@ export function createEstimatedCostEvaluator({
       name: ESTIMATED_COST_EVALUATOR_NAME,
       direction: 'minimize',
       emptyResponseIsIncomplete: true,
-      buildQuery: async (traceId) => buildCostQuery(traceId, await getCacheColumns(traceEsClient)),
+      // Sums every trace the task reported, so multi-round tasks are priced in full.
+      buildQuery: async (_traceId, traceIds) =>
+        buildCostQuery(traceIds, await getCacheColumns(traceEsClient)),
       // A partial sum would understate the cost, so one unpriced model leaves the trace unscored.
       isNotReported: (response) =>
         parseTraceUsage(response).some(({ costUsd }) => costUsd === null),

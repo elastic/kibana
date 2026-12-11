@@ -8,7 +8,12 @@
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { createEstimatedCostEvaluator } from './cost';
-import { estimateCostUsd, getModelPrice, getTokenRates, type ModelPrice } from './model_prices';
+import {
+  estimateCostUsd,
+  getModelPrice,
+  getTokenRates,
+  type ModelPrice,
+} from '@kbn/eis-model-pricing';
 
 const VALID_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
 
@@ -115,6 +120,22 @@ describe('createEstimatedCostEvaluator', () => {
     expect(result.explanation).toContain(FLASH_LITE);
     expect(result.metadata?.models).toHaveLength(2);
     expect(queryMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it('prices every trace of a multi-round task', async () => {
+    mockResponse([chat(SOL, { input: 1_000_000, output: 100_000 })]);
+    const firstRound = 'abcdef1234567890abcdef1234567890';
+
+    await createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+      input: {},
+      output: { traceId: VALID_TRACE_ID, traceIds: [firstRound, VALID_TRACE_ID] },
+      expected: {},
+      metadata: {},
+    });
+
+    expect(queryMock().mock.calls[0][0].query).toContain(
+      `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
+    );
   });
 
   it('prices cache reads at the cached input rate', async () => {

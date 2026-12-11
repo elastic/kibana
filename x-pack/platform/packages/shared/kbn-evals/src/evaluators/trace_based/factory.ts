@@ -24,7 +24,9 @@ const NOT_REPORTED = Symbol('notReported');
 export interface TraceBasedEvaluatorConfig {
   name: string;
   // Runs on every attempt, so a query that depends on the cluster mapping sees fields indexed since.
-  buildQuery: (traceId: string) => string | Promise<string>;
+  // `traceIds` holds every trace the task reported (`output.traceIds`, plus `output.traceId`), for
+  // metrics that sum over a multi-round task; `traceId` is the task's main trace.
+  buildQuery: (traceId: string, traceIds: readonly string[]) => string | Promise<string>;
   extractResult: (response: EsqlResponse) => number | null;
   // Optional validation for the extracted result. Return false to signal the trace data looks incomplete, which triggers a retry
   isResultValid?: (result: number | null) => boolean;
@@ -51,6 +53,23 @@ export interface TraceBasedEvaluatorConfig {
   direction: Direction;
 }
 
+/** An ES|QL condition matching any of `traceIds`, which must be validated trace ids. */
+export const traceIdCondition = (traceIds: readonly string[]): string =>
+  traceIds.length === 1
+    ? `trace.id == "${traceIds[0]}"`
+    : `trace.id IN (${traceIds.map((traceId) => `"${traceId}"`).join(', ')})`;
+
+/** The task's main trace and every trace it reported, the main one last. */
+const resolveTraceIds = (output: unknown): { traceId: unknown; traceIds: unknown[] } => {
+  const { traceId, traceIds } = (output ?? {}) as { traceId?: unknown; traceIds?: unknown };
+  const reported = Array.isArray(traceIds) ? traceIds : [];
+  const main = traceId ?? reported.at(-1);
+  return {
+    traceId: main,
+    traceIds: main === undefined ? reported : [...new Set([...reported, main])],
+  };
+};
+
 export function createTraceBasedEvaluator({
   traceEsClient,
   log,
@@ -75,9 +94,9 @@ export function createTraceBasedEvaluator({
   return {
     direction,
     evaluate: async ({ output }) => {
-      const traceId = (output as any)?.traceId;
+      const { traceId: reportedTraceId, traceIds } = resolveTraceIds(output);
 
-      if (!traceId) {
+      if (!reportedTraceId) {
         return {
           score: null,
           label: 'unavailable',
@@ -86,9 +105,11 @@ export function createTraceBasedEvaluator({
         };
       }
 
-      const isTraceIdValid = typeof traceId === 'string' && isValidTraceId(traceId);
-      if (!isTraceIdValid) {
-        log.error(`Invalid traceId for ${name} (traceId: ${traceId})`);
+      const validTraceIds = traceIds.filter(
+        (id): id is string => typeof id === 'string' && isValidTraceId(id)
+      );
+      if (typeof reportedTraceId !== 'string' || validTraceIds.length !== traceIds.length) {
+        log.error(`Invalid traceId for ${name} (traceIds: ${traceIds.join(', ')})`);
         return {
           score: null,
           label: 'error',
@@ -96,6 +117,7 @@ export function createTraceBasedEvaluator({
           metadata: undefined,
         };
       }
+      const traceId: string = reportedTraceId;
 
       let lastResult: number | null | undefined;
       let lastResponse: EsqlResponse | undefined;
@@ -135,7 +157,7 @@ export function createTraceBasedEvaluator({
 
         let response: EsqlResponse;
         try {
-          response = await runQuery(await buildQuery(traceId));
+          response = await runQuery(await buildQuery(traceId, validTraceIds));
         } catch (error) {
           return probeNotReported(error);
         }

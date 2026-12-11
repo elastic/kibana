@@ -1135,6 +1135,7 @@ x-pack/platform/packages/shared/kbn-context-engine-common @elastic/context-eng
 x-pack/platform/packages/shared/kbn-data-forge @elastic/nightshift-sre-agent-team @elastic/obs-signals-logs-team
 x-pack/platform/packages/shared/kbn-data-lifecycle-phases @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-dissect-heuristics @elastic/streams-ui
+x-pack/platform/packages/shared/kbn-eis-model-pricing @elastic/nightshift-context-and-research-team
 x-pack/platform/packages/shared/kbn-elastic-agent-condition-language @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-elastic-apps-common @elastic/nightshift
 x-pack/platform/packages/shared/kbn-elastic-assistant @elastic/security-investigations

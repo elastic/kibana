@@ -1344,6 +1344,7 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-data-forge'
   - 'x-pack/platform/packages/shared/kbn-data-lifecycle-phases'
   - 'x-pack/platform/packages/shared/kbn-dissect-heuristics'
+  - 'x-pack/platform/packages/shared/kbn-eis-model-pricing'
   - 'x-pack/platform/packages/shared/kbn-elastic-agent-condition-language'
   - 'x-pack/platform/packages/shared/kbn-elastic-apps-common'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant'
