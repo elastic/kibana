@@ -47,6 +47,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/network', 
       request: { events: { aborted$: NEVER } },
       plugins: { apmDataAccess: { getApmIndices } },
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
 
     const [[{ getBackendIndices }]] = jest.mocked(getOtelNetwork).mock.calls;

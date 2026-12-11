@@ -232,7 +232,8 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          .euiFlyoutBody__overflowContent {
+          // && outranks the host flyout's paddingSize rule, which can be inserted after this one
+          && .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
             padding: 0;
           }

@@ -29,10 +29,21 @@ import {
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
-import type { SessionsPlatform } from './sessions_platforms';
+import { withKibanaUrl, type SessionsPlatform } from './sessions_platforms';
+import {
+  floorToBucket,
+  isHourlyProbeDue,
+  isRecentProbeDue,
+  mergeBucketCounts,
+  pruneBucketCounts,
+  reconcileDirtyBuckets,
+  reconcileRecentBuckets,
+  type BucketReconcileState,
+} from './reconcile_buckets';
 import {
   INITIAL_WINDOW_MS,
   summarizeSessions,
+  syncWatermark,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
 
@@ -46,6 +57,16 @@ const RUN_BUDGET_MS = 45 * 1000;
  * window without end.
  */
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
+
+/**
+ * A run this long makes the next ones skip the work that only reflects late events sooner: the
+ * 10-minute probe, and waiting for Elasticsearch to refresh what they write. The hourly probe
+ * still runs with what a run has left, so late events are reflected within the hour. They go back
+ * to it once a run takes no longer than `FAST_RUN_MS`, so runs near the line don't switch back and
+ * forth.
+ */
+export const SLOW_RUN_MS = 30 * 1000;
+export const FAST_RUN_MS = 15 * 1000;
 
 /** The expired summaries are deleted at most this often, not on every run. */
 
@@ -99,8 +120,27 @@ const reconcilingStateSchemaV1 = stateSchemaV1.extends({
   lastReconcileStartedAt: schema.maybe(schema.nullable(schema.string())),
 });
 
-/** A task's state; the browser task's has none of the reconcile fields. */
-export type SessionsTaskState = TypeOf<typeof reconcilingStateSchemaV1>;
+const bucketReconcileFields = {
+  /** Observed raw event counts per fixed bucket start (epoch ms), pruned to the horizon. */
+  bucketCounts: schema.maybe(schema.recordOf(schema.string(), schema.number())),
+  /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
+  bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
+  lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** When the recent probe, over the newest buckets, last ran. */
+  lastRecentProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** How long the last run took. */
+  lastRunMs: schema.maybe(schema.number()),
+  /** True while runs are slow, from `SLOW_RUN_MS` until one takes no longer than `FAST_RUN_MS`. */
+  slowRuns: schema.maybe(schema.boolean()),
+};
+
+/** The state of a platform's task that probes bucket event counts for late arrivals. */
+const bucketReconcileStateSchemaV1 = stateSchemaV1.extends(bucketReconcileFields);
+
+const allTaskStateSchemaV1 = reconcilingStateSchemaV1.extends(bucketReconcileFields);
+
+/** A task's state across platforms. */
+export type SessionsTaskState = TypeOf<typeof allTaskStateSchemaV1>;
 type ReconcileState = Pick<
   SessionsTaskState,
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
@@ -289,6 +329,17 @@ export const runSessionsTask = async ({
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
+    const bucketConfig = platform.bucketReconcile;
+    const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
+    // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
+    // point, so the regular pass doesn't pass events by before they land. Only near the events:
+    // a run still catching up doesn't reach the sync delay anyway.
+    // While runs are slow, they leave out what only reflects late events sooner.
+    const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
+    const until =
+      bucketConfig && !rebuild && state.caughtUp === true
+        ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
+        : undefined;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -302,6 +353,21 @@ export const runSessionsTask = async ({
       concurrency,
       logger,
       maxRows,
+      ...(trackBuckets && bucketConfig
+        ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
+        : {}),
+      ...(until !== undefined ? { until } : {}),
+      // A probe later in the run diffs against what the pass writes inside its horizon, which
+      // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
+      // about half a second a write. Not while runs are slow, which a wait on every write slows
+      // further.
+      ...(bucketConfig &&
+      !rebuild &&
+      !slowRuns &&
+      state.caughtUp === true &&
+      (isHourlyProbeDue(state, bucketConfig, now) || isRecentProbeDue(state, bucketConfig, now))
+        ? { waitForRefreshAfter: now - bucketConfig.horizonMs }
+        : {}),
     });
 
     // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
@@ -325,6 +391,7 @@ export const runSessionsTask = async ({
     }
 
     let reconcileState: ReconcileState = {};
+    let bucketState: BucketReconcileState = {};
     let reconcileError: string | null = null;
     if (platform.reconcile) {
       // A rebuild reads every event anyway, so the first pass waits for the interval after it.
@@ -371,6 +438,109 @@ export const runSessionsTask = async ({
           logErrorChange(logger, platform, state, reconcileError);
         }
       }
+    } else if (bucketConfig) {
+      const checkpointMs = Date.parse(result.checkpoint);
+      const horizonFromMs = floorToBucket(
+        checkpointMs - bucketConfig.horizonMs,
+        bucketConfig.bucketMs
+      );
+      bucketState =
+        rebuild || !state.bucketTrackedFrom
+          ? {
+              bucketCounts: {},
+              bucketTrackedFrom: null,
+              lastReconcileProbeAt: null,
+              lastRecentProbeAt: null,
+            }
+          : {
+              bucketCounts: pruneBucketCounts(
+                mergeBucketCounts(state.bucketCounts, result.observedBucketCounts ?? {}),
+                horizonFromMs
+              ),
+              bucketTrackedFrom: state.bucketTrackedFrom,
+              lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+              lastRecentProbeAt: state.lastRecentProbeAt ?? null,
+            };
+      const elapsed = Date.now() - started;
+      if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
+        // One probe a run: the hourly one when due, or else the recent one when due and the run has
+        // its budget left, also when the hourly one failed.
+        let probed = false;
+        try {
+          const reconciled = await reconcileDirtyBuckets({
+            platform,
+            config: bucketConfig,
+            state: bucketState,
+            esClient,
+            checkpointMs,
+            now,
+            budgetMs: RUN_BUDGET_MS - elapsed,
+            timeLimitMs: RUN_TIME_LIMIT_MS - elapsed,
+            concurrency,
+            logger,
+            maxRows,
+            signal,
+          });
+          bucketState = reconciled.state;
+          probed = reconciled.probed;
+          // How often events arrive late enough to need this is not known yet; this says so.
+          if (reconciled.dirtyBuckets > 0) {
+            logger.info(
+              `${platform.label}: the hourly probe found events arrived late in ${
+                reconciled.dirtyBuckets
+              } buckets; rebuilt ${reconciled.rebuiltSessions} sessions${
+                reconciled.finished ? '' : ', the rest are left for the next run'
+              }.`
+            );
+          }
+        } catch (error) {
+          reconcileError = describeError(error);
+          logErrorChange(logger, platform, state, reconcileError);
+        }
+        if (
+          !probed &&
+          !slowRuns &&
+          isRecentProbeDue(bucketState, bucketConfig, now) &&
+          RUN_BUDGET_MS - (Date.now() - started) >= bucketConfig.recentBudgetMs
+        ) {
+          // The hourly probe covers whatever this one misses, so its failure is only a warning
+          // and waits for its next turn instead of retrying every run.
+          try {
+            const recent = await reconcileRecentBuckets({
+              platform,
+              config: bucketConfig,
+              state: bucketState,
+              esClient,
+              checkpointMs,
+              now,
+              budgetMs: bucketConfig.recentBudgetMs,
+              concurrency,
+              logger,
+              maxRows,
+              signal,
+            });
+            bucketState = recent.state;
+            if (recent.dirtyBuckets > 0) {
+              logger.debug(
+                `${platform.label}: the recent probe found events arrived late in ${
+                  recent.dirtyBuckets
+                } buckets; rebuilt ${recent.rebuiltSessions} sessions${
+                  recent.skippedBuckets > 0
+                    ? `, left ${recent.skippedBuckets} too busy to diff to the hourly probe`
+                    : ''
+                }${recent.finished ? '' : ', stopped at its budget'}.`
+              );
+            }
+          } catch (error) {
+            bucketState = { ...bucketState, lastRecentProbeAt: at };
+            logger.warn(
+              `${platform.label}: the recent probe for late events failed, its buckets wait for the next probe: ${describeError(
+                error
+              )}`
+            );
+          }
+        }
+      }
     }
 
     if (state.lastError && !reconcileError) {
@@ -380,6 +550,21 @@ export const runSessionsTask = async ({
     // gap after the summaries before it, so they only hold every session from where this run began.
     const skippedAhead =
       state.checkpoint != null && Date.parse(result.from) > Date.parse(state.checkpoint);
+    const runMs = Date.now() - started;
+    const nextSlowRuns = slowRuns ? runMs > FAST_RUN_MS : runMs >= SLOW_RUN_MS;
+    if (bucketConfig && nextSlowRuns !== slowRuns) {
+      logger.info(
+        nextSlowRuns
+          ? `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs skip the 10-minute probe for late events and the refresh waits until one takes ${
+              FAST_RUN_MS / 1000
+            }s or less; the hourly probe still runs.`
+          : `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs probe for late events every 10 minutes again.`
+      );
+    }
     outcome = {
       state: {
         version: platform.version,
@@ -396,6 +581,8 @@ export const runSessionsTask = async ({
             ? result.from
             : (state.summarizedFrom ?? null),
         ...reconcileState,
+        ...bucketState,
+        ...(bucketConfig ? { lastRunMs: runMs, slowRuns: nextSlowRuns } : {}),
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),
@@ -410,7 +597,20 @@ export const runSessionsTask = async ({
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
         ...(rebuild
-          ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS, summarizedFrom: null }
+          ? {
+              checkpoint: null,
+              caughtUp: false,
+              windowMs: INITIAL_WINDOW_MS,
+              summarizedFrom: null,
+              ...(platform.bucketReconcile
+                ? {
+                    bucketCounts: {},
+                    bucketTrackedFrom: null,
+                    lastReconcileProbeAt: null,
+                    lastRecentProbeAt: null,
+                  }
+                : {}),
+            }
           : {}),
         lastRunAt: at,
         lastError: { message, at },
@@ -504,7 +704,11 @@ export const registerSessionsTask = ({
   /** The settings saved in the app over kibana.yml's; never fails. */
   getSettings: () => Promise<SessionsSettings>;
 }): void => {
-  const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
+  const stateSchema = platform.reconcile
+    ? reconcilingStateSchemaV1
+    : platform.bucketReconcile
+      ? bucketReconcileStateSchemaV1
+      : stateSchemaV1;
   taskManager.registerTaskDefinitions({
     [platform.taskType]: {
       title: platform.taskTitle,
@@ -519,7 +723,7 @@ export const registerSessionsTask = ({
           const [coreStart] = await core.getStartServices();
           const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
-            platform,
+            platform: withKibanaUrl(platform, coreStart.http.basePath.publicBaseUrl),
             state: taskInstance.state,
             esClient: fakeRequest
               ? coreStart.elasticsearch.client.asScoped(fakeRequest).asCurrentUser
