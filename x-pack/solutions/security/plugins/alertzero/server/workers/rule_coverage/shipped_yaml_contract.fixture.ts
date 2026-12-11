@@ -70,7 +70,14 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           find_or_create_investigation: FOUND_INVESTIGATION,
           mark_processed: { output: { result: 'updated' } },
           propose_enable: { output: { decision: 'approved', status: 'succeeded' } },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: {
+              applied: true,
+              approved: true,
+              dismissed: false,
+              proposal_id: '3c5e7a9b-2d4f-4b6a-8c1e-5f7a9b1c3d5e',
+            },
+          },
           refetch_rule: { output: { enabled: true, type: 'eql' } },
           resolve_rule: { output: { enabled: false, immutable: false, type: 'eql' } },
           resolve_outcome: {
@@ -83,7 +90,14 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           close_investigation_dismissed: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
           find_or_create_investigation: FOUND_INVESTIGATION,
-          record_decision: { output: { applied: false, approved: false, dismissed: true } },
+          record_decision: {
+            output: {
+              applied: false,
+              approved: false,
+              dismissed: true,
+              proposal_id: '9a1b3c5d-7e9f-4a2b-8c4d-6e8f0a2b4c6d',
+            },
+          },
           run_rule_creation: {
             output: { created: false, decision: 'dismissed', skip_reason: '' },
           },

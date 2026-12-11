@@ -16,6 +16,7 @@ Run reliability (started, completed, failed, cancelled, timed out) is not duplic
   - `investigation_id` is the Investigation's Agent Builder conversation id, which already ships raw as Agent Builder's `conversation_id`. Most Workers' Investigations get a random id, but two are derived from a customer record, so each is stable for that record. Neither names a person or carries alert content:
     - Attack Discovery: the review's `resolve_investigation_id` step takes the first 120 bits of the attack's `kibana.alert.uuid` (a SHA-256 hex) and sets the UUID version and variant characters to `8`.
     - Hunt: `buildHuntInvestigationConversationId` takes a UUID v5 of the threat report id.
+  - `proposal_id` is the id the proposal gate returned, a random UUID the Proposals plugin generates. It already ships raw as `proposal_id` on the Proposals plugin's `proposals_proposal_decided`.
   - Workflow ids ship only as a Worker catalog id; anything else is `other`.
 - **Closed schemas.** No field is `pass_through`. In dev mode, a payload with an undeclared key throws, and the schema tests check this.
 - **Never throw.** Every emission goes through `safeReportEvent`, which catches everything and logs at debug level. Emitters report after their write resolves, never inside an optimistic-concurrency callback, and only on a real transition.
@@ -27,6 +28,7 @@ The ids above add no content of their own, but they join to events other plugins
 - `run_id` and `execution_id` join to the Workflows engine's run events (`workflows_execution_workflow_completed`, `_failed` and `_cancelled`) on `workflowExecutionId`. Those carry the raw `spaceId`, the `workflowId` (for a custom workflow, usually built from its name), `ruleId` on an alert-triggered run, and the free-text `errorMessage` and `cancellationReason`.
 - They also join to Agent Builder's round events (`agent_builder_round_complete` and `_round_error`) on `workflow_execution_id`, for the rounds an `ai.agent` step of that run started ([#297574](https://github.com/elastic/kibana/pull/297574)). A child run's rounds reach the Worker through the engine's `executionChain`.
 - `investigation_id` joins to Agent Builder's events on `conversation_id`: `agent_builder_round_error`, whose `error_message` is free text truncated to 500 characters, and `agent_builder_conversation_fields_changed` ([#297578](https://github.com/elastic/kibana/pull/297578)), which reports every change to the Investigation's status and close reason.
+- `proposal_id` joins to the Proposals plugin's `proposals_proposal_decided` on `proposal_id`. That event carries the decision and closed-list fields about the proposal, no free text, and its `conversation_id` is the Investigation id.
 
 The schema tests (`event_types.test.ts`) enforce the following:
 - every field has a description;

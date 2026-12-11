@@ -41,13 +41,23 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 | Tuning proposal approved | `resolved` |
 | Tuning proposal dismissed | `other` |
 
+## Proposal id
+
+The review sends the id the proposal gate returned for the proposal to update the rule. The Proposals plugin reports each decision as `proposals_proposal_decided`, so the two join on `proposal_id`.
+
+- After an approval or a dismissal, the gate has recorded the decision on the latest revision and returns that revision's id. So a proposal edited in chat still matches its decision.
+- The id never names the entry gate's proposal to allow analysis.
+- When nobody decided, the gate returns the id it created, which a chat edit may have replaced. No decision event exists for it.
+- After an approved change fails and is re-offered, the gate returns the re-offered proposal's id. The decision on that proposal matches. The first approval keeps the earlier id and matches nothing.
+- The review never revises a proposal on its own, so a matched decision's `revision` above 1 means an edit in chat. `no_automatic_revision.test.ts` next to the review workflow guards this.
+
 ## Events
 
 Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the [step README](../../step_types/report_worker_outcome/README.md)):
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`) |
+| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`), `proposal_id` (UUID, optional) |
 
 ### `alertzero_rule_tuning_review_completed`
 
@@ -68,3 +78,4 @@ Emitted by a Rule Tuning review for one rule, when it ends: after the manual ent
 | `rule_type` | keyword | no | The reviewed rule's type: `query`, `eql`, `esql`, `threshold`, `new_terms`, `ml`, `threat_match` or `other` (`ml` is machine learning; `query` includes saved query). The YAML passes the rule's own `type` and the step maps it, so the vocabulary lives in one place. Absent when the rule could not be read |
 | `rule_source` | keyword | no | `prebuilt` (an Elastic prebuilt rule) or `custom`. Absent when the rule could not be read |
 | `investigation_id` | keyword | no | The Investigation the review opened. It joins to the close. Absent only when `rule_unavailable` is true, because the review opens none for a rule it cannot read or that is disabled |
+| `proposal_id` | keyword | no | The proposal to update the rule that the review asked about. It joins to `proposals_proposal_decided`, see [Proposal id](#proposal-id). Absent when the review made none, including when the entry gate ended it |

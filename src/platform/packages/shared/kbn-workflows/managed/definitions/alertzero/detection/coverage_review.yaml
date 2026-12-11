@@ -984,6 +984,16 @@ steps:
           or steps.report_missing_version.output.decision == 'dismissed'
           or steps.report_unknown_verdict.output.decision == 'dismissed'
           or steps.run_rule_creation.output.decision == 'dismissed' }}
+      # The id the gate returned, which names the revision that carries the decision.
+      proposal_id: >-
+        {{ steps.propose_enable.output.proposalId
+          | default: steps.propose_install.output.proposalId
+          | default: steps.propose_confirm.output.proposalId
+          | default: steps.report_unresolved_rule.output.proposalId
+          | default: steps.report_unconfirmed_rule.output.proposalId
+          | default: steps.report_missing_version.output.proposalId
+          | default: steps.report_unknown_verdict.output.proposalId
+          | default: steps.run_rule_creation.output.proposal_id }}
 
   # The action ran inside the gate, so its result is not visible here; re-read the
   # rule to learn what actually landed. The enable path reads by the uuid resolved
@@ -1476,6 +1486,7 @@ steps:
         custom
         {%- endif -%}
       investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
+      proposal_id: "{{ steps.record_decision.output.proposal_id }}"
 
   # Same outputs as `emit_result`, but the run shows as failed. A missing indicator opens
   # no investigation and stays a completed run.

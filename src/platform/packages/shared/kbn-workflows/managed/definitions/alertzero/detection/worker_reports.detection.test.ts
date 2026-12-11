@@ -27,6 +27,9 @@ import {
 } from '../worker_reports.test_helpers';
 import type { YamlStep } from '../worker_reports.test_helpers';
 
+/** The id the proposal gate returns in these runs. */
+const PROPOSAL_ID = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+
 /**
  * The Rule Tuning and Rule Coverage Workers' reports (`alertzero.reportWorkerOutcome`), rendered
  * the way the engine renders them. The plugin's `shipped_yaml_contract.test.ts` in `server/workers/rule_tuning/`
@@ -513,6 +516,7 @@ describe('Rule Tuning outcome reports', () => {
                     applied,
                     approved: decision === 'approved',
                     dismissed: decision === 'dismissed',
+                    proposal_id: PROPOSAL_ID,
                   },
                 },
               }
@@ -545,6 +549,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -571,6 +576,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'dismissed',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -589,6 +595,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -613,6 +620,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'undecided',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -631,6 +639,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'none',
           entry_gate: 'skipped',
           investigation_id: '',
+          proposal_id: '',
           rule_source: '',
           rule_type: '',
           rule_unavailable: true,
@@ -649,6 +658,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -668,6 +678,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -706,6 +717,30 @@ describe('Rule Tuning outcome reports', () => {
           reviewContext({ decision: 'approved', rule: { ...rule, type: 'query' } })
         )
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
+    });
+
+    // Only one propose arm runs, and the gate hands back the id of the revision it decided.
+    it.each([
+      ['propose_query'],
+      ['propose_risk_score'],
+      ['propose_exception'],
+      ['propose_threshold'],
+      ['propose_schedule'],
+      ['propose_manual'],
+    ])('records the proposal id from %s when that arm ran', (arm) => {
+      expect(
+        renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+          steps: { [arm]: { output: { proposalId: PROPOSAL_ID } } },
+        })
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('records no proposal id when no arm ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+          steps: {},
+        })
+      ).toBe('');
     });
 
     it('sends no text the model wrote', () => {
@@ -1005,6 +1040,7 @@ describe('Rule Coverage outcome reports', () => {
       entry_gate: 'skipped',
       investigation_id: INVESTIGATION_ID,
       ki_processed: false,
+      proposal_id: '',
       rule_created: false,
       rule_source: '',
       rule_type: '',
@@ -1038,7 +1074,9 @@ describe('Rule Coverage outcome reports', () => {
               type: 'new_terms',
             },
           },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: true, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           refetch_rule: { output: { enabled: true, id: 'rule-so-id', type: 'new_terms' } },
           resolve_outcome: {
             output: { enable_approved_not_applied: false, install_approved_not_applied: false },
@@ -1046,6 +1084,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           applied: true,
           decision: 'approved',
           ki_processed: true,
@@ -1059,7 +1098,9 @@ describe('Rule Coverage outcome reports', () => {
         'an approved install that did not land',
         reviewContext('prebuilt_available', {
           propose_install: { output: { decision: 'approved', status: 'succeeded' } },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: true, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           refetch_rule: { error: { message: 'HTTP 404: not found' } },
           resolve_outcome: {
             output: { enable_approved_not_applied: false, install_approved_not_applied: true },
@@ -1067,6 +1108,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           approved_not_applied: true,
           decision: 'approved',
           proposal_kind: 'install_prebuilt_rule',
@@ -1078,13 +1120,16 @@ describe('Rule Coverage outcome reports', () => {
         'a created rule',
         reviewContext('no_coverage', {
           mark_processed: { output: { result: 'updated' } },
-          record_decision: { output: { applied: false, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: false, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           run_rule_creation: {
             output: { created: true, decision: 'approved', reviewed: true, skip_reason: '' },
           },
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           decision: 'approved',
           ki_processed: true,
           proposal_kind: 'create_rule',
@@ -1134,7 +1179,9 @@ describe('Rule Coverage outcome reports', () => {
         reviewContext('covered_enabled', {
           propose_confirm: { output: { decision: 'dismissed', status: 'no_action' } },
           propose_entry: { output: { decision: 'approved', status: 'no_action' } },
-          record_decision: { output: { applied: false, approved: false, dismissed: true } },
+          record_decision: {
+            output: { applied: false, approved: false, dismissed: true, proposal_id: PROPOSAL_ID },
+          },
           resolve_rule: {
             output: {
               enabled: true,
@@ -1147,6 +1194,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           decision: 'dismissed',
           entry_gate: 'approved',
           proposal_kind: 'confirm_coverage',
@@ -1159,11 +1207,14 @@ describe('Rule Coverage outcome reports', () => {
       [
         'a manual follow-up nobody decided',
         reviewContext('covered_disabled', {
-          record_decision: { output: { applied: false, approved: false, dismissed: false } },
+          record_decision: {
+            output: { applied: false, approved: false, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           report_unresolved_rule: { output: { status: 'expired' } },
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           decision: 'undecided',
           proposal_kind: 'manual_follow_up',
           verdict: 'covered_disabled',
@@ -1172,11 +1223,14 @@ describe('Rule Coverage outcome reports', () => {
       [
         'a verdict outside the vocabulary',
         reviewContext('partially_covered', {
-          record_decision: { output: { applied: false, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: false, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           report_unknown_verdict: { output: { decision: 'approved', status: 'no_action' } },
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           decision: 'approved',
           proposal_kind: 'manual_follow_up',
           verdict: 'none',
@@ -1198,6 +1252,30 @@ describe('Rule Coverage outcome reports', () => {
       ],
     ])('renders %s', (_scenario, context, expected) => {
       expect(renderReport(report, context)).toEqual(expected);
+    });
+
+    // Only one proposal runs. The rule creation child returns its id as `proposal_id`.
+    it.each([
+      ['propose_enable', 'proposalId'],
+      ['propose_install', 'proposalId'],
+      ['propose_confirm', 'proposalId'],
+      ['report_unresolved_rule', 'proposalId'],
+      ['report_unconfirmed_rule', 'proposalId'],
+      ['report_missing_version', 'proposalId'],
+      ['report_unknown_verdict', 'proposalId'],
+      ['run_rule_creation', 'proposal_id'],
+    ])('records the proposal id from %s when it ran', (step, outputKey) => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, {
+          steps: { [step]: { output: { [outputKey]: PROPOSAL_ID } } },
+        })
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('records no proposal id when no proposal ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, { steps: {} })
+      ).toBe('');
     });
 
     it('sends the free-text outputs only as flags', () => {

@@ -43,13 +43,23 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 | Proposal dismissed | `other` |
 | Entry gate declined | `other` |
 
+## Proposal id
+
+The review sends the id the proposal gate returned for its coverage proposal. That is whichever of the enable, install, confirm, report or create-rule proposals ran, and the create-rule one comes back from `coverage_rule_creation.yaml`. The Proposals plugin reports each decision as `proposals_proposal_decided`, so the two join on `proposal_id`.
+
+- After an approval or a dismissal, the gate has recorded the decision on the latest revision and returns that revision's id. So a proposal edited in chat still matches its decision.
+- The id never names the entry gate's proposal to allow analysis.
+- When nobody decided, the gate returns the id it created, which a chat edit may have replaced. No decision event exists for it.
+- After an approved change fails and is re-offered, the gate returns the re-offered proposal's id. The decision on that proposal matches. The first approval keeps the earlier id and matches nothing.
+- The review never revises a proposal on its own, so a matched decision's `revision` above 1 means an edit in chat. `no_automatic_revision.test.ts` next to the review workflow guards this.
+
 ## Events
 
 Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the [step README](../../step_types/report_worker_outcome/README.md)):
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
+| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`), `proposal_id` (UUID, optional) |
 
 ### `alertzero_rule_coverage_review_completed`
 
@@ -72,5 +82,6 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `check_failed` | boolean | yes | Whether the indicator was not found or the check returned no verdict |
 | `ki_processed` | boolean | yes | Whether the indicator was marked processed |
 | `investigation_id` | keyword | no | The Investigation the review opened. It joins to the close. Absent only when `check_failed` is true, because the review opens none when the indicator is not found |
+| `proposal_id` | keyword | no | The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. It joins to `proposals_proposal_decided`, see [Proposal id](#proposal-id). Absent when the review made none, including when the entry gate ended it |
 
 The review's free-text outputs (`check_error`, `creation_error`, `creation_skip_reason`, rule names) are reported only as the booleans above.
