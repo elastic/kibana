@@ -14,7 +14,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
 
   it('reads the on-time mobile events of the batch’s sessions in the rebuild window', () => {
     // The spans too, as the session summary reads them: their network and country are the session's
-    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
+    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-* METADATA _index');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
     expect(query).toContain(
@@ -32,7 +32,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
 
   it('keeps the crashes and the freezes, dated by when the crash happened', () => {
     expect(query).toContain(
-      'WHERE (event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang"))'
+      'WHERE _index LIKE "*logs-*.otel-*" AND ((event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")))'
     );
     expect(query).toContain(
       'crash_time = CASE(event_name IN ("app.crash", "crash"), LEAST(@timestamp'
@@ -64,7 +64,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
     );
     // The identifier, as the session summaries and the device filter have it; the name to show apart
     expect(query).toContain(
-      'device_model = LAST(CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL), crash_time)'
+      'device_model = LAST(CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))), crash_time)'
     );
     expect(query).toContain('device_model_name = LAST(COALESCE(');
     expect(query).toContain('ios_reports = COUNT(*) WHERE');
@@ -74,7 +74,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
   // As the session summaries do, so the network and country filters keep a session and its crashes alike
   it("takes the network and country of each group's session, last seen on its records before the crashes", () => {
     const sessionStats = query.indexOf('| INLINE STATS');
-    const crashesOnly = query.indexOf('| WHERE (event_name IN ("app.crash", "crash"))');
+    const crashesOnly = query.indexOf('| WHERE _index LIKE "*logs-*.otel-*"');
 
     expect(query).toContain(
       'EVAL attribute_rank = CASE(COALESCE(event_name IN ("app.crash", "crash"), FALSE), @timestamp - 100 years, @timestamp)'

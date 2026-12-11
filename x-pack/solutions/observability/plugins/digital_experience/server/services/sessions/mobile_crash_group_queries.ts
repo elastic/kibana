@@ -8,7 +8,7 @@
 import { esql } from '@elastic/esql';
 import { pick } from 'lodash';
 import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
-import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
+import { CRASH_EVENTS, OTEL_LOGS_INDEX, resourceAttributeField } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
 import {
   isIosReport,
@@ -19,6 +19,7 @@ import {
 import { CRASH_TIME } from '../../../common/mobile/crash_time';
 import {
   FREEZE_KINDS,
+  cleanedValueOf,
   deviceModelOf,
   inValues,
   mobileColumn,
@@ -33,7 +34,7 @@ import {
 import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
   MOBILE_SESSION_ATTRIBUTE_GROUPS,
-  mobileSessionEvents,
+  mobileSessionEventsWithIndex,
   sessionIdVariants,
 } from './mobile_summary_queries';
 import {
@@ -84,7 +85,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   const crashOsVersion = resultColumn('crashOsVersion');
   const kind = resultColumn('kind');
   const records = esql(
-    `${mobileSessionEvents('rebuild_from', 'changed_to')}
+    `${mobileSessionEventsWithIndex('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
   ).pipe`EVAL attribute_rank = CASE(COALESCE(${inValues(
     'eventName',
@@ -100,7 +101,10 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       )} BY ${SOURCE_SERVICE_NAME_FIELD}, ${SESSION_KEY}`
     )
     .pipe(`EVAL ${SESSION_EVALS.join(', ')}`)
-    .pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
+    .pipe`WHERE ${esql.col('_index')} LIKE ${`*${OTEL_LOGS_INDEX}`} AND (${inValues(
+    'eventName',
+    CRASH_EVENTS
+  )} OR ${isFreeze()})`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(
     CRASH_TIME
   )}, @timestamp),
@@ -134,7 +138,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       os_name = LAST(${mobileColumn('osName')}, ${crashTime}),
       sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
-      device_model = LAST(${nonEmpty(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
+      device_model = LAST(${cleanedValueOf(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
       device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       network_type = LAST(${esql.col(attributeColumn('networkConnectionType'))}, ${crashTime}),
       country_iso = LAST(${esql.col(attributeColumn('countryIso'))}, ${crashTime}),

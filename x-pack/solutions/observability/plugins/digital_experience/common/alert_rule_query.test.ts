@@ -198,6 +198,18 @@ describe('parseAlertRuleQuery', () => {
     }
   );
 
+  it('does not read comparison-like text at the end of a service name as mobile scope', () => {
+    const serviceName = 'shop resource.attributes.os.name == ';
+    const { breach } = queriesOf({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName,
+    });
+    const parsed = parseAlertRuleQuery(breach);
+
+    expect(parsed?.serviceName).toBe(serviceName);
+    expect(pick(parsed, ['osName', 'release'])).toEqual({});
+  });
+
   it('ignores a recovery on the breaching side', () => {
     const { breach } = queriesOf({ templateId: 'web_vital', serviceName: 'otel-shop' });
 

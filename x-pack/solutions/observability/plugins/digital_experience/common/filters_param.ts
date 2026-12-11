@@ -7,6 +7,7 @@
 
 import { FILTERS, type Filter } from '@kbn/es-query';
 import { encode, safeDecode } from '@kbn/rison';
+import { codePointLength } from './filter_lengths';
 import { FILTER_VALUE_CAP, partitionFilterValues, type FilterValue } from './filter_values';
 
 /*
@@ -144,7 +145,7 @@ export const createFiltersParam = <TName extends string>({
         return { issue: `The ${key} filter must be an enabled phrase or phrases filter` };
       }
       for (const value of values) {
-        if (typeof value !== 'string' || value === '' || value.length > maxLengths[key]) {
+        if (typeof value !== 'string' || value === '' || codePointLength(value) > maxLengths[key]) {
           return { issue: `A value of ${key} must be 1 to ${maxLengths[key]} characters` };
         }
         const rule = valueRules?.[key];

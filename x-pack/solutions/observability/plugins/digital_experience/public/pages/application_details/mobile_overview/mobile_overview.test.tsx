@@ -495,7 +495,12 @@ describe('MobileOverview', () => {
   });
 
   it('says the filters have no values when their options fail, with a retry for them alone', async () => {
-    mockFilterOptions({ options: undefined, error: new Error('Request timed out') });
+    mockFilterOptions({
+      options: undefined,
+      error: Object.assign(new Error('Internal Server Error'), {
+        body: { message: 'Request timed out' },
+      }),
+    });
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 

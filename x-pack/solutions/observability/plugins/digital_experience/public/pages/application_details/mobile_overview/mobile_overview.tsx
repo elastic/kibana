@@ -54,6 +54,7 @@ import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_s
 import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { formatDurationMs } from '../../../utils/format_duration';
+import { httpErrorMessage } from '../../../utils/http_error_message';
 import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
@@ -357,7 +358,7 @@ export function MobileOverview({
             data-test-subj="digitalExperienceMobileFilterOptionsError"
             size="s"
             title={FILTER_OPTIONS_ERROR_TITLE}
-            text={filterOptionsError.message}
+            text={httpErrorMessage(filterOptionsError)}
             actionProps={{
               primary: {
                 children: RETRY_LABEL,

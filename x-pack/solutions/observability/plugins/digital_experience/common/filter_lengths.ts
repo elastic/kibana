@@ -34,3 +34,6 @@ export const MAX_COUNTRY_LENGTH = 64;
 
 /** Longest mobile `device.model.identifier` the routes accept, e.g. `iPhone15,2` or `Pixel 8`. */
 export const MAX_DEVICE_MODEL_LENGTH = 256;
+
+/** A string's Unicode code points, the unit ES|QL `LENGTH` and filter value limits use. */
+export const codePointLength = (value: string): number => [...value].length;

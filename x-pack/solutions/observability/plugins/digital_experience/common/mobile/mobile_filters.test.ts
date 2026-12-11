@@ -58,6 +58,14 @@ describe('mobileFiltersParam', () => {
     expect(tooLong({ country: include('x'.repeat(65)) })).toBeDefined();
   });
 
+  it('bounds values by Unicode code points, as ES|QL LENGTH does', () => {
+    const issueOf = (device: string) =>
+      mobileFiltersParam.issue(mobileFiltersParam.encode({ device: include(device) }) ?? '');
+
+    expect(issueOf('😀'.repeat(256))).toBeUndefined();
+    expect(issueOf('😀'.repeat(257))).toBeDefined();
+  });
+
   it('takes an OS version only as an OS name and a numeric major, as the summaries match it', () => {
     const issueOf = (osVersion: string) =>
       mobileFiltersParam.issue(mobileFiltersParam.encode({ osVersion: include(osVersion) }) ?? '');

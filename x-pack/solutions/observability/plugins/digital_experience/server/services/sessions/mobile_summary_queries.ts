@@ -127,8 +127,15 @@ const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(M
       )})))`;
 
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
-export const mobileSessionEvents = sessionEventsOf(`${MOBILE_SDK}
-  AND NOT ${LATE_CRASH}`);
+const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
+  AND NOT ${LATE_CRASH}`;
+
+export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
+
+/** `mobileSessionEvents` with its source index, so a companion can keep only log signals. */
+export const mobileSessionEventsWithIndex = sessionEventsOf(MOBILE_SESSION_CONDITION, undefined, [
+  '_index',
+]);
 
 const {
   errorKind: ERROR_KIND,

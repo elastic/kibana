@@ -107,9 +107,13 @@ export type SessionEvents = (from: string, to: string) => string;
 
 /** The events of `sources` that `condition` keeps, with a session and an application. */
 export const sessionEventsOf =
-  (condition: string, sources: string = SOURCES): SessionEvents =>
+  (
+    condition: string,
+    sources: string = SOURCES,
+    metadataFields: readonly string[] = []
+  ): SessionEvents =>
   (from, to) =>
-    `FROM ${sources}
+    `FROM ${sources}${metadataFields.length > 0 ? ` METADATA ${metadataFields.join(', ')}` : ''}
 | WHERE @timestamp >= ?${from} AND @timestamp < ?${to}
   AND ${condition}
   AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
