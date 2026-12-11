@@ -410,7 +410,11 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         disabledFeatures: [],
         solution: 'oblt',
       });
-      coreSetup.getStartServices.mockResolvedValue([coreMock.createStart(), { spaces }, {}] as never);
+      coreSetup.getStartServices.mockResolvedValue([
+        coreMock.createStart(),
+        { spaces },
+        {},
+      ] as never);
 
       plugin.setup(
         coreSetup as never,
