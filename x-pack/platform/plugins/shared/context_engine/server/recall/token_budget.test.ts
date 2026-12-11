@@ -29,7 +29,10 @@ describe('packResultsToTokenBudget', () => {
   it.each<RecallFormat>(['json', 'yaml'])(
     'returns empty results and 0 tokens for empty input in %s mode',
     (format) => {
-      expect(packResultsToTokenBudget([], 100, format)).toEqual({ results: [], tokens: 0 });
+      expect(packResultsToTokenBudget([], 100, format)).toEqual({
+        results: [],
+        estimatedTokens: 0,
+      });
     }
   );
 
@@ -57,11 +60,11 @@ describe('packResultsToTokenBudget', () => {
 
     expect(packResultsToTokenBudget(underBudget, 100)).toEqual({
       results: underBudget,
-      tokens: 90,
+      estimatedTokens: 90,
     });
     expect(packResultsToTokenBudget(exactBudget, 100)).toEqual({
       results: exactBudget,
-      tokens: 100,
+      estimatedTokens: 100,
     });
   });
 
@@ -72,7 +75,7 @@ describe('packResultsToTokenBudget', () => {
 
     expect(packResultsToTokenBudget([first, secondTooLarge, thirdSmall], 100)).toEqual({
       results: [first],
-      tokens: 40,
+      estimatedTokens: 40,
     });
   });
 
@@ -86,11 +89,11 @@ describe('packResultsToTokenBudget', () => {
 
       expect(packResultsToTokenBudget([oversized], 50, format)).toEqual({
         results: [oversized],
-        tokens: expectedTokens,
+        estimatedTokens: expectedTokens,
       });
       expect(packResultsToTokenBudget([oversized, secondSmall], 50, format)).toEqual({
         results: [oversized],
-        tokens: expectedTokens,
+        estimatedTokens: expectedTokens,
       });
     }
   );
@@ -120,11 +123,11 @@ describe('packResultsToTokenBudget', () => {
     expect(yamlTwoTokens).toBeLessThan(jsonTwoTokens);
     expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'yaml')).toEqual({
       results: [first, second],
-      tokens: yamlTwoTokens,
+      estimatedTokens: yamlTwoTokens,
     });
     expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'json')).toEqual({
       results: [first],
-      tokens: jsonFirstTokens,
+      estimatedTokens: jsonFirstTokens,
     });
   });
 
@@ -153,7 +156,7 @@ describe('packResultsToTokenBudget', () => {
     expect(packed.results.length).toBeGreaterThan(1);
     expect(packed.results.length).toBeLessThan(results.length);
     const renderedTokens = estimateTextTokens(formatRecallResultsAsYaml(packed.results));
-    expect(packed.tokens).toBe(renderedTokens);
+    expect(packed.estimatedTokens).toBe(renderedTokens);
     expect(renderedTokens).toBeLessThanOrEqual(1000);
     expect(
       estimateTextTokens(formatRecallResultsAsYaml(results.slice(0, packed.results.length + 1)))
@@ -204,11 +207,11 @@ describe('packResultsToTokenBudget', () => {
 
       expect(packResultsToTokenBudget([first, second], exactTotal, 'json')).toEqual({
         results: [first, second],
-        tokens: exactTotal,
+        estimatedTokens: exactTotal,
       });
       expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'json')).toEqual({
         results: [first],
-        tokens: 14,
+        estimatedTokens: 14,
       });
     });
 
@@ -232,11 +235,11 @@ describe('packResultsToTokenBudget', () => {
       expect(estimateTextTokens(formatRecallResultsAsYaml([first, second]))).toBe(exactTotal);
       expect(packResultsToTokenBudget([first, second], exactTotal, 'yaml')).toEqual({
         results: [first, second],
-        tokens: exactTotal,
+        estimatedTokens: exactTotal,
       });
       expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'yaml')).toEqual({
         results: [first],
-        tokens: firstOnlyTokens,
+        estimatedTokens: firstOnlyTokens,
       });
     });
   });

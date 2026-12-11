@@ -269,7 +269,7 @@ export const createRecallService = ({
       ...sessionEventResults.map(toSessionEventRecallResult),
     ];
     const reranked = await reranker.rerank({ query, candidates });
-    const { results, tokens: tokensReturned } = packResultsToTokenBudget(
+    const { results, estimatedTokens: tokensReturned } = packResultsToTokenBudget(
       reranked,
       tokenBudget,
       format

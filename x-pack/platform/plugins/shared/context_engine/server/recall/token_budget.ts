@@ -11,7 +11,7 @@ import { formatRecallResultsAsYaml, YAML_RESULTS_HEADER } from './format';
 
 export interface PackedRecallResults {
   readonly results: RecallResult[];
-  readonly tokens: number;
+  readonly estimatedTokens: number;
 }
 
 export const packResultsToTokenBudget = (
@@ -32,7 +32,7 @@ export const packResultsToTokenBudget = (
         packed.push(result);
         tokens += resultTokens;
       }
-      return { results: packed, tokens };
+      return { results: packed, estimatedTokens: tokens };
     }
     case 'yaml': {
       let tokens = estimateUnroundedTextTokens(YAML_RESULTS_HEADER);
@@ -45,7 +45,7 @@ export const packResultsToTokenBudget = (
         packed.push(result);
         tokens += resultTokens;
       }
-      return { results: packed, tokens: packed.length === 0 ? 0 : Math.ceil(tokens) };
+      return { results: packed, estimatedTokens: packed.length === 0 ? 0 : Math.ceil(tokens) };
     }
     default: {
       const exhaustive: never = format;
