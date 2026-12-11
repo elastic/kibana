@@ -399,6 +399,10 @@ import type {
   InitializeSecuritySolutionResponse,
 } from './initialization/initialization.gen';
 import type {
+  BulkCreateAlertNotesRequestBodyInput,
+  BulkCreateAlertNotesResponse,
+} from './timeline/bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
+import type {
   CleanDraftTimelinesRequestBodyInput,
   CleanDraftTimelinesResponse,
 } from './timeline/clean_draft_timelines/clean_draft_timelines_route.gen';
@@ -649,6 +653,28 @@ is added to its existing source labels instead.
         ),
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+A failure on one alert does not fail the request.
+
+Requires the **Timeline and Notes** write privilege (`notes_write`).
+
+    */
+  async bulkCreateAlertNotes(props: BulkCreateAlertNotesProps) {
+    this.log.info(`${new Date().toISOString()} Calling API BulkCreateAlertNotes`);
+    return this.kbnClient
+      .request<BulkCreateAlertNotesResponse>({
+        path: '/internal/notes/alerts/_bulk_create',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
         body: props.body,
@@ -3907,6 +3933,9 @@ export interface AlertsMigrationCleanupProps {
 export interface AssignWatchlistEntitiesProps {
   params: AssignWatchlistEntitiesRequestParamsInput;
   body: AssignWatchlistEntitiesRequestBodyInput;
+}
+export interface BulkCreateAlertNotesProps {
+  body: BulkCreateAlertNotesRequestBodyInput;
 }
 export interface BulkUpsertAssetCriticalityRecordsProps {
   body: BulkUpsertAssetCriticalityRecordsRequestBodyInput;

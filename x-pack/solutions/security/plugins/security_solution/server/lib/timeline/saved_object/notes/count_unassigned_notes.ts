@@ -21,6 +21,7 @@ export const countUnassignedNotesLinkedToDocument = async (
     type: noteSavedObjectType,
     hasReference: { type: timelineSavedObjectType, id: '' },
     filter: nodeBuilder.is(`${noteSavedObjectType}.attributes.eventId`, documentId),
+    perPage: 0,
   });
 
   return notesCount.total;
