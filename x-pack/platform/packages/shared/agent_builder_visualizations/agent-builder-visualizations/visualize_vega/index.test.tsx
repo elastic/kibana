@@ -42,16 +42,16 @@ describe('VisualizeVega', () => {
     render(
       <EuiProvider>
         <InlineVisualization
-        services={services}
-        renderer="vega"
-        visualization={{ spec }}
-        context={{
-          query: { expression: 'status:error', language: 'kql' },
-          filters: [
-            { type: 'condition', condition: { field: 'host.name', operator: 'is', value: 'a' } },
-          ],
-        }}
-      />
+          services={services}
+          renderer="vega"
+          visualization={{ spec }}
+          context={{
+            query: { expression: 'status:error', language: 'kql' },
+            filters: [
+              { type: 'condition', condition: { field: 'host.name', operator: 'is', value: 'a' } },
+            ],
+          }}
+        />
       </EuiProvider>
     );
 

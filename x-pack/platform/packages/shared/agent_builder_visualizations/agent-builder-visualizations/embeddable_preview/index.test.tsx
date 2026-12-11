@@ -44,10 +44,10 @@ const visualization = { type: 'map', config: { attributes: {} } };
 const renderPreview = (context: VisualizationContext) => (
   <EuiProvider>
     <InlineVisualization
-    services={services}
-    renderer="embeddable"
-    visualization={visualization}
-    context={context}
+      services={services}
+      renderer="embeddable"
+      visualization={visualization}
+      context={context}
     />
   </EuiProvider>
 );
