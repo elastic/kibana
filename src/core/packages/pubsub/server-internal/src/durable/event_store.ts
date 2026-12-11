@@ -44,7 +44,8 @@ export interface EventStore {
   ensureIndex(): Promise<void>;
   /**
    * Stores the event once per `(topic, publisher, id)`. Storing the same event again resolves with
-   * the original `acceptedAt`; the same id with different data rejects.
+   * the original `acceptedAt`; the same id with different data rejects. Transient Elasticsearch
+   * errors are retried a few times.
    */
   append(event: EventToStore): Promise<{ readonly acceptedAt: string }>;
 }
@@ -167,7 +168,8 @@ export const createEventStore = (
     );
   };
 
-  const append = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
+  /** Safe to repeat: a write that landed despite an error resolves through {@link checkConflict}. */
+  const tryAppend = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
     const id = documentId(event);
     const document: EventDocument = {
       schema_version: EVENT_SCHEMA_VERSION,
@@ -194,6 +196,12 @@ export const createEventStore = (
       return checkConflict(id, event);
     }
   };
+
+  const append = (event: EventToStore): Promise<{ readonly acceptedAt: string }> =>
+    retryTransientEsErrors(() => tryAppend(event), {
+      logger,
+      operation: `Storing pubsub event "${event.id}" on topic "${event.topic}"`,
+    });
 
   return { ensureIndex, append };
 };
