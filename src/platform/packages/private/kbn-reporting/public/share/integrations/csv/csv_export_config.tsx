@@ -17,13 +17,14 @@ import type { LocatorParams } from '@kbn/reporting-common/types';
 import { EuiCallOut, EuiText } from '@elastic/eui';
 import type { TimeRange } from '@kbn/es-query';
 import type { ExportGenerationOpts } from '@kbn/share-plugin/public/types';
+import { CSV_JOB_TYPE, CSV_JOB_TYPE_V2 } from '@kbn/reporting-export-types-csv-common';
 import type {
   ReportingCSVSharingData,
   ReportParamsGetter,
   ReportParamsGetterOptions,
 } from '../../../types';
 import type { CsvSearchModeParams } from '../../shared/get_search_csv_job_params';
-import { getSearchCsvJobParams } from '../../shared/get_search_csv_job_params';
+import { DEFAULT_USE_CSV_V2, getSearchCsvJobParams } from '../../shared/get_search_csv_job_params';
 import type { ExportModalShareOpts } from '../../share_context_menu';
 
 const toAbsoluteTimeRange = (
@@ -49,16 +50,28 @@ export const getCsvReportParams: ReportParamsGetter<
   ReportParamsGetterOptions<ReportingCSVSharingData> & {
     forShareUrl?: boolean;
     useAbsoluteTime?: boolean;
+    /**
+     * Whether to describe the search with locator params for csv_v2 (the default) or, when false, with a
+     * search source for csv_searchsource. It has no effect on ES|QL searches, which only csv_v2 supports.
+     */
+    useCsvV2?: boolean;
   },
   CsvSearchModeParams
-> = ({ sharingData, forShareUrl = false, useAbsoluteTime = false }) => {
-  const getSearchSource = sharingData.getSearchSource;
-
-  if (sharingData.isTextBased) {
-    const locatorParams = sharingData.locatorParams;
+> = ({
+  sharingData,
+  forShareUrl = false,
+  useAbsoluteTime = false,
+  useCsvV2 = DEFAULT_USE_CSV_V2,
+}) => {
+  // ES|QL is only supported by csv v2
+  if (sharingData.isTextBased || useCsvV2) {
+    // csv v2 uses locator params. Immediate exports use an absolute time range, so the report covers the
+    // window that was on screen. Scheduled reports keep the relative time range, which is resolved
+    // by the server when each run executes.
+    const { locatorParams } = sharingData;
 
     return {
-      isEsqlMode: true,
+      reportType: CSV_JOB_TYPE_V2,
       locatorParams: useAbsoluteTime
         ? toAbsoluteTimeRange(locatorParams, sharingData.absoluteTimeRange)
         : locatorParams,
@@ -67,9 +80,9 @@ export const getCsvReportParams: ReportParamsGetter<
 
   // csv v1 uses search source and columns
   return {
-    isEsqlMode: false,
+    reportType: CSV_JOB_TYPE,
     columns: sharingData.columns,
-    searchSource: getSearchSource({
+    searchSource: sharingData.getSearchSource({
       addGlobalTimeFilter: true,
       // Use absolute time only for immediate exports (useAbsoluteTime=true).
       // Scheduled reports omit useAbsoluteTime so they store relative date math,
@@ -83,7 +96,13 @@ export const getCsvReportParams: ReportParamsGetter<
  * @description Returns config for the CSV export integration
  */
 export const getShareMenuItems =
-  ({ apiClient, startServices$, csvConfig, isServerless = false }: ExportModalShareOpts) =>
+  ({
+    apiClient,
+    startServices$,
+    csvConfig,
+    isServerless = false,
+    getUseCsvV2,
+  }: ExportModalShareOpts) =>
   ({
     objectType,
     objectTypeAlias,
@@ -92,6 +111,9 @@ export const getShareMenuItems =
   }: ShareContext<ReportingCSVSharingData>): Awaited<
     ReturnType<ExportShare<ReportingCSVSharingData>['config']>
   > => {
+    // Read when the export is built, so it follows the latest value of the flag
+    const useCsvV2 = getUseCsvV2?.() ?? DEFAULT_USE_CSV_V2;
+
     const getSearchModeParams = ({
       forShareUrl,
       useAbsoluteTime,
@@ -103,6 +125,7 @@ export const getShareMenuItems =
         sharingData,
         forShareUrl,
         useAbsoluteTime,
+        useCsvV2,
       });
 
     const generateReportingJobCSV = ({ intl }: ExportGenerationOpts) => {

@@ -37,6 +37,7 @@ import {
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { ReportingCSVSharingData } from '@kbn/reporting-public/types';
+import { DEFAULT_USE_CSV_V2 } from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
 import type { ReportingSetup, ReportingStart } from '.';
 import { ReportingNotifierStreamHandler as StreamHandler } from './lib/stream_handler';
 import type { StartServices } from './types';
@@ -45,6 +46,7 @@ import { APP_PATH } from './constants';
 import { getScheduledReportObjectTypes } from './management/integrations/get_scheduled_report_object_types';
 import { shouldRegisterReportingIntegration } from './management/integrations/should_register_reporting_integration';
 import {
+  REPORTING_DISCOVER_CSV_V2_ENABLED,
   REPORTING_SERVERLESS_ON_DEMAND_EXPORT_ENABLED,
   REPORTING_SERVERLESS_SCHEDULED_EXPORT_ENABLED,
 } from '../common/feature_flags';
@@ -95,6 +97,7 @@ export class ReportingPublicPlugin implements Plugin<
   private contract?: ReportingSetup;
   private startServices$?: StartServices$;
   private isServerless: boolean;
+  private isDiscoverCsvV2Enabled = DEFAULT_USE_CSV_V2;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.config = initializerContext.config.get<ClientConfigType>();
@@ -158,6 +161,21 @@ export class ReportingPublicPlugin implements Plugin<
     const isScheduledExportAvailable = createFeatureFlagGate(
       REPORTING_SERVERLESS_SCHEDULED_EXPORT_ENABLED
     );
+
+    // Follows the flag for as long as the plugin runs. csv_v2 is used until the flag turns it off.
+    from(getStartServices())
+      .pipe(
+        switchMap(([coreStart]) =>
+          coreStart.featureFlags.getBooleanValue$(
+            REPORTING_DISCOVER_CSV_V2_ENABLED,
+            DEFAULT_USE_CSV_V2
+          )
+        ),
+        takeUntil(this.stop$)
+      )
+      .subscribe((enabled) => {
+        this.isDiscoverCsvV2Enabled = enabled;
+      });
 
     const apiClient = new ReportingAPIClient(core.http, core.uiSettings, this.kibanaVersion);
     this.apiClient = apiClient;
@@ -248,6 +266,7 @@ export class ReportingPublicPlugin implements Plugin<
         startServices$,
         isServerless: this.isServerless,
         csvConfig: this.config.csv,
+        getUseCsvV2: () => this.isDiscoverCsvV2Enabled,
       })
     );
 
