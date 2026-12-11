@@ -16,6 +16,7 @@ import {
 export type { ServiceGroup, SavedServiceGroup } from '@kbn/apm-types';
 
 export const LABELS = 'labels'; // implies labels.* wildcard
+export const OTEL_RESOURCE_ATTRIBUTES = 'resource.attributes'; // implies resource.attributes.* wildcard
 
 export const APM_SERVICE_GROUP_SAVED_OBJECT_TYPE = 'apm-service-group';
 export const MAX_NUMBER_OF_SERVICE_GROUPS = 500;
@@ -26,10 +27,15 @@ export const SERVICE_GROUP_SUPPORTED_FIELDS = [
   SERVICE_ENVIRONMENT,
   SERVICE_LANGUAGE_NAME,
   LABELS,
+  OTEL_RESOURCE_ATTRIBUTES,
 ];
 
 export function isSupportedField(fieldName: string) {
-  return fieldName.startsWith(LABELS) || SERVICE_GROUP_SUPPORTED_FIELDS.includes(fieldName);
+  return (
+    fieldName.startsWith(LABELS) ||
+    fieldName.startsWith(`${OTEL_RESOURCE_ATTRIBUTES}.`) ||
+    SERVICE_GROUP_SUPPORTED_FIELDS.includes(fieldName)
+  );
 }
 
 export function validateServiceGroupKuery(kuery: string): {

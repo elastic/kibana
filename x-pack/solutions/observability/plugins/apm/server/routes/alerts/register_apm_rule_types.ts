@@ -35,6 +35,7 @@ import { registerTransactionDurationRuleType } from './rule_types/transaction_du
 import { registerAnomalyRuleType } from './rule_types/anomaly/register_anomaly_rule_type';
 import { registerErrorCountRuleType } from './rule_types/error_count/register_error_count_rule_type';
 import type { APMConfig } from '../..';
+import { OTEL_RESOURCE_ATTRIBUTES } from '../../../common/service_groups';
 import { registerTransactionErrorRateRuleType } from './rule_types/transaction_error_rate/register_transaction_error_rate_rule_type';
 
 export const APM_RULE_TYPE_ALERT_CONTEXT = 'observability.apm';
@@ -96,6 +97,11 @@ export const apmRuleTypeAlertFieldMap = {
   labels: {
     type: 'object',
     dynamic: true,
+    required: false,
+  },
+  // Mirrors the `flattened` mapping of OpenTelemetry resource attributes in the source indices
+  [OTEL_RESOURCE_ATTRIBUTES]: {
+    type: 'flattened',
     required: false,
   },
 };
