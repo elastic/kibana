@@ -30,7 +30,9 @@ To use the connector, you need:
 - A database user (a user name and password) that can access the schemas you want to query
 - The listener host name, the port, the service name or system identifier (SID) of the database, and the user credentials
 
-The connector identifies the database by its service name, such as the name of a pluggable database. If your listener registers a SID and no service name, which can happen with older or statically registered single-instance databases, you can connect by SID instead. A SID connects to the container database (the root), so on a multitenant database only a common user, such as `C##KIBANA_READER`, can sign in. A pluggable database, and any user created inside one, can only be reached by service name.
+The connector identifies the database by its service name, such as the name of a pluggable database. If your listener registers a SID and no service name, you can connect by SID instead. This can happen with older or statically registered single-instance databases.
+
+A SID connects to the container database (the root), so on a multitenant database only a common user, such as `C##KIBANA_READER`, can sign in. To reach a pluggable database, or a user created inside one, connect by service name.
 
 By default, the connection uses Transport Layer Security (TLS) over TCPS (TCP with TLS). Certificate verification follows your {{kib}} `xpack.actions.ssl` settings and any matching `xpack.actions.customHostSettings` entry for the listener:
 
