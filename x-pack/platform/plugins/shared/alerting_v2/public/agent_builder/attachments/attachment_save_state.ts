@@ -22,9 +22,17 @@ export const UNSAVED_CHANGES_BADGE: HeaderBadge = {
 };
 
 // Agent builder does not pass the new origin_snapshot_at back into rendered attachments after
-// updateOrigin, so the latest sync date per attachment is kept here for the rest of the page session.
+// updateOrigin, so the sync date of each saved attachment version is kept here for the rest of the
+// page session. Attachments added from a rule or policy page have a fixed id that can exist in
+// several conversations, so the key combines the id with the creation time of the saved version.
 const recordedSyncedAt = new Map<string, string>();
 const listeners = new Set<() => void>();
+
+/** Identifies the attachment version a sync date belongs to. */
+export const getAttachmentSyncKey = ({
+  id,
+  versionData,
+}: Pick<UnknownAttachment, 'id' | 'versionData'>): string => `${id}:${versionData?.createdAt ?? ''}`;
 
 const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener);
@@ -33,16 +41,16 @@ const subscribe = (listener: () => void): (() => void) => {
   };
 };
 
-/** Records the sync date from an `updateOrigin` response. */
+/** Records the sync date from an `updateOrigin` response for the saved attachment version. */
 export const recordAttachmentSync = (
-  attachmentId: string,
+  syncKey: string,
   response: UpdateOriginResponse | undefined
 ): void => {
   const syncedAt = response?.attachment.origin_snapshot_at;
   if (!syncedAt) {
     return;
   }
-  recordedSyncedAt.set(attachmentId, syncedAt);
+  recordedSyncedAt.set(syncKey, syncedAt);
   listeners.forEach((listener) => listener());
 };
 
@@ -52,19 +60,19 @@ export const recordAttachmentSync = (
  * (successful) save as failed. Do not use it on create, where `updateOrigin` establishes the link.
  */
 export const syncAttachmentOrigin = async (
-  attachmentId: string,
+  syncKey: string,
   updateOrigin: () => Promise<UpdateOriginResponse | undefined>
 ): Promise<void> => {
   try {
-    recordAttachmentSync(attachmentId, await updateOrigin());
+    recordAttachmentSync(syncKey, await updateOrigin());
   } catch (e) {
     // The save itself succeeded; the badge catches up on the next successful sync.
   }
 };
 
-/** The sync date recorded for an attachment in this page session, if any. */
-export const useRecordedAttachmentSync = (attachmentId: string): string | undefined =>
-  useSyncExternalStore(subscribe, () => recordedSyncedAt.get(attachmentId));
+/** The sync date recorded for an attachment version in this page session, if any. */
+export const useRecordedAttachmentSync = (syncKey: string): string | undefined =>
+  useSyncExternalStore(subscribe, () => recordedSyncedAt.get(syncKey));
 
 const getLaterTimestamp = (
   first: string | undefined,
@@ -82,7 +90,10 @@ export const hasUnsavedChanges = ({
   origin,
   versionData,
 }: Pick<UnknownAttachment, 'id' | 'origin' | 'versionData'>): boolean => {
-  const originSyncedAt = getLaterTimestamp(versionData?.originSyncedAt, recordedSyncedAt.get(id));
+  const originSyncedAt = getLaterTimestamp(
+    versionData?.originSyncedAt,
+    recordedSyncedAt.get(getAttachmentSyncKey({ id, versionData }))
+  );
   if (!origin || !versionData || !originSyncedAt) {
     return false;
   }
