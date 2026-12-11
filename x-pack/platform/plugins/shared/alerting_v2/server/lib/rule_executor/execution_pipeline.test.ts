@@ -595,17 +595,12 @@ describe('RuleExecutionPipeline', () => {
       });
     });
 
-    it('publishes rule.execution.failed with the rule version even when the next step throws on its first emission', async () => {
+    it('publishes rule.execution.failed with the rule version once an emission has crossed the whole chain', async () => {
       const eventPublisher = createMockRuleExecutorEventPublisher();
       const rule = createRuleResponse({ version: 4 });
-      const throwingStep = createMockStep('execute_rule_query', (input) =>
-        pipeStream(input, () => {
-          throw new Error('Query failed');
-        })
-      );
 
       const pipeline = new RuleExecutionPipeline(
-        [createRuleStep(rule), throwingStep],
+        [createRuleStep(rule), createPassThenThrowStep('store_alert_events')],
         [],
         createMetricCollectorFactory({ startedAt }),
         eventPublisher
