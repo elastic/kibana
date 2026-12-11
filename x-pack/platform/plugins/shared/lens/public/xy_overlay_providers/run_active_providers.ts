@@ -6,13 +6,10 @@
  */
 
 import type {
-  LensXYOverlayAnnotationClickEvent,
-  LensXYOverlayData,
   LensXYOverlayFetchContext,
   LensXYOverlayLayer,
   LensXYOverlay,
   LensXYOverlayPointClickEvent,
-  LensXYOverlayProvider,
 } from '@kbn/lens-common';
 import type { ActiveXYOverlayProvider } from './resolve_active_providers';
 import type { XYOverlayProviderRegistry } from './provider_registry';
@@ -26,17 +23,13 @@ export interface XYOverlayProviderFailure {
 export interface XYOverlayTruncation {
   readonly providerId: string;
   readonly layerId: string;
-  /** Position of the overlay in the provider's result, so several overlays of one provider stay apart. */
-  readonly overlayIndex: number;
-  readonly title: string;
-  /** Points or annotation rows the overlay returned, before the cut. */
-  readonly itemCount: number;
+  readonly pointCount: number;
 }
 
 export interface XYOverlaysRunResult {
   readonly overlays: readonly LensXYOverlay[];
   readonly failures: readonly XYOverlayProviderFailure[];
-  /** Overlays that returned more than `MAX_XY_OVERLAY_POINTS` items and were cut to that limit. */
+  /** Overlays that returned more than `MAX_XY_OVERLAY_POINTS` points and were cut to that limit. */
   readonly truncations: readonly XYOverlayTruncation[];
 }
 
@@ -46,28 +39,8 @@ interface RunActiveProvidersParams {
   readonly getFetchContext: (layer: LensXYOverlayLayer) => LensXYOverlayFetchContext;
 }
 
-/** Maximum number of points or annotation rows drawn per overlay; every item is an extra mark on the chart. */
+/** Maximum number of points drawn per overlay; every point is an extra mark on the chart. */
 export const MAX_XY_OVERLAY_POINTS = 1000;
-
-const isOverlayList = (
-  value: LensXYOverlayData | readonly LensXYOverlayData[]
-): value is readonly LensXYOverlayData[] => Array.isArray(value);
-
-/** A provider may resolve to one overlay or several; Lens handles them as a list. */
-const toOverlayList = (
-  value: LensXYOverlayData | readonly LensXYOverlayData[] | undefined
-): readonly LensXYOverlayData[] => {
-  if (value === undefined) {
-    return [];
-  }
-  return isOverlayList(value) ? value : [value];
-};
-
-/** An overlay is clickable when its provider handles clicks for that overlay's shape. */
-const isClickable = (provider: LensXYOverlayProvider, { type }: LensXYOverlayData): boolean =>
-  type === 'points'
-    ? provider.onPointClick !== undefined
-    : provider.onAnnotationClick !== undefined;
 
 export const toError = (reason: unknown): Error =>
   reason instanceof Error ? reason : new Error(String(reason));
@@ -83,11 +56,11 @@ export const runActiveProviders = async ({
 }: RunActiveProvidersParams): Promise<XYOverlaysRunResult> => {
   const settled = await Promise.allSettled(
     activeProviders.map(async ({ provider, layer }) => {
-      const overlays = toOverlayList(await provider.fetchOverlay(getFetchContext(layer)));
-      if (overlays.some(({ data }) => !Array.isArray(data))) {
+      const overlay = await provider.fetchOverlay(getFetchContext(layer));
+      if (overlay && !Array.isArray(overlay.data)) {
         throw new Error(`The "${provider.id}" overlay has no data array`);
       }
-      return overlays;
+      return overlay;
     })
   );
 
@@ -109,24 +82,23 @@ export const runActiveProviders = async ({
       });
       return;
     }
-    result.value.forEach((overlay, overlayIndex) => {
-      const { data, title } = overlay;
-      if (data.length > MAX_XY_OVERLAY_POINTS) {
-        truncations.push({
-          providerId: provider.id,
-          layerId: layer.layerId,
-          overlayIndex,
-          title,
-          itemCount: data.length,
-        });
-      }
-      overlays.push({
-        ...overlay,
-        data: data.slice(0, MAX_XY_OVERLAY_POINTS),
+    if (!result.value) {
+      return;
+    }
+    const { data } = result.value;
+    if (data.length > MAX_XY_OVERLAY_POINTS) {
+      truncations.push({
         providerId: provider.id,
         layerId: layer.layerId,
-        clickable: isClickable(provider, overlay),
+        pointCount: data.length,
       });
+    }
+    overlays.push({
+      ...result.value,
+      data: data.slice(0, MAX_XY_OVERLAY_POINTS),
+      providerId: provider.id,
+      layerId: layer.layerId,
+      clickable: provider.onPointClick !== undefined,
     });
   });
 
@@ -139,12 +111,4 @@ export const dispatchOverlayPointClick = (
   event: LensXYOverlayPointClickEvent
 ): void => {
   registry.get(event.providerId)?.onPointClick?.(event);
-};
-
-/** Routes a click on an overlay marker or range to the provider that owns it. */
-export const dispatchOverlayAnnotationClick = (
-  registry: XYOverlayProviderRegistry,
-  event: LensXYOverlayAnnotationClickEvent
-): void => {
-  registry.get(event.providerId)?.onAnnotationClick?.(event);
 };

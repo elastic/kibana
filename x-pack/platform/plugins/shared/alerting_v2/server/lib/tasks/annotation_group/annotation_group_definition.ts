@@ -34,7 +34,7 @@ export interface AnnotationGroup {
 }
 
 /**
- * The episode annotations (common to the group and the overlay) over the space's episodes query.
+ * The episode annotations over the space's episodes query.
  * They need no data view, so the group works on data view and ES|QL charts alike.
  */
 export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {

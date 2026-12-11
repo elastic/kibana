@@ -12,29 +12,14 @@ import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { Datatable, DatatableRow } from '@kbn/expressions-plugin/common';
 
-/** An ES|QL layer, as exposed to overlay providers. */
-export interface LensXYEsqlOverlayLayer {
-  readonly type: 'esql';
+/**
+ * Narrow, stable view of an XY chart layer exposed to overlay providers, so they never read Lens internal state.
+ * Only ES|QL layers are exposed: form-based layers are never passed to providers.
+ */
+export interface LensXYOverlayLayer {
   readonly layerId: string;
   readonly esql: string;
 }
-
-/** A form-based (data view) layer, as exposed to overlay providers. */
-export interface LensXYFormBasedOverlayLayer {
-  readonly type: 'formBased';
-  readonly layerId: string;
-  readonly dataViewId: string;
-  /** The data view's index pattern, for example `logs-*,metrics-*`. */
-  readonly indexPattern: string;
-  /** The field of the layer's date histogram, else the data view's time field. */
-  readonly timeField?: string;
-}
-
-/**
- * Narrow, stable view of an XY chart layer exposed to overlay providers, so they never read Lens
- * internal state. Narrow on `type` before reading layer-specific fields.
- */
-export type LensXYOverlayLayer = LensXYEsqlOverlayLayer | LensXYFormBasedOverlayLayer;
 
 /**
  * Everything an overlay provider can inspect to decide whether it applies to an XY chart.
@@ -97,64 +82,16 @@ export interface LensXYPointsOverlay {
   readonly clickable: boolean;
 }
 
-/** How annotation overlay markers and ranges look; one style for the whole overlay. */
-export interface LensXYAnnotationsOverlayStyle {
-  /** Line and icon colour; ranges use it as their fill, so give it transparency, e.g. `#BD271E1A`. */
-  readonly color?: string;
-  /** A Lens annotation icon name, e.g. `alert`, `flag`, `triangle`. Points only. */
-  readonly icon?: string;
-  readonly lineStyle?: 'solid' | 'dashed' | 'dotted';
-  readonly lineWidth?: number;
-}
+export type LensXYOverlay = LensXYPointsOverlay;
 
-/**
- * Vertical markers and time ranges drawn over an XY chart like Lens event annotations. They need no Y value and
- * do not change the X domain. Time charts only.
- */
-export interface LensXYAnnotationsOverlay {
-  readonly type: 'annotations';
-  readonly providerId: string;
-  readonly layerId: string;
-  readonly title: string;
-  readonly data: LensXYOverlayDatum[];
-  /** Reads the start, a timestamp in milliseconds. */
-  readonly timeAccessor: LensXYOverlayAccessor;
-  /** Reads the end. A row with an end draws a range; a row without one draws a marker. */
-  readonly endTimeAccessor?: LensXYOverlayAccessor;
-  /** Marker and tooltip label: fixed text, or read from each row. Defaults to `title`. */
-  readonly label?: string | ((datum: LensXYOverlayDatum) => string);
-  /** Columns of `data` listed in the tooltip, by name. */
-  readonly tooltipColumns?: readonly string[];
-  readonly style?: LensXYAnnotationsOverlayStyle;
-  /** True when the owning provider has an `onAnnotationClick` callback. */
-  readonly clickable: boolean;
-}
-
-export type LensXYOverlay = LensXYPointsOverlay | LensXYAnnotationsOverlay;
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-
-/** Overlay as returned by a provider; Lens adds the owning provider and layer ids, and whether it is clickable. */
-export type LensXYOverlayData = DistributiveOmit<
-  LensXYOverlay,
-  'providerId' | 'layerId' | 'clickable'
->;
+/** Overlay as returned by a provider; Lens adds the owning provider and layer ids, and whether points are clickable. */
+export type LensXYOverlayData = Omit<LensXYOverlay, 'providerId' | 'layerId' | 'clickable'>;
 
 export interface LensXYOverlayPointClickEvent {
   readonly providerId: string;
   readonly layerId: string;
   /** The clicked datum, the same object the provider returned in `data`. */
   readonly datum: LensXYOverlayDatum;
-}
-
-export interface LensXYOverlayAnnotationClickEvent {
-  readonly providerId: string;
-  readonly layerId: string;
-  /**
-   * The clicked rows, the same objects the provider returned in `data`: one for a range or a single
-   * marker, every row of the bucket for a grouped marker.
-   */
-  readonly data: readonly LensXYOverlayDatum[];
 }
 
 /**
@@ -167,15 +104,11 @@ export interface LensXYOverlayProvider {
   /** Namespaced id, e.g. `observability.exemplars`. */
   readonly id: string;
   readonly isApplicable: (context: LensXYOverlayMatchContext, layer: LensXYOverlayLayer) => boolean;
-  /**
-   * Resolves to one overlay, several (for example ranges and markers in different styles), or undefined when
-   * there is nothing to draw. Rejections never break the base chart.
-   */
+  /** Resolves to undefined when there is nothing to draw. Rejections never break the base chart. */
   readonly fetchOverlay: (
     context: LensXYOverlayFetchContext
-  ) => Promise<LensXYOverlayData | readonly LensXYOverlayData[] | undefined>;
+  ) => Promise<LensXYOverlayData | undefined>;
   readonly onPointClick?: (event: LensXYOverlayPointClickEvent) => void;
-  readonly onAnnotationClick?: (event: LensXYOverlayAnnotationClickEvent) => void;
 }
 
 /**

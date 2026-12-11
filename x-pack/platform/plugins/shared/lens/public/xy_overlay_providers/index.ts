@@ -15,7 +15,6 @@ export type {
 export {
   runActiveProviders,
   dispatchOverlayPointClick,
-  dispatchOverlayAnnotationClick,
   MAX_XY_OVERLAY_POINTS,
 } from './run_active_providers';
 export type {

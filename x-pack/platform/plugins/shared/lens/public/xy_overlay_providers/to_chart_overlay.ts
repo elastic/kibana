@@ -10,38 +10,24 @@ import type { LensXYOverlay } from '@kbn/lens-common';
 
 /**
  * Maps a Lens overlay to the chart's own overlay type.
- * The chart keeps a separate copy of the types, so every field is mapped explicitly: update both when either changes.
+ * The chart keeps a separate copy of the type, so every field is mapped explicitly: update both when either changes.
  */
-export const toChartOverlay = (overlay: LensXYOverlay): XYOverlay => {
-  if (overlay.type === 'annotations') {
-    const {
-      type,
-      providerId,
-      layerId,
-      title,
-      data,
-      timeAccessor,
-      endTimeAccessor,
-      label,
-      tooltipColumns,
-      style,
-      clickable,
-    } = overlay;
-    return {
-      type,
-      id: providerId,
-      layerId,
-      title,
-      data,
-      timeAccessor,
-      endTimeAccessor,
-      label,
-      tooltipColumns,
-      style,
-      clickable,
-    };
-  }
-
-  const { type, providerId, layerId, title, data, xAccessor, yAccessor, clickable } = overlay;
-  return { type, id: providerId, layerId, title, data, xAccessor, yAccessor, clickable };
-};
+export const toChartOverlay = ({
+  type,
+  providerId,
+  layerId,
+  title,
+  data,
+  xAccessor,
+  yAccessor,
+  clickable,
+}: LensXYOverlay): XYOverlay => ({
+  type,
+  id: providerId,
+  layerId,
+  title,
+  data,
+  xAccessor,
+  yAccessor,
+  clickable,
+});

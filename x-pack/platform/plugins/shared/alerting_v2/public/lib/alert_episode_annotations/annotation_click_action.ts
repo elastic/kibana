@@ -8,20 +8,13 @@
 import { i18n } from '@kbn/i18n';
 import type { AnnotationClickDatum } from '@kbn/charts-plugin/public';
 import type { Action } from '@kbn/ui-actions-plugin/public';
-import { isPocSettingEnabled } from '../poc_settings';
 import { ANNOTATION_CLICK_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import {
   ALERT_EPISODES_GROUP_ID_PREFIX,
-  EPISODE_ANNOTATIONS,
-  EPISODE_END_COLUMN,
   EPISODE_ID_COLUMN,
-  EPISODE_RECOVERED_COLUMN,
-  EPISODE_START_COLUMN,
   EPISODE_STATE_COLUMN,
-  EPISODE_TOOLTIP_COLUMNS,
   RULE_ID_COLUMN,
   restoreEpisodeColumnNames,
-  type EpisodeAnnotationKind,
 } from '../../../common/alert_episode_annotations';
 
 interface AnnotationClickContext {
@@ -116,42 +109,6 @@ const toEpisodeClick = (annotations: AnnotationClickDatum[]): EpisodeClick | und
 export const getEpisodeClick = (annotations: AnnotationClickDatum[]): EpisodeClick | undefined =>
   toEpisodeClick(annotations.filter(isEpisodeAnnotation));
 
-/** Key the overlay sets on each row it draws, so a click knows which annotation the row is. */
-export const EPISODE_KIND_KEY = '__episodeAnnotationKind' as const;
-
-const isEpisodeKind = (value: unknown): value is EpisodeAnnotationKind =>
-  typeof value === 'string' && value in EPISODE_ANNOTATIONS;
-
-/** Reads an overlay click: its rows, read as the library group's annotations would be. */
-export const getOverlayEpisodeClick = (
-  rows: ReadonlyArray<Record<string, unknown>>
-): EpisodeClick | undefined =>
-  toEpisodeClick(
-    rows.flatMap((row) => {
-      const kind = row[EPISODE_KIND_KEY];
-      if (!isEpisodeKind(kind)) {
-        return [];
-      }
-      const { label, color, icon } = EPISODE_ANNOTATIONS[kind];
-      const time = row[kind === 'ended' ? EPISODE_RECOVERED_COLUMN : EPISODE_START_COLUMN];
-      const endTime = kind === 'episode' ? row[EPISODE_END_COLUMN] : undefined;
-      if (typeof time !== 'string') {
-        return [];
-      }
-      const datum: AnnotationClickDatum = {
-        id: kind,
-        type: kind === 'episode' ? 'range' : 'point',
-        time,
-        label,
-        color,
-        ...(icon ? { icon } : {}),
-        ...(typeof endTime === 'string' ? { endTime } : {}),
-        extras: Object.fromEntries(EPISODE_TOOLTIP_COLUMNS.map((column) => [column, row[column]])),
-      };
-      return [datum];
-    })
-  );
-
 /** Hands the clicked episodes to `onEpisodesClick`, which decides what to show. */
 export const createAlertEpisodesAnnotationClickAction = (
   onEpisodesClick: (click: EpisodeClick) => void
@@ -162,8 +119,7 @@ export const createAlertEpisodesAnnotationClickAction = (
     i18n.translate('xpack.alertingV2.alertEpisodesAnnotationClick.displayName', {
       defaultMessage: 'Open alert episodes',
     }),
-  isCompatible: async ({ data }) =>
-    isPocSettingEnabled('annotationClick') && getEpisodeClick(data.annotations) !== undefined,
+  isCompatible: async ({ data }) => getEpisodeClick(data.annotations) !== undefined,
   execute: async ({ data }) => {
     const click = getEpisodeClick(data.annotations);
     if (click) {

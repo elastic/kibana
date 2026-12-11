@@ -8,10 +8,9 @@
 import { buildEpisodesBaseQuery } from '@kbn/alerting-v2-common-queries';
 
 /**
- * Alert episodes drawn on charts, shared by the two ways of drawing them: the library annotation
- * group the server task writes per space, and the overlay drawn on matching dashboard charts. Both
- * run the alerts table's episodes query and draw the same three annotations, so their episodes,
- * hover and click match the table's.
+ * Alert episodes drawn on charts by the library annotation group the server task writes per space.
+ * It runs the alerts table's episodes query and draws three annotations, so its episodes, hover
+ * and click match the table's.
  */
 
 /** Prefix of the library groups the annotation group task creates, one per space. */
@@ -83,12 +82,6 @@ export const RULE_DISPLAY_COLUMN = EPISODE_DISPLAY_COLUMNS[RULE_ID_COLUMN];
 export const EPISODE_DISPLAY_EXTRA_COLUMNS: readonly string[] = EPISODE_EXTRA_COLUMNS.map(
   (column) => EPISODE_DISPLAY_COLUMNS[column]
 );
-
-/** `EPISODE_TOOLTIP_COLUMNS` under their display names. */
-export const EPISODE_DISPLAY_TOOLTIP_COLUMNS: readonly string[] = [
-  ...EPISODE_DISPLAY_EXTRA_COLUMNS,
-  RULE_DISPLAY_COLUMN,
-];
 
 /** Gives the extras read from a click their column names back, keeping their order. */
 export const restoreEpisodeColumnNames = (

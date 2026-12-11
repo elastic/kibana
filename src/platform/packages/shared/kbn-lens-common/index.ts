@@ -329,12 +329,7 @@ export type {
   LensXYOverlayAccessor,
   LensXYOverlayDatum,
   LensXYOverlayPointClickEvent,
-  LensXYOverlayAnnotationClickEvent,
   LensXYPointsOverlay,
-  LensXYAnnotationsOverlay,
-  LensXYAnnotationsOverlayStyle,
-  LensXYEsqlOverlayLayer,
-  LensXYFormBasedOverlayLayer,
 } from './xy_overlay_providers/types';
 export type {
   LensAnnotationGroupExtension,

@@ -14,7 +14,6 @@ import { MetricsExemplarsPlugin } from './plugin';
 const context: LensXYOverlayMatchContext = {
   layers: [
     {
-      type: 'esql',
       layerId: 'layer1',
       esql: 'TS metrics-* | STATS PERCENTILE(http.server.request.duration, 95) BY TBUCKET(100)',
     },

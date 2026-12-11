@@ -63,12 +63,6 @@ export interface OverlayPointClickEvent {
   data: { overlayId: string; layerId: string; datum: XYOverlayDatum };
 }
 
-/** A click on markers or ranges of an annotations overlay: the overlay's original rows that were hit. */
-export interface OverlayAnnotationClickEvent {
-  name: 'overlayAnnotationClick';
-  data: { overlayId: string; layerId: string; data: readonly XYOverlayDatum[] };
-}
-
 export type FormatFactory = (mapping?: SerializedFieldFormat) => IFieldFormat;
 
 export interface OperationDescriptor extends Operation {

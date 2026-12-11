@@ -17,21 +17,12 @@ import {
 } from '@elastic/charts';
 import { useEuiTheme } from '@elastic/eui';
 import { getAccessorByDimension } from '@kbn/chart-expressions-common';
-import type {
-  CommonXYDataLayerConfig,
-  XScaleType,
-  XYOverlay,
-  XYOverlayDatum,
-  XYPointsOverlay,
-} from '../../common';
+import type { CommonXYDataLayerConfig, XScaleType, XYOverlay, XYOverlayDatum } from '../../common';
 import { XScaleTypes } from '../../common/constants';
 import { getSeriesXScaleType, getSeriesYScaleType, type GroupsConfiguration } from '../helpers';
 import type { OverlayPointClickEvent } from '../types';
 
 const OVERLAY_SPEC_ID_PREFIX = 'xy-overlay';
-
-export const isPointsOverlay = (overlay: XYOverlay): overlay is XYPointsOverlay =>
-  overlay.type === 'points';
 
 export const getOverlaySpecId = ({ id, layerId }: XYOverlay): string =>
   `${OVERLAY_SPEC_ID_PREFIX}-${JSON.stringify([id, layerId])}`;
@@ -64,8 +55,7 @@ export const getClickedOverlayPoint = (
 ): OverlayPointClickEvent['data'] | undefined => {
   for (const [{ datum }, { specId }] of elementEvents) {
     const overlay = overlays.find(
-      (candidate) =>
-        isPointsOverlay(candidate) && candidate.clickable && getOverlaySpecId(candidate) === specId
+      (candidate) => candidate.clickable && getOverlaySpecId(candidate) === specId
     );
     if (overlay) {
       return { overlayId: overlay.id, layerId: overlay.layerId, datum };
@@ -84,7 +74,7 @@ export const getClickedBaseSeriesEvent = (
   );
 
 export interface OverlaySeriesConfig {
-  overlay: XYPointsOverlay;
+  overlay: XYOverlay;
   groupId: string;
   xScaleType: XScaleType;
   yScaleType: ScaleContinuousType;
@@ -100,7 +90,7 @@ export const getOverlaySeriesConfigs = (
   dataLayers: readonly CommonXYDataLayerConfig[],
   defaultXScaleType: XScaleType
 ): OverlaySeriesConfig[] =>
-  overlays.filter(isPointsOverlay).flatMap((overlay) => {
+  overlays.flatMap((overlay) => {
     const layer = dataLayers.find(({ layerId }) => layerId === overlay.layerId);
     const axis = yAxesConfiguration.find(({ series }) =>
       series.some(({ layer: layerId }) => layerId === overlay.layerId)

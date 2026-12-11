@@ -39,35 +39,7 @@ export interface XYPointsOverlay {
   readonly clickable: boolean;
 }
 
-/** How annotation overlay markers and ranges look; one style for the whole overlay. */
-export interface XYAnnotationsOverlayStyle {
-  readonly color?: string;
-  readonly icon?: AvailableAnnotationIcon | string;
-  readonly lineStyle?: 'solid' | 'dashed' | 'dotted';
-  readonly lineWidth?: number;
-}
-
-/**
- * Markers and time ranges drawn over the chart like event annotations, for the data layer `layerId`.
- * They need no Y value and do not change the X domain. Overlays are provided at render time and never persisted.
- */
-export interface XYAnnotationsOverlay {
-  readonly type: 'annotations';
-  readonly id: string;
-  readonly layerId: string;
-  readonly title: string;
-  readonly data: XYOverlayDatum[];
-  readonly timeAccessor: XYOverlayAccessor;
-  /** A row with an end draws a range; a row without one draws a marker. */
-  readonly endTimeAccessor?: XYOverlayAccessor;
-  readonly label?: string | ((datum: XYOverlayDatum) => string);
-  readonly tooltipColumns?: readonly string[];
-  readonly style?: XYAnnotationsOverlayStyle;
-  /** Whether a click on a marker or range is handled by the overlay's owner. */
-  readonly clickable: boolean;
-}
-
-export type XYOverlay = XYPointsOverlay | XYAnnotationsOverlay;
+export type XYOverlay = XYPointsOverlay;
 
 export interface XYChartProps {
   args: XYProps;

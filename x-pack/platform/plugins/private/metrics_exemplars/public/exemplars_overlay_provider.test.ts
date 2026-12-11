@@ -42,7 +42,7 @@ const getContext = (
   executionContext: LensXYOverlayMatchContext['executionContext'],
   esql: string = TS_QUERY
 ): LensXYOverlayMatchContext => ({
-  layers: [{ type: 'esql', layerId: 'layer1', esql }],
+  layers: [{ layerId: 'layer1', esql }],
   executionContext,
 });
 
@@ -103,7 +103,7 @@ describe('createExemplarsOverlayProvider', () => {
     const executeEsql = jest.fn().mockResolvedValue(table);
 
     const overlay = await clickableProvider.fetchOverlay({
-      layer: { type: 'esql', layerId: 'layer1', esql: TS_QUERY },
+      layer: { layerId: 'layer1', esql: TS_QUERY },
       filters: [],
       queries: [],
       abortSignal: new AbortController().signal,

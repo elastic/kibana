@@ -14,9 +14,6 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { LensPublicSetup, LensPublicStart } from '@kbn/lens-plugin/public';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
-import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
 import {
   ALERTING_V2_EPISODES_LOCATOR,
   ALERTING_V2_RULES_LOCATOR,
@@ -28,13 +25,7 @@ import type { CPSPluginStart } from '@kbn/cps/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { PluginInitializerContext } from '@kbn/core/public';
-import {
-  canAccessAlertingV2Rules,
-  isAlertingV2AvailableInSolution,
-  isAlertingV2Enabled,
-} from '@kbn/alerting-v2-utils';
-import { ALERTING_V2_RULE_API_PATH } from './constants';
-import { isPocSettingEnabled } from './lib/poc_settings';
+import { isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
 import {
   openAnnotationClickPopover,
   trackPointer,
@@ -47,7 +38,6 @@ import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episod
 import { createAlertEpisodesGroupExtension } from './lib/alert_episode_annotations/annotation_group_extension';
 import { fetchEpisodeInvestigations } from './lib/alert_episode_annotations/fetch_episode_investigations';
 import { fetchRulesByIds } from '@kbn/alerting-v2-episodes-ui/apis/fetch_rules_by_ids';
-import { createAlertEpisodesOverlayProvider } from './lib/alert_episode_annotations/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from './lib/workflow_extensions/register_create_signal_event_step';
@@ -68,50 +58,8 @@ import {
 const getEpisodesQueryString = (episodeIds: readonly string[]): string =>
   `alert.id : (${episodeIds.map((id) => `"${id.replace(/["\\]/g, '\\$&')}"`).join(' or ')})`;
 
-/** The rules API caps a page at 100 rules; the overlay matches against the first page only. */
-const OVERLAY_RULES_PAGE_SIZE = 100;
-
 /**
- * Registers the alert episodes overlay on Lens XY charts. Lens needs providers at setup, so the
- * provider reads start services through closures and stays off until they resolve.
- */
-const registerAlertEpisodesOverlay = (
-  lens: LensPublicSetup,
-  getStartServices: StartServicesAccessor,
-  onEpisodesClick: (click: EpisodeClick) => void
-): void => {
-  let coreStart: CoreStart | undefined;
-  let spaces: SpacesPluginStart | undefined;
-  void getStartServices().then(([core]) => {
-    coreStart = core;
-    spaces = core.injection.getContainer().get(PluginStart('spaces')) as SpacesPluginStart;
-  });
-
-  lens.registerXYOverlayProvider(
-    createAlertEpisodesOverlayProvider({
-      isEnabled: () =>
-        isPocSettingEnabled('overlay') &&
-        coreStart !== undefined &&
-        canAccessAlertingV2Rules(coreStart) &&
-        isAlertingV2AvailableInSolution(coreStart.chrome.getActiveSolutionNavId()),
-      listRules: async (signal) => {
-        if (!coreStart) {
-          return [];
-        }
-        const { items } = await coreStart.http.get<FindRulesResponse>(ALERTING_V2_RULE_API_PATH, {
-          query: { per_page: OVERLAY_RULES_PAGE_SIZE },
-          signal,
-        });
-        return items;
-      },
-      getSpaceId: async () => (await spaces?.getActiveSpace())?.id ?? DEFAULT_SPACE_ID,
-      onEpisodesClick,
-    })
-  );
-};
-
-/**
- * Opens the popover of clicked alert episodes, the same for the library group and the overlay:
+ * Opens the popover of clicked alert episodes from the library group:
  * each row links to its episode's details flyout and its rule, and a grouped marker links to the
  * filtered episodes list.
  */
@@ -156,9 +104,6 @@ const createEpisodesClickHandler = (
   };
 
   return (click) => {
-    if (!isPocSettingEnabled('annotationClick')) {
-      return;
-    }
     void getStartServices().then(([coreStart]) =>
       openAnnotationClickPopover(coreStart, click, {
         onViewDetails: (episodeId) => openEpisodeDetailsFlyout(coreStart, episodeId, flyoutLinks),
@@ -295,9 +240,8 @@ export const registerOnSetup =
     uiActions: UiActionsSetup
   ) =>
   (): void => {
-    // The library group and the overlay open the same popover on click
+    // A click on the library group's annotations opens the episodes popover
     const onEpisodesClick = createEpisodesClickHandler(share, getStartServices);
-    registerAlertEpisodesOverlay(lens, getStartServices, onEpisodesClick);
     // Rule tag controls on chart layers of the alert episodes library group
     lens.registerAnnotationGroupExtension(
       createAlertEpisodesGroupExtension({
@@ -322,11 +266,6 @@ export const registerOnSetup =
     registerLocators(share);
 
     getStartServices().then(([coreStart]) => {
-      // POC: header switches for the overlay and the annotation click action.
-      void import('./lib/poc_settings_header_control').then(
-        ({ registerPocSettingsHeaderControl }) => registerPocSettingsHeaderControl(coreStart)
-      );
-
       const diContainer = coreStart.injection.getContainer();
 
       wireKibanaServices(coreStart, diContainer);

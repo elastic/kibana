@@ -111,25 +111,18 @@ export const createExemplarsOverlayProvider = ({
 }: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => {
   return {
     id: EXEMPLARS_OVERLAY_PROVIDER_ID,
-    // Exemplars come from the layer's own ES|QL query, so data view layers never apply.
-    isApplicable: ({ executionContext }, layer) => {
-      if (layer.type !== 'esql') {
-        return false;
-      }
+    isApplicable: ({ executionContext }, { esql }) => {
       const surface = executionContext && getSurface(executionContext);
       return (
         isEnabled() &&
         surface !== undefined &&
         SUPPORTED_SURFACES.has(surface) &&
-        queryHasStatsCommand(layer.esql) &&
-        getExemplarsQuery(layer.esql) !== undefined
+        queryHasStatsCommand(esql) &&
+        getExemplarsQuery(esql) !== undefined
       );
     },
 
     fetchOverlay: async ({ layer, executeEsql }) => {
-      if (layer.type !== 'esql') {
-        return undefined;
-      }
       const query = getExemplarsQuery(layer.esql);
       if (!query) {
         return undefined;
