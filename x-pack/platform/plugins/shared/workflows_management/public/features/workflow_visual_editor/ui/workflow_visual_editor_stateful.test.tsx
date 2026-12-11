@@ -543,6 +543,29 @@ steps:
       expect(yaml).toContain('# written elsewhere');
     });
 
+    it('keeps a change made elsewhere while the step was open, even after the step was edited', () => {
+      const { store } = renderEditor(yamlWithMessage('one'));
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() => mockMenu.props?.onActionSelected(consoleAction));
+      // The settings flyout (or the YAML tab) writes while the panel is open...
+      act(() => {
+        store.dispatch(setYamlString(`${selectYamlString(store.getState())}# written elsewhere\n`));
+      });
+      // ...and the next edit of the step builds on it, so the YAML is again the one this panel wrote.
+      act(() =>
+        mockStepPanel.props?.onFragmentChange?.(
+          'name: console_step\ntype: console\nwith:\n  message: typed\n'
+        )
+      );
+      expect(selectYamlString(store.getState())).toContain('message: typed');
+
+      act(() => mockStepPanel.props?.onRevert());
+
+      const yaml = selectYamlString(store.getState());
+      expect(yaml).not.toContain('name: console_step');
+      expect(yaml).toContain('# written elsewhere');
+    });
+
     it('puts an existing step back as it was with Reset node', () => {
       const original = yamlWithMessage('one');
       const { store } = renderEditor(original);
@@ -552,6 +575,61 @@ steps:
       act(() => mockStepPanel.props?.onRevert());
 
       expect(selectYamlString(store.getState())).toBe(original);
+    });
+  });
+
+  describe('a step panel whose step goes away', () => {
+    const stepPanel = () => screen.queryByTestId('mockStepConfigPanel');
+
+    it('closes when the insert is undone from outside the panel', () => {
+      const original = yamlWithMessage('one');
+      const { store } = renderEditor(original);
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      act(() => mockMenu.props?.onActionSelected(consoleAction));
+      expect(stepPanel()).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setYamlString(original));
+      });
+
+      expect(stepPanel()).not.toBeInTheDocument();
+      expect(mockUrlState.selectedStepId).toBeUndefined();
+    });
+
+    it('closes when the step is renamed from outside the panel', () => {
+      const { store } = renderEditor(yamlWithMessage('one'));
+      mockUrlState.selectedStepId = 'first';
+      act(() => mockUrlState.listeners.forEach((listener) => listener()));
+      expect(stepPanel()).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(
+          setYamlString(yamlWithMessage('one').replace('name: first', 'name: elsewhere'))
+        );
+      });
+
+      expect(stepPanel()).not.toBeInTheDocument();
+    });
+
+    it('stays open while the panel itself renames the step', () => {
+      const { store } = renderEditor(yamlWithMessage('one'));
+      mockUrlState.selectedStepId = 'first';
+      act(() => mockUrlState.listeners.forEach((listener) => listener()));
+
+      act(() =>
+        mockStepPanel.props?.onFragmentChange?.(
+          'name: renamed\ntype: console\nwith:\n  message: one\n'
+        )
+      );
+      expect(stepPanel()).toBeInTheDocument();
+
+      act(() =>
+        mockStepPanel.props?.onFragmentChange?.(
+          'name: renamed\ntype: console\nwith:\n  message: typed\n'
+        )
+      );
+      expect(stepPanel()).toBeInTheDocument();
+      expect(selectYamlString(store.getState())).toContain('message: typed');
     });
   });
 
@@ -588,6 +666,21 @@ steps:
       expect(yaml).toContain('message: "{{ steps.renamed.output }}"');
       expect(yaml).toContain('if: steps.renamed.output.ok');
       expect(yaml).not.toMatch(/steps\.first\b/);
+    });
+
+    it('puts the references back with the name when Reset node is pressed', () => {
+      const { store } = renderEditor(yamlWithReference);
+      act(() => mockCanvas.props?.onStepSelect?.('first'));
+      act(() =>
+        mockStepPanel.props?.onFragmentChange?.(
+          'name: renamed\ntype: console\nwith:\n  message: one\n'
+        )
+      );
+      expect(selectYamlString(store.getState())).toContain('steps.renamed.output');
+
+      act(() => mockStepPanel.props?.onRevert());
+
+      expect(selectYamlString(store.getState())).toBe(yamlWithReference);
     });
   });
 });
