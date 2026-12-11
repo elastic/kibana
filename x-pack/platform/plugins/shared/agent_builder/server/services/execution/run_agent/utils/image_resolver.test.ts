@@ -149,4 +149,47 @@ describe('createImageResolver', () => {
 
     expect(result).toBeUndefined();
   });
+
+  it("falls back to the parent's attachments for an image the thread does not have", async () => {
+    const attachmentStateManager = createAttachmentStateManagerMock();
+    const attachments = createAttachmentsService();
+    const parentAttachments = {
+      get: jest.fn().mockReturnValue({
+        id: 'parent-img',
+        version: 1,
+        type: 'image',
+        data: { data: { mime_type: 'image/png' } },
+      }),
+      getAttachmentRecord: jest.fn(),
+      getActive: jest.fn(),
+    };
+    const imageResolver = createImageResolver({
+      attachmentStateManager,
+      parentAttachments,
+      attachments,
+      request,
+      spaceId: 'default',
+      logger,
+    });
+
+    attachmentStateManager.get.mockReturnValue(undefined);
+    attachments.getTypeDefinition.mockReturnValue({
+      id: 'image',
+      isReadonly: true,
+      validate: jest.fn(),
+      format: jest.fn().mockResolvedValue({
+        getRepresentation: () => ({
+          type: 'image',
+          mimeType: 'image/png',
+          getBase64: jest.fn().mockResolvedValue('PARENT'),
+        }),
+      }),
+      getTools: jest.fn(),
+    } as any);
+
+    const result = await imageResolver({ attachmentId: 'parent-img', version: 1 });
+
+    expect(parentAttachments.get).toHaveBeenCalledWith('parent-img', { version: 1 });
+    expect(result).toEqual({ base64: 'PARENT', mimeType: 'image/png' });
+  });
 });

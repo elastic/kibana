@@ -7,15 +7,21 @@
 
 import { getLatestVersion, type AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+import { internalTools } from '@kbn/agent-builder-common/tools';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
+
+const OWN_ATTACHMENTS_NOTE = 'Use attachment_read(attachment_id) to access content.';
+const PARENT_ATTACHMENTS_NOTE = `These attachments belong to the parent conversation and are read-only. Use ${internalTools.getParentAttachment}(attachment_id) to access content.`;
 
 /**
  * Formats attachment metadata (id/type/version/estimated tokens/description) as XML.
- * Returns `''` for an empty list.
+ * Returns `''` for an empty list. `fromParent` marks them as a thread's parent's, read with the
+ * parent read tool.
  */
 export const formatAttachmentsMetadata = (
   attachmentRefs: AttachmentVersionRef[],
-  attachmentStateManager: AttachmentStateManager
+  attachmentStateManager: Pick<AttachmentStateManager, 'getAttachmentRecord'>,
+  { fromParent = false }: { fromParent?: boolean } = {}
 ): string => {
   if (attachmentRefs.length === 0) {
     return '';
@@ -56,11 +62,14 @@ export const formatAttachmentsMetadata = (
   return generateXmlTree(
     {
       tagName: 'attachments',
-      attributes: { count: attachmentElements.length },
+      attributes: {
+        count: attachmentElements.length,
+        ...(fromParent ? { source: 'parent_conversation' } : {}),
+      },
       children: [
         {
           tagName: 'note',
-          children: ['Use attachment_read(attachment_id) to access content.'],
+          children: [fromParent ? PARENT_ATTACHMENTS_NOTE : OWN_ATTACHMENTS_NOTE],
         },
         ...attachmentElements,
       ],

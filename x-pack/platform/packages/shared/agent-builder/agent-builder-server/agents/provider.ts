@@ -50,7 +50,7 @@ import type {
   IBashService,
   ConversationTemplatesService,
 } from '../runner';
-import type { AttachmentStateManager } from '../attachments';
+import type { AttachmentStateManager, ParentAttachmentsView } from '../attachments';
 import type { ExecutionConversationOrigin } from '../execution/types';
 import type { AgentBuilderHooks } from '../hooks/types';
 import type { ToolRegistry } from '../tools';
@@ -369,6 +369,11 @@ export interface AgentHandlerContext {
    */
   attachmentStateManager: AttachmentStateManager;
   /**
+   * Read-only view of the attachments of a thread's parent. Absent outside threads and when the
+   * parent is not available.
+   */
+  parentAttachments?: ParentAttachmentsView;
+  /**
    * Used to manage interruptions.
    */
   promptManager: PromptManager;
@@ -477,6 +482,11 @@ export interface AgentParams {
    * Current conversation
    */
   conversation?: Conversation;
+  /**
+   * The parent of a thread, read once for this run. Absent outside threads and when the parent is
+   * gone or no longer accessible.
+   */
+  parentConversation?: Conversation;
   /**
    * Pre-minted id for the round the agent is about to run.
    */

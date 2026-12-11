@@ -24,6 +24,7 @@ import {
   CONVERSATION_SCHEMA_VERSION,
   ConversationAccessControlMode,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   EventActorType,
@@ -48,6 +49,7 @@ import {
   appendResumeExecution$,
   appendRoundTerminated$,
   getConversation,
+  getParentConversation,
   persistExecutionInterruption,
   persistUserMessage,
   releaseActiveExecution,
@@ -275,6 +277,52 @@ describe('conversations utils', () => {
           entries: [],
         });
       });
+    });
+  });
+
+  describe('getParentConversation', () => {
+    const thread = {
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    };
+
+    it('reads the parent with the given client', async () => {
+      const parent = createEmptyConversation({ id: 'parent-1' });
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockResolvedValue(parent);
+
+      await expect(
+        getParentConversation({ conversation: thread, conversationClient })
+      ).resolves.toBe(parent);
+      expect(conversationClient.get).toHaveBeenCalledWith('parent-1');
+    });
+
+    it('resolves to nothing when the parent is gone or not accessible', async () => {
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockRejectedValue(
+        createConversationNotFoundError({ conversationId: 'parent-1' })
+      );
+
+      await expect(
+        getParentConversation({ conversation: thread, conversationClient })
+      ).resolves.toBeUndefined();
+    });
+
+    it('rethrows any other error', async () => {
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockRejectedValue(new Error('shard failure'));
+
+      await expect(
+        getParentConversation({ conversation: thread, conversationClient })
+      ).rejects.toThrow('shard failure');
+    });
+
+    it('reads nothing for a conversation without a parent', async () => {
+      const conversationClient = createConversationClientMock();
+
+      await expect(
+        getParentConversation({ conversation: {}, conversationClient })
+      ).resolves.toBeUndefined();
+      expect(conversationClient.get).not.toHaveBeenCalled();
     });
   });
 

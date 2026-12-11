@@ -484,3 +484,43 @@ describe('registerInternalTools - remember and forget', () => {
     expect(addedToolIds(toolManager)).toContain('recall');
   });
 });
+
+describe('registerInternalTools - parent attachment tools', () => {
+  const PARENT_ATTACHMENT_TOOL_IDS = ['list_parent_attachments', 'get_parent_attachment'];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveAllowedSubagentsMock.mockResolvedValue([]);
+  });
+
+  it('registers them on a thread, even when the parent is not available', async () => {
+    const { context, toolManager } = createContext({ parentAttachments: undefined });
+
+    await register(context, [], { isThread: true });
+
+    expect(addedToolIds(toolManager)).toEqual(expect.arrayContaining(PARENT_ATTACHMENT_TOOL_IDS));
+  });
+
+  it('does not register them outside a thread', async () => {
+    const { context, toolManager } = createContext();
+
+    await register(context, []);
+
+    expect(addedToolIds(toolManager)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/parent_attachment/)])
+    );
+  });
+
+  it('does not register them when the agent has attachment tools off', async () => {
+    const { context, toolManager } = createContext();
+
+    await register(context, [], {
+      isThread: true,
+      capabilities: { ...defaultCapabilities, attachmentTools: false },
+    });
+
+    expect(addedToolIds(toolManager)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/parent_attachment/)])
+    );
+  });
+});

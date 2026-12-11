@@ -36,7 +36,9 @@ import {
   type RoundStartedEvent,
   type UserIdAndName,
   CONVERSATION_SCHEMA_VERSION,
+  ConversationParentRelation,
   ConversationRoundStatus,
+  createConversationNotFoundError,
   DEFAULT_CONVERSATION_TITLE,
   ExecutionStatus,
 } from '@kbn/agent-builder-common';
@@ -738,6 +740,81 @@ describe('handleAgentExecution', () => {
     ).toHaveBeenCalledWith({
       request: { headers: {} },
       user: { id: 'profile-alice', username: 'alice', isAdmin: false },
+    });
+  });
+
+  describe("a thread's parent", () => {
+    const thread = createEmptyConversation({
+      id: 'conversation-1',
+      agent_id: 'test-agent',
+      title: 'Thread',
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    });
+
+    const runThread = async (
+      conversationClient: ReturnType<typeof createConversationClientMock>
+    ) => {
+      mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
+      stubResolveServices(conversationClient);
+
+      const events$ = await runHandle({
+        agentParams: {
+          agentId: 'test-agent',
+          nextInput: { message: 'Summarize' },
+          storeConversation: false,
+        },
+        conversationClient,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+    };
+
+    it('is read with the same client and passed to the agent run', async () => {
+      const parent = createEmptyConversation({ id: 'parent-1', agent_id: 'test-agent' });
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockImplementation(async (id) =>
+        id === 'parent-1' ? parent : thread
+      );
+
+      await runThread(conversationClient);
+
+      expect(conversationClient.get).toHaveBeenCalledWith('parent-1');
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversation: expect.objectContaining({ id: 'conversation-1' }),
+          parentConversation: parent,
+        })
+      );
+    });
+
+    it('does not stop the run when it is gone or no longer accessible', async () => {
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockImplementation(async (id) => {
+        if (id === 'parent-1') {
+          throw createConversationNotFoundError({ conversationId: id });
+        }
+
+        return thread;
+      });
+
+      await runThread(conversationClient);
+
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ parentConversation: undefined })
+      );
+    });
+
+    it('is not read for a conversation that is not a thread', async () => {
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockResolvedValue(
+        createEmptyConversation({ id: 'conversation-1', agent_id: 'test-agent', title: 'Plain' })
+      );
+
+      await runThread(conversationClient);
+
+      expect(conversationClient.get).toHaveBeenCalledTimes(1);
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ parentConversation: undefined })
+      );
     });
   });
 

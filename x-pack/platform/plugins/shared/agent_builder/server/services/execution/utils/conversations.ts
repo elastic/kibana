@@ -36,6 +36,7 @@ import {
   ConversationParentRelation,
   ConversationRoundStatus,
   isConversationAlreadyExistsError,
+  isConversationNotFoundError,
   isEventsNativeVersion,
   isExecutionAbortReason,
   isExecutionTerminalEvent,
@@ -709,6 +710,34 @@ export const persistExecutionInterruption = async (
 };
 
 export type ConversationWithOperation = Conversation & { operation: ConversationOperation };
+
+/**
+ * Reads the parent of a thread as the run's user, with the same converse check as the thread
+ * itself. Resolves to nothing when the parent is gone or no longer accessible.
+ */
+export const getParentConversation = async ({
+  conversation,
+  conversationClient,
+}: {
+  conversation: Pick<Conversation, 'parent_conversation'>;
+  conversationClient: Pick<ConversationClient, 'get'>;
+}): Promise<Conversation | undefined> => {
+  const { parent_conversation: parentLink } = conversation;
+
+  if (!parentLink) {
+    return undefined;
+  }
+
+  try {
+    return await conversationClient.get(parentLink.id);
+  } catch (error) {
+    if (isConversationNotFoundError(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+};
 
 export const getConversation = async ({
   agentId,
