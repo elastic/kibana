@@ -48,14 +48,14 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const loopBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'loop_body');
+      const loopBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'loop_body');
       expect(loopBodyExecutions.length).toBe(2);
 
-      const afterLoopExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'after_loop');
+      const afterLoopExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'after_loop');
       expect(afterLoopExecutions.length).toBe(1);
     });
   });
@@ -91,14 +91,14 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const loopBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'loop_body');
+      const loopBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'loop_body');
       expect(loopBodyExecutions.length).toBe(3);
 
-      const afterLoopExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'after_loop');
+      const afterLoopExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'after_loop');
       expect(afterLoopExecutions.length).toBe(1);
     });
   });
@@ -130,9 +130,9 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const loopBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'loop_body');
+      const loopBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'loop_body');
       expect(loopBodyExecutions.length).toBe(3);
 
       expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledWith(
@@ -182,9 +182,9 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const innerBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'inner_body');
+      const innerBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'inner_body');
       expect(innerBodyExecutions.length).toBe(4);
     });
   });
@@ -223,14 +223,14 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const loopBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'loop_body');
+      const loopBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'loop_body');
       expect(loopBodyExecutions.length).toBe(2);
 
-      const afterLoopExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'after_loop');
+      const afterLoopExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'after_loop');
       expect(afterLoopExecutions.length).toBe(1);
     });
   });
@@ -261,9 +261,9 @@ steps:
       expect(execution?.error).toBeUndefined();
       expect(execution?.scopeStack).toEqual([]);
 
-      const loopBodyExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'loop_body');
+      const loopBodyExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'loop_body');
       expect(loopBodyExecutions.length).toBe(3);
 
       expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledWith(

@@ -75,7 +75,9 @@ steps:
       });
 
       it('should execute only requested step and its descendants', () => {
-        const stepExecutions = workflowRunFixture.stepExecutions();
+        const stepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        );
         expect(stepExecutions.length).toBe(5);
         expect(stepExecutions.filter((se) => se.stepId === 'innerForeachStep')).toHaveLength(1);
         expect(
@@ -151,7 +153,9 @@ steps:
     });
 
     it('should execute only the requested step', async () => {
-      const stepExecutions = workflowRunFixture.stepExecutions();
+      const stepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      );
       expect(stepExecutions.length).toBe(1);
       expect(stepExecutions[0].stepId).toBe('step2');
     });

@@ -111,13 +111,13 @@ steps:
           });
 
           it('should have 3 executions of constantlyFailingStep (1 initial + 2 retries)', async () => {
-            const stepExecutions = workflowRunFixture
-              .stepExecutions()
-              .filter(
-                (se) =>
-                  se.stepId === 'constantlyFailingStep' &&
-                  se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-              );
+            const stepExecutions = Array.from(
+              workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+            ).filter(
+              (se) =>
+                se.stepId === 'constantlyFailingStep' &&
+                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+            );
             expect(stepExecutions.length).toBe(3);
             stepExecutions.forEach((se) => {
               expect(se.status).toBe(ExecutionStatus.FAILED);
@@ -126,13 +126,13 @@ steps:
           });
 
           it('should maintain correct delay between retries', async () => {
-            const stepExecutions = workflowRunFixture
-              .stepExecutions()
-              .filter(
-                (se) =>
-                  se.stepId === 'constantlyFailingStep' &&
-                  se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-              );
+            const stepExecutions = Array.from(
+              workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+            ).filter(
+              (se) =>
+                se.stepId === 'constantlyFailingStep' &&
+                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+            );
             expect(stepExecutions.length).toBe(3);
             const firstExecution = stepExecutions[0];
             const secondExecution = stepExecutions[1];
@@ -152,9 +152,9 @@ steps:
           });
 
           it('should not execute finalStep', async () => {
-            const stepExecutions = workflowRunFixture
-              .stepExecutions()
-              .filter((se) => se.stepId === 'finalStep');
+            const stepExecutions = Array.from(
+              workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+            ).filter((se) => se.stepId === 'finalStep');
             expect(stepExecutions.length).toBe(0);
           });
         });
@@ -243,13 +243,13 @@ steps:
         });
 
         it('should have 1 executions of constantlyFailingStep', async () => {
-          const stepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter(
-              (se) =>
-                se.stepId === 'constantlyFailingStep' &&
-                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-            );
+          const stepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter(
+            (se) =>
+              se.stepId === 'constantlyFailingStep' &&
+              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+          );
           expect(stepExecutions.length).toBe(1);
           stepExecutions.forEach((se) => {
             expect(se.status).toBe(ExecutionStatus.FAILED);
@@ -258,9 +258,9 @@ steps:
         });
 
         it('should not execute finalStep', async () => {
-          const stepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter((se) => se.stepId === 'finalStep');
+          const stepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'finalStep');
           expect(stepExecutions.length).toBe(0);
         });
       }
@@ -304,24 +304,24 @@ steps:
       });
 
       it('should have 3 executions of constantlyFailingStep (1 initial + 2 retries)', async () => {
-        const stepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter(
-            (se) =>
-              se.stepId === 'constantlyFailingStep' &&
-              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-          );
+        const stepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter(
+          (se) =>
+            se.stepId === 'constantlyFailingStep' &&
+            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+        );
         expect(stepExecutions.length).toBe(3);
       });
 
       it('should observe at least first exponential delay (1s) between first and second attempt', async () => {
-        const stepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter(
-            (se) =>
-              se.stepId === 'constantlyFailingStep' &&
-              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-          );
+        const stepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter(
+          (se) =>
+            se.stepId === 'constantlyFailingStep' &&
+            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+        );
         expect(stepExecutions.length).toBe(3);
         const firstToSecondDelay =
           new Date(stepExecutions[1].startedAt).getTime() -
@@ -330,9 +330,9 @@ steps:
       });
 
       it('should not execute finalStep', async () => {
-        const finalStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter((se) => se.stepId === 'finalStep');
+        const finalStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter((se) => se.stepId === 'finalStep');
         expect(finalStepExecutions.length).toBe(0);
       });
     });

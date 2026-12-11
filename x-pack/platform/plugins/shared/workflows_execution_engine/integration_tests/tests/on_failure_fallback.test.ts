@@ -94,13 +94,13 @@ steps:
       });
 
       it('should execute constantlyFailingStep once and record its failure', async () => {
-        const failingStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter(
-            (se) =>
-              se.stepId === 'constantlyFailingStep' &&
-              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-          );
+        const failingStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter(
+          (se) =>
+            se.stepId === 'constantlyFailingStep' &&
+            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+        );
         expect(failingStepExecutions.length).toBe(1);
         expect(failingStepExecutions[0].status).toBe(ExecutionStatus.FAILED);
         expect(failingStepExecutions[0].error).toEqual({
@@ -114,28 +114,28 @@ steps:
           workflowRunFixture.workflowExecutionRepositoryMock.workflowExecutions.get(
             'fake_workflow_execution_id'
           );
-        const failingStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter(
-            (se) =>
-              se.stepId === 'constantlyFailingStep' &&
-              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-          );
+        const failingStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter(
+          (se) =>
+            se.stepId === 'constantlyFailingStep' &&
+            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+        );
         expect(failingStepExecutions.length).toBe(1);
         expect(workflowExecutionDoc?.error).toEqual(failingStepExecutions[0].error);
       });
 
       it('should execute fallback step once after step failure', async () => {
-        const fallbackStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter((se) => se.stepType === 'fallback');
+        const fallbackStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter((se) => se.stepType === 'fallback');
         expect(fallbackStepExecutions.length).toBe(1);
       });
 
       it('should not execute finalStep after failing step', async () => {
-        const finalStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter((se) => se.stepId === 'finalStep');
+        const finalStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter((se) => se.stepId === 'finalStep');
         expect(finalStepExecutions.length).toBe(0);
       });
     });

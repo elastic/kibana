@@ -59,24 +59,26 @@ steps:
   });
 
   it('re-ran the preceding resolve step once per attempt', () => {
-    const resolveExecutions = workflowRunFixture
-      .stepExecutions()
-      .filter((se) => se.stepId === 're_resolve');
+    const resolveExecutions = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter((se) => se.stepId === 're_resolve');
     // 1 initial + 1 retry. If children were not re-run, this stays at 1.
     expect(resolveExecutions.length).toBe(2);
   });
 
   it('ran the failing write once per attempt (1 initial + 1 retry = success)', () => {
-    const writeExecutions = workflowRunFixture
-      .stepExecutions()
-      .filter((se) => se.stepId === 'do_write');
+    const writeExecutions = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter((se) => se.stepId === 'do_write');
     expect(writeExecutions.length).toBe(2);
     const anyOk = writeExecutions.some((se) => !se.error);
     expect(anyOk).toBe(true);
   });
 
   it('still ran the step after the retried block', () => {
-    const after = workflowRunFixture.stepExecutions().filter((se) => se.stepId === 'after');
+    const after = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter((se) => se.stepId === 'after');
     expect(after.length).toBe(1);
   });
 });

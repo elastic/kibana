@@ -53,13 +53,13 @@ steps:
   });
 
   it('should have timeout step with failure status and error', async () => {
-    const timeoutStepExecutions = workflowRunFixture
-      .stepExecutions()
-      .filter(
-        (se) =>
-          se.stepId === 'timeoutStep' &&
-          se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
-      );
+    const timeoutStepExecutions = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter(
+      (se) =>
+        se.stepId === 'timeoutStep' &&
+        se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
+    );
 
     expect(timeoutStepExecutions.length).toBe(1);
     const timeoutStepExecution = timeoutStepExecutions[0];
@@ -73,13 +73,13 @@ steps:
   });
 
   it('should not finish before the configured timeout', async () => {
-    const timeoutStepExecutions = workflowRunFixture
-      .stepExecutions()
-      .filter(
-        (se) =>
-          se.stepId === 'timeoutStep' &&
-          se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
-      );
+    const timeoutStepExecutions = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter(
+      (se) =>
+        se.stepId === 'timeoutStep' &&
+        se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
+    );
 
     expect(timeoutStepExecutions.length).toBe(1);
     const timeoutStepExecution = timeoutStepExecutions[0];
@@ -89,9 +89,9 @@ steps:
   });
 
   it('should not execute final step after timeout', async () => {
-    const finalStepExecutions = workflowRunFixture
-      .stepExecutions()
-      .filter((se) => se.stepId === 'finalStep');
+    const finalStepExecutions = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).filter((se) => se.stepId === 'finalStep');
 
     expect(finalStepExecutions.length).toBe(0);
   });
@@ -137,7 +137,9 @@ steps:
     await fixture.runWorkflow({ workflowYaml: buildYaml() });
 
     expect(getExecution(fixture)?.status).toBe(ExecutionStatus.COMPLETED);
-    const finalStep = fixture.stepExecutions().find((se) => se.stepId === 'finalStep');
+    const finalStep = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+      (se) => se.stepId === 'finalStep'
+    );
     expect(finalStep?.status).toBe(ExecutionStatus.COMPLETED);
   });
 
@@ -184,9 +186,9 @@ steps:
     );
     expect(execution?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
 
-    const zoneExecution = fixture
-      .stepExecutions()
-      .find((se) => se.stepId === 'loop' && se.stepType === 'step_level_timeout');
+    const zoneExecution = Array.from(
+      fixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).find((se) => se.stepId === 'loop' && se.stepType === 'step_level_timeout');
     const [[wakeTask]] = fixture.taskManagerMock.ensureScheduled.mock.calls;
     expect(wakeTask.runAt).toEqual(new Date(Date.parse(zoneExecution?.startedAt ?? '') + 45_000));
   });

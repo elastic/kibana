@@ -18,7 +18,7 @@ describe.each(['waitForInput', 'waitForApproval'])('notifications around %s', (s
     if (!document) throw new Error('Expected persisted execution');
     return document;
   };
-  const steps = () => fixture.stepExecutions();
+  const steps = () => Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
   beforeEach(async () => {
     jest.useFakeTimers({ now });
     fixture = new WorkflowRunFixture();

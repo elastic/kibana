@@ -100,9 +100,9 @@ steps:
 
     it('should have correct amount of outerForeachChildConnectorStep executions', async () => {
       await Promise.all([runWorkflowPromise, requestCancellationPromise]);
-      const outerForeachChildConnectorStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'outerForeachChildConnectorStep');
+      const outerForeachChildConnectorStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'outerForeachChildConnectorStep');
       expect(outerForeachChildConnectorStepExecutions.length).toBe(3);
     });
   });
@@ -136,9 +136,9 @@ steps:
 
     it('should have correct amount of outerForeachChildConnectorStep executions', async () => {
       await Promise.all([runWorkflowPromise, requestCancellationPromise]);
-      const outerForeachChildConnectorStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'outerForeachChildConnectorStep');
+      const outerForeachChildConnectorStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'outerForeachChildConnectorStep');
       expect(outerForeachChildConnectorStepExecutions.length).toBe(3);
     });
   });

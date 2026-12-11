@@ -125,9 +125,9 @@ steps:
       });
 
       it('completes the poll step with expected output', async () => {
-        const pollExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter((se) => se.stepId === 'pollStep');
+        const pollExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter((se) => se.stepId === 'pollStep');
         expect(pollExecutions.length).toBe(1);
         expect(pollExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
       });

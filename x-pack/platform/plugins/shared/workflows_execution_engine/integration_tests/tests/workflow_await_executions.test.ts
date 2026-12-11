@@ -76,9 +76,9 @@ describe('workflow.awaitExecutions', () => {
   const parent = () =>
     fixture.workflowExecutionRepositoryMock.workflowExecutions.get(PARENT_EXECUTION_ID);
   const joinStep = () =>
-    fixture
-      .stepExecutions()
-      .find((step) => step.stepId === 'join' && step.stepType === 'workflow.awaitExecutions');
+    Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+      (step) => step.stepId === 'join' && step.stepType === 'workflow.awaitExecutions'
+    );
 
   /** Advances the fake clock until `isDone` holds, so in-process poll sleeps can elapse. */
   const advanceUntil = async (isDone: () => boolean): Promise<void> => {
@@ -339,14 +339,13 @@ steps:
           from-steps: [scan_host]
 `);
 
-    const joins = fixture
-      .stepExecutions()
+    const joins = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values())
       .filter(
         ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
       )
       .sort((left, right) => left.globalExecutionIndex - right.globalExecutionIndex);
     expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(joins.map((step) => step?.output)).toEqual([
+    expect(joins.map(({ output }) => output)).toEqual([
       { results: [expect.objectContaining({ executionId: 'child-exec-1' })] },
       { results: [expect.objectContaining({ executionId: 'child-exec-2' })] },
     ]);
@@ -354,15 +353,13 @@ steps:
 
   describe('when the start step and the await share a parallel branch', () => {
     const joinSteps = () =>
-      fixture
-        .stepExecutions()
-        .filter(
-          ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
-        );
+      Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).filter(
+        ({ stepId, stepType }) => stepId === 'join' && stepType === 'workflow.awaitExecutions'
+      );
 
     const expectEachBranchJoinedOnlyItsChild = () => {
       const joinResults = joinSteps().map(
-        (step) => (step?.output as { results: Array<{ executionId: string }> }).results
+        ({ output }) => (output as { results: Array<{ executionId: string }> }).results
       );
       expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
       expect(joinResults).toHaveLength(3);

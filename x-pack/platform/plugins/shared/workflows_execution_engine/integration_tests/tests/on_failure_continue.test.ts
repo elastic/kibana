@@ -76,13 +76,13 @@ steps:
         });
 
         it('should execute constantlyFailingStep once and record its failure', async () => {
-          const failingStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter(
-              (se) =>
-                se.stepId === 'constantlyFailingStep' &&
-                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-            );
+          const failingStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter(
+            (se) =>
+              se.stepId === 'constantlyFailingStep' &&
+              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+          );
           expect(failingStepExecutions.length).toBe(1);
           expect(failingStepExecutions[0].status).toBe(ExecutionStatus.FAILED);
           expect(failingStepExecutions[0].error).toEqual({
@@ -92,25 +92,25 @@ steps:
         });
 
         it('should execute finalStep successfully after the failing step', async () => {
-          const finalStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter((se) => se.stepId === 'finalStep');
+          const finalStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'finalStep');
           expect(finalStepExecutions.length).toBe(1);
           expect(finalStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
           expect(finalStepExecutions[0].error).toBe(undefined);
         });
 
         it('should execute finalStep after constantlyFailingStep', async () => {
-          const failingStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter(
-              (se) =>
-                se.stepId === 'constantlyFailingStep' &&
-                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-            );
-          const finalStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter((se) => se.stepId === 'finalStep');
+          const failingStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter(
+            (se) =>
+              se.stepId === 'constantlyFailingStep' &&
+              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+          );
+          const finalStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'finalStep');
 
           expect(failingStepExecutions.length).toBe(1);
           expect(finalStepExecutions.length).toBe(1);
@@ -147,13 +147,13 @@ steps:
         });
 
         it('should execute constantlyFailingStep once and record its failure', async () => {
-          const failingStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter(
-              (se) =>
-                se.stepId === 'constantlyFailingStep' &&
-                se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-            );
+          const failingStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter(
+            (se) =>
+              se.stepId === 'constantlyFailingStep' &&
+              se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+          );
           expect(failingStepExecutions.length).toBe(1);
           expect(failingStepExecutions[0].status).toBe(ExecutionStatus.FAILED);
           expect(failingStepExecutions[0].error).toEqual({
@@ -163,9 +163,9 @@ steps:
         });
 
         it('should not execute finalStep', async () => {
-          const finalStepExecutions = workflowRunFixture
-            .stepExecutions()
-            .filter((se) => se.stepId === 'finalStep');
+          const finalStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'finalStep');
           expect(finalStepExecutions.length).toBe(0);
         });
       }

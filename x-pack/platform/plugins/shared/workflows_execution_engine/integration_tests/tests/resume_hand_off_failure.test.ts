@@ -25,7 +25,10 @@ describe.each([
       if (!document) throw new Error('Expected persisted execution');
       return document;
     };
-    const gateStep = () => fixture.stepExecutions().find((step) => step.stepId === 'gate');
+    const gateStep = () =>
+      Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+        (step) => step.stepId === 'gate'
+      );
     const respond = (input: Record<string, unknown>, handOff: () => Promise<void>) =>
       resumeWaitingWorkflowExecution(
         {

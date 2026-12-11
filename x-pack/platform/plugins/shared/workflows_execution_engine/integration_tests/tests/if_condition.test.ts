@@ -65,33 +65,33 @@ steps:
     });
 
     it('should execute setupStep before condition', async () => {
-      const setupStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'setupStep');
+      const setupStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'setupStep');
       expect(setupStepExecutions.length).toBe(1);
       expect(setupStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('should execute thenStep when condition is true', async () => {
-      const thenStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'thenStep');
+      const thenStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'thenStep');
       expect(thenStepExecutions.length).toBe(1);
       expect(thenStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
-      expect((thenStepExecutions[0]?.input as JsonObject).message).toBe('Condition was true!');
+      expect((thenStepExecutions[0].input as JsonObject).message).toBe('Condition was true!');
     });
 
     it('should not execute elseStep when condition is true', async () => {
-      const elseStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'elseStep');
+      const elseStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'elseStep');
       expect(elseStepExecutions.length).toBe(0);
     });
 
     it('should execute finalStep after conditional branch', async () => {
-      const finalStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const finalStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(finalStepExecutions.length).toBe(1);
       expect(finalStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
@@ -164,33 +164,33 @@ steps:
     });
 
     it('should execute setupStep before condition', async () => {
-      const setupStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'setupStep');
+      const setupStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'setupStep');
       expect(setupStepExecutions.length).toBe(1);
       expect(setupStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('should not execute thenStep when condition is false', async () => {
-      const thenStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'thenStep');
+      const thenStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'thenStep');
       expect(thenStepExecutions.length).toBe(0);
     });
 
     it('should execute elseStep when condition is false', async () => {
-      const elseStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'elseStep');
+      const elseStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'elseStep');
       expect(elseStepExecutions.length).toBe(1);
       expect(elseStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
-      expect((elseStepExecutions[0]?.input as JsonObject).message).toBe('Condition was false!');
+      expect((elseStepExecutions[0].input as JsonObject).message).toBe('Condition was false!');
     });
 
     it('should execute finalStep after conditional branch', async () => {
-      const finalStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const finalStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(finalStepExecutions.length).toBe(1);
       expect(finalStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
@@ -257,24 +257,24 @@ steps:
     });
 
     it('should execute setupStep before condition', async () => {
-      const setupStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'setupStep');
+      const setupStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'setupStep');
       expect(setupStepExecutions.length).toBe(1);
       expect(setupStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('should not execute thenStep when condition is false', async () => {
-      const thenStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'thenStep');
+      const thenStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'thenStep');
       expect(thenStepExecutions.length).toBe(0);
     });
 
     it('should execute finalStep even when no branch executed', async () => {
-      const finalStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const finalStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(finalStepExecutions.length).toBe(1);
       expect(finalStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
@@ -347,25 +347,25 @@ steps:
     });
 
     it('should execute outer then branch', async () => {
-      const outerThenStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'outerThenStep');
+      const outerThenStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'outerThenStep');
       expect(outerThenStepExecutions.length).toBe(1);
       expect(outerThenStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('should execute inner then branch when nested condition is true', async () => {
-      const innerThenStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'innerThenStep');
+      const innerThenStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'innerThenStep');
       expect(innerThenStepExecutions.length).toBe(1);
       expect(innerThenStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('should not execute inner else branch when nested condition is true', async () => {
-      const innerElseStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'innerElseStep');
+      const innerElseStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'innerElseStep');
       expect(innerElseStepExecutions.length).toBe(0);
     });
   });

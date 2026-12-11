@@ -66,18 +66,18 @@ steps:
     });
 
     it('should execute firstConnectorStep successfully', async () => {
-      const firstStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'firstConnectorStep');
+      const firstStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'firstConnectorStep');
       expect(firstStepExecutions.length).toBe(1);
       expect(firstStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
       expect(firstStepExecutions[0].error).toBe(undefined);
     });
 
     it('should execute waitStep successfully', async () => {
-      const waitStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'waitStep');
+      const waitStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'waitStep');
       expect(waitStepExecutions.length).toBe(1);
       expect(waitStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
       expect(waitStepExecutions[0].error).toBe(undefined);
@@ -85,18 +85,18 @@ steps:
     });
 
     it('should execute lastConnectorStep successfully', async () => {
-      const lastStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'lastConnectorStep');
+      const lastStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'lastConnectorStep');
       expect(lastStepExecutions.length).toBe(1);
       expect(lastStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
       expect(lastStepExecutions[0].error).toBe(undefined);
     });
 
     it('should execute steps in correct order', async () => {
-      const allStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+      const allStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
 
       expect(allStepExecutions.length).toBe(3);
       expect(allStepExecutions[0].stepId).toBe('firstConnectorStep');
@@ -115,13 +115,13 @@ steps:
     });
 
     it('should wait for the specified duration between firstConnectorStep and lastConnectorStep', async () => {
-      const waitStepExecution = workflowRunFixture
-        .stepExecutions()
-        .find((se) => se.stepId === 'waitStep');
+      const waitStepExecution = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).find((se) => se.stepId === 'waitStep');
 
-      const lastStepExecution = workflowRunFixture
-        .stepExecutions()
-        .find((se) => se.stepId === 'lastConnectorStep');
+      const lastStepExecution = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).find((se) => se.stepId === 'lastConnectorStep');
 
       expect(waitStepExecution).toBeDefined();
       expect(lastStepExecution).toBeDefined();
@@ -179,27 +179,27 @@ steps:
     });
 
     it('should execute firstConnectorStep successfully before waiting', async () => {
-      const firstStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'firstConnectorStep');
+      const firstStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'firstConnectorStep');
       expect(firstStepExecutions.length).toBe(1);
       expect(firstStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
       expect(firstStepExecutions[0].error).toBe(undefined);
     });
 
     it('should have waitStep in waiting state', async () => {
-      const waitStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'waitStep');
+      const waitStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'waitStep');
       expect(waitStepExecutions.length).toBe(1);
       expect(waitStepExecutions[0].status).toBe(ExecutionStatus.WAITING);
       expect(waitStepExecutions[0].stepType).toBe('wait');
     });
 
     it('should not execute lastConnectorStep yet', async () => {
-      const lastStepExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'lastConnectorStep');
+      const lastStepExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'lastConnectorStep');
       expect(lastStepExecutions.length).toBe(0);
     });
 
@@ -261,9 +261,9 @@ steps:
       });
 
       it('should execute lastConnectorStep successfully after resume', async () => {
-        const lastStepExecutions = workflowRunFixture
-          .stepExecutions()
-          .filter((se) => se.stepId === 'lastConnectorStep');
+        const lastStepExecutions = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).filter((se) => se.stepId === 'lastConnectorStep');
         expect(lastStepExecutions.length).toBe(1);
         expect(lastStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
         expect(lastStepExecutions[0].error).toBe(undefined);
@@ -409,7 +409,9 @@ steps:
       const expectedDeadline = new Date(now.getTime() + (timeout ? 10 * 60_000 : 60 * 60_000));
       const scheduledRunAt = fixture.taskManagerMock.schedule.mock.calls.at(-1)?.[0]?.runAt;
       expect(scheduledRunAt?.getTime()).toBe(expectedDeadline.getTime());
-      const parkedPause = fixture.stepExecutions().find((step) => step.stepId === 'pause');
+      const parkedPause = Array.from(
+        fixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).find((step) => step.stepId === 'pause');
       expect(parkedPause?.state?.resumeAt).toBe(
         new Date(now.getTime() + 60 * 60_000).toISOString()
       );
@@ -419,13 +421,17 @@ steps:
         expect(await fixture.resumeWorkflow()).toEqual({ retryAt: expectedDeadline });
         expect(execution()?.status).toBe(ExecutionStatus.WAITING);
         expect(fixture.unsecuredActionsClientMock.execute).not.toHaveBeenCalled();
-        const pause = fixture.stepExecutions().find((step) => step.stepId === 'pause');
+        const pause = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+          (step) => step.stepId === 'pause'
+        );
         expect(pause?.status).toBe(ExecutionStatus.WAITING);
       }
 
       jest.setSystemTime(expectedDeadline);
       await fixture.resumeWorkflow();
-      const pause = fixture.stepExecutions().find((step) => step.stepId === 'pause');
+      const pause = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+        (step) => step.stepId === 'pause'
+      );
       if (!timeout) {
         expect(execution()?.status).toBe(ExecutionStatus.COMPLETED);
         expect(pause?.status).toBe(ExecutionStatus.COMPLETED);
@@ -468,9 +474,9 @@ steps:
     expect(execution()?.status).toBe(ExecutionStatus.WAITING);
     const scheduledRunAt = fixture.taskManagerMock.schedule.mock.calls.at(-1)?.[0]?.runAt;
     expect(scheduledRunAt?.getTime()).toBe(now.getTime() + 10 * 60_000);
-    const parkedPause = fixture
-      .stepExecutions()
-      .find((step) => step.stepId === 'pause' && step.stepType === 'wait');
+    const parkedPause = Array.from(
+      fixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).find((step) => step.stepId === 'pause' && step.stepType === 'wait');
     expect(parkedPause?.state?.resumeAt).toBe(new Date(now.getTime() + 60 * 60_000).toISOString());
 
     jest.setSystemTime(new Date(now.getTime() + 10 * 60_000));
@@ -481,9 +487,9 @@ steps:
       type: 'TimeoutError',
       message: 'Step execution exceeded the configured timeout of 10m.',
     });
-    const pause = fixture
-      .stepExecutions()
-      .find((step) => step.stepId === 'pause' && step.stepType === 'wait');
+    const pause = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+      (step) => step.stepId === 'pause' && step.stepType === 'wait'
+    );
     expect(pause?.status).toBe(ExecutionStatus.FAILED);
     expect(fixture.unsecuredActionsClientMock.execute).not.toHaveBeenCalled();
   });

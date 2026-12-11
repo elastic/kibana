@@ -18,7 +18,9 @@ const getExecution = (fixture: WorkflowRunFixture) =>
   fixture.workflowExecutionRepositoryMock.workflowExecutions.get('fake_workflow_execution_id');
 
 const stepExecutionsFor = (fixture: WorkflowRunFixture, stepId: string) =>
-  fixture.stepExecutions().filter((se) => se.stepId === stepId);
+  Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).filter(
+    (se) => se.stepId === stepId
+  );
 
 const stepOutput = <T>(fixture: WorkflowRunFixture, stepId: string): T =>
   stepExecutionsFor(fixture, stepId)[0]?.output as T;
@@ -96,7 +98,7 @@ steps:
     it('writes an index-aligned aggregate result on the parallel step', () => {
       const [parallelExecution] = stepExecutionsFor(workflowRunFixture, 'fanOut');
       expect(parallelExecution.status).toBe(ExecutionStatus.COMPLETED);
-      const output = parallelExecution?.output as {
+      const output = parallelExecution.output as {
         total: number;
         succeeded: number;
         failed: number;
@@ -388,7 +390,7 @@ steps:
 
     it('resolves steps.mark.output to the same branch execution', () => {
       const readBacks = stepExecutionsFor(workflowRunFixture, 'readBack').map(
-        (execution) => execution?.output as { myId: string; markValue: string }
+        (execution) => execution.output as { myId: string; markValue: string }
       );
       expect(readBacks).toHaveLength(items.length);
       readBacks.forEach(({ myId, markValue }) => {
@@ -448,7 +450,7 @@ steps:
 
     it('keeps the earlier fan-out output visible inside the later fan-out branches', () => {
       const reads = stepExecutionsFor(workflowRunFixture, 'readPrevious').map(
-        (execution) => (execution?.output as { got: string }).got
+        (execution) => (execution.output as { got: string }).got
       );
       expect(reads).toHaveLength(items.length);
       reads.forEach((got) => {
@@ -522,12 +524,7 @@ steps:
 
     it('resolves variables to the branch own data.set and keeps root variables visible', () => {
       const readBacks = stepExecutionsFor(workflowRunFixture, 'readBack').map(
-        (execution) =>
-          execution?.output as {
-            myId: string;
-            who: string;
-            rootOnly: string;
-          }
+        (execution) => execution.output as { myId: string; who: string; rootOnly: string }
       );
       expect(readBacks).toHaveLength(items.length);
       readBacks.forEach(({ myId, who, rootOnly }) => {
@@ -538,7 +535,7 @@ steps:
 
     it('keeps an earlier fan-out branch variable visible inside a later fan-out', () => {
       const reads = stepExecutionsFor(workflowRunFixture, 'readPrevious').map(
-        (execution) => (execution?.output as { got: string }).got
+        (execution) => (execution.output as { got: string }).got
       );
       expect(reads).toHaveLength(items.length);
       reads.forEach((got) => {
@@ -941,7 +938,7 @@ steps:
     it('writes a name-keyed aggregate result on the parallel step', () => {
       const [parallelExecution] = stepExecutionsFor(workflowRunFixture, 'enrich');
       expect(parallelExecution.status).toBe(ExecutionStatus.COMPLETED);
-      const output = parallelExecution?.output as {
+      const output = parallelExecution.output as {
         total: number;
         succeeded: number;
         failed: number;
@@ -955,7 +952,7 @@ steps:
 
     it('also exposes a `branches.<name>` keyed projection (#17834 contract)', () => {
       const [parallelExecution] = stepExecutionsFor(workflowRunFixture, 'enrich');
-      const output = parallelExecution?.output as {
+      const output = parallelExecution.output as {
         branches: Record<string, { status: string; output?: unknown; error?: unknown }>;
       };
       expect(Object.keys(output.branches).sort()).toEqual(['geo', 'scan']);
@@ -1170,7 +1167,7 @@ steps:
     it('renders {{ foreach.item }} from the enclosing foreach in every branch', () => {
       for (const stepId of ['readLeft', 'readRight']) {
         const reads = stepExecutionsFor(workflowRunFixture, stepId).map(
-          (execution) => (execution?.output as { got: string }).got
+          (execution) => (execution.output as { got: string }).got
         );
         expect(reads).toEqual(['x', 'y']);
       }
@@ -1232,7 +1229,7 @@ steps:
 
       it('still exposes the aggregate on the failed step (failed status, skipped branches)', () => {
         const [parallel] = stepExecutionsFor(workflowRunFixture, 'fanOut');
-        const output = parallel?.output as {
+        const output = parallel.output as {
           total: number;
           succeeded: number;
           failed: number;
@@ -1268,7 +1265,7 @@ steps:
 
       it('aggregate output reports every branch failed', () => {
         const [parallel] = stepExecutionsFor(workflowRunFixture, 'fanOut');
-        const output = parallel?.output as {
+        const output = parallel.output as {
           total: number;
           succeeded: number;
           failed: number;
@@ -1355,7 +1352,7 @@ ${memoryStep}
     it('completes the parallel step while reporting the failed branch', () => {
       const [parallel] = stepExecutionsFor(workflowRunFixture, 'materialize_workspaces');
       expect(parallel.status).toBe(ExecutionStatus.COMPLETED);
-      expect(parallel?.output as unknown as SettledAggregateOutput).toMatchObject({
+      expect(parallel.output as unknown as SettledAggregateOutput).toMatchObject({
         total: 3,
         succeeded: 2,
         failed: 1,
@@ -1416,13 +1413,13 @@ ${memoryStep}
     it('completes the parallel step while reporting the timed-out branch', () => {
       const [parallel] = stepExecutionsFor(workflowRunFixture, 'materialize_workspaces');
       expect(parallel.status).toBe(ExecutionStatus.COMPLETED);
-      expect(parallel?.output as unknown as SettledAggregateOutput).toMatchObject({
+      expect(parallel.output as unknown as SettledAggregateOutput).toMatchObject({
         total: 3,
         succeeded: 2,
         failed: 1,
         status: 'failed',
       });
-      const aggregate = parallel?.output as unknown as SettledAggregateOutput;
+      const aggregate = parallel.output as unknown as SettledAggregateOutput;
       expect(aggregate.branches?.memory.status).toBe('timed_out');
       expect(aggregate.branches?.cortex.status).toBe('completed');
       expect(aggregate.branches?.decision_trees.status).toBe('completed');

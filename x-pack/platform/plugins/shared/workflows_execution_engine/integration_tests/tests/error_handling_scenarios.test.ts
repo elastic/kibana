@@ -67,13 +67,13 @@ steps:
     });
 
     it('executes failing step 3 times (1 initial + 2 retries)', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter(
-          (se) =>
-            se.stepId === 'failingStep' &&
-            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-        );
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter(
+        (se) =>
+          se.stepId === 'failingStep' &&
+          se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+      );
       expect(executions.length).toBe(3);
       executions.forEach((se) => {
         expect(se.status).toBe(ExecutionStatus.FAILED);
@@ -82,9 +82,9 @@ steps:
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
@@ -133,16 +133,16 @@ steps:
     });
 
     it('executes fallback step once', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'fallbackStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'fallbackStep');
       expect(executions.length).toBe(1);
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
@@ -185,22 +185,22 @@ steps:
     });
 
     it('marks timed-out step as FAILED with TimeoutError', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter(
-          (se) =>
-            se.stepId === 'timeoutStep' &&
-            se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
-        );
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter(
+        (se) =>
+          se.stepId === 'timeoutStep' &&
+          se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
+      );
       expect(executions.length).toBe(1);
       expect(executions[0].status).toBe(ExecutionStatus.FAILED);
       expect(executions[0].error).toEqual(TIMEOUT_ERROR);
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
@@ -247,13 +247,13 @@ steps:
     });
 
     it('executes timeout step twice (1 initial + 1 retry)', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter(
-          (se) =>
-            se.stepId === 'timeoutStep' &&
-            se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
-        );
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter(
+        (se) =>
+          se.stepId === 'timeoutStep' &&
+          se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
+      );
       expect(executions.length).toBe(2);
       executions.forEach((se) => {
         expect(se.status).toBe(ExecutionStatus.FAILED);
@@ -262,9 +262,9 @@ steps:
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
@@ -311,30 +311,30 @@ steps:
     });
 
     it('executes fallback step once', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'fallbackStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'fallbackStep');
       expect(executions.length).toBe(1);
       expect(executions[0].status).toBe(ExecutionStatus.COMPLETED);
       expect(executions[0].error).toBe(undefined);
     });
 
     it('executes final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(1);
       expect(executions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('records TimeoutError on each timeout step execution', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter(
-          (se) =>
-            se.stepId === 'timeoutStep' &&
-            se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
-        );
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter(
+        (se) =>
+          se.stepId === 'timeoutStep' &&
+          se.stepType === FakeConnectors.slow_3sec_inference.actionTypeId
+      );
       expect(executions.length).toBe(2);
       executions.forEach((se) => {
         expect(se.status).toBe(ExecutionStatus.FAILED);
@@ -391,17 +391,17 @@ steps:
     });
 
     it('executes fallback step once', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'fallbackStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'fallbackStep');
       expect(executions.length).toBe(1);
       expect(executions[0].status).toBe(ExecutionStatus.COMPLETED);
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
@@ -453,16 +453,16 @@ steps:
     });
 
     it('executes failing step 3 times then fallback once', () => {
-      const failingExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter(
-          (se) =>
-            se.stepId === 'failingStep' &&
-            se.stepType === FakeConnectors.constantlyFailing.actionTypeId
-        );
-      const fallbackExecutions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'fallbackStep');
+      const failingExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter(
+        (se) =>
+          se.stepId === 'failingStep' &&
+          se.stepType === FakeConnectors.constantlyFailing.actionTypeId
+      );
+      const fallbackExecutions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'fallbackStep');
       expect(failingExecutions.length).toBe(3);
       expect(fallbackExecutions.length).toBe(1);
       failingExecutions.forEach((se) => {
@@ -473,9 +473,9 @@ steps:
     });
 
     it('does not execute final step', () => {
-      const executions = workflowRunFixture
-        .stepExecutions()
-        .filter((se) => se.stepId === 'finalStep');
+      const executions = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).filter((se) => se.stepId === 'finalStep');
       expect(executions.length).toBe(0);
     });
   });
