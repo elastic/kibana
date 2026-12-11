@@ -14,8 +14,7 @@
       "inspector",
       "uiActions",
       "savedObjectsFinder",
-      "savedObjectsManagement",
-      "contentManagement"
+      "savedObjectsManagement"
     ],
     "optionalPlugins": ["licensing", "savedObjectsTaggingOss", "usageCollection"],
     "requiredBundles": ["kibanaReact", "unifiedSearch"],

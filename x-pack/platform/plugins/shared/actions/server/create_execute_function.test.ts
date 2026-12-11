@@ -1489,9 +1489,8 @@ describe('bulkExecute()', () => {
     `);
   });
 
-  test('does not validate params or resolve a schema when enqueueing', async () => {
+  test('does not validate params when enqueueing', async () => {
     const parse = jest.fn();
-    const resolveSchema = jest.fn();
     const customValidator = jest.fn();
     const actionTypeRegistry = actionTypeRegistryMock.create();
     actionTypeRegistry.get.mockReturnValue({
@@ -1502,7 +1501,7 @@ describe('bulkExecute()', () => {
       validate: {
         config: { schema: { parse } },
         secrets: { schema: { parse } },
-        params: { schema: { parse }, resolveSchema, customValidator },
+        params: { schema: { parse }, customValidator },
       },
       executor: jest.fn(),
     });
@@ -1544,7 +1543,6 @@ describe('bulkExecute()', () => {
 
     expect(mockTaskManager.bulkSchedule).toHaveBeenCalledTimes(1);
     expect(parse).not.toHaveBeenCalled();
-    expect(resolveSchema).not.toHaveBeenCalled();
     expect(customValidator).not.toHaveBeenCalled();
   });
 
