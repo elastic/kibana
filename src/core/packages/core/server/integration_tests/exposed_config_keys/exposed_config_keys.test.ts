@@ -214,6 +214,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.fleet.enableExperimental (array?)',
   'xpack.fleet.experimentalFeatures (record?)',
   'xpack.fleet.internal.activeAgentsSoftLimit (number?)',
+  'xpack.fleet.internal.allowOtlpManagedEndpoint (boolean?)',
   'xpack.fleet.internal.excludeDataStreamTypes (array?)',
   'xpack.fleet.internal.fleetServerStandalone (boolean?)',
   'xpack.fleet.internal.onlyAllowAgentUpgradeToKnownVersions (boolean?)',

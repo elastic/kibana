@@ -149,6 +149,65 @@ describe('buildLogsExtractionEsqlQuery', () => {
     expect(query).not.toMatch(/= MV_SLICE\(/);
   });
 
+  describe('final KEEP only carries extraction-owned columns', () => {
+    it.each(Object.values(EntityType.enum))(
+      '%s: managed fields read through the join are never kept, so they cannot be written back',
+      (type) => {
+        const entityDefinition = getEntityDefinition(type, 'default');
+        const query = buildLogsExtractionEsqlQuery({
+          indexPatterns: ['test-index-*'],
+          latestIndex: 'latest-index',
+          entityDefinition,
+          docsLimit: 100,
+          fromDateISO: '2022-01-01T00:00:00.000Z',
+          toDateISO: '2022-01-01T23:59:59.999Z',
+        });
+        const kept = query
+          .split('| KEEP ')[1]
+          .split(',\n')
+          .map((column) => column.trim());
+
+        const { fields } = entityDefinition.extraction;
+        const managed = fields
+          .filter(({ retention }) => retention.operation === 'managed')
+          .map(({ destination }) => destination);
+        const extractionOwned = fields
+          .filter(({ retention }) => retention.operation !== 'managed')
+          .map(({ destination }) => destination);
+
+        // sanity: the definition really has managed fields (risk, watchlists, ...)
+        expect(managed.length).toBeGreaterThan(0);
+        expect(kept.filter((column) => column.includes('*'))).toEqual([]);
+        expect(kept.filter((column) => managed.includes(column))).toEqual([]);
+        expect(kept).toEqual(
+          expect.arrayContaining(['@timestamp', 'entity.id', 'entity.name', ...extractionOwned])
+        );
+      }
+    );
+
+    it.each(Object.values(EntityType.enum))(
+      '%s: the stored content hash is kept, with a null placeholder before the join for an older index',
+      async (type) => {
+        const query = buildLogsExtractionEsqlQuery({
+          indexPatterns: ['test-index-*'],
+          latestIndex: 'latest-index',
+          entityDefinition: getEntityDefinition(type, 'default'),
+          docsLimit: 100,
+          fromDateISO: '2022-01-01T00:00:00.000Z',
+          toDateISO: '2022-01-01T23:59:59.999Z',
+        });
+        const placeholder = '| EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)';
+
+        expect(query.indexOf(placeholder)).toBeGreaterThan(query.indexOf('| STATS'));
+        expect(query.indexOf(placeholder)).toBeLessThan(query.indexOf('LOOKUP JOIN'));
+        expect(query.slice(query.indexOf('| KEEP '))).toContain(
+          'entity.EngineMetadata.ExtractionContentHash'
+        );
+        await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
+      }
+    );
+  });
+
   describe('single-mode guard: the process split must not reach the single process', () => {
     it.each(Object.values(EntityType.enum))(
       '%s: single mode renders no extraction gate',
@@ -289,16 +348,22 @@ describe('buildLogsExtractionEsqlQuery', () => {
     it('sets user.entity.id to null right before the join so an unmapped lookup column resolves', async () => {
       const query = buildFor('user');
 
-      const placeholder =
-        '| EVAL user.entity.id = TO_STRING(null)\n| LOOKUP JOIN _coordinator:latest-index';
+      const placeholder = '| EVAL user.entity.id = TO_STRING(null)';
       expect(query).toContain(placeholder);
       expect(query.indexOf(placeholder)).toBeGreaterThan(query.indexOf('| STATS'));
-      expect(query.split('TO_STRING(null)')).toHaveLength(2);
+      expect(query.indexOf(placeholder)).toBeLessThan(
+        query.indexOf('| LOOKUP JOIN _coordinator:latest-index')
+      );
+      // user.entity.id plus the extraction content hash placeholder
+      expect(query.split('TO_STRING(null)')).toHaveLength(3);
       await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
     });
 
     it('adds no placeholder to a definition that does not store the field', () => {
-      expect(buildFor('host')).not.toContain('TO_STRING(null)');
+      const query = buildFor('host');
+      expect(query).not.toContain('user.entity.id = TO_STRING(null)');
+      // only the extraction content hash placeholder
+      expect(query.split('TO_STRING(null)')).toHaveLength(2);
     });
   });
 
@@ -331,5 +396,33 @@ describe('buildLogsExtractionEsqlQuery', () => {
     expect(lookupIdx).toBeGreaterThan(statsIdx);
     expect(afterStatsEvalIdx).toBeGreaterThan(lookupIdx);
     expect(mergeCoalesceIdx).toBeGreaterThan(afterStatsEvalIdx);
+  });
+  describe('change detection columns', () => {
+    const build = (type: EntityType) =>
+      buildLogsExtractionEsqlQuery({
+        indexPatterns: ['test-index-*'],
+        latestIndex: 'latest-index',
+        entityDefinition: getEntityDefinition(type, 'default'),
+        docsLimit: 10000,
+        fromDateISO: '2022-01-01T00:00:00.000Z',
+        toDateISO: '2022-01-01T23:59:59.999Z',
+      });
+
+    it.each(Object.values(EntityType.enum))(
+      '%s: reads the stored timestamps right after the join, before the merge, and keeps them',
+      async (type) => {
+        const query = build(type);
+
+        const joinIdx = query.indexOf('LOOKUP JOIN');
+        const carryIdx = query.indexOf(
+          '| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen'
+        );
+        expect(carryIdx).toBeGreaterThan(joinIdx);
+        expect(carryIdx).toBeLessThan(query.indexOf('@timestamp = recent.timestamp'));
+        expect(query.slice(query.indexOf('| KEEP'))).toContain('stored_timestamp');
+        expect(query.slice(query.indexOf('| KEEP'))).toContain('stored_last_seen');
+        await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
+      }
+    );
   });
 });

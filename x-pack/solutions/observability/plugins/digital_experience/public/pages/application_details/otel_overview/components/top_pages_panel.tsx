@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -31,6 +31,9 @@ import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import { useCreateAlert } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
+import { PageSloCell } from '../../../slos/application_slo_chips';
+import type { DigitalExperienceSlo } from '../../../slos/slo_items';
+import { useSlos } from '../../../slos/slo_context';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', {
   defaultMessage: 'Top pages',
@@ -58,6 +61,12 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.
   defaultMessage: 'No page loads in this time range.',
 });
 
+const NO_SLOS: readonly DigitalExperienceSlo[] = [];
+
+const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloLabel', {
+  defaultMessage: 'SLOs',
+});
+
 /** The pages' load time is the 75th percentile, whatever the Overview's percentile. */
 const TOP_PAGES_PERCENTILE = 75;
 
@@ -71,6 +80,7 @@ export function TopPagesPanel({
   selectedUrls,
   onSelectPage,
   alertContext,
+  slos = NO_SLOS,
 }: {
   pages: TopPage[];
   isLoading: boolean;
@@ -79,9 +89,18 @@ export function TopPagesPanel({
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  /** The SLOs of the application, whose status of a page is shown on its row. */
+  slos?: readonly DigitalExperienceSlo[];
 }) {
   const { formatNumber } = useFormatters();
   const { canManageRules } = useCreateAlert();
+  const { canWriteSlos, reportPageCount } = useSlos();
+  const serviceName = alertContext?.serviceName;
+  useEffect(() => {
+    if (serviceName && !isLoading) {
+      reportPageCount(serviceName, pages.length);
+    }
+  }, [serviceName, isLoading, pages.length, reportPageCount]);
 
   const vitalColumn = (
     field: 'lcpP75Ms' | 'inpP75Ms' | 'clsP75',
@@ -164,6 +183,20 @@ export function TopPagesPanel({
         return jsErrors === null ? <EmptyCellValue /> : formatNumber(jsErrors);
       },
     },
+    ...(alertContext && (slos.length > 0 || canWriteSlos)
+      ? [
+          {
+            name: SLO_LABEL,
+            render: (page: TopPage) => (
+              <PageSloCell
+                slos={slos}
+                pageUrl={page.url}
+                prefill={{ serviceName: alertContext.serviceName }}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(canManageRules && alertContext
       ? [
           {
