@@ -66,6 +66,7 @@ const ebtAction = {
   onboarding: {
     COPY_PROMPT: 'copy_prompt',
     SELECT_AGENT_TAB: 'select_agent_tab',
+    SAVE_CHAT_AGENTS: 'save_chat_agents',
   },
   setupWizard: {
     CONTINUE: 'setup_wizard_continue',

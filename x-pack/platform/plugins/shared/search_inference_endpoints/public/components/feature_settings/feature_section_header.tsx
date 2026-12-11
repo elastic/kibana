@@ -20,7 +20,7 @@ export const FeatureSectionHeader: React.FC<FeatureSectionHeaderProps> = ({
   isTechPreview,
   isBeta,
 }) => (
-  <EuiFlexGroup responsive={false}>
+  <EuiFlexGroup alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiTitle size="s">
         <h3>{parentName}</h3>

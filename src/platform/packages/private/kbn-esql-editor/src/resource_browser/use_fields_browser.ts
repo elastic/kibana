@@ -9,13 +9,14 @@
 
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
 import type { monaco } from '@kbn/code-editor';
-import { BROWSER_POPOVER_WIDTH, DataSourceSelectionChange } from '@kbn/esql-resource-browser';
+import { DataSourceSelectionChange } from '@kbn/esql-resource-browser';
 import {
+  getBrowserPopoverPosition,
   getLocatedSourceItemsFromQuery,
   getQueryWithoutLastPipe,
   getRangeFromOffsets,
 } from './utils';
-import { BROWSER_POPOVER_VERTICAL_OFFSET, DEFAULT_FIELDS_BROWSER_INDEX } from './constants';
+import { DEFAULT_FIELDS_BROWSER_INDEX } from './constants';
 import type { BrowserPopoverPosition } from './types';
 import {
   ResourceBrowserType,
@@ -56,22 +57,8 @@ export function useFieldsBrowser({
     const editor = editorRef.current;
     if (!editor) return;
 
-    const cursorPosition = editor.getPosition();
-    if (!cursorPosition) return;
-
-    const editorCoords = editor.getDomNode()?.getBoundingClientRect();
-    const editorPosition = editor.getScrolledVisiblePosition(cursorPosition);
-    if (!editorCoords || !editorPosition) return;
-
-    const absoluteTop =
-      editorCoords.top + (editorPosition.top ?? 0) + BROWSER_POPOVER_VERTICAL_OFFSET;
-    let absoluteLeft = editorCoords.left + (editorPosition.left ?? 0);
-
-    if (absoluteLeft > editorCoords.width) {
-      absoluteLeft = absoluteLeft - BROWSER_POPOVER_WIDTH;
-    }
-
-    setBrowserPopoverPosition({ top: absoluteTop, left: absoluteLeft });
+    const position = getBrowserPopoverPosition(editor);
+    if (position) setBrowserPopoverPosition(position);
   }, [editorRef]);
 
   const openFieldsBrowser = useCallback(

@@ -70,6 +70,6 @@ export interface StepResult {
 
 /** Phase 2 scoring summary with optional skip reason. */
 export interface ResolutionStepResult extends StepResult {
-  skippedReason?: 'lookup_empty';
+  skippedReason?: 'no_alias_groups';
   scores: Record<string, number>;
 }
