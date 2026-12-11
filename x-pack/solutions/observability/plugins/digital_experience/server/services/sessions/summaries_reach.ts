@@ -17,6 +17,7 @@ import { describeError } from '../../lib/helpers/errors';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
+  sessionsWaitSecondsOf,
   type SessionsPlatform,
 } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
@@ -74,7 +75,10 @@ export const getSummariesReach = async (
     const summarizedFrom = Date.parse(state.summarizedFrom ?? '');
     return {
       until,
-      lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
+      // The ingest watermark may leave the summaries a little further behind.
+      lagThresholdMs:
+        sessionsLagThresholdSeconds(task?.schedule?.interval, sessionsWaitSecondsOf(platform)) *
+        1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
       from: sessionsSummariesFrom(oldestWeek),
       summarizedFrom: Number.isNaN(summarizedFrom)

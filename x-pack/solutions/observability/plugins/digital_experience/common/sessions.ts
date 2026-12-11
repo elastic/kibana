@@ -429,11 +429,14 @@ export const validateSessionsConcurrency = (value: number): string | undefined =
     : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
 
 /**
- * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
- * less than five minutes.
+ * Lag after which the summaries count as lagging: three missed runs plus how far behind the task
+ * may wait for events (the sync delay, or longer for a lagging ingest pipeline), and never less
+ * than five minutes.
  */
-export const sessionsLagThresholdSeconds = (frequency: string | null | undefined): number =>
-  Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + SESSIONS_SYNC_DELAY_SECONDS);
+export const sessionsLagThresholdSeconds = (
+  frequency: string | null | undefined,
+  waitSeconds: number = SESSIONS_SYNC_DELAY_SECONDS
+): number => Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + waitSeconds);
 
 export interface SessionUserAgent {
   browser: string | null;

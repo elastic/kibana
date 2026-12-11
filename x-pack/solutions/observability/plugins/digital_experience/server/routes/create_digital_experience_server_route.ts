@@ -15,6 +15,7 @@ import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { DIGITAL_EXPERIENCE_ENABLED_FLAG } from '../../common/feature_flags';
 import type { SessionsSettings } from '../../common/sessions';
 import type { SessionsSetUpBackoff } from '../services/sessions/sessions_set_up_backoff';
+import type { AlertsServices } from '../services/alerts/alerts_service';
 import type { ScheduledReportsWorkflowsServices } from '../lib/report/scheduled_reports_service';
 import { describeError, toClientError } from '../lib/helpers/errors';
 
@@ -40,6 +41,7 @@ export interface DigitalExperienceRouteHandlerResources extends DefaultRouteHand
   getSessionsSettings: () => Promise<SessionsSettings>;
   getSessionsServices: () => Promise<SessionsServices>;
   getScheduledReportsServices: () => Promise<ScheduledReportsWorkflowsServices>;
+  getAlertsServices: () => Promise<AlertsServices>;
   sessionsSetUpBackoff: SessionsSetUpBackoff;
   /**
    * Whether this is a serverless project with cross-project search (CPS) on: its views then read

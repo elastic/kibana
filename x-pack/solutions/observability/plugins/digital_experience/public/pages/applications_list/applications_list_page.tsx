@@ -38,6 +38,7 @@ import {
 } from '../../ebt_constants';
 import { MobileSummariesCallout } from '../application_details/mobile_overview/mobile_summaries_callout';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { useCreateAlert } from '../alerts/create_alert_context';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
 import { useEnvironment } from '../../hooks/use_environment';
@@ -393,11 +394,23 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
+  const { canReadAlerts } = useCreateAlert();
+  const { value: activeAlertsResponse, refresh: refreshActiveAlerts } = useAbortableAsync(
+    async ({ signal }) =>
+      canReadAlerts
+        ? apiClient.fetch('GET /internal/digital_experience/alerts/active', { signal })
+        : undefined,
+    [apiClient, canReadAlerts],
+    { unsetValueOnError: true }
+  );
+  const activeAlertCounts = activeAlertsResponse?.countsByServiceName;
+
   const refreshAll = useCallback(() => {
     refresh();
     refreshIngest();
+    refreshActiveAlerts();
     refreshSessionsStatus();
-  }, [refresh, refreshIngest, refreshSessionsStatus]);
+  }, [refresh, refreshIngest, refreshActiveAlerts, refreshSessionsStatus]);
   // A filter in the URL is ignored where its control isn't shown, so it can't hide rows, narrow the
   // other tab's count or follow its links: the source only on the Web tab (and not on serverless),
   // the platform only on the Mobile tab, whatever a shared link or a link back carries.
@@ -716,6 +729,7 @@ export function ApplicationsListPage() {
             isLoading={isLoading}
             noItemsMessage={getMobileNoItemsMessage()}
             ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         ) : (
           <WebApplicationsTable
@@ -726,6 +740,7 @@ export function ApplicationsListPage() {
             visibleColumns={visibleColumns}
             onShowClassicData={showClassicData}
             ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         )}
       </EuiPageSection>
