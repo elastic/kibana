@@ -1,5 +1,5 @@
 {
-  "sha1": "a574b6c7abe23347e88cdf5dc2658131911577f6",
+  "sha1": "e26cafd10a796c70481dfa5020fe4350fb4c36ed",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -376,6 +376,266 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_platform_engineer.spec.ts",
         "line": 53,
         "column": 17
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-429f741c42d3ccf",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 39,
+        "column": 52
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-f92c25a605e371c",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-4baaedc8218137a",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-b57608b62f66d6c",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-93d858ef7d8022b",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-4afa69f50cc4b61",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-b650aa8d7cc2ffc",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-70a931289243a35",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-ebae950b0baf877",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst shows no privileges on /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 45,
+        "column": 9
+      }
+    },
+    {
+      "id": "5898ebe1f11b8a5-2b5fe6f3c077e8d",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t1_analyst is denied the Fleet app",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t1_analyst.spec.ts",
+        "line": 50,
+        "column": 15
+      }
+    },
+    {
+      "id": "1461a06a7616160-31d9046844cd978",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 40,
+        "column": 17
+      }
+    },
+    {
+      "id": "1461a06a7616160-aced6974c0ad53f",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-1020af3c7d7f5c5",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-c6fa81b6196a7b8",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-d6d1922babde20a",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-4fbd53380d4cdc1",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-005680e6e6cbe80",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-f9f8a516d4f8c20",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-ba1e7ce4fb662ed",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst shows no privileges on /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 45,
+        "column": 22
+      }
+    },
+    {
+      "id": "1461a06a7616160-448828f2f13cf70",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as t2_analyst is denied the Fleet app",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_t2_analyst.spec.ts",
+        "line": 50,
+        "column": 87
       }
     },
     {

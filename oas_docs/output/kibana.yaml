@@ -72651,7 +72651,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -72758,7 +72758,7 @@ paths:
                     type: object
                     properties:
                       endpoints:
-                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                         items:
                           additionalProperties: false
                           type: object
@@ -72831,7 +72831,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -72892,7 +72892,7 @@ paths:
                     error: Bad Request
                     message: Invalid inference settings
                     statusCode: 400
-          description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+          description: The request has an unknown feature_id, a feature with no models, the same feature or model listed twice, or a reasoning effort the model does not support.
         '409':
           content:
             application/json:
@@ -72992,7 +72992,7 @@ paths:
               type: object
               properties:
                 endpoints:
-                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                   items:
                     additionalProperties: false
                     type: object
@@ -73058,7 +73058,7 @@ paths:
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. A request with an empty list is rejected.
                           items:
                             additionalProperties: false
                             type: object
@@ -73119,7 +73119,7 @@ paths:
                     error: Bad Request
                     message: Invalid inference settings
                     statusCode: 400
-          description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+          description: The feature_id is unknown, the model list is empty, a model is listed twice, or a reasoning effort is not supported by the model.
         '409':
           content:
             application/json:
