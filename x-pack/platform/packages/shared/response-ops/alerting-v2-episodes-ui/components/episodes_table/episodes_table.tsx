@@ -582,6 +582,7 @@ export const EpisodesTable = ({
               actions={actions}
               getRuleDetailsHref={(ruleId) => getRuleDetailsHref(ruleId) ?? ''}
               getEpisodeDetailsHref={getEpisodeDetailsHref}
+              showStartInvestigation
               services={{
                 agentBuilder: services.agentBuilder,
                 application: services.application,

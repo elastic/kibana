@@ -20,6 +20,7 @@ import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { EDIT_EPISODE_ASSIGNEE_ACTION_ID } from '../../actions/edit_assignee';
 import { useInvalidateEpisodeQueries } from '../../hooks/use_invalidate_episode_queries';
 import { useEpisodeDetailsHeaderData } from '../../hooks/use_episode_details_header_data';
+import { useStartEpisodeInvestigation } from '../../hooks/use_start_episode_investigation';
 import { isRuleLoaded } from '../../types/rule_state';
 import { isEpisodeSnoozed } from '../../utils/is_episode_snoozed';
 import { isSupportedEpisodeSeverity, normalizeEpisodeSeverity } from '../severity/severity_utils';
@@ -158,6 +159,11 @@ export interface AlertEpisodeDetailsFlyoutProps {
    * such as a chart, so the page and the flyout stay as they are.
    */
   openDetailsInNewTab?: boolean;
+  /**
+   * Adds a "Start investigation" action to the footer, shown when investigations are available.
+   * Off by default: a host that already is an investigation has no use for it.
+   */
+  showStartInvestigation?: boolean;
 }
 
 /**
@@ -174,8 +180,18 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   getRuleDetailsHref,
   getEpisodeDetailsHref,
   openDetailsInNewTab,
+  showStartInvestigation = false,
 }: AlertEpisodeDetailsFlyoutProps) => {
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
+  const {
+    isAvailable: isStartInvestigationAvailable,
+    status: startInvestigationStatus,
+    start: startInvestigation,
+  } = useStartEpisodeInvestigation({
+    http: services.http,
+    episodeIds: [episodeId],
+    enabled: showStartInvestigation,
+  });
 
   const {
     isLoading,
@@ -598,6 +614,23 @@ export const AlertEpisodeDetailsFlyoutContent = ({
       </FlyoutTemplate.Body>
 
       <FlyoutTemplate.Footer data-test-subj={FLYOUT_FOOTER_TEST_SUBJ}>
+        {isStartInvestigationAvailable && (
+          <FlyoutTemplate.Footer.SecondaryAction
+            iconType="search"
+            label={
+              startInvestigationStatus === 'started'
+                ? i18n.FLYOUT_INVESTIGATION_STARTED
+                : i18n.FLYOUT_START_INVESTIGATION
+            }
+            tooltip={
+              startInvestigationStatus === 'failed' ? i18n.FLYOUT_INVESTIGATION_FAILED : undefined
+            }
+            isLoading={startInvestigationStatus === 'starting'}
+            isDisabled={startInvestigationStatus === 'started'}
+            onClick={startInvestigation}
+            data-test-subj="alertingV2EpisodeFlyoutStartInvestigationButton"
+          />
+        )}
         {isAddToChatAvailable && (
           <FlyoutTemplate.Footer.SecondaryAction
             variant="ai"

@@ -10,11 +10,11 @@ import type { EsqlEventAnnotationConfig } from '@kbn/event-annotation-common';
 import {
   EPISODE_ANNOTATIONS,
   EPISODE_END_COLUMN,
-  EPISODE_EXTRA_COLUMNS,
+  EPISODE_DISPLAY_EXTRA_COLUMNS,
   EPISODE_RECOVERED_COLUMN,
   EPISODE_START_COLUMN,
-  RULE_ID_COLUMN,
-  buildEpisodesQuery,
+  RULE_DISPLAY_COLUMN,
+  buildEpisodesDisplayQuery,
   getAlertEpisodesGroupId,
 } from '../../../../common/alert_episode_annotations';
 
@@ -39,8 +39,8 @@ export interface AnnotationGroup {
  */
 export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
   const idPrefix = getAlertEpisodesGroupId(spaceId);
-  const query = { esql: buildEpisodesQuery({ spaceId }) };
-  const extraColumns = [...EPISODE_EXTRA_COLUMNS];
+  const query = { esql: buildEpisodesDisplayQuery({ spaceId }) };
+  const extraColumns = [...EPISODE_DISPLAY_EXTRA_COLUMNS];
   const { episode, started, ended } = EPISODE_ANNOTATIONS;
   return {
     attributes: {
@@ -58,7 +58,7 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
           query,
           timeColumn: EPISODE_START_COLUMN,
           endTimeColumn: EPISODE_END_COLUMN,
-          textColumn: RULE_ID_COLUMN,
+          textColumn: RULE_DISPLAY_COLUMN,
           extraColumns,
           color: episode.color,
           outside: false,
@@ -70,7 +70,7 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
           label: started.label,
           query,
           timeColumn: EPISODE_START_COLUMN,
-          textColumn: RULE_ID_COLUMN,
+          textColumn: RULE_DISPLAY_COLUMN,
           extraColumns,
           icon: started.icon,
           color: started.color,
@@ -84,7 +84,7 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
           label: ended.label,
           query,
           timeColumn: EPISODE_RECOVERED_COLUMN,
-          textColumn: RULE_ID_COLUMN,
+          textColumn: RULE_DISPLAY_COLUMN,
           extraColumns,
           icon: ended.icon,
           color: ended.color,

@@ -20,6 +20,7 @@ import {
   EPISODE_STATE_COLUMN,
   EPISODE_TOOLTIP_COLUMNS,
   RULE_ID_COLUMN,
+  restoreEpisodeColumnNames,
   type EpisodeAnnotationKind,
 } from '../../../common/alert_episode_annotations';
 
@@ -56,7 +57,7 @@ const isEpisodeAnnotation = ({ groupId }: AnnotationClickDatum): boolean =>
   groupId?.startsWith(ALERT_EPISODES_GROUP_ID_PREFIX) ?? false;
 
 const toClickedEpisode = ({
-  extras = {},
+  extras: annotationExtras = {},
   label,
   time,
   endTime,
@@ -64,6 +65,8 @@ const toClickedEpisode = ({
   color,
   type,
 }: AnnotationClickDatum): ClickedEpisode | undefined => {
+  // The library group's columns carry display names; the rest of the code reads column names
+  const extras = restoreEpisodeColumnNames(annotationExtras);
   const id = extras[EPISODE_ID_COLUMN];
   if (typeof id !== 'string') {
     return undefined;

@@ -45,6 +45,7 @@ import {
 } from './lib/alert_episode_annotations/annotation_click_action';
 import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
 import { createAlertEpisodesGroupExtension } from './lib/alert_episode_annotations/annotation_group_extension';
+import { fetchEpisodeInvestigations } from './lib/alert_episode_annotations/fetch_episode_investigations';
 import { fetchRulesByIds } from '@kbn/alerting-v2-episodes-ui/apis/fetch_rules_by_ids';
 import { createAlertEpisodesOverlayProvider } from './lib/alert_episode_annotations/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
@@ -169,6 +170,7 @@ const createEpisodesClickHandler = (
             filters: { queryString: getEpisodesQueryString(click.episodeIds) },
           }),
         getRuleNames: (ruleIds) => getRuleNames(coreStart.http, ruleIds),
+        getInvestigations: (episodeIds) => fetchEpisodeInvestigations(coreStart.http, episodeIds),
       })
     );
   };

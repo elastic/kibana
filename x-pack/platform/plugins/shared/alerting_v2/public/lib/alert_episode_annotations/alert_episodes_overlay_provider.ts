@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import moment from 'moment';
 import type { KibanaExecutionContext } from '@kbn/core/public';
 import type { LensXYOverlayDatum, LensXYOverlayProvider } from '@kbn/lens-common';
 import {
@@ -12,7 +13,8 @@ import {
   EPISODE_END_COLUMN,
   EPISODE_RECOVERED_COLUMN,
   EPISODE_START_COLUMN,
-  EPISODE_TOOLTIP_COLUMNS,
+  EPISODE_DISPLAY_COLUMNS,
+  EPISODE_DISPLAY_TOOLTIP_COLUMNS,
   buildEpisodesQuery,
   type EpisodeAnnotationKind,
 } from '../../../common/alert_episode_annotations';
@@ -34,11 +36,30 @@ import { getLayerSources, matchRulesBySource, type RuleSource } from './match_ru
 const isDashboard = (executionContext?: KibanaExecutionContext): boolean =>
   executionContext?.type === 'dashboard';
 
+const ENDED_AT_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
+
+/** Adds the columns the hover lists, under the names worded for people; the dates read as text. */
+const withDisplayColumns = (row: LensXYOverlayDatum): LensXYOverlayDatum => ({
+  ...row,
+  ...Object.fromEntries(
+    Object.entries(EPISODE_DISPLAY_COLUMNS).map(([column, display]) => {
+      const value = row[column];
+      return [
+        display,
+        column === EPISODE_RECOVERED_COLUMN && typeof value === 'string'
+          ? moment(value).format(ENDED_AT_FORMAT)
+          : value,
+      ];
+    })
+  ),
+});
+
 /** Tags each row with the annotation it is drawn as, so a click can tell ranges from markers. */
 const tagRows = (
   rows: readonly LensXYOverlayDatum[],
   kind: EpisodeAnnotationKind
-): LensXYOverlayDatum[] => rows.map((row) => ({ ...row, [EPISODE_KIND_KEY]: kind }));
+): LensXYOverlayDatum[] =>
+  rows.map((row) => ({ ...withDisplayColumns(row), [EPISODE_KIND_KEY]: kind }));
 
 interface CreateAlertEpisodesOverlayProviderParams {
   /** Read on every chart load; must be synchronous, so the caller caches it. */
@@ -85,7 +106,7 @@ export const createAlertEpisodesOverlayProvider = ({
         timeAccessor: EPISODE_START_COLUMN,
         endTimeAccessor: EPISODE_END_COLUMN,
         label: episode.label,
-        tooltipColumns: EPISODE_TOOLTIP_COLUMNS,
+        tooltipColumns: EPISODE_DISPLAY_TOOLTIP_COLUMNS,
         style: { color: episode.color },
       },
       {
@@ -94,7 +115,7 @@ export const createAlertEpisodesOverlayProvider = ({
         data: tagRows(rows, 'started'),
         timeAccessor: EPISODE_START_COLUMN,
         label: started.label,
-        tooltipColumns: EPISODE_TOOLTIP_COLUMNS,
+        tooltipColumns: EPISODE_DISPLAY_TOOLTIP_COLUMNS,
         style: { color: started.color, icon: started.icon },
       },
       {
@@ -107,7 +128,7 @@ export const createAlertEpisodesOverlayProvider = ({
         ),
         timeAccessor: EPISODE_RECOVERED_COLUMN,
         label: ended.label,
-        tooltipColumns: EPISODE_TOOLTIP_COLUMNS,
+        tooltipColumns: EPISODE_DISPLAY_TOOLTIP_COLUMNS,
         style: { color: ended.color, icon: ended.icon },
       },
     ];

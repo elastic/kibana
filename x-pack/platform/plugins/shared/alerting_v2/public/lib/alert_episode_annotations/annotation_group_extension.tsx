@@ -23,7 +23,7 @@ import {
 import {
   ALERT_EPISODES_GROUP_ID_PREFIX,
   ALERT_EPISODES_RULE_IDS_PARAM,
-  buildEpisodesQuery,
+  buildEpisodesDisplayQuery,
 } from '../../../common/alert_episode_annotations';
 
 /** The layer choice: the tags of the rules whose episodes the layer shows. */
@@ -151,7 +151,7 @@ export const createAlertEpisodesGroupExtension = ({
       const taggedRuleIds = tags.length > 0 ? await fetchRuleIdsByTags(await getHttp(), tags) : [];
       const ruleIds = [...new Set([...scopedRuleIds, ...taggedRuleIds])];
       // The same episodes query as the group's, for the space the group belongs to
-      const esql = buildEpisodesQuery({
+      const esql = buildEpisodesDisplayQuery({
         spaceId: groupId.slice(ALERT_EPISODES_GROUP_ID_PREFIX.length),
         ruleIds: ruleIds.length > 0 ? ruleIds : [NO_RULE_ID],
       });

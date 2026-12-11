@@ -55,12 +55,52 @@ export const EPISODE_DURATION_COLUMN = 'duration' as const;
 export const EPISODE_EXTRA_COLUMNS = [
   EPISODE_ID_COLUMN,
   EPISODE_STATE_COLUMN,
+  EPISODE_RECOVERED_COLUMN,
   EPISODE_DURATION_COLUMN,
   EPISODE_REASON_COLUMN,
 ] as const;
 
 /** Every column the hover lists, in its order: the extras, then the rule. */
 export const EPISODE_TOOLTIP_COLUMNS = [...EPISODE_EXTRA_COLUMNS, RULE_ID_COLUMN] as const;
+
+/**
+ * The chart's hover titles each value with its column name, so the annotations also carry a copy
+ * of each column under a name worded for people. The click popover maps them back.
+ */
+export const EPISODE_DISPLAY_COLUMNS: Readonly<Record<string, string>> = {
+  [EPISODE_ID_COLUMN]: 'Alert ID',
+  [EPISODE_STATE_COLUMN]: 'Status',
+  [EPISODE_RECOVERED_COLUMN]: 'Ended at',
+  [EPISODE_DURATION_COLUMN]: 'Duration',
+  [EPISODE_REASON_COLUMN]: 'Reason',
+  [RULE_ID_COLUMN]: 'Rule',
+};
+
+/** The display name of the rule column, which titles the annotation's text. */
+export const RULE_DISPLAY_COLUMN = EPISODE_DISPLAY_COLUMNS[RULE_ID_COLUMN];
+
+/** `EPISODE_EXTRA_COLUMNS` under their display names. */
+export const EPISODE_DISPLAY_EXTRA_COLUMNS: readonly string[] = EPISODE_EXTRA_COLUMNS.map(
+  (column) => EPISODE_DISPLAY_COLUMNS[column]
+);
+
+/** `EPISODE_TOOLTIP_COLUMNS` under their display names. */
+export const EPISODE_DISPLAY_TOOLTIP_COLUMNS: readonly string[] = [
+  ...EPISODE_DISPLAY_EXTRA_COLUMNS,
+  RULE_DISPLAY_COLUMN,
+];
+
+/** Gives the extras read from a click their column names back, keeping their order. */
+export const restoreEpisodeColumnNames = (
+  extras: Record<string, unknown>
+): Record<string, unknown> => {
+  const columnByDisplayName = Object.fromEntries(
+    Object.entries(EPISODE_DISPLAY_COLUMNS).map(([column, display]) => [display, column])
+  );
+  return Object.fromEntries(
+    Object.entries(extras).map(([name, value]) => [columnByDisplayName[name] ?? name, value])
+  );
+};
 
 export type EpisodeAnnotationKind = 'episode' | 'started' | 'ended';
 
@@ -137,3 +177,9 @@ export const buildEpisodesQuery = ({ spaceId, ruleIds, limit }: EpisodesQueryPar
     )
     .print('basic');
 };
+
+/** The episodes query with the display copies of the columns the hover lists. */
+export const buildEpisodesDisplayQuery = (params: EpisodesQueryParams): string =>
+  `${buildEpisodesQuery(params)}\n| EVAL ${Object.entries(EPISODE_DISPLAY_COLUMNS)
+    .map(([column, display]) => `\`${display}\` = \`${column}\``)
+    .join(', ')}`;

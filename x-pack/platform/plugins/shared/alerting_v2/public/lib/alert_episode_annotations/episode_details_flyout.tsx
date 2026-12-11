@@ -111,6 +111,7 @@ export const openEpisodeDetailsFlyout = (
             getRuleDetailsHref={getRuleDetailsHref}
             // The chart stays as it is: the episode page opens next to it
             openDetailsInNewTab
+            showStartInvestigation
           />
         </QueryClientProvider>
       </KibanaContextProvider>

@@ -22,7 +22,9 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type { CoreStart } from '@kbn/core/public';
+import type { CoreStart, HttpStart } from '@kbn/core/public';
+import { useStartEpisodeInvestigation } from '@kbn/alerting-v2-episodes-ui/hooks/use_start_episode_investigation';
+import { EPISODE_RECOVERED_COLUMN } from '../../../common/alert_episode_annotations';
 import type { ClickedEpisode, EpisodeClick } from './annotation_click_action';
 
 interface Position {
@@ -50,12 +52,18 @@ export const trackPointer = (): void => {
 
 interface PopoverProps {
   click: EpisodeClick;
+  http: HttpStart;
   onClose: () => void;
   onViewDetails: (episodeId: string) => void;
   onOpenRule: (ruleId: string) => void;
   onOpenList: () => void;
   /** Resolves rule names by ID; IDs it cannot resolve are left out. */
   getRuleNames: (ruleIds: string[]) => Promise<Record<string, string>>;
+  /**
+   * Titles of the investigations each episode is in, by episode ID; undefined when the
+   * investigations cannot be looked up.
+   */
+  getInvestigations: (episodeIds: string[]) => Promise<Record<string, string[]> | undefined>;
 }
 
 const TIME_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
@@ -64,7 +72,36 @@ const DISPLAYED_COUNT_OF_ROWS = 5;
 /** The episode is opened from its row's "View details" link, so its ID is not listed. */
 const HIDDEN_EXTRAS = new Set(['episode.id']);
 /** Rows shown under another name than their column: the rule row shows the rule's name. */
-const EXTRA_LABELS: Record<string, string> = { 'rule.id': 'rule' };
+const EXTRA_LABELS: Record<string, string> = {
+  'episode.status': i18n.translate('xpack.alertingV2.annotationClickPopover.statusLabel', {
+    defaultMessage: 'Status',
+  }),
+  [EPISODE_RECOVERED_COLUMN]: i18n.translate(
+    'xpack.alertingV2.annotationClickPopover.endedAtLabel',
+    {
+      defaultMessage: 'Ended at',
+    }
+  ),
+  duration: i18n.translate('xpack.alertingV2.annotationClickPopover.durationLabel', {
+    defaultMessage: 'Duration',
+  }),
+  reason: i18n.translate('xpack.alertingV2.annotationClickPopover.reasonLabel', {
+    defaultMessage: 'Reason',
+  }),
+  'rule.id': i18n.translate('xpack.alertingV2.annotationClickPopover.ruleLabel', {
+    defaultMessage: 'Rule',
+  }),
+};
+
+/** A column without a label above reads as words: "recovered_at" becomes "Recovered at". */
+const getExtraLabel = (name: string): string => {
+  const label = EXTRA_LABELS[name];
+  if (label) {
+    return label;
+  }
+  const words = name.replace(/[._]+/g, ' ').trim();
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+};
 /** The chart's hover shows a missing value as its field formatter does. */
 const NULL_VALUE = '(null)';
 
@@ -105,6 +142,14 @@ const styles = {
 };
 
 const formatTime = (time: string): string => moment(time).format(TIME_FORMAT);
+
+/**
+ * The end time shows for episodes that have ended, and not on the end marker's own row, which
+ * already shows it as its time.
+ */
+const isShownExtra = (name: string, value: unknown, { time }: ClickedEpisode): boolean =>
+  name !== EPISODE_RECOVERED_COLUMN ||
+  (value !== null && value !== undefined && !moment(String(value)).isSame(time));
 
 const getIconType = (episode: ClickedEpisode): string => {
   if (episode.isRange) {
@@ -176,6 +221,9 @@ const renderExtraValue = ({
   if (value === null || value === undefined) {
     return <TruncatedText text={NULL_VALUE} />;
   }
+  if (name === EPISODE_RECOVERED_COLUMN) {
+    return <TruncatedText text={formatTime(String(value))} />;
+  }
   if (name === 'rule.id' && episode.ruleId !== undefined) {
     const { ruleId } = episode;
     return (
@@ -201,68 +249,165 @@ const Separator = () => (
 const EpisodeRow = ({
   episode,
   ruleNames,
+  investigations,
+  http,
   onViewDetails,
   onOpenRule,
 }: {
   episode: ClickedEpisode;
   ruleNames: Record<string, string>;
+  /** Titles of the investigations the episode is in; undefined until known, or when unavailable. */
+  investigations: string[] | undefined;
+  http: HttpStart;
   onViewDetails: (episodeId: string) => void;
   onOpenRule: (ruleId: string) => void;
-}) => (
-  <div css={styles.row}>
-    <EuiFlexGroup gutterSize="xs" responsive={false}>
-      <EuiFlexItem grow={false}>
-        <EuiIcon type={getIconType(episode)} color={episode.color} aria-hidden={true} />
-      </EuiFlexItem>
-      <EuiFlexItem css={styles.rowContent}>
-        <EuiTitle size="xxxs">
-          <h6>{episode.label ?? episode.episodeId}</h6>
-        </EuiTitle>
-        <EuiFlexItem>
-          {episode.isRange && episode.endTime
-            ? `${formatTime(episode.time)} — ${formatTime(episode.endTime)}`
-            : formatTime(episode.time)}
+}) => {
+  const {
+    isAvailable: isStartInvestigationAvailable,
+    status: startInvestigationStatus,
+    start: startInvestigation,
+  } = useStartEpisodeInvestigation({ http, episodeIds: [episode.episodeId] });
+  return (
+    <div css={styles.row}>
+      <EuiFlexGroup gutterSize="xs" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={getIconType(episode)} color={episode.color} aria-hidden={true} />
         </EuiFlexItem>
-        {/* Every extra column, empty ones too (such as a reason the rule has no template for) */}
-        <div css={styles.extras}>
-          {Object.entries(episode.extras)
-            .filter(([name]) => !HIDDEN_EXTRAS.has(name))
-            .map(([name, value]) => (
-              <EuiFlexGroup gutterSize="s" key={name} responsive={false}>
+        <EuiFlexItem css={styles.rowContent}>
+          <EuiTitle size="xxxs">
+            <h6>{episode.label ?? episode.episodeId}</h6>
+          </EuiTitle>
+          <EuiFlexItem>
+            {episode.isRange && episode.endTime
+              ? `${formatTime(episode.time)} — ${formatTime(episode.endTime)}`
+              : formatTime(episode.time)}
+          </EuiFlexItem>
+          {/* Every extra column, empty ones too (such as a reason the rule has no template for) */}
+          <div css={styles.extras}>
+            {Object.entries(episode.extras)
+              .filter(
+                ([name, value]) => !HIDDEN_EXTRAS.has(name) && isShownExtra(name, value, episode)
+              )
+              .map(([name, value]) => (
+                <EuiFlexGroup gutterSize="s" key={name} responsive={false}>
+                  <EuiFlexItem grow={false} css={styles.extraKey}>
+                    <TruncatedText text={`${getExtraLabel(name)}:`} />
+                  </EuiFlexItem>
+                  <EuiFlexItem css={styles.extraValue}>
+                    {renderExtraValue({ name, value, episode, ruleNames, onOpenRule })}
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              ))}
+            {investigations && (
+              <EuiFlexGroup gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false} css={styles.extraKey}>
-                  <TruncatedText text={`${EXTRA_LABELS[name] ?? name}:`} />
+                  <TruncatedText
+                    text={i18n.translate('xpack.alertingV2.annotationClickPopover.investigation', {
+                      defaultMessage: 'Investigation:',
+                    })}
+                  />
                 </EuiFlexItem>
                 <EuiFlexItem css={styles.extraValue}>
-                  {renderExtraValue({ name, value, episode, ruleNames, onOpenRule })}
+                  <TruncatedText
+                    text={
+                      investigations.length > 0
+                        ? investigations.join(', ')
+                        : i18n.translate(
+                            'xpack.alertingV2.annotationClickPopover.noInvestigation',
+                            {
+                              defaultMessage: 'None',
+                            }
+                          )
+                    }
+                    data-test-subj="alertingV2AnnotationPopoverInvestigation"
+                  />
                 </EuiFlexItem>
               </EuiFlexGroup>
-            ))}
-        </div>
-        <div css={styles.viewDetails}>
-          <EuiLink
-            onClick={() => onViewDetails(episode.episodeId)}
-            data-test-subj="alertingV2AnnotationPopoverViewDetails"
-          >
-            {i18n.translate('xpack.alertingV2.annotationClickPopover.viewDetails', {
-              defaultMessage: 'View details',
-            })}
-          </EuiLink>
-        </div>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  </div>
-);
+            )}
+          </div>
+          <div css={styles.viewDetails}>
+            <EuiLink
+              onClick={() => onViewDetails(episode.episodeId)}
+              data-test-subj="alertingV2AnnotationPopoverViewDetails"
+            >
+              {i18n.translate('xpack.alertingV2.annotationClickPopover.viewDetails', {
+                defaultMessage: 'View details',
+              })}
+            </EuiLink>
+            {isStartInvestigationAvailable && (
+              <>
+                {' · '}
+                {startInvestigationStatus === 'started' ? (
+                  <span data-test-subj="alertingV2AnnotationPopoverInvestigationStarted">
+                    {i18n.translate(
+                      'xpack.alertingV2.annotationClickPopover.investigationStarted',
+                      {
+                        defaultMessage: 'Investigation started',
+                      }
+                    )}
+                  </span>
+                ) : (
+                  <EuiLink
+                    onClick={startInvestigation}
+                    disabled={startInvestigationStatus === 'starting'}
+                    color={startInvestigationStatus === 'failed' ? 'danger' : 'primary'}
+                    data-test-subj="alertingV2AnnotationPopoverStartInvestigation"
+                  >
+                    {startInvestigationStatus === 'starting'
+                      ? i18n.translate(
+                          'xpack.alertingV2.annotationClickPopover.startingInvestigation',
+                          {
+                            defaultMessage: 'Starting…',
+                          }
+                        )
+                      : startInvestigationStatus === 'failed'
+                        ? i18n.translate(
+                            'xpack.alertingV2.annotationClickPopover.startInvestigationFailed',
+                            {
+                              defaultMessage: 'Failed, try again',
+                            }
+                          )
+                        : i18n.translate(
+                            'xpack.alertingV2.annotationClickPopover.startInvestigation',
+                            {
+                              defaultMessage: 'Start investigation',
+                            }
+                          )}
+                  </EuiLink>
+                )}
+              </>
+            )}
+          </div>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </div>
+  );
+};
 
 const AnnotationClickPopover = ({
   click,
+  http,
   onClose,
   onViewDetails,
   onOpenRule,
   onOpenList,
   getRuleNames,
+  getInvestigations,
 }: PopoverProps) => {
   const shown = click.episodes.slice(0, DISPLAYED_COUNT_OF_ROWS);
   const [ruleNames, setRuleNames] = useState<Record<string, string>>({});
+  const [investigations, setInvestigations] = useState<Record<string, string[]> | undefined>();
+  const episodeIdsKey = [...new Set(shown.map(({ episodeId }) => episodeId))].sort().join(',');
+  useEffect(() => {
+    let isCurrent = true;
+    getInvestigations(episodeIdsKey.split(','))
+      .then((found) => isCurrent && setInvestigations(found))
+      // The rows leave the investigation out
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [episodeIdsKey, getInvestigations]);
   const ruleIdsKey = [...new Set(shown.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])))]
     .sort()
     .join(',');
@@ -297,6 +442,8 @@ const AnnotationClickPopover = ({
             <EpisodeRow
               episode={episode}
               ruleNames={ruleNames}
+              investigations={investigations?.[episode.episodeId]}
+              http={http}
               onViewDetails={onViewDetails}
               onOpenRule={onOpenRule}
             />
@@ -338,7 +485,10 @@ const close = (): void => {
 export const openAnnotationClickPopover = (
   coreStart: CoreStart,
   click: EpisodeClick,
-  handlers: Pick<PopoverProps, 'onViewDetails' | 'onOpenRule' | 'onOpenList' | 'getRuleNames'>
+  handlers: Pick<
+    PopoverProps,
+    'onViewDetails' | 'onOpenRule' | 'onOpenList' | 'getRuleNames' | 'getInvestigations'
+  >
 ): void => {
   close();
   container = document.createElement('div');
@@ -349,6 +499,7 @@ export const openAnnotationClickPopover = (
     coreStart.rendering.addContext(
       <AnnotationClickPopover
         click={click}
+        http={coreStart.http}
         onClose={close}
         onViewDetails={(episodeId) => {
           close();
@@ -363,6 +514,7 @@ export const openAnnotationClickPopover = (
           handlers.onOpenList();
         }}
         getRuleNames={handlers.getRuleNames}
+        getInvestigations={handlers.getInvestigations}
       />
     ),
     container

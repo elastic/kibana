@@ -228,6 +228,27 @@ export const FLYOUT_VIEW_DETAILS = i18n.translate(
   }
 );
 
+export const FLYOUT_START_INVESTIGATION = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.startInvestigation',
+  {
+    defaultMessage: 'Start investigation',
+  }
+);
+
+export const FLYOUT_INVESTIGATION_STARTED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.investigationStarted',
+  {
+    defaultMessage: 'Investigation started',
+  }
+);
+
+export const FLYOUT_INVESTIGATION_FAILED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.investigationFailed',
+  {
+    defaultMessage: 'Failed to start the investigation. Try again.',
+  }
+);
+
 export const FLYOUT_TAKE_ACTION = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.takeAction',
   {
