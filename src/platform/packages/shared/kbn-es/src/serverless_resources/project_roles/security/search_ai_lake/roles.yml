@@ -9,8 +9,11 @@
 #-------------------------------------------------------------------------------------------------
 # >>> Ai4DSoC ROLES (and privileges) <<<
 #
-# Kibana keeps a copy of these roles for its local and test clusters. Once this lands on main,
-# a Buildkite step opens a pull request against Kibana with the update, so no manual copy is needed.
+# Updates to predefined roles must also be done in Kibana. The file is currently located here:
+#
+# src/platform/packages/shared/kbn-es/src/serverless_resources/project_roles/security/search_ai_lake/roles.yml
+#
+# Please ensure a PR is opened to update the above as well.
 #
 # Two roles based on requirements:
 # - analyst: Core security operations with read/write access
