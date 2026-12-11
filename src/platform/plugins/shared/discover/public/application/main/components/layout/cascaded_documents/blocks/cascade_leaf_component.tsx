@@ -8,7 +8,13 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiText, type EuiDataGridCustomBodyProps } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIconTip,
+  EuiText,
+  type EuiDataGridCustomBodyProps,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { SkippedAggregateFilter } from '@kbn/esql-utils';
 import {
