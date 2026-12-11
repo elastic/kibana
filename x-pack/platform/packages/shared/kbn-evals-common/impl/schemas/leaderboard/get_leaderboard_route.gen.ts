@@ -334,6 +334,14 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
       .array(z.string())
       .describe('CI pipelines with scores in the time window, for the pipeline picker.'),
     /**
+     * Task models with scores in the time window on any suite, so the UI can tell models evaluated elsewhere apart from models never evaluated.
+     */
+    availableModels: z
+      .array(z.string())
+      .describe(
+        'Task models with scores in the time window on any suite, so the UI can tell models evaluated elsewhere apart from models never evaluated.'
+      ),
+    /**
      * Resamples behind the score and rank intervals.
      */
     bootstrapSamples: z.number().int().describe('Resamples behind the score and rank intervals.'),
