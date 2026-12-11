@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { Liquid } from 'liquidjs';
+import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
@@ -33,6 +33,9 @@ const emptyRegistry: WorkflowContextRegistry = {
   getConnector: () => undefined,
   getTriggerDefinition: () => undefined,
 };
+
+// The engine the workflow runs templates with, to check that a written path resolves.
+const liquid = createWorkflowLiquidEngine();
 
 describe('getDocumentOrderPredecessors', () => {
   it('returns only earlier steps in document order', () => {
@@ -228,7 +231,7 @@ describe('buildDataReferenceCatalog', () => {
     const paths = catalog.groups.find((g) => g.id === 'steps')?.items.map((i) => i.path);
 
     expect(paths).toEqual(['steps["Fetch user"].output', 'steps.my-step.output']);
-    const rendered = new Liquid().parseAndRenderSync(`{{ ${paths?.[0]} }}`, {
+    const rendered = liquid.parseAndRenderSync(`{{ ${paths?.[0]} }}`, {
       steps: { 'Fetch user': { output: 'resolved' } },
     });
     expect(rendered).toBe('resolved');
@@ -311,7 +314,7 @@ describe('buildDataReferenceCatalog', () => {
 
     expect(hostName?.path).toBe('consts["host.name"]');
     expect(
-      new Liquid().parseAndRenderSync(`{{ ${hostName?.path} }}`, {
+      liquid.parseAndRenderSync(`{{ ${hostName?.path} }}`, {
         consts: { 'host.name': 'web-1' },
       })
     ).toBe('web-1');
@@ -766,7 +769,7 @@ describe('buildDataReferenceCatalog from the resolver the YAML editor uses', () 
     expect(paths).toContain('event.alerts[0]["@timestamp"]');
     expect(paths).not.toContain('event.alerts[0].@timestamp');
     expect(
-      new Liquid().parseAndRenderSync('{{ event.alerts[0]["@timestamp"] }}', {
+      liquid.parseAndRenderSync('{{ event.alerts[0]["@timestamp"] }}', {
         event: { alerts: [{ '@timestamp': 'now' }] },
       })
     ).toBe('now');
