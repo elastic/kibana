@@ -24,6 +24,7 @@ import { MetricsMiddleware } from './metrics/metrics_middleware';
 import { EmittedCountersRecorder } from './metrics/recorders/emitted_counters_recorder';
 import { RULE_EXECUTION_COUNTERS } from './metrics/counters';
 import { getRunReport } from './execution_outcome/run_report';
+import { arrowFormat } from '../services/query_service/formats/arrow_format';
 
 describe('RuleExecutionPipeline', () => {
   describe('execute', () => {
@@ -193,6 +194,21 @@ describe('RuleExecutionPipeline', () => {
       expect(result.completed).toBe(true);
       expect(result.finalState.input.ruleId).toBe(input.ruleId);
       expect(result.finalState.input.executionContext).toBeDefined();
+    });
+
+    it('hands the ES|QL response format resolved for the run to the steps', async () => {
+      const pipeline = new RuleExecutionPipeline(
+        [],
+        [],
+        createMetricCollectorFactory(),
+        createMockRuleExecutorEventPublisher()
+      );
+
+      const result = await pipeline.execute(
+        createRuleExecutionPipelineInput({ esqlResponseFormat: arrowFormat })
+      );
+
+      expect(result.finalState.input.esqlResponseFormat).toBe(arrowFormat);
     });
 
     it('executes middleware chain around each step', async () => {

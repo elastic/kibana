@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/api';
+import { ESQL_RESPONSE_FORMAT_NAMES } from '../../../../../server/lib/services/query_service/formats';
 import type { ReportedRun, ReportedRunStatus } from '../../../common/services';
 import { apiTest, buildCreateRuleData, testData } from '../fixtures';
 
@@ -123,6 +124,7 @@ apiTest.describe(
         expect(run['rule.id']).toBe(rule.id);
         expect(run['rule.spaceId']).toBe('default');
         expect(run['rule.version']).toBe(rule.version);
+        expect(ESQL_RESPONSE_FORMAT_NAMES).toContain(run['query.responseFormat']);
 
         expect(run['metrics.rowsReturnedByQuery']).toBeGreaterThanOrEqual(1);
         expect(run['metrics.queryBatchesProcessed']).toBeGreaterThanOrEqual(1);
