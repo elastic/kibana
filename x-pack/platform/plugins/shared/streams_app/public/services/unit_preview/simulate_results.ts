@@ -158,6 +158,10 @@ export const RECORD_AFTER = {
   dropped: 'dropped',
   /** The answer reached its size limit before the output of the record. */
   cut: 'cut',
+  /** The output of the record itself was too large for the service to keep. */
+  tooLarge: 'tooLarge',
+  /** The answer has the steps of the record but not its output, and no limit is the reason. */
+  notReturned: 'notReturned',
   /** The answer has nothing for the record: it was not sent, or the run stopped before it. */
   notProcessed: 'notProcessed',
 } as const;
@@ -173,6 +177,8 @@ export type RecordAfter =
       kind:
         | typeof RECORD_AFTER.dropped
         | typeof RECORD_AFTER.cut
+        | typeof RECORD_AFTER.tooLarge
+        | typeof RECORD_AFTER.notReturned
         | typeof RECORD_AFTER.notProcessed;
     };
 
@@ -185,14 +191,22 @@ export interface RecordPair {
   after: RecordAfter;
 }
 
-const toAfter = (result: UnitPreviewSimulatedRecord | undefined): RecordAfter => {
+const toAfter = (
+  result: UnitPreviewSimulatedRecord | undefined,
+  isTruncated: boolean
+): RecordAfter => {
   if (!result) {
     return { kind: RECORD_AFTER.notProcessed };
   }
-  // A missing output and an empty one are not the same: the first was cut, the second dropped.
+  // A missing output and an empty one are not the same: the first was left out, the second dropped.
   const { output } = result;
   if (!Array.isArray(output)) {
-    return { kind: RECORD_AFTER.cut };
+    // Why it was left out is not said, so it is read from the rest of the answer. An answer that
+    // no limit cut and that still has no output is one of a service that does not give it yet.
+    if ((result.steps ?? []).some((step) => step.result === 'too_large')) {
+      return { kind: RECORD_AFTER.tooLarge };
+    }
+    return { kind: isTruncated ? RECORD_AFTER.cut : RECORD_AFTER.notReturned };
   }
   const [item] = output;
   return item === undefined
@@ -219,7 +233,7 @@ export const pairRecords = (
     return {
       record,
       ...(result ? { status: getRecordStatus(result.steps ?? []) } : {}),
-      after: toAfter(result),
+      after: toAfter(result, response.truncated === true),
     };
   });
 };

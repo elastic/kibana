@@ -192,6 +192,11 @@ export const SimulateDropped: Story = {
   args: { scenario: 'records', simulate: 'dropped' },
 };
 
+/** A service that does not give the output yet: the statuses are there, the values as sampled. */
+export const SimulateNoOutput: Story = {
+  args: { scenario: 'records', simulate: 'noOutput' },
+};
+
 /** Records that a processor made too large keep their sampled values, with a note. */
 export const SimulateOutputTooLarge: Story = {
   args: { scenario: 'records', simulate: 'outputTooLarge' },

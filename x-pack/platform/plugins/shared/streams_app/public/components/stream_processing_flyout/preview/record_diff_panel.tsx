@@ -35,6 +35,16 @@ const getNote = ({ after }: RecordPair): string | undefined => {
         defaultMessage:
           'The preview reached its size limit before the output of this record. It is shown as it was sampled.',
       });
+    case RECORD_AFTER.tooLarge:
+      return i18n.translate('xpack.streams.processingFlyout.preview.diff.tooLarge', {
+        defaultMessage:
+          'The output of this record was too large to preview. It is shown as it was sampled.',
+      });
+    case RECORD_AFTER.notReturned:
+      return i18n.translate('xpack.streams.processingFlyout.preview.diff.notReturned', {
+        defaultMessage:
+          'The preview service did not return this record as the processors leave it. It is shown as it was sampled.',
+      });
     case RECORD_AFTER.notProcessed:
       return i18n.translate('xpack.streams.processingFlyout.preview.diff.notProcessed', {
         defaultMessage: 'This record was not simulated. It is shown as it was sampled.',

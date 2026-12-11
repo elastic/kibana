@@ -100,6 +100,25 @@ describe('SimulateNotes', () => {
     );
   });
 
+  it('says that the output of a record was too large, and not that the preview is full', () => {
+    renderNotes(viewOf('outputTooLarge'));
+
+    expect(screen.getByTestId('streamsSimulatePreviewTooLarge').textContent).toContain(
+      'The output of 2 records was too large to preview'
+    );
+    expect(screen.queryByTestId('streamsSimulatePreviewTruncated')).toBeNull();
+  });
+
+  it('does not speak of a size limit when the service gives no output and cut nothing', () => {
+    renderNotes(viewOf('noOutput'));
+
+    expect(screen.getByTestId('streamsSimulatePreviewNotReturned').textContent).toContain(
+      'The preview service did not return the processed records. 8 records are shown as sampled.'
+    );
+    expect(screen.queryByTestId('streamsSimulatePreviewTruncated')).toBeNull();
+    expect(screen.queryByTestId('streamsSimulatePreviewTooLarge')).toBeNull();
+  });
+
   it('counts the records that were not sent apart from those the answer leaves out', () => {
     // A record that nests deeper than the route takes is not sent.
     let deep: unknown = 'leaf';

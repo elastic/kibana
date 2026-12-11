@@ -39,6 +39,8 @@ import { PIPELINE_ENTRY, readEntryIds, readRoutes } from '../unit_pipeline';
  * - `truncated`: the answer reached its size limit, so the later records have no output.
  * - `outputTooLarge`: the first step makes some records too large to keep. They have no output,
  *   and it is not known what the steps did with them.
+ * - `noOutput`: `changed` as a service that does not give the output yet answers it: no record
+ *   has an output, no step has fields, and nothing was cut.
  * - `rejectedDraft`: the draft does not compile, with a diagnostic on the node's first processor.
  * - `busy`: a 429 on the first call, then `changed`. `alwaysBusy`: a 429 on every call.
  * - `slow`: `changed`, after a delay.
@@ -54,6 +56,7 @@ export type SimulateFixtureScenario =
   | 'firstVersion'
   | 'truncated'
   | 'outputTooLarge'
+  | 'noOutput'
   | 'rejectedDraft'
   | 'refused'
   | 'tooLarge'
@@ -222,7 +225,9 @@ export const createSimulateFixtureResponse = (
     request.output_at?.step ?? processorIds.length - 1,
     processorIds.length - 1
   );
-  const cutFrom = scenario === 'truncated' ? Math.ceil(request.records.length / 2) : Infinity;
+  const hasOutput = scenario !== 'noOutput';
+  const cutFrom =
+    scenario === 'truncated' ? Math.ceil(request.records.length / 2) : hasOutput ? Infinity : 0;
 
   const problems: UnitPreviewSimulateProblem[] = [];
   const problemIndexes = new Map<ProblemTemplate, number>();
@@ -287,7 +292,7 @@ export const createSimulateFixtureResponse = (
   const steps = processorIds.map((processor, index) => ({
     index,
     processor,
-    fields: stepFields(request.records[0]?.otlp, isSpan, index, removesField),
+    fields: hasOutput ? stepFields(request.records[0]?.otlp, isSpan, index, removesField) : [],
   }));
 
   return {
@@ -296,7 +301,7 @@ export const createSimulateFixtureResponse = (
     detected_fields: [...new Set(steps.slice(0, outputStep + 1).flatMap(({ fields }) => fields))],
     records,
     // Also when the output of one record was too large, as the service answers.
-    truncated: scenario === 'truncated' || records.some(({ output }) => output === undefined),
+    truncated: hasOutput && records.some(({ output }) => output === undefined),
   };
 };
 

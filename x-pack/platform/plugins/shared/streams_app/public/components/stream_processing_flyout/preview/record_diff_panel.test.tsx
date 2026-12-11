@@ -112,6 +112,18 @@ describe('RecordDiffPanel', () => {
       'streamsSimulatePreviewStatus-parsed',
     ],
     [
+      'has an output that was too large',
+      () => pairsOf('outputTooLarge')[2],
+      'The output of this record was too large to preview',
+      'streamsSimulatePreviewStatus-parsed',
+    ],
+    [
+      'has no output in an answer that was not cut',
+      () => pairsOf('noOutput')[0],
+      'The preview service did not return this record as the processors leave it',
+      'streamsSimulatePreviewStatus-parsed',
+    ],
+    [
       'was not simulated',
       () => pairsOf('changed', RECORDS.slice(0, 1))[1],
       'This record was not simulated',

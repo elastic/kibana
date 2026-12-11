@@ -261,6 +261,8 @@ export function SimulateNotes({
   const { result, failure, diagnostics, mode, isKept, sessionStopped } = simulate;
   const isEditorOpen = mode !== SIMULATE_MODE.list;
   const cut = result ? countAfter(result.pairs, RECORD_AFTER.cut) : 0;
+  const tooLarge = result ? countAfter(result.pairs, RECORD_AFTER.tooLarge) : 0;
+  const notReturned = result ? countAfter(result.pairs, RECORD_AFTER.notReturned) : 0;
   const leftOut = result?.request.leftOut ?? 0;
   const notSimulated = result ? countAfter(result.pairs, RECORD_AFTER.notProcessed) - leftOut : 0;
 
@@ -323,6 +325,28 @@ export function SimulateNotes({
           defaultMessage:
             'The preview reached its size limit. {count, plural, one {# record is} other {# records are}} shown as sampled.',
           values: { count: cut },
+        })}
+      </Note>
+    );
+  }
+  if (tooLarge > 0) {
+    notes.push(
+      <Note key="tooLarge" iconType="warning" testSubj="streamsSimulatePreviewTooLarge">
+        {i18n.translate('xpack.streams.processingFlyout.preview.simulate.tooLarge', {
+          defaultMessage:
+            'The output of {count, plural, one {# record was too large to preview. It is} other {# records was too large to preview. They are}} shown as sampled.',
+          values: { count: tooLarge },
+        })}
+      </Note>
+    );
+  }
+  if (notReturned > 0) {
+    notes.push(
+      <Note key="notReturned" iconType="info" testSubj="streamsSimulatePreviewNotReturned">
+        {i18n.translate('xpack.streams.processingFlyout.preview.simulate.notReturned', {
+          defaultMessage:
+            'The preview service did not return the processed records. {count, plural, one {# record is} other {# records are}} shown as sampled.',
+          values: { count: notReturned },
         })}
       </Note>
     );

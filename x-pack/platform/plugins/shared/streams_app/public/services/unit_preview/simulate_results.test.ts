@@ -210,10 +210,10 @@ describe('pairRecords', () => {
     });
   });
 
-  it('shows a record whose output was too large as cut, and not as failed', () => {
+  it('shows a record whose output was too large as such, and not as failed or cut', () => {
     const pairs = pairRecords(RECORDS, simulate('outputTooLarge'));
 
-    expect(pairs[2]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.cut } });
+    expect(pairs[2]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.tooLarge } });
     expect(pairs[0]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.output } });
     expect(countRecordStatuses(pairs)).toMatchObject({ parsed: 12, failed: 0 });
   });
@@ -226,6 +226,13 @@ describe('pairRecords', () => {
     expect(dropped[1].after.kind).toBe(RECORD_AFTER.output);
     expect(cut[0].after.kind).toBe(RECORD_AFTER.output);
     expect(cut[11]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.cut } });
+  });
+
+  it('does not take a missing output for a cut one when no limit cut the answer', () => {
+    const pairs = pairRecords(RECORDS, simulate('noOutput'));
+
+    expect(pairs.every(({ after }) => after.kind === RECORD_AFTER.notReturned)).toBe(true);
+    expect(countRecordStatuses(pairs)).toMatchObject({ parsed: 12 });
   });
 
   it('gives a record whose batch was aborted its failure, and no output', () => {
