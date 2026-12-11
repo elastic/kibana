@@ -172,7 +172,7 @@ overrides:
   'vega-expression': '6.1.0'
   'vega-force': '5.1.0'
   'vega-format': '2.1.0'
-  'vega-functions': '6.1.1'
+  'vega-functions': '6.2.2'
   'vega-geo': '5.1.0'
   'vega-hierarchy': '5.1.0'
   'vega-label': '2.1.0'
