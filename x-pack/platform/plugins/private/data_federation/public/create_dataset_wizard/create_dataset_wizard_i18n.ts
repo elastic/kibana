@@ -650,13 +650,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsDelimiterLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterLabel',
-    {
-      defaultMessage: 'Delimiter',
-    }
-  ),
-
   settingsDelimiterInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsDelimiterInvalidCharacterOrSequence',
     {
@@ -664,21 +657,10 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsModeLabel: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModeLabel', {
-    defaultMessage: 'Quote mode',
-  }),
-
   comboBoxSelectValidOption: i18n.translate(
     'xpack.dataFederation.createDatasetForm.comboBoxSelectValidOption',
     {
       defaultMessage: 'Please select a valid option or clear your entry',
-    }
-  ),
-
-  settingsHeaderRowLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowLabel',
-    {
-      defaultMessage: 'Header row',
     }
   ),
 
@@ -693,13 +675,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse',
     {
       defaultMessage: 'No',
-    }
-  ),
-
-  settingsSkipRowsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsSkipRowsLabel',
-    {
-      defaultMessage: 'Skip rows',
     }
   ),
 
