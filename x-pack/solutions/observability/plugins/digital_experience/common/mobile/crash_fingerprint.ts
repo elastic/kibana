@@ -7,7 +7,8 @@
 
 import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
-import { mobileColumn, nonEmpty } from './fields';
+import { FREEZE_KINDS, mobileColumn } from './fields';
+import { isFreezeOfKind } from './freezes';
 
 /** A regex replacement of every match, in the syntax Java (ES|QL `REPLACE`) and JavaScript share. */
 export interface CrashFrameRule {
@@ -60,8 +61,19 @@ export const CRASH_FRAME_RULES = {
     // Without a `|`, which would let a crash of another type hash the same
     { pattern: '^$', replacement: 'ios:' },
   ],
-  // JVM traces: the first line repeats the message, a cause's message and how many frames it shares
-  // vary per crash (ids, object hashes), and line numbers change with every build
+  // EDOT iOS hangs: the main thread's frames under a `Thread 0 (main thread):` line. An
+  // unsymbolicated frame's load addresses move with every launch, but its offset into the image is
+  // the only thing telling where it blocked. A symbolicated frame keeps its symbol, without the
+  // offset into it, which moves as the main thread spins in the same function
+  hang: [
+    { pattern: '^[^\\n]*\\n?', replacement: '' },
+    { pattern: '0x[0-9a-fA-F]+ 0x[0-9a-fA-F]+ ', replacement: '' },
+    { pattern: '0x[0-9a-fA-F]+ (.*) \\+ \\d+$', replacement: '$1', multiline: true },
+    { pattern: ' +', replacement: ' ' },
+  ],
+  // JVM traces, and EDOT Android ANRs: the first line repeats the message, a cause's message and how
+  // many frames it shares vary per crash (ids, object hashes), and line numbers change with every
+  // build
   jvm: [
     { pattern: '^[^\\n]*\\n?', replacement: '' },
     {
@@ -78,9 +90,6 @@ export type CrashKind = keyof typeof CRASH_FRAME_RULES;
 
 /** Longest crash fingerprint a route or URL takes: a computed one is 64 characters. */
 export const MAX_CRASH_FINGERPRINT_LENGTH = 256;
-
-/** Longest crash type a route takes, the `ignore_above` of a keyword attribute. */
-export const MAX_CRASH_TYPE_LENGTH = 1024;
 
 /** `exception.type` suffix of the JavaScript errors React Native reports through the native SDKs. */
 export const JAVASCRIPT_EXCEPTION_SUFFIX = 'JavascriptException';
@@ -151,22 +160,13 @@ const fromIosReport = (rule: CrashFrameRule): ESQLAstExpression =>
  */
 export const reportRelease = (): ESQLAstExpression => fromIosReport(IOS_REPORT_RELEASE_RULE);
 
-/**
- * The release a document shows ran, given its `reportRelease`: `serviceVersion` unless it's an EDOT
- * iOS report, and none for a report without a `Version:` line.
- */
-export const sightedRelease = (
-  crashRelease: ESQLAstExpression,
-  serviceVersion: ESQLAstExpression = mobileColumn('serviceVersion')
-): ESQLAstExpression =>
-  esql.exp`CASE(${crashRelease} IS NULL, ${serviceVersion}, ${nonEmpty(crashRelease)})`;
 /** The OS version in an EDOT iOS report's `OS Version:` line, as `reportRelease` reads its release. */
 export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT_OS_VERSION_RULE);
 
 /**
  * The frames a crash is grouped on, as an ES|QL expression. A JavaScript error EDOT React Native
  * reports itself is grouped on its stack, or on its message without frames, as the ones React
- * Native reports through the native SDKs are.
+ * Native reports through the native SDKs are. A hang is grouped on its main thread's frames.
  */
 export const crashFrames = (): ESQLAstExpression => {
   const isJavascriptSource = esql.exp`${mobileColumn(
@@ -180,9 +180,27 @@ export const crashFrames = (): ESQLAstExpression => {
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},
     ${isIosReport()},
     ${withRules(mobileColumn('exceptionStacktrace'), 'ios')},
+    ${isFreezeOfKind(FREEZE_KINDS.hang)},
+    ${withRules(mobileColumn('exceptionStacktrace'), 'hang')},
     ${withRules(mobileColumn('exceptionStacktrace'), 'jvm')}
   )`;
 };
+
+/**
+ * The first of a crash's frames as `crashFrames` reads them, without a hang frame's index or a JVM
+ * frame's `at`, e.g. `RideIos + 112` or `com.example.Feed.load(Feed.java)`.
+ */
+export const TOP_FRAME_RULE = {
+  pattern: '^[ \\t]*(?:at |\\d+ )?([^\\n]*).*$',
+  replacement: '$1',
+  dotAll: true,
+} as const satisfies CrashFrameRule;
+
+/**
+ * A crash's first frame, as an ES|QL expression: what tells apart the groups of a type whose
+ * message varies with each crash, as a freeze's duration. An empty string without frames.
+ */
+export const topFrame = (): ESQLAstExpression => withRule(crashFrames(), TOP_FRAME_RULE);
 
 /**
  * A crash's group: the stored fingerprint, or the SHA-256 of its type and frames, so that a rebuild or

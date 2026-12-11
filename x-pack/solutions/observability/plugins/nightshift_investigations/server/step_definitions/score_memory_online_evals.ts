@@ -5,17 +5,21 @@
  * 2.0.
  */
 
+import {
+  MEMORY_READ_JUDGE_VERSION,
+  MEMORY_WRITE_JUDGE_VERSION,
+  READ_JUDGE_EVALUATOR_NAME,
+  WRITE_JUDGE_EVALUATOR_NAME,
+} from '@kbn/nightshift-investigation-evaluators';
 import { createHash } from 'crypto';
 import { ConversationRoundStepType, type ConversationRound } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { EvaluateFn, EvidenceRound } from '@kbn/evals-plugin/server';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { lazySchema, z } from '@kbn/zod/v4';
+import type { z } from '@kbn/zod/v4';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import {
-  APPLIED_WRITE_STORES,
   extractWorkspaceReads,
   loadInvestigationRound,
   parseRoundAliasIndex,
@@ -23,129 +27,20 @@ import {
   type InvestigationRoundKind,
 } from '../investigation_round';
 import { buildOnlineEvalScoreEvent, type EvaluateResult } from '../online_evals/build_score_event';
-import {
-  MEMORY_READ_JUDGE_VERSION,
-  MEMORY_WRITE_JUDGE_VERSION,
-  READ_JUDGE_EVALUATOR_NAME,
-  WRITE_JUDGE_EVALUATOR_NAME,
-} from '../online_evals/judges';
 import type { NightshiftTelemetryClient } from '../telemetry';
 import { toDeterministicTraceId, withNightshiftBackgroundSpan } from '../tracing';
-import { toolCallsSchema, toolResultsSchema } from './tool_calls_schema';
+import {
+  scoreMemoryOnlineEvalsStepCommonDefinition,
+  scoreMemoryOnlineEvalsStepInputSchema,
+  type scoreMemoryOnlineEvalsStepSkipReasonSchema,
+} from '../../common/workflows/steps/score_memory_online_evals';
 
 export const MEMORY_EVALUATOR_SET = 'memory';
 const MAX_EVIDENCE_TOOL_CALLS = 200;
 
-const parseOptionalArray = (value: unknown): unknown[] => {
-  if (Array.isArray(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
+type ScoreMemoryInput = z.infer<typeof scoreMemoryOnlineEvalsStepInputSchema>;
 
-const optionalStringArraySchema = lazySchema(() =>
-  z.preprocess(parseOptionalArray, z.array(z.string().max(1024)).max(500))
-);
-
-const appliedWriteInputSchema = lazySchema(() =>
-  z.object({
-    store: z.enum(APPLIED_WRITE_STORES),
-    item_id: z.string().max(1024),
-    action: z.string().max(128),
-    version: z.union([z.string(), z.number()]).optional(),
-    before_status: z.string().optional(),
-    after_status: z.string().optional(),
-    before_content: z.string().optional(),
-    after_content: z.string().optional(),
-    replaced_ids: z.array(z.string()).optional(),
-    source_memory_ids: z.array(z.string()).optional(),
-  })
-);
-
-const optionalAppliedWritesArraySchema = lazySchema(() =>
-  z.preprocess(parseOptionalArray, z.array(appliedWriteInputSchema).max(200))
-);
-
-const inputSchema = lazySchema(() =>
-  z.object({
-    conversation_id: z
-      .string()
-      .max(1024)
-      .optional()
-      .describe('The investigation conversation id for the completed round.'),
-    round_id: z
-      .string()
-      .max(1024)
-      .optional()
-      .describe('The completed conversation round id (or alias such as `last`).'),
-    round_index: z
-      .number()
-      .int()
-      .optional()
-      .describe('Optional 0-based or negative round index selector.'),
-    agent_id: z
-      .string()
-      .max(1024)
-      .optional()
-      .describe('Agent id that ran the investigation round.'),
-    background_trace_id: z
-      .string()
-      .max(128)
-      .optional()
-      .describe('Deterministic T_background trace id from materialize.'),
-    recalled_ids: optionalStringArraySchema
-      .optional()
-      .describe('Recalled Semantic Memory ids supplied to the round.'),
-    hydrated_ids: optionalStringArraySchema
-      .optional()
-      .describe('Hydrated Wiki and Decision Tree ids supplied to the round.'),
-    wiki_opened_ids: optionalStringArraySchema
-      .optional()
-      .describe('Wiki page ids opened by the agent during the round.'),
-    memory_opened_ids: optionalStringArraySchema
-      .optional()
-      .describe('Semantic Memory ids opened by the agent during the round.'),
-    decision_tree_opened_ids: optionalStringArraySchema
-      .optional()
-      .describe('Decision tree ids opened by the agent during the round.'),
-    wiki_applied_writes: optionalAppliedWritesArraySchema
-      .optional()
-      .describe('Applied Wiki writes from optimize_wiki.'),
-    memory_applied_writes: optionalAppliedWritesArraySchema
-      .optional()
-      .describe('Applied Semantic Memory writes from optimize_memory.'),
-    decision_tree_applied_writes: optionalAppliedWritesArraySchema
-      .optional()
-      .describe('Applied Decision Tree and Learning writes from reinforce_decision_trees.'),
-    tool_calls: toolCallsSchema
-      .optional()
-      .describe('Investigator tool calls from this round for fallback read extraction.'),
-    tool_results: toolResultsSchema
-      .optional()
-      .describe('Investigator tool results from this round for fallback read extraction.'),
-    sample_rate: z
-      .number()
-      .min(0)
-      .max(1)
-      .optional()
-      .describe('Deterministic subsample rate in [0, 1] (default: 1.0).'),
-  })
-);
-
-type ScoreMemoryInput = z.infer<typeof inputSchema>;
-
-const skipReasonSchema = lazySchema(() =>
-  z.enum(['disabled', 'evals_unavailable', 'paused', 'nothing_to_score', 'not_sampled'])
-);
-type SkipReason = z.infer<typeof skipReasonSchema>;
+type SkipReason = z.infer<typeof scoreMemoryOnlineEvalsStepSkipReasonSchema>;
 
 /**
  * Deterministic hash-based subsampling in `[0, 1]` so a round is consistently sampled or skipped
@@ -213,24 +108,9 @@ export const scoreMemoryOnlineEvalsStepDefinition = ({
   isEnabled?: () => boolean;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.onlineEvals.scoreMemory',
-    label: 'Score Nightshift Memory Read and Write Quality for Online Evals',
-    category: StepCategory.Ai,
-    description:
-      'Runs the registered memory read and write evaluators on the completed agent_optimize outputs and sends the scores as a telemetry event.',
-    inputSchema,
-    outputSchema: z.object({
-      scored: z.boolean().describe('Whether a score event was sent.'),
-      evaluator_count: z.number().optional().describe('Evaluators the event reports.'),
-      failed_count: z.number().optional().describe('Evaluators that failed.'),
-      skipped_count: z
-        .number()
-        .optional()
-        .describe("Evaluators the round didn't have evidence for."),
-      skip_reason: skipReasonSchema.optional().describe('Why nothing was scored.'),
-    }),
+    ...scoreMemoryOnlineEvalsStepCommonDefinition,
     handler: async (context) => {
-      const input: ScoreMemoryInput = inputSchema.parse(context.input);
+      const input: ScoreMemoryInput = scoreMemoryOnlineEvalsStepInputSchema.parse(context.input);
       const skip = (skipReason: SkipReason) => ({
         output: { scored: false, skip_reason: skipReason },
       });

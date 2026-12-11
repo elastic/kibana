@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import { termQuery, termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { percentileOf } from '../../../lib/helpers/aggregations';
 import type { HistogramParams } from '../../../lib/helpers/time_series';
 import { dateHistogram } from '../../../lib/helpers/time_series';
@@ -19,7 +20,6 @@ import {
   EVENT_NAVIGATION_TIMING,
   EVENT_WEB_VITAL,
   NAVIGATION_TIMING_LOAD_EVENT_END,
-  OTEL_LOGS_INDEX,
 } from '../../../../common/otel_data';
 import {
   browserDocuments,
@@ -50,6 +50,10 @@ export interface OverviewSearchParams {
   kuery?: estypes.QueryDslQueryContainer;
   /** The buckets of the trend. */
   histogram: HistogramParams;
+  /** Whether to aggregate the web vitals, which the session summaries can give instead. */
+  withWebVitals?: boolean;
+  /** The index expressions the logs are read from: this cluster's and the remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /**
@@ -72,8 +76,10 @@ export const logsSearch = ({
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kuery,
   histogram,
+  withWebVitals = true,
+  indices,
 }: OverviewSearchParams): estypes.SearchRequest => ({
-  ...otelSearchDefaults(OTEL_LOGS_INDEX),
+  ...otelSearchDefaults(indices.logs),
   runtime_mappings: { ...filterRuntimeMappings(), ...sessionWeightRuntimeMappings() },
   query: {
     bool: {
@@ -116,11 +122,15 @@ export const logsSearch = ({
             },
           },
         },
-        lcp: webVital(CORE_WEB_VITAL.lcp),
-        inp: webVital(CORE_WEB_VITAL.inp),
-        cls: webVital(CORE_WEB_VITAL.cls),
-        fcp: webVital(CORE_WEB_VITAL.fcp),
-        ttfb: webVital(CORE_WEB_VITAL.ttfb),
+        ...(withWebVitals
+          ? {
+              lcp: webVital(CORE_WEB_VITAL.lcp),
+              inp: webVital(CORE_WEB_VITAL.inp),
+              cls: webVital(CORE_WEB_VITAL.cls),
+              fcp: webVital(CORE_WEB_VITAL.fcp),
+              ttfb: webVital(CORE_WEB_VITAL.ttfb),
+            }
+          : {}),
       },
       documentFilters(filters)
     ),

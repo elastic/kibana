@@ -8,7 +8,12 @@
 import { isEqual, omit } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { asyncMapWithLimit } from '@kbn/std';
-import type { AnalyticsServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
+import type {
+  AnalyticsServiceStart,
+  ElasticsearchClient,
+  KibanaRequest,
+  Logger,
+} from '@kbn/core/server';
 import type { SortCombinations } from '@elastic/elasticsearch/lib/api/types';
 import type { JSONSchema7 } from 'json-schema';
 import {
@@ -27,8 +32,10 @@ import {
   isGatelessProposal,
   isTodoProposal,
   isTerminal,
+  OPEN_PROPOSAL_STATUSES,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_ATTACHMENT_TYPE,
+  PROPOSALS_INDEX_NAME,
   PROPOSALS_RESUME_CHANNEL,
 } from '@kbn/proposals-common';
 import type {
@@ -141,6 +148,8 @@ export interface ProposalUpdateOptions {
 
 export interface ProposalsServiceDeps {
   storage: ProposalsStorageClient;
+  /** Only for bulk deletes, which the storage client does not offer. */
+  esClient: ElasticsearchClient;
   logger: Logger;
   /** Reports a decision once it is written. */
   analytics: AnalyticsServiceStart;
@@ -502,6 +511,8 @@ export class ProposalsService {
     /** Replaces the default priority sort; the queues page by recency instead. */
     sort?: SortCombinations[]
   ): Promise<ListProposalsResponse> {
+    const swept = await this.sweepOrphans(query, spaceId, request);
+
     const response = await this.deps.storage.search({
       track_total_hits: true,
       size: query.size,
@@ -510,16 +521,14 @@ export class ProposalsService {
       sort: sort ?? (query.order === 'newest' ? NEWEST_SORT : PRIORITY_SORT),
     });
 
-    const current = await this.settleOrphans(
-      response.hits.hits.reduce<Proposal[]>((proposals, hit) => {
-        if (hit._id !== undefined) {
-          proposals.push(toProposal(hit._id, hit._source));
-        }
-        return proposals;
-      }, []),
-      spaceId,
-      request
-    );
+    const read = response.hits.hits.reduce<Proposal[]>((proposals, hit) => {
+      if (hit._id !== undefined) {
+        proposals.push(toProposal(hit._id, hit._source));
+      }
+      return proposals;
+    }, []);
+    // A complete sweep already read every gate on this page.
+    const current = await this.settleOrphans(read, spaceId, request, swept);
     // A proposal settled on this read no longer matches the status it was searched by.
     const matching = current.filter(
       ({ status }) =>
@@ -1726,6 +1735,248 @@ export class ProposalsService {
     return new Map(buckets.map(({ key, doc_count: count }) => [String(key), count]));
   }
 
+  /**
+   * Deletes the undecided proposals of a conversation that no longer exists. The gate executions
+   * still parked on a pending proposal are cancelled first, so they do not idle until their
+   * deadline. Decided proposals are kept as history, and a kept proposal that pointed at a deleted
+   * successor is repointed to the surviving successor further down its chain, or has the pointer
+   * cleared when none survives. A revision chain whose approval is still resolving (a row
+   * with `gateReleasedAt` but no decision yet) is kept whole: the gate and the resolver look a
+   * chain up by any of its revisions, so the approved action still runs and records its decision.
+   */
+  async deleteByConversation(
+    conversationId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<void> {
+    const keptRootIds = await this.findKeptRootIds(conversationId, spaceId);
+    const successorsById = await this.findSuccessors(conversationId, spaceId);
+    await this.cancelParkedGates(conversationId, spaceId, keptRootIds, request);
+    const { failures } = await this.deps.esClient.deleteByQuery({
+      index: PROPOSALS_INDEX_NAME,
+      query: {
+        bool: {
+          filter: [{ term: { spaceId } }, { term: { conversationId } }],
+          must_not: [
+            { exists: { field: 'decision' } },
+            { exists: { field: 'gateReleasedAt' } },
+            { terms: { rootProposalId: keptRootIds } },
+          ],
+        },
+      },
+      conflicts: 'proceed',
+      ignore_unavailable: true,
+      refresh: true,
+    });
+    if (failures?.length) {
+      this.deps.logger.warn(
+        `Could not delete ${failures.length} proposal(s) of deleted conversation [${conversationId}]`
+      );
+    }
+    await this.repointDeletedSuccessors(conversationId, spaceId, successorsById);
+  }
+
+  /** The roots of the conversation's revision chains with an approval still resolving. */
+  private async findKeptRootIds(conversationId: string, spaceId: string): Promise<string[]> {
+    const rootIds = new Set<string>();
+    const proposals = this.deps.esClient.helpers.scrollDocuments<
+      Pick<ProposalDocument, 'rootProposalId'>
+    >({
+      index: PROPOSALS_INDEX_NAME,
+      ignore_unavailable: true,
+      _source: ['rootProposalId'],
+      query: {
+        bool: {
+          filter: [
+            { term: { spaceId } },
+            { term: { conversationId } },
+            { exists: { field: 'gateReleasedAt' } },
+          ],
+          must_not: [{ exists: { field: 'decision' } }],
+        },
+      },
+    });
+    for await (const { rootProposalId } of proposals) {
+      const rootId = blankToUndefined(rootProposalId);
+      if (rootId !== undefined) {
+        rootIds.add(rootId);
+      }
+    }
+    return [...rootIds];
+  }
+
+  /**
+   * Best-effort: maps each proposal of the conversation to its direct successor. Read before the
+   * delete, so the links through the proposals about to be deleted can still be followed.
+   */
+  private async findSuccessors(
+    conversationId: string,
+    spaceId: string
+  ): Promise<Map<string, string>> {
+    const successorsById = new Map<string, string>();
+    try {
+      const pages = this.deps.esClient.helpers.scrollSearch<Pick<ProposalDocument, 'supersededBy'>>(
+        {
+          index: PROPOSALS_INDEX_NAME,
+          ignore_unavailable: true,
+          _source: ['supersededBy'],
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId } },
+                { term: { conversationId } },
+                { exists: { field: 'supersededBy' } },
+              ],
+            },
+          },
+        }
+      );
+      for await (const { body } of pages) {
+        for (const { _id: id, _source: source } of body.hits.hits) {
+          const successorId = blankToUndefined(source?.supersededBy);
+          if (id !== undefined && successorId !== undefined) {
+            successorsById.set(id, successorId);
+          }
+        }
+      }
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not look up the successors of conversation [${conversationId}]: ${error}`
+      );
+      successorsById.clear();
+    }
+    return successorsById;
+  }
+
+  /**
+   * Best-effort: fixes the `supersededBy` of the kept proposals whose successor was deleted. The
+   * pointer moves to the first surviving proposal further down the chain (retry, revise, approve,
+   * delete the undecided retry), and is only removed when no proposal of the chain survives.
+   */
+  private async repointDeletedSuccessors(
+    conversationId: string,
+    spaceId: string,
+    successorsById: Map<string, string>
+  ): Promise<void> {
+    if (successorsById.size === 0) {
+      return;
+    }
+    try {
+      const { docs } = await this.deps.esClient.mget({
+        index: PROPOSALS_INDEX_NAME,
+        ids: [...new Set(successorsById.values())],
+        _source: false,
+      });
+      const missing = new Set(
+        docs.filter((doc) => 'found' in doc && !doc.found).map(({ _id: id }) => id)
+      );
+      if (missing.size === 0) {
+        return;
+      }
+
+      const survivingSuccessor = (successorId: string): string | undefined => {
+        const visited = new Set<string>();
+        let current: string | undefined = successorId;
+        while (current !== undefined && missing.has(current) && !visited.has(current)) {
+          visited.add(current);
+          current = successorsById.get(current);
+        }
+        return current !== undefined && !missing.has(current) ? current : undefined;
+      };
+
+      // `undefined` collects the proposals left without any surviving successor.
+      const idsBySuccessor = new Map<string | undefined, string[]>();
+      for (const [id, successorId] of successorsById) {
+        if (!missing.has(successorId)) {
+          continue;
+        }
+        const survivor = survivingSuccessor(successorId);
+        idsBySuccessor.set(survivor, [...(idsBySuccessor.get(survivor) ?? []), id]);
+      }
+
+      await asyncMapWithLimit([...idsBySuccessor], 10, async ([survivor, ids]) => {
+        await this.deps.esClient.updateByQuery({
+          index: PROPOSALS_INDEX_NAME,
+          query: { bool: { filter: [{ term: { spaceId } }, { ids: { values: ids } }] } },
+          script:
+            survivor === undefined
+              ? { source: "ctx._source.remove('supersededBy')", lang: 'painless' }
+              : {
+                  source: 'ctx._source.supersededBy = params.successorId',
+                  lang: 'painless',
+                  params: { successorId: survivor },
+                },
+          conflicts: 'proceed',
+          refresh: true,
+        });
+      });
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not repoint the deleted successors of conversation [${conversationId}]: ${error}`
+      );
+    }
+  }
+
+  /**
+   * Best-effort: cancels the gate execution of each pending proposal of the conversation outside
+   * the chains with an approval still resolving.
+   */
+  private async cancelParkedGates(
+    conversationId: string,
+    spaceId: string,
+    keptRootIds: string[],
+    request: KibanaRequest
+  ): Promise<void> {
+    const executionIds = new Set<string>();
+    try {
+      const proposals = this.deps.esClient.helpers.scrollDocuments<
+        Pick<ProposalDocument, 'workflowExecutionId'>
+      >({
+        index: PROPOSALS_INDEX_NAME,
+        ignore_unavailable: true,
+        _source: ['workflowExecutionId'],
+        query: {
+          bool: {
+            filter: [
+              { term: { spaceId } },
+              { term: { conversationId } },
+              { term: { status: 'pending' } },
+              { exists: { field: 'workflowExecutionId' } },
+            ],
+            must_not: [
+              { exists: { field: 'gateReleasedAt' } },
+              { terms: { rootProposalId: keptRootIds } },
+            ],
+          },
+        },
+      });
+      for await (const { workflowExecutionId } of proposals) {
+        const executionId = blankToUndefined(workflowExecutionId);
+        if (executionId !== undefined) {
+          executionIds.add(executionId);
+        }
+      }
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not look up the gate executions of deleted conversation [${conversationId}]: ${error}`
+      );
+      return;
+    }
+
+    await asyncMapWithLimit([...executionIds], 10, async (executionId) => {
+      try {
+        // Cleanup of the caller's own deleted data, intentionally not gated on the Workflows
+        // cancel sub-feature privilege: it reaches only the gates of this conversation's pending,
+        // unreleased proposals outside the resolving chains, which this same call then deletes.
+        await this.deps.getWorkflowsApi().cancelWorkflowExecution(executionId, spaceId, request);
+      } catch (error) {
+        this.deps.logger.warn(
+          `Could not cancel gate execution [${executionId}] of deleted conversation [${conversationId}]: ${error}`
+        );
+      }
+    });
+  }
+
   /** Resolves any proposal in a revision chain to its live revision using the root ID. */
   async getLatestRevision(
     id: string,
@@ -2181,50 +2432,136 @@ export class ProposalsService {
   private async settleOrphans(
     proposals: Proposal[],
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    /** What a complete sweep already settled, so the runs are not read twice. */
+    swept?: Map<string, Proposal>
   ): Promise<Proposal[]> {
-    const settlements = new Map<string, Settlement>();
-    const awaitingRun: Array<{ proposal: Proposal; executionId: string }> = [];
+    const awaitingRun: GateCandidate[] = [];
+    if (swept === undefined) {
+      for (const proposal of proposals) {
+        const executionId = awaitedExecutionId(proposal);
+        if (isUnsettled(proposal) && executionId) {
+          awaitingRun.push({ id: proposal.id, executionId });
+        }
+      }
+    }
     const now = Date.now();
     const unrecorded = proposals.filter((proposal) => isUnrecordedRelease(proposal, now));
-    for (const proposal of proposals) {
-      const executionId = isGatelessProposal(proposal)
-        ? proposal.resolveExecutionId
-        : proposal.workflowExecutionId;
-      if (isUnsettled(proposal) && executionId) {
-        awaitingRun.push({ proposal, executionId });
+
+    const [settled, lifted] = await Promise.all([
+      swept ?? this.settleEndedGates(awaitingRun, spaceId, request),
+      asyncMapWithLimit(
+        unrecorded,
+        10,
+        async ({ id, gateReleasedAt }) =>
+          [id, await this.liftUnrecordedRelease(id, gateReleasedAt, spaceId)] as const
+      ),
+    ]);
+    const liftedById = new Map(lifted);
+    return proposals.map(
+      (proposal) => liftedById.get(proposal.id) ?? settled.get(proposal.id) ?? proposal
+    );
+  }
+
+  /**
+   * Settles every orphan a list read could count, not just the page it returns:
+   * a count-only read returns no rows, so settling the page alone would leave a
+   * collapsed queue counting proposals that opening it then settles away.
+   *
+   * Returns the proposals it settled, or undefined when it did not see every
+   * candidate (more than `MAX_ORPHAN_SWEEP`, or a failed search), in which case
+   * the caller still settles its own page.
+   */
+  private async sweepOrphans(
+    query: ListProposalsQuery & InProcessProposalFilters,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, Proposal> | undefined> {
+    if (!admitsUnsettled(query)) {
+      return new Map();
+    }
+    let hits;
+    try {
+      ({ hits } = await this.deps.storage.search({
+        track_total_hits: false,
+        size: MAX_ORPHAN_SWEEP,
+        _source: ['status', 'supersededBy', 'gate', 'workflowExecutionId', 'resolveExecutionId'],
+        query: {
+          bool: {
+            filter: [
+              ...toFilterClauses(query, spaceId),
+              { terms: { status: OPEN_PROPOSAL_STATUSES } },
+              {
+                bool: {
+                  should: [
+                    { exists: { field: 'workflowExecutionId' } },
+                    { exists: { field: 'resolveExecutionId' } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+              { bool: { must_not: { exists: { field: 'supersededBy' } } } },
+            ],
+          },
+        },
+      }));
+    } catch (error) {
+      this.deps.logger.warn(`Could not look up unsettled proposals to settle: ${error}`);
+      return undefined;
+    }
+
+    const awaitingRun: GateCandidate[] = [];
+    for (const { _id: id, _source: source } of hits.hits) {
+      const { status, supersededBy, gate, workflowExecutionId, resolveExecutionId } = (source ??
+        {}) as Partial<Proposal>;
+      const executionId = awaitedExecutionId({ gate, workflowExecutionId, resolveExecutionId });
+      if (
+        id !== undefined &&
+        executionId &&
+        status !== undefined &&
+        isUnsettled({ status, supersededBy })
+      ) {
+        awaitingRun.push({ id, executionId });
       }
     }
 
+    const settled = await this.settleEndedGates(awaitingRun, spaceId, request);
+    return hits.hits.length < MAX_ORPHAN_SWEEP ? settled : undefined;
+  }
+
+  /**
+   * Settles each candidate whose gate (or, for a gateless proposal, resolve
+   * run) has ended; returns the records it wrote or found settled.
+   */
+  private async settleEndedGates(
+    awaitingRun: GateCandidate[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, Proposal>> {
     const endedRuns = await this.findEndedGates(
       awaitingRun.map(({ executionId }) => executionId),
       spaceId,
       request
     );
-    for (const { proposal, executionId } of awaitingRun) {
+    const settlements: Array<[string, Settlement]> = [];
+    for (const { id, executionId } of awaitingRun) {
       const status = endedRuns.get(executionId);
       if (status !== undefined) {
-        settlements.set(proposal.id, { executionId, status });
+        settlements.push([id, { executionId, status }]);
       }
     }
 
-    if (settlements.size === 0 && unrecorded.length === 0) {
-      return proposals;
+    const settled = new Map<string, Proposal>();
+    if (settlements.length === 0) {
+      return settled;
     }
-    const settled = new Map([
-      ...(await asyncMapWithLimit(
-        [...settlements],
-        10,
-        async ([id, settlement]) => [id, await this.settleOrphan(id, settlement, spaceId)] as const
-      )),
-      ...(await asyncMapWithLimit(
-        unrecorded,
-        10,
-        async ({ id, gateReleasedAt }) =>
-          [id, await this.liftUnrecordedRelease(id, gateReleasedAt, spaceId)] as const
-      )),
-    ]);
-    return proposals.map((proposal) => settled.get(proposal.id) ?? proposal);
+    await asyncMapWithLimit(settlements, 10, async ([id, settlement]) => {
+      const proposal = await this.settleOrphan(id, settlement, spaceId);
+      if (proposal !== undefined) {
+        settled.set(id, proposal);
+      }
+    });
+    return settled;
   }
 
   /**
@@ -2517,8 +2854,36 @@ const toProposal = (id: string, document: ProposalDocument): Proposal =>
   stripRanks({ id, ...document });
 
 /** Still waiting on its gate: undecided, or approved with the action running. */
-const isUnsettled = ({ status, supersededBy }: Proposal): boolean =>
+const isUnsettled = ({
+  status,
+  supersededBy,
+}: Pick<Proposal, 'status' | 'supersededBy'>): boolean =>
   (status === 'pending' || status === 'executing') && supersededBy === undefined;
+
+/**
+ * How many unsettled proposals a list read checks the gates of. Past it, the
+ * rest settle as the pages that show them are read.
+ */
+const MAX_ORPHAN_SWEEP = 1_000;
+
+interface GateCandidate {
+  id: string;
+  executionId: string;
+}
+
+/** The run an unsettled proposal waits on: its gate, or a gateless approval's resolve run. */
+const awaitedExecutionId = (
+  proposal: Pick<Proposal, 'gate' | 'workflowExecutionId' | 'resolveExecutionId'>
+): string | undefined =>
+  isGatelessProposal(proposal) ? proposal.resolveExecutionId : proposal.workflowExecutionId;
+
+/** Whether a list read's status filters let an unsettled proposal through. */
+const admitsUnsettled = ({
+  status,
+  statuses,
+}: ProposalFilters & InProcessProposalFilters): boolean =>
+  (status === undefined || OPEN_PROPOSAL_STATUSES.includes(status)) &&
+  (statuses === undefined || statuses.some((value) => OPEN_PROPOSAL_STATUSES.includes(value)));
 
 /** Only an undecided proposal has a deadline to pass: an executing action runs past it. */
 const isPastDeadline = ({ status, expiresAt }: Proposal, now: number): boolean =>

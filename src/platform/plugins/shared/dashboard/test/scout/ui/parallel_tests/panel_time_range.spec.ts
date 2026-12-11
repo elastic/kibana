@@ -11,6 +11,8 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { PageObjects } from '@kbn/scout';
 import {
+  CHARTS_LEGEND_A11Y_EXCLUDE,
+  DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_KIBANA_ARCHIVE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
@@ -62,14 +64,34 @@ spaceTest.describe('Panel time range (dashboard)', { tag: tags.deploymentAgnosti
 
   spaceTest(
     'by value: can add a custom time range to a panel',
-    async ({ pageObjects }, testInfo) => {
+    async ({ page, pageObjects }, testInfo) => {
       await spaceTest.step('create dashboard and add by-value lens panel', async () => {
         await createDashboard(pageObjects, `${DASHBOARD_NAME_PREFIX} - ${testInfo.title}`);
         await addByValueLensPanel(pageObjects);
       });
 
+      await spaceTest.step('open customize panel flyout', async () => {
+        await pageObjects.dashboard.openCustomizePanel();
+        await pageObjects.dashboard.enableCustomTimeRange();
+      });
+
+      await spaceTest.step('customize panel flyout has no accessibility violations', async () => {
+        // The customize panel flyout is a 500px "push" flyout, so it shrinks the dashboard behind
+        // it. The Lens panel's Elastic Charts legend (overflow-y: auto) then overflows without
+        // being keyboard focusable, which axe reports as scrollable-region-focusable. That is a
+        // real violation we do not own, tracked in
+        // https://github.com/elastic/kibana/issues/308633. Exclude only the legend so the flyout
+        // itself stays covered, and drop the exclusion once the issue is fixed.
+        const { violations } = await page.checkA11y({
+          exclude: [...DASHBOARD_A11Y_EXCLUDE, CHARTS_LEGEND_A11Y_EXCLUDE],
+        });
+        expect(violations).toStrictEqual([]);
+      });
+
       await spaceTest.step('apply custom time range and verify badge', async () => {
-        await applyCustomTimeRange(pageObjects);
+        await pageObjects.dashboard.openDatePickerQuickMenu();
+        await pageObjects.dashboard.clickCommonlyUsedTimeRange('Last_30 days');
+        await pageObjects.dashboard.saveCustomizePanel();
         await pageObjects.dashboard.expectTimeRangeBadgeExists();
         await pageObjects.dashboard.expectEmptyPlaceholderVisible();
         expect(await pageObjects.dashboard.getPanelCount()).toBe(1);

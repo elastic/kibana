@@ -8,9 +8,12 @@
 import { renderHook } from '@testing-library/react';
 import type { SessionsStatus } from '../../../common/sessions';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
+import { useIndices } from '../../hooks/use_indices';
 import { sessionSourceOf, useFrustrationSessionSource } from './use_frustration_session_source';
 
 jest.mock('../../application/sessions_status_provider');
+jest.mock('../../hooks/use_indices');
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -25,6 +28,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: 30,
   canEnable: false,
@@ -34,9 +38,13 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   ...overrides,
 });
 
-const mockStatus = (state: Partial<ReturnType<typeof useSessionsStatus>>) =>
+/** The browser status the source is read from, with the same for mobile, which it doesn't read. */
+const mockStatus = ({
+  status: browser,
+  ...state
+}: Omit<Partial<ReturnType<typeof useSessionsStatus>>, 'status'> & { status?: SessionsStatus }) =>
   jest.mocked(useSessionsStatus).mockReturnValue({
-    status: undefined,
+    status: browser && { ...browser, mobile: browser },
     loading: false,
     error: undefined,
     refresh: jest.fn(),
@@ -82,6 +90,14 @@ describe('sessionSourceOf', () => {
 });
 
 describe('useFrustrationSessionSource', () => {
+  beforeEach(() => {
+    jest.mocked(useIndices).mockReturnValue({
+      indices: LOCAL_INDICES,
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+  });
+
   const sourceOf = () =>
     renderHook(() => useFrustrationSessionSource(Date.now() - DAY_MS, 'scope')).result.current;
 
@@ -119,5 +135,38 @@ describe('useFrustrationSessionSource', () => {
   it('reads the events when the status fails to load', () => {
     mockStatus({ error: new Error('Forbidden') });
     expect(sourceOf()).toBe('events');
+  });
+
+  it('reads the events when remote clusters are searched, whatever this cluster summaries say', () => {
+    mockStatus({ status: status() });
+    jest.mocked(useIndices).mockReturnValue({
+      indices: resolveIndices(['eu-west']),
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+
+    expect(sourceOf()).toBe('events');
+  });
+
+  it('reads the events under cross-project search too', () => {
+    mockStatus({ status: status() });
+    jest.mocked(useIndices).mockReturnValue({
+      indices: CROSS_PROJECT_INDICES,
+      isLoading: false,
+      isCrossProjectSearch: true,
+    });
+
+    expect(sourceOf()).toBe('events');
+  });
+
+  it('waits for the indices, so the summaries are not chosen before the remote clusters are known', () => {
+    mockStatus({ status: status() });
+    jest.mocked(useIndices).mockReturnValue({
+      indices: LOCAL_INDICES,
+      isLoading: true,
+      isCrossProjectSearch: false,
+    });
+
+    expect(sourceOf()).toBeUndefined();
   });
 });
