@@ -6,6 +6,7 @@
  */
 
 import type { InfiniteData, QueryClient } from '@kbn/react-query';
+import { produce } from 'immer-v9';
 import { isThread, type Conversation, type Thread } from '@kbn/agent-builder-common';
 import type {
   ListConversationsResponse,
@@ -24,61 +25,19 @@ const isSingleConversationQueryKey = (queryKey: readonly unknown[]): boolean =>
   queryKey[1] !== 'list' &&
   queryKey[1] !== 'search';
 
-/**
- * Walk every paged list variant whose key starts with queryKeys.conversations.list and apply
- * `updater` to each page's `results` array. Updates `pagination.total` by `delta`.
- */
-const applyToAllListVariants = (
-  queryClient: QueryClient,
-  updater: (results: ListConversationsResponseItem[]) => ListConversationsResponseItem[],
-  delta: number = 0
-) => {
-  queryClient.setQueriesData<ConversationListCache>(
-    { queryKey: queryKeys.conversations.list },
-    (prev) => {
-      if (!prev) return prev;
-      const newPages = prev.pages.map((page) => {
-        const newResults = updater(page.results);
-        // Only apply delta when results actually changed; otherwise a delete in
-        // the unpinned list would also decrement the pinned list's total.
-        if (newResults === page.results) return page;
-        return {
-          ...page,
-          pagination: { ...page.pagination, total: Math.max(0, page.pagination.total + delta) },
-          results: newResults,
-        };
-      });
-      const pagesChanged = newPages.some((page, pageIndex) => page !== prev.pages[pageIndex]);
-      return pagesChanged ? { ...prev, pages: newPages } : prev;
-    }
-  );
-};
-
-const patchThreadItem = (
-  thread: Thread,
-  values: Partial<ListConversationsResponseItem>
-): Thread => {
-  const patch: Partial<Thread> = {};
-  let changed = false;
-
-  if (values.title !== undefined && values.title !== thread.title) {
-    patch.title = values.title;
-    changed = true;
+const patchThreadItem = (thread: Thread, values: Partial<ListConversationsResponseItem>): void => {
+  if (values.title !== undefined) {
+    thread.title = values.title;
   }
-  if (values.read !== undefined && values.read !== thread.read) {
-    patch.read = values.read;
-    changed = true;
+  if (values.read !== undefined) {
+    thread.read = values.read;
   }
-  if (values.status !== undefined && values.status !== thread.status) {
-    patch.status = values.status;
-    changed = true;
+  if (values.status !== undefined) {
+    thread.status = values.status;
   }
-  if (values.updated_at !== undefined && values.updated_at !== thread.updated_at) {
-    patch.updated_at = values.updated_at;
-    changed = true;
+  if (values.updated_at !== undefined) {
+    thread.updated_at = values.updated_at;
   }
-
-  return changed ? { ...thread, ...patch } : thread;
 };
 
 /**
@@ -94,40 +53,28 @@ export const patchConversationList = ({
   conversationId: string;
   values: Partial<ListConversationsResponseItem>;
 }) => {
-  applyToAllListVariants(queryClient, (results) => {
-    let changed = false;
-    const nextResults = results.map((conversation) => {
-      if (conversation.id === conversationId) {
-        const hasChanges = (Object.keys(values) as Array<keyof ListConversationsResponseItem>).some(
-          (key) => values[key] !== conversation[key]
-        );
-        if (!hasChanges) return conversation;
-        changed = true;
-        return { ...conversation, ...values };
-      }
-
-      const threads = conversation.threads;
-      if (!threads || threads.results.length === 0) return conversation;
-
-      let threadsChanged = false;
-      const nextThreads = threads.results.map((thread) => {
-        if (thread.id !== conversationId) return thread;
-        const updatedThread = patchThreadItem(thread, values);
-        if (updatedThread !== thread) {
-          threadsChanged = true;
-        }
-        return updatedThread;
+  queryClient.setQueriesData<ConversationListCache>(
+    { queryKey: queryKeys.conversations.list },
+    (prev) => {
+      if (!prev) return prev;
+      return produce(prev, (draft) => {
+        draft.pages.forEach((page) => {
+          page.results.forEach((conversation) => {
+            if (conversation.id === conversationId) {
+              Object.assign(conversation, values);
+              return;
+            }
+            const matchingThread = conversation.threads?.results.find(
+              (thread) => thread.id === conversationId
+            );
+            if (matchingThread) {
+              patchThreadItem(matchingThread, values);
+            }
+          });
+        });
       });
-
-      if (!threadsChanged) return conversation;
-      changed = true;
-      return {
-        ...conversation,
-        threads: { ...threads, results: nextThreads },
-      };
-    });
-    return changed ? nextResults : results;
-  });
+    }
+  );
 };
 
 /**
@@ -147,23 +94,22 @@ export const collectCachedThreadIds = (
   const listEntries = queryClient.getQueriesData<ConversationListCache>({
     queryKey: queryKeys.conversations.list,
   });
-  for (const [, listCache] of listEntries) {
-    if (!listCache) continue;
-    for (const page of listCache.pages) {
-      for (const conversation of page.results) {
-        if (conversation.id !== parentConversationId || !conversation.threads) continue;
-        for (const thread of conversation.threads.results) {
+  listEntries.forEach(([, listCache]) => {
+    listCache?.pages.forEach((page) => {
+      page.results.forEach((conversation) => {
+        if (conversation.id !== parentConversationId) return;
+        conversation.threads?.results.forEach((thread) => {
           threadIds.add(thread.id);
-        }
-      }
-    }
-  }
+        });
+      });
+    });
+  });
 
   const conversationEntries = queryClient.getQueriesData<Conversation>({
     queryKey: queryKeys.conversations.all,
     predicate: (query) => isSingleConversationQueryKey(query.queryKey),
   });
-  for (const [, conversation] of conversationEntries) {
+  conversationEntries.forEach(([, conversation]) => {
     if (
       conversation &&
       isThread(conversation) &&
@@ -171,7 +117,7 @@ export const collectCachedThreadIds = (
     ) {
       threadIds.add(conversation.id);
     }
-  }
+  });
 
   return threadIds;
 };
@@ -218,20 +164,17 @@ const movePinnedConversationForVariant = ({
   // Remove from source list.
   queryClient.setQueryData<ConversationListCache>(sourceKey, (prev) => {
     if (!prev) return prev;
-    const newPages = prev.pages.map((page) => {
-      const matchIndex = page.results.findIndex(
-        (conversation) => conversation.id === conversationId
-      );
-      if (matchIndex === -1) return page;
-      movedRow = page.results[matchIndex];
-      return {
-        ...page,
-        pagination: { ...page.pagination, total: Math.max(0, page.pagination.total - 1) },
-        results: [...page.results.slice(0, matchIndex), ...page.results.slice(matchIndex + 1)],
-      };
+    return produce(prev, (draft) => {
+      draft.pages.forEach((page, pageIndex) => {
+        const matchIndex = page.results.findIndex(
+          (conversation) => conversation.id === conversationId
+        );
+        if (matchIndex === -1) return;
+        movedRow = prev.pages[pageIndex].results[matchIndex];
+        page.results.splice(matchIndex, 1);
+        page.pagination.total = Math.max(0, page.pagination.total - 1);
+      });
     });
-    const pagesChanged = newPages.some((page, pageIndex) => page !== prev.pages[pageIndex]);
-    return pagesChanged ? { ...prev, pages: newPages } : prev;
   });
 
   if (!movedRow) {
@@ -247,34 +190,30 @@ const movePinnedConversationForVariant = ({
   // Insert into the target list at the position the server sorts it to, if it's cached.
   queryClient.setQueryData<ConversationListCache>(targetKey, (prev) => {
     if (!prev) return prev;
-    const { pages } = prev;
-    const isAfterRow = (item: ListConversationsResponseItem) => !isListedBefore(item, row);
+    return produce(prev, (draft) => {
+      const { pages } = draft;
+      const isAfterRow = (item: ListConversationsResponseItem) => !isListedBefore(item, row);
 
-    let insertPageIndex = pages.findIndex((page) => page.results.some(isAfterRow));
-    let insertIndex =
-      insertPageIndex === -1 ? -1 : pages[insertPageIndex].results.findIndex(isAfterRow);
+      let insertPageIndex = pages.findIndex((page) => page.results.some(isAfterRow));
+      let insertIndex =
+        insertPageIndex === -1 ? -1 : pages[insertPageIndex].results.findIndex(isAfterRow);
 
-    // Older than every loaded row: it belongs after them, so only add it when nothing is left
-    // to load. Otherwise it appears when the later pages are fetched.
-    const loadedCount = pages.reduce((sum, page) => sum + page.results.length, 0);
-    const isFullyLoaded = loadedCount >= pages[0].pagination.total;
-    if (insertPageIndex === -1 && isFullyLoaded) {
-      insertPageIndex = pages.length - 1;
-      insertIndex = pages[insertPageIndex].results.length;
-    }
+      // Older than every loaded row: it belongs after them, so only add it when nothing is left
+      // to load. Otherwise it appears when the later pages are fetched.
+      const loadedCount = pages.reduce((sum, page) => sum + page.results.length, 0);
+      const isFullyLoaded = loadedCount >= pages[0].pagination.total;
+      if (insertPageIndex === -1 && isFullyLoaded) {
+        insertPageIndex = pages.length - 1;
+        insertIndex = pages[insertPageIndex].results.length;
+      }
 
-    return {
-      ...prev,
-      pages: pages.map((page, pageIndex) => {
-        const pagination = { ...page.pagination, total: page.pagination.total + 1 };
-        if (pageIndex !== insertPageIndex) return { ...page, pagination };
-        return {
-          ...page,
-          pagination,
-          results: [...page.results.slice(0, insertIndex), row, ...page.results.slice(insertIndex)],
-        };
-      }),
-    };
+      pages.forEach((page, pageIndex) => {
+        page.pagination.total += 1;
+        if (pageIndex === insertPageIndex) {
+          page.results.splice(insertIndex, 0, row);
+        }
+      });
+    });
   });
 };
 
@@ -294,7 +233,7 @@ export const movePinnedConversationBetweenLists = ({
   /** The new pinned state. */
   pinned: boolean;
 }) => {
-  for (const includeThreads of INCLUDE_THREADS_VARIANTS) {
+  INCLUDE_THREADS_VARIANTS.forEach((includeThreads) => {
     movePinnedConversationForVariant({
       queryClient,
       agentId,
@@ -302,5 +241,5 @@ export const movePinnedConversationBetweenLists = ({
       pinned,
       includeThreads,
     });
-  }
+  });
 };
