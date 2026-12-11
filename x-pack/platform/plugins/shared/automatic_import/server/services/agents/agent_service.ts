@@ -31,8 +31,8 @@ import {
   testPipelineTool,
   submitAnalysisTool,
   submitReviewTool,
-  BOILERPLATE_PIPELINE,
 } from '../../agents/tools';
+import { buildInitialPipeline } from '../../agents/formats/leef';
 import type { AutomaticImportSamplesIndexService } from '../samples_index/index_service';
 import type { AutomaticImportAgentStateUpdateType } from '../../agents/state';
 import { INGEST_PIPELINE_GENERATOR_PROMPT } from '../../agents/prompts';
@@ -69,6 +69,8 @@ export class AgentService {
       integrationId,
       dataStreamId
     );
+
+    const { pipeline: initialPipeline, formatHint } = buildInitialPipeline(samples);
 
     const fetchSamplesToolInstance = fetchSamplesTool(samples);
     const modifyPipelineToolInstance = modifyPipelineTool({ esClient, samples });
@@ -138,6 +140,7 @@ ${ecsRootFieldsSummary}
       model,
       samples,
       userContext,
+      formatHint,
       subagents: [logAndEcsAnalyzerSubAgent, pipelineGeneratorSubAgent, reviewSubAgent],
     });
 
@@ -165,7 +168,7 @@ ${ecsRootFieldsSummary}
             .join('\n\n'),
         }),
       ],
-      current_pipeline: BOILERPLATE_PIPELINE,
+      current_pipeline: initialPipeline,
     };
 
     // Without an enclosing inference span, every LLM call is exported as its own trace.
