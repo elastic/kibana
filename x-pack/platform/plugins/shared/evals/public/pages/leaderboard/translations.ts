@@ -589,6 +589,13 @@ export const EXAMPLES_EVALUATOR_LABEL = i18n.translate(
   }
 );
 
+export const EXAMPLES_ALL_EVALUATORS = i18n.translate(
+  'xpack.evals.leaderboard.examples.allEvaluators',
+  {
+    defaultMessage: 'All evaluators',
+  }
+);
+
 export const EXAMPLES_ALL_DATASETS = i18n.translate(
   'xpack.evals.leaderboard.examples.allDatasets',
   {
