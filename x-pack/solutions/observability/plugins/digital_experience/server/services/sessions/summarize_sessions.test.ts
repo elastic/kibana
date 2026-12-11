@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import { errors, type estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
@@ -34,7 +35,6 @@ import {
   maxSessionsPerWindow,
   summarizeSessions,
   syncWatermark,
-  windowTooLargeMessage,
 } from './summarize_sessions';
 import { crashGroupDocumentId } from './mobile_crash_group_documents';
 import { sessionDocumentId, toEsqlRows, toSessionDocuments } from './summary_documents';
@@ -146,12 +146,16 @@ const bulksOf = (esClient: EsClientMock): BulkLine[][] =>
 const setUp = ({
   changed = () => 2,
   ids = () => ['a', 'b'],
+  buckets,
+  events = () => 1,
   summaryRows = () => [summaryRow('a'), summaryRow('b')],
   crashGroupRows = () => [crashGroupRow('a', 'one'), crashGroupRow('a', 'two')],
   beforeSummary = async () => {},
 }: {
   changed?: (params: estypes.EsqlNamedValue[]) => number;
   ids?: (params: estypes.EsqlNamedValue[]) => string[];
+  buckets?: (params: estypes.EsqlNamedValue[]) => Array<[string[], string]>;
+  events?: () => number;
   summaryRows?: (query: string) => unknown[][];
   crashGroupRows?: (query: string) => unknown[][];
   beforeSummary?: () => Promise<void>;
@@ -162,13 +166,16 @@ const setUp = ({
     if (query.includes('sessions = COUNT_DISTINCT')) {
       return result(['sessions'], [[changed(named)]]);
     }
+    if (query.includes('BUCKET(@timestamp')) {
+      return result(['bucket', 'events'], [[new Date(UNTIL - MINUTE).toISOString(), events()]]);
+    }
     if (query.includes('VALUES(session_id)')) {
+      if (buckets) {
+        return result(['session_ids', 'bucket'], buckets(named));
+      }
       // One bucket row; ES|QL returns a single id as is and several as an array.
       const bucketIds = ids(named);
-      return result(
-        ['session_ids', 'bucket'],
-        [[bucketIds.length === 1 ? bucketIds[0] : bucketIds, '000']]
-      );
+      return result(['session_ids'], [[bucketIds.length === 1 ? bucketIds[0] : bucketIds]]);
     }
     await beforeSummary();
     if (query.includes('first_time = MIN')) {
@@ -436,7 +443,7 @@ describe('summarizeSessions', () => {
         },
       });
 
-    it('stops a window between rounds, keeping its checkpoint and coming back with half of it', async () => {
+    it('keeps the original window and checkpoint when stopping between rounds', async () => {
       const esClient = slowSummaries();
       const checkpoint = new Date(UNTIL - 2 * MINUTE).toISOString();
 
@@ -445,7 +452,11 @@ describe('summarizeSessions', () => {
       expect(progress).toEqual({
         from: checkpoint,
         checkpoint,
-        windowMs: MINUTE,
+        windowMs: 2 * MINUTE,
+        pendingWindow: expect.objectContaining({
+          to: UNTIL,
+          changed: batches * SESSIONS_PER_QUERY,
+        }),
         caughtUp: false,
         sessions: 2,
       });
@@ -483,22 +494,144 @@ describe('summarizeSessions', () => {
         from: first,
         checkpoint: new Date(UNTIL - MINUTE).toISOString(),
         windowMs: MINUTE,
+        pendingWindow: expect.objectContaining({ to: UNTIL }),
         caughtUp: false,
         sessions: 3,
       });
     });
 
-    it('fails the run when even a one-minute window cannot finish in time', async () => {
-      const esClient = slowSummaries();
+    it('finishes a dense minute across runs without repeating IDs or masking late events', async () => {
+      const count = IDS_PER_QUERY + 1000;
+      const ranges = [new Map<string, string[]>(), new Map<string, string[]>()];
+      for (let index = 0; index < count; index++) {
+        const id = `s${index}`;
+        const bucket = createHash('sha256').update(id).digest('hex').slice(0, 3);
+        const range = ranges[bucket < '800' ? 0 : 1];
+        const ids = range.get(bucket) ?? [];
+        ids.push(id);
+        range.set(bucket, ids);
+      }
+      const seen: string[] = [];
+      let resumed = false;
+      const events = jest.fn(() => count + seen.length);
+      const esClient = setUp({
+        changed: () => count,
+        events,
+        buckets: (params) => {
+          const range = ranges[paramOf(params, 'hash_from') ? 1 : 0];
+          const rows = Array.from(range, ([bucket, ids]): [string[], string] => [
+            resumed ? [...ids].reverse() : ids,
+            bucket,
+          ]);
+          return resumed ? rows.reverse() : rows;
+        },
+        summaryRows: (query) => {
+          const ids = query.match(/IN \(([^)]*)\)/)?.[1].match(/s\d+/g) ?? [];
+          seen.push(...ids);
+          now += SUMMARY_MS;
+          return [];
+        },
+      });
+      const checkpoint = new Date(UNTIL - MINUTE).toISOString();
+      const options = {
+        checkpoint,
+        timeLimitMs: 12 * MINUTE,
+        bucketTracking: { bucketMs: MINUTE, horizonMs: HOUR },
+      };
+      const first = await run(esClient, options);
+      expect(first.checkpoint).toBe(checkpoint);
+      expect(first.observedBucketCounts).toEqual({});
+      expect(first.pendingWindow).toMatchObject({ to: UNTIL, changed: count });
+      expect(seen).toHaveLength(60_000);
+      esClient.esql.query.mockClear();
 
-      await expect(
-        run(esClient, {
-          checkpoint: new Date(UNTIL - MINUTE).toISOString(),
-          concurrency: 1,
-          timeLimitMs: 2 * MINUTE,
-        })
-      ).rejects.toThrow(windowTooLargeMessage(batches * SESSIONS_PER_QUERY, 2 * MINUTE));
+      resumed = true;
+      const second = await run(esClient, { ...options, pendingWindow: first.pendingWindow });
+      expect(second.checkpoint).toBe(new Date(UNTIL).toISOString());
+      expect(second.pendingWindow).toBeUndefined();
+      expect(events).toHaveBeenCalledTimes(1);
+      expect(second.observedBucketCounts).toEqual({ [UNTIL - MINUTE]: count });
+      expect(queriesOf(esClient)).toEqual(['ids', ...Array(8).fill(SESSIONS_PER_QUERY), 1000]);
+      expect(seen).toHaveLength(count);
+      expect(new Set(seen).size).toBe(count);
     });
+
+    it('resumes a split before later batches even when the split itself used the budget', async () => {
+      const esClient = setUp({
+        ids: () => ['a', 'b', 'c', 'd'],
+        summaryRows: (query) => {
+          if (query.includes('IN ("a", "b")')) {
+            now += SUMMARY_MS;
+            return Array(4).fill(summaryRow('a'));
+          }
+          return [summaryRow('one')];
+        },
+      });
+      const options = { maxRows: 4, concurrency: 1, timeLimitMs: MINUTE };
+      const first = await run(esClient, options);
+      expect(first.pendingWindow).toMatchObject({ batchSize: 1 });
+      const second = await run(esClient, { ...options, pendingWindow: first.pendingWindow });
+      expect(second.caughtUp).toBe(true);
+      expect(queriesOf(esClient).slice(3, 5)).toEqual(['ids', 1]);
+    });
+
+    it('does not reuse progress past the settled watermark or across a retention cut', async () => {
+      const esClient = slowSummaries();
+      const options = { concurrency: 1, timeLimitMs: 2 * MINUTE };
+      const speculative = await run(esClient, { ...options, reachNow: true });
+      expect(speculative.pendingWindow).toBeUndefined();
+      const first = await run(esClient, options);
+      esClient.esql.query.mockClear();
+      await run(esClient, { earliest: UNTIL - MINUTE, pendingWindow: first.pendingWindow });
+      expect(queriesOf(esClient)[0]).toBe('count');
+    });
+
+    it('halves the window if discovery alone takes the whole run and reports a stalled minute', async () => {
+      const esClient = setUp({
+        ids: () => {
+          now += SUMMARY_MS;
+          return ['a', 'b'];
+        },
+      });
+      const first = await run(esClient, { timeLimitMs: MINUTE });
+      expect(first.windowMs).toBe(MINUTE);
+      expect(first.pendingWindow).toBeUndefined();
+      await expect(
+        run(esClient, { windowMs: first.windowMs, timeLimitMs: MINUTE })
+      ).rejects.toThrow('Finding the IDs of 2 changed sessions');
+      expect(queriesOf(esClient)).toEqual(['count', 'ids', 'count', 'ids']);
+    });
+
+    it.each([
+      { change: 'a preceding ID disappeared', ids: ['b', 'c', 'd'], maxRows: 4, batches: [2] },
+      { change: 'the resume ID disappeared', ids: ['a', 'b', 'd'], maxRows: 4, batches: [2, 1] },
+      {
+        change: 'the bucket width changed',
+        ids: ['a', 'b', 'c', 'd'],
+        maxRows: 100,
+        batches: [2, 2],
+      },
+    ])(
+      'resumes by ID or replays the range when $change',
+      async ({ ids, maxRows, batches: expectedBatches }) => {
+        const pause = await run(
+          setUp({
+            ids: () => ['d', 'b', 'a', 'c'],
+            beforeSummary: async () => {
+              now += SUMMARY_MS;
+            },
+          }),
+          { concurrency: 1, maxRows: 4, timeLimitMs: MINUTE }
+        );
+        expect(pause.pendingWindow?.nextIdHash).toBe(
+          createHash('sha256').update('c').digest('hex')
+        );
+        const esClient = setUp({ ids: () => ids });
+        const resumed = await run(esClient, { maxRows, pendingWindow: pause.pendingWindow });
+        expect(resumed.caughtUp).toBe(true);
+        expect(queriesOf(esClient)).toEqual(['ids', ...expectedBatches]);
+      }
+    );
 
     it('queries no further range of ids once the time limit is reached', async () => {
       const esClient = setUp({

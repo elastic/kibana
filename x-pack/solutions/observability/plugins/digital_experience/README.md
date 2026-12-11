@@ -920,13 +920,16 @@ catches up window by window, oldest first, and status reports `rebuilding` until
 grows while it holds few sessions and halves when it holds more than 64 batches (320,000 sessions
 at the default row limit). A window still running after 4 minutes stops between rounds of summary
 queries, a minute before the task's 5 minute timeout, as Task Manager drops the result of a run
-that outlasts it and the next run would retry the same window without end. The run keeps the
-windows it finished and its checkpoint, and the next one starts at once: on the same window when
-the run reached it after others, with the whole limit this time, and on half of it when it was the
-run's first; the summaries already written are just rebuilt again. A one-minute window, the
-smallest, that still can't finish in a run of its own fails the run with an error that says so, as
-the summaries can't move past it until the task gets more concurrency or Elasticsearch more
-capacity. Failures are kept in the task's state, not thrown, so the next run
+that outlasts it. The checkpoint stays at the start of the unfinished window until every batch
+finishes. For a settled window the task saves the window end, the original count that determines
+the hash ranges, and the hash of the first unfinished session ID. The next run skips completed
+ranges and finds that ID in a stable order (hash bucket, then ID). If the ID disappeared or the
+bucket width changed, it replays that range. Browser event counts stay with the window until it
+finishes, so late events can still be detected. Mobile reconciliation keeps its own cursor.
+
+If finding IDs alone takes the whole run, the task halves the window down to a minute, then
+reports an error. A failed run can repeat work since the last saved cursor; the summary IDs are
+stable so retries replace the same documents. Failures are kept in the task's state, not thrown, so the next run
 retries from the same checkpoint, and status shows the error. A summary Elasticsearch refuses
 outright, such as one with a value longer than its mapping takes, is left out with a warning
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync

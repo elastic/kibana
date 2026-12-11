@@ -11,12 +11,12 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import {
   SESSIONS_LOOKBACK_DAYS,
-  SESSIONS_MAX_ID_LENGTH,
   SESSIONS_SYNC_DELAY_SECONDS,
   sessionsIndexFor,
 } from '../../../common/sessions';
-import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
+import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
+import { hashSessionId, orderedSessionIds, type PendingWindow } from './session_window_cursor';
 import type {
   BulkPlacement,
   PlacedDocument,
@@ -27,7 +27,7 @@ import type {
 import {
   ESQL_MAX_ROWS,
   PAGE_KEY_COLUMN,
-  SESSION_IDS_COLUMN,
+  bucketDigitsOf,
   bucketEventCountsQuery,
   anyEventQuery,
   changedSessionIdsQuery,
@@ -55,7 +55,7 @@ export const sessionsPerQuery = (maxRows: number): number =>
  */
 export const IDS_PER_QUERY = 100_000;
 /**
- * More changed sessions than this, and the window is halved: a run must finish its windows. Counted
+ * More changed sessions than this, and the window is halved to limit repeat scans. Counted
  * in the batches this cluster's rows allow, so a lowered row limit means smaller windows rather
  * than many more queries per window.
  */
@@ -80,6 +80,7 @@ export interface SummarizeSessionsParams {
   now: number;
   /** Events before it are summarized; `null` to start from the lookback. */
   checkpoint: string | null;
+  pendingWindow?: PendingWindow;
   /**
    * Summarizes no event before it, on top of the lookback: retention would drop the week holding
    * it as soon as it was written. `null` or missing while nothing is deleted.
@@ -110,7 +111,7 @@ export interface SummarizeSessionsParams {
   budgetMs: number;
   /**
    * Stops a window between rounds of summary queries after this much time, and ends the run with
-   * the window unfinished and halved: Task Manager drops the result of a run that outlasts its
+   * the window unfinished: Task Manager drops the result of a run that outlasts its
    * timeout, so the next would retry the same window without end.
    */
   timeLimitMs: number;
@@ -146,6 +147,7 @@ export interface SummarizeSessionsResult {
    */
   from: string;
   checkpoint: string;
+  pendingWindow?: PendingWindow;
   windowMs: number;
   /** True when every event up to the sync delay is summarized. */
   caughtUp: boolean;
@@ -450,17 +452,24 @@ export async function* changedSessionIds(
   events: SessionEvents,
   changedSessions: number,
   signal: AbortSignal,
-  maxRows: number
+  maxRows: number,
+  pending?: PendingWindow
 ): AsyncGenerator<string[]> {
+  const resumeAt = pending ? parseInt(pending.nextIdHash.slice(0, 8), 16) : 0;
   for (const range of hashRanges(Math.ceil(changedSessions / IDS_PER_QUERY))) {
+    if (range.to <= resumeAt) {
+      continue;
+    }
     const rows = await runEsql(
       esClient,
       changedSessionIdsQuery(window, range, events, maxRows),
       signal
     );
-    yield rows.flatMap((row) =>
-      // A longer id could be summarized but never opened, as the detail route refuses it.
-      stringsOf(row[SESSION_IDS_COLUMN]).filter(({ length }) => length <= SESSIONS_MAX_ID_LENGTH)
+    yield orderedSessionIds(
+      rows,
+      range.from <= resumeAt && pending?.bucketDigits === bucketDigitsOf(maxRows)
+        ? pending.nextIdHash
+        : undefined
     );
   }
 }
@@ -570,8 +579,14 @@ export const summarizeSessionIds = async (
   logger: Logger,
   maxRows: number,
   stopAt: number,
-  { waitForRefresh = false }: { waitForRefresh?: boolean } = {}
-): Promise<{ written: number; finished: boolean }> => {
+  {
+    waitForRefresh = false,
+    firstBatchSize = Infinity,
+  }: { waitForRefresh?: boolean; firstBatchSize?: number } = {}
+): Promise<
+  | { written: number; finished: true }
+  | { written: number; finished: false; nextBatch: string[]; started: boolean }
+> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
   const ranges = idRanges[Symbol.asyncIterator]();
@@ -581,12 +596,19 @@ export const summarizeSessionIds = async (
   let next = 0;
   const halves: string[][] = [];
   let written = 0;
+  let started = false;
   while (rangesLeft || next < ids.length || halves.length > 0) {
     // With ids still waiting, the window is unfinished without querying another range.
     if (Date.now() >= stopAt && (next < ids.length || halves.length > 0)) {
-      return { written, finished: false };
+      return {
+        written,
+        finished: false,
+        nextBatch: halves[0] ?? ids.slice(next, next + batchSize),
+        started,
+      };
     }
-    while (rangesLeft && ids.length - next < roundSize * batchSize) {
+    const round = halves.splice(0, roundSize);
+    while (rangesLeft && ids.length - next < (roundSize - round.length) * batchSize) {
       const range = await ranges.next();
       if (range.done) {
         rangesLeft = false;
@@ -596,42 +618,40 @@ export const summarizeSessionIds = async (
         next = 0;
       }
     }
-    const round: string[][] = [];
-    for (; round.length < roundSize && next < ids.length; next += batchSize) {
-      round.push(ids.slice(next, next + batchSize));
+    while (round.length < roundSize && next < ids.length) {
+      const size = !started && !round.length ? Math.min(firstBatchSize, batchSize) : batchSize;
+      round.push(ids.slice(next, next + size));
+      next += size;
     }
-    round.push(...halves.splice(0, roundSize - round.length));
     if (round.length === 0) {
       break;
     }
     // Checked again here, as the range just queried may have taken the rest of the time.
     if (Date.now() >= stopAt) {
-      return { written, finished: false };
+      return { written, finished: false, nextBatch: round[0], started };
     }
+    started = true;
     const results = await Promise.allSettled(
       round.map((batch) =>
         summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, waitForRefresh)
       )
     );
+    // Finish earlier splits first so a pause can never skip an unwritten half.
+    const splits: string[][] = [];
     for (const result of results) {
       if (result.status === 'rejected') {
         throw result.reason;
       }
       if ('halves' in result.value) {
-        halves.push(...result.value.halves);
+        splits.push(...result.value.halves);
       } else {
         written += result.value.written;
       }
     }
+    halves.unshift(...splits);
   }
   return { written, finished: true };
 };
-
-/** Why a run stopped at a one-minute window it could not finish: there is nothing left to halve. */
-export const windowTooLargeMessage = (sessions: number, timeLimitMs: number): string =>
-  `The ${sessions} sessions changed in one minute take longer than ${Math.round(
-    timeLimitMs / 1000
-  )}s to summarize, the most a run can take, so the summaries cannot move past it. Raise xpack.digital_experience.sessions.concurrency, or the capacity of Elasticsearch.`;
 
 /**
  * Summarizes the sessions with events after the checkpoint, window by window, oldest first, until
@@ -645,6 +665,7 @@ export const summarizeSessions = async ({
   signal,
   now,
   checkpoint,
+  pendingWindow,
   earliest: earliestParam = null,
   until: untilParam = Infinity,
   rebuildUntil,
@@ -671,6 +692,14 @@ export const summarizeSessions = async ({
   const runFrom = from;
   const checkpointAt = (time: number): string =>
     iso(reachNow ? Math.max(runFrom, Math.min(time, settledAt, settledUntil)) : time);
+  let pending =
+    pendingWindow &&
+    checkpoint === iso(from) &&
+    pendingWindow.to > from &&
+    pendingWindow.to <= until &&
+    checkpointAt(pendingWindow.to) === iso(pendingWindow.to)
+      ? pendingWindow
+      : undefined;
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
   const trackFromMs = bucketTracking
@@ -683,15 +712,16 @@ export const summarizeSessions = async ({
   const observedBucketCounts: Record<string, number> | undefined = bucketTracking ? {} : undefined;
 
   while (from < until && Date.now() < deadline) {
-    const to = Math.min(until, from + size);
+    const to = pending?.to ?? Math.min(until, from + size);
     const window: ChangedWindow = { changedFrom: iso(from), changedTo: iso(to) };
-    const changed = await countChangedSessions(esClient, window, platform.events, signal);
-    if (changed > maxSessions && to - from > MIN_WINDOW_MS) {
+    const changed =
+      pending?.changed ?? (await countChangedSessions(esClient, window, platform.events, signal));
+    if (!pending && changed > maxSessions && to - from > MIN_WINDOW_MS) {
       size = Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2));
     } else {
-      let windowCounts: Record<string, number> | undefined;
+      let windowCounts = pending?.bucketCounts;
       if (changed > 0) {
-        if (bucketTracking && to > trackFromMs) {
+        if (!pending && bucketTracking && to > trackFromMs) {
           // Count before fetching changed session IDs so an event arriving in between can never
           // inflate the baseline without being summarized (zero false negatives).
           windowCounts = await queryBucketEventCounts(
@@ -703,20 +733,21 @@ export const summarizeSessions = async ({
             maxRows
           );
         }
-        const { written, finished } = await summarizeSessionIds(
+        const result = await summarizeSessionIds(
           platform,
           esClient,
           {
             changedTo: iso(Math.max(to, rebuildUntil ?? to)),
             rebuildFrom: iso(Math.max(earliest, from - platform.rebuildHours * HOUR_MS)),
           },
-          changedSessionIds(esClient, window, platform.events, changed, signal, maxRows),
+          changedSessionIds(esClient, window, platform.events, changed, signal, maxRows, pending),
           signal,
           concurrency,
           logger,
           maxRows,
           stopAt,
           {
+            firstBatchSize: pending?.batchSize,
             // The window that ends the run: a run that is caught up saves its state next, which tells
             // readers the sessions are there, so they must be searchable by then. One refresh shows
             // every write before it, and waiting on every window would slow a backfill by up to the
@@ -725,35 +756,35 @@ export const summarizeSessions = async ({
             waitForRefresh: (waitForRefreshAtEnd && to >= until) || to > waitForRefreshAfter,
           }
         );
-        sessions += written;
-        if (!finished) {
-          // A window the run reached after others had only part of the time limit: the windows
-          // before it stay done, and the next run starts on it with all of the limit.
-          if (from !== runFrom) {
-            return {
-              from: iso(runFrom),
-              checkpoint: checkpointAt(from),
-              windowMs: Math.max(MIN_WINDOW_MS, to - from),
-              caughtUp: false,
-              sessions,
-              observedBucketCounts,
+        sessions += result.written;
+        if (!result.finished) {
+          size = Math.max(MIN_WINDOW_MS, to - from);
+          // A speculative first write inside the sync delay must be replayed as events land.
+          if (result.started && checkpointAt(to) === window.changedTo) {
+            pending = {
+              to,
+              changed,
+              nextIdHash: hashSessionId(result.nextBatch[0]),
+              bucketDigits: bucketDigitsOf(maxRows),
+              batchSize: result.nextBatch.length,
+              bucketCounts: windowCounts,
             };
+          } else if (from === runFrom && !result.started) {
+            // ID discovery alone exhausted a fresh run; a cursor cannot help it.
+            if (size === MIN_WINDOW_MS) {
+              throw new Error(
+                `Finding the IDs of ${changed} changed sessions in one minute took the entire ${Math.round(
+                  timeLimitMs / 1000
+                )}s run limit. Check Elasticsearch capacity.`
+              );
+            }
+            pending = undefined;
+            size = Math.max(MIN_WINDOW_MS, Math.floor(size / 2));
           }
-          if (to - from <= MIN_WINDOW_MS) {
-            throw new Error(windowTooLargeMessage(changed, timeLimitMs));
-          }
-          // The checkpoint stays, and the next run starts at once on half the window. The
-          // summaries this run wrote are rebuilt again, which only costs the work.
-          return {
-            from: iso(runFrom),
-            checkpoint: checkpointAt(from),
-            windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
-            caughtUp: false,
-            sessions,
-            observedBucketCounts,
-          };
+          break;
         }
       }
+      pending = undefined;
       if (observedBucketCounts && windowCounts) {
         for (const [key, count] of Object.entries(windowCounts)) {
           observedBucketCounts[key] = (observedBucketCounts[key] ?? 0) + count;
@@ -769,6 +800,7 @@ export const summarizeSessions = async ({
   return {
     from: iso(runFrom),
     checkpoint: checkpointAt(from),
+    pendingWindow: pending,
     windowMs: size,
     caughtUp: from >= until,
     sessions,
