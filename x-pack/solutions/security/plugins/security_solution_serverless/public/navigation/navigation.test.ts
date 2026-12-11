@@ -50,6 +50,7 @@ describe('Security Side Nav', () => {
     expect(mockedCreateNavigationTree).toHaveBeenCalledWith(
       services,
       AIChatExperience.Classic,
+      false,
       false
     );
     expect(mockedCreateAiNavigationTree).not.toHaveBeenCalled();
@@ -104,6 +105,7 @@ describe('Security Side Nav', () => {
     expect(mockedCreateNavigationTree).toHaveBeenCalledWith(
       services,
       AIChatExperience.Agent,
+      false,
       false
     );
   });
@@ -127,6 +129,19 @@ describe('Security Side Nav', () => {
     expect(mockedCreateAiNavigationTree).toHaveBeenCalledWith(
       services,
       AIChatExperience.Classic,
+      true
+    );
+  });
+
+  it('builds the navigation tree with the new Entity analytics group when the reimagine flag is on', async () => {
+    (services.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValueOnce(of(true));
+
+    await registerSolutionNavigation(services, []);
+
+    expect(mockedCreateNavigationTree).toHaveBeenCalledWith(
+      services,
+      AIChatExperience.Classic,
+      false,
       true
     );
   });

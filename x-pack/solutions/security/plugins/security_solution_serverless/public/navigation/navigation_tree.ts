@@ -18,7 +18,8 @@ import { createManagementFooterItemsTree } from './management_footer_items';
 export const createNavigationTree = async (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
-  alertZeroEnabled: boolean = false
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsReimagineNavigationEnabled: boolean = false
 ): Promise<NavigationTreeDefinition> => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
   const agentBuilderLink = {
@@ -74,7 +75,7 @@ export const createNavigationTree = async (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsReimagineNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {

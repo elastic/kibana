@@ -9,6 +9,7 @@ import * as Rx from 'rxjs';
 import { firstValueFrom, map } from 'rxjs';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import type { AIChatExperience } from '@kbn/ai-assistant-common';
+import { ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG } from '@kbn/security-solution-plugin/common';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { WORKFLOWS_UI_SETTING_ID } from '@kbn/workflows/common/constants';
 import { ProductLine } from '../../common/product';
@@ -41,9 +42,18 @@ export const registerSolutionNavigation = async (
     services.application.applications$.pipe(map(defaultNavigationTree.isAlertZeroNavVisible))
   );
 
+  const isEntityAnalyticsReimagineNavigationEnabled = await firstValueFrom(
+    services.featureFlags.getBooleanValue$(ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG, false)
+  );
+
   const navigationTree = shouldUseAINavigation
     ? createAiNavigationTree(services, initialChatExperience, workflowsUiEnabled)
-    : await createNavigationTree(services, initialChatExperience, alertZeroEnabled);
+    : await createNavigationTree(
+        services,
+        initialChatExperience,
+        alertZeroEnabled,
+        isEntityAnalyticsReimagineNavigationEnabled
+      );
 
   services.securitySolution.setSolutionNavigationTree(navigationTree);
 

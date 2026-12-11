@@ -17,7 +17,8 @@ import { type Services } from '../common/services';
 export const createNavigationTree = (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
-  alertZeroEnabled: boolean = false
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsReimagineNavigationEnabled: boolean = false
 ): NavigationTreeDefinition => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
 
@@ -74,7 +75,7 @@ export const createNavigationTree = (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsReimagineNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {
