@@ -23,7 +23,7 @@ const createRequestCtx = (): RequestHandlerContext =>
     resolve: jest.fn().mockResolvedValue({
       core: { savedObjects: { client: {} } },
     }),
-  } as unknown as RequestHandlerContext);
+  }) as unknown as RequestHandlerContext;
 
 describe('links search sort options', () => {
   beforeEach(() => {
