@@ -33,7 +33,11 @@ import type {
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 
-import { accountManagementApp, UserProfileAPIClient } from './account_management';
+import {
+  accountManagementApp,
+  registerAccountManagementSection,
+  UserProfileAPIClient,
+} from './account_management';
 import { AnalyticsService } from './analytics';
 import { AnonymousAccessService } from './anonymous_access';
 import { AuthenticationService } from './authentication';
@@ -202,6 +206,9 @@ export class SecurityPlugin implements Plugin<
       authc: this.authc,
       authz: this.authz,
       license,
+      accountManagement: {
+        registerSection: registerAccountManagementSection,
+      },
     };
   }
 

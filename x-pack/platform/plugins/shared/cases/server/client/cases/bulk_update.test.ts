@@ -464,7 +464,7 @@ describe('update', () => {
       ]);
     });
 
-    it('does not notify when removing assignees', async () => {
+    it('notifies users removed from a case and not people who remain assigned', async () => {
       clientArgs.services.caseService.getCases.mockResolvedValue({
         saved_objects: [
           {
@@ -493,6 +493,18 @@ describe('update', () => {
       );
 
       expect(clientArgs.services.notificationService.bulkNotifyAssignees).toHaveBeenCalledWith([]);
+      expect(clientArgs.services.notificationService.bulkNotifyUnassigned).toHaveBeenCalledWith([
+        {
+          assignees: [{ uid: '2' }],
+          theCase: {
+            ...mockCases[0],
+            attributes: {
+              ...mockCases[0].attributes,
+              assignees: [{ uid: '1' }],
+            },
+          },
+        },
+      ]);
       expect(clientArgs.services.notificationService.notifyAssignees).not.toHaveBeenCalled();
     });
 

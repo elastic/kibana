@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/rule-registry-plugin'
   - '@kbn/triggers-actions-ui-plugin'
   - '@kbn/notifications-plugin'
+  - '@kbn/notification-center-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/i18n'

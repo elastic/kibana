@@ -43,6 +43,7 @@ import type {
   LicensingPluginStart,
 } from '@kbn/licensing-plugin/server';
 import type { NotificationsPluginStart } from '@kbn/notifications-plugin/server';
+import type { NotificationCenterPluginSetup } from '@kbn/notification-center-plugin/server';
 import type { RuleRegistryPluginStartContract } from '@kbn/rule-registry-plugin/server';
 import type {
   AlertingApiRequestHandlerContext,
@@ -75,6 +76,8 @@ export interface CasesServerSetupDependencies {
   usageCollection?: UsageCollectionSetup;
   spaces?: SpacesPluginSetup;
   cloud?: CloudSetup;
+  /** Absent when Notification Center is disabled. Assignment alerts are then skipped. */
+  notificationCenter?: NotificationCenterPluginSetup;
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   workflowsManagement?: WorkflowsServerPluginSetup;
   agentBuilder?: AgentBuilderPluginSetup;

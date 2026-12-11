@@ -1092,13 +1092,12 @@ export const bulkUpdate = async (
       builtUserActions,
     });
 
-    const casesAndAssigneesToNotifyForAssignment = getCasesAndAssigneesToNotifyForAssignment(
-      updatedCases,
-      casesMap,
-      user
-    );
+    const { assignments, unassignments } = getAssigneeChangesToNotify(updatedCases, casesMap, user);
 
-    await notificationService.bulkNotifyAssignees(casesAndAssigneesToNotifyForAssignment);
+    await Promise.all([
+      notificationService.bulkNotifyAssignees(assignments),
+      notificationService.bulkNotifyUnassigned(unassignments),
+    ]);
 
     const updatedCasesResponse = decodeOrThrowZod(PatchCasesResponseSchema)(returnUpdatedCase);
 
@@ -1445,40 +1444,57 @@ const patchCases = async ({
   return caseService.patchCases(patchCasesPayload);
 };
 
-const getCasesAndAssigneesToNotifyForAssignment = (
+const getAssigneeChangesToNotify = (
   updatedCases: SavedObjectsBulkUpdateResponse<CaseAttributes>,
   casesMap: Map<string, CaseSavedObjectTransformed>,
   user: CasesClientArgs['user']
 ) => {
-  return updatedCases.saved_objects.reduce<
-    Array<{ assignees: CaseAssignees; theCase: CaseSavedObjectTransformed }>
-  >((acc, updatedCase) => {
-    const originalCaseSO = casesMap.get(updatedCase.id);
+  return updatedCases.saved_objects.reduce<{
+    assignments: Array<{ assignees: CaseAssignees; theCase: CaseSavedObjectTransformed }>;
+    unassignments: Array<{ assignees: CaseAssignees; theCase: CaseSavedObjectTransformed }>;
+  }>(
+    (acc, updatedCase) => {
+      const originalCaseSO = casesMap.get(updatedCase.id);
 
-    if (!originalCaseSO || isSavedObjectErrorResult(updatedCase)) {
-      return acc;
-    }
+      if (!originalCaseSO || isSavedObjectErrorResult(updatedCase)) {
+        return acc;
+      }
 
-    // Compare by uid, not object identity: server-derived identity fields make an enriched
-    // assignee unequal to the legacy uid-only record, so a deep diff would flag every retained
-    // assignee on a pre-rollout case as newly added and re-notify them.
-    const alreadyAssignedUids = new Set(originalCaseSO.attributes.assignees.map(({ uid }) => uid));
-    const addedAssignees = (updatedCase.attributes.assignees ?? []).filter(
-      ({ uid }) => !alreadyAssignedUids.has(uid)
-    );
-
-    if (addedAssignees.length > 0) {
-      const theCase = mergeOriginalSOWithUpdatedSO(originalCaseSO, updatedCase);
-
-      const assigneesWithoutCurrentUser = addedAssignees.filter(
-        (assignee) => assignee.uid !== user.profile_uid
+      // Compare by uid, not object identity: server-derived identity fields make an enriched
+      // assignee unequal to the legacy uid-only record, so a deep diff would flag every retained
+      // assignee on a pre-rollout case as newly added and re-notify them.
+      const alreadyAssignedUids = new Set(
+        originalCaseSO.attributes.assignees.map(({ uid }) => uid)
       );
+      const nextAssignees = updatedCase.attributes.assignees;
+      const nextUids = new Set((nextAssignees ?? []).map(({ uid }) => uid));
+      const addedAssignees = (nextAssignees ?? []).filter(
+        ({ uid }) => !alreadyAssignedUids.has(uid) && uid !== user.profile_uid
+      );
+      // A response that omits assignees did not change them. An empty array did.
+      const removedAssignees =
+        nextAssignees == null
+          ? []
+          : originalCaseSO.attributes.assignees.filter(
+              ({ uid }) => !nextUids.has(uid) && uid !== user.profile_uid
+            );
 
-      acc.push({ theCase, assignees: assigneesWithoutCurrentUser });
-    }
+      if (addedAssignees.length === 0 && removedAssignees.length === 0) {
+        return acc;
+      }
 
-    return acc;
-  }, []);
+      const theCase = mergeOriginalSOWithUpdatedSO(originalCaseSO, updatedCase);
+      if (addedAssignees.length > 0) {
+        acc.assignments.push({ theCase, assignees: addedAssignees });
+      }
+      if (removedAssignees.length > 0) {
+        acc.unassignments.push({ theCase, assignees: removedAssignees });
+      }
+
+      return acc;
+    },
+    { assignments: [], unassignments: [] }
+  );
 };
 
 const mergeOriginalSOWithUpdatedSO = (

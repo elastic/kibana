@@ -16,6 +16,20 @@ export const NOTIFICATION_CENTER_UI_ENABLED_FLAG = 'notificationCenter.uiEnabled
 export const NOTIFICATION_CENTER_UI_ENABLED_DEFAULT = false;
 
 /**
+ * Solution segment allowed to see the bell. The UI plugin compares this to the
+ * active project navigation. `search` is the Search solution (navigation id `es`).
+ */
+export const NOTIFICATION_CENTER_ROLLOUT_SEGMENT_FLAG = 'notificationCenter.rolloutSegment';
+export const NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT = 'search';
+
+/**
+ * Gate for the email delivery channel. Off by default; when off, `channels` on a submission are
+ * ignored and the in-app notification is written as usual.
+ */
+export const NOTIFICATION_CHANNEL_EMAIL_FLAG = 'notificationCenter.channels.email';
+export const NOTIFICATION_CHANNEL_EMAIL_DEFAULT = false;
+
+/**
  * Registry types keyed by `<namespace>.<typeId>`, mapped to their LaunchDarkly flag key. Only
  * types that declare a `feature_flag` are gated; a type with no entry always passes.
  *

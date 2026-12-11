@@ -157,6 +157,10 @@ export function createChromeApi({
       get$: () => state.userMenu.$,
       set: (content) => state.userMenu.set(content),
     },
+    notifications: {
+      get$: () => state.notifications.$,
+      set: (content) => state.notifications.set(content),
+    },
   };
 
   const help: InternalChromeStart['help'] = {

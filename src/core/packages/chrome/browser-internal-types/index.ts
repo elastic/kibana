@@ -240,6 +240,9 @@ export interface InternalChromeControls extends ChromeControls {
   userMenu: ChromeControls['userMenu'] & {
     get$(): Observable<ReactNode>;
   };
+  notifications: ChromeControls['notifications'] & {
+    get$(): Observable<ReactNode>;
+  };
 }
 
 /** @internal */

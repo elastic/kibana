@@ -239,6 +239,7 @@ export const createNotificationServiceMock = (): NotificationServiceMock => {
   const service: PublicMethodsOf<EmailNotificationService> = lazyObject({
     notifyAssignees: jest.fn(),
     bulkNotifyAssignees: jest.fn(),
+    bulkNotifyUnassigned: jest.fn(),
   });
 
   // the cast here is required because jest.Mocked tries to include private members and would throw an error

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/** Every NC route is `access: 'internal'`. */
+/** Every NC route is `access: 'internal'` and unversioned. */
 export const INTERNAL_HEADERS = {
   'kbn-xsrf': 'scout',
   'x-elastic-internal-origin': 'kibana',

@@ -9,11 +9,11 @@ import { inject, injectable } from 'inversify';
 import { z } from '@kbn/zod';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { Request, Response } from '@kbn/core-di-server';
-import type { KibanaRequest, KibanaResponseFactory, RouteSecurity } from '@kbn/core/server';
+import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { notificationIdSchema } from '../../common/notification_schema';
 import { MARK_READ_PATH } from '../../common/routes';
+import { NOTIFICATION_MARK_AUTHZ } from '../constants';
 import { ReadStateService } from '../lib/read_state';
-import { NC_AUTHZ_OPT_OUT_REASON } from '../constants';
 
 const markReadBodySchema = z.object({ notification_id: notificationIdSchema }).strict();
 
@@ -29,9 +29,7 @@ export class MarkReadRoute {
   static method = 'post' as const;
   static path = MARK_READ_PATH;
   static options = { access: 'internal' } as const;
-  static security: RouteSecurity = {
-    authz: { enabled: false, reason: NC_AUTHZ_OPT_OUT_REASON },
-  };
+  static security = NOTIFICATION_MARK_AUTHZ;
   static validate = {
     body: buildRouteValidationWithZod(markReadBodySchema),
   };

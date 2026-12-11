@@ -22,6 +22,17 @@ import type {
 
 export type { InferenceServerClient, InferenceServerSetup, InferenceServerStart };
 export type { InferenceEndpoint } from './util/get_inference_endpoints';
+export type {
+  ModelLifecycleNotificationInput,
+  ModelLifecycleNotificationResult,
+  ModelLifecycleState,
+} from './notifications/model_lifecycle';
+export {
+  ELASTIC_INFERENCE_SERVICE_MODELS_PATH,
+  MODEL_LIFECYCLE_STATE,
+  modelLifecycleCtaLink,
+} from './notifications/model_lifecycle';
+export { REGISTERED_MODEL_LIFECYCLE_NOTIFICATIONS } from './notifications/model_lifecycle_catalog';
 
 export {
   naturalLanguageToEsql,
