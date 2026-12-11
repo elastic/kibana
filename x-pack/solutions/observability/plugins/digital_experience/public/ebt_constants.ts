@@ -161,6 +161,7 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
 
 export const SLOS_EBT_ELEMENTS = {
   CHIP_BREACH_LINK: 'sloChipBreachLink',
+  CHIP_CREATE: 'sloChipCreate',
 } as const;
 
 export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {

@@ -6,22 +6,41 @@
  */
 
 import React from 'react';
-import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiToolTip,
+} from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { isSloVitalTemplate } from '../../../common/slo_templates';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SLOS_EBT_ELEMENTS } from '../../ebt_constants';
 import { SloStatusChip } from './slo_status_chip';
 import { applicationSlos, pageSlos, type DigitalExperienceSlo } from './slo_items';
 import { useSlos, type CreateSloPrefill } from './slo_context';
+import { CREATE_SLO_LABEL } from '../../labels';
 
 /** A vital's chip is named by the vital: "LCP 98.2%"; the others by their objective. */
 const shortLabel = (slo: DigitalExperienceSlo): string | undefined =>
   isSloVitalTemplate(slo.templateId) ? slo.templateId.toUpperCase() : undefined;
 
 /**
- * The status of the SLOs of the application as a whole, worst first, under the KPIs; nothing
- * without any, or for a user who can't read SLOs.
+ * The status of the SLOs of the application as a whole, worst first, under the KPIs, and a badge
+ * to create another for a user who can; nothing without any SLO, or for a user who can't read them.
  */
-export function ApplicationSloChips({ slos }: { slos: readonly DigitalExperienceSlo[] }) {
+export function ApplicationSloChips({
+  slos,
+  serviceName,
+  isMobile,
+}: {
+  slos: readonly DigitalExperienceSlo[];
+  serviceName: string;
+  isMobile?: boolean;
+}) {
+  const { canWriteSlos, openCreateSlo } = useSlos();
   const wide = applicationSlos(slos);
   if (wide.length === 0) {
     return null;
@@ -48,6 +67,28 @@ export function ApplicationSloChips({ slos }: { slos: readonly DigitalExperience
           <SloStatusChip slo={slo} label={shortLabel(slo)} />
         </EuiFlexItem>
       ))}
+      {canWriteSlos && (
+        <EuiFlexItem grow={false}>
+          <EuiBadge
+            color="hollow"
+            iconType="plusCircle"
+            onClick={() =>
+              openCreateSlo({
+                serviceName,
+                ...(isMobile ? { isMobile, templateId: 'crash_free_sessions' as const } : {}),
+              })
+            }
+            onClickAriaLabel={CREATE_SLO_LABEL}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CREATE_SLO,
+              element: SLOS_EBT_ELEMENTS.CHIP_CREATE,
+            })}
+            data-test-subj="digitalExperienceOverviewCreateSlo"
+          >
+            {CREATE_SLO_LABEL}
+          </EuiBadge>
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 }

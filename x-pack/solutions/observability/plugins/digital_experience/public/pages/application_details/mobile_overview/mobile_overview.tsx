@@ -303,7 +303,7 @@ export function MobileOverview({
       <EuiSpacer size="m" />
       {slos.length > 0 && (
         <>
-          <ApplicationSloChips slos={slos} />
+          <ApplicationSloChips slos={slos} serviceName={serviceName} isMobile />
           <EuiSpacer size="m" />
         </>
       )}

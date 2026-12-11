@@ -497,7 +497,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
       {slos.length > 0 && (
         <>
           <EuiSpacer size="m" />
-          <ApplicationSloChips slos={slos} />
+          <ApplicationSloChips slos={slos} serviceName={serviceName} />
         </>
       )}
       <EuiSpacer size="m" />

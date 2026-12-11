@@ -75,13 +75,16 @@ beforeEach(() => {
 
 describe('ApplicationSloChips', () => {
   it('draws nothing without an application-wide SLO', () => {
-    const { container } = render(<ApplicationSloChips slos={[slo({ pageUrl: '/cart' })]} />);
+    const { container } = render(
+      <ApplicationSloChips slos={[slo({ pageUrl: '/cart' })]} serviceName="shop" />
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
   it('draws a chip for each SLO of the application, with its status', () => {
     render(
       <ApplicationSloChips
+        serviceName="shop"
         slos={[
           slo({ status: 'VIOLATED', sliValue: 0.47 }),
           slo({ id: 'slo-2', templateId: 'ttfb', name: 'Good TTFB (shop)' }),
@@ -95,7 +98,12 @@ describe('ApplicationSloChips', () => {
   });
 
   it('links a violated SLO to what counts against it, and opens its details', () => {
-    render(<ApplicationSloChips slos={[slo({ status: 'VIOLATED', sliValue: 0.47 })]} />);
+    render(
+      <ApplicationSloChips
+        slos={[slo({ status: 'VIOLATED', sliValue: 0.47 })]}
+        serviceName="shop"
+      />
+    );
     fireEvent.click(screen.getByTestId('digitalExperienceSloChip'));
 
     expect(screen.getByTestId('digitalExperienceSloChipBreach')).toHaveAttribute(
@@ -106,8 +114,31 @@ describe('ApplicationSloChips', () => {
     expect(openSloDetails).toHaveBeenCalledWith(expect.objectContaining({ id: 'slo-1' }));
   });
 
+  it('creates another SLO for the application from a badge after the chips', () => {
+    render(<ApplicationSloChips slos={[slo({})]} serviceName="shop" />);
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewCreateSlo'));
+    expect(openCreateSlo).toHaveBeenCalledWith({ serviceName: 'shop' });
+  });
+
+  it('starts the badge of a mobile application on the crash-free SLO', () => {
+    render(<ApplicationSloChips slos={[slo({})]} serviceName="shop-app" isMobile />);
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewCreateSlo'));
+    expect(openCreateSlo).toHaveBeenCalledWith({
+      serviceName: 'shop-app',
+      isMobile: true,
+      templateId: 'crash_free_sessions',
+    });
+  });
+
+  it('has no create badge for a user who cannot write SLOs', () => {
+    mockSlos({ canWriteSlos: false });
+    render(<ApplicationSloChips slos={[slo({})]} serviceName="shop" />);
+    expect(screen.queryByTestId('digitalExperienceOverviewCreateSlo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceSloChip')).toBeInTheDocument();
+  });
+
   it('has no breach link for a healthy SLO', () => {
-    render(<ApplicationSloChips slos={[slo({})]} />);
+    render(<ApplicationSloChips slos={[slo({})]} serviceName="shop" />);
     fireEvent.click(screen.getByTestId('digitalExperienceSloChip'));
     expect(screen.queryByTestId('digitalExperienceSloChipBreach')).not.toBeInTheDocument();
   });
