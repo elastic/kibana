@@ -12,11 +12,7 @@ import { i18n } from '@kbn/i18n';
 import type { Edge, Node } from '@xyflow/react';
 import { buildUnitGraph } from '../../../../services/unit_graph';
 import { getUnsavedMarks, NO_UNSAVED_MARKS, type UnsavedMarks } from './unsaved_marks';
-import {
-  useCanvasSavingSourceIds,
-  useCanvasUnitChanges,
-  useCanvasUnitDefinition,
-} from './state_management/use_canvas_state';
+import { useCanvasUnitChanges, useCanvasUnitDefinition } from './state_management/use_canvas_state';
 
 const UnsavedMarksContext = createContext<UnsavedMarks>(NO_UNSAVED_MARKS);
 
@@ -25,10 +21,9 @@ export const UnsavedMarksProvider = UnsavedMarksContext.Provider;
 export const CanvasUnsavedMarksProvider = ({ children }: { children: ReactNode }) => {
   const changes = useCanvasUnitChanges();
   const unitDefinition = useCanvasUnitDefinition();
-  const savingSourceIds = useCanvasSavingSourceIds();
   const marks = useMemo(
-    () => getUnsavedMarks(changes, buildUnitGraph(unitDefinition), savingSourceIds),
-    [changes, unitDefinition, savingSourceIds]
+    () => getUnsavedMarks(changes, buildUnitGraph(unitDefinition)),
+    [changes, unitDefinition]
   );
   return <UnsavedMarksProvider value={marks}>{children}</UnsavedMarksProvider>;
 };

@@ -27,7 +27,6 @@ import {
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import { isolateSourceLine } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
-import { isSameUnit } from '../../../../../services/unit_component_save';
 import type { CanvasState, CanvasUrlEvent } from './types';
 
 export const PROCESSING_FLYOUT_ID = 'processingFlyout';
@@ -147,7 +146,7 @@ export const getProcessingStageUpdate = ({
     return {};
   }
   return {
-    nextUnit: isSameUnit(draft.unit, context.unit) ? context.unit : draft.unit,
+    nextUnit: isEqual(draft.unit, context.unit) ? context.unit : draft.unit,
     processingDiagnostics: context.processingDiagnostics?.filter(({ processorId }) => {
       const previous = context.nextUnit.unit.processors?.find(({ id }) => id === processorId);
       const next = draft.unit.unit.processors?.find(({ id }) => id === processorId);

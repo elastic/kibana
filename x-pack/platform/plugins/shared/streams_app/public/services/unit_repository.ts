@@ -11,7 +11,6 @@ import { isHttpFetchError } from '@kbn/server-route-repository-client';
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { APIReturnType, StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { omit } from 'lodash';
 import { DEFAULT_SUPPORTED_TELEMETRY, PIPELINE_ENTRY } from './unit_pipeline';
 import { toPublishedUnit } from './unit_connections';
 
@@ -95,10 +94,8 @@ export const createUnitRepository = ({
     }
   },
   persist: async (stagedUnit, secrets) => {
-    // A component save (create a destination, save processing) persists the staged
-    // unit while lines may be unhooked. What comes back is the unit as stored; the
-    // canvas keeps its own staged copy. Creation ids are assigned by the server, never sent.
-    const unit = omit(toPublishedUnit(stagedUnit), 'source_creation_ids');
+    // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
+    const unit = toPublishedUnit(stagedUnit);
     const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
       params: {
         path: { id: unitId },
@@ -132,17 +129,13 @@ export const createUnitRepository = ({
       });
     }
 
-    // Only sources this write added, so one another client stored first is never taken for ours.
-    const { added_source_creation_ids: addedIds } = response;
-    return addedIds && Object.keys(addedIds).length > 0
-      ? { ...unit, source_creation_ids: addedIds }
-      : unit;
+    return unit;
   },
   validate: async (stagedUnit, secrets, signal) =>
     streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
       params: {
         path: { id: unitId },
-        body: { ...omit(toPublishedUnit(stagedUnit), 'source_creation_ids'), secrets },
+        body: { ...toPublishedUnit(stagedUnit), secrets },
       },
       signal,
     }),

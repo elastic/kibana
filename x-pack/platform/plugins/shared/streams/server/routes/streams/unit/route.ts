@@ -13,7 +13,10 @@ import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
 import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
-import { createDestinationApiKey } from '../../internal/streams/destinations/destination_api_key';
+import {
+  assertCanCreateDestinationApiKey,
+  createDestinationApiKey,
+} from '../../internal/streams/destinations/destination_api_key';
 import { getRequestAbortSignal } from '../../utils/get_request_abort_signal';
 import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 import { indexMetadataRoute } from './index_metadata';
@@ -90,17 +93,9 @@ export const getStreamsUnitRoute = createServerRoute({
       logger,
     });
 
-    const {
-      unit,
-      ui_metadata: uiMetadata,
-      source_creation_ids: sourceCreationIds,
-    } = await streamsUnitService.getUnit(params.path.id);
+    const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
 
-    return {
-      unit,
-      ui_metadata: uiMetadata,
-      ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
-    };
+    return { unit, ui_metadata: uiMetadata };
   },
 });
 
@@ -124,8 +119,6 @@ export const putStreamsUnitRoute = createServerRoute({
     unitConfigHooks,
   }): Promise<{
     acknowledged: true;
-    // Only the sources this write added.
-    added_source_creation_ids: StreamsUnit.SourceCreationIds;
     compiled_config?: string;
     api_keys_may_remain?: true;
     ui_metadata_not_persisted?: true;
@@ -165,7 +158,6 @@ export const putStreamsUnitRoute = createServerRoute({
 
     const {
       compiled_config: compiledConfig,
-      added_source_creation_ids: addedSourceCreationIds,
       api_keys_may_remain: apiKeysMayRemain,
       ui_metadata_not_persisted: uiMetadataNotPersisted,
       remote_destinations_unverified: remoteDestinationsUnverified,
@@ -178,7 +170,6 @@ export const putStreamsUnitRoute = createServerRoute({
 
     return {
       acknowledged: true,
-      added_source_creation_ids: addedSourceCreationIds,
       ...(compiledConfig !== undefined ? { compiled_config: compiledConfig } : {}),
       ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
       ...(uiMetadataNotPersisted ? { ui_metadata_not_persisted: true } : {}),
@@ -211,8 +202,14 @@ export const validateStreamsUnitRoute = createServerRoute({
     logger,
     unitConfigHooks,
   }): Promise<StreamsUnit.ValidateResponse> => {
-    const { unitSoClient, uiSettingsClient, encryptedSavedObjectsClient, canEncrypt } =
-      await getScopedClients({ request });
+    const {
+      unitSoClient,
+      uiSettingsClient,
+      encryptedSavedObjectsClient,
+      canEncrypt,
+      scopedClusterClient,
+      isSecurityEnabled,
+    } = await getScopedClients({ request });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
@@ -224,7 +221,8 @@ export const validateStreamsUnitRoute = createServerRoute({
     // ui_metadata is checked as in the PUT, then ignored.
     const { secrets } = assertUnitPutEnvelope(parsed);
 
-    // No publish, API key or mint hooks: the dry run must not reach them.
+    // No publish, revoke or mint hooks: the dry run must not reach them. It only checks that the
+    // user may create the destination keys the save would mint.
     const streamsUnitService = new StreamsUnitService({
       soClient: unitSoClient,
       logger,
@@ -233,6 +231,15 @@ export const validateStreamsUnitRoute = createServerRoute({
       encryptedSavedObjectsClient,
       canEncrypt,
       probeRemoteDestination: unitConfigHooks.probeRemoteDestination,
+      assertCanMintDestinationApiKeys: async (keys) => {
+        for (const { patterns } of keys) {
+          await assertCanCreateDestinationApiKey({
+            scopedClusterClient,
+            isSecurityEnabled,
+            patterns,
+          });
+        }
+      },
     });
 
     return await streamsUnitService.validateUpsert({

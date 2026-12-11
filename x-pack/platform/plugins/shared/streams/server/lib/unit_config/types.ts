@@ -127,6 +127,11 @@ export type MintDestinationApiKey = (params: {
   patterns: string[];
 }) => Promise<{ id: string; encoded: string }>;
 
+/** Throws a 403 StatusError when the current user may not create one of these destination keys. */
+export type AssertCanMintDestinationApiKeys = (
+  keys: ReadonlyArray<{ destinationId: string; patterns: string[] }>
+) => Promise<void>;
+
 export type ComponentCatalogueFetchResult =
   | { notModified: true }
   | { notModified: false; catalogue: ComponentCatalogue; etag?: string };

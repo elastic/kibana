@@ -16,18 +16,14 @@ import {
   EuiModalHeader,
   EuiModalHeaderTitle,
   EuiText,
-  EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { DiscardErrorCallout, getNewSourcesDeletionText } from './unit_discard_modal';
-import { SAVE_BLOCKED_BY_DISCARD_MESSAGE } from './canvas_save_area';
+import { DiscardErrorCallout } from './unit_discard_modal';
 
 export const UNIT_LEAVE_MODAL_TITLE_ID = 'streamsCanvasLeaveModalTitle';
 
 export interface UnitLeaveModalProps {
   changeCount: number;
-  newSourceCount: number;
-  isSaveBlocked: boolean;
   onStay: () => void;
   onSave: () => void;
   /** Resolves why the Discard failed, or nothing once it went through. */
@@ -38,8 +34,6 @@ export interface UnitLeaveModalProps {
 /** Core's `openModal` provides the frame. */
 export function UnitLeaveModal({
   changeCount,
-  newSourceCount,
-  isSaveBlocked,
   onStay,
   onSave,
   onDiscard,
@@ -80,11 +74,6 @@ export function UnitLeaveModal({
               values: { count: changeCount },
             })}
           </p>
-          {newSourceCount > 0 ? (
-            <p data-test-subj="streamsCanvasLeaveNewSources">
-              {getNewSourcesDeletionText(newSourceCount)}
-            </p>
-          ) : null}
         </EuiText>
         {error ? (
           <DiscardErrorCallout error={error} data-test-subj="streamsCanvasLeaveDiscardError" />
@@ -124,19 +113,16 @@ export function UnitLeaveModal({
                 </EuiButton>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiToolTip content={isSaveBlocked ? SAVE_BLOCKED_BY_DISCARD_MESSAGE : undefined}>
-                  <EuiButton
-                    fill
-                    onClick={onSave}
-                    isDisabled={isDiscarding || isSaveBlocked}
-                    hasAriaDisabled={isSaveBlocked}
-                    data-test-subj="streamsCanvasLeaveSave"
-                  >
-                    {i18n.translate('xpack.streams.canvas.leaveModal.save', {
-                      defaultMessage: 'Save changes',
-                    })}
-                  </EuiButton>
-                </EuiToolTip>
+                <EuiButton
+                  fill
+                  onClick={onSave}
+                  isDisabled={isDiscarding}
+                  data-test-subj="streamsCanvasLeaveSave"
+                >
+                  {i18n.translate('xpack.streams.canvas.leaveModal.save', {
+                    defaultMessage: 'Save changes',
+                  })}
+                </EuiButton>
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlexItem>

@@ -48,7 +48,6 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
         unsavedUnit={unit}
         problems={[]}
         isSaving={false}
-        isSaveBlocked={false}
         diagnostics={[]}
         check={{ status: 'idle' }}
         onCancel={onCancel}
@@ -254,7 +253,7 @@ describe('UnitReviewModal', () => {
       renderModal({
         savedUnit: saved,
         unsavedUnit: unsaved,
-        changes: diffUnits(saved, unsaved, { newSourceIds: [] }),
+        changes: diffUnits(saved, unsaved),
       });
       expect(rowsOf('streamsCanvasReviewRemoved').map(({ textContent }) => textContent)).toEqual([
         'Removed processors before Archive',

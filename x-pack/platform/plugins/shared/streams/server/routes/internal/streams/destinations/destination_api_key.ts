@@ -74,6 +74,27 @@ export const getDestinationApiKeyPrivilegeErrorMessage = (
   });
 };
 
+/** Throws 403 when the current user may not create a destination API key for these write patterns. */
+export const assertCanCreateDestinationApiKey = async ({
+  scopedClusterClient,
+  isSecurityEnabled,
+  patterns,
+}: {
+  scopedClusterClient: IScopedClusterClient;
+  isSecurityEnabled: boolean;
+  patterns: string[];
+}): Promise<void> => {
+  const privileges = await getDestinationApiKeyPrivileges({
+    scopedClusterClient,
+    isSecurityEnabled,
+    patterns,
+  });
+
+  if (!privileges.canCreate) {
+    throw new StatusError(getDestinationApiKeyPrivilegeErrorMessage(privileges), 403);
+  }
+};
+
 /**
  * Creates an API key for a local Elasticsearch destination as the current user, scoped to the
  * destination's write patterns, and records it on the unit. Throws 403 without the privileges.
@@ -99,15 +120,7 @@ export const createDestinationApiKey = async ({
   patterns: string[];
 }): Promise<{ id: string; encoded: string }> => {
   const { scopedClusterClient, isSecurityEnabled } = clients;
-  const privileges = await getDestinationApiKeyPrivileges({
-    scopedClusterClient,
-    isSecurityEnabled,
-    patterns,
-  });
-
-  if (!privileges.canCreate) {
-    throw new StatusError(getDestinationApiKeyPrivilegeErrorMessage(privileges), 403);
-  }
+  await assertCanCreateDestinationApiKey({ scopedClusterClient, isSecurityEnabled, patterns });
 
   const createdAt = new Date().toISOString();
   const { id, encoded } = await scopedClusterClient.asCurrentUser.security.createApiKey({

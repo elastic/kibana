@@ -21,13 +21,6 @@ import {
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 
-export const getNewSourcesDeletionText = (count: number): string =>
-  i18n.translate('xpack.streams.canvas.discardModal.newSources', {
-    defaultMessage:
-      'This also deletes {count, plural, one {the source} other {the sources}} you added since then, and {count, plural, one {its API key stops} other {their API keys stop}} working.',
-    values: { count },
-  });
-
 export const DiscardErrorCallout = ({
   error,
   'data-test-subj': dataTestSubj,
@@ -51,7 +44,6 @@ export const DiscardErrorCallout = ({
 
 export interface UnitDiscardModalProps {
   changeCount: number;
-  newSourceCount: number;
   isDiscarding: boolean;
   error?: Error;
   onCancel: () => void;
@@ -60,7 +52,6 @@ export interface UnitDiscardModalProps {
 
 export function UnitDiscardModal({
   changeCount,
-  newSourceCount,
   isDiscarding,
   error,
   onCancel,
@@ -89,11 +80,6 @@ export function UnitDiscardModal({
               defaultMessage: 'The map goes back to how it was last saved.',
             })}
           </p>
-          {newSourceCount > 0 ? (
-            <p data-test-subj="streamsCanvasDiscardNewSources">
-              {getNewSourcesDeletionText(newSourceCount)}
-            </p>
-          ) : null}
         </EuiText>
         {error ? (
           <DiscardErrorCallout error={error} data-test-subj="streamsCanvasDiscardError" />

@@ -45,8 +45,6 @@ export interface CanvasCreateHistoryHandlers {
   record: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
-  /** Apply a change saved outside the Undo stack, such as a new source, to every step. */
-  rebase: (update: (snapshot: CanvasEditSnapshot) => CanvasEditSnapshot) => void;
 }
 
 export interface CanvasCreateHistoryRef {
@@ -94,11 +92,6 @@ export interface CanvasSaveResult {
   unit: Unit;
 }
 
-export interface CanvasDiscardResult extends CanvasSaveResult {
-  /** Sources created on the Map that are still stored because Discard could not delete them. */
-  keptSourceIds: string[];
-}
-
 export interface CanvasRoutingFlyout {
   /** A new routing node on a line, or an existing routing node. */
   target: RoutingFlyoutTarget;
@@ -111,8 +104,6 @@ export interface CanvasState {
   unit: Unit;
   nextUnit: Unit;
   draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
-  /** The source create being saved on top of `unit`. */
-  sourceSave?: { unit: Unit; sourceIds: string[] };
   routingFlyout?: CanvasRoutingFlyout;
   flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
@@ -122,16 +113,12 @@ export interface CanvasState {
   processingDiagnostics?: ProcessingDiagnostic[];
   /** Ids that were on the Map since the last save or load, see `getReservedIds`. */
   reservedIds?: readonly string[];
-  /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
+  /** A Save failed without a Kibana response, so the stored unit may differ from `unit`. */
   saveOutcomeUnknown?: boolean;
-  /** Sources created on the Map since the last load or save. Stored, but shown as unsaved. */
-  newSourceIds?: readonly string[];
   /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
   routingSignalEdits?: RoutingSignalEdits;
-  /** Why the last Discard, or the reload after an unanswered one, failed. */
+  /** Why the last Discard failed to load the stored unit. */
   discardError?: Error;
-  /** A Discard PUT got no answer. The reload keeps the new sources that may still be stored. */
-  discardUnconfirmed?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -169,10 +156,6 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistUnitDefinition'; output: CanvasSaveResult }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
-  | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
-  | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
-  | { type: 'xstate.done.actor.discardUnitChanges'; output: CanvasDiscardResult }
-  | { type: 'xstate.error.actor.discardUnitChanges'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }

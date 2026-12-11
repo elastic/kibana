@@ -10,6 +10,7 @@ import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -22,13 +23,13 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
-  EuiToolTip,
   useGeneratedHtmlId,
+  type EuiCallOutProps,
   type IconType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { Unit } from '../../../../services/unit_repository';
 import {
   endpointRefKey,
@@ -45,7 +46,6 @@ import {
   type UnitGraph,
 } from '../../../../services/unit_graph';
 import type { UnitProblem } from '../../../../services/unit_problems';
-import { SAVE_BLOCKED_BY_DISCARD_MESSAGE } from './canvas_save_area';
 import type { UnitReviewCheck } from './use_unit_review_check';
 
 export interface UnitReviewModalProps {
@@ -54,7 +54,6 @@ export interface UnitReviewModalProps {
   unsavedUnit: Unit;
   problems: readonly UnitProblem[];
   isSaving: boolean;
-  isSaveBlocked: boolean;
   error?: Error;
   diagnostics: readonly string[];
   /** The server check, which runs only once the browser checks pass. */
@@ -398,6 +397,10 @@ const MIXED_WARNINGS_TITLE = i18n.translate(
   { defaultMessage: 'Warnings' }
 );
 
+const ErrorCallout = (props: Omit<EuiCallOutProps, 'color' | 'iconType' | 'size'>) => (
+  <EuiCallOut announceOnMount color="danger" iconType="crossCircle" size="s" {...props} />
+);
+
 const CheckWarnings = ({
   warnings,
   title,
@@ -423,14 +426,9 @@ const getCheckCallouts = (
 ): React.ReactNode => {
   if (problems.length > 0) {
     return (
-      <KbnDangerCallout
-        announceOnMount
-        size="s"
-        title={PROBLEMS_TITLE}
-        data-test-subj="streamsCanvasReviewProblems"
-      >
+      <ErrorCallout title={PROBLEMS_TITLE} data-test-subj="streamsCanvasReviewProblems">
         <MessageList messages={problems.map(({ message }) => message)} />
-      </KbnDangerCallout>
+      </ErrorCallout>
     );
   }
   switch (check.status) {
@@ -445,14 +443,9 @@ const getCheckCallouts = (
     case 'invalid':
       return (
         <>
-          <KbnDangerCallout
-            announceOnMount
-            size="s"
-            title={PROBLEMS_TITLE}
-            data-test-subj="streamsCanvasReviewCheckErrors"
-          >
+          <ErrorCallout title={PROBLEMS_TITLE} data-test-subj="streamsCanvasReviewCheckErrors">
             <MessageList messages={check.errors} />
-          </KbnDangerCallout>
+          </ErrorCallout>
           {check.warnings.length > 0 ? (
             <>
               <EuiSpacer size="s" />
@@ -474,7 +467,6 @@ export function UnitReviewModal({
   unsavedUnit,
   problems,
   isSaving,
-  isSaveBlocked,
   error,
   diagnostics,
   check,
@@ -516,9 +508,7 @@ export function UnitReviewModal({
         <EuiSpacer size="m" />
         {error ? (
           <>
-            <KbnDangerCallout
-              announceOnMount
-              size="s"
+            <ErrorCallout
               title={i18n.translate('xpack.streams.canvas.reviewModal.saveFailedTitle', {
                 defaultMessage: "Couldn't save the map",
               })}
@@ -528,7 +518,7 @@ export function UnitReviewModal({
               {unlistedDiagnostics.length > 0 ? (
                 <MessageList messages={unlistedDiagnostics} />
               ) : null}
-            </KbnDangerCallout>
+            </ErrorCallout>
             <EuiSpacer size="m" />
           </>
         ) : null}
@@ -567,26 +557,22 @@ export function UnitReviewModal({
             defaultMessage: 'Cancel',
           })}
         </EuiButtonEmpty>
-        <EuiToolTip content={isSaveBlocked ? SAVE_BLOCKED_BY_DISCARD_MESSAGE : undefined}>
-          <EuiButton
-            fill
-            onClick={onSave}
-            isLoading={isSaving || check.status === 'running'}
-            isDisabled={
-              problems.length > 0 ||
-              changes.length === 0 ||
-              isSaveBlocked ||
-              check.status === 'running' ||
-              check.status === 'invalid'
-            }
-            hasAriaDisabled={isSaveBlocked}
-            data-test-subj="streamsCanvasReviewSave"
-          >
-            {i18n.translate('xpack.streams.canvas.reviewModal.save', {
-              defaultMessage: 'Save changes',
-            })}
-          </EuiButton>
-        </EuiToolTip>
+        <EuiButton
+          fill
+          onClick={onSave}
+          isLoading={isSaving || check.status === 'running'}
+          isDisabled={
+            problems.length > 0 ||
+            changes.length === 0 ||
+            check.status === 'running' ||
+            check.status === 'invalid'
+          }
+          data-test-subj="streamsCanvasReviewSave"
+        >
+          {i18n.translate('xpack.streams.canvas.reviewModal.save', {
+            defaultMessage: 'Save changes',
+          })}
+        </EuiButton>
       </EuiModalFooter>
     </EuiModal>
   );

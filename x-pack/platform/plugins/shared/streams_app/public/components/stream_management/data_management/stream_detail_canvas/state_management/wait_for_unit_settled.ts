@@ -14,20 +14,15 @@ type UnitSettledOutcome = 'discarded' | 'failed';
 
 type CanvasSnapshot = SnapshotFrom<typeof canvasStateMachine>;
 
-/** A Discard counts once the Map shows the saved unit with no new source left, also a local one. */
+/** A Discard counts once the Map shows the saved unit, also after a local one. */
 export const waitForUnitSettled = (service: CanvasService): Promise<UnitSettledOutcome> =>
   new Promise((resolve) => {
     const settle = (snapshot: CanvasSnapshot): boolean => {
       if (selectIsDiscardRunning(snapshot)) {
         return false;
       }
-      const { context } = snapshot;
-      // The reload after an unanswered Discard keeps the new sources it still finds.
-      const isDiscarded =
-        !context.discardError &&
-        context.nextUnit === context.unit &&
-        (context.newSourceIds ?? []).length === 0;
-      resolve(isDiscarded ? 'discarded' : 'failed');
+      const { discardError, nextUnit, unit } = snapshot.context;
+      resolve(!discardError && nextUnit === unit ? 'discarded' : 'failed');
       return true;
     };
     if (settle(service.getSnapshot())) {

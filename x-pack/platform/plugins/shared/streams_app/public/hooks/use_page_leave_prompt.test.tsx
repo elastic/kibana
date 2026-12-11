@@ -86,8 +86,6 @@ const renderPrompt = ({
   const initialProps: PromptProps = {
     hasUnsavedChanges: true,
     changeCount: 2,
-    newSourceCount: 0,
-    isSaveBlocked: false,
     reviewAndSave: jest.fn(async () => true),
     discard: jest.fn(async () => undefined),
     ...props,

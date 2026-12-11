@@ -77,18 +77,6 @@ export const streamsConfigurationSavedObjectAttributesV2 =
     first_published_at: schema.maybe(schema.string({ maxLength: 64 })),
   });
 
-// Not searched and not in AAD, same as `first_published_at`.
-export const streamsConfigurationSavedObjectAttributesV3 =
-  streamsConfigurationSavedObjectAttributesV2.extends({
-    // Server-only. Never sent to the distributor.
-    source_creation_ids: schema.maybe(
-      schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 64 }), {
-        validate: (ids) =>
-          Object.keys(ids).length > 2000 ? 'must have at most 2000 entries' : undefined,
-      })
-    ),
-  });
-
 export const streamsConfigurationEncryptedType: EncryptedSavedObjectTypeRegistration = {
   type: STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
   attributesToEncrypt: new Set(STREAMS_CONFIGURATION_ATTRIBUTES_TO_ENCRYPT),
@@ -104,7 +92,6 @@ export type StreamsConfigurationSavedObjectAttributes =
     api_keys?: UnitApiKey[];
     key_only?: boolean;
     first_published_at?: string;
-    source_creation_ids?: StreamsUnit.SourceCreationIds;
   };
 
 export const streamsUiMetadataSavedObjectAttributesV1 = schema.object({
@@ -147,16 +134,6 @@ export const streamsConfigurationSavedObjectType: SavedObjectsType<StreamsConfig
             { unknowns: 'ignore' }
           ),
           create: streamsConfigurationSavedObjectAttributesV2,
-        },
-      },
-      '3': {
-        changes: [],
-        schemas: {
-          forwardCompatibility: streamsConfigurationSavedObjectAttributesV3.extends(
-            {},
-            { unknowns: 'ignore' }
-          ),
-          create: streamsConfigurationSavedObjectAttributesV3,
         },
       },
     },

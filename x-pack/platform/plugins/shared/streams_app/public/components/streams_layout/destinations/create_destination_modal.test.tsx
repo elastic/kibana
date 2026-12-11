@@ -179,6 +179,18 @@ describe('CreateDestinationModal', () => {
       expect(name).toHaveFocus();
     });
 
+    it('keeps the entered name and shows the error after a refused save', () => {
+      const { rerenderWith } = renderModal();
+      setFieldValue('streamsCreateDestinationName', 'my-destination');
+      rerenderWith({ isCreatingDestination: true });
+
+      rerenderWith({ persistenceError: 'Missing privileges' });
+
+      expect(screen.getByTestId('streamsCreateDestinationName')).toHaveValue('my-destination');
+      expect(screen.getByText('Missing privileges')).toBeInTheDocument();
+      expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
+    });
+
     it('shows the server message when the remote destination check refuses it', () => {
       renderModal({
         remoteDestinationError: 'The remote cluster rejected the API key.',

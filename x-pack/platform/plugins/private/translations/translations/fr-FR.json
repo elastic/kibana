@@ -67219,7 +67219,6 @@
     "xpack.streams.destinations.destinationNameDuplicateErrorMessage": "Une destination portant ce nom existe déjà.",
     "xpack.streams.destinations.destinationNameHelpDescription": "Les destinations ne peuvent pas être renommées.",
     "xpack.streams.destinations.destinationNameRequiredErrorMessage": "Saisir un nom de destination.",
-    "xpack.streams.destinations.destinationNotSavedDescription": "La destination n’a pas été enregistrée. Fermez cette boîte de dialogue et réessayez.",
     "xpack.streams.destinations.externalStorageLabel": "Stockage externe",
     "xpack.streams.destinations.loadingTitle": "Chargement des destinations",
     "xpack.streams.destinations.localElasticsearchTypeLabel": "Elasticsearch local",

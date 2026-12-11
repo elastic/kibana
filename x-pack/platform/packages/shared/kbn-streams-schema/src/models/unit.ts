@@ -172,25 +172,10 @@ export const streamsUnitSecretsSchema = z
     message: 'At most 500 unit secrets are allowed',
   });
 
-/**
- * Source id to the id the server gave the source when a write added it. A source deleted and
- * added again gets a new one. Server-assigned only, never read from a request.
- */
-export const streamsUnitSourceCreationIdsSchema = lazySchema(() =>
-  z
-    .record(z.string().max(256), z.string().max(64))
-    .refine((ids) => Object.keys(ids).length <= 2000, {
-      message: 'At most 2000 source creation ids are allowed',
-    })
-);
-
-export const streamsUnitResponseSchema = lazySchema(() =>
-  z.object({
-    unit: streamsUnitSchema,
-    ui_metadata: streamsUnitUiMetadataSchema,
-    source_creation_ids: streamsUnitSourceCreationIdsSchema.optional(),
-  })
-);
+export const streamsUnitResponseSchema = z.object({
+  unit: streamsUnitSchema,
+  ui_metadata: streamsUnitUiMetadataSchema,
+});
 
 export const streamsUnitUpsertRequestSchema = z.object({
   unit: streamsUnitSchema,
@@ -513,7 +498,6 @@ export namespace StreamsUnit {
   export type UiMetadata = z.infer<typeof streamsUnitUiMetadataSchema>;
   export type Secrets = z.infer<typeof streamsUnitSecretsSchema>;
   export type GetResponse = z.infer<typeof streamsUnitResponseSchema>;
-  export type SourceCreationIds = z.infer<typeof streamsUnitSourceCreationIdsSchema>;
   export type UpsertRequest = z.infer<typeof streamsUnitUpsertRequestSchema>;
   export type StatsRequest = z.infer<typeof streamsUnitStatsRequestSchema>;
   export type StatsComponentRef = z.infer<typeof streamsUnitStatsComponentRefSchema>;

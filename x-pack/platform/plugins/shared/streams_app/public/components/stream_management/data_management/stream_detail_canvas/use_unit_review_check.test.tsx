@@ -132,6 +132,19 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).not.toHaveBeenCalled();
   });
 
+  it('blocks Save when the check answers 403', async () => {
+    const { result } = renderCheck(
+      jest.fn().mockRejectedValue(httpError(403, 'Missing privileges'))
+    );
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        status: 'invalid',
+        errors: ['Missing privileges'],
+        warnings: [],
+      })
+    );
+  });
+
   it('blocks Save when the map is too large for the route, from a proxy with a plain text body', async () => {
     const error = Object.assign(new Error('Payload Too Large'), {
       name: 'HttpFetchError',

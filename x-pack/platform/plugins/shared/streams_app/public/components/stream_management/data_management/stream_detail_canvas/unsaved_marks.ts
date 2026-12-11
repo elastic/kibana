@@ -72,19 +72,12 @@ const isNewLine = ({ source, target }: UnitGraphEdge, change: ChangedNode): bool
   );
 };
 
-/**
- * The canvas ids of the nodes and lines the change list marks as unsaved, on `graph` of the
- * unsaved unit, plus the sources in `savingSourceIds` whose create has not answered yet.
- */
-export const getUnsavedMarks = (
-  changes: readonly UnitChange[],
-  graph: UnitGraph,
-  savingSourceIds: readonly string[] = []
-): UnsavedMarks => {
-  if (changes.length === 0 && savingSourceIds.length === 0) {
+/** The canvas ids of the nodes and lines the change list marks as unsaved, on `graph` of the unsaved unit. */
+export const getUnsavedMarks = (changes: readonly UnitChange[], graph: UnitGraph): UnsavedMarks => {
+  if (changes.length === 0) {
     return NO_UNSAVED_MARKS;
   }
-  const nodeIds = new Set<string>(savingSourceIds.map(configuredSourceNodeId));
+  const nodeIds = new Set<string>();
   const addedLines = new Set<string>();
   const changedNodes: ChangedNode[] = [];
   for (const change of changes) {

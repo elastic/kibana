@@ -193,6 +193,8 @@ export type DestinationsStateEvent =
       persistedUnitDefinition?: Unit;
       message: string;
       intent: 'create' | 'delete';
+      /** The save got no answer from Kibana, so the destination may exist. */
+      outcomeUnknown?: boolean;
     }
   | { type: 'destination.create'; formData: DestinationCreationFormData }
   | { type: 'destination.formChanged' }
@@ -493,6 +495,7 @@ export const destinationsStateMachine = setup({
       event.type === 'destination.create'
         ? {
             creationContext: { formData: event.formData },
+            persistenceError: undefined,
             apiKeyError: undefined,
             remoteDestinationError: undefined,
             remoteDestinationWarning: undefined,
@@ -501,10 +504,16 @@ export const destinationsStateMachine = setup({
     ),
     // Only the message stays and the form keeps what the user typed, so the key leaves the context.
     storeRemoteDestinationCheck: assign(({ event }) => {
-      if (event.type !== 'xstate.done.actor.checkRemoteDestination') {
+      if (
+        event.type !== 'xstate.done.actor.checkRemoteDestination' &&
+        event.type !== 'xstate.error.actor.checkRemoteDestination'
+      ) {
         return {};
       }
-      const { output } = event;
+      const output =
+        event.type === 'xstate.done.actor.checkRemoteDestination'
+          ? event.output
+          : getRemoteCheckUnavailable();
       switch (output.outcome) {
         case 'rejected':
           return { creationContext: undefined, remoteDestinationError: output.message };
@@ -690,7 +699,6 @@ export const destinationsStateMachine = setup({
             persistenceError: event.message,
             creationContext: context.creationContext
               ? {
-                  ...context.creationContext,
                   formData: {
                     ...context.creationContext.formData,
                     s3: {
@@ -765,6 +773,8 @@ export const destinationsStateMachine = setup({
     remoteDestinationCheckPassed: ({ event }) =>
       event.type === 'xstate.done.actor.checkRemoteDestination' &&
       event.output.outcome === 'passed',
+    isSaveOutcomeUnknown: ({ event }) =>
+      event.type === 'unit.persistenceFailed' && event.outcomeUnknown === true,
     isDeletePersistenceFailure: ({ event }) =>
       event.type === 'unit.persistenceFailed' && event.intent === 'delete',
     unitSaveIsIdle: stateIn('#destinationsUnitSaveIdle'),
@@ -886,8 +896,8 @@ export const destinationsStateMachine = setup({
               { target: 'supplyingConfiguration', actions: 'storeRemoteDestinationCheck' },
             ],
             onError: {
-              target: 'persisting',
-              actions: ['stageCreatedRemoteElasticsearchDestination', 'notifyParentCreate'],
+              target: 'supplyingConfiguration',
+              actions: 'storeRemoteDestinationCheck',
             },
           },
           on: {
@@ -902,11 +912,18 @@ export const destinationsStateMachine = setup({
               target: 'idle',
               actions: ['notifyDestinationCreated', 'clearCreate'],
             },
-            'unit.persistenceFailed': {
-              guard: 'isCreatedDestination',
-              target: 'failed',
-              actions: 'storePersistenceError',
-            },
+            'unit.persistenceFailed': [
+              {
+                guard: and(['isCreatedDestination', 'isSaveOutcomeUnknown']),
+                target: 'failed',
+                actions: 'storePersistenceError',
+              },
+              {
+                guard: 'isCreatedDestination',
+                target: 'supplyingConfiguration',
+                actions: 'storePersistenceError',
+              },
+            ],
           },
         },
         failed: {
@@ -1129,13 +1146,24 @@ function createPrepareApiKeyActor({ services }: { services: DestinationApiKeySer
 
 const REMOTE_DESTINATION_CHECK_PASSED: RemoteDestinationCheck = { outcome: 'passed' };
 
-const isBadRequest = (error: unknown): boolean =>
-  isHttpFetchError(error) && (error.response?.status ?? error.body?.statusCode) === 400;
+const getRemoteCheckUnavailable = (): RemoteDestinationCheck => ({
+  outcome: 'unverified',
+  warning: i18n.translate('xpack.streams.destinations.remoteCheckUnavailableText', {
+    defaultMessage: 'Kibana could not run the check.',
+  }),
+});
+
+const isClientError = (error: unknown): boolean => {
+  if (!isHttpFetchError(error)) {
+    return false;
+  }
+  const statusCode = error.body?.statusCode;
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500;
+};
 
 /**
- * Runs the checks of a Save on the saved unit plus a new remote destination. A 400 or an error at
- * the destination rejects it, an unanswered probe of its cluster only warns, and any other failure
- * passes, since Save checks again.
+ * Runs the checks of a Save on the saved unit plus a new remote destination. A 4xx answer or an
+ * error at the destination rejects it. An unanswered probe or a check that can't run only warns.
  */
 function createCheckRemoteDestinationActor({
   streamsRepositoryClient,
@@ -1154,9 +1182,9 @@ function createCheckRemoteDestinationActor({
       try {
         response = await validate(unitDefinition, secrets, signal);
       } catch (error) {
-        return isBadRequest(error)
+        return isClientError(error)
           ? { outcome: 'rejected', message: getFormattedError(error).message }
-          : REMOTE_DESTINATION_CHECK_PASSED;
+          : getRemoteCheckUnavailable();
       }
       const index = getUnitDestinations(unitDefinition).findIndex(({ id }) => id === destinationId);
       const errors = response.diagnostics.filter(

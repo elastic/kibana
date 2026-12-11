@@ -34,7 +34,6 @@ const CanvasCreateHistoryContext =
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
   record: () => {},
   reset: () => {},
-  rebase: () => {},
 };
 
 const useCanvasStateSelector = CanvasStateContext.useSelector;
@@ -80,33 +79,16 @@ export const useCanvasPersistedUnit = () => {
   return useCanvasStateSelector((state) => state.context.unit);
 };
 
-const NO_NEW_SOURCES: readonly string[] = [];
-
-export const useCanvasNewSourceIds = (): readonly string[] =>
-  useCanvasStateSelector((state) => state.context.newSourceIds ?? NO_NEW_SOURCES);
-
-/** Sources the Map already shows while their create saves. The change list has them only once it answers. */
-export const selectSavingSourceIds = (
-  state: SnapshotFrom<typeof canvasStateMachine>
-): readonly string[] =>
-  state.matches({ ready: { unit: 'savingSource' } })
-    ? (state.context.sourceSave?.sourceIds ?? NO_NEW_SOURCES)
-    : NO_NEW_SOURCES;
-
-export const useCanvasSavingSourceIds = (): readonly string[] =>
-  useCanvasStateSelector(selectSavingSourceIds);
-
 export const useCanvasRoutingSignalEdits = (): RoutingSignalEdits | undefined =>
   useCanvasStateSelector((state) => state.context.routingSignalEdits);
 
 export const useCanvasUnitChanges = (): UnitChange[] => {
   const unit = useCanvasStateSelector((state) => state.context.unit);
   const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
-  const newSourceIds = useCanvasNewSourceIds();
   const routingSignalEdits = useCanvasRoutingSignalEdits();
   return useMemo(
-    () => diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }),
-    [unit, nextUnit, newSourceIds, routingSignalEdits]
+    () => diffUnits(unit, nextUnit, { routingSignalEdits }),
+    [unit, nextUnit, routingSignalEdits]
   );
 };
 
@@ -142,19 +124,13 @@ export const useCanvasIsSaving = () => {
   );
 };
 
-/** Includes the reload after a Discard whose PUT got no answer. */
 export const selectIsDiscardRunning = (state: SnapshotFrom<typeof canvasStateMachine>): boolean =>
-  state.matches({ ready: { unit: 'discarding' } }) ||
-  (state.matches({ ready: { unit: 'reloading' } }) && state.context.discardUnconfirmed === true);
+  state.matches({ ready: { unit: 'discarding' } });
 
 export const useCanvasIsDiscarding = (): boolean => useCanvasStateSelector(selectIsDiscardRunning);
 
 export const useCanvasDiscardError = (): Error | undefined =>
   useCanvasStateSelector((state) => state.context.discardError);
-
-/** A Discard PUT got no answer and the reload failed or still found new sources. */
-export const useCanvasIsDiscardUnconfirmed = (): boolean =>
-  useCanvasStateSelector((state) => state.context.discardUnconfirmed === true);
 
 export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
   useCanvasStateSelector((state) => state.context.flyoutStagedUnit);
@@ -224,7 +200,7 @@ export const useCanvasEvents = () => {
         service.send({ type: 'unit.save' });
         return service.getSnapshot().matches({ ready: { unit: 'validating' } });
       },
-      /** Returns whether the Map discarded locally or started the Discard request. */
+      /** Returns whether the Map discarded locally or started loading the stored unit. */
       discardUnit: (): boolean => {
         const before = service.getSnapshot().context;
         service.send({ type: 'unit.discard' });

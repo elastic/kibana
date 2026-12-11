@@ -12,6 +12,7 @@ import { Subject, type ObservedValueOf } from 'rxjs';
 import { createActor, waitFor, type Actor, type AnyActorRef } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
+import { getUnitDestinations } from '../destination_models';
 import {
   getUnitDestinationWritePatterns,
   type StreamsUnit,
@@ -653,24 +654,44 @@ describe('destinationsStateMachine', () => {
     );
   });
 
-  it('keeps the create form with the save error when a local create fails to save', async () => {
-    actor.send({ type: 'modal.openCreate' });
-    actor.send({
-      type: 'destination.create',
-      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
-    });
-    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
-    const [[{ destinationIds }]] = parentSend.mock.calls;
-    actor.send({
-      type: 'unit.persistenceFailed',
-      destinationIds,
-      unitDefinition,
-      message: 'nope',
-      intent: 'create',
+  describe('a local Elasticsearch create whose save fails', () => {
+    const failSave = async (outcomeUnknown: boolean) => {
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({
+        type: 'destination.create',
+        formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+      const [[{ destinationIds }]] = parentSend.mock.calls;
+      actor.send({
+        type: 'unit.persistenceFailed',
+        destinationIds,
+        unitDefinition,
+        message: 'Missing privileges',
+        intent: 'create',
+        outcomeUnknown,
+      });
+      return destinationIds;
+    };
+
+    it('returns to the form with the error when the save is refused', async () => {
+      const [id] = await failSave(false);
+
+      const { context } = actor.getSnapshot();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      expect(
+        getUnitDestinations(context.unitDefinition).map(({ id: shown }) => shown)
+      ).not.toContain(id);
+      expect(context.creationContext?.formData.destinationName).toBe('Logs');
+      expect(context.persistenceError).toBe('Missing privileges');
     });
 
-    expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
-    expect(actor.getSnapshot().context.persistenceError).toBe('nope');
+    it('closes the form when the save got no answer', async () => {
+      await failSave(true);
+
+      expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
+      expect(actor.getSnapshot().context.persistenceError).toBe('Missing privileges');
+    });
   });
 
   it('keeps the create form open with the privilege error when the check refuses', async () => {
@@ -738,7 +759,7 @@ describe('destinationsStateMachine', () => {
 
     it.each([
       ['unit.persisted', 'idle'],
-      ['unit.persistenceFailed', 'failed'],
+      ['unit.persistenceFailed', 'supplyingConfiguration'],
     ] as const)('drops the key from context after %s and ends %s', (type, configuring) => {
       createRemoteDestination();
       expect(parentSend).toHaveBeenCalledTimes(1);
@@ -990,12 +1011,38 @@ describe('destinationsStateMachine', () => {
       );
     });
 
-    it('stages the destination after a server error, since Save checks again', async () => {
-      validate = jest.fn().mockRejectedValue(fetchError(500, 'boom'));
+    it('rejects the destination when the check is denied', async () => {
+      validate = jest.fn().mockRejectedValue(fetchError(403, 'Not allowed to check the unit.'));
       createOnMap();
       await checkFinished();
 
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBe(
+        'Not allowed to check the unit.'
+      );
+    });
+
+    it.each([
+      [
+        'a network error',
+        Object.assign(new Error('Failed to fetch'), { name: 'HttpFetchError', request: {} }),
+      ],
+      ['a 500 answer', fetchError(500, 'Internal Server Error')],
+    ])('warns and needs a second click when the check could not run: %s', async (_, error) => {
+      validate = jest.fn().mockRejectedValue(error);
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBeUndefined();
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBe(
+        'Kibana could not run the check.'
+      );
+
+      mapActor.send({ type: 'destination.create', formData: remoteFormData() });
+
       expectStaged();
+      expect(validateCalls()).toHaveLength(1);
     });
 
     it('stops the check when the modal closes, so a late answer changes nothing', async () => {

@@ -16,20 +16,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-/** Why Save waits after a Discard whose outcome is unknown. */
-export const SAVE_BLOCKED_BY_DISCARD_MESSAGE = i18n.translate(
-  'xpack.streams.canvas.saveArea.discardUnconfirmed',
-  {
-    defaultMessage: "Couldn't confirm the last discard. Discard the changes again first.",
-  }
-);
-
-export interface CanvasSaveAreaProps {
+interface CanvasSaveAreaProps {
   changeCount: number;
   isBusy: boolean;
   isSaving: boolean;
-  /** The last Discard is unconfirmed, so only another Discard can go on. */
-  isSaveBlocked: boolean;
   onDiscard: () => void;
   onSave: () => void;
 }
@@ -38,7 +28,6 @@ export function CanvasSaveArea({
   changeCount,
   isBusy,
   isSaving,
-  isSaveBlocked,
   onDiscard,
   onSave,
 }: CanvasSaveAreaProps) {
@@ -47,9 +36,7 @@ export function CanvasSaveArea({
     ? i18n.translate('xpack.streams.canvas.saveArea.noChanges', {
         defaultMessage: 'No unsaved changes',
       })
-    : isSaveBlocked
-      ? SAVE_BLOCKED_BY_DISCARD_MESSAGE
-      : undefined;
+    : undefined;
   return (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
       <EuiFlexItem grow={false}>
@@ -85,7 +72,7 @@ export function CanvasSaveArea({
             size="s"
             fill
             onClick={onSave}
-            isDisabled={!hasChanges || isBusy || isSaveBlocked}
+            isDisabled={!hasChanges || isBusy}
             // Keeps the button focusable, so the tooltip is reachable by keyboard.
             hasAriaDisabled={saveTooltip !== undefined}
             isLoading={isSaving}

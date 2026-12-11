@@ -9,7 +9,6 @@ import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
-import { v4 as uuidv4 } from 'uuid';
 import {
   collectUnitComponentIds,
   getUnitDestinationWritePatterns,
@@ -31,6 +30,7 @@ import type {
   StreamsUiMetadataSavedObjectAttributes,
 } from './streams_configuration';
 import type {
+  AssertCanMintDestinationApiKeys,
   MintDestinationApiKey,
   PrepareCredentialsInput,
   PreparedCredentials,
@@ -77,22 +77,11 @@ const MAX_WRITE_ATTEMPTS = 5;
 const REVOKED_KEY_CONFLICT_MESSAGE =
   'Another save changed this Map and revoked an API key this save uses. Reload the Map and save again.';
 
-type OverwrittenSources = Pick<
-  StreamsConfigurationSavedObjectAttributes,
-  'unit' | 'source_creation_ids'
->;
-
-/** The `api_keys`, version and sources of a configuration write, for a rollback that must not drop keys. */
+/** The `api_keys` and version of a configuration write, for a rollback that must not drop keys. */
 interface WrittenConfiguration {
   apiKeys: UnitApiKey[];
   version?: string;
-  sources?: OverwrittenSources;
 }
-
-const overwrittenSourcesOf = (
-  current: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
-): OverwrittenSources | undefined =>
-  current && !isKeyOnly(current.attributes) ? current.attributes : undefined;
 
 /** What the stored configuration document says about itself. It is not part of the unit API. */
 interface StoredUnitMetadata {
@@ -138,30 +127,6 @@ const pruneStaleNodeMetadata = (
     ...metadata,
     nodes: prunedNodes,
   };
-};
-
-/**
- * Sources the overwritten document has keep their creation id, others get a new one, even when
- * written back from an old GET response. `added` holds the ids of the sources this write adds.
- */
-const assignSourceCreationIds = (
-  unit: StreamsUnit.Configuration,
-  stored: OverwrittenSources | undefined
-): { ids: StreamsUnit.SourceCreationIds; added: StreamsUnit.SourceCreationIds } => {
-  const storedSourceIds = new Set((stored?.unit.sources ?? []).map(({ id }) => String(id)));
-  const storedIds = stored?.source_creation_ids ?? {};
-  const sources = Array.isArray(unit.sources) ? unit.sources : [];
-  const ids: StreamsUnit.SourceCreationIds = {};
-  const added: StreamsUnit.SourceCreationIds = {};
-  for (const { id } of sources) {
-    const storedId = Object.hasOwn(storedIds, id) ? storedIds[id] : undefined;
-    ids[id] = storedSourceIds.has(id) && storedId ? storedId : uuidv4();
-    // A stored source with no creation id yet gets one, but this write did not add it.
-    if (!storedSourceIds.has(id)) {
-      added[id] = ids[id];
-    }
-  }
-  return { ids, added };
 };
 
 const emptySecrets = (): StreamsUnit.Secrets => ({});
@@ -428,6 +393,7 @@ export class StreamsUnitService {
   private readonly invalidateApiKeys?: InvalidateApiKeysAsInternalUser;
   private readonly probeRemoteDestination?: ProbeRemoteDestination;
   private readonly mintDestinationApiKey?: MintDestinationApiKey;
+  private readonly assertCanMintDestinationApiKeys?: AssertCanMintDestinationApiKeys;
 
   constructor({
     soClient,
@@ -440,6 +406,7 @@ export class StreamsUnitService {
     invalidateApiKeys,
     probeRemoteDestination,
     mintDestinationApiKey,
+    assertCanMintDestinationApiKeys,
   }: {
     soClient: SavedObjectsClientContract;
     logger: Logger;
@@ -452,6 +419,8 @@ export class StreamsUnitService {
     probeRemoteDestination?: ProbeRemoteDestination;
     /** Without it, a local Elasticsearch destination with no stored key is refused like any credential. */
     mintDestinationApiKey?: MintDestinationApiKey;
+    /** Lets a dry run refuse, like the save, a destination key the user may not create. */
+    assertCanMintDestinationApiKeys?: AssertCanMintDestinationApiKeys;
   }) {
     this.soClient = soClient;
     this.logger = logger;
@@ -463,6 +432,7 @@ export class StreamsUnitService {
     this.invalidateApiKeys = invalidateApiKeys;
     this.probeRemoteDestination = probeRemoteDestination;
     this.mintDestinationApiKey = mintDestinationApiKey;
+    this.assertCanMintDestinationApiKeys = assertCanMintDestinationApiKeys;
   }
 
   async getUnit(unitId: string): Promise<StoredUnit> {
@@ -555,7 +525,6 @@ export class StreamsUnitService {
     secrets?: StreamsUnit.Secrets;
   }): Promise<
     UnitValidationResult & {
-      added_source_creation_ids: StreamsUnit.SourceCreationIds;
       /** Keys the saved unit no longer uses could not all be revoked. */
       api_keys_may_remain?: true;
       ui_metadata_not_persisted?: true;
@@ -585,7 +554,6 @@ export class StreamsUnitService {
     const mintedKeys: MintedKey[] = [];
     let secretsToWrite = secretsToStore;
     let keepMintedKeys = false;
-    let addedSourceCreationIds: StreamsUnit.SourceCreationIds = {};
     try {
       // Sequential, so a refused privilege check stops before the next key is created.
       for (const { destinationId, credentialName, patterns } of keysToMint) {
@@ -632,7 +600,6 @@ export class StreamsUnitService {
         if (registeredKeyIdsToStore.some((keyId) => !currentKeyIds.has(keyId))) {
           throw new StatusError(REVOKED_KEY_CONFLICT_MESSAGE, 409);
         }
-        const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
         const version = await this.writeConfiguration({
           savedObjectId: unitId,
           unitId,
@@ -640,14 +607,12 @@ export class StreamsUnitService {
           secrets: secretsToWrite,
           sealedCredentials: sealed,
           apiKeys,
-          sourceCreationIds: ids,
           // A full write drops attributes it does not carry. The first publish stamps the time after it succeeds.
           firstPublishedAt: current?.attributes.first_published_at,
           overwrite: Boolean(current),
           version: current?.version,
         });
-        written = { apiKeys, version, sources: { unit, source_creation_ids: ids } };
-        addedSourceCreationIds = added;
+        written = { apiKeys, version };
       });
 
       try {
@@ -678,10 +643,7 @@ export class StreamsUnitService {
     }
     // A minting save validated with a placeholder key, so its compiled config is not the published one.
     const { compiled_config: _placeholderConfig, ...validationWithoutConfig } = validation;
-    const created = {
-      ...(mintedKeys.length > 0 ? validationWithoutConfig : validation),
-      added_source_creation_ids: addedSourceCreationIds,
-    };
+    const created = mintedKeys.length > 0 ? validationWithoutConfig : validation;
 
     await this.stampFirstPublishedAt(unitId);
 
@@ -726,13 +688,16 @@ export class StreamsUnitService {
     signal?: AbortSignal;
   }): Promise<StreamsUnit.ValidateResponse> {
     // Never mints: a key to mint is validated with a placeholder, as the save does.
-    const { credentials, remoteDestinationsUnverified } = await this.prepareUpsert({
+    const { credentials, remoteDestinationsUnverified, keysToMint } = await this.prepareUpsert({
       unitId,
       unit,
       secrets,
       canMint: true,
       signal,
     });
+    if (keysToMint.length > 0 && this.assertCanMintDestinationApiKeys) {
+      await this.assertCanMintDestinationApiKeys(keysToMint);
+    }
     const unverified = unverifiedField(remoteDestinationsUnverified);
 
     try {
@@ -1083,7 +1048,6 @@ export class StreamsUnitService {
       secrets,
       sealed_credentials: storedSealed = [],
       api_keys: apiKeys = [],
-      source_creation_ids: sourceCreationIds,
     } = stored.attributes;
     const { credentials, sealed } = await this.prepareUnitCredentials({
       secrets,
@@ -1108,7 +1072,6 @@ export class StreamsUnitService {
           secrets,
           sealedCredentials: sealed,
           apiKeys,
-          sourceCreationIds,
           firstPublishedAt: stored.attributes.first_published_at,
           overwrite: true,
           version: stored.version,
@@ -1192,17 +1155,11 @@ export class StreamsUnitService {
     }
 
     const uiMetadata = await this.getUiMetadataSavedObject(configuration.id);
-    const {
-      unit,
-      source_creation_ids: sourceCreationIds,
-      first_published_at: firstPublishedAt,
-    } = configuration.attributes;
 
     return {
-      unit,
+      unit: configuration.attributes.unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
-      ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
-      metadata: { first_published_at: firstPublishedAt },
+      metadata: { first_published_at: configuration.attributes.first_published_at },
     };
   }
 
@@ -1266,7 +1223,6 @@ export class StreamsUnitService {
     secrets,
     sealedCredentials,
     apiKeys,
-    sourceCreationIds,
     firstPublishedAt,
     keyOnly,
     overwrite,
@@ -1278,7 +1234,6 @@ export class StreamsUnitService {
     secrets: StreamsUnit.Secrets;
     sealedCredentials: StoredUnitCredential[];
     apiKeys: UnitApiKey[];
-    sourceCreationIds?: StreamsUnit.SourceCreationIds;
     /** Absent on a key-only document, which is not a unit that was published. */
     firstPublishedAt?: string;
     keyOnly?: true;
@@ -1295,7 +1250,6 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
-        ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
         ...(firstPublishedAt ? { first_published_at: firstPublishedAt } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
@@ -1389,7 +1343,6 @@ export class StreamsUnitService {
                 configuration && {
                   apiKeys: configuration.attributes.api_keys ?? [],
                   version: configuration.version,
-                  sources: overwrittenSourcesOf(configuration),
                 }
             );
       if (!current) {
@@ -1398,19 +1351,9 @@ export class StreamsUnitService {
       const { apiKeys } = current;
 
       if (previousConfiguration) {
-        // Ids come from the document being overwritten. The snapshot may predate a source being
-        // deleted and added again.
-        const { source_creation_ids: _snapshotIds, ...previous } = previousConfiguration.attributes;
-        const sourceCreationIds = isKeyOnly(previousConfiguration.attributes)
-          ? undefined
-          : assignSourceCreationIds(previous.unit, current.sources).ids;
         await this.soClient.create<StreamsConfigurationSavedObjectAttributes>(
           STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
-          {
-            ...previous,
-            api_keys: apiKeys,
-            ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
-          },
+          { ...previousConfiguration.attributes, api_keys: apiKeys },
           {
             id: previousConfiguration.id,
             overwrite: true,

@@ -7,7 +7,7 @@
 
 import { Subject } from 'rxjs';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
@@ -56,7 +56,12 @@ const notFoundError = SavedObjectsErrorHelpers.createGenericNotFoundError(
 const setup = ({
   validate = jest.fn().mockResolvedValue({}),
   canvasEnabled = true,
-}: { validate?: jest.Mock; canvasEnabled?: boolean } = {}) => {
+  scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient(),
+}: {
+  validate?: jest.Mock;
+  canvasEnabled?: boolean;
+  scopedClusterClient?: ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
+} = {}) => {
   const unitSoClient = savedObjectsClientMock.create();
   unitSoClient.getCurrentNamespace.mockReturnValue('default');
   unitSoClient.get.mockRejectedValue(notFoundError);
@@ -90,6 +95,8 @@ const setup = ({
       encryptedSavedObjectsClient,
       canEncrypt: true,
       invalidateApiKeysAsInternalUser,
+      scopedClusterClient,
+      isSecurityEnabled: true,
     }),
     unitConfigHooks,
   });
@@ -167,6 +174,44 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expect(unitConfigHooks.validate).not.toHaveBeenCalled();
   });
 
+  it('answers 403 like the PUT when the user may not create a key the save would create', async () => {
+    const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
+    scopedClusterClient.asCurrentUser.security.hasPrivileges.mockResolvedValue({
+      username: 'viewer',
+      has_all_requested: false,
+      cluster: { manage_own_api_key: false },
+      index: {},
+      application: {},
+    });
+    const { call, unitConfigHooks, expectNothingWritten } = setup({ scopedClusterClient });
+    const localUnit: StreamsUnit.Configuration = {
+      ...unit,
+      destinations: [
+        {
+          id: 'es-local',
+          type: 'elasticsearch',
+          supported_telemetry: ['logs'],
+          config: [{ name: 'api_key', value: { credential: 'es-local-api-key' } }],
+        },
+      ],
+      pipelines: [
+        {
+          id: 'main',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['app'] },
+            { name: 'destinations', value: ['es-local'] },
+          ],
+        },
+      ],
+    };
+
+    await expect(call(jsonBody({ unit: localUnit }))).rejects.toMatchObject({ statusCode: 403 });
+    expect(scopedClusterClient.asCurrentUser.security.hasPrivileges).toHaveBeenCalled();
+    expect(unitConfigHooks.validate).not.toHaveBeenCalled();
+    expectNothingWritten();
+  });
+
   it('aborts the validation when the browser request is aborted', async () => {
     const { call, unitConfigHooks, aborted$ } = setup();
 
@@ -189,7 +234,7 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
   });
 });
 
-describe('PUT and GET /internal/streams/unit/{id} source creation ids', () => {
+describe('PUT and GET /internal/streams/unit/{id}', () => {
   /** Both routes on one in-memory store, so a PUT is read back by the GET. */
   const setupStore = () => {
     let configuration: { attributes: unknown; version: string } | undefined;
@@ -249,29 +294,13 @@ describe('PUT and GET /internal/streams/unit/{id} source creation ids', () => {
     };
   };
 
-  it('returns the ids of added sources from the PUT and all ids from the GET', async () => {
+  it('acknowledges the PUT and leaves the stored metadata out of the GET', async () => {
     const { put, get } = setupStore();
 
     const created = await put({ unit, ui_metadata: {}, secrets: { 'es-out': SECRET } });
     const loaded = await get();
 
-    expect(created).toMatchObject({
-      acknowledged: true,
-      added_source_creation_ids: { app: expect.any(String) },
-    });
-    expect(created).not.toHaveProperty('source_creation_ids');
-    expect(loaded.source_creation_ids).toEqual(created.added_source_creation_ids);
+    expect(created).toMatchObject({ acknowledged: true });
     expect(loaded).not.toHaveProperty('metadata');
-  });
-
-  it('returns no creation id for a source a PUT finds already stored, also from a full GET response', async () => {
-    const { put, get } = setupStore();
-    await put({ unit, ui_metadata: {}, secrets: { 'es-out': SECRET } });
-    const loaded = await get();
-
-    const written = await put({ ...loaded, source_creation_ids: { app: 'forged' } });
-
-    expect(written.added_source_creation_ids).toEqual({});
-    expect((await get()).source_creation_ids).toEqual(loaded.source_creation_ids);
   });
 });

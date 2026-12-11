@@ -15,7 +15,6 @@ const renderModal = (props: Partial<UnitDiscardModalProps> = {}) => {
   render(
     <UnitDiscardModal
       changeCount={3}
-      newSourceCount={0}
       isDiscarding={false}
       onCancel={onCancel}
       onDiscard={onDiscard}
@@ -26,24 +25,15 @@ const renderModal = (props: Partial<UnitDiscardModalProps> = {}) => {
 };
 
 describe('UnitDiscardModal', () => {
-  it('asks to discard the changes without mentioning sources', () => {
+  it('asks to discard the changes', () => {
     const { onCancel, onDiscard } = renderModal();
     expect(screen.getByText('Discard 3 unsaved changes?')).toBeInTheDocument();
     expect(screen.getByText('The map goes back to how it was last saved.')).toBeInTheDocument();
-    expect(screen.queryByTestId('streamsCanvasDiscardNewSources')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Keep editing'));
     fireEvent.click(screen.getByText('Discard changes'));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onDiscard).toHaveBeenCalledTimes(1);
-  });
-
-  it('says it deletes the new sources without naming them', () => {
-    renderModal({ changeCount: 1, newSourceCount: 1 });
-    expect(screen.getByText('Discard 1 unsaved change?')).toBeInTheDocument();
-    expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
-      'This also deletes the source you added since then, and its API key stops working.'
-    );
   });
 
   it('cannot be closed while discarding', () => {

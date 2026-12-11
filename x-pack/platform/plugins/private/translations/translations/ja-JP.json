@@ -67633,7 +67633,6 @@
     "xpack.streams.destinations.destinationNameDuplicateErrorMessage": "この名前の宛先はすでに存在します。",
     "xpack.streams.destinations.destinationNameHelpDescription": "宛先の名前は変更できません。",
     "xpack.streams.destinations.destinationNameRequiredErrorMessage": "デスティネーション名を入力してください。",
-    "xpack.streams.destinations.destinationNotSavedDescription": "宛先は保存されませんでした。このダイアログを閉じて、再試行してください。",
     "xpack.streams.destinations.externalStorageLabel": "外部ストレージ",
     "xpack.streams.destinations.loadingTitle": "宛先を読み込み中",
     "xpack.streams.destinations.localElasticsearchTypeLabel": "ローカルのElasticsearch",

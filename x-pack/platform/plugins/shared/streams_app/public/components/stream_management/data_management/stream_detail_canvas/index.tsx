@@ -99,9 +99,7 @@ import {
   useCanvasSaveDiagnostics,
   useCanvasSaveError,
   useCanvasDiscardError,
-  useCanvasIsDiscardUnconfirmed,
   useCanvasIsDiscarding,
-  useCanvasNewSourceIds,
   useCanvasIsInitializing,
   useCanvasIsSaving,
   useCanvasFlyoutStagedUnit,
@@ -172,10 +170,6 @@ const noop = () => {};
 const DISCARD_REFUSED_MESSAGE = i18n.translate('xpack.streams.canvas.leaveModal.discardRefused', {
   defaultMessage: 'The map is busy. Try again in a moment.',
 });
-const DISCARD_UNCONFIRMED_MESSAGE = i18n.translate(
-  'xpack.streams.canvas.leaveModal.discardUnconfirmed',
-  { defaultMessage: "Couldn't confirm that the changes were discarded. Try again." }
-);
 const NO_DESTINATION_INDICES: ResolvedDestinationIndex[] = [];
 const canvasColumnStyles = css`
   display: flex;
@@ -308,17 +302,14 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   }, [finishReview, hasUnsavedChanges, isReviewOpen, isSaving, reviewSaveStarted]);
   const isDiscarding = useCanvasIsDiscarding();
   const discardError = useCanvasDiscardError();
-  const isDiscardUnconfirmed = useCanvasIsDiscardUnconfirmed();
   const unitSaveRequest = useCanvasUnitSaveRequest();
   // The canvas cannot change while the review is open, so this runs once per open.
   const reviewCheck = useUnitReviewCheck({
-    enabled:
-      isReviewOpen && reviewProblems.length === 0 && hasUnsavedChanges && !isDiscardUnconfirmed,
+    enabled: isReviewOpen && reviewProblems.length === 0 && hasUnsavedChanges,
     request: unitSaveRequest,
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
   });
-  const newSourceIds = useCanvasNewSourceIds();
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [discardStarted, setDiscardStarted] = useState(false);
   const openDiscard = useCallback(() => setIsDiscardOpen(true), []);
@@ -337,7 +328,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     if (outcome === 'refused') {
       return new Error(DISCARD_REFUSED_MESSAGE);
     }
-    return service.getSnapshot().context.discardError ?? new Error(DISCARD_UNCONFIRMED_MESSAGE);
+    return service.getSnapshot().context.discardError ?? new Error(DISCARD_REFUSED_MESSAGE);
   }, [discardUnit, service]);
   useEffect(() => {
     if (isDiscardOpen && discardStarted && !isDiscarding && !discardError) {
@@ -402,16 +393,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
 
   // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
   const savedUnit = useCanvasPersistedUnit();
-  const newSourceCount = useMemo(() => {
-    const ids = new Set(newSourceIds);
-    // The saved unit still has a new source that the user removed on the Map.
-    return (savedUnit.unit.sources ?? []).filter(({ id }) => ids.has(id)).length;
-  }, [newSourceIds, savedUnit]);
   usePageLeavePrompt({
     hasUnsavedChanges: hasUnsavedChanges && !readOnly,
     changeCount: unitChanges.length,
-    newSourceCount,
-    isSaveBlocked: isDiscardUnconfirmed,
     reviewAndSave: reviewBeforeLeaving,
     discard: discardBeforeLeaving,
   });
@@ -512,7 +496,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     nodePositions,
     routingSignalEdits,
   };
-  const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
+  const { record, reset, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
     extra: historyExtra,
@@ -520,7 +504,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     setEdges,
     onRestore: restoreHistory,
   });
-  useBindCanvasCreateHistory({ record, reset, rebase });
+  useBindCanvasCreateHistory({ record, reset });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -690,14 +674,25 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       if (!previousOrigin || !previousTarget || !origin || !target) {
         return;
       }
-      const next = moveLine(unitDefinition, { previousOrigin, previousTarget, origin, target });
+      const next = moveLine(
+        unitDefinition,
+        { previousOrigin, previousTarget, origin, target },
+        savedUnit
+      );
       // Dropping the line back where it started changes nothing, so it is not an undo step.
       if (next === unitDefinition) {
         return;
       }
       stageUserEdit(next);
     },
-    [canEditConnections, readConnectionOrigin, readConnectionTarget, stageUserEdit, unitDefinition]
+    [
+      canEditConnections,
+      readConnectionOrigin,
+      readConnectionTarget,
+      savedUnit,
+      stageUserEdit,
+      unitDefinition,
+    ]
   );
 
   const onReconnectEnd = useCallback<
@@ -714,7 +709,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       if (!origin || !target) {
         return;
       }
-      const next = disconnectLine(unitDefinition, origin, target);
+      const next = disconnectLine(unitDefinition, origin, target, savedUnit);
       // A line that cannot be unhooked (a delegated child's last destination) snaps back.
       if (next === unitDefinition) {
         return;
@@ -726,6 +721,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       endReconnect,
       readConnectionOrigin,
       readConnectionTarget,
+      savedUnit,
       stageUserEdit,
       unitDefinition,
     ]
@@ -736,9 +732,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
         return;
       }
-      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds));
+      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds, savedUnit));
     },
-    [isSaving, stageUserEdit, unitDefinition]
+    [isSaving, savedUnit, stageUserEdit, unitDefinition]
   );
 
   const onNodesDelete = useCallback<OnNodesDelete<ClassicCanvasNode>>(
@@ -932,7 +928,6 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               destinationsController.isCheckingDestination
             }
             isSaving={isSaving}
-            isSaveBlocked={isDiscardUnconfirmed}
             onDiscard={openDiscard}
             onSave={openReview}
           />
@@ -958,7 +953,6 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           error={reviewSaveStarted ? saveError : undefined}
           diagnostics={reviewSaveStarted ? saveDiagnostics : []}
           check={reviewCheck}
-          isSaveBlocked={isDiscardUnconfirmed}
           onCancel={closeReview}
           onSave={saveFromReview}
         />
@@ -966,7 +960,6 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       {isDiscardOpen && (
         <UnitDiscardModal
           changeCount={unitChanges.length}
-          newSourceCount={newSourceCount}
           isDiscarding={isDiscarding}
           error={discardStarted ? discardError : undefined}
           onCancel={closeDiscard}
@@ -1069,10 +1062,15 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   onDelete={(id) => stageComponentDeletes([id], [])}
                   isDeleteDisabled={isSaving}
                   readOnly={readOnly}
+                  isUnsaved={!savedUnit.unit.sources.some(({ id }) => id === selectedSource.id)}
                 />
               )}
               {!readOnly && isCreateModalOpen && (
-                <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
+                <CreateSourceModal
+                  addsToMap
+                  sources={sourcesController}
+                  onClose={closeCreateModal}
+                />
               )}
               {!readOnly && isCreateDestinationModalOpen && (
                 <CreateDestinationModal
@@ -1284,7 +1282,8 @@ export const buildConfiguredDestinationNode = (
 const withoutDeletedComponents = (
   unit: Unit,
   sourceIds: readonly string[],
-  destinationIds: readonly string[]
+  destinationIds: readonly string[],
+  saved: Unit
 ): Unit => {
   const removedSources = new Set(sourceIds);
   const removedDestinations = new Set(destinationIds);
@@ -1296,7 +1295,7 @@ const withoutDeletedComponents = (
     getUnitDestinations(unit).filter(({ id }) => !removedDestinations.has(id))
   );
   return [...sourceIds, ...destinationIds].reduce(
-    (nextUnit, componentId) => removeComponentFromPipelines(nextUnit, componentId),
+    (nextUnit, componentId) => removeComponentFromPipelines(nextUnit, componentId, saved),
     withoutComponents
   );
 };

@@ -31,26 +31,14 @@ import {
   destinationsStateMachine,
 } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import {
-  getUnitSources,
-  withUnitSources,
-  type UnitSource,
-} from '../../../../streams_layout/sources/source_models';
-import {
   createSourcesMachineImplementations,
   sourcesStateMachine,
 } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import {
   createDefaultUnit,
   isKibanaErrorResponse,
-  type Unit,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
-import {
-  applySourceCreate,
-  getSourceCreationId,
-  isSameUnit,
-  withCreatedSourceIds,
-} from '../../../../../services/unit_component_save';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
@@ -61,7 +49,6 @@ import {
   traceRoutingDiagnostics,
 } from '../../../../../services/unit_diagnostics';
 import { getFormattedError } from '../../../../../util/errors';
-import { CanvasDiscardError } from './canvas_discard_error';
 import { getUnitSaveRequest, type UnitSaveRequest } from './unit_save_request';
 import {
   CANVAS_URL_STATE_KEY,
@@ -75,7 +62,6 @@ import {
   type CanvasUrlInput,
   type CanvasUrlEvent,
   type CanvasState,
-  type CanvasDiscardResult,
   type CanvasSaveResult,
   type UnitValidationInput,
 } from './types';
@@ -132,29 +118,19 @@ const DISCARD_LOCALLY = ['discardLocally', ...FINISH_DISCARD] as const;
 
 const DISCARD_TRANSITIONS = [
   {
-    guard: and([
-      'hasUnitChanges',
-      'isDestinationKeyIdle',
-      'isSourceKeyIdle',
-      'needsDiscardRequest',
-    ]),
+    guard: and(['hasUnitChanges', 'isDestinationKeyIdle', 'saveOutcomeUnknown']),
     target: 'discarding',
   },
   {
-    guard: and(['hasUnitChanges', 'isDestinationKeyIdle', 'isSourceKeyIdle']),
+    guard: and(['hasUnitChanges', 'isDestinationKeyIdle']),
     target: 'ready',
     actions: DISCARD_LOCALLY,
   },
 ] as const;
 
 /** Whether the Map has changes that Save would store or Discard would drop. */
-export const hasUnitChanges = ({
-  unit,
-  nextUnit,
-  newSourceIds = [],
-  routingSignalEdits,
-}: CanvasState): boolean =>
-  diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }).length > 0;
+export const hasUnitChanges = ({ unit, nextUnit, routingSignalEdits }: CanvasState): boolean =>
+  diffUnits(unit, nextUnit, { routingSignalEdits }).length > 0;
 
 const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> => ({
   unit,
@@ -166,60 +142,8 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
   reservedIds: undefined,
   routingSignalEdits: undefined,
   saveOutcomeUnknown: undefined,
-  newSourceIds: undefined,
-  discardUnconfirmed: undefined,
   error: undefined,
 });
-
-/** Any authored field another caller changed makes the source not ours. Signal order does not count. */
-const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =>
-  stored.id === created.id &&
-  stored.type === created.type &&
-  stored.name === created.name &&
-  stored.description === created.description &&
-  stored.path_template === created.path_template &&
-  isEqual(stored.config, created.config) &&
-  isEqual([...stored.supported_telemetry].sort(), [...created.supported_telemetry].sort());
-
-/** Whether `stored` still has the source this tab created on `created`, not one created again. */
-const isOwnCreatedSource = (stored: Unit, created: Unit, sourceId: string): boolean => {
-  const ours = getUnitSources(created).find(({ id }) => id === sourceId);
-  const theirs = getUnitSources(stored).find(({ id }) => id === sourceId);
-  const creationId = getSourceCreationId(created, sourceId);
-  return (
-    ours !== undefined &&
-    theirs !== undefined &&
-    isSameCreatedSource(theirs, ours) &&
-    creationId !== undefined &&
-    creationId === getSourceCreationId(stored, sourceId)
-  );
-};
-
-/** New sources on `unit` that no pipeline reads from. A referenced one means a Save stored it. */
-const getUnreferencedSourceIds = (unit: Unit, sourceIds: readonly string[]): string[] => {
-  const stored = new Set(getUnitSources(unit).map(({ id }) => id));
-  const referenced = new Set(
-    unit.unit.pipelines.flatMap(({ config }) =>
-      config.flatMap((entry) => (entry.name === 'sources' ? entry.value : []))
-    )
-  );
-  return sourceIds.filter((id) => stored.has(id) && !referenced.has(id));
-};
-
-/**
- * After a Discard PUT that got no answer, the new sources the reload still finds unconnected. A
- * source another tab put under the same id is not ours, so a later Discard must not delete it.
- */
-const getUnconfirmedNewSourceIds = (context: CanvasState, loaded: Unit): string[] | undefined => {
-  if (!context.discardUnconfirmed) {
-    return undefined;
-  }
-  const ownIds = (context.newSourceIds ?? []).filter((id) =>
-    isOwnCreatedSource(loaded, context.unit, id)
-  );
-  const kept = getUnreferencedSourceIds(loaded, ownIds);
-  return kept.length > 0 ? kept : undefined;
-};
 
 /** Ids that were on the Map since the last save or load. Undo and Redo can bring any of them back. */
 const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
@@ -227,8 +151,16 @@ const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] =
 ];
 
 const COMPONENT_CHANGE_TRANSITIONS = [
-  { guard: and(['isSourceCreate', 'isSaveOutcomeUnknown']), actions: 'rejectSourceCreate' },
-  { guard: 'isSourceCreate', target: 'savingSource', actions: 'prepareSourceSave' },
+  {
+    guard: 'isSourceCreate',
+    actions: [
+      'recordHistory',
+      'reserveComponentIds',
+      'storeNextUnit',
+      'notifySourceStaged',
+      'syncNextUnitToDestinations',
+    ],
+  },
   {
     guard: 'isDestinationCreate',
     actions: [
@@ -258,8 +190,6 @@ export const canvasStateMachine = setup({
     loadUnitDefinition: getPlaceholderFor(createLoadUnitDefinitionActor),
     validateUnitDefinition: getPlaceholderFor(createValidateUnitDefinitionActor),
     persistUnitDefinition: getPlaceholderFor(createPersistUnitDefinitionActor),
-    persistSourceCreate: getPlaceholderFor(createPersistSourceCreateActor),
-    discardUnitChanges: getPlaceholderFor(createDiscardUnitChangesActor),
     processingFlyoutMachine,
     routingFlyoutMachine,
   },
@@ -303,86 +233,17 @@ export const canvasStateMachine = setup({
     storeNextUnit: assign(({ context, event }) =>
       event.type === 'unit.stage' || event.type === 'unit.restore' || event.type === 'unit.changed'
         ? {
-            nextUnit: isSameUnit(event.unitDefinition, context.unit)
+            nextUnit: isEqual(event.unitDefinition, context.unit)
               ? context.unit
               : event.unitDefinition,
             error: undefined,
           }
         : {}
     ),
-    prepareSourceSave: assign(({ context, event }) =>
-      event.type === 'unit.changed' && 'sourceIds' in event
-        ? {
-            sourceSave: {
-              unit: applySourceCreate(context.unit, event.unitDefinition, event.sourceIds),
-              sourceIds: event.sourceIds,
-            },
-          }
-        : {}
-    ),
-    storeSavedSource: assign(({ context, event }) => {
-      if (event.type !== 'xstate.done.actor.persistSourceCreate' || !context.sourceSave) {
-        return {};
-      }
-      const unit = withCreatedSourceIds(event.output, context.unit);
-      const nextUnit = applySourceCreate(context.nextUnit, unit, context.sourceSave.sourceIds);
-      const { newSourceIds = [] } = context;
-      return {
-        unit,
-        nextUnit: isSameUnit(nextUnit, unit) ? unit : nextUnit,
-        newSourceIds: [...new Set([...newSourceIds, ...context.sourceSave.sourceIds])],
-      };
-    }),
-    rebaseHistoryOnSavedSource: getPlaceholderFor(createRebaseHistoryOnSavedSourceAction),
-    notifySourceSaved: sendTo(
-      ({ context }) => context.sourcesRef,
-      ({ context }) => ({
-        type: 'unit.persisted' as const,
-        sourceIds: context.sourceSave?.sourceIds ?? [],
-        unitDefinition: context.nextUnit,
-        persistedUnitDefinition: context.unit,
-        reservedIds: getReservedIds(context),
-      })
-    ),
-    rejectSourceCreate: sendTo(
-      ({ context }) => context.sourcesRef,
-      ({ context, event }) => ({
-        type: 'unit.persistenceFailed' as const,
-        sourceIds: event.type === 'unit.changed' && 'sourceIds' in event ? event.sourceIds : [],
-        unitDefinition: context.nextUnit,
-        persistedUnitDefinition: context.unit,
-        message: context.discardUnconfirmed
-          ? i18n.translate('xpack.streams.streamDetailCanvas.sourceCreateAfterUnknownDiscard', {
-              defaultMessage:
-                "Couldn't confirm the last discard. Discard the changes again before adding a source.",
-            })
-          : i18n.translate('xpack.streams.streamDetailCanvas.sourceCreateAfterUnknownSave', {
-              defaultMessage:
-                'The last save may have gone through. Save the map again or reload it before adding a source.',
-            }),
-        intent: 'create' as const,
-      })
-    ),
-    notifySourceSaveFailed: sendTo(
-      ({ context }) => context.sourcesRef,
-      ({ context, event }) => ({
-        type: 'unit.persistenceFailed' as const,
-        sourceIds: context.sourceSave?.sourceIds ?? [],
-        // The other unsaved edits stay, without the source that failed to save.
-        unitDefinition: context.nextUnit,
-        persistedUnitDefinition: context.unit,
-        message: getFormattedError(
-          event.type === 'xstate.error.actor.persistSourceCreate' ? event.error : undefined
-        ).message,
-        intent: 'create' as const,
-      })
-    ),
-    clearSourceSave: assign({ sourceSave: undefined }),
     storeLoadedUnitDefinition: assign(({ context, event }) => {
       if (event.type !== 'xstate.done.actor.loadUnitDefinition') {
         return context;
       }
-      const newSourceIds = getUnconfirmedNewSourceIds(context, event.output);
       return {
         unit: event.output,
         nextUnit: event.output,
@@ -393,10 +254,7 @@ export const canvasStateMachine = setup({
         reservedIds: undefined,
         routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
-        newSourceIds,
         discardError: undefined,
-        // The unanswered Discard PUT may still delete these sources, so a Save must wait.
-        discardUnconfirmed: newSourceIds ? true : undefined,
         error: undefined,
       };
     }),
@@ -417,20 +275,12 @@ export const canvasStateMachine = setup({
       error: undefined,
     })),
     clearDiscardError: assign({ discardError: undefined }),
-    storeDiscardedUnit: assign(({ event }) =>
-      event.type === 'xstate.done.actor.discardUnitChanges'
-        ? contextForStoredUnit(event.output)
-        : {}
-    ),
     storeDiscardFailure: assign({
       discardError: ({ event }) =>
-        event.type === 'xstate.error.actor.discardUnitChanges' ||
         event.type === 'xstate.error.actor.loadUnitDefinition'
           ? getFormattedError(event.error)
           : undefined,
     }),
-    markDiscardUnconfirmed: assign({ discardUnconfirmed: true }),
-    notifyDiscardUnconfirmed: getPlaceholderFor(createNotifyDiscardUnconfirmedAction),
     storeSaveDiagnostics: assign(({ context, event }) => {
       if (
         event.type !== 'xstate.error.actor.validateUnitDefinition' &&
@@ -471,7 +321,6 @@ export const canvasStateMachine = setup({
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
-    notifyDiscardKeptSources: getPlaceholderFor(createNotifyDiscardKeptSourcesAction),
     recordHistory: getPlaceholderFor(createRecordHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
     notifySourcesUnitSaveStarted: sendTo(
@@ -492,6 +341,10 @@ export const canvasStateMachine = setup({
     ),
     notifyDestinationStaged: sendTo(
       ({ context }) => context.destinationsRef,
+      () => ({ type: 'unit.staged' as const })
+    ),
+    notifySourceStaged: sendTo(
+      ({ context }) => context.sourcesRef,
       () => ({ type: 'unit.staged' as const })
     ),
     stopProcessingFlyout: stopChild(PROCESSING_FLYOUT_ID),
@@ -573,18 +426,10 @@ export const canvasStateMachine = setup({
     rejectBusyRoutingSave,
   },
   guards: {
-    // A Save after an unconfirmed Discard could put back the sources that Discard deleted.
-    canSaveUnit: and(['hasUnitChanges', 'isDestinationKeyIdle', not('isDiscardUnconfirmed')]),
+    canSaveUnit: and(['hasUnitChanges', 'isDestinationKeyIdle']),
     hasUnitChanges: ({ context }) => hasUnitChanges(context),
-    /** A local Discard would leave new sources behind, or rest on a stale saved unit. */
-    needsDiscardRequest: ({ context }) =>
-      (context.newSourceIds ?? []).length > 0 ||
-      context.saveOutcomeUnknown === true ||
-      context.discardUnconfirmed === true,
-    isDiscardUnconfirmed: ({ context }) => context.discardUnconfirmed === true,
-    keepsUnconfirmedNewSources: ({ context, event }) =>
-      event.type === 'xstate.done.actor.loadUnitDefinition' &&
-      getUnconfirmedNewSourceIds(context, event.output) !== undefined,
+    /** A local Discard would rest on a saved unit that the unanswered Save may have replaced. */
+    saveOutcomeUnknown: ({ context }) => context.saveOutcomeUnknown === true,
     isDestinationKeyIdle: ({ context }) => {
       const destinations = context.destinationsRef.getSnapshot();
       return (
@@ -592,30 +437,14 @@ export const canvasStateMachine = setup({
         !destinations.matches({ configuring: 'checkingRemoteDestination' })
       );
     },
-    /** A Discard could delete the source whose key is still being generated. */
-    isSourceKeyIdle: ({ context }) => {
-      const sources = context.sourcesRef.getSnapshot();
-      return (
-        !sources.matches({ configuring: { apiKey: 'generating' } }) &&
-        !sources.matches({ flyout: { apiKey: 'generating' } })
-      );
-    },
-    isDiscardOutcomeUnknown: ({ event }) =>
-      event.type === 'xstate.error.actor.discardUnitChanges' &&
-      event.error instanceof CanvasDiscardError &&
-      event.error.mayHaveLanded,
     canEditUnit: and([
       not(stateIn({ ready: { unit: 'validating' } })),
       not(stateIn({ ready: { unit: 'persisting' } })),
-      not(stateIn({ ready: { unit: 'savingSource' } })),
       not(stateIn({ ready: { unit: 'discarding' } })),
       not(stateIn({ ready: { unit: 'reloading' } })),
     ]),
     isSourceCreate: ({ event }) =>
       event.type === 'unit.changed' && event.intent === 'create' && 'sourceIds' in event,
-    /** The stored unit may differ from `context.unit`, so a PUT built on it could undo that change. */
-    isSaveOutcomeUnknown: ({ context }) =>
-      context.saveOutcomeUnknown === true || context.discardUnconfirmed === true,
     isDestinationCreate: ({ event }) =>
       event.type === 'unit.changed' && event.intent === 'create' && 'destinationIds' in event,
     canApplyProcessingDraft,
@@ -824,45 +653,19 @@ export const canvasStateMachine = setup({
               invoke: {
                 id: 'loadUnitDefinition',
                 src: 'loadUnitDefinition',
-                onDone: [
-                  {
-                    guard: 'keepsUnconfirmedNewSources',
-                    target: 'ready',
-                    actions: [
-                      'notifyDiscardUnconfirmed',
-                      'notifyDiscardKeptSources',
-                      'storeLoadedUnitDefinition',
-                      ...FINISH_DISCARD,
-                    ],
-                  },
-                  {
-                    guard: 'isDiscardUnconfirmed',
-                    target: 'ready',
-                    actions: [
-                      'notifyDiscardKeptSources',
-                      'storeLoadedUnitDefinition',
-                      ...FINISH_DISCARD,
-                    ],
-                  },
-                  {
-                    target: 'ready',
-                    actions: [
-                      'storeLoadedUnitDefinition',
-                      'syncNextUnitToSources',
-                      'syncNextUnitToDestinations',
-                      'resetHistory',
-                    ],
-                  },
-                ],
-                onError: [
-                  // Keep the Discard error. A retry loads again.
-                  {
-                    guard: 'isDiscardUnconfirmed',
-                    target: 'ready',
-                    actions: 'storeDiscardFailure',
-                  },
-                  { target: 'reloadFailed', actions: ['storeUnitFailure', 'notifyUnitFailure'] },
-                ],
+                onDone: {
+                  target: 'ready',
+                  actions: [
+                    'storeLoadedUnitDefinition',
+                    'syncNextUnitToSources',
+                    'syncNextUnitToDestinations',
+                    'resetHistory',
+                  ],
+                },
+                onError: {
+                  target: 'reloadFailed',
+                  actions: ['storeUnitFailure', 'notifyUnitFailure'],
+                },
               },
             },
             reloadFailed: {
@@ -902,33 +705,6 @@ export const canvasStateMachine = setup({
                 onError: SAVE_FAILURE_TRANSITION,
               },
             },
-            savingSource: {
-              entry: ['notifySourcesUnitSaveStarted', 'notifyDestinationsUnitSaveStarted'],
-              invoke: {
-                id: 'persistSourceCreate',
-                src: 'persistSourceCreate',
-                input: ({ context }) => {
-                  if (!context.sourceSave) {
-                    throw new Error('Cannot save a source without a source create');
-                  }
-                  return { unit: context.sourceSave.unit };
-                },
-                onDone: {
-                  target: 'ready',
-                  actions: [
-                    'rebaseHistoryOnSavedSource',
-                    'storeSavedSource',
-                    'notifySourceSaved',
-                    'syncNextUnitToDestinations',
-                    'clearSourceSave',
-                  ],
-                },
-                onError: {
-                  target: 'ready',
-                  actions: ['notifySourceSaveFailed', 'clearSourceSave'],
-                },
-              },
-            },
             discarding: {
               entry: [
                 'clearDiscardError',
@@ -936,24 +712,13 @@ export const canvasStateMachine = setup({
                 'notifyDestinationsUnitSaveStarted',
               ],
               invoke: {
-                id: 'discardUnitChanges',
-                src: 'discardUnitChanges',
-                input: ({ context }) => ({
-                  created: context.unit,
-                  newSourceIds: context.newSourceIds ?? [],
-                }),
+                id: 'loadUnitDefinition',
+                src: 'loadUnitDefinition',
                 onDone: {
                   target: 'ready',
-                  actions: ['notifyDiscardKeptSources', 'storeDiscardedUnit', ...FINISH_DISCARD],
+                  actions: ['storeLoadedUnitDefinition', ...FINISH_DISCARD],
                 },
-                onError: [
-                  {
-                    guard: 'isDiscardOutcomeUnknown',
-                    target: 'reloading',
-                    actions: 'markDiscardUnconfirmed',
-                  },
-                  { target: 'ready', actions: 'storeDiscardFailure' },
-                ],
+                onError: { target: 'ready', actions: 'storeDiscardFailure' },
               },
             },
             saveFailed: {
@@ -1033,21 +798,13 @@ export function createCanvasMachineImplementations({
       loadUnitDefinition: createLoadUnitDefinitionActor({ loadUnitDefinition }),
       validateUnitDefinition: createValidateUnitDefinitionActor({ validateUnitDefinition }),
       persistUnitDefinition: createPersistUnitDefinitionActor({ persistUnitDefinition }),
-      persistSourceCreate: createPersistSourceCreateActor({ persistUnitDefinition }),
-      discardUnitChanges: createDiscardUnitChangesActor({
-        loadUnitDefinition,
-        persistUnitDefinition,
-      }),
     },
     actions: {
       syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
-      notifyDiscardUnconfirmed: createNotifyDiscardUnconfirmedAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
-      notifyDiscardKeptSources: createNotifyDiscardKeptSourcesAction({ core }),
       recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
-      rebaseHistoryOnSavedSource: createRebaseHistoryOnSavedSourceAction(createHistoryRef),
     },
   };
 }
@@ -1126,64 +883,6 @@ function createPersistUnitDefinitionActor({
   );
 }
 
-/** Builds on the stored unit, never `context.unit`, which another tab may have outdated. */
-function createDiscardUnitChangesActor({
-  loadUnitDefinition,
-  persistUnitDefinition,
-}: Pick<CanvasStateServiceDeps, 'loadUnitDefinition' | 'persistUnitDefinition'>) {
-  return fromPromise(
-    async ({
-      input: { created, newSourceIds },
-    }: {
-      input: { created: Unit; newSourceIds: readonly string[] };
-    }): Promise<CanvasDiscardResult> => {
-      const base = await loadUnitDefinition();
-      const ownSourceIds = newSourceIds.filter((id) => isOwnCreatedSource(base, created, id));
-      const sourceIdsToDelete = new Set(getUnreferencedSourceIds(base, ownSourceIds));
-      const storedSourceIds = new Set(getUnitSources(base).map(({ id }) => id));
-      const keptSourceIds = newSourceIds.filter(
-        (id) => storedSourceIds.has(id) && !sourceIdsToDelete.has(id)
-      );
-      let stored = base;
-      if (sourceIdsToDelete.size > 0) {
-        try {
-          stored = await persistUnitDefinition(
-            withUnitSources(
-              base,
-              getUnitSources(base).filter(({ id }) => !sourceIdsToDelete.has(id))
-            )
-          );
-        } catch (error) {
-          throw new CanvasDiscardError(!isKibanaErrorResponse(error), { cause: error });
-        }
-      }
-      return { unit: stored, keptSourceIds };
-    }
-  );
-}
-
-function createPersistSourceCreateActor({
-  persistUnitDefinition,
-}: Pick<CanvasStateServiceDeps, 'persistUnitDefinition'>) {
-  return fromPromise(async ({ input }: { input: { unit: Unit } }) =>
-    persistUnitDefinition(input.unit)
-  );
-}
-
-function createRebaseHistoryOnSavedSourceAction(createHistoryRef: CanvasCreateHistoryRef) {
-  return ({ context, event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    const sourceIds = context.sourceSave?.sourceIds;
-    if (event.type !== 'xstate.done.actor.persistSourceCreate' || !sourceIds) {
-      return;
-    }
-    // An older step without the source would delete it on the next Save.
-    createHistoryRef.current.rebase((snapshot) => ({
-      ...snapshot,
-      unit: applySourceCreate(snapshot.unit, event.output, sourceIds),
-    }));
-  };
-}
-
 function createRecordHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
   return () => createHistoryRef.current.record();
 }
@@ -1202,54 +901,6 @@ function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'cor
   };
 }
 
-/** New sources that Discard kept, from its answer or, after a lost answer, from the reload. */
-const getDiscardKeptSources = (
-  context: CanvasState,
-  event: CanvasUrlEvent
-): { unit: Unit; sourceIds: string[] } | undefined => {
-  if (event.type === 'xstate.done.actor.discardUnitChanges') {
-    return { unit: event.output.unit, sourceIds: event.output.keptSourceIds };
-  }
-  if (event.type !== 'xstate.done.actor.loadUnitDefinition' || !context.discardUnconfirmed) {
-    return undefined;
-  }
-  // Sources the reload no longer has were deleted. Unconfirmed ones stay listed for the next Discard.
-  const unconfirmed = new Set(getUnconfirmedNewSourceIds(context, event.output));
-  const loaded = new Set(getUnitSources(event.output).map(({ id }) => id));
-  return {
-    unit: event.output,
-    sourceIds: (context.newSourceIds ?? []).filter((id) => loaded.has(id) && !unconfirmed.has(id)),
-  };
-};
-
-function createNotifyDiscardKeptSourcesAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ context, event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    const keptSources = getDiscardKeptSources(context, event);
-    if (!keptSources) {
-      return;
-    }
-    const kept = new Set(keptSources.sourceIds);
-    const names = getUnitSources(keptSources.unit)
-      .filter(({ id }) => kept.has(id))
-      .map(({ id, name }) => name?.trim() || id);
-    if (names.length === 0) {
-      return;
-    }
-    core.notifications.toasts.addWarning({
-      title: i18n.translate('xpack.streams.streamDetailCanvas.discardKeptSourcesTitle', {
-        defaultMessage:
-          '{count, plural, one {Discard kept a new source} other {Discard kept # new sources}}',
-        values: { count: names.length },
-      }),
-      text: i18n.translate('xpack.streams.streamDetailCanvas.discardKeptSourcesText', {
-        defaultMessage:
-          'Discard kept {names}. It did not revoke any API keys for {count, plural, one {this source} other {these sources}}.',
-        values: { count: names.length, names: names.join(', ') },
-      }),
-    });
-  };
-}
-
 function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
   return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
     if (
@@ -1263,16 +914,6 @@ function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'c
         }),
       });
     }
-  };
-}
-
-function createNotifyDiscardUnconfirmedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return () => {
-    core.notifications.toasts.addWarning({
-      title: i18n.translate('xpack.streams.streamDetailCanvas.discardUnconfirmedTitle', {
-        defaultMessage: "Couldn't confirm that the changes were discarded. The map was reloaded.",
-      }),
-    });
   };
 }
 

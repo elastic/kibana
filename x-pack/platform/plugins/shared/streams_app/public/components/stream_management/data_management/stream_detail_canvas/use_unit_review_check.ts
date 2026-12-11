@@ -55,7 +55,7 @@ const toCheck = ({
   return { status: 'invalid', errors: errors.length ? errors : [INVALID_FALLBACK], warnings };
 };
 
-// The PUT refuses the same body with the same 400 or 413, so these block Save. A proxy can
+// The PUT refuses the same body with the same 400, 403 or 413, so these block Save. A proxy can
 // answer 413 without Kibana's JSON body, so the HTTP status comes first.
 const toFailedCheck = (error: Error): UnitReviewCheck => {
   if (!isHttpFetchError(error)) {
@@ -63,6 +63,7 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   }
   switch (error.response?.status ?? error.body?.statusCode) {
     case 400:
+    case 403:
       return { status: 'invalid', errors: [error.body?.message ?? error.message], warnings: [] };
     case 413:
       return { status: 'invalid', errors: [TOO_LARGE], warnings: [] };

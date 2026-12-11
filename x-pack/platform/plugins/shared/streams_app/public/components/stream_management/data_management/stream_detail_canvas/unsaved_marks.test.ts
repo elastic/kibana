@@ -51,8 +51,8 @@ const processor = {
   ],
 };
 
-const marksFor = (saved: Unit, unsaved: Unit, newSourceIds: string[] = []) =>
-  getUnsavedMarks(diffUnits(saved, unsaved, { newSourceIds }), buildUnitGraph(unsaved));
+const marksFor = (saved: Unit, unsaved: Unit) =>
+  getUnsavedMarks(diffUnits(saved, unsaved), buildUnitGraph(unsaved));
 
 const sorted = (ids: ReadonlySet<string>) => [...ids].sort();
 
@@ -76,22 +76,23 @@ const rulesOf = (unit: Unit, pipelineId: string): RouteRule[] =>
 
 describe('getUnsavedMarks', () => {
   it('marks a new source and a new line, not the destination it reaches', () => {
-    const saved: Unit = {
-      ...savedUnit(),
+    const saved = savedUnit();
+    const withSource: Unit = {
+      ...saved,
       unit: {
-        ...savedUnit().unit,
+        ...saved.unit,
         sources: [
-          ...savedUnit().unit.sources,
+          ...saved.unit.sources,
           { id: 'new', type: 'otlp', supported_telemetry: ['logs'] },
         ],
       },
     };
     const unsaved = connectLine(
-      saved,
+      withSource,
       { kind: 'source', id: 'new' },
       { kind: 'destination', id: 'es2' }
     );
-    const marks = marksFor(saved, unsaved, ['new']);
+    const marks = marksFor(saved, unsaved);
     expect(sorted(marks.nodeIds)).toEqual(['configured-source-new']);
     expect(sorted(marks.edgeIds)).toEqual(['unit-connection-new->es2']);
   });
@@ -183,13 +184,6 @@ describe('getUnsavedMarks', () => {
     expect(marksFor(saved, unsaved)).toEqual({ nodeIds: new Set(), edgeIds: new Set() });
   });
 
-  it('marks a source whose create is still saving, before the change list has it', () => {
-    const unit = savedUnit();
-    const marks = getUnsavedMarks([], buildUnitGraph(unit), ['new']);
-    expect(sorted(marks.nodeIds)).toEqual(['configured-source-new']);
-    expect(marks.edgeIds.size).toBe(0);
-  });
-
   describe('a routing flyout signal edit next to a lines change', () => {
     const routingUnit = (
       sourceSignals: Record<string, UnitSignal[]>,
@@ -243,7 +237,7 @@ describe('getUnsavedMarks', () => {
       const { saved, unsaved, routingSignalEdits } = narrowedAndDisconnected();
       expect(unsaved).toEqual(saved);
 
-      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
+      const changes = diffUnits(saved, unsaved, { routingSignalEdits });
       expect(changes).toEqual([]);
       expect(getUnsavedMarks(changes, buildUnitGraph(unsaved))).toEqual({
         nodeIds: new Set(),

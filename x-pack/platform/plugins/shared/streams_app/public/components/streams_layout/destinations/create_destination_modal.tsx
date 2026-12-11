@@ -310,8 +310,8 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
         {isCreateFailed ? (
           <EuiText size="s" color="subdued">
             <FormattedMessage
-              id="xpack.streams.destinations.destinationNotSavedDescription"
-              defaultMessage="The destination was not saved. Close this dialog and try again."
+              id="xpack.streams.destinations.destinationSaveUnconfirmedDescription"
+              defaultMessage="Kibana could not confirm whether the destination was saved. Close this dialog and refresh the Destinations list before trying again."
             />
           </EuiText>
         ) : (
