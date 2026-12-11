@@ -6,7 +6,6 @@
  */
 
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
-import fetch, { FetchError } from 'node-fetch';
 
 import { loggerMock } from '@kbn/logging-mocks';
 import type { Logger } from '@kbn/core/server';
@@ -28,7 +27,6 @@ const mockedAppContextService = appContextService as jest.Mocked<typeof appConte
 const mockedOutputService = outputService as jest.Mocked<typeof outputService>;
 
 jest.mock('../../services/output');
-jest.mock('node-fetch');
 
 let mockedLogger: jest.Mocked<Logger>;
 
@@ -42,7 +40,7 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
     is_default_monitoring: true,
     name: 'Remote Output',
   };
-  const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+  const mockedFetch = jest.spyOn(global, 'fetch');
 
   const statusRes = {
     integrations: [
@@ -176,16 +174,16 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
       kibana_api_key: 'APIKEY',
     } as any);
 
-    mockedFetch.mockImplementation(() => {
-      throw new Error(
-        `request to http://remote-kibana-host/api/fleet/remote_synced_integrations/status failed, reason: getaddrinfo ENOTFOUND remote-kibana-host`
-      );
-    });
+    mockedFetch.mockRejectedValue(
+      new TypeError('fetch failed', {
+        cause: new Error('getaddrinfo ENOTFOUND remote-kibana-host'),
+      })
+    );
 
     expect(await getRemoteSyncedIntegrationsInfoByOutputId(soClientMock, 'remote1')).toEqual({
       integrations: [],
       error:
-        'GET http://remote-kibana-host/api/fleet/remote_synced_integrations/status failed with error: request to http://remote-kibana-host/api/fleet/remote_synced_integrations/status failed, reason: getaddrinfo ENOTFOUND remote-kibana-host',
+        'GET http://remote-kibana-host/api/fleet/remote_synced_integrations/status failed with error: fetch failed: getaddrinfo ENOTFOUND remote-kibana-host',
     });
   });
 
@@ -319,10 +317,7 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
 
     mockedFetch.mockResolvedValueOnce({
       json: () => {
-        const err = new FetchError(`some error`, 'invalid-json');
-        err.type = 'invalid-json';
-        err.message = `some error`;
-        throw err;
+        throw new SyntaxError(`some error`);
       },
       status: 404,
       statusText: 'Not Found',

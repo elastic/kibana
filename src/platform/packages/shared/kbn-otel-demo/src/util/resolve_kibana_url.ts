@@ -8,7 +8,6 @@
  */
 
 import type { ToolingLog } from '@kbn/tooling-log';
-import fetch from 'node-fetch';
 
 /**
  * Resolves the Kibana base URL by detecting if there's a dev mode base path.

@@ -5,14 +5,12 @@
  * 2.0.
  */
 
-import https from 'https';
-import type { Response } from 'node-fetch';
+import { Agent } from 'undici';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { UsageReportingService, type UsageReportingConfig } from './usage_reporting_service';
 import type { UsageRecord } from './types';
 import { METERING_RETRY_ATTEMPTS, METERING_RETRY_BASE_DELAY_MS } from './constants';
 
-jest.mock('node-fetch');
 jest.mock('@kbn/server-http-tools', () => ({
   SslConfig: jest.fn().mockImplementation(() => ({
     rejectUnauthorized: true,
@@ -25,7 +23,7 @@ jest.mock('@kbn/server-http-tools', () => ({
   },
 }));
 
-const fetchMock = jest.requireMock('node-fetch').default as jest.Mock;
+const fetchMock = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
 
 const createRecord = (id = 'rec-1'): UsageRecord => ({
   id,
@@ -216,16 +214,16 @@ describe('UsageReportingService', () => {
       expect(body[1].id).toBe('r2');
     });
 
-    it('does not attach an https agent for http URLs', async () => {
+    it('does not attach an https dispatcher for http URLs', async () => {
       fetchMock.mockResolvedValueOnce(okResponse());
       const service = createService({ url: 'http://usage-api.local/v1/usage' });
 
       await service.reportUsage([createRecord()]);
 
-      expect(fetchMock.mock.calls[0][1].agent).toBeUndefined();
+      expect(fetchMock.mock.calls[0][1].dispatcher).toBeUndefined();
     });
 
-    it('attaches an https agent for https URLs', async () => {
+    it('attaches an https dispatcher for https URLs', async () => {
       fetchMock.mockResolvedValueOnce(okResponse());
       const service = createService({
         url: 'https://usage-api.local/v1/usage',
@@ -234,7 +232,7 @@ describe('UsageReportingService', () => {
 
       await service.reportUsage([createRecord()]);
 
-      expect(fetchMock.mock.calls[0][1].agent).toBeInstanceOf(https.Agent);
+      expect(fetchMock.mock.calls[0][1].dispatcher).toBeInstanceOf(Agent);
     });
   });
 
@@ -251,7 +249,7 @@ describe('UsageReportingService', () => {
     });
   });
 
-  describe('TLS / httpAgent', () => {
+  describe('TLS / dispatcher', () => {
     it('throws if tls config is not provided for https URL', async () => {
       const service = createService({
         url: 'https://usage-api.local/v1/usage',
@@ -265,7 +263,7 @@ describe('UsageReportingService', () => {
       await expect(promise).rejects.toThrow('Usage API TLS configuration not provided');
     });
 
-    it('reuses the same agent across calls', async () => {
+    it('reuses the same dispatcher across calls', async () => {
       fetchMock.mockResolvedValue(okResponse());
       const service = createService({
         url: 'https://usage-api.local/v1/usage',
@@ -275,9 +273,9 @@ describe('UsageReportingService', () => {
       await service.reportUsage([createRecord()]);
       await service.reportUsage([createRecord()]);
 
-      const agent1 = fetchMock.mock.calls[0][1].agent;
-      const agent2 = fetchMock.mock.calls[1][1].agent;
-      expect(agent1).toBe(agent2);
+      const dispatcher1 = fetchMock.mock.calls[0][1].dispatcher;
+      const dispatcher2 = fetchMock.mock.calls[1][1].dispatcher;
+      expect(dispatcher1).toBe(dispatcher2);
     });
   });
 });

@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import https from 'https';
-import type { RequestInit, Response } from 'node-fetch';
-import fetch from 'node-fetch';
+import { Agent } from 'undici';
 import type { Logger } from '@kbn/logging';
 import { SslConfig, sslSchema } from '@kbn/server-http-tools';
 import type { UsageRecord } from './types';
@@ -37,7 +35,7 @@ export interface UsageReportingConfig {
  * Supports mTLS authentication required by the Usage API in cloud environments.
  */
 export class UsageReportingService {
-  private agent: https.Agent | undefined;
+  private dispatcher: Agent | undefined;
   private readonly config: UsageReportingConfig;
   private readonly kibanaVersion: string;
   private readonly logger: Logger;
@@ -97,7 +95,7 @@ export class UsageReportingService {
   }
 
   private async _sendUsage(records: UsageRecord[]): Promise<Response> {
-    const reqArgs: RequestInit = {
+    const reqArgs: RequestInit & { dispatcher?: Agent } = {
       method: 'post',
       body: JSON.stringify(records),
       headers: {
@@ -107,7 +105,7 @@ export class UsageReportingService {
     };
 
     if (this.usageApiUrl.startsWith('https')) {
-      reqArgs.agent = this.httpsAgent;
+      reqArgs.dispatcher = this.httpsDispatcher;
     }
 
     return fetch(this.usageApiUrl, reqArgs);
@@ -121,9 +119,9 @@ export class UsageReportingService {
     return url;
   }
 
-  private get httpsAgent(): https.Agent {
-    if (this.agent) {
-      return this.agent;
+  private get httpsDispatcher(): Agent {
+    if (this.dispatcher) {
+      return this.dispatcher;
     }
 
     const { tls } = this.config;
@@ -140,15 +138,17 @@ export class UsageReportingService {
       })
     );
 
-    this.agent = new https.Agent({
-      rejectUnauthorized: tlsConfig.rejectUnauthorized,
-      cert: tlsConfig.certificate,
-      key: tlsConfig.key,
-      ca: tlsConfig.certificateAuthorities,
-      allowPartialTrustChain: true,
+    this.dispatcher = new Agent({
+      connect: {
+        rejectUnauthorized: tlsConfig.rejectUnauthorized,
+        cert: tlsConfig.certificate,
+        key: tlsConfig.key,
+        ca: tlsConfig.certificateAuthorities,
+        allowPartialTrustChain: true,
+      },
     });
 
-    return this.agent;
+    return this.dispatcher;
   }
 }
 

@@ -8,12 +8,10 @@
  */
 
 import { capitalize, chain, memoize } from 'lodash';
-import type { AgentOptions } from 'https';
-import { Agent } from 'https';
+import type { ConnectionOptions } from 'tls';
 import { URL } from 'url';
 import type { Request, ResponseObject, ResponseToolkit } from '@hapi/hapi';
-import type { Response } from 'node-fetch';
-import nodeFetch from 'node-fetch';
+import { Agent } from 'undici';
 import type { Logger } from '@kbn/logging';
 import type { KibanaConfig } from '../kibana_config';
 
@@ -126,8 +124,8 @@ export class StatusHandler {
     );
 
     try {
-      return await nodeFetch(url, {
-        agent: url.protocol === 'https:' ? this.getAgent() : undefined,
+      return await fetch(url, {
+        ...(url.protocol === 'https:' ? { dispatcher: this.getDispatcher() } : {}),
         signal: controller.signal,
         redirect: 'manual',
       });
@@ -136,15 +134,15 @@ export class StatusHandler {
     }
   }
 
-  private getAgent = memoize(() => new Agent(this.getAgentConfig()));
+  private getDispatcher = memoize(() => new Agent({ connect: this.getTlsConfig() }));
 
-  private getAgentConfig() {
+  private getTlsConfig() {
     const {
       certificateAuthorities: ca,
       certificate: cert,
       verificationMode,
     } = this.kibanaConfig.ssl;
-    const options: AgentOptions = { ca, cert };
+    const options: ConnectionOptions = { ca, cert };
 
     switch (verificationMode) {
       case 'none':

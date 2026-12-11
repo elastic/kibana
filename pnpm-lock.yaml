@@ -4871,9 +4871,6 @@ importers:
       node-diff3:
         specifier: 3.2.1
         version: 3.2.1
-      node-fetch:
-        specifier: 2.7.0
-        version: 2.7.0
       node-forge:
         specifier: 1.4.4
         version: 1.4.4
@@ -6474,9 +6471,6 @@ importers:
       '@types/node':
         specifier: 24.10.13
         version: 24.10.13
-      '@types/node-fetch':
-        specifier: 2.6.4
-        version: 2.6.4
       '@types/node-forge':
         specifier: 1.3.14
         version: 1.3.14

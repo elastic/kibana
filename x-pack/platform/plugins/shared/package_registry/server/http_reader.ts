@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import { HttpProxyAgent } from 'http-proxy-agent';
-import { HttpsProxyAgent } from 'https-proxy-agent';
-import fetch from 'node-fetch';
+import { ProxyAgent } from 'undici';
 import { timeoutSignal } from '@kbn/std';
 import { redactUrl, redactUrlIn } from './redact_url';
 import type { RegistryReader } from './types';
@@ -20,7 +18,7 @@ export interface HttpReaderOptions {
 }
 
 /**
- * The default reader: node-fetch, as Fleet's registry client, through `proxyUrl` when set.
+ * The default reader: fetch, as Fleet's registry client, through `proxyUrl` when set.
  * Follows no redirect, and bounds the time and size of each response.
  */
 export const createHttpReader = ({
@@ -28,20 +26,22 @@ export const createHttpReader = ({
   timeoutMs,
   maxResponseBytes,
 }: HttpReaderOptions): RegistryReader => {
-  const httpAgent = proxyUrl ? new HttpProxyAgent(proxyUrl) : undefined;
-  const httpsAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
+  // Like Fleet's registry proxy: plain HTTP requests are forwarded, HTTPS ones are tunneled.
+  const dispatcher = proxyUrl ? new ProxyAgent({ uri: proxyUrl, proxyTunnel: false }) : undefined;
 
   const read = async (url: string, signal: AbortSignal): Promise<Buffer> => {
-    const response = await fetch(url, {
-      agent: url.startsWith('https:') ? httpsAgent : httpAgent,
+    const { href, headers } = withoutCredentials(url);
+    const response = await fetch(href, {
+      headers,
       redirect: 'error',
-      size: maxResponseBytes,
       signal,
+      ...(dispatcher ? { dispatcher } : {}),
     });
     if (response.status !== 200) {
+      await response.body?.cancel();
       throw new Error(`HTTP ${response.status}`);
     }
-    return response.buffer();
+    return readBody(response, maxResponseBytes);
   };
 
   return async (url, { signal } = {}) => {
@@ -53,10 +53,50 @@ export const createHttpReader = ({
       if (deadline.aborted) {
         throw new Error(`Failed to read ${target}: no response after ${timeoutMs} ms`);
       }
-      // node-fetch errors name the URL, with any user name and password in it.
-      throw new Error(`Failed to read ${target}: ${redactUrlIn(error.message, url)}`);
+      // fetch rejects network failures with a generic message, and the reason in the `cause`
+      const reason = error.cause?.message
+        ? `${error.message}: ${error.cause.message}`
+        : error.message;
+      throw new Error(`Failed to read ${target}: ${redactUrlIn(reason, url)}`);
     } finally {
       deadline.dispose();
     }
   };
+};
+
+/**
+ * fetch rejects a URL with a user name and password, so they are sent as Basic authorization.
+ */
+const withoutCredentials = (url: string): { href: string; headers: Record<string, string> } => {
+  const parsed = new URL(url);
+  if (!parsed.username && !parsed.password) {
+    return { href: url, headers: {} };
+  }
+  const credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(
+    parsed.password
+  )}`;
+  parsed.username = '';
+  parsed.password = '';
+  return {
+    href: parsed.href,
+    headers: { authorization: `Basic ${Buffer.from(credentials).toString('base64')}` },
+  };
+};
+
+const readBody = async (response: Response, maxBytes: number): Promise<Buffer> => {
+  if (!response.body) {
+    return Buffer.alloc(0);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    size += chunk.value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(`content size over limit: ${maxBytes}`);
+    }
+    chunks.push(chunk.value);
+  }
+  return Buffer.concat(chunks);
 };

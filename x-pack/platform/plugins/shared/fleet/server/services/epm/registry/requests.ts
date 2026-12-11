@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import type { Agent as HttpsAgent } from 'https';
-import type { Agent as HttpAgent } from 'http';
+import { Readable } from 'stream';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
 
-import fetch, { FetchError } from 'node-fetch';
-import type { RequestInit, Response } from 'node-fetch';
 import pRetry from 'p-retry';
+import type { Dispatcher } from 'undici';
 
 import { streamToString } from '../streams';
 import { appContextService } from '../../app_context';
@@ -19,13 +18,44 @@ import type { RegistryConnectionErrorType } from '../../../../common/types';
 
 import { airGappedUtils } from '../airgapped';
 
-import { getProxyAgent, getRegistryProxyUrl } from './proxy';
+import { getProxyDispatcher, getRegistryProxyUrl } from './proxy';
 
-type FailedAttemptErrors = pRetry.FailedAttemptError | FetchError | Error;
+type FailedAttemptErrors = pRetry.FailedAttemptError | Error;
+
+type RegistryRequestInit = RequestInit & { dispatcher?: Dispatcher };
+
+/**
+ * A network failure reported by fetch. fetch rejects with a `TypeError` whose `cause` holds the
+ * Node system error, but p-retry never retries a `TypeError`, so it's rethrown as this error.
+ */
+export class FetchSystemError extends Error {
+  public readonly code?: string;
+
+  constructor(url: string, cause: Error & { code?: string }) {
+    super(`request to ${url} failed, reason: ${cause.message}`, { cause });
+    this.name = 'FetchSystemError';
+    this.code = cause.code;
+  }
+}
+
+// fetch rejects with a `TypeError` for network failures, and the underlying Node.js (or undici)
+// error with its system `code` is exposed as the `cause`.
+function toFetchSystemError(url: string, error: unknown): unknown {
+  const { name, cause } = (error ?? {}) as { name?: string; cause?: unknown };
+  if (name === 'TypeError' && typeof cause === 'object' && cause !== null) {
+    return new FetchSystemError(url, cause as Error & { code?: string });
+  }
+  return error;
+}
 
 // not sure what to call this function, but we're not exporting it
 async function registryFetch(url: string) {
-  const response = await fetch(url, getFetchOptions(url));
+  let response: Response;
+  try {
+    response = await fetch(url, getFetchOptions(url));
+  } catch (error) {
+    throw toFetchSystemError(url, error);
+  }
 
   if (response.ok) {
     return response;
@@ -100,8 +130,8 @@ export async function getResponseStream(
   const logger = appContextService.getLogger();
   const res = await getResponse(url, retries);
   try {
-    if (res) {
-      return res?.body;
+    if (res?.body) {
+      return Readable.fromWeb(res.body as WebReadableStream);
     }
     throw new RegistryResponseError('getResponseStream - Error connecting to the registry');
   } catch (error) {
@@ -117,12 +147,12 @@ export async function getResponseStreamWithSize(
   const logger = appContextService.getLogger();
   try {
     const res = await getResponse(url, retries);
-    if (res) {
+    if (res?.body) {
       const contentLengthHeader = res.headers.get('Content-Length');
       const contentLength = contentLengthHeader ? parseInt(contentLengthHeader, 10) : undefined;
 
       return {
-        stream: res.body,
+        stream: Readable.fromWeb(res.body as WebReadableStream),
         size: contentLength && !isNaN(contentLength) ? contentLength : undefined,
       };
     }
@@ -143,15 +173,8 @@ export async function fetchUrl(url: string, retries?: number): Promise<string> {
   }
 }
 
-// node-fetch throws a FetchError for those types of errors and
-// "All errors originating from Node.js core are marked with error.type = 'system'"
-// https://github.com/node-fetch/node-fetch/blob/master/docs/ERROR-HANDLING.md#error-handling-with-node-fetch
-function isFetchError(error: FailedAttemptErrors): error is FetchError {
-  return error instanceof FetchError || error.name === 'FetchError';
-}
-
-function isSystemError(error: FailedAttemptErrors): boolean {
-  return isFetchError(error) && error.type === 'system';
+function isSystemError(error: FailedAttemptErrors): error is FetchSystemError {
+  return error instanceof FetchSystemError || error.name === 'FetchSystemError';
 }
 
 // Node system error codes grouped into operator-facing categories. The Elasticsearch
@@ -160,23 +183,36 @@ const REGISTRY_ERROR_CODES_BY_TYPE: Record<
   Exclude<RegistryConnectionErrorType, 'unknown'>,
   readonly string[]
 > = {
-  timeout: ['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'ECONNABORTED'],
+  timeout: [
+    'ETIMEDOUT',
+    'ESOCKETTIMEDOUT',
+    'ECONNABORTED',
+    'UND_ERR_CONNECT_TIMEOUT',
+    'UND_ERR_HEADERS_TIMEOUT',
+    'UND_ERR_BODY_TIMEOUT',
+  ],
   dns: ['ENOTFOUND', 'EAI_AGAIN'],
-  connection: ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'EPROTO'],
+  connection: [
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'EPIPE',
+    'EPROTO',
+    'UND_ERR_SOCKET',
+  ],
 };
 
-// Maps a system `FetchError` to a failure `type` (timeout/dns/connection/unknown) and a
-// `reason` (the raw Node error code) so operators can distinguish EPR failure modes.
-// NOTE: node-fetch only emits its own `request-timeout` error when a `timeout` fetch option
-// is set (we don't set one), so socket-level timeouts arrive here as the system code
-// `ETIMEDOUT`. If a fetch `timeout` is ever introduced, `request-timeout` typed errors would
-// bypass `isSystemError` and fall through to the generic `RegistryError`, and this
-// categorization would need to account for them.
+// Maps a fetch system error to a failure `type` (timeout/dns/connection/unknown) and a
+// `reason` (the raw Node or undici error code) so operators can distinguish EPR failure modes.
+// NOTE: an aborted request (e.g. `AbortSignal.timeout`) rejects with a `TimeoutError` or
+// `AbortError` instead, which bypasses `isSystemError` and falls through to the generic
+// `RegistryError`. We don't abort registry requests, so this categorization doesn't handle them.
 export function categorizeRegistryConnectionError(error: FailedAttemptErrors): {
   type: RegistryConnectionErrorType;
   reason?: string;
 } {
-  const code = isFetchError(error) ? error.code : undefined;
+  const code = isSystemError(error) ? error.code : undefined;
 
   if (!code) {
     return { type: 'unknown' };
@@ -196,8 +232,8 @@ function isRegistry5xxError(error: FailedAttemptErrors): boolean {
   );
 }
 
-export function getFetchOptions(targetUrl: string): RequestInit | undefined {
-  const options: RequestInit = {
+export function getFetchOptions(targetUrl: string): RegistryRequestInit {
+  const options: RegistryRequestInit = {
     headers: {
       'User-Agent': `Kibana/${appContextService.getKibanaVersion()} node-fetch`,
     },
@@ -210,6 +246,6 @@ export function getFetchOptions(targetUrl: string): RequestInit | undefined {
   const logger = appContextService.getLogger();
   logger.debug(`Using ${proxyUrl} as proxy for ${targetUrl}`);
 
-  options.agent = getProxyAgent({ proxyUrl, targetUrl }) as unknown as HttpAgent | HttpsAgent;
+  options.dispatcher = getProxyDispatcher({ proxyUrl });
   return options;
 }
