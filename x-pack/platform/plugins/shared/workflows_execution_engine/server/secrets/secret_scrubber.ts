@@ -64,14 +64,19 @@ const isPlainRecord = (value: object): value is Record<string, unknown> => {
 
 const isByteArray = (value: unknown): value is Uint8Array => types.isUint8Array(value);
 
+// Unicode's only locale-independent context-sensitive lowercase mapping is final sigma:
+// standalone `Σ` lowercases to `ς` (\u03c2), while mid-word `Σ` lowercases to `σ` (\u03c3).
+const foldCase = (text: string): string => text.toLowerCase().replaceAll('\u03c2', '\u03c3');
+
 /**
  * Most text holds no value, and a regular expression that ignores case is slow. Looking for the
- * lower case forms in the lower case text is not, so this rules out most of them first. Case
- * differences beyond lower casing, such as a long s for an s, are not matched.
+ * case-folded forms in the case-folded text is not, so this rules out most of them first. Case
+ * differences beyond lower casing (with final sigma folded), such as a long s for an s, are not
+ * matched.
  */
 const findForms = (forms: readonly Form[], text: string): Form[] => {
-  const lowerCaseText = text.toLowerCase();
-  return forms.filter(({ lowerCase }) => lowerCaseText.includes(lowerCase));
+  const foldedText = foldCase(text);
+  return forms.filter(({ lowerCase }) => foldedText.includes(lowerCase));
 };
 
 /** Replaces the forms in one pass, so that a mask is never searched for another form. */
@@ -87,7 +92,7 @@ const replaceForms = ({
   try {
     // The forms are longest first, and the first alternative that matches at a position wins.
     const regex = new RegExp(forms.map((form) => escapeRegExp(form.text)).join('|'), 'giu');
-    return text.replace(regex, (match) => maskByLowerCase.get(match.toLowerCase()) ?? UNNAMED_MASK);
+    return text.replace(regex, (match) => maskByLowerCase.get(foldCase(match)) ?? UNNAMED_MASK);
   } catch {
     throw new SecretScrubbingError('a value could not be matched');
   }
@@ -106,7 +111,7 @@ export const createSecretScrubber = (): SecretScrubber => {
   const maskByLowerCase = new Map<string, string>();
 
   const addForm = ({ text, mask }: { text: string; mask: string }): void => {
-    const lowerCase = text.toLowerCase();
+    const lowerCase = foldCase(text);
     if (!maskByLowerCase.has(lowerCase)) {
       maskByLowerCase.set(lowerCase, mask);
     }
@@ -123,7 +128,7 @@ export const createSecretScrubber = (): SecretScrubber => {
     const mask = getSecretMask(name);
     getSecretForms(value).forEach((text) => {
       addForm({ text, mask });
-      const lowerCase = text.toLowerCase();
+      const lowerCase = foldCase(text);
       if (lowerCase !== text) {
         addForm({ text: lowerCase, mask });
       }

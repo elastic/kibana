@@ -259,12 +259,34 @@ apiTest.describe(
           status === ExecutionStatus.FAILED ||
           (stepExecutions ?? []).some(({ stepId }) => stepId === 'call'),
       });
-      const logs = await kbnClient.request({
-        method: 'GET',
-        path: `/s/${spaceId}/api/workflows/executions/${workflowExecutionId}/logs`,
-        headers: PUBLIC_API_HEADERS,
-      });
-      return { workflowExecutionId, execution, logs: logs.data };
+      const fetchLogs = async () =>
+        (
+          await kbnClient.request<{ logs?: Array<{ message?: string }> }>({
+            method: 'GET',
+            path: `/s/${spaceId}/api/workflows/executions/${workflowExecutionId}/logs`,
+            headers: PUBLIC_API_HEADERS,
+          })
+        ).data;
+
+      // Log indexing flushes independently of execution status; wait for the terminal log event
+      // before opening the ES leak-check PIT (start failures emit no execution logs).
+      let logs: { logs?: Array<{ message?: string }> } = {};
+      if (execution.status === ExecutionStatus.COMPLETED) {
+        await expect
+          .poll(
+            async () => {
+              logs = await fetchLogs();
+              return (logs.logs ?? []).some(
+                ({ message }) => message === 'Workflow execution completed successfully'
+              );
+            },
+            { timeout: RUN_TIMEOUT }
+          )
+          .toBe(true);
+      } else {
+        logs = await fetchLogs();
+      }
+      return { workflowExecutionId, execution, logs };
     };
 
     apiTest.beforeAll(async () => {

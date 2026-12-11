@@ -37,13 +37,17 @@ describe('createSecretScrubber', () => {
       expect(createScrubber().scrubText(KEY.toUpperCase())).toBe('[secrets.api_key]');
     });
 
-    it('scrubs Unicode forms whose lowercasing expands code units (e.g. İ)', () => {
+    it('scrubs Unicode forms whose lowercasing expands code units (e.g. İ) or depends on context (e.g. final Σ)', () => {
       const value = 'secret\u01301234';
-      const scrubber = createScrubber({ turkish: value });
+      const sigma = 'supersecretΣ';
+      const scrubber = createScrubber({ turkish: value, sigma });
 
       expect(scrubber.scrubText(value)).toBe('[secrets.turkish]');
       expect(scrubber.scrubText(value.normalize('NFD'))).toBe('[secrets.turkish]');
       expect(scrubber.scrubText(value.toLowerCase())).toBe('[secrets.turkish]');
+      expect(scrubber.scrubText(`prefix:${sigma}suffix`)).toBe('prefix:[secrets.sigma]suffix');
+      expect(scrubber.scrubText('prefix:supersecretσsuffix')).toBe('prefix:[secrets.sigma]suffix');
+      expect(scrubber.scrubText('prefix:supersecretς')).toBe('prefix:[secrets.sigma]');
     });
 
     it('replaces the longest form first, so that none of it is left', () => {
