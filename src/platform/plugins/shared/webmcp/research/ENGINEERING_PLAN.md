@@ -356,3 +356,19 @@ Actual outcome: tests, type check and lint pass; the live Scout Discover page (g
 Artifact paths: research/protocol/protocol.json, research/protocol/PROTOCOL.md
 Limitations/deviations and next action: only dry runs exist under v1 and v2 (no scored results to retain); any further tool or variant change creates v3 and needs fresh runs. Next: scored runs with a real connector, then apply the decision rule and record go/no-go.
 ```
+
+```text
+Gate/check and protocol version: Scout-hosted developer path (prototype), protocol v1
+Status: pass (prototype)
+Date, operator, reviewer disposition: Dec 10, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; review pending
+Kibana commit + local diff/artifact: on top of 1ff0b8cddd51; kbn-scout create_config.ts (+test) and persistent_context.ts (SCOUT_WEBMCP gate: installed Chrome channel, --enable-features=WebMCP, --remote-debugging-port=9222), webmcp/test/scout/ui (spec + config), plugin README section
+Node, Chrome, MCP version/commit: Node v24.22.1; Playwright 1.63.0 (bundled Chromium 153.0.8010.12: no document.modelContext even with the flag); Google Chrome 158.0.8127.108 via channel 'chrome': API present
+Configuration and exact reproduction commands:
+  SCOUT_WEBMCP=true node scripts/scout run-tests --arch stateful --domain classic --config src/platform/plugins/shared/webmcp/test/scout/ui/playwright.config.ts
+  SCOUT_WEBMCP=true SCOUT_WEBMCP_HOLD_MS=240000 node scripts/scout run-tests ... (same config); meanwhile from another process:
+  curl http://127.0.0.1:9222/json/version ; playwright chromium.connectOverCDP('http://127.0.0.1:9222') → page.evaluate(getTools / executeTool)
+Expected outcome: Scout boots ES+Kibana (dev mode; the plugin is on by default there) and the installed Chrome with WebMCP; on /app/discover (ES|QL) getTools() lists both Discover tools; after leaving the app it lists none; while held, an external CDP client can list and execute the tools without logging in itself
+Actual outcome: run-tests "1 passed (16.0s)"; the runner's own dev-mode Kibana registered the tools (at the time via an explicit --webmcp.enabled=true, since dropped: the plugin is on by default in dev); hold run: /json/version answered Chrome/158.0.8127.108 with the Discover page listed; external connectOverCDP: names = [discover_get_experiment_state, discover_run_fixture_query]; executeTool(state) → {ok:true, data:{mode:"esql", timeRange:{from:"now-15m",to:"now"}, fetchStatus:"complete"}}
+Artifact paths (logs, assertions, screenshots, build evidence): webmcp/test/scout/ui/tests/discover_tools.spec.ts; plugin README "Driving it from Scout"; scratch (not committed): scout-run3.log, scout-hold.log
+Limitations/deviations and next action: the external client was Playwright over CDP, not chrome-devtools-mcp itself (same attach mechanism as its --browserUrl, but the MCP server's own list/execute route was not re-run here); bundled Chromium cannot be used until it ships WebMCP, so the gate selects the installed Chrome; stateful classic only; the spec runs on the default Scout config set.
+```

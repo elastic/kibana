@@ -55,6 +55,49 @@ const getState = webmcp.defineTool<MyCtx, { id: string }, { mode: string }>({
 });
 ```
 
+## Driving it from Scout (Playwright) or an agent
+
+Scout can host the whole server side so nobody configures a browser by hand.
+`SCOUT_WEBMCP=true` makes Scout launch the installed Google Chrome (Playwright's
+bundled Chromium has no WebMCP implementation) with `--enable-features=WebMCP`
+and a CDP port on `9222`. Nothing WebMCP-specific is needed at boot: Scout starts
+Kibana from source with `--dev`, where the plugin is on by default.
+
+```bash
+# run-tests boots its own servers (default config set):
+SCOUT_WEBMCP=true node scripts/scout run-tests --arch stateful --domain classic \
+  --config src/platform/plugins/shared/webmcp/test/scout/ui/playwright.config.ts
+```
+
+The spec in `test/scout/ui/tests/discover_tools.spec.ts` logs in, opens Discover
+in ES|QL mode, asserts both Discover tools appear in `document.modelContext.getTools()`,
+and asserts they are gone after leaving the app. Any Scout test can use the same
+`page.evaluate` pattern to list or execute tools.
+
+To hand the logged-in page to an agent, run the spec with
+`SCOUT_WEBMCP_HOLD_MS=<ms>`: it keeps the Discover page open for that long and
+prints the CDP address. Point `chrome-devtools-mcp` at the browser Scout owns
+instead of letting it launch one:
+
+```json
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--browserUrl=http://127.0.0.1:9222",
+        "--categoryExperimentalWebmcp",
+        "--categoryExperimentalThirdParty"
+      ]
+    }
+  }
+}
+```
+
+`list_webmcp_tools` then shows the Discover tools and `execute_webmcp_tool` runs
+them, with Scout having done the login. The agent must not type credentials.
+
 ## Evaluating tools
 
 - **Schema** – `dumpCatalog(defs)` emits the `webmcp-evals` `schema.json` shape with no runtime.
