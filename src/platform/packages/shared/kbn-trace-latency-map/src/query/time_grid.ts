@@ -27,10 +27,22 @@ export interface TimeGrid {
 export const getTimeGridKey = (timeGrid?: TimeGrid): string | undefined =>
   timeGrid && `${timeGrid.fromMs}:${timeGrid.binMs}:${timeGrid.bins}`;
 
-export function getTimeGrid(from: string, to: string, targetBins: number): TimeGrid {
+/**
+ * `resolutionMs` is how finely the data tells time apart, such as the minute of pre-aggregated
+ * metrics: columns are then a whole number of it wide, so each holds as many of the data's
+ * intervals as the next, and there may be fewer columns than the target.
+ */
+export function getTimeGrid(
+  from: string,
+  to: string,
+  targetBins: number,
+  resolutionMs = 1
+): TimeGrid {
   const startMs = Date.parse(from);
   const endMs = Math.max(startMs + 1, Date.parse(to));
-  const binMs = Math.max(1, Math.ceil((endMs - startMs) / Math.max(1, targetBins)));
+  const fittingBinMs = Math.max(1, Math.ceil((endMs - startMs) / Math.max(1, targetBins)));
+  const binMs =
+    resolutionMs > 1 ? Math.ceil(fittingBinMs / resolutionMs) * resolutionMs : fittingBinMs;
   // Columns sit on multiples of the column width: the chart rasters its time scale onto
   // epoch-aligned buckets of that width (in UTC, see `LatencyHeatmap`), and a column off
   // that raster would match no bucket and draw no cells.

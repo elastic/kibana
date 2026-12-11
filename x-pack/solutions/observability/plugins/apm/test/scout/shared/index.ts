@@ -17,3 +17,4 @@ export {
   enableServiceMapGrouping,
   removeServiceMapGroupingOverride,
 } from './service_map_grouping_flag';
+export { enableTracesLatencyMap, removeTracesLatencyMapOverride } from './traces_latency_map_flag';

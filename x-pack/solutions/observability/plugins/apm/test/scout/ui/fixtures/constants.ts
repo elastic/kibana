@@ -43,6 +43,17 @@ export const EDGE_OPBEANS_JAVA_TO_POSTGRESQL = `${SERVICE_OPBEANS_JAVA}~>${DEPEN
 export const SERVICE_MAP_A11Y_BUSY = 'map-a11y-busy';
 export const SERVICE_MAP_A11Y_QUIET = 'map-a11y-quiet';
 export const SERVICE_MAP_KUERY_A11Y_IDLE = `service.name: ("${SERVICE_MAP_A11Y_BUSY}" or "${SERVICE_MAP_A11Y_QUIET}")`;
+
+/** One service with a fast and a slow trace group, for the Traces latency map (see `traces_latency_map.ts`). */
+export const LATENCY_MAP_SERVICE = 'latency-map-service';
+export const LATENCY_MAP_KUERY = `service.name: "${LATENCY_MAP_SERVICE}"`;
+export const LATENCY_MAP_FAST_GROUP = 'GET /latency-map/fast';
+export const LATENCY_MAP_SLOW_GROUP = 'GET /latency-map/slow';
+/** Fast traces a minute: what the table shows from the metrics, whatever was sampled away. */
+export const LATENCY_MAP_FAST_RATE = 20;
+/** The fast traces a tail-based sampling policy would not keep: nine in ten. */
+export const LATENCY_MAP_DROPPED_LABEL = 'dropped';
+
 export const SERVICE_GO = 'service-go';
 export const SERVICE_NODE = 'service-node';
 export const OPBEANS_JAVA_INSTANCE = 'opbeans-java-prod-1';

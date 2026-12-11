@@ -6,7 +6,9 @@
  */
 
 import { sortBy } from 'lodash';
-import { kqlQuery, rangeQuery, termQuery } from '@kbn/observability-plugin/server';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import { ProcessorEvent } from '@kbn/observability-plugin/common';
+import { termQuery } from '@kbn/observability-plugin/server';
 import {
   calculateThroughputWithRange,
   getDurationFieldForTransactions,
@@ -15,21 +17,28 @@ import type { TopTracesPrimaryStatsResponse } from '@kbn/apm-api-shared';
 import type { AgentName } from '../../../typings/es_schemas/ui/fields/agent';
 import { withApmSpan } from '../../utils/with_apm_span';
 import { asMutableArray } from '../../../common/utils/as_mutable_array';
-import { environmentQuery } from '../../../common/utils/environment_query';
 import { calculateImpactBuilder } from './calculate_impact_builder';
-import {
-  getBackwardCompatibleDocumentTypeFilter,
-  getProcessorEventForTransactions,
-  isRootTransaction,
-} from '../../lib/helpers/transactions';
+import { getProcessorEventForTransactions } from '../../lib/helpers/transactions';
 import {
   AGENT_NAME,
   SERVICE_NAME,
+  TRANSACTION_DURATION,
+  TRANSACTION_DURATION_HISTOGRAM,
   TRANSACTION_TYPE,
   TRANSACTION_NAME,
 } from '../../../common/es_fields/apm';
 import type { RandomSampler } from '../../lib/helpers/get_random_sampler';
 import type { APMEventClient } from '../../lib/helpers/create_es_client/create_apm_event_client';
+import { getRootTransactionFilters } from './get_root_transaction_filters';
+import { HDR_SIGNIFICANT_DIGITS } from './get_traces_latency_map';
+import {
+  estimateSelectedMeanDuration,
+  getDurationEstimatePoints,
+  getSelectionDocumentFilters,
+  getSelectionDurationRange,
+  getSelectionWindow,
+} from './trace_selection';
+import type { TraceSelection } from './trace_selection';
 
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
@@ -42,7 +51,42 @@ interface TopTracesParams {
   end: number;
   apmEventClient: APMEventClient;
   randomSampler: RandomSampler;
+  /** The region of the latency map the groups are narrowed to. */
+  selection?: TraceSelection;
 }
+
+/**
+ * The durations a selection keeps of the range it is read in, as the points the duration
+ * histograms are ranked at: from the selection's bounds, or from the fastest and the slowest
+ * transaction where it has none or the data ends before them.
+ */
+const getSelectionEstimatePoints = async ({
+  apmEventClient,
+  filter,
+  durationRange,
+}: {
+  apmEventClient: APMEventClient;
+  filter: QueryDslQueryContainer[];
+  durationRange: { from?: number; to?: number };
+}): Promise<number[] | undefined> => {
+  const response = await apmEventClient.search('get_transaction_group_duration_bounds', {
+    apm: { events: [ProcessorEvent.metric] },
+    track_total_hits: false,
+    size: 0,
+    query: { bool: { filter } },
+    aggs: {
+      min: { min: { field: TRANSACTION_DURATION_HISTOGRAM } },
+      max: { max: { field: TRANSACTION_DURATION_HISTOGRAM } },
+    },
+  });
+  const min = response.aggregations?.min.value;
+  const max = response.aggregations?.max.value;
+  if (min === null || min === undefined || max === null || max === undefined) return undefined;
+  // Just outside the data, so that the fastest and the slowest are between the points.
+  const from = Math.max(durationRange.from ?? 0, min * 0.99);
+  const to = Math.min(durationRange.to ?? Infinity, max * 1.01);
+  return to > from ? getDurationEstimatePoints(from, to) : undefined;
+};
 
 export async function getTopTracesPrimaryStats({
   environment,
@@ -53,8 +97,34 @@ export async function getTopTracesPrimaryStats({
   end,
   apmEventClient,
   randomSampler,
+  selection,
 }: TopTracesParams): Promise<TopTracesPrimaryStatsResponse> {
   return withApmSpan('get_top_traces_primary_stats', async () => {
+    const durationField = getDurationFieldForTransactions(searchAggregatedTransactions);
+    const durationRange = getSelectionDurationRange(selection);
+    const filter: QueryDslQueryContainer[] = [
+      ...termQuery(TRANSACTION_NAME, transactionName),
+      ...getRootTransactionFilters({
+        environment,
+        kuery,
+        start,
+        end,
+        searchAggregatedTransactions,
+      }),
+      ...getSelectionDocumentFilters({ start, end }, selection),
+      // An event has its duration, which a selection filters. A metric document has the
+      // histogram of many: its transactions inside the selection are counted per group.
+      ...(durationRange && !searchAggregatedTransactions
+        ? [{ range: { [TRANSACTION_DURATION]: { gte: durationRange.from, lt: durationRange.to } } }]
+        : []),
+    ];
+    const estimatePoints =
+      durationRange && searchAggregatedTransactions
+        ? await getSelectionEstimatePoints({ apmEventClient, filter, durationRange })
+        : undefined;
+    // No transaction of the window is inside the duration range: no group is either.
+    if (durationRange && searchAggregatedTransactions && !estimatePoints) return { items: [] };
+
     const response = await apmEventClient.search('get_transaction_group_stats', {
       apm: {
         events: [getProcessorEventForTransactions(searchAggregatedTransactions)],
@@ -63,14 +133,7 @@ export async function getTopTracesPrimaryStats({
       size: 0,
       query: {
         bool: {
-          filter: [
-            ...termQuery(TRANSACTION_NAME, transactionName),
-            ...getBackwardCompatibleDocumentTypeFilter(searchAggregatedTransactions),
-            ...rangeQuery(start, end),
-            ...environmentQuery(environment),
-            ...kqlQuery(kuery),
-            isRootTransaction(searchAggregatedTransactions),
-          ],
+          filter,
         },
       },
       aggs: {
@@ -108,14 +171,29 @@ export async function getTopTracesPrimaryStats({
                 },
                 avg: {
                   avg: {
-                    field: getDurationFieldForTransactions(searchAggregatedTransactions),
+                    field: durationField,
                   },
                 },
                 sum: {
                   sum: {
-                    field: getDurationFieldForTransactions(searchAggregatedTransactions),
+                    field: durationField,
                   },
                 },
+                ...(durationRange && estimatePoints
+                  ? {
+                      // Leaves over the histogram: the transactions inside the selection,
+                      // and the share of the group at or under each point of it.
+                      in_selection: { range: { field: durationField, ranges: [durationRange] } },
+                      duration_ranks: {
+                        percentile_ranks: {
+                          field: durationField,
+                          values: estimatePoints,
+                          hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS },
+                          keyed: false as const,
+                        },
+                      },
+                    }
+                  : {}),
               },
             },
           },
@@ -123,23 +201,41 @@ export async function getTopTracesPrimaryStats({
       },
     });
 
-    const calculateImpact = calculateImpactBuilder(
-      response.aggregations?.sample.transaction_groups.buckets.map(({ sum }) => sum.value)
+    const groups = (response.aggregations?.sample.transaction_groups.buckets ?? []).map(
+      (bucket) => {
+        const total = bucket.doc_count ?? 0;
+        const exact = { bucket, count: total, avg: bucket.avg.value, sum: bucket.sum.value };
+        if (!estimatePoints) return { ...exact, isEstimated: false };
+        const count = bucket.in_selection?.buckets[0]?.doc_count ?? 0;
+        // Every transaction of the group is inside the selection: its sum is that of the group.
+        if (count >= total) return { ...exact, isEstimated: false };
+        const avg =
+          estimateSelectedMeanDuration(
+            estimatePoints,
+            (bucket.duration_ranks?.values ?? []).map(({ value }) => value)
+          ) ?? null;
+        return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
+      }
     );
+    // A group of the window with no transaction inside the selection is not of the selection.
+    const selected = estimatePoints ? groups.filter(({ count }) => count > 0) : groups;
 
-    const items = response.aggregations?.sample.transaction_groups.buckets.map((bucket) => {
+    const calculateImpact = calculateImpactBuilder(selected.map(({ sum }) => sum));
+    const window = getSelectionWindow({ start, end }, selection);
+
+    const items = selected.map(({ bucket, count, avg, sum }) => {
       return {
         key: bucket.key as BucketKey,
         serviceName: bucket.key[SERVICE_NAME] as string,
         transactionName: bucket.key[TRANSACTION_NAME] as string,
-        averageResponseTime: bucket.avg.value,
+        averageResponseTime: avg,
         transactionsPerMinute: calculateThroughputWithRange({
-          start,
-          end,
-          value: bucket.doc_count ?? 0,
+          start: window.start,
+          end: window.end,
+          value: count,
         }),
         transactionType: bucket.transaction_type.top[0].metrics[TRANSACTION_TYPE] as string,
-        impact: calculateImpact(bucket.sum.value ?? 0),
+        impact: calculateImpact(sum ?? 0),
         agentName: bucket.transaction_type.top[0].metrics[AGENT_NAME] as AgentName,
       };
     });
@@ -147,6 +243,7 @@ export async function getTopTracesPrimaryStats({
     return {
       // sort by impact by default so most impactful services are not cut off
       items: sortBy(items, 'impact').reverse(),
+      ...(selected.some(({ isEstimated }) => isEstimated) ? { isLatencyEstimated: true } : {}),
     };
   });
 }

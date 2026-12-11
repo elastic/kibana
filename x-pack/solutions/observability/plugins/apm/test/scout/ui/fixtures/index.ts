@@ -43,6 +43,7 @@ import { DiagnosticsPage } from './page_objects/diagnostics';
 import { OnboardingPage } from './page_objects/onboarding';
 import { FeatureControlsPage } from './page_objects/feature_controls';
 import { CorrelationsPage } from './page_objects/correlations';
+import { TracesPage } from './page_objects/traces';
 import { getServiceGroupsApiService, type ServiceGroupsApiService } from './apis/service_groups';
 
 export interface ApmBrowserAuthFixture extends BrowserAuthFixture {
@@ -79,6 +80,7 @@ export interface ExtendedScoutTestFixtures extends ObltTestFixtures {
     onboardingPage: OnboardingPage;
     featureControlsPage: FeatureControlsPage;
     correlationsPage: CorrelationsPage;
+    tracesPage: TracesPage;
   };
   browserAuth: ApmBrowserAuthFixture;
 }
@@ -137,6 +139,7 @@ export const test = baseWithSynthtrace.extend<
       onboardingPage: createLazyPageObject(OnboardingPage, page, kbnUrl),
       featureControlsPage: createLazyPageObject(FeatureControlsPage, page, kbnUrl),
       correlationsPage: createLazyPageObject(CorrelationsPage, page),
+      tracesPage: createLazyPageObject(TracesPage, page, kbnUrl),
     };
 
     await use(extendedPageObjects);
