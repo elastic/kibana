@@ -15,6 +15,8 @@ export * from './experiments/get_experiment_scores_route.gen';
 export * from './experiments/get_experiment_dataset_examples_route.gen';
 export * from './experiments/get_experiment_example_details_route.gen';
 export * from './experiments/compare_experiments_route.gen';
+export * from './leaderboard/get_leaderboard_route.gen';
+export * from './leaderboard/get_leaderboard_examples_route.gen';
 
 export * from './datasets/get_datasets_route.gen';
 export * from './datasets/create_dataset_route.gen';

@@ -14,6 +14,21 @@ export { selectTest, PARAMETRIC_UPGRADE_MIN_PAIRS, NORMALITY_ALPHA } from './sel
 export { inferMetricType } from './metric_type';
 export type { MetricType } from './metric_type';
 export { buildRegressionReport, DEFAULT_REGRESSION_REPORT_CONFIG } from './gates';
+export { LEADERBOARD_COMPLETION_EVALUATOR } from './completion';
+export {
+  buildLeaderboard,
+  buildLeaderboardSliceId,
+  DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
+  LEADERBOARD_COST_EVALUATOR,
+} from './leaderboard';
+export { buildLeaderboardExamples } from './leaderboard_examples';
+export type { ExperimentByExecution } from './leaderboard_examples';
+export type {
+  LeaderboardObservation,
+  LeaderboardSliceMetadata,
+  LeaderboardOptions,
+  LeaderboardResult,
+} from './leaderboard';
 export type {
   GateVerdict,
   GateResult,
