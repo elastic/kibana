@@ -1924,5 +1924,30 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Invalid expression',
       description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
     }),
+    'euiComboBoxInput.collapsedSelections': ({ count }: EuiValues) =>
+      i18n.translate('core.euiComboBoxInput.collapsedSelections', {
+        defaultMessage: 'Show {count} hidden selections',
+        values: { count },
+      }),
+    'euiComboBoxInput.collapsedSelectionsDialog': i18n.translate(
+      'core.euiComboBoxInput.collapsedSelectionsDialog',
+      {
+        defaultMessage: 'Hidden selections',
+        description: 'Screen reader label for the dialog that shows hidden selections',
+      }
+    ),
+    'euiLoadingDots.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingDots.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+      }),
+    'euiLoadingText.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingText.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+      }),
+    'euiLoadingText.loading': i18n.translate('core.euiLoadingText.loading', {
+      defaultMessage: 'Loading',
+    }),
   };
 };
