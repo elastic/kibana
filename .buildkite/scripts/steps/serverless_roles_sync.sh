@@ -56,29 +56,35 @@ create_pull_request() {
   git config --global user.name "$KIBANA_MACHINE_USERNAME"
   git config --global user.email '42973632+kibanamachine@users.noreply.github.com'
 
-  local existing_pr
-  existing_pr=$(gh pr list \
-    --search "$PR_TITLE (author:$KIBANA_MACHINE_USERNAME OR author:app/elastic-vault-github-plugin-prod)" \
-    --state open --limit 1 --json title -q ".[].title")
+  # A fixed branch, so a controller change that lands while a sync PR is still open updates that PR
+  # instead of being dropped until the next run.
+  local branch_name="sync_serverless_roles"
+  local short_sha
+  short_sha="$(git -C "$CONTROLLER_DIR" rev-parse --short HEAD)"
 
-  if [ "$existing_pr" == "$PR_TITLE" ]; then
-    echo "PR already exists. Exiting."
+  report_main_step "Pushing ${branch_name}"
+  git checkout -B "$branch_name"
+  git add "$ROLES_DIR"
+  git commit -m "$(printf '%s\n\nGenerated from elasticsearch-controller %s.' "$PR_TITLE" "$short_sha")"
+  git push --force origin "$branch_name"
+
+  local body
+  body="$(printf 'Role definitions changed in elasticsearch-controller, so the copies under `%s` are regenerated from commit %s.\n\nOpened automatically by the kibana-serverless-roles-sync pipeline.' \
+    "$ROLES_DIR" "$short_sha")"
+
+  local existing_pr
+  existing_pr=$(gh pr list --head "$branch_name" --base main --state open --limit 1 --json number -q ".[].number")
+
+  if [[ -n "$existing_pr" ]]; then
+    report_main_step "Updating pull request #${existing_pr}"
+    gh pr edit "$existing_pr" --body "$body"
     return 0
   fi
 
-  local branch_name="sync_serverless_roles_$(date +%s)"
   report_main_step "Opening a pull request from ${branch_name}"
-
-  git checkout -b "$branch_name"
-  git add "$ROLES_DIR"
-  git commit -m "$(printf '%s\n\nGenerated from elasticsearch-controller %s.' \
-    "$PR_TITLE" "$(git -C "$CONTROLLER_DIR" rev-parse --short HEAD)")"
-  git push origin "$branch_name"
-
   gh pr create \
     --title "$PR_TITLE" \
-    --body "$(printf 'Role definitions changed in elasticsearch-controller at %s, so the copies under `%s` are regenerated here.\n\nOpened automatically by the kibana-serverless-roles-sync pipeline.' \
-      "$(git -C "$CONTROLLER_DIR" rev-parse --short HEAD)" "$ROLES_DIR")" \
+    --body "$body" \
     --base main \
     --head "$branch_name" \
     --label 'Team:Operations' \
