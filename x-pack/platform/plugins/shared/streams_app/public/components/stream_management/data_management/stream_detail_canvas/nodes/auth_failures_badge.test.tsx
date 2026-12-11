@@ -35,10 +35,14 @@ describe('AuthFailuresBadge', () => {
 
     fireEvent.mouseOver(screen.getByTestId('badge'));
 
-    expect(await screen.findByText('12% Auth failures · 0.50/s')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        '12% of requests failed authentication or authorization · 0.50 requests/s'
+      )
+    ).toBeTruthy();
   });
 
-  it('has no number in its label when the share is unknown', () => {
+  it('has no number in its label when the share is unknown', async () => {
     render(
       <AuthFailuresBadge
         failure={{ rate: 0.5, unit: '{request}', percentage: null }}
@@ -47,5 +51,11 @@ describe('AuthFailuresBadge', () => {
     );
 
     expect(screen.getByTestId('badge').textContent).toBe('Auth failures');
+
+    fireEvent.mouseOver(screen.getByTestId('badge'));
+
+    expect(
+      await screen.findByText('Requests failed authentication or authorization · 0.50 requests/s')
+    ).toBeTruthy();
   });
 });

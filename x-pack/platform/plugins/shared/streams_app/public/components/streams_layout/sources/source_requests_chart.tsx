@@ -9,7 +9,7 @@ import React, { useMemo } from 'react';
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { SourceRequestSeriesView } from '../../../services/unit_stats_client/types';
-import { StackedBucketsChart } from '../destinations/delivery_chart';
+import { StackedBucketsChart } from '../charts/stacked_buckets_chart';
 
 interface SourceRequestBucket {
   x: number;

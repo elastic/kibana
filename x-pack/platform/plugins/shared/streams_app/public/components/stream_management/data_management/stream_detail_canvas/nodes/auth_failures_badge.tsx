@@ -9,8 +9,8 @@ import React from 'react';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
-  formatEventsRate,
   formatPercentage,
+  formatRateParts,
 } from '../../../../../services/unit_stats_client/format_stats';
 import type { FailureRateView } from '../../../../../services/unit_stats_client/types';
 
@@ -22,7 +22,7 @@ export const getAuthFailureSeverity = (percentage: number | null): 'warning' | '
     ? 'danger'
     : 'warning';
 
-/** The share of auth failures of any node, with the rate in its tooltip. */
+/** The share of a source's requests that failed auth, with the rate in its tooltip. */
 export const AuthFailuresBadge = ({
   failure: { rate, percentage },
   dataTestSubj,
@@ -39,12 +39,27 @@ export const AuthFailuresBadge = ({
           defaultMessage: '{percentage} Auth failures',
           values: { percentage: formatPercentage(percentage) },
         });
+  const summary =
+    percentage === null
+      ? i18n.translate('xpack.streams.canvas.authFailuresBadge.tooltipWithoutShare', {
+          defaultMessage: 'Requests failed authentication or authorization',
+        })
+      : i18n.translate('xpack.streams.canvas.authFailuresBadge.tooltipShare', {
+          defaultMessage: '{percentage} of requests failed authentication or authorization',
+          values: { percentage: formatPercentage(percentage) },
+        });
   const tooltip =
     rate === null
-      ? label
+      ? summary
       : i18n.translate('xpack.streams.canvas.authFailuresBadge.tooltip', {
-          defaultMessage: '{label} · {rate}',
-          values: { label, rate: formatEventsRate(rate) },
+          defaultMessage: '{summary} · {rate}',
+          values: {
+            summary,
+            rate: i18n.translate('xpack.streams.canvas.authFailuresBadge.tooltipRate', {
+              defaultMessage: '{rate} requests/s',
+              values: { rate: formatRateParts(rate).value },
+            }),
+          },
         });
 
   return (
