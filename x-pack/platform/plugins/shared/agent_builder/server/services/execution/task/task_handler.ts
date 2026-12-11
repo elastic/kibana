@@ -157,6 +157,13 @@ class TaskHandlerImpl implements TaskHandler {
       await executionClient.updateStatus(executionId, ExecutionStatus.running, { batchCount: 0 });
     } catch (error) {
       await this.handleExecutionFailure({ execution, executionClient, error });
+      // No event stream was set up, so nothing else delivers the callback of this failure.
+      await deliverFailureCallback({
+        execution,
+        error,
+        callbackDeliveryService: this.deps.callbackDeliveryService,
+        logger: this.logger,
+      });
       await this.reportSettledToParent({ execution, executionClient, fakeRequest });
       return;
     }

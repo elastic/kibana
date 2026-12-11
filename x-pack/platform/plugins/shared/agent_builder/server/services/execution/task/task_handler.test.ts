@@ -344,6 +344,21 @@ describe('TaskHandler event streaming and finalization', () => {
     );
   });
 
+  it('delivers the failure callback of an execution that cannot be marked as running', async () => {
+    const failure = new Error('mapping');
+    executionClient.updateStatus.mockRejectedValueOnce(failure);
+
+    await run();
+
+    expect(deliverFailureCallbackMock).toHaveBeenCalledTimes(1);
+    expect(deliverFailureCallbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ execution, error: failure, callbackDeliveryService })
+    );
+    const [failedStatusOrder] = executionClient.updateStatus.mock.invocationCallOrder.slice(-1);
+    const [callbackOrder] = deliverFailureCallbackMock.mock.invocationCallOrder;
+    expect(failedStatusOrder).toBeLessThan(callbackOrder);
+  });
+
   it('marks the execution failed when persistence rejects', async () => {
     collectAndWriteEventsMock.mockRejectedValue(new Error('agent failed'));
 
