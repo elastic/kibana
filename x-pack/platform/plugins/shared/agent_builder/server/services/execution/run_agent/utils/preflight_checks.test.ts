@@ -23,9 +23,44 @@ import {
 } from '../../../../test_utils/timeline';
 import { roundsToEvents } from '../../../conversation/client/rounds_to_events';
 import { eventsForContext } from './context_timeline';
-import { ensureValidInput } from './preflight_checks';
+import { ensureValidInput, hasPromptResponses, hasStandardInput } from './preflight_checks';
 
 describe('preflight_checks', () => {
+  const textAttachment = { type: AttachmentType.text, data: { content: 'content' } };
+
+  describe('hasStandardInput', () => {
+    it.each<[string, ConverseInput]>([
+      ['a message', { message: 'hello' }],
+      ['attachments without a message', { attachments: [textAttachment] }],
+      ['attachments with an empty message', { message: '', attachments: [textAttachment] }],
+    ])('is true for %s', (_, input) => {
+      expect(hasStandardInput(input)).toBe(true);
+    });
+
+    it.each<[string, ConverseInput]>([
+      ['no field at all', {}],
+      ['an empty message', { message: '' }],
+      ['a whitespace-only message', { message: ' \n\t ' }],
+      ['an empty attachment list', { attachments: [] }],
+      ['prompt responses only', { prompts: { 'prompt-1': { allow: true } } }],
+    ])('is false for %s', (_, input) => {
+      expect(hasStandardInput(input)).toBe(false);
+    });
+  });
+
+  describe('hasPromptResponses', () => {
+    it('is true when at least one prompt is answered', () => {
+      expect(hasPromptResponses({ prompts: { 'prompt-1': { allow: false } } })).toBe(true);
+    });
+
+    it.each<[string, ConverseInput]>([
+      ['no prompts field', { message: 'hello' }],
+      ['an empty prompts record', { prompts: {} }],
+    ])('is false for %s', (_, input) => {
+      expect(hasPromptResponses(input)).toBe(false);
+    });
+  });
+
   describe('ensureValidInput', () => {
     describe('when last round is completed (or no conversation)', () => {
       it('should not throw when message is provided', () => {
@@ -57,6 +92,24 @@ describe('preflight_checks', () => {
         expect(() => ensureValidInput({ input, timeline: [] })).toThrow(
           /No standard input was provided to continue the conversation/
         );
+      });
+
+      it.each([
+        ['empty', ''],
+        ['whitespace-only', '  \n '],
+      ])('should throw when the message is %s', (_, message) => {
+        expect(() => ensureValidInput({ input: { message }, timeline: [] })).toThrow(
+          /No standard input was provided to continue the conversation/
+        );
+      });
+
+      it('should not throw when an empty message comes with attachments', () => {
+        const input: ConverseInput = {
+          message: '',
+          attachments: [{ type: AttachmentType.text, data: { content: 'content' } }],
+        };
+
+        expect(() => ensureValidInput({ input, timeline: [] })).not.toThrow();
       });
 
       it('should throw when only empty attachments array is provided', () => {

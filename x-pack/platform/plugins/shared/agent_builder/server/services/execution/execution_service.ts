@@ -79,6 +79,7 @@ import {
   resolveAgentBuilderDefaultEndpoint,
   serializeExecutionError,
 } from './utils';
+import { hasPromptResponses, hasStandardInput } from './run_agent/utils/preflight_checks';
 import { AbortMonitor } from './task/abort_monitor';
 import { HeartbeatReporter } from './task/heartbeat_reporter';
 import { followExecution$ } from './execution_follower';
@@ -179,6 +180,15 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       metadata,
       interactive,
     } = args;
+
+    // Refused before anything is resolved or written: such a request would otherwise create a
+    // conversation and an execution, then fail at the model.
+    if (!hasStandardInput(params.nextInput) && !hasPromptResponses(params.nextInput)) {
+      throw createBadRequestError(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+    }
+
     const executionId = providedExecutionId ?? uuidv4();
     const spaceId = getCurrentSpaceId({ request, spaces: this.deps.spaces });
     const interactivity = normalizeInteractive(interactive, mode);
@@ -486,7 +496,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       throw createInternalError('A user message without execution has to be stored');
     }
 
-    if (!params.nextInput.message?.trim() && !params.nextInput.attachments?.length) {
+    if (!hasStandardInput(params.nextInput)) {
       throw createBadRequestError('User message requests require input or attachments');
     }
 
