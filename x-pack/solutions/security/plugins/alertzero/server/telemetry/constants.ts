@@ -13,6 +13,7 @@ import { ENDPOINT_ANALYSIS_TELEMETRY_EVENTS } from '../workers/endpoint_analysis
 import { RULE_COVERAGE_TELEMETRY_EVENTS } from '../workers/rule_coverage/telemetry';
 import { RULE_TUNING_TELEMETRY_EVENTS } from '../workers/rule_tuning/telemetry';
 import { CONTINUOUS_THREAT_HUNT_TELEMETRY_EVENTS } from '../workers/continuous_threat_hunt/telemetry';
+import { HUNT_LIBRARY_TELEMETRY_EVENTS } from '../hunt_library/telemetry';
 
 export { ALERTZERO_TELEMETRY_PREFIX };
 
@@ -27,6 +28,7 @@ export const ALERTZERO_TELEMETRY_EVENTS = {
   ...RULE_COVERAGE_TELEMETRY_EVENTS,
   ...CONTINUOUS_THREAT_HUNT_TELEMETRY_EVENTS,
   ...ENDPOINT_ANALYSIS_TELEMETRY_EVENTS,
+  ...HUNT_LIBRARY_TELEMETRY_EVENTS,
 } as const;
 
 export type AlertZeroTelemetryEventType =

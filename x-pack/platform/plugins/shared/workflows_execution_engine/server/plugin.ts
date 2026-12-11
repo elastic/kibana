@@ -24,9 +24,11 @@ import { LockManagerService } from '@kbn/lock-manager';
 import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
+  assertExecutionLabelsOwnedBy,
   ExecutionStatus,
   isTerminalStatus,
   isWorkflowStepTriggered,
+  normalizeExecutionLabels,
   toWorkflowExecutionEngineModel,
   WorkflowRepository,
 } from '@kbn/workflows';
@@ -34,6 +36,7 @@ import type {
   BulkScheduleWorkflowResult,
   EsWorkflow,
   EsWorkflowExecution,
+  ExecutionLabels,
   WorkflowExecutionEngineModel,
   WorkflowSettings,
 } from '@kbn/workflows';
@@ -67,6 +70,7 @@ import {
   MISSING_EXECUTION_IDENTITY_MESSAGE,
   UNKNOWN_EXECUTION_IDENTITY,
 } from './lib/execution_identity';
+import { getExecutionRetention } from './lib/execution_retention';
 import type { ResolvedExecutionIdentity } from './lib/get_user';
 import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
@@ -84,6 +88,10 @@ import {
   resolveInterruptedWorkflowRunTask,
 } from './lib/task_recovery';
 import { WorkflowExecutionTelemetryClient } from './lib/telemetry/workflow_execution_telemetry_client';
+import {
+  updateExecutionLabels,
+  type UpdateExecutionLabelsParams,
+} from './lib/update_execution_labels';
 import { validateWorkflowInputs } from './lib/validate_workflow_inputs';
 import { isWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import {
@@ -125,12 +133,14 @@ import { initializeTriggerEventsDataStream, TriggerEventHandler } from './trigge
 import { initializeTriggerEventsClient } from './trigger_events/event_logs';
 import { searchTriggerEventLog as querySearchTriggerEventLog } from './trigger_events/event_logs/trigger_event_log_query';
 import type {
+  BulkScheduleWorkflow,
   CancelAllActiveWorkflowExecutions,
   CancelWorkflowExecution,
   ExecuteWorkflow,
   ExecuteWorkflowAsServiceAccount,
   ExecuteWorkflowResponse,
   ExecuteWorkflowStep,
+  ExecutionLabelOptions,
   InternalResumeWorkflowExecution,
   ResumeWorkflowExecution,
   ScheduleWorkflow,
@@ -234,6 +244,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
   /** Set in start(); used by task runners to pass parent-resume into run/resume without exposing it on the public plugin contract. */
   private internalResumeWorkflowExecutionHandler?: InternalResumeWorkflowExecution;
+  private readonly labelNamespaces = new Map<string, string>();
 
   private dataClientBundle!: DeferredDataClientBundle;
   private storageSourceSubscription?: Subscription;
@@ -454,7 +465,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   public setup(
     core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>,
     plugins: WorkflowsExecutionEnginePluginSetupDeps
-  ) {
+  ): WorkflowsExecutionEnginePluginSetup {
     this.logger.debug('Workflows execution engine setup');
 
     // Before any task can run. Publication does not depend on a consumer being enabled.
@@ -1498,7 +1509,43 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       },
     });
 
-    return {};
+    return {
+      registerExecutionLabelNamespace: (namespace, ownerId) => {
+        const registeredOwner = this.labelNamespaces.get(namespace);
+        if (registeredOwner !== undefined && registeredOwner !== ownerId) {
+          throw new Error(
+            `Execution label namespace "${namespace}" is already registered to "${registeredOwner}"`
+          );
+        }
+        this.labelNamespaces.set(namespace, ownerId);
+      },
+    };
+  }
+
+  /** Validates in-process label options and returns the labels to store, if any. */
+  private resolveLabelOptions(labelOptions: ExecutionLabelOptions | undefined): {
+    executionId?: string;
+    labels?: ExecutionLabels;
+  } {
+    if (!labelOptions) {
+      return {};
+    }
+    const { executionId, labels, labelOwnerId } = labelOptions;
+    if (labels === undefined) {
+      if (executionId !== undefined) {
+        throw new Error('A deterministic execution id requires identity labels');
+      }
+      return {};
+    }
+    if (!labelOwnerId) {
+      throw new Error('Execution labels require a label owner id');
+    }
+    const normalized = normalizeExecutionLabels(labels);
+    assertExecutionLabelsOwnedBy(normalized, labelOwnerId, this.labelNamespaces);
+    if (executionId !== undefined && Object.keys(normalized).length === 0) {
+      throw new Error('A deterministic execution id requires identity labels');
+    }
+    return { executionId, labels: normalized };
   }
 
   public start(coreStart: CoreStart, plugins: WorkflowsExecutionEnginePluginStartDeps) {
@@ -1606,6 +1653,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       defaultTriggeredBy: string;
       authenticatedUser: ResolvedExecutionIdentity | undefined;
       now: Date;
+      executionId?: string;
+      labels?: ExecutionLabels;
     }): Promise<WorkflowExecutionForInputRendering> => {
       if (!args.inheritedIdentity) {
         await ensureServiceAccountBinding(args.workflow, args.spaceId);
@@ -1648,7 +1697,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
       originalRequest: KibanaRequest,
-      options: { refresh: boolean | 'wait_for'; authenticatedUser?: string } = { refresh: false },
+      options: {
+        refresh: boolean | 'wait_for';
+        authenticatedUser?: string;
+        executionId?: string;
+        labels?: ExecutionLabels;
+      } = { refresh: false },
       afterPersist?: (
         workflowExecution: WorkflowExecutionForInputRendering
       ) => Promise<'proceed' | 'blocked' | 'stop'>
@@ -1656,6 +1710,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflowExecution: WorkflowExecutionForInputRendering;
       repository: WorkflowExecutionRepository;
       followUp: 'proceed' | 'blocked' | 'stop';
+      reusedExisting: boolean;
     }> => {
       const request = getWorkflowOriginalRequest(originalRequest);
       const spaceId = (context.spaceId as string | undefined) || 'default';
@@ -1704,9 +1759,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         defaultTriggeredBy,
         authenticatedUser,
         now: new Date(),
+        executionId: options.executionId,
+        labels: options.labels,
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
 
+      let reusedDeterministic = false;
       const followUp = await withConcurrencyGroupLock(
         getConcurrencyGroupLock(),
         workflowExecution.spaceId ?? spaceId,
@@ -1729,13 +1787,22 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
           // Bound executions must be searchable before the final admission check so
           // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
-          await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: workflowExecution.effectiveIdentity
-              ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
+          const created = await workflowExecutionRepository.createWorkflowExecution(
+            workflowExecution,
+            {
+              refresh: workflowExecution.effectiveIdentity
+                ? options.refresh || 'wait_for'
+                : workflowExecution.concurrencyGroupKey
                 ? options.refresh
                 : false,
-          });
+            }
+          );
+          // A reused deterministic execution was already admitted and scheduled by its first create.
+          reusedDeterministic = created.reusedExisting && options.executionId !== undefined;
+          if (reusedDeterministic) {
+            return 'stop' as const;
+          }
+
           await ensureBoundExecutionAdmitted(
             workflowExecution,
             workflowRepository,
@@ -1748,7 +1815,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           return afterPersist(workflowExecution);
         }
       );
-      return { workflowExecution, repository: workflowExecutionRepository, followUp };
+      return {
+        workflowExecution,
+        repository: workflowExecutionRepository,
+        followUp,
+        reusedExisting: reusedDeterministic,
+      };
     };
 
     // Helper function to create a task instance
@@ -1785,9 +1857,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflow: WorkflowExecutionEngineModel,
       context: Record<string, unknown>,
       originalRequest: KibanaRequest,
-      { forceSchedule = false }: { forceSchedule?: boolean } = {}
+      {
+        forceSchedule = false,
+        labelOptions,
+      }: { forceSchedule?: boolean; labelOptions?: ExecutionLabelOptions } = {}
     ): Promise<ExecuteWorkflowResponse> => {
       const request = getWorkflowOriginalRequest(originalRequest);
+      const { executionId, labels } = this.resolveLabelOptions(labelOptions);
       await checkLicense(plugins.licensing);
 
       // AUTO-DETECT: Check if we're already running in a Task Manager context
@@ -1817,12 +1893,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
       }
 
-      const { workflowExecution, followUp } = await createAndPersistWorkflowExecution(
+      const { workflowExecution, followUp, reusedExisting } = await createAndPersistWorkflowExecution(
         workflow,
         context,
         'manual',
         originalRequest,
-        { refresh: true },
+        { refresh: true, executionId, labels },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
@@ -1841,6 +1917,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           return canProceed ? 'proceed' : 'blocked';
         }
       );
+
+      if (reusedExisting) {
+        return { workflowExecutionId: workflowExecution.id, reusedExisting: true };
+      }
 
       if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
         return {
@@ -1914,8 +1994,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       };
     };
 
-    const executeWorkflow: ExecuteWorkflow = (workflow, context, originalRequest) =>
-      startWorkflow(workflow, context, originalRequest);
+    const executeWorkflow: ExecuteWorkflow = (workflow, context, originalRequest, labelOptions) =>
+      startWorkflow(workflow, context, originalRequest, { labelOptions });
 
     // shortcut: runs under a core-minted request, not Task Manager's native runAs. Replace with
     // the shared entry point from elastic/kibana#297390 before pages leave the feature flag.
@@ -1951,13 +2031,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     ) => {
       const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
+      const { executionId, labels } = this.resolveLabelOptions(options);
 
-      const { workflowExecution, followUp } = await createAndPersistWorkflowExecution(
+      const { workflowExecution, followUp, reusedExisting } = await createAndPersistWorkflowExecution(
         workflow,
         context,
         'alert',
         request,
-        { refresh: 'wait_for', authenticatedUser: options?.authenticatedUser },
+        {
+          refresh: 'wait_for',
+          authenticatedUser: options?.authenticatedUser,
+          executionId,
+          labels,
+        },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
@@ -1966,6 +2052,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           return canProceed ? 'proceed' : 'blocked';
         }
       );
+
+      if (reusedExisting) {
+        return { workflowExecutionId: workflowExecution.id as string, reusedExisting: true };
+      }
 
       if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
         return {
@@ -2008,7 +2098,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     };
 
     const bulkScheduleWorkflow = async (
-      items: Array<{ workflow: WorkflowExecutionEngineModel; context: Record<string, unknown> }>,
+      items: Parameters<BulkScheduleWorkflow>[0],
       originalRequest: KibanaRequest
     ): Promise<BulkScheduleWorkflowResult> => {
       if (items.length === 0) {
@@ -2077,6 +2167,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             }
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
+          const { labels } = this.resolveLabelOptions({
+            labels: item.labels,
+            labelOwnerId: item.labelOwnerId,
+          });
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
             spaceId,
@@ -2084,6 +2178,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             defaultTriggeredBy: 'alert',
             authenticatedUser,
             now,
+            labels,
           });
           ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
           prepared.push({ idx, workflowExecution });
@@ -2548,6 +2643,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       cancelAllActiveWorkflowExecutions,
       resumeWorkflowExecution,
       triggerEvents,
+      updateExecutionLabels: (params: UpdateExecutionLabelsParams) =>
+        updateExecutionLabels(
+          { repository: workflowExecutionRepository, namespaces: this.labelNamespaces },
+          params
+        ),
+      executionRetention: getExecutionRetention(this.config.storage),
       serviceAccountBindings: coreStart.security.serviceAccounts,
       __internalStorage: {
         workflowExecutionsDataClient: this.dataClientBundle.createWorkflowDataClient(),

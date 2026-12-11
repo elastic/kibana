@@ -55,6 +55,11 @@ import {
   type ContinuousThreatHuntTelemetryEventPayloads,
 } from '../workers/continuous_threat_hunt/telemetry';
 
+import {
+  HUNT_LIBRARY_TELEMETRY_EVENT_TYPES,
+  type HuntLibraryTelemetryEventPayloads,
+} from '../hunt_library/telemetry';
+
 export type { AlertZeroEnvelope } from './worker_event_fields';
 
 export interface AlertZeroWorkerInvestigationClosedPayload extends AlertZeroEnvelope {
@@ -89,7 +94,8 @@ export interface AlertZeroTelemetryEventPayloads
     RuleTuningTelemetryEventPayloads,
     RuleCoverageTelemetryEventPayloads,
     ContinuousThreatHuntTelemetryEventPayloads,
-    EndpointAnalysisTelemetryEventPayloads {
+    EndpointAnalysisTelemetryEventPayloads,
+    HuntLibraryTelemetryEventPayloads {
   [ALERTZERO_TELEMETRY_EVENTS.WorkerInvestigationClosed]: AlertZeroWorkerInvestigationClosedPayload;
   [ALERTZERO_TELEMETRY_EVENTS.WorkerInvestigationReopened]: AlertZeroWorkerInvestigationReopenedPayload;
   [ALERTZERO_TELEMETRY_EVENTS.WorkerRunCompleted]: AlertZeroWorkerRunCompletedPayload;
@@ -189,4 +195,5 @@ export const ALERTZERO_TELEMETRY_EVENT_TYPES = [
   ...RULE_COVERAGE_TELEMETRY_EVENT_TYPES,
   ...CONTINUOUS_THREAT_HUNT_TELEMETRY_EVENT_TYPES,
   ...ENDPOINT_ANALYSIS_TELEMETRY_EVENT_TYPES,
+  ...HUNT_LIBRARY_TELEMETRY_EVENT_TYPES,
 ] as const;
