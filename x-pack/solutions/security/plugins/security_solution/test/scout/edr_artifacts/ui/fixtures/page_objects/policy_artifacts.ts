@@ -8,6 +8,7 @@
 import type { Locator, ScoutPage } from '@kbn/scout-security';
 import { euiSelectors } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import type { ConditionEntryField } from '@kbn/securitysolution-utils';
 import { TRUSTED_APP_HASH } from '../artifact_tabs_test_data';
 
 export type PolicyArtifactKind =
@@ -47,6 +48,8 @@ const ARTIFACT_FORM_IDENTITY_FIELDS: Record<
     description: 'endpointExceptions-form-description-input',
   },
 };
+
+const TRUSTED_APPS_CONDITION_PREFIX = 'trustedApps-form-conditionsBuilder-group1';
 
 export type BlocklistOperator = 'is' | 'is one of' | 'Match';
 
@@ -262,6 +265,53 @@ export class PolicyArtifactsPage {
     await this.page.testSubj
       .locator('trustedApps-form-conditionsBuilder-group1-entry0-value')
       .fill(TRUSTED_APP_HASH.toUpperCase());
+  }
+
+  async selectTrustedAppsOs(os: string) {
+    await this.page.components
+      .superSelect('trustedApps-form-osSelectField')
+      .selectOptionByValue(os);
+  }
+
+  /**
+   * Selects the field of one condition entry of the first group. The
+   * Signature option of an OS is only offered once that OS is selected.
+   */
+  async selectTrustedAppsConditionField(entry: number, field: ConditionEntryField) {
+    await this.page.components
+      .superSelect(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-field`)
+      .selectOptionByValue(field);
+  }
+
+  trustedAppsConditionValueInput(entry: number): Locator {
+    return this.page.testSubj.locator(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-value`);
+  }
+
+  /** Types at the end of a condition value with real key presses, keeping what it holds. */
+  async typeInTrustedAppsConditionValue(entry: number, text: string) {
+    const input = this.trustedAppsConditionValueInput(entry);
+    await input.focus();
+    // `End` does not move the caret of a text input on macOS, so place it explicitly.
+    await input.evaluate((element: HTMLInputElement) => {
+      element.setSelectionRange(element.value.length, element.value.length);
+    });
+    await input.pressSequentially(text);
+  }
+
+  async replaceTrustedAppsConditionValue(entry: number, text: string) {
+    const input = this.trustedAppsConditionValueInput(entry);
+    await input.clear();
+    await input.pressSequentially(text);
+  }
+
+  async addTrustedAppsAndCondition() {
+    await this.page.testSubj.locator(`${TRUSTED_APPS_CONDITION_PREFIX}-AndButton`).click();
+  }
+
+  async removeTrustedAppsCondition(entry: number) {
+    await this.page.testSubj
+      .locator(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-remove`)
+      .click();
   }
 
   private async fillEventFiltersForm(name = 'Event filter name') {
