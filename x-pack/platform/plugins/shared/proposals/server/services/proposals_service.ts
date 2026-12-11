@@ -155,6 +155,7 @@ export interface ProposalsServiceDeps {
   analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
+  conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
    * here rather than by the gate workflow, so the attribution the gate used to
@@ -1314,6 +1315,8 @@ export class ProposalsService {
    *
    * `workflowExecutionId` is the original's, because the gate execution is
    * still running and parked — approving the clone resumes that same execution.
+   *
+   * Refuses when the conversation was deleted meanwhile.
    */
   async clone(
     { id, executionError }: CloneProposalParams,
@@ -1347,12 +1350,20 @@ export class ProposalsService {
       );
     }
 
-    const cloneId = uuidv4();
     const { id: _id, ...original } = proposal;
 
     // What the predecessor will carry once the supersession write below lands,
     // resolved here so both documents agree on it.
     const failure = executionError ?? original.executionError;
+
+    if (!(await this.deps.conversationExists(proposal.conversationId))) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was not re-offered: its conversation was deleted. ` +
+          `The action failed: ${failure ?? 'no error recorded'}`
+      );
+    }
+
+    const cloneId = uuidv4();
 
     const document: ProposalDocument = {
       ...original,
