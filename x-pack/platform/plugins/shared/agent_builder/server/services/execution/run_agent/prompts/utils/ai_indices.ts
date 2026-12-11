@@ -32,10 +32,9 @@ export const getAiIndicesInstructions = ({
     return '';
   }
 
-  // Unresolved entries are omitted: the id is not a valid `FROM` target.
+  // Unresolved entries are omitted: the AI Index is not registered in this space, or the caller cannot read it.
   const entries = getResolvedAiIndices(catalog).map(
-    ({ id, esqlTarget, description }) =>
-      `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${description ? ` — ${description}` : ''}`
+    ({ id, description }) => `- Registry ID: \`${id}\`${description ? ` — ${description}` : ''}`
   );
   if (entries.length === 0) {
     return '';

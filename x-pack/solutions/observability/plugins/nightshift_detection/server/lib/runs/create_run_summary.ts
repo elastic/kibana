@@ -51,6 +51,30 @@ const getRunStatus = (result: SummarizedTickResult | undefined): RunStatus => {
   return 'partial';
 };
 
+/** The summary of a tick the `_tick` route refused before the engine ran. */
+export const createRefusedRunSummary = ({
+  runId,
+  spaceId,
+  startedAt,
+  endedAt,
+  error,
+}: {
+  runId: string;
+  spaceId: string;
+  startedAt: number;
+  endedAt: number;
+  error: unknown;
+}): RunSummary => ({
+  '@timestamp': new Date(endedAt).toISOString(),
+  run_id: runId,
+  space_id: spaceId,
+  started_at: new Date(startedAt).toISOString(),
+  duration_ms: endedAt - startedAt,
+  status: 'refused',
+  error: getErrorMessage(error),
+  strategies: [],
+});
+
 /** The summary of one tick; without a `result`, the run threw before it finished and `error` says why. */
 export const createRunSummary = ({
   runId,

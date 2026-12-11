@@ -236,12 +236,7 @@ export function MobileCrashFlyout({
   const { formatNumber, formatDate } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceMobileCrashFlyoutTitle' });
   const labels = CRASH_KIND_LABELS[kind];
-  const { detail, error, refresh } = useMobileCrashGroup(
-    serviceName,
-    fingerprint,
-    group?.type,
-    kind
-  );
+  const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint, kind);
   const latestCrash = detail?.latestCrash ?? null;
   // Once loaded, the header names the crash the body shows, without mixing in the group's fields.
   // A neutral title until there is a crash to name, so a link to a missing group doesn't look like

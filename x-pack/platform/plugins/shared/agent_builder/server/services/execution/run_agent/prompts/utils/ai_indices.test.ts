@@ -85,12 +85,12 @@ describe('getAiIndicesInstructions', () => {
     );
   });
 
-  it('renders each catalog entry with its registry ID, ES|QL target, and description', () => {
+  it('renders each catalog entry with its registry ID and description', () => {
     const instructions = render();
 
     expect(instructions).toContain('Available to this agent:');
     expect(instructions).toContain(
-      '- Registry ID: `elastic`; ES|QL target: sml-main — Summaries of Kibana resources such as dashboards and connectors.'
+      '- Registry ID: `elastic` — Summaries of Kibana resources such as dashboards and connectors.'
     );
   });
 
@@ -102,25 +102,36 @@ describe('getAiIndicesInstructions', () => {
       ],
     });
 
-    expect(instructions).toContain('- Registry ID: `elastic`; ES|QL target: sml-main');
-    expect(instructions).toContain(
-      '- Registry ID: `my-custom`; ES|QL target: ai-index-idx-custom — Support tickets.'
-    );
+    expect(instructions).toContain('- Registry ID: `elastic` — Summaries of Kibana resources');
+    expect(instructions).toContain('- Registry ID: `my-custom` — Support tickets.');
   });
 
-  it('omits entries with no ES|QL target from the available list, keeping the resolved ones', () => {
+  it('leaves the ES|QL targets to the ki-retrieval skill', () => {
+    const instructions = render({
+      catalog: [
+        ...defaultCatalog,
+        { id: 'my-custom', esqlTarget: 'ai-index-idx-custom', description: 'Support tickets.' },
+      ],
+    });
+
+    expect(instructions).not.toContain('ES|QL target');
+    expect(instructions).not.toContain('sml-main');
+    expect(instructions).not.toContain('ai-index-idx-custom');
+  });
+
+  it('omits unresolved entries from the available list, keeping the resolved ones', () => {
     const instructions = render({ catalog: [...defaultCatalog, { id: 'unresolved-custom' }] });
 
     expect(instructions).toContain('Available to this agent:');
-    expect(instructions).toContain('- Registry ID: `elastic`; ES|QL target: sml-main');
+    expect(instructions).toContain('- Registry ID: `elastic` — ');
     expect(instructions).not.toContain('unresolved-custom');
   });
 
-  it('renders both identifiers for an entry without a description', () => {
+  it('renders only the registry ID for an entry without a description', () => {
     const instructions = render({ catalog: [{ id: 'bare-id', esqlTarget: 'bare-target' }] });
 
-    expect(instructions).toContain('- Registry ID: `bare-id`; ES|QL target: bare-target');
-    expect(instructions).not.toContain('bare-target —');
+    expect(instructions).toContain('- Registry ID: `bare-id`\n');
+    expect(instructions).not.toContain('`bare-id` —');
   });
 
   it('points at the ki-retrieval skill for what recall cannot do, after the recall rule', () => {
