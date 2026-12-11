@@ -19,43 +19,51 @@ import type { DashboardSearchResponseBody } from './search';
 import type { DashboardUpdateResponseBody } from './update';
 
 const dashboardCreateDescription =
-  'Creates a new dashboard and returns its ID, full state, and metadata.';
+  'Creates a new dashboard and returns its ID, full state, and metadata.\n' +
+  '\n' +
+  'The only required field is `title`. A request with only a title creates an empty dashboard:\n' +
+  '\n' +
+  '```json\n' +
+  '{\n' +
+  '  "title": "My dashboard"\n' +
+  '}\n' +
+  '```\n';
 
 const dashboardSearchCodeSamples = [
   {
     lang: 'cURL',
-    label: 'Search dashboards - cURL',
+    label: 'Search dashboards',
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?query=web+logs&per_page=10" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
     lang: 'Console',
-    label: 'Search dashboards - Console',
+    label: 'Search dashboards',
     source: 'GET kbn:/api/dashboards?query=web+logs&per_page=10\n',
   },
   {
-    lang: 'cURL_tag_names',
-    label: 'Filter by tag name - cURL',
+    lang: 'cURL',
+    label: 'Filter by tag name',
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?tag_names=Security&tag_names=Observability" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console_tag_names',
-    label: 'Filter by tag name - Console',
+    lang: 'Console',
+    label: 'Filter by tag name',
     source: 'GET kbn:/api/dashboards?tag_names=Security&tag_names=Observability\n',
   },
   {
-    lang: 'cURL_excluded_tag_names',
-    label: 'Exclude by tag name - cURL',
+    lang: 'cURL',
+    label: 'Exclude by tag name',
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?excluded_tag_names=Deprecated" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console_excluded_tag_names',
-    label: 'Exclude by tag name - Console',
+    lang: 'Console',
+    label: 'Exclude by tag name',
     source: 'GET kbn:/api/dashboards?excluded_tag_names=Deprecated\n',
   },
 ];
@@ -63,15 +71,27 @@ const dashboardSearchCodeSamples = [
 const dashboardReadCodeSamples = [
   {
     lang: 'cURL',
-    label: 'Get a dashboard - cURL',
+    label: 'Get a dashboard',
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
     lang: 'Console',
-    label: 'Get a dashboard - Console',
+    label: 'Get a dashboard',
     source: 'GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n',
+  },
+  {
+    lang: 'cURL',
+    label: 'Get a dashboard with unsupported panels',
+    source:
+      'curl -X GET "${KIBANA_URL}/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b" \\\n' +
+      '  -H "Authorization: ApiKey ${API_KEY}"\n',
+  },
+  {
+    lang: 'Console',
+    label: 'Get a dashboard with unsupported panels',
+    source: 'GET kbn:/api/dashboards/edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b\n',
   },
 ];
 
@@ -200,10 +220,10 @@ const dashboardCreateRequestExamples = {
                 data_source: {
                   type: 'esql',
                   query:
-                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                 },
                 x: {
-                  column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                  column: 't',
                 },
                 y: [
                   {
@@ -226,6 +246,8 @@ const dashboardCreateRequestExamples = {
   },
   createDashboardWithSectionsAndControls: {
     summary: 'Create a dashboard with sections and controls',
+    description:
+      'The **Response code** control in `pinned_panels` filters every panel on the dashboard. The **Operating system** control inside the **Key metrics** section filters only the panels in that section.\n',
     value: {
       title: 'Operations overview',
       time_range: {
@@ -244,6 +266,7 @@ const dashboardCreateRequestExamples = {
             values_source: ControlValuesSource.FIELD,
             use_global_filters: true,
             ignore_validations: false,
+            required: false,
             exclude: false,
             exists_selected: false,
             run_past_timeout: false,
@@ -269,6 +292,33 @@ const dashboardCreateRequestExamples = {
               grid: {
                 x: 0,
                 y: 0,
+                w: 24,
+                h: 2,
+              },
+              type: 'options_list_control',
+              config: {
+                title: 'Operating system',
+                data_view_id: '90943e30-9a47-11e8-b64d-95841ca0b247',
+                field_name: 'machine.os.keyword',
+                values_source: ControlValuesSource.FIELD,
+                use_global_filters: true,
+                ignore_validations: false,
+                exclude: false,
+                exists_selected: false,
+                run_past_timeout: false,
+                search_technique: 'prefix',
+                selected_options: [],
+                single_select: false,
+                sort: {
+                  by: '_count',
+                  direction: 'desc',
+                },
+              },
+            },
+            {
+              grid: {
+                x: 0,
+                y: 2,
                 w: 12,
                 h: 5,
               },
@@ -291,7 +341,7 @@ const dashboardCreateRequestExamples = {
             {
               grid: {
                 x: 12,
-                y: 0,
+                y: 2,
                 w: 12,
                 h: 5,
               },
@@ -377,10 +427,10 @@ const dashboardCreateRequestExamples = {
                     data_source: {
                       type: 'esql',
                       query:
-                        'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                        'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                     },
                     x: {
-                      column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      column: 't',
                     },
                     y: [
                       {
@@ -475,10 +525,10 @@ const dashboardUpdateRequestExamples = {
                 data_source: {
                   type: 'esql',
                   query:
-                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                 },
                 x: {
-                  column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                  column: 't',
                 },
                 y: [
                   {
@@ -652,12 +702,12 @@ const dashboardCreateResponseExamples = {
                   data_source: {
                     type: 'esql',
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: 't',
                   },
                   y: [
                     {
@@ -755,10 +805,10 @@ const dashboardCreateResponseExamples = {
 };
 
 const dashboardSearchResponseExamples = {
-  searchDashboardsResponse: {
-    summary: 'Search dashboards response',
+  searchByQueryResponse: {
+    summary: 'Search dashboards',
     description:
-      'Paginated list of dashboard summaries. Each item includes the ID, a subset of dashboard state fields (`title`, `time_range` if set), and metadata. Full panel content is not included - use the GET endpoint to retrieve a specific dashboard.\n',
+      'Paginated list of the dashboards that match `web logs` in their title or description. Each item includes the ID, a subset of dashboard state fields (`title`, and `description`, `tags`, and `time_range` when set), and metadata. Full panel content is not included. To get it, use the GET endpoint with the dashboard ID.\n',
     value: {
       data: [
         {
@@ -776,6 +826,7 @@ const dashboardSearchResponseExamples = {
         {
           id: '7f2a1c40-e83b-11ef-a641-7d5b3f9e1c2a',
           data: {
+            description: 'Response codes and traffic trends from the sample web logs.',
             time_range: {
               from: 'now-7d',
               to: 'now',
@@ -792,6 +843,85 @@ const dashboardSearchResponseExamples = {
       ],
       meta: {
         page: 1,
+        per_page: 10,
+        total: 2,
+      },
+    } satisfies DashboardSearchResponseBody,
+  },
+  searchByTagNameResponse: {
+    summary: 'Filter by tag name',
+    description:
+      'Dashboards that have at least one of the requested tags (`Security` or `Observability`). The `tags` field lists tag IDs, not tag names.\n',
+    value: {
+      data: [
+        {
+          id: '5d9e2b70-f14c-11ef-8c3a-1b6e4d7f2a90',
+          data: {
+            tags: ['b4f1c2d0-a83e-11ef-9e21-6c2d5a7b3f10'],
+            title: 'Security alerts overview',
+          },
+          meta: {
+            created_at: '2026-04-10T09:30:00.000Z',
+            managed: false,
+            updated_at: '2026-04-11T16:05:00.000Z',
+            version: 'WzEwMCwxXQ==',
+          },
+        },
+        {
+          id: '9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72',
+          data: {
+            tags: ['c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10'],
+            title: 'Host metrics',
+          },
+          meta: {
+            created_at: '2026-04-09T11:00:00.000Z',
+            managed: false,
+            updated_at: '2026-04-09T11:00:00.000Z',
+            version: 'Wzk5LDFd',
+          },
+        },
+      ],
+      meta: {
+        page: 1,
+        per_page: 20,
+        total: 2,
+      },
+    } satisfies DashboardSearchResponseBody,
+  },
+  searchExcludingTagNameResponse: {
+    summary: 'Exclude by tag name',
+    description:
+      'Dashboards that do not have the `Deprecated` tag, including dashboards without tags.\n',
+    value: {
+      data: [
+        {
+          id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+          data: {
+            title: 'Web logs overview',
+          },
+          meta: {
+            created_at: '2026-04-13T10:00:00.000Z',
+            managed: false,
+            updated_at: '2026-04-13T10:00:00.000Z',
+            version: 'WzEwMiwxXQ==',
+          },
+        },
+        {
+          id: '9a3f6e20-f22d-11ef-b7d4-3e8c1a5f6b72',
+          data: {
+            tags: ['c8e2d3a1-a83e-11ef-9e21-6c2d5a7b3f10'],
+            title: 'Host metrics',
+          },
+          meta: {
+            created_at: '2026-04-09T11:00:00.000Z',
+            managed: false,
+            updated_at: '2026-04-09T11:00:00.000Z',
+            version: 'Wzk5LDFd',
+          },
+        },
+      ],
+      meta: {
+        page: 1,
         per_page: 20,
         total: 2,
       },
@@ -801,7 +931,7 @@ const dashboardSearchResponseExamples = {
 
 const dashboardReadResponseExamples = {
   getDashboardResponse: {
-    summary: 'Get dashboard response',
+    summary: 'Get a dashboard',
     description: 'The full dashboard state including all panels, options, and metadata.\n',
     value: {
       id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
@@ -913,12 +1043,12 @@ const dashboardReadResponseExamples = {
                   data_source: {
                     type: 'esql',
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: 't',
                   },
                   y: [
                     {
@@ -1007,6 +1137,117 @@ const dashboardReadResponseExamples = {
         updated_at: '2026-04-13T10:00:00.000Z',
         version: 'WzEwMiwxXQ==',
       },
+    } satisfies DashboardReadResponseBody,
+  },
+  getDashboardWithWarningsResponse: {
+    summary: 'Get a dashboard with unsupported panels',
+    description:
+      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the other panels.\n',
+    value: {
+      id: 'edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b',
+      data: {
+        description: "Analyze mock web traffic log data for Elastic's website",
+        options: {
+          auto_apply_filters: true,
+          hide_panel_titles: false,
+          hide_panel_borders: false,
+          use_margins: true,
+          sync_colors: false,
+          sync_tooltips: false,
+          sync_cursor: true,
+        },
+        tags: [],
+        time_range: {
+          from: 'now-7d/d',
+          to: 'now',
+        },
+        title: '[Logs] Web Traffic',
+        panels: [
+          {
+            grid: {
+              x: 24,
+              y: 0,
+              w: 12,
+              h: 7,
+            },
+            config: {
+              type: 'metric',
+              title: '',
+              sampling: 1,
+              ignore_global_filters: false,
+              data_source: {
+                type: 'esql',
+                query:
+                  'FROM kibana_sample_data_logs | STATS COUNT(*) | RENAME `COUNT(*)` as `Visits`',
+              },
+              styling: {
+                primary: {
+                  position: 'bottom',
+                  labels: {
+                    alignment: 'left',
+                  },
+                  value: {
+                    alignment: 'right',
+                    sizing: 'auto',
+                  },
+                },
+              },
+              metrics: [
+                {
+                  column: 'Visits',
+                  type: 'primary',
+                  color: {
+                    type: 'auto',
+                  },
+                },
+              ],
+            },
+            id: 'bb94016e-f4a6-49ca-87a9-296a2869d570',
+            type: 'vis',
+          },
+        ],
+        pinned_panels: [],
+      },
+      meta: {
+        created_at: '2026-04-13T10:00:00.000Z',
+        managed: false,
+        updated_at: '2026-04-13T10:00:00.000Z',
+        version: 'WzEwMywxXQ==',
+      },
+      warnings: [
+        {
+          type: 'dropped_panel',
+          message:
+            'Panel schema not available for panel type: map. Panels without schemas are not supported by dashboard REST endpoints',
+          panel_type: 'map',
+          panel_config: {
+            isLayerTOCOpen: false,
+            hiddenLayers: [],
+            mapCenter: {
+              lat: 42.27716,
+              lon: -79.65993,
+              zoom: 4.33,
+            },
+            openTOCDetails: [],
+            mapBuffer: {
+              minLon: -101.25,
+              minLat: 31.95216,
+              maxLon: -56.25,
+              maxLat: 48.9225,
+            },
+            savedObjectId: 'de71f4f0-1902-11e9-919b-ffe5949a18d2',
+          },
+        },
+        {
+          type: 'dropped_panel',
+          message:
+            'Panel schema not available for panel type: legacy_vis. Panels without schemas are not supported by dashboard REST endpoints',
+          panel_type: 'legacy_vis',
+          panel_config: {
+            savedObjectId: '7cbd2350-2223-11e8-b802-5bcf64c2cfb4',
+          },
+        },
+      ],
     } satisfies DashboardReadResponseBody,
   },
 };
@@ -1152,12 +1393,12 @@ const dashboardUpdateResponseExamples = {
                   data_source: {
                     type: 'esql',
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY t = BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: 't',
                   },
                   y: [
                     {

@@ -32,6 +32,7 @@ import {
 import {
   DEFAULT_LABELED_PROFILE_NAMES,
   LABELED_PROFILE_NAMES,
+  isConvertedProfileName,
   isManagedProfile,
 } from '../../../common/profiles';
 import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
@@ -83,6 +84,18 @@ const getLabeledOrder = (type: BoostProfileType, profileName: string): number =>
   return index === -1 ? Number.MAX_SAFE_INTEGER : index;
 };
 
+const hasManagedProfileCopy = (name: string): boolean => {
+  const message = getLabeledProfileMessage(name);
+  return Boolean(message?.label && message.description);
+};
+
+const isManagedProfileCard = (profile: BoostProfile): boolean =>
+  isManagedProfile(profile) && hasManagedProfileCopy(profile.name);
+
+const isCustomDropdownProfile = (profile: BoostProfile): boolean =>
+  !isManagedProfileCard(profile) &&
+  (!isManagedProfile(profile) || isConvertedProfileName(profile.name));
+
 export const ProjectDefaultFlyout = ({
   type,
   ruleName,
@@ -101,9 +114,9 @@ export const ProjectDefaultFlyout = ({
     const profilesOfType = profiles.filter((profile) => profile.type === type);
     return {
       managedProfiles: profilesOfType
-        .filter(isManagedProfile)
+        .filter(isManagedProfileCard)
         .sort((a, b) => getLabeledOrder(type, a.name) - getLabeledOrder(type, b.name)),
-      customProfiles: profilesOfType.filter((profile) => !isManagedProfile(profile)),
+      customProfiles: profilesOfType.filter(isCustomDropdownProfile),
     };
   }, [profiles, type]);
 
@@ -163,6 +176,9 @@ export const ProjectDefaultFlyout = ({
           <EuiFlexGroup direction="column" gutterSize="m">
             {managedProfiles.map(({ name }) => {
               const message = getLabeledProfileMessage(name);
+              if (!message) {
+                return null;
+              }
               return (
                 <EuiFlexItem key={name} grow={false}>
                   <EuiCheckableCard
@@ -186,7 +202,7 @@ export const ProjectDefaultFlyout = ({
                           responsive={false}
                         >
                           <EuiFlexItem component="span" grow={false}>
-                            <strong>{message?.label ?? name}</strong>
+                            <strong>{message.label}</strong>
                           </EuiFlexItem>
                           {name === DEFAULT_LABELED_PROFILE_NAMES[type] ? (
                             <EuiFlexItem component="span" grow={false}>
@@ -196,12 +212,8 @@ export const ProjectDefaultFlyout = ({
                             </EuiFlexItem>
                           ) : null}
                         </EuiFlexGroup>
-                        {message ? (
-                          <>
-                            <EuiSpacer size="xs" />
-                            <EuiText size="xs">{message.description}</EuiText>
-                          </>
-                        ) : null}
+                        <EuiSpacer size="xs" />
+                        <EuiText size="xs">{message.description}</EuiText>
                       </>
                     }
                     data-test-subj={`searchBoostProjectDefaultOption-${name}`}

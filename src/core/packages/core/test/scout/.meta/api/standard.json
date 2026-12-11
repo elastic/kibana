@@ -1,5 +1,5 @@
 {
-  "sha1": "b756bed23b3025206bbe83827a6c184217f80d31",
+  "sha1": "c0175985bac01666a13b4284802ae5ef75d7671d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -343,6 +343,19 @@
       }
     },
     {
+      "id": "5eb07c12a1c42b6-758fd93e2449608",
+      "title": "status page without credentials renders the anonymous core app instead of redirecting to login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status_page_anonymous.spec.ts",
+        "line": 16,
+        "column": 97
+      }
+    },
+    {
       "id": "26d01d6e2740e1e-ab33734347ca58f",
       "title": "kibana status api returns version, status and metrics fields",
       "expectedStatus": "passed",
@@ -363,8 +376,8 @@
       }
     },
     {
-      "id": "26d01d6e2740e1e-872c3803747abcc",
-      "title": "kibana status api returns at least the overall status level to a viewer",
+      "id": "26d01d6e2740e1e-033955f329ca2f4",
+      "title": "kibana status api returns at least the overall status level without credentials",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -380,6 +393,26 @@
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
         "line": 58,
         "column": 12
+      }
+    },
+    {
+      "id": "26d01d6e2740e1e-872c3803747abcc",
+      "title": "kibana status api returns at least the overall status level to a viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
+        "line": 75,
+        "column": 23
       }
     },
     {

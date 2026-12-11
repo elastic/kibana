@@ -153,17 +153,18 @@ const eligibleStreamsRoute = createServerRoute({
       intervalHours,
     });
 
+    const now = Date.now();
+    const start = now - lookbackHours * 3_600_000;
+
     const availableSlots = Math.max(0, maxStreams - alreadyRunning.length);
     const { toSchedule, skipped, unsupported } = await selectSupportedCandidates({
       candidates,
       availableSlots,
       viewNames: new Map(sources.map(({ id, view_name: viewName }) => [id, viewName])),
+      window: { start, end: now },
       esClient: streamDataEsClient,
       logger: logger.get('continuous_onboarding', 'eligible'),
     });
-
-    const now = Date.now();
-    const start = now - lookbackHours * 3_600_000;
 
     const revisions = new Map(sources.map((source) => [source.id, source.esql_updated_at]));
     return {

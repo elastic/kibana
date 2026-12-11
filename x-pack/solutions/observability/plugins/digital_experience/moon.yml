@@ -18,6 +18,10 @@ project:
   sourceRoot: x-pack/solutions/observability/plugins/digital_experience
 dependsOn:
   - '@kbn/actions-plugin'
+  - '@kbn/alerting-v2-constants'
+  - '@kbn/alerting-v2-plugin'
+  - '@kbn/alerting-v2-schemas'
+  - '@kbn/alerting-v2-utils'
   - '@kbn/apm-data-access-plugin'
   - '@kbn/apm-types'
   - '@kbn/apm-types-shared'
@@ -38,6 +42,8 @@ dependsOn:
   - '@kbn/core-ui-settings-common'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/config-schema'
+  - '@kbn/crypto-browser'
+  - '@kbn/connector-specs'
   - '@kbn/css-utils'
   - '@kbn/dashboard-plugin'
   - '@kbn/data-plugin'
@@ -67,7 +73,10 @@ dependsOn:
   - '@kbn/observability-shared-plugin'
   - '@kbn/react-hooks'
   - '@kbn/rison'
+  - '@kbn/session-replay-player'
   - '@kbn/share-plugin'
+  - '@kbn/cps'
+  - '@kbn/cps-utils'
   - '@kbn/shared-ux-column-presets'
   - '@kbn/shared-ux-link-redirect-app'
   - '@kbn/ui-callout'
@@ -79,6 +88,7 @@ dependsOn:
   - '@kbn/security-plugin-types-server'
   - '@kbn/task-manager-plugin'
   - '@kbn/timerange'
+  - '@kbn/triggers-actions-ui-plugin'
   - '@kbn/typed-react-router-config'
   - '@kbn/unified-search-plugin'
   - '@kbn/utility-types'
@@ -89,11 +99,15 @@ dependsOn:
   - '@kbn/workflows-management-plugin'
   - '@kbn/zod'
   - '@kbn/core-test-helpers-deprecations-getters'
+  - '@kbn/core-saved-objects-server'
+  - '@kbn/logging-mocks'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

@@ -12,23 +12,38 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import type { SessionsSettings } from '../../../common/sessions';
+import { SESSIONS_RETENTION_TASK_ID, type SessionsSettings } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { checkSessionsPrivileges } from './sessions_privileges';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
 import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
 import { createSessionsIndex, putSessionsIndexTemplate } from './sessions_index';
 import { SESSIONS_PLATFORMS, type SessionsPlatform } from './sessions_platforms';
+import { scheduleSessionsRetentionTask } from './sessions_retention_task';
 import { scheduleSessionsTask } from './sessions_task';
 
-const forEachPlatform = async (
-  platforms: readonly SessionsPlatform[],
-  run: (platform: SessionsPlatform) => Promise<unknown>
-) => {
-  for (const platform of platforms) {
-    await run(platform);
+/**
+ * Waits for all of them, and throws the first failure only then: enabling again repeats what a
+ * failed step left done, and a retry made right away never overlaps with work still going on.
+ */
+const settleAll = async (work: ReadonlyArray<Promise<unknown>>) => {
+  const results = await Promise.allSettled(work);
+  const failed = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  );
+  if (failed) {
+    throw failed.reason;
   }
 };
+
+/**
+ * Runs a step for every platform at once: they share nothing, and the user waits for each round
+ * trip to Elasticsearch and Task Manager while sessions are set up.
+ */
+const forEachPlatform = (
+  platforms: readonly SessionsPlatform[],
+  run: (platform: SessionsPlatform) => Promise<unknown>
+) => settleAll(platforms.map(run));
 
 /** The steps of enabling sessions after the privilege checks, in order. */
 export const SESSIONS_ENABLE_STEPS = ['credentials', 'template', 'index', 'task'] as const;
@@ -126,22 +141,34 @@ export const enableSessions = async ({
     }
   });
   await step('template', () =>
-    forEachPlatform(platforms, (platform) =>
-      putSessionsIndexTemplate(esClient.asInternalUser, platform)
-    )
+    forEachPlatform(platforms, async (platform) => {
+      await putSessionsIndexTemplate(esClient.asInternalUser, platform);
+      for (const companion of platform.companions) {
+        await putSessionsIndexTemplate(esClient.asInternalUser, companion);
+      }
+    })
   );
   await step('index', () =>
-    forEachPlatform(platforms, (platform) => createSessionsIndex(esClient.asCurrentUser, platform))
+    forEachPlatform(platforms, async (platform) => {
+      await createSessionsIndex(esClient.asCurrentUser, platform);
+      for (const companion of platform.companions) {
+        await createSessionsIndex(esClient.asCurrentUser, companion);
+      }
+    })
   );
   await step('task', async () => {
-    await forEachPlatform(platforms, (platform) =>
-      scheduleSessionsTask({ platform, taskManager, request, settings })
-    );
+    await settleAll([
+      forEachPlatform(platforms, (platform) =>
+        scheduleSessionsTask({ platform, taskManager, request, settings })
+      ),
+      // One task deletes for every platform, so it is granted a key whichever is being set up.
+      scheduleSessionsRetentionTask({ taskManager, request }),
+    ]);
     // A task that was turned off keeps its checkpoint, so it carries on from where it stopped.
     const {
       errors: [failure],
     } = await taskManager.bulkEnable(
-      platforms.map(({ taskId }) => taskId),
+      [...platforms.map(({ taskId }) => taskId), SESSIONS_RETENTION_TASK_ID],
       false,
       { request }
     );

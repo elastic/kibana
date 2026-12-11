@@ -10,6 +10,8 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiHealth,
   EuiLoadingSpinner,
   EuiPanel,
@@ -44,6 +46,7 @@ import { OverviewFilterPills } from '../../application_details/otel_overview/com
 import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
 import { ScheduleReportButton } from '../scheduled/schedule_report_button';
 import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
+import { DownloadScorecardPdfButton } from './download_scorecard_pdf_button';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
 import { useScorecardReport } from './use_scorecard_report';
 
@@ -291,19 +294,29 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         onRefresh={refresh}
         formatters={formatters}
         actions={
-          canSchedule && isWorkflowsAvailable ? (
-            <ScheduleReportButton
-              serviceName={serviceName}
-              reportType="scorecard"
-              environment={environment}
-              environments={environments}
-              filters={searchParams.filters}
-              kuery={searchParams.kuery}
-              filterOptions={filterOptions}
-              dataTestSubj="digitalExperienceScorecardSchedule"
-              ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
-            />
-          ) : undefined
+          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <DownloadScorecardPdfButton
+                serviceName={serviceName}
+                isDisabled={isLoading || Boolean(error) || !response}
+              />
+            </EuiFlexItem>
+            {canSchedule && isWorkflowsAvailable && (
+              <EuiFlexItem grow={false}>
+                <ScheduleReportButton
+                  serviceName={serviceName}
+                  reportType="scorecard"
+                  environment={environment}
+                  environments={environments}
+                  filters={searchParams.filters}
+                  kuery={searchParams.kuery}
+                  filterOptions={filterOptions}
+                  dataTestSubj="digitalExperienceScorecardSchedule"
+                  ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         }
       />
       {hasActiveFilters && (

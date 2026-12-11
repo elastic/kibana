@@ -9,6 +9,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import type { FileJSON } from '../../../common';
+import { FILES_BULK_DELETE_MAX_IDS } from '../../../common';
 import type { TestEnvironmentUtils } from '../../test_utils';
 import { setupIntegrationEnvironment } from '../../test_utils';
 import type { rt } from '../file_kind/create';
@@ -312,6 +313,16 @@ describe('File HTTP API', () => {
         expect(response.files).toHaveLength(2);
         expect(response.files.find((file: FileJSON) => file.id === file1.id)).toBeUndefined();
       }
+    });
+
+    it('rejects requests with more than the maximum number of IDs', async () => {
+      const ids = Array.from({ length: FILES_BULK_DELETE_MAX_IDS + 1 }, (_, i) => `file-${i}`);
+
+      await request
+        .delete(root, `/api/files/blobs`)
+        .set('x-elastic-internal-origin', 'files-test')
+        .send({ ids })
+        .expect(400);
     });
   });
 
