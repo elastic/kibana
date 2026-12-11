@@ -15,18 +15,20 @@ import type { SavedObjectsDeleteOptions } from '@kbn/core-saved-objects-api-serv
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
-import { getExpectedVersionProperties } from './utils';
-import type { PreflightCheckNamespacesResult } from './helpers';
+import { createStaleWriteConflictError } from './utils';
+import type { PreflightCheckNamespacesResult, RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
 export interface PerformDeleteParams<T = unknown> {
   type: string;
   id: string;
   options: SavedObjectsDeleteOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performDelete = async <T>(
-  { type, id, options }: PerformDeleteParams<T>,
+  { type, id, options, auditScope }: PerformDeleteParams<T>,
   {
     registry,
     helpers,
@@ -38,7 +40,7 @@ export const performDelete = async <T>(
     mappings,
   }: ApiExecutionContext
 ): Promise<{}> => {
-  const { common: commonHelper, preflight: preflightHelper } = helpers;
+  const { common: commonHelper, preflight: preflightHelper, ols: olsHelper } = helpers;
   const { securityExtension } = extensions;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
 
@@ -73,6 +75,7 @@ export const performDelete = async <T>(
     await securityExtension?.authorizeDelete({
       namespace,
       object: { type, id, name, accessControl },
+      auditScope,
     });
   }
 
@@ -92,6 +95,20 @@ export const performDelete = async <T>(
     ) {
       throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
     }
+
+    // RBAC decided above. OLS decides before the multiple-spaces error below, which would
+    // otherwise show that a hidden object exists.
+    const olsDecisions = await olsHelper.authorize(
+      'delete',
+      namespace,
+      [{ type, id, source: preflightResult.rawDocSource?._source }],
+      auditScope
+    );
+    const olsError = olsHelper.getError(olsDecisions, { type, id });
+    if (olsError) {
+      throw olsError;
+    }
+
     const existingNamespaces = preflightResult.savedObjectNamespaces ?? [];
     if (
       !force &&
@@ -103,15 +120,34 @@ export const performDelete = async <T>(
     }
   }
 
-  const { body, statusCode, headers } = await client.delete(
-    {
-      id: rawId,
-      index: commonHelper.getIndexForType(type),
-      ...getExpectedVersionProperties(undefined),
-      refresh,
-    },
-    { ignore: [404], meta: true }
-  );
+  // With OLS, the delete is bound to the document it checked, so that a concurrent access change
+  // returns a conflict instead of a delete with revoked access.
+  const { versionProperties, isBound } = olsHelper.getWriteVersion({
+    type,
+    id,
+    document: preflightResult?.rawDocSource,
+    version: undefined,
+    keepsAcl: false,
+  });
+
+  // Every decision is made, so the held audit events are written before the delete runs.
+  auditScope.commit();
+
+  const { body, statusCode, headers } = await client
+    .delete(
+      {
+        id: rawId,
+        index: commonHelper.getIndexForType(type),
+        ...versionProperties,
+        refresh,
+      },
+      { ignore: [404], meta: true }
+    )
+    .catch((error) => {
+      throw isBound && SavedObjectsErrorHelpers.isConflictError(error)
+        ? createStaleWriteConflictError(type, id)
+        : error;
+    });
 
   if (isNotFoundFromUnsupportedServer({ statusCode, headers })) {
     throw SavedObjectsErrorHelpers.createGenericNotFoundEsUnavailableError(type, id);

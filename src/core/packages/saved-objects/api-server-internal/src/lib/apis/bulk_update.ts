@@ -25,6 +25,7 @@ import {
 } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING, SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { encodeVersion } from '@kbn/core-saved-objects-base-server-internal';
+import type { AclObjectDecision } from '@kbn/ols';
 import {
   isLeft,
   isRight,
@@ -38,19 +39,22 @@ import {
 } from '@kbn/core-saved-objects-api-server';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import {
+  createStaleWriteConflictError,
   getBulkOperationError,
   getCurrentTime,
-  getExpectedVersionProperties,
   isMgetDoc,
   rawDocExistsInNamespace,
   getSavedObjectFromSource,
   mergeForUpdate,
 } from './utils';
+import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
 export interface PerformUpdateParams<T = unknown> {
   objects: Array<SavedObjectsBulkUpdateObject<T>>;
   options: SavedObjectsBulkUpdateOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 type DocumentToSave = Record<string, unknown>;
@@ -81,7 +85,7 @@ type ExpectedBulkUpdateResult = Either<
 >;
 
 export const performBulkUpdate = async <T>(
-  { objects, options }: PerformUpdateParams<T>,
+  { objects, options, auditScope }: PerformUpdateParams<T>,
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsBulkUpdateResponse<T>> => {
   const {
@@ -90,6 +94,7 @@ export const performBulkUpdate = async <T>(
     migration: migrationHelper,
     user: userHelper,
     validation: validationHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const { migrationVersionCompatibility } = options;
@@ -228,6 +233,7 @@ export const performBulkUpdate = async <T>(
   const authorizationResult = await securityExtension?.authorizeBulkUpdate({
     namespace,
     objects: authObjects,
+    auditScope,
   });
 
   const inaccessibleObjects = authorizationResult?.inaccessibleObjects
@@ -240,158 +246,214 @@ export const performBulkUpdate = async <T>(
     'bulk_update'
   );
 
+  const authorizedResults = expectedAuthorizedResults ?? expectedBulkGetResults;
+
+  /**
+   * Returns the document read for an object, when it exists in the object's space.
+   */
+  const getFoundDocument = ({
+    type,
+    esRequestIndex,
+    objectNamespace,
+  }: {
+    type: string;
+    esRequestIndex: number;
+    objectNamespace?: string;
+  }) => {
+    const indexFound = bulkGetResponse?.statusCode !== 404;
+    const actualResult = indexFound ? bulkGetResponse?.body.docs[esRequestIndex] : undefined;
+    const docFound = indexFound && isMgetDoc(actualResult) && actualResult.found;
+    if (
+      !docFound ||
+      (registry.isMultiNamespace(type) &&
+        !rawDocExistsInNamespace(
+          registry,
+          actualResult as SavedObjectsRawDoc,
+          getNamespaceId(objectNamespace)
+        ))
+    ) {
+      return undefined;
+    }
+    return actualResult as SavedObjectsRawDoc;
+  };
+
+  // RBAC decided above. OLS then decides each object found in its space, so that recovery and
+  // audit events use that space. An object the caller cannot view is reported as missing.
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
+  for (const { value } of authorizedResults.filter(isRight)) {
+    const document = getFoundDocument(value);
+    if (document) {
+      const space = getNamespaceId(value.objectNamespace);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
+      olsObjects.push({ type: value.type, id: value.id, source: document._source });
+      olsObjectsBySpace.set(space, olsObjects);
+    }
+  }
+  const olsDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('edit', space, olsObjects, auditScope);
+    for (const [key, decision] of decisions) {
+      olsDecisions.set(key, decision);
+    }
+  }
+
   let bulkUpdateRequestIndexCounter = 0;
   const bulkUpdateParams: object[] = [];
+  /** The request indexes of the updates that are bound to the document they read. */
+  const boundRequestIndexes = new Set<number>();
 
   const expectedBulkUpdateResults = await Promise.all(
-    (expectedAuthorizedResults ?? expectedBulkGetResults).map<Promise<ExpectedBulkUpdateResult>>(
-      async (expectedBulkGetResult) => {
-        if (isLeft(expectedBulkGetResult)) {
-          return expectedBulkGetResult;
-        }
+    authorizedResults.map<Promise<ExpectedBulkUpdateResult>>(async (expectedBulkGetResult) => {
+      if (isLeft(expectedBulkGetResult)) {
+        return expectedBulkGetResult;
+      }
 
-        const {
-          esRequestIndex,
+      const { id, type, version, documentToSave, objectNamespace, mergeAttributes } =
+        expectedBulkGetResult.value;
+
+      const actualResult = getFoundDocument(expectedBulkGetResult.value);
+      const isMultiNS = registry.isMultiNamespace(type);
+
+      if (!actualResult) {
+        return left({
           id,
           type,
-          version,
-          documentToSave,
-          objectNamespace,
-          mergeAttributes,
-        } = expectedBulkGetResult.value;
-
-        const versionProperties = getExpectedVersionProperties(version);
-        const indexFound = bulkGetResponse?.statusCode !== 404;
-        const actualResult = indexFound ? bulkGetResponse?.body.docs[esRequestIndex] : undefined;
-        const docFound = indexFound && isMgetDoc(actualResult) && actualResult.found;
-        const isMultiNS = registry.isMultiNamespace(type);
-
-        if (
-          !docFound ||
-          (isMultiNS &&
-            !rawDocExistsInNamespace(
-              registry,
-              actualResult as SavedObjectsRawDoc,
-              getNamespaceId(objectNamespace)
-            ))
-        ) {
-          return left({
-            id,
-            type,
-            error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
-          });
-        }
-
-        let savedObjectNamespace: string | undefined;
-        let savedObjectNamespaces: string[] | undefined;
-
-        if (isMultiNS) {
-          // @ts-expect-error MultiGetHit is incorrectly missing _id, _source
-          savedObjectNamespaces = actualResult!._source.namespaces ?? [
-            // @ts-expect-error MultiGetHit is incorrectly missing _id, _source
-            SavedObjectsUtils.namespaceIdToString(actualResult!._source.namespace),
-          ];
-        } else if (registry.isSingleNamespace(type)) {
-          // if `objectNamespace` is undefined, fall back to `options.namespace`
-          savedObjectNamespace = getNamespaceId(objectNamespace);
-        }
-
-        // The update rewrites the whole document, so it keeps the stored ACL.
-        const document = getSavedObjectFromSource<T>(
-          registry,
-          type,
-          id,
-          actualResult as SavedObjectsRawDoc,
-          { migrationVersionCompatibility, includeAcl: true }
-        );
-
-        let migrated: SavedObject<T>;
-        try {
-          migrated = migrationHelper.migrateStorageDocument(document) as SavedObject<T>;
-        } catch (migrateStorageDocError) {
-          throw SavedObjectsErrorHelpers.decorateGeneralError(
-            migrateStorageDocError,
-            'Failed to migrate document to the latest version.'
-          );
-        }
-
-        const typeDefinition = registry.getType(type)!;
-
-        const encryptedUpdatedAttributes = await encryptionHelper.optionallyEncryptAttributes(
-          type,
-          id,
-          objectNamespace || namespace,
-          documentToSave[type]
-        );
-
-        const updatedAttributes = mergeAttributes
-          ? mergeForUpdate({
-              targetAttributes: {
-                ...(migrated!.attributes as Record<string, unknown>),
-              },
-              updatedAttributes: encryptedUpdatedAttributes,
-              typeMappings: typeDefinition.mappings,
-            })
-          : encryptedUpdatedAttributes;
-
-        const migratedUpdatedSavedObjectDoc = migrationHelper.migrateInputDocument({
-          ...migrated!,
-          id,
-          type,
-          ...(savedObjectNamespace && { namespace: savedObjectNamespace }),
-          ...(savedObjectNamespaces && { namespaces: savedObjectNamespaces }),
-          attributes: updatedAttributes,
-          updated_at: time,
-          updated_by: updatedBy,
-          ...(migrated.accessControl ? { accessControl: migrated.accessControl } : {}),
-          ...(Array.isArray(documentToSave.references) && {
-            references: documentToSave.references,
-          }),
+          error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
         });
+      }
 
-        try {
-          validationHelper.validateObjectForUpdate(
-            type,
-            migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
-          );
-        } catch (error) {
-          return left({ id, type, error: errorContent(error) });
-        }
+      const olsError = olsHelper.getError(olsDecisions, { type, id });
+      if (olsError) {
+        return left({ id, type, error: errorContent(olsError) });
+      }
 
-        const updatedMigratedDocumentToSave = serializer.savedObjectToRaw(
+      // With OLS, or when the update keeps a stored ACL, the update is bound to the document it
+      // read, so that it never writes back access that was changed in between.
+      let writeVersion;
+      try {
+        writeVersion = olsHelper.getWriteVersion({
+          type,
+          id,
+          document: actualResult,
+          version,
+          keepsAcl: true,
+        });
+      } catch (error) {
+        return left({ id, type, error: errorContent(error) });
+      }
+
+      let savedObjectNamespace: string | undefined;
+      let savedObjectNamespaces: string[] | undefined;
+
+      if (isMultiNS) {
+        savedObjectNamespaces = actualResult._source.namespaces ?? [
+          SavedObjectsUtils.namespaceIdToString(actualResult._source.namespace),
+        ];
+      } else if (registry.isSingleNamespace(type)) {
+        // if `objectNamespace` is undefined, fall back to `options.namespace`
+        savedObjectNamespace = getNamespaceId(objectNamespace);
+      }
+
+      // The update rewrites the whole document, so it keeps the stored ACL.
+      const document = getSavedObjectFromSource<T>(registry, type, id, actualResult, {
+        migrationVersionCompatibility,
+        includeAcl: true,
+      });
+
+      let migrated: SavedObject<T>;
+      try {
+        migrated = migrationHelper.migrateStorageDocument(document) as SavedObject<T>;
+      } catch (migrateStorageDocError) {
+        throw SavedObjectsErrorHelpers.decorateGeneralError(
+          migrateStorageDocError,
+          'Failed to migrate document to the latest version.'
+        );
+      }
+
+      const typeDefinition = registry.getType(type)!;
+
+      const encryptedUpdatedAttributes = await encryptionHelper.optionallyEncryptAttributes(
+        type,
+        id,
+        objectNamespace || namespace,
+        documentToSave[type]
+      );
+
+      const updatedAttributes = mergeAttributes
+        ? mergeForUpdate({
+            targetAttributes: {
+              ...(migrated!.attributes as Record<string, unknown>),
+            },
+            updatedAttributes: encryptedUpdatedAttributes,
+            typeMappings: typeDefinition.mappings,
+          })
+        : encryptedUpdatedAttributes;
+
+      const migratedUpdatedSavedObjectDoc = migrationHelper.migrateInputDocument({
+        ...migrated!,
+        id,
+        type,
+        ...(savedObjectNamespace && { namespace: savedObjectNamespace }),
+        ...(savedObjectNamespaces && { namespaces: savedObjectNamespaces }),
+        attributes: updatedAttributes,
+        updated_at: time,
+        updated_by: updatedBy,
+        ...(migrated.accessControl ? { accessControl: migrated.accessControl } : {}),
+        ...(Array.isArray(documentToSave.references) && {
+          references: documentToSave.references,
+        }),
+      });
+
+      try {
+        validationHelper.validateObjectForUpdate(
+          type,
           migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
         );
-
-        const namespaces =
-          savedObjectNamespaces ?? (savedObjectNamespace ? [savedObjectNamespace] : []);
-
-        const expectedResult = {
-          type,
-          id,
-          namespaces,
-          esRequestIndex: bulkUpdateRequestIndexCounter++,
-          documentToSave: expectedBulkGetResult.value.documentToSave,
-          rawMigratedUpdatedDoc: updatedMigratedDocumentToSave,
-          migrationVersionCompatibility,
-        };
-
-        bulkUpdateParams.push(
-          {
-            index: {
-              _id: serializer.generateRawId(getNamespaceId(objectNamespace), type, id),
-              _index: commonHelper.getIndexForType(type),
-              ...versionProperties,
-            },
-          },
-          updatedMigratedDocumentToSave._source
-        );
-
-        return right(expectedResult);
+      } catch (error) {
+        return left({ id, type, error: errorContent(error) });
       }
-    )
+
+      const updatedMigratedDocumentToSave = serializer.savedObjectToRaw(
+        migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
+      );
+
+      const namespaces =
+        savedObjectNamespaces ?? (savedObjectNamespace ? [savedObjectNamespace] : []);
+
+      const updateRequestIndex = bulkUpdateRequestIndexCounter++;
+      if (writeVersion.isBound) {
+        boundRequestIndexes.add(updateRequestIndex);
+      }
+      const expectedResult = {
+        type,
+        id,
+        namespaces,
+        esRequestIndex: updateRequestIndex,
+        documentToSave: expectedBulkGetResult.value.documentToSave,
+        rawMigratedUpdatedDoc: updatedMigratedDocumentToSave,
+        migrationVersionCompatibility,
+      };
+
+      bulkUpdateParams.push(
+        {
+          index: {
+            _id: serializer.generateRawId(getNamespaceId(objectNamespace), type, id),
+            _index: commonHelper.getIndexForType(type),
+            ...writeVersion.versionProperties,
+          },
+        },
+        updatedMigratedDocumentToSave._source
+      );
+
+      return right(expectedResult);
+    })
   );
 
   const { refresh = DEFAULT_REFRESH_SETTING } = options;
+
+  // Every decision is made, so the held audit events are written before the updates run.
+  auditScope.commit();
+
   const bulkUpdateResponse = bulkUpdateParams.length
     ? await client.bulk({
         refresh,
@@ -414,7 +476,10 @@ export const performBulkUpdate = async <T>(
       const response = bulkUpdateResponse?.items[esRequestIndex] ?? {};
       const rawResponse = Object.values(response)[0] as any;
 
-      const error = getBulkOperationError(type, id, rawResponse);
+      const error =
+        rawResponse?.status === 409 && boundRequestIndexes.has(esRequestIndex)
+          ? errorContent(createStaleWriteConflictError(type, id))
+          : getBulkOperationError(type, id, rawResponse);
       if (error) {
         return { type, id, error };
       }

@@ -17,11 +17,14 @@ jest.mock('./utils/find_shared_origin_objects', () => ({
 
 import type { estypes } from '@elastic/elasticsearch';
 import { esql } from '@elastic/esql';
-import { buildAclReadFilter } from '@kbn/ols';
+import { buildAclReadFilter, type Acl } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { LEGACY_URL_ALIAS_TYPE } from '@kbn/core-saved-objects-base-server-internal';
+import {
+  LEGACY_URL_ALIAS_TYPE,
+  encodeHitVersion,
+} from '@kbn/core-saved-objects-base-server-internal';
 import {
   SavedObjectsErrorHelpers,
   isSavedObjectErrorResult,
@@ -52,6 +55,17 @@ const OWNER = { type: 'user', id: 'u_owner' };
 const PRIVATE_ACL = { version: 1, owner: OWNER, general: { access: 'none' }, entries: [] };
 /** Everybody can view and use the object. */
 const RUN_ONLY_ACL = { version: 1, owner: OWNER, general: { access: 'use' }, entries: [] };
+/** Everybody can view, use, edit, and delete the object. */
+const PUBLIC_ACL = { version: 1, owner: OWNER, general: { access: 'edit' }, entries: [] };
+/** The ACL that the OLS extension creates for a new object in these tests. */
+const INITIAL_ACL: Acl = {
+  version: 1,
+  owner: { type: 'user', id: 'u_creator' },
+  general: { access: 'none' },
+  entries: [],
+};
+/** A caller's version of another document than the one the repository read. */
+const STALE_VERSION = encodeHitVersion({ _seq_no: 4, _primary_term: 2 });
 
 const createRawDoc = (
   type: string,
@@ -72,6 +86,22 @@ const createRawDoc = (
   },
 });
 
+const notFoundDoc = (type: string, id: string) => ({
+  found: false,
+  _id: `${type}:${id}`,
+  _index: INDEX,
+});
+
+const writeResponse = (type: string, id: string): estypes.WriteResponseBase => ({
+  _id: `${type}:${id}`,
+  _index: INDEX,
+  _version: 2,
+  _shards: { total: 1, successful: 1, failed: 0 },
+  result: 'created',
+  _seq_no: 6,
+  _primary_term: 2,
+});
+
 const reference = (type: string, id: string) => ({ type, id, name: `ref-${id}` });
 
 /** Returns the ID and error status code, if any, of each bulk result. */
@@ -81,7 +111,7 @@ const getStatusCodes = (results: Array<Parameters<typeof isSavedObjectErrorResul
     isSavedObjectErrorResult(result) ? result.error.statusCode : undefined,
   ]);
 
-describe('object-level security in repository reads', () => {
+describe('object-level security in the repository', () => {
   let client: ReturnType<typeof elasticsearchClientMock.createElasticsearchClient>;
   let olsExtension: jest.Mocked<ISavedObjectsOlsExtension>;
   let securityExtension: ReturnType<typeof savedObjectsExtensionsMock.createSecurityExtension>;
@@ -189,6 +219,31 @@ describe('object-level security in repository reads', () => {
         return objects;
       }
     );
+    const fullyAuthorized = { status: 'fully_authorized' as const, typeMap: new Map() };
+    securityExtension.authorizeCreate.mockImplementation(async ({ object, auditScope }) => {
+      holdSecurityEvents('saved_object_create', [object], auditScope);
+      return fullyAuthorized;
+    });
+    securityExtension.authorizeBulkCreate.mockImplementation(async ({ objects, auditScope }) => {
+      holdSecurityEvents('saved_object_create', objects, auditScope);
+      return fullyAuthorized;
+    });
+    securityExtension.authorizeUpdate.mockImplementation(async ({ object, auditScope }) => {
+      holdSecurityEvents('saved_object_update', [object], auditScope);
+      return fullyAuthorized;
+    });
+    securityExtension.authorizeBulkUpdate.mockImplementation(async ({ objects, auditScope }) => {
+      holdSecurityEvents('saved_object_update', objects, auditScope);
+      return fullyAuthorized;
+    });
+    securityExtension.authorizeDelete.mockImplementation(async ({ object, auditScope }) => {
+      holdSecurityEvents('saved_object_delete', [object], auditScope);
+      return fullyAuthorized;
+    });
+    securityExtension.authorizeBulkDelete.mockImplementation(async ({ objects, auditScope }) => {
+      holdSecurityEvents('saved_object_delete', objects, auditScope);
+      return fullyAuthorized;
+    });
     securityExtension.authorizeAndRedactMultiNamespaceReferences.mockImplementation(
       async ({ objects, auditScope }) => {
         holdSecurityEvents('saved_object_collect_multinamespace_references', objects, auditScope);
@@ -648,6 +703,566 @@ describe('object-level security in repository reads', () => {
     });
   });
 
+  describe('writes', () => {
+    /** The ACL as a write stores it: one object, with single values. */
+    const STORED_INITIAL_ACL = expect.objectContaining({
+      version: 1,
+      owner: INITIAL_ACL.owner,
+      general: { access: 'none' },
+    });
+
+    /** Mocks the create preflight: the object, then its legacy URL alias in the default space. */
+    const mockCreatePreflight = (...docs: object[]) =>
+      client.mget.mockResponseOnce({
+        docs: docs.flatMap((doc) => [doc, { found: false, _id: 'alias', _index: INDEX }]),
+      } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+
+    /** Records each Elasticsearch write in the audit events, so tests can check the order. */
+    const recordWrites = () => {
+      client.index.mockResponseImplementation((params) => {
+        events.push(`write:${params.id}`);
+        return { body: { ...writeResponse(ACL_TYPE, 'any'), _id: params.id ?? '' } };
+      });
+      client.create.mockResponseImplementation((params) => {
+        events.push(`write:${params.id}`);
+        return { body: { ...writeResponse(ACL_TYPE, 'any'), _id: params.id } };
+      });
+    };
+
+    /** Echoes every bulk write as a success, in request order. */
+    const mockBulkWrites = (failures: Record<string, number> = {}) =>
+      client.bulk.mockResponseImplementationOnce(({ operations = [] }) => ({
+        body: {
+          took: 1,
+          errors: Object.keys(failures).length > 0,
+          items: (operations as Array<Record<string, { _id: string }>>)
+            .filter((action) => {
+              const [method] = Object.keys(action);
+              return ['create', 'index', 'delete'].includes(method);
+            })
+            .map((action) => {
+              const [method, { _id }] = Object.entries(action)[0];
+              const status = failures[_id] ?? 200;
+              return {
+                [method]: {
+                  _id,
+                  _index: INDEX,
+                  status,
+                  ...(status === 409
+                    ? { error: { type: 'version_conflict_engine_exception', reason: 'conflict' } }
+                    : { result: method === 'delete' ? 'deleted' : 'created', _seq_no: 6 }),
+                  _primary_term: 2,
+                },
+              };
+            }),
+        } as estypes.BulkResponse,
+      }));
+
+    /** Returns the action and source of each bulk write, by document ID, in request order. */
+    const getBulkWrites = () => {
+      const operations = client.bulk.mock.calls[0][0].operations as Array<
+        Record<string, Record<string, unknown>>
+      >;
+      const writes = new Map<string, { method: string; action: object; source?: object }>();
+      for (let index = 0; index < operations.length;) {
+        const [method, action] = Object.entries(operations[index])[0];
+        const hasSource = method !== 'delete';
+        writes.set(action._id as string, {
+          method,
+          action,
+          ...(hasSource && { source: operations[index + 1] }),
+        });
+        index += hasSource ? 2 : 1;
+      }
+      return writes;
+    };
+
+    const expectNoWrites = () => {
+      expect(client.index).not.toHaveBeenCalled();
+      expect(client.create).not.toHaveBeenCalled();
+      expect(client.delete).not.toHaveBeenCalled();
+      expect(client.bulk).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      olsExtension.getInitialAcl.mockResolvedValue(INITIAL_ACL);
+    });
+
+    describe('#create', () => {
+      it.each([false, true])(
+        'reports an occupied ID the caller cannot view as missing (overwrite: %s)',
+        async (overwrite) => {
+          mockCreatePreflight(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+
+          await expect(
+            createRepository().create(ACL_TYPE, { title: 'new' }, { id: 'hidden', overwrite })
+          ).rejects.toMatchObject({ output: { statusCode: 404 } });
+          expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
+            expect.objectContaining({ operation: overwrite ? 'edit' : 'view' })
+          );
+          expectNoWrites();
+        }
+      );
+
+      it('reports a visible object without overwrite as an existing object', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+
+        const error = await createRepository()
+          .create(ACL_TYPE, { title: 'new' }, { id: 'visible' })
+          .catch((e) => e);
+
+        expect(error.output.statusCode).toBe(409);
+        expect(error.output.payload.metadata).toBeUndefined();
+        expectNoWrites();
+      });
+
+      it('forbids overwriting a visible object the caller cannot edit', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+
+        await expect(
+          createRepository().create(ACL_TYPE, { title: 'new' }, { id: 'visible', overwrite: true })
+        ).rejects.toMatchObject({ output: { statusCode: 403 } });
+        expectNoWrites();
+      });
+
+      it('keeps the stored ACL on overwrite and binds the write to the document it read', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        recordWrites();
+
+        await createRepository().create(
+          ACL_TYPE,
+          { title: 'new' },
+          { id: 'public', overwrite: true }
+        );
+
+        expect(client.create).not.toHaveBeenCalled();
+        const request = client.index.mock.calls[0][0];
+        expect(request).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
+        expect(request.document).toMatchObject({
+          acl: { version: 1, owner: OWNER, general: { access: 'edit' } },
+        });
+        expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
+      });
+
+      it("refuses a caller's version of another document, after OLS has decided", async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        const stale = await createRepository()
+          .create(
+            ACL_TYPE,
+            { title: 'new' },
+            { id: 'public', overwrite: true, version: STALE_VERSION }
+          )
+          .catch((e) => e);
+        expect(stale.output).toMatchObject({
+          statusCode: 409,
+          payload: { metadata: { isStale: true } },
+        });
+
+        // A hidden object is missing, whatever version the caller sends.
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+        await expect(
+          createRepository().create(
+            ACL_TYPE,
+            { title: 'new' },
+            { id: 'hidden', overwrite: true, version: STALE_VERSION }
+          )
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+        expectNoWrites();
+      });
+
+      it('marks the conflict of a bound overwrite as stale', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        client.index.mockImplementationOnce(() => {
+          throw SavedObjectsErrorHelpers.createConflictError(ACL_TYPE, 'public');
+        });
+
+        const error = await createRepository()
+          .create(ACL_TYPE, { title: 'new' }, { id: 'public', overwrite: true })
+          .catch((e) => e);
+
+        expect(error.output).toMatchObject({
+          statusCode: 409,
+          payload: { metadata: { isStale: true } },
+        });
+      });
+
+      it('stores the initial ACL of a new object, and never replaces one created meanwhile', async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'new'));
+        recordWrites();
+
+        await createRepository().create(ACL_TYPE, { title: 'new' }, { id: 'new', overwrite: true });
+
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledWith({
+          type: ACL_TYPE,
+          id: 'new',
+          namespace: undefined,
+        });
+        expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
+        // `create` fails with a conflict if an object was created after the preflight read.
+        expect(client.index).not.toHaveBeenCalled();
+        expect(client.create.mock.calls[0][0].document).toMatchObject({ acl: STORED_INITIAL_ACL });
+      });
+
+      it("refuses a caller's version when no object was found, before it creates an ACL", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'new'));
+
+        const error = await createRepository()
+          .create(
+            ACL_TYPE,
+            { title: 'new' },
+            { id: 'new', overwrite: true, version: STALE_VERSION }
+          )
+          .catch((e) => e);
+
+        // The version names a document that nobody checked, for example one created meanwhile.
+        expect(error.output).toMatchObject({
+          statusCode: 409,
+          payload: { metadata: { isStale: true } },
+        });
+        expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
+        expectNoWrites();
+      });
+
+      it('decides after RBAC, and writes the held events before the object', async () => {
+        mockCreatePreflight(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        recordWrites();
+
+        await createRepository({ withSecurity: true }).create(
+          ACL_TYPE,
+          { title: 'new' },
+          { id: 'public', overwrite: true }
+        );
+
+        expect(events).toEqual([
+          'ols_decided:0',
+          'saved_object_create:public:success',
+          `write:${ACL_TYPE}:public`,
+        ]);
+      });
+    });
+
+    describe('#bulkCreate', () => {
+      it('reports a hidden occupied ID as missing in place, and creates the other objects', async () => {
+        mockCreatePreflight(
+          createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }),
+          notFoundDoc(ACL_TYPE, 'new'),
+          notFoundDoc(OTHER_TYPE, 'other')
+        );
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate([
+          { type: ACL_TYPE, id: 'hidden', attributes: { title: 'new' } },
+          { type: ACL_TYPE, id: 'new', attributes: { title: 'new' } },
+          { type: OTHER_TYPE, id: 'other', attributes: { title: 'new' } },
+        ]);
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['hidden', 404],
+          ['new', undefined],
+          ['other', undefined],
+        ]);
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+        const writes = getBulkWrites();
+        // The writes keep the order of the objects.
+        expect([...writes.keys()]).toEqual([`${ACL_TYPE}:new`, `${OTHER_TYPE}:other`]);
+        expect(writes.get(`${ACL_TYPE}:new`)).toMatchObject({
+          method: 'create',
+          source: { acl: STORED_INITIAL_ACL },
+        });
+        expect(writes.get(`${OTHER_TYPE}:other`)?.source).not.toHaveProperty('acl');
+      });
+
+      it('keeps and binds the stored ACL on overwrite, and creates a new object without replacing one', async () => {
+        mockCreatePreflight(
+          createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }),
+          createRawDoc(ACL_TYPE, 'run-only', { acl: RUN_ONLY_ACL }),
+          notFoundDoc(ACL_TYPE, 'new')
+        );
+        mockBulkWrites({ [`${ACL_TYPE}:public`]: 409 });
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate(
+          [
+            { type: ACL_TYPE, id: 'public', attributes: { title: 'new' } },
+            { type: ACL_TYPE, id: 'run-only', attributes: { title: 'new' } },
+            { type: ACL_TYPE, id: 'new', attributes: { title: 'new' } },
+          ],
+          { overwrite: true }
+        );
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['public', 409],
+          ['run-only', 403],
+          ['new', undefined],
+        ]);
+        // The bound overwrite conflicted: the object changed after it was read.
+        expect(savedObjects[0]).toMatchObject({ error: { metadata: { isStale: true } } });
+        const writes = getBulkWrites();
+        expect(writes.get(`${ACL_TYPE}:public`)).toEqual({
+          method: 'index',
+          action: expect.objectContaining({ if_seq_no: 5, if_primary_term: 2 }),
+          source: expect.objectContaining({
+            acl: { version: 1, owner: OWNER, general: { access: 'edit' } },
+          }),
+        });
+        expect(writes.get(`${ACL_TYPE}:new`)).toMatchObject({
+          method: 'create',
+          source: { acl: STORED_INITIAL_ACL },
+        });
+      });
+
+      it("refuses a caller's version when no object was found, in place", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'versioned'), notFoundDoc(ACL_TYPE, 'new'));
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate(
+          [
+            {
+              type: ACL_TYPE,
+              id: 'versioned',
+              attributes: { title: 'new' },
+              version: STALE_VERSION,
+            },
+            { type: ACL_TYPE, id: 'new', attributes: { title: 'new' } },
+          ],
+          { overwrite: true }
+        );
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['versioned', 409],
+          ['new', undefined],
+        ]);
+        expect(savedObjects[0]).toMatchObject({ error: { metadata: { isStale: true } } });
+        // Only the object that is written gets an initial ACL.
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'new' })
+        );
+        expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:new`]);
+      });
+      it("ignores a caller's version without overwrite, as before", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'versioned'));
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate([
+          { type: ACL_TYPE, id: 'versioned', attributes: { title: 'new' }, version: STALE_VERSION },
+        ]);
+
+        expect(getStatusCodes(savedObjects)).toEqual([['versioned', undefined]]);
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+        expect(getBulkWrites().get(`${ACL_TYPE}:versioned`)).toMatchObject({
+          method: 'create',
+          action: expect.not.objectContaining({ if_seq_no: expect.anything() }),
+          source: { acl: STORED_INITIAL_ACL },
+        });
+      });
+    });
+
+    describe('#update', () => {
+      it('reports a hidden object as missing, and forbids an edit the caller cannot make', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+        await expect(
+          createRepository().update(ACL_TYPE, 'hidden', { title: 'changed' })
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'run-only', { acl: RUN_ONLY_ACL }));
+        await expect(
+          createRepository().update(ACL_TYPE, 'run-only', { title: 'changed' })
+        ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+        expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'edit' })
+        );
+        expectNoWrites();
+      });
+
+      it("keeps the stored ACL, and refuses a caller's version of another document", async () => {
+        client.get.mockResponse(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        recordWrites();
+
+        await createRepository().update(ACL_TYPE, 'public', { title: 'changed' });
+        const request = client.index.mock.calls[0][0];
+        expect(request).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
+        expect(request.document).toMatchObject({
+          acl: { version: 1, owner: OWNER, general: { access: 'edit' } },
+        });
+
+        await expect(
+          createRepository().update(
+            ACL_TYPE,
+            'public',
+            { title: 'changed' },
+            { version: STALE_VERSION }
+          )
+        ).rejects.toMatchObject({
+          output: { statusCode: 409, payload: { metadata: { isStale: true } } },
+        });
+        expect(client.index).toHaveBeenCalledTimes(1);
+      });
+
+      it('reads and authorizes the object again when it retries after a conflict', async () => {
+        client.get.mockResponse(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        client.index
+          .mockImplementationOnce(() => {
+            throw SavedObjectsErrorHelpers.createConflictError(ACL_TYPE, 'public');
+          })
+          .mockResponseOnce(writeResponse(ACL_TYPE, 'public') as estypes.IndexResponse);
+
+        await createRepository({ withSecurity: true }).update(ACL_TYPE, 'public', {
+          title: 'changed',
+        });
+
+        expect(client.get).toHaveBeenCalledTimes(2);
+        expect(olsExtension.authorizeObjects).toHaveBeenCalledTimes(2);
+        // Each attempt writes its own events.
+        expect(events.filter((event) => event.startsWith('saved_object_update'))).toHaveLength(2);
+      });
+
+      it('stores the initial ACL when an upsert creates the object', async () => {
+        client.get.mockResponseOnce(
+          notFoundDoc(ACL_TYPE, 'new') as estypes.GetGetResult<SavedObjectsRawDocSource>
+        );
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'new'));
+        recordWrites();
+
+        await createRepository().update(
+          ACL_TYPE,
+          'new',
+          { title: 'changed' },
+          { upsert: { title: 'created' } }
+        );
+
+        expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledWith({
+          type: ACL_TYPE,
+          id: 'new',
+          namespace: undefined,
+        });
+        expect(client.create.mock.calls[0][0].document).toMatchObject({ acl: STORED_INITIAL_ACL });
+      });
+    });
+
+    describe('#bulkUpdate', () => {
+      it('turns denied objects into errors and binds the allowed writes', async () => {
+        client.mget.mockResponseOnce({
+          docs: [
+            createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }),
+            createRawDoc(ACL_TYPE, 'run-only', { acl: RUN_ONLY_ACL }),
+            createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }),
+            createRawDoc(ACL_TYPE, 'stale', { acl: PUBLIC_ACL }),
+          ],
+        } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkUpdate([
+          { type: ACL_TYPE, id: 'hidden', attributes: { title: 'changed' } },
+          { type: ACL_TYPE, id: 'run-only', attributes: { title: 'changed' } },
+          { type: ACL_TYPE, id: 'public', attributes: { title: 'changed' } },
+          { type: ACL_TYPE, id: 'stale', attributes: { title: 'changed' }, version: STALE_VERSION },
+        ]);
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['hidden', 404],
+          ['run-only', 403],
+          ['public', undefined],
+          ['stale', 409],
+        ]);
+        const writes = getBulkWrites();
+        expect([...writes.keys()]).toEqual([`${ACL_TYPE}:public`]);
+        expect(writes.get(`${ACL_TYPE}:public`)).toEqual({
+          method: 'index',
+          action: expect.objectContaining({ if_seq_no: 5, if_primary_term: 2 }),
+          source: expect.objectContaining({
+            acl: { version: 1, owner: OWNER, general: { access: 'edit' } },
+          }),
+        });
+      });
+
+      it('decides each object in its own space', async () => {
+        client.mget.mockResponseOnce({
+          docs: [
+            createRawDoc(ACL_TYPE, 'here', { acl: PUBLIC_ACL }),
+            createRawDoc(ACL_TYPE, 'there', { acl: PUBLIC_ACL, namespaces: ['there'] }),
+          ],
+        } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+        mockBulkWrites();
+
+        await createRepository().bulkUpdate([
+          { type: ACL_TYPE, id: 'here', attributes: { title: 'changed' } },
+          { type: ACL_TYPE, id: 'there', attributes: { title: 'changed' }, namespace: 'there' },
+        ]);
+
+        expect(
+          olsExtension.authorizeObjects.mock.calls.map(([params]) => params.namespace)
+        ).toEqual([undefined, 'there']);
+      });
+    });
+
+    describe('#delete', () => {
+      it('reports a hidden object as missing, and forbids a delete the caller cannot make', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+        await expect(createRepository().delete(ACL_TYPE, 'hidden')).rejects.toMatchObject({
+          output: { statusCode: 404 },
+        });
+
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'run-only', { acl: RUN_ONLY_ACL }));
+        await expect(createRepository().delete(ACL_TYPE, 'run-only')).rejects.toMatchObject({
+          output: { statusCode: 403 },
+        });
+
+        expect(olsExtension.authorizeObjects).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'delete' })
+        );
+        expectNoWrites();
+      });
+
+      it('binds the delete to the document it read, and marks its conflict as stale', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        client.delete.mockImplementationOnce(() => {
+          throw SavedObjectsErrorHelpers.createConflictError(ACL_TYPE, 'public');
+        });
+
+        await expect(createRepository().delete(ACL_TYPE, 'public')).rejects.toMatchObject({
+          output: { statusCode: 409, payload: { metadata: { isStale: true } } },
+        });
+        expect(client.delete).toHaveBeenCalledWith(
+          expect.objectContaining({ if_seq_no: 5, if_primary_term: 2 }),
+          expect.anything()
+        );
+      });
+    });
+
+    describe('#bulkDelete', () => {
+      it('turns denied objects into errors and maps the other results by request index', async () => {
+        client.mget.mockResponseOnce({
+          docs: [
+            createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }),
+            createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }),
+            createRawDoc(OTHER_TYPE, 'other'),
+          ],
+        } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+        mockBulkWrites({ [`${OTHER_TYPE}:other`]: 409 });
+
+        const { statuses } = await createRepository().bulkDelete([
+          { type: ACL_TYPE, id: 'hidden' },
+          { type: ACL_TYPE, id: 'public' },
+          { type: OTHER_TYPE, id: 'other' },
+        ]);
+
+        expect(statuses.map(({ id, success, error }) => [id, success, error?.statusCode])).toEqual([
+          ['hidden', false, 404],
+          ['public', true, undefined],
+          ['other', false, 409],
+        ]);
+        // An unbound delete keeps the conflict it always had.
+        expect(statuses[2].error).not.toHaveProperty('metadata');
+        const writes = getBulkWrites();
+        expect([...writes.keys()]).toEqual([`${ACL_TYPE}:public`, `${OTHER_TYPE}:other`]);
+        expect(writes.get(`${ACL_TYPE}:public`)?.action).toMatchObject({ if_seq_no: 5 });
+        expect(writes.get(`${OTHER_TYPE}:other`)?.action).not.toHaveProperty('if_seq_no');
+      });
+    });
+  });
+
   describe('operations that cannot enforce object-level security', () => {
     it('rejects raw search on an enforced type', async () => {
       await expect(
@@ -728,6 +1343,41 @@ describe('object-level security in repository reads', () => {
         hits: { total: { value: 0, relation: 'eq' }, hits: [] },
       });
       await createRepository().search({ type: ACL_TYPE, namespaces: ['default'] });
+
+      expectNoOlsCalls();
+    });
+
+    it('still binds a write that keeps a stored ACL, and only that write', async () => {
+      client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'with-acl', { acl: PRIVATE_ACL }));
+      client.index.mockResponseOnce(writeResponse(ACL_TYPE, 'with-acl') as estypes.IndexResponse);
+      await createRepository().update(ACL_TYPE, 'with-acl', { title: 'changed' });
+      expect(client.index.mock.calls[0][0]).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
+
+      // An overwrite of a document without an ACL, and a delete, are not bound, as before.
+      client.mget.mockResponseOnce({
+        docs: [
+          createRawDoc(ACL_TYPE, 'without-acl'),
+          { found: false, _id: 'alias', _index: INDEX },
+        ],
+      } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+      client.index.mockResponseOnce(
+        writeResponse(ACL_TYPE, 'without-acl') as estypes.IndexResponse
+      );
+      await createRepository().create(
+        ACL_TYPE,
+        { title: 'new' },
+        { id: 'without-acl', overwrite: true }
+      );
+      expect(client.index.mock.calls[1][0]).not.toHaveProperty('if_seq_no');
+
+      client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'with-acl', { acl: PRIVATE_ACL }));
+      client.delete.mockResponseOnce({
+        _id: `${ACL_TYPE}:with-acl`,
+        _index: INDEX,
+        result: 'deleted',
+      } as estypes.DeleteResponse);
+      await createRepository().delete(ACL_TYPE, 'with-acl');
+      expect(client.delete.mock.calls[0][0]).not.toHaveProperty('if_seq_no');
 
       expectNoOlsCalls();
     });

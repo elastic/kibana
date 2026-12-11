@@ -19,6 +19,7 @@ import type {
   UserHelper,
   IOlsHelper,
 } from '../lib/apis/helpers';
+import { getExpectedVersionProperties } from '../lib/apis/utils';
 
 export type MigrationHelperMock = jest.Mocked<PublicMethodsOf<MigrationHelper>>;
 
@@ -127,6 +128,12 @@ const createOlsHelperMock = (): OlsHelperMock => ({
   authorize: jest.fn().mockResolvedValue(new Map()),
   getError: jest.fn().mockReturnValue(undefined),
   getReadFilters: jest.fn().mockResolvedValue(new Map()),
+  getInitialAcl: jest.fn().mockResolvedValue(undefined),
+  // Unbound, as for a write that OLS did not check and that keeps no ACL.
+  getWriteVersion: jest.fn().mockImplementation(({ version }) => ({
+    versionProperties: getExpectedVersionProperties(version),
+    isBound: false,
+  })),
 });
 
 export interface RepositoryHelpersMock {

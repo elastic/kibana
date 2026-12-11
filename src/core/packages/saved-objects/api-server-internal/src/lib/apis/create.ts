@@ -14,10 +14,7 @@ import {
   type SavedObjectSanitizedDoc,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
-import {
-  decodeRequestVersion,
-  readAclFromRawSource,
-} from '@kbn/core-saved-objects-base-server-internal';
+import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
 import type {
   SavedObjectAccessControl,
   SavedObjectsCreateOptions,
@@ -26,7 +23,15 @@ import type { CreateRequest } from '@elastic/elasticsearch/lib/api/types';
 import { type IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import type { PreflightCheckForCreateResult } from './internals/preflight_check_for_create';
-import { getSavedObjectNamespaces, getCurrentTime, normalizeNamespace, setManaged } from './utils';
+import {
+  createStaleWriteConflictError,
+  getCreateNamespace,
+  getSavedObjectNamespaces,
+  getCurrentTime,
+  normalizeNamespace,
+  setManaged,
+} from './utils';
+import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
@@ -34,10 +39,12 @@ export interface PerformCreateParams<T = unknown> {
   type: string;
   attributes: T;
   options: SavedObjectsCreateOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performCreate = async <T>(
-  { type, attributes, options }: PerformCreateParams<T>,
+  { type, attributes, options, auditScope }: PerformCreateParams<T>,
   {
     registry,
     helpers,
@@ -56,6 +63,7 @@ export const performCreate = async <T>(
     serializer: serializerHelper,
     migration: migrationHelper,
     user: userHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
 
@@ -149,12 +157,44 @@ export const performCreate = async <T>(
         },
       }),
     },
+    auditScope,
   });
+
+  // RBAC decided above. When the ID is taken, OLS decides on the object that holds it: an object
+  // the caller cannot view is reported as missing, with or without overwrite, so that the conflict
+  // below never shows a hidden object. An overwrite also needs edit.
+  const existingDocument = preflightResult?.existingDocument;
+  const occupyingDocument = existingDocument ?? preflightResult?.error?.conflictingDocument;
+  if (occupyingDocument) {
+    const olsDecisions = await olsHelper.authorize(
+      overwrite ? 'edit' : 'view',
+      getCreateNamespace(namespace, initialNamespaces),
+      [{ type, id, source: occupyingDocument._source }],
+      auditScope
+    );
+    const olsError = olsHelper.getError(olsDecisions, { type, id });
+    if (olsError) {
+      throw olsError;
+    }
+  }
 
   if (preflightResult?.error) {
     // This intentionally occurs _after_ the authZ enforcement (which may throw a 403 error earlier)
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
+
+  // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the document it
+  // read, so that it never writes back access that was changed in between. This runs before the
+  // initial ACL is created, because a refused write must not log the creation of its ACL.
+  const { versionProperties, isBound } = overwrite
+    ? olsHelper.getWriteVersion({
+        type,
+        id,
+        document: existingDocument,
+        version,
+        keepsAcl: true,
+      })
+    : { versionProperties: {}, isBound: false };
 
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
@@ -162,7 +202,10 @@ export const performCreate = async <T>(
   // An overwrite keeps the stored ACL. Callers cannot set an ACL through create. The preflight
   // reads only multi-namespace objects, so an overwrite of any other object carries no ACL: a type
   // that stores ACLs has to be multi-namespace until those overwrites read the existing document.
-  const existingAcl = readAclFromRawSource(preflightResult?.existingDocument?._source);
+  // A new object gets the ACL that the OLS extension creates for it.
+  const aclToWrite = existingDocument
+    ? readAclFromRawSource(existingDocument._source)
+    : await olsHelper.getInitialAcl(type, id, getCreateNamespace(namespace, initialNamespaces));
   const migrated = migrationHelper.migrateInputDocument({
     id,
     type,
@@ -185,7 +228,7 @@ export const performCreate = async <T>(
     ...(updatedBy && { updated_by: updatedBy }),
     ...(Array.isArray(references) && { references }),
     ...(accessControlToWrite && { accessControl: accessControlToWrite }),
-    ...(existingAcl && { acl: existingAcl }),
+    ...(aclToWrite && { acl: aclToWrite }),
   });
 
   /**
@@ -203,14 +246,27 @@ export const performCreate = async <T>(
     index: commonHelper.getIndexForType(type),
     refresh,
     document: raw._source,
-    ...(overwrite && version ? decodeRequestVersion(version) : {}),
+    ...versionProperties,
     require_alias: true,
   };
 
-  const { body, statusCode, headers } =
-    id && overwrite
-      ? await client.index(requestParams as IndexRequest, { meta: true })
-      : await client.create(requestParams as CreateRequest, { meta: true });
+  // With OLS, a create that found no object must not replace one that was created in between:
+  // nobody checked access to it. Elasticsearch then returns a conflict, as for a taken ID. A
+  // caller's version cannot change that: `getWriteVersion` refuses it when no object was found.
+  const replacesObject = overwrite && (!!existingDocument || !olsHelper.isEnforced(type));
+
+  // Every decision is made, so the held audit events are written before the write runs.
+  auditScope.commit();
+
+  const { body, statusCode, headers } = await (
+    id && replacesObject
+      ? client.index(requestParams as IndexRequest, { meta: true })
+      : client.create(requestParams as CreateRequest, { meta: true })
+  ).catch((error) => {
+    throw isBound && SavedObjectsErrorHelpers.isConflictError(error)
+      ? createStaleWriteConflictError(type, id)
+      : error;
+  });
 
   // throw if we can't verify a 404 response is from Elasticsearch
   if (isNotFoundFromUnsupportedServer({ statusCode, headers })) {

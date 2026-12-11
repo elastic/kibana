@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Acl } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
+import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
 import type { ISavedObjectsOlsExtension } from '@kbn/core-saved-objects-server';
 import { savedObjectsExtensionsMock } from '../../../mocks/saved_objects_extensions.mock';
@@ -184,6 +186,130 @@ describe('OlsHelper', () => {
           output: { statusCode: 500 },
         }
       );
+    });
+  });
+
+  describe('#getInitialAcl', () => {
+    it('asks the extension only for a type with an access policy', async () => {
+      const acl = { version: 1, owner: { type: 'user', id: 'u_1' }, general: { access: 'none' } };
+      olsExtension.getInitialAcl.mockResolvedValue(acl as Acl);
+
+      await expect(helper.getInitialAcl(ACL_TYPE, 'id', 'space')).resolves.toBe(acl);
+      await expect(helper.getInitialAcl(OTHER_TYPE, 'id', 'space')).resolves.toBeUndefined();
+      expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+      expect(olsExtension.getInitialAcl).toHaveBeenCalledWith({
+        type: ACL_TYPE,
+        id: 'id',
+        namespace: 'space',
+      });
+    });
+
+    it('asks a disabled extension too, which decides to store no ACL', async () => {
+      Object.assign(olsExtension, { enabled: false });
+      await helper.getInitialAcl(ACL_TYPE, 'id', undefined);
+      expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('#getWriteVersion', () => {
+    const document = { _seq_no: 5, _primary_term: 2, _source: { type: ACL_TYPE } };
+    const documentWithAcl = {
+      ...document,
+      _source: { type: OTHER_TYPE, acl: { version: 1, owner: { type: 'user', id: 'u_1' } } },
+    };
+    const bound = { versionProperties: { if_seq_no: 5, if_primary_term: 2 }, isBound: true };
+
+    it('binds an enforced write to the document it read', () => {
+      expect(
+        helper.getWriteVersion({
+          type: ACL_TYPE,
+          id: 'id',
+          document,
+          version: undefined,
+          keepsAcl: false,
+        })
+      ).toEqual(bound);
+    });
+
+    it('binds a write that keeps a stored ACL, whatever the type and the extension', () => {
+      Object.assign(olsExtension, { enabled: false });
+      expect(
+        helper.getWriteVersion({
+          type: OTHER_TYPE,
+          id: 'id',
+          document: documentWithAcl,
+          version: undefined,
+          keepsAcl: true,
+        })
+      ).toEqual(bound);
+    });
+
+    it('leaves other writes bound to the caller version, as before', () => {
+      const version = encodeHitVersion({ _seq_no: 1, _primary_term: 1 });
+      expect(
+        helper.getWriteVersion({
+          type: OTHER_TYPE,
+          id: 'id',
+          document: documentWithAcl,
+          version,
+          keepsAcl: false,
+        })
+      ).toEqual({ versionProperties: { if_seq_no: 1, if_primary_term: 1 }, isBound: false });
+      expect(
+        helper.getWriteVersion({
+          type: ACL_TYPE,
+          id: 'id',
+          document: undefined,
+          version: undefined,
+          keepsAcl: true,
+        })
+      ).toEqual({ versionProperties: {}, isBound: false });
+    });
+
+    it("accepts the caller's version of the document it read, and refuses another", () => {
+      const params = { type: ACL_TYPE, id: 'id', document, keepsAcl: true };
+      expect(helper.getWriteVersion({ ...params, version: encodeHitVersion(document) })).toEqual(
+        bound
+      );
+
+      const version = encodeHitVersion({ _seq_no: 4, _primary_term: 2 });
+      expect(() => helper.getWriteVersion({ ...params, version })).toThrow(
+        expect.objectContaining({
+          output: expect.objectContaining({
+            statusCode: 409,
+            payload: expect.objectContaining({ metadata: { isStale: true } }),
+          }),
+        })
+      );
+    });
+
+    it("refuses a caller's version when OLS enforces the type and no document was found", () => {
+      const version = encodeHitVersion({ _seq_no: 1, _primary_term: 1 });
+      const params = { id: 'id', document: undefined, version, keepsAcl: true };
+      expect(() => helper.getWriteVersion({ ...params, type: ACL_TYPE })).toThrow(
+        expect.objectContaining({
+          output: expect.objectContaining({
+            statusCode: 409,
+            payload: expect.objectContaining({ metadata: { isStale: true } }),
+          }),
+        })
+      );
+      expect(helper.getWriteVersion({ ...params, type: OTHER_TYPE })).toEqual({
+        versionProperties: { if_seq_no: 1, if_primary_term: 1 },
+        isBound: false,
+      });
+    });
+
+    it('fails, rather than writing unbound, when the document has no sequence number', () => {
+      expect(() =>
+        helper.getWriteVersion({
+          type: ACL_TYPE,
+          id: 'id',
+          document: { _source: { type: ACL_TYPE } },
+          version: undefined,
+          keepsAcl: true,
+        })
+      ).toThrow(expect.objectContaining({ output: expect.objectContaining({ statusCode: 500 }) }));
     });
   });
 });
