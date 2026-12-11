@@ -6,10 +6,12 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import useLocalStorage from 'react-use/lib/useLocalStorage';
 import {
   EuiBadge,
   EuiBasicTable,
   EuiButtonGroup,
+  EuiComboBox,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -22,6 +24,7 @@ import {
   transparentize,
   useEuiTheme,
   type EuiBasicTableColumn,
+  type EuiComboBoxOptionOption,
 } from '@elastic/eui';
 import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
 import {
@@ -38,6 +41,8 @@ import {
 } from './leaderboard_helpers';
 import * as i18n from './translations';
 
+/** Per suite, the datasets to show first when grouping by dataset, in order. */
+const PINNED_DATASETS_STORAGE_KEY = 'evals.leaderboard.pinnedDatasets';
 const ROW_HEIGHT = 40;
 const HEADER_HEIGHT = 20;
 const MODEL_COLUMN_MIN_WIDTH = 240;
@@ -332,25 +337,31 @@ export const LeaderboardScorecard: React.FC<{
   models: LeaderboardModel[];
   evaluators: LeaderboardEvaluator[];
   slices: LeaderboardSlice[];
-  datasetOrder: string[];
   suites: string[];
   breakdown: string;
   onBreakdownChange: (breakdown: string) => void;
   isLoading: boolean;
-}> = ({
-  models,
-  evaluators,
-  slices,
-  datasetOrder,
-  suites,
-  breakdown,
-  onBreakdownChange,
-  isLoading,
-}) => {
+}> = ({ models, evaluators, slices, suites, breakdown, onBreakdownChange, isLoading }) => {
   const [view, setView] = useState<ScorecardView>('quality');
   const [groupByDataset, setGroupByDataset] = useState(false);
+  const [pinnedBySuite = {}, setPinnedBySuite] = useLocalStorage<Record<string, string[]>>(
+    PINNED_DATASETS_STORAGE_KEY,
+    {}
+  );
   const isSuiteBreakdown = breakdown !== BY_SUITE;
   const isGrouped = isSuiteBreakdown && groupByDataset;
+  const datasetOrder = useMemo(() => pinnedBySuite[breakdown] ?? [], [pinnedBySuite, breakdown]);
+  const datasetOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const { suiteId, datasetId, datasetName } of slices) {
+      if (suiteId === breakdown) {
+        names.set(datasetId, datasetName);
+      }
+    }
+    return [...names]
+      .sort(([, a], [, b]) => a.localeCompare(b))
+      .map(([value, label]): EuiComboBoxOptionOption<string> => ({ label, value }));
+  }, [slices, breakdown]);
   const sections = useMemo(
     () =>
       buildScorecardSections({
@@ -406,6 +417,29 @@ export const LeaderboardScorecard: React.FC<{
               checked={groupByDataset}
               onChange={(event) => setGroupByDataset(event.target.checked)}
               data-test-subj="evalsLeaderboardGroupByDataset"
+            />
+          </EuiFlexItem>
+        )}
+        {isGrouped && (
+          <EuiFlexItem grow={false} css={{ width: 420 }}>
+            <EuiComboBox
+              compressed
+              fullWidth
+              prepend={i18n.SHOW_FIRST_LABEL}
+              aria-label={i18n.SHOW_FIRST_LABEL}
+              placeholder={i18n.SHOW_FIRST_PLACEHOLDER}
+              options={datasetOptions}
+              selectedOptions={datasetOrder.flatMap((datasetId) => {
+                const option = datasetOptions.find(({ value }) => value === datasetId);
+                return option ? [option] : [];
+              })}
+              onChange={(selected) =>
+                setPinnedBySuite({
+                  ...pinnedBySuite,
+                  [breakdown]: selected.flatMap(({ value }) => (value ? [value] : [])),
+                })
+              }
+              data-test-subj="evalsLeaderboardShowFirst"
             />
           </EuiFlexItem>
         )}

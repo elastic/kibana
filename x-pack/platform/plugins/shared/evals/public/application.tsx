@@ -9,6 +9,7 @@ import React, { Suspense, useEffect } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiSpacer,
   EuiTab,
@@ -72,6 +73,10 @@ const LeaderboardPage = React.lazy(async () => {
 
 const leaderboardTabLabel = i18n.translate('xpack.evals.navigation.leaderboard', {
   defaultMessage: 'Leaderboard',
+});
+
+const technicalPreviewLabel = i18n.translate('xpack.evals.navigation.technicalPreview', {
+  defaultMessage: 'Technical preview',
 });
 
 const experimentsTabLabel = i18n.translate('xpack.evals.navigation.experiments', {
@@ -252,9 +257,6 @@ const EvalsNavigation: React.FC = () => {
         <EuiTab isSelected={isExperimentsSelected} onClick={() => history.push(ROOT_PATH)}>
           {experimentsTabLabel}
         </EuiTab>
-        <EuiTab isSelected={isLeaderboardSelected} onClick={() => history.push(LEADERBOARD_PATH)}>
-          {leaderboardTabLabel}
-        </EuiTab>
         <EuiTab isSelected={isDatasetsSelected} onClick={() => history.push(DATASETS_PATH)}>
           {datasetsTabLabel}
         </EuiTab>
@@ -272,6 +274,14 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
+        <EuiTab
+          isSelected={isLeaderboardSelected}
+          onClick={() => history.push(LEADERBOARD_PATH)}
+          append={<EuiIcon type="flask" size="s" title={technicalPreviewLabel} />}
+          data-test-subj="evalsLeaderboardTab"
+        >
+          {leaderboardTabLabel}
+        </EuiTab>
       </EuiTabs>
     </div>
   );

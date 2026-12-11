@@ -61,7 +61,10 @@ export const LeaderboardStats: React.FC<{
         <Stat text={i18n.getNotRankedCount(notRanked.length)} tip={list(notRanked)} />
       )}
       {elsewhere.length > 0 && (
-        <Stat text={i18n.getElsewhereCount(elsewhere.length)} tip={list(elsewhere)} />
+        <Stat
+          text={i18n.getElsewhereCount(elsewhere.length)}
+          tip={i18n.getElsewhereTip(list(elsewhere))}
+        />
       )}
       {unrankedSuites.length > 0 && (
         <Stat

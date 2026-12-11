@@ -8,6 +8,19 @@
 import { i18n } from '@kbn/i18n';
 import type { LeaderboardUnrankedReason } from '@kbn/evals-common';
 
+export const TECHNICAL_PREVIEW_LABEL = i18n.translate(
+  'xpack.evals.leaderboard.technicalPreviewLabel',
+  { defaultMessage: 'Technical preview' }
+);
+
+export const TECHNICAL_PREVIEW_TOOLTIP = i18n.translate(
+  'xpack.evals.leaderboard.technicalPreviewTooltip',
+  {
+    defaultMessage:
+      'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
+  }
+);
+
 export const RANKINGS_TAB = i18n.translate('xpack.evals.leaderboard.rankingsTab', {
   defaultMessage: 'Rankings',
 });
@@ -41,8 +54,7 @@ export const DATASETS_LABEL = i18n.translate('xpack.evals.leaderboard.datasetsLa
 });
 
 export const DATASETS_HELP = i18n.translate('xpack.evals.leaderboard.datasetsHelp', {
-  defaultMessage:
-    'Rank models on these datasets only. With Group by dataset on, columns follow the order you pick them in. Leave empty for every dataset.',
+  defaultMessage: 'Rank models on these datasets only. Leave empty for every dataset.',
 });
 
 export const DATASETS_PLACEHOLDER = i18n.translate('xpack.evals.leaderboard.datasetsPlaceholder', {
@@ -148,8 +160,15 @@ export const getNotRankedCount = (count: number) =>
 export const getElsewhereCount = (count: number) =>
   i18n.translate('xpack.evals.leaderboard.elsewhereCount', {
     defaultMessage:
-      '{count, plural, one {# model} other {# models}} evaluated on other suites only',
+      '{count, plural, one {# other model was} other {# other models were}} evaluated in this period, but not on these suites',
     values: { count },
+  });
+
+export const getElsewhereTip = (models: string) =>
+  i18n.translate('xpack.evals.leaderboard.elsewhereTip', {
+    defaultMessage:
+      'These models have runs on other suites in the selected time range and pipelines. They are missing here because they were not run on these suites, not because they did badly: {models}.',
+    values: { models },
   });
 
 export const getUnrankedSuitesCount = (count: number) =>
@@ -239,6 +258,15 @@ export const SCORECARD_LEGEND_SUITES = i18n.translate(
     defaultMessage:
       'Each row is a model. The columns after Overall are its Overall score on each suite. Pick a suite under Columns to see that model’s average score on each evaluator.',
   }
+);
+
+export const SHOW_FIRST_LABEL = i18n.translate('xpack.evals.leaderboard.showFirstLabel', {
+  defaultMessage: 'Show first',
+});
+
+export const SHOW_FIRST_PLACEHOLDER = i18n.translate(
+  'xpack.evals.leaderboard.showFirstPlaceholder',
+  { defaultMessage: 'Datasets to pin to the top, in order' }
 );
 
 export const GROUP_BY_DATASET_LABEL = i18n.translate(

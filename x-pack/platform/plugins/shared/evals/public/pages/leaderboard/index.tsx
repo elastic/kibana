@@ -6,7 +6,16 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiEmptyPrompt, EuiPageSection, EuiSpacer, EuiTab, EuiTabs } from '@elastic/eui';
+import {
+  EuiBetaBadge,
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiPageSection,
+  EuiSpacer,
+  EuiTab,
+  EuiTabs,
+} from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useHistory, useLocation } from 'react-router-dom';
 import { useModelLeaderboard } from '../../hooks/use_evals_api';
@@ -156,7 +165,6 @@ export const LeaderboardPage: React.FC = () => {
           models={models}
           evaluators={evaluators}
           slices={data?.slices ?? []}
-          datasetOrder={filters.datasets}
           suites={rankedSuites}
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
@@ -184,14 +192,27 @@ export const LeaderboardPage: React.FC = () => {
         onFiltersChange={setFilters}
       />
       <EuiSpacer size="m" />
-      <EuiTabs size="s" bottomBorder>
-        <EuiTab isSelected={!isMethodology} onClick={() => setMethodology(false)}>
-          {i18n.RANKINGS_TAB}
-        </EuiTab>
-        <EuiTab isSelected={isMethodology} onClick={() => setMethodology(true)}>
-          {i18n.METHODOLOGY_TAB}
-        </EuiTab>
-      </EuiTabs>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem>
+          <EuiTabs size="s" bottomBorder>
+            <EuiTab isSelected={!isMethodology} onClick={() => setMethodology(false)}>
+              {i18n.RANKINGS_TAB}
+            </EuiTab>
+            <EuiTab isSelected={isMethodology} onClick={() => setMethodology(true)}>
+              {i18n.METHODOLOGY_TAB}
+            </EuiTab>
+          </EuiTabs>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiBetaBadge
+            label={i18n.TECHNICAL_PREVIEW_LABEL}
+            tooltipContent={i18n.TECHNICAL_PREVIEW_TOOLTIP}
+            iconType="flask"
+            size="s"
+            data-test-subj="evalsLeaderboardTechnicalPreview"
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="m" />
       {isMethodology ? <LeaderboardMethodology /> : renderRankings()}
     </EuiPageSection>
