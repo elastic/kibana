@@ -401,19 +401,17 @@ export const appendResumeExecution$ = ({
 
           // Attachment events were stamped with the initial execution id at round-complete time;
           // for a resume they belong to exec_k.
-          const noticeEvents = (roundCompletedEvent.data.notice_events ?? []).map(
-            (event) => ({ ...event, execution_id: resumeExecutionId(round.id, resumeIndex) })
-          );
+          const noticeEvents = (roundCompletedEvent.data.notice_events ?? []).map((event) => ({
+            ...event,
+            execution_id: resumeExecutionId(round.id, resumeIndex),
+          }));
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
 
           const persisted = await conversationClient.appendEvents(
             {
               id: conversation.id,
-              events: interleaveNoticeEvents(
-                [promptResponse, ...executionEvents],
-                noticeEvents
-              ),
+              events: interleaveNoticeEvents([promptResponse, ...executionEvents], noticeEvents),
               status: round.status,
               ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
               ...(conversationState ? { state: conversationState } : {}),
@@ -684,10 +682,7 @@ export const persistExecutionInterruption = async (
     const persisted = await conversationClient.appendEvents(
       {
         id: conversation.id,
-        events: interleaveNoticeEvents(
-          [promptResponse, ...executionEvents],
-          resumeNoticeEvents
-        ),
+        events: interleaveNoticeEvents([promptResponse, ...executionEvents], resumeNoticeEvents),
         status: ConversationRoundStatus.completed,
         skipIfTerminalExistsFor: executionId,
         activeExecution: { action: 'release', executionId: releaseExecutionId },

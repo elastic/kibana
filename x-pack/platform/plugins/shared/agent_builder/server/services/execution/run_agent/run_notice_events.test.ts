@@ -329,7 +329,11 @@ describe('inheritedNoticeEvents with skill loads', () => {
     const timeline = [
       ...pausedRoundTimeline('r1', ['c1']),
       skillLoadedEventFixture({ id: 'loaded', executionId: 'r1::execution', toolCallId: 'c1' }),
-      skillLoadedEventFixture({ id: 'other-round', executionId: 'r0::execution', toolCallId: 'c0' }),
+      skillLoadedEventFixture({
+        id: 'other-round',
+        executionId: 'r0::execution',
+        toolCallId: 'c0',
+      }),
     ];
 
     expect(inheritedNoticeEvents(timeline, 'r1').map((event) => event.id)).toEqual(['loaded']);

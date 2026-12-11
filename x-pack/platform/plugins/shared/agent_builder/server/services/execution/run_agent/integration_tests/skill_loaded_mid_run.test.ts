@@ -87,7 +87,12 @@ describe('a skill loaded during the run', () => {
     );
     expect(messageText(calls[1].messages[loadSkillResult])).not.toContain('<dynamic_tools>');
     expect(
-      dynamicToolsNotices(calls[1].messages.slice(loadSkillResult + 1).map(messageText).join('\n'))
+      dynamicToolsNotices(
+        calls[1].messages
+          .slice(loadSkillResult + 1)
+          .map(messageText)
+          .join('\n')
+      )
     ).toEqual([
       `Dynamic tools available in this conversation. Call one through execute_dynamic_tool.
 <dynamic_tools>

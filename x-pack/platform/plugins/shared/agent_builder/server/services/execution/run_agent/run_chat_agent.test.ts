@@ -1030,9 +1030,7 @@ describe('runDefaultAgentMode', () => {
         context
       );
 
-      expect(createAgentGraphMock.mock.calls[0][0].runNoticeEvents).toBeInstanceOf(
-        RunNoticeEvents
-      );
+      expect(createAgentGraphMock.mock.calls[0][0].runNoticeEvents).toBeInstanceOf(RunNoticeEvents);
       expect(createPromptFactoryMock).toHaveBeenCalledWith(
         expect.objectContaining({
           processedConversation: expect.objectContaining({
@@ -1800,7 +1798,6 @@ describe('runDefaultAgentMode', () => {
       );
     });
   });
-
 });
 
 describe('getRecursionLimit', () => {

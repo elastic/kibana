@@ -7,7 +7,10 @@
 
 import type { DynamicToolDefinition } from '@kbn/agent-builder-common';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
-import { attachmentEventFixture, skillLoadedEventFixture } from '../../../../../test_utils/timeline';
+import {
+  attachmentEventFixture,
+  skillLoadedEventFixture,
+} from '../../../../../test_utils/timeline';
 import { AttachmentDynamicTools } from './attachment_dynamic_tools';
 import { SkillDynamicTools } from './skill_dynamic_tools';
 import { DynamicTools, type DynamicToolsOptions } from './dynamic_tools';

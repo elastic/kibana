@@ -305,9 +305,7 @@ export const unitSteps = (
   return source.slice(unit.range.start, unit.range.end + 1);
 };
 
-const entryNoticeEvents = (
-  entry: TimelineEntry<ProcessedTimelineEvent>
-): NoticeTimelineEvent[] => {
+const entryNoticeEvents = (entry: TimelineEntry<ProcessedTimelineEvent>): NoticeTimelineEvent[] => {
   if (isTimelineStandaloneEvent(entry)) {
     return isAttachmentEvent(entry.event) ? [entry.event] : [];
   }

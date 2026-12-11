@@ -103,11 +103,8 @@ const lastPausedItem = (
   return undefined;
 };
 
-const push = (
-  map: Map<string, NoticeTimelineEvent[]>,
-  key: string,
-  event: NoticeTimelineEvent
-) => map.set(key, [...(map.get(key) ?? []), event]);
+const push = (map: Map<string, NoticeTimelineEvent[]>, key: string, event: NoticeTimelineEvent) =>
+  map.set(key, [...(map.get(key) ?? []), event]);
 
 /**
  * Where each attachment event and skill load of a round renders, from its links only (never its

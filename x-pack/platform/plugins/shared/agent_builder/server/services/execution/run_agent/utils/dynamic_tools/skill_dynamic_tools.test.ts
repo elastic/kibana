@@ -83,10 +83,9 @@ describe('SkillDynamicTools', () => {
       bulkGet: jest.fn(
         async (ids: string[]) =>
           new Map(
-            ids.filter((id) => byId.has(id)).map((id): [string, InternalSkillDefinition] => [
-              id,
-              byId.get(id)!,
-            ])
+            ids
+              .filter((id) => byId.has(id))
+              .map((id): [string, InternalSkillDefinition] => [id, byId.get(id)!])
           )
       ),
       convertSkillTool: jest.fn((tool: { id: string; description: string }) =>
@@ -229,7 +228,9 @@ describe('SkillDynamicTools', () => {
       const logger = { warn: jest.fn() };
       const { dynamicTools, skillsService } = setup({
         skills: [
-          createSkill('skill-a', { inline: [inlineTool('broken.tool'), inlineTool('inline.tool')] }),
+          createSkill('skill-a', {
+            inline: [inlineTool('broken.tool'), inlineTool('inline.tool')],
+          }),
         ],
         logger,
       });
@@ -358,7 +359,9 @@ describe('SkillDynamicTools', () => {
     it('renders the current definitions of a skill edited since it was loaded', async () => {
       const event = loadedEvent('skill-a');
       const before = setup({
-        skills: [createSkill('skill-a', { inline: [inlineTool('inline.tool', 'before the edit')] })],
+        skills: [
+          createSkill('skill-a', { inline: [inlineTool('inline.tool', 'before the edit')] }),
+        ],
       });
       await before.dynamicTools.prepare([event]);
       expect(before.dynamicTools.get(event)?.[0].description).toBe('before the edit');
@@ -386,7 +389,6 @@ describe('SkillDynamicTools', () => {
 
       expect(toolIds(after.dynamicTools.get(event))).toEqual(['registry.tool']);
     });
-
   });
 
   describe('sync', () => {
@@ -524,7 +526,7 @@ describe('SkillDynamicTools', () => {
             getSchema: () => {
               throw new Error('no schema');
             },
-          } as ExecutableTool)
+          }) as ExecutableTool
       );
       await dynamicTools.prepare([loadedEvent('skill-a')]);
 

@@ -69,11 +69,7 @@ import { eventsForContext, type ProcessedTimelineEvent } from './context_timelin
 import { prepareConversation, type ProcessedConversation } from './prepare_conversation';
 import type { CurrentRun, ToolRenderStateMap } from '../transient_state';
 import { listVisibleUnits } from './context_coverage';
-import {
-  RunNoticeEvents,
-  inheritedNoticeEvents,
-  runTriggerEventId,
-} from '../run_notice_events';
+import { RunNoticeEvents, inheritedNoticeEvents, runTriggerEventId } from '../run_notice_events';
 import { RunTracker } from '../run_tracker';
 import { applyStepUpdates, stepUpdates } from '../step_state';
 import { addRoundCompleteEvent } from './add_round_complete_event';

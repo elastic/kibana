@@ -112,17 +112,15 @@ export class RunNoticeEvents {
     }
     const { roundId, triggerEventId, agentId } = this.options;
     const createdAt = new Date().toISOString();
-    const events = loads.map(
-      (load): SkillLoadedEvent => ({
-        id: uuidv4(),
-        type: TimelineEventType.skillLoaded,
-        created_at: createdAt,
-        actor: { type: EventActorType.agent, id: agentId },
-        execution_id: timelineExecutionId(roundId, 0),
-        trigger_event_id: triggerEventId,
-        data: { skill_id: load.skill_id, tool_call_id: load.tool_call_id },
-      })
-    );
+    const events = loads.map((load): SkillLoadedEvent => ({
+      id: uuidv4(),
+      type: TimelineEventType.skillLoaded,
+      created_at: createdAt,
+      actor: { type: EventActorType.agent, id: agentId },
+      execution_id: timelineExecutionId(roundId, 0),
+      trigger_event_id: triggerEventId,
+      data: { skill_id: load.skill_id, tool_call_id: load.tool_call_id },
+    }));
     this.events.push(...events);
     return events;
   }

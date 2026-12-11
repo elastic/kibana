@@ -69,11 +69,7 @@ import {
   userMessageActor,
 } from '../../conversation/client/rounds_to_events';
 import { createAgentGraph } from './graph';
-import {
-  RunNoticeEvents,
-  inheritedNoticeEvents,
-  runTriggerEventId,
-} from './run_notice_events';
+import { RunNoticeEvents, inheritedNoticeEvents, runTriggerEventId } from './run_notice_events';
 import { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { buildCycleHookExecutionContext } from './cycle_hooks/execution_context';
 import { convertGraphEvents } from './convert_graph_events';

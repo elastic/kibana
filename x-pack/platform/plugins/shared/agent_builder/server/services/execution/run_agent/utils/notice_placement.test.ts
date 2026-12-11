@@ -16,11 +16,7 @@ import {
   T0,
 } from '../../../../test_utils/timeline';
 import type { RoundNoticePlacement } from './notice_placement';
-import {
-  buildResumeAnchors,
-  pausedItems,
-  placeRoundNoticeEvents,
-} from './notice_placement';
+import { buildResumeAnchors, pausedItems, placeRoundNoticeEvents } from './notice_placement';
 
 const call = (id: string): ConversationRoundStep => ({
   type: ConversationRoundStepType.toolCall,
