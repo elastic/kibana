@@ -21,6 +21,13 @@ export const ENTITY_ANALYTICS_KIBANA_FEATURE_PRIVILEGES = [
   'securitySolution-entity-analytics',
 ];
 
+// Matches the requiredPrivileges declared by the Security Solution entity analytics manage HTTP
+// routes, so callers can enforce the same Kibana feature privilege outside route-level authz.
+export const ENTITY_ANALYTICS_MANAGE_KIBANA_FEATURE_PRIVILEGES = [
+  'securitySolution',
+  'securitySolution-entity-analytics-manage',
+];
+
 export const RESOLUTION_ENTITY_STORE_PERMISSIONS: AuthzEnabled = {
   requiredPrivileges: ENTITY_ANALYTICS_KIBANA_FEATURE_PRIVILEGES,
 };
