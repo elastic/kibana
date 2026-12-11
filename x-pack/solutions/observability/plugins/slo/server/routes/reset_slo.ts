@@ -49,8 +49,7 @@ export const resetSLORoute = createSloServerRoute({
       transformManager,
       summaryTransformManager,
       telemetry,
-      esqlRollupStateRepository,
-      esqlRollupApiKeyService,
+      esqlExecutionRepository,
     } = await getScopedClients({ request, logger });
 
     const basePath = corePlugins.http.basePath;
@@ -64,8 +63,7 @@ export const resetSLORoute = createSloServerRoute({
       spaceId,
       basePath,
       telemetry,
-      esqlRollupStateRepository,
-      esqlRollupApiKeyService
+      esqlExecutionRepository
     );
 
     return await resetSLO.execute(params.path.id);

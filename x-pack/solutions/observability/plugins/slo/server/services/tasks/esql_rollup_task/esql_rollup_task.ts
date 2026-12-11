@@ -19,15 +19,14 @@ import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import { merge } from 'lodash';
 import pMap from 'p-map';
 import type { StoredSLODefinition } from '../../../domain/models';
-import { SO_SLO_ESQL_ROLLUP_STATE_TYPE, SO_SLO_TYPE } from '../../../saved_objects';
-import { getEsqlRollupStateId } from '../../../saved_objects/slo_esql_rollup_state';
+import { SO_SLO_TYPE, getEsqlExecutionId } from '../../../saved_objects';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
 import { isAbortError } from '../../../utils/with_deadline';
+import type { EsqlExecution } from '../../esql_rollup/esql_execution_repository';
 import {
-  createEsqlRollupApiKeyService,
+  createEsqlExecutionRepository,
   getFakeRequestForApiKey,
-} from '../../esql_rollup/esql_rollup_api_key';
-import { EsqlRollupStateRepository } from '../../esql_rollup/esql_rollup_state_repository';
+} from '../../esql_rollup/esql_execution_repository';
 import type { EsqlSLODefinition } from '../../esql_rollup/is_esql_slo';
 import { isEsqlSLO } from '../../esql_rollup/is_esql_slo';
 import { runEsqlRollup } from '../../esql_rollup/run_esql_rollup';
@@ -46,9 +45,9 @@ interface TaskSetupContract {
   config: SLOConfig;
 }
 
-interface EsqlSLOWithSpace {
+interface EsqlSLOWithExecution {
   slo: EsqlSLODefinition;
-  spaceId: string;
+  execution: EsqlExecution;
 }
 
 export class EsqlRollupTask {
@@ -154,31 +153,38 @@ export class EsqlRollupTask {
     try {
       const [coreStart, pluginsStart] = await this.core.getStartServices();
       const internalClient = coreStart.elasticsearch.client.asInternalUser;
-      const apiKeyService = createEsqlRollupApiKeyService({
+      const executionRepository = createEsqlExecutionRepository({
         coreStart,
         encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
         // the task only reads keys, granting is done by the SLO API
         canEncrypt: false,
         logger: this.logger,
       });
-      const soClient = new SavedObjectsClient(
-        coreStart.savedObjects.createInternalRepository([SO_SLO_ESQL_ROLLUP_STATE_TYPE])
-      );
-      const stateRepository = new EsqlRollupStateRepository(soClient);
+      const soClient = new SavedObjectsClient(coreStart.savedObjects.createInternalRepository());
 
       const slos = await this.findEsqlSLOs(soClient);
       if (slos.length === 0) {
         return { state: {} };
       }
 
-      const states = await stateRepository.bulkGet(
-        slos.map(({ slo }) => ({ sloId: slo.id, revision: slo.revision }))
+      const executions = await executionRepository.bulkGet(
+        slos.map((slo) => ({ sloId: slo.id, revision: slo.revision }))
       );
-      const getState = (slo: EsqlSLODefinition) =>
-        states.get(getEsqlRollupStateId(slo.id, slo.revision));
+      const runnable: EsqlSLOWithExecution[] = [];
+      for (const slo of slos) {
+        const execution = executions.get(getEsqlExecutionId(slo.id, slo.revision));
+        if (!execution) {
+          // only the SLO lifecycle creates execution documents, with the key granted for its caller
+          this.logger.warn(
+            `ES|QL SLO [${slo.id}] revision [${slo.revision}] has no execution document: reset the SLO to resume its rollups`
+          );
+        } else {
+          runnable.push({ slo, execution });
+        }
+      }
       // least recently attempted first, never attempted before everything else
-      const sorted = [...slos].sort((a, b) =>
-        (getState(a.slo)?.lastAttemptAt ?? '').localeCompare(getState(b.slo)?.lastAttemptAt ?? '')
+      const sorted = runnable.sort((a, b) =>
+        (a.execution.lastAttemptAt ?? '').localeCompare(b.execution.lastAttemptAt ?? '')
       );
 
       let succeeded = 0;
@@ -186,38 +192,37 @@ export class EsqlRollupTask {
 
       await pMap(
         sorted,
-        async ({ slo, spaceId }) => {
+        async ({ slo, execution }) => {
           if (signal.aborted) {
             return;
           }
-          const state = getState(slo);
           const now = new Date();
           try {
-            const apiKey = await apiKeyService.getDecrypted(slo.id);
+            const apiKey = await executionRepository.getDecryptedApiKey(slo.id, slo.revision);
             if (!apiKey) {
-              throw new Error(`no API key found for SLO [${slo.id}]: reset the SLO to grant one`);
+              this.logger.debug(
+                `ES|QL execution of SLO [${slo.id}] revision [${slo.revision}] was deleted, skipping`
+              );
+              return;
             }
             const queryClient = coreStart.elasticsearch.client.asScoped(
               getFakeRequestForApiKey(apiKey)
             ).asCurrentUser;
             const { checkpoint } = await runEsqlRollup({
               slo,
-              spaceId,
-              state,
+              checkpoint: execution.checkpoint,
               now,
               queryClient,
               internalClient,
-              stateRepository,
+              executionRepository,
               logger: this.logger,
               signal,
             });
-            await stateRepository.upsert({
-              sloId: slo.id,
-              revision: slo.revision,
-              spaceId,
+            await executionRepository.updateProgress(slo.id, slo.revision, {
               checkpoint,
               lastAttemptAt: now.toISOString(),
               lastSuccessAt: now.toISOString(),
+              lastError: null,
             });
             succeeded++;
           } catch (err) {
@@ -226,15 +231,8 @@ export class EsqlRollupTask {
             }
             failed++;
             this.logger.warn(`ES|QL rollup of SLO [${slo.id}] failed: ${err.message}`);
-            // re-read the checkpoint saved by the completed chunks of this failed run
-            const latest = (
-              await stateRepository.bulkGet([{ sloId: slo.id, revision: slo.revision }])
-            ).get(getEsqlRollupStateId(slo.id, slo.revision));
-            await stateRepository.upsert({
-              ...latest,
-              sloId: slo.id,
-              revision: slo.revision,
-              spaceId,
+            // the checkpoint saved by the completed chunks of this run is kept by the partial update
+            await executionRepository.updateProgress(slo.id, slo.revision, {
               lastAttemptAt: now.toISOString(),
               lastError: err.message,
             });
@@ -257,7 +255,7 @@ export class EsqlRollupTask {
     return { state: {} };
   }
 
-  private async findEsqlSLOs(soClient: SavedObjectsClient): Promise<EsqlSLOWithSpace[]> {
+  private async findEsqlSLOs(soClient: SavedObjectsClient): Promise<EsqlSLODefinition[]> {
     const finder = soClient.createPointInTimeFinder<StoredSLODefinition>({
       type: SO_SLO_TYPE,
       perPage: PER_PAGE,
@@ -265,13 +263,13 @@ export class EsqlRollupTask {
       filter: `${SO_SLO_TYPE}.attributes.indicator.type: "sli.esql.custom" and ${SO_SLO_TYPE}.attributes.enabled: true`,
     });
 
-    const slos: EsqlSLOWithSpace[] = [];
+    const slos: EsqlSLODefinition[] = [];
     try {
       for await (const response of finder.find()) {
         for (const so of response.saved_objects) {
           const slo = this.toEsqlSLO(so);
           if (slo) {
-            slos.push({ slo, spaceId: so.namespaces?.[0] ?? 'default' });
+            slos.push(slo);
           }
         }
       }

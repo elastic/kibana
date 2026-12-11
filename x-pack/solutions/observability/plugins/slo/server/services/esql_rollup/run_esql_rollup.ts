@@ -16,7 +16,7 @@ import {
   getEsqlRollupBucketSizeInSeconds,
   isTimeSeriesQuery,
 } from './build_esql_rollup_query';
-import type { EsqlRollupState, EsqlRollupStateRepository } from './esql_rollup_state_repository';
+import type { EsqlExecutionRepository } from './esql_execution_repository';
 import type { EsqlSLODefinition } from './is_esql_slo';
 
 export const ESQL_ROLLUP_CHUNK_BUCKETS = 120;
@@ -142,14 +142,14 @@ export const toEsqlRollupDocs = (
 
 interface RunEsqlRollupParams {
   slo: EsqlSLODefinition;
-  spaceId: string;
-  state?: EsqlRollupState;
+  /** end of the last persisted bucket, undefined on the first run of the revision */
+  checkpoint?: string;
   now: Date;
   /** runs the ES|QL query, with the privileges of the SLO's API key */
   queryClient: ElasticsearchClient;
   /** writes the rollup documents into the SLI index */
   internalClient: ElasticsearchClient;
-  stateRepository: EsqlRollupStateRepository;
+  executionRepository: Pick<EsqlExecutionRepository, 'updateProgress'>;
   logger: Logger;
   signal: AbortSignal;
 }
@@ -157,25 +157,24 @@ interface RunEsqlRollupParams {
 /** Rolls up one ES|QL SLO from its checkpoint to the last final bucket, saving the checkpoint after each chunk. */
 export const runEsqlRollup = async ({
   slo,
-  spaceId,
-  state,
+  checkpoint,
   now,
   queryClient,
   internalClient,
-  stateRepository,
+  executionRepository,
   logger,
   signal,
 }: RunEsqlRollupParams): Promise<EsqlRollupResult> => {
   const { bucketMs, holdbackMs, from, queryTo, persistTo } = computeEsqlRollupWindow(
     slo,
-    state?.checkpoint,
+    checkpoint,
     now
   );
   const result: EsqlRollupResult = {
     chunks: 0,
     queries: 0,
     docs: 0,
-    checkpoint: state?.checkpoint,
+    checkpoint,
   };
   const { timestampField } = slo.indicator.params;
   const query = buildEsqlRollupQuery(slo);
@@ -228,12 +227,7 @@ export const runEsqlRollup = async ({
     cur = chunkPersistTo;
     result.chunks++;
     result.checkpoint = new Date(cur).toISOString();
-    // a revision reset or deleted during the run gets its state document recreated here (POC limitation)
-    await stateRepository.upsert({
-      ...state,
-      sloId: slo.id,
-      revision: slo.revision,
-      spaceId,
+    await executionRepository.updateProgress(slo.id, slo.revision, {
       checkpoint: result.checkpoint,
     });
   }

@@ -42,8 +42,7 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
-import type { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
-import type { EsqlRollupApiKeyService } from './esql_rollup/esql_rollup_api_key';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
 import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { validateEsqlIndicator } from './esql_rollup/validate_esql_indicator';
 import { getSloApmLabels } from './utils';
@@ -59,8 +58,7 @@ export class UpdateSLO {
     private basePath: IBasePath,
     private userId: string,
     private telemetry: SloTelemetryReporter,
-    private esqlRollupStateRepository: EsqlRollupStateRepository,
-    private esqlRollupApiKeyService: EsqlRollupApiKeyService
+    private esqlExecutionRepository: EsqlExecutionRepository
   ) {}
 
   public async execute(sloId: string, params: UpdateSLOParams): Promise<UpdateSLOResponse> {
@@ -108,12 +106,12 @@ export class UpdateSLO {
     // a new revision gets a key for the current caller; it replaces the previous key once the update succeeds
     const apiKey =
       requireRevisionBump && isEsql
-        ? await this.esqlRollupApiKeyService.grant(updatedSlo.id)
+        ? await this.esqlExecutionRepository.grantApiKey(updatedSlo.id)
         : undefined;
 
     const rollbackOperations: RollbackOperation[] = [];
     if (apiKey) {
-      rollbackOperations.push(() => this.esqlRollupApiKeyService.invalidate(apiKey.id));
+      rollbackOperations.push(() => this.esqlExecutionRepository.invalidateApiKey(apiKey.id));
     }
 
     await this.repository.update(updatedSlo);
@@ -247,9 +245,13 @@ export class UpdateSLO {
     }
 
     if (apiKey) {
-      await this.esqlRollupApiKeyService.store(updatedSlo.id, apiKey);
-    } else if (requireRevisionBump && isEsqlSLO(originalSlo)) {
-      await this.esqlRollupApiKeyService.invalidateAndDelete(originalSlo.id);
+      await this.esqlExecutionRepository.create(
+        { sloId: updatedSlo.id, revision: updatedSlo.revision, spaceId: this.spaceId },
+        apiKey
+      );
+    }
+    if (requireRevisionBump && isEsqlSLO(originalSlo)) {
+      await this.esqlExecutionRepository.invalidateAndDelete(originalSlo.id, originalSlo.revision);
     }
 
     // the cleanup gets its own budget so a slow install does not leave the previous revision running
@@ -303,7 +305,6 @@ export class UpdateSLO {
           signal,
         }),
         this.deletePipeline(getWildcardPipelineId(slo.id, slo.revision), signal),
-        ...(isEsqlSLO(slo) ? [this.esqlRollupStateRepository.delete(slo.id, slo.revision)] : []),
       ]);
 
       await Promise.all([this.deleteRollupData(slo, signal), this.deleteSummaryData(slo, signal)]);

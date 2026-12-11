@@ -5,21 +5,14 @@
  * 2.0.
  */
 
-import {
-  type CoreSetup,
-  type Logger,
-  type LoggerFactory,
-  SavedObjectsClient,
-} from '@kbn/core/server';
+import { type CoreSetup, type Logger, type LoggerFactory } from '@kbn/core/server';
 import type { BulkDeleteParams, BulkDeleteStatusResponse } from '@kbn/slo-schema';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
 import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
-import { SO_SLO_ESQL_ROLLUP_STATE_TYPE } from '../../../saved_objects';
 import { DeleteSLO } from '../../delete_slo';
-import { createEsqlRollupApiKeyService } from '../../esql_rollup/esql_rollup_api_key';
-import { EsqlRollupStateRepository } from '../../esql_rollup/esql_rollup_state_repository';
+import { createEsqlExecutionRepository } from '../../esql_rollup/esql_execution_repository';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
 import type { ITransformParamsGenerator } from '../../transform_manager';
 import { TransformManager } from '../../transform_manager';
@@ -81,11 +74,6 @@ export class BulkDeleteTask {
 
               const scopedClusterClient = coreStart.elasticsearch.client.asScoped(fakeRequest);
               const scopedSoClient = coreStart.savedObjects.getScopedClient(fakeRequest);
-              const esqlRollupStateRepository = new EsqlRollupStateRepository(
-                new SavedObjectsClient(
-                  coreStart.savedObjects.createInternalRepository([SO_SLO_ESQL_ROLLUP_STATE_TYPE])
-                )
-              );
               const rulesClient = await pluginStart.alerting.getRulesClientWithRequest(fakeRequest);
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
@@ -115,8 +103,7 @@ export class BulkDeleteTask {
                 rulesClient,
                 this.logger,
                 telemetry,
-                esqlRollupStateRepository,
-                createEsqlRollupApiKeyService({
+                createEsqlExecutionRepository({
                   coreStart,
                   encryptedSavedObjects: pluginStart.encryptedSavedObjects,
                   canEncrypt: false,

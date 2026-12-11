@@ -6,8 +6,6 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SecurityHasPrivilegesResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ScopedClusterClientMock } from '@kbn/core/server/mocks';
 import {
@@ -26,7 +24,6 @@ import {
   SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
 import { createESQLCustomIndicator, createSLO } from './fixtures/slo';
-import { EsqlRollupStateRepository } from './esql_rollup/esql_rollup_state_repository';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
@@ -44,19 +41,18 @@ import type { ITransformManager } from './transform_manager';
 import type { SLODefinition } from '../domain/models';
 import { SLOOperationTimeout } from '../errors';
 import { REQUEST_DEADLINE_MS } from '../utils/with_deadline';
-import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
+import { createEsqlExecutionRepositoryMock } from './esql_rollup/esql_execution_repository.mock';
 
 const TEST_DATE = new Date('2023-01-01T00:00:00.000Z');
 
 describe('ResetSLO', () => {
-  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
+  let mockExecutionRepository: ReturnType<typeof createEsqlExecutionRepositoryMock>;
   let mockRepository: jest.Mocked<SLODefinitionRepository>;
   let mockTransformManager: jest.Mocked<ITransformManager>;
   let mockSummaryTransformManager: jest.Mocked<ITransformManager>;
   let mockScopedClusterClient: ScopedClusterClientMock;
   let loggerMock: jest.Mocked<MockedLogger>;
   let mockTelemetry: jest.Mocked<SloTelemetryReporter>;
-  let mockSoClient: jest.Mocked<SavedObjectsClientContract>;
   let resetSLO: ResetSLO;
 
   beforeEach(() => {
@@ -66,8 +62,7 @@ describe('ResetSLO', () => {
     mockScopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     mockSummaryTransformManager = createSummaryTransformManagerMock();
     mockTelemetry = createSloTelemetryReporterMock();
-    mockSoClient = savedObjectsClientMock.create();
-    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
+    mockExecutionRepository = createEsqlExecutionRepositoryMock();
     resetSLO = new ResetSLO(
       mockScopedClusterClient,
       mockRepository,
@@ -77,8 +72,7 @@ describe('ResetSLO', () => {
       'some-space',
       httpServiceMock.createStartContract().basePath,
       mockTelemetry,
-      new EsqlRollupStateRepository(mockSoClient),
-      mockApiKeyService
+      mockExecutionRepository
     );
     jest.useFakeTimers().setSystemTime(TEST_DATE);
   });
@@ -101,7 +95,8 @@ describe('ResetSLO', () => {
 
       await resetSLO.execute(slo.id);
 
-      expect(mockApiKeyService.grant).not.toHaveBeenCalled();
+      expect(mockExecutionRepository.grantApiKey).not.toHaveBeenCalled();
+      expect(mockExecutionRepository.create).not.toHaveBeenCalled();
       // delete existing resources and data
       expectDeletionOfOriginalSLOResources(slo);
 
@@ -132,13 +127,32 @@ describe('ResetSLO', () => {
       expect(mockTransformManager.start).not.toHaveBeenCalled();
       expect(mockSummaryTransformManager.install).toHaveBeenCalled();
       expect(mockSummaryTransformManager.start).toHaveBeenCalled();
-      expect(mockSoClient.delete).toHaveBeenCalledWith('slo-esql-rollup-state', 'esql-slo-2');
       expect(mockRepository.update).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }));
-      expect(mockApiKeyService.grant).toHaveBeenCalledWith('esql-slo');
-      expect(mockApiKeyService.store).toHaveBeenCalledWith('esql-slo', {
-        id: 'new-key-id',
-        apiKey: 'new-key',
+      expect(mockExecutionRepository.grantApiKey).toHaveBeenCalledWith('esql-slo');
+      expect(mockExecutionRepository.create).toHaveBeenCalledWith(
+        { sloId: 'esql-slo', revision: 3, spaceId: 'some-space' },
+        { id: 'new-key-id', apiKey: 'new-key' }
+      );
+      expect(mockExecutionRepository.invalidateAndDelete).toHaveBeenCalledWith('esql-slo', 2);
+      expect(mockExecutionRepository.create.mock.invocationCallOrder[0]).toBeLessThan(
+        mockExecutionRepository.invalidateAndDelete.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('invalidates the new key and keeps the previous execution document when the reset fails', async () => {
+      const slo = createSLO({
+        id: 'esql-slo',
+        revision: 2,
+        indicator: createESQLCustomIndicator(),
       });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+      mockSummaryTransformManager.install.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(resetSLO.execute(slo.id)).rejects.toThrow('boom');
+
+      expect(mockExecutionRepository.invalidateApiKey).toHaveBeenCalledWith('new-key-id');
+      expect(mockExecutionRepository.create).not.toHaveBeenCalled();
+      expect(mockExecutionRepository.invalidateAndDelete).not.toHaveBeenCalled();
     });
 
     it('reports the slo_reset telemetry event', async () => {

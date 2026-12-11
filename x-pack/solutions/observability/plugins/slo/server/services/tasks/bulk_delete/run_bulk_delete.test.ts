@@ -6,19 +6,17 @@
  */
 
 import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { SloTelemetryReporter } from '../../../lib/telemetry';
 import { createSloTelemetryReporterMock } from '../../../lib/telemetry/slo_telemetry_service.mock';
 import { DeleteSLO } from '../../delete_slo';
-import { EsqlRollupStateRepository } from '../../esql_rollup/esql_rollup_state_repository';
 import {
   createSLORepositoryMock,
   createSummaryTransformManagerMock,
   createTransformManagerMock,
 } from '../../mocks';
 import { runBulkDelete } from './run_bulk_delete';
-import { createEsqlRollupApiKeyServiceMock } from '../../esql_rollup/esql_rollup_api_key.mock';
+import { createEsqlExecutionRepositoryMock } from '../../esql_rollup/esql_execution_repository.mock';
 
 describe('runBulkDelete', () => {
   let telemetry: jest.Mocked<SloTelemetryReporter>;
@@ -35,8 +33,7 @@ describe('runBulkDelete', () => {
       rulesClientMock.create(),
       loggingSystemMock.createLogger(),
       telemetry,
-      new EsqlRollupStateRepository(savedObjectsClientMock.create()),
-      createEsqlRollupApiKeyServiceMock()
+      createEsqlExecutionRepositoryMock()
     );
     executeSpy = jest
       .spyOn(deleteSLO, 'execute')

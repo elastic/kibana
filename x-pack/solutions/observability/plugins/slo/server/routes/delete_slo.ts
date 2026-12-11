@@ -37,8 +37,7 @@ export const deleteSLORoute = createSloServerRoute({
       summaryTransformManager,
       rulesClient,
       telemetry,
-      esqlRollupStateRepository,
-      esqlRollupApiKeyService,
+      esqlExecutionRepository,
     } = await getScopedClients({ request, logger });
 
     const deleteSLO = new DeleteSLO(
@@ -49,8 +48,7 @@ export const deleteSLORoute = createSloServerRoute({
       rulesClient,
       logger,
       telemetry,
-      esqlRollupStateRepository,
-      esqlRollupApiKeyService
+      esqlExecutionRepository
     );
 
     await deleteSLO.execute(params.path.id);

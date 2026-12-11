@@ -12,7 +12,6 @@ import { createESQLCustomIndicator, createSLO } from '../fixtures/slo';
 import { sevenDaysRolling } from '../fixtures/time_window';
 import { ESQL_ROLLUP_ROW_LIMIT } from './build_esql_rollup_query';
 import type { SLODefinition } from '../../domain/models';
-import type { EsqlRollupStateRepository } from './esql_rollup_state_repository';
 import type { EsqlSLODefinition } from './is_esql_slo';
 import {
   computeEsqlRollupWindow,
@@ -210,22 +209,18 @@ describe('runEsqlRollup', () => {
   const createDeps = () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     const internalClient = elasticsearchServiceMock.createElasticsearchClient();
-    const upsert = jest.fn().mockResolvedValue(undefined);
-    const stateRepository = { upsert } as unknown as EsqlRollupStateRepository;
-    return { esClient, internalClient, upsert, stateRepository };
+    const updateProgress = jest.fn().mockResolvedValue(undefined);
+    return { esClient, internalClient, updateProgress, executionRepository: { updateProgress } };
   };
 
   const run = (deps: ReturnType<typeof createDeps>, slo: EsqlSLODefinition, checkpoint?: string) =>
     runEsqlRollup({
       slo,
-      spaceId: 'space-1',
-      state: checkpoint
-        ? { sloId: slo.id, revision: slo.revision, spaceId: 'space-1', checkpoint }
-        : undefined,
+      checkpoint,
       now: NOW,
       queryClient: deps.esClient,
       internalClient: deps.internalClient,
-      stateRepository: deps.stateRepository,
+      executionRepository: deps.executionRepository,
       logger: loggingSystemMock.createLogger(),
       signal: new AbortController().signal,
     });
@@ -271,9 +266,9 @@ describe('runEsqlRollup', () => {
       }),
       expect.anything()
     );
-    expect(deps.upsert.mock.calls.map(([state]) => state.checkpoint)).toEqual([
-      '2026-12-11T10:00:00.000Z',
-      '2026-12-11T11:59:00.000Z',
+    expect(deps.updateProgress.mock.calls).toEqual([
+      [slo.id, slo.revision, { checkpoint: '2026-12-11T10:00:00.000Z' }],
+      [slo.id, slo.revision, { checkpoint: '2026-12-11T11:59:00.000Z' }],
     ]);
   });
 
@@ -289,9 +284,9 @@ describe('runEsqlRollup', () => {
       },
     });
     expect(deps.internalClient.bulk).not.toHaveBeenCalled();
-    expect(deps.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ checkpoint: '2026-12-11T11:50:00.000Z' })
-    );
+    expect(deps.updateProgress).toHaveBeenCalledWith(expect.any(String), expect.any(Number), {
+      checkpoint: '2026-12-11T11:50:00.000Z',
+    });
   });
 
   it('throws when the query returns the row limit', async () => {
@@ -305,7 +300,7 @@ describe('runEsqlRollup', () => {
     await expect(run(deps, createEsqlSLO(), '2026-12-11T11:50:00.000Z')).rejects.toThrow(
       /more than 10000 rows .* not supported/
     );
-    expect(deps.upsert).not.toHaveBeenCalled();
+    expect(deps.updateProgress).not.toHaveBeenCalled();
   });
 
   it('does not advance the checkpoint when the query fails', async () => {
@@ -315,7 +310,7 @@ describe('runEsqlRollup', () => {
     await expect(run(deps, createEsqlSLO(), '2026-12-11T11:50:00.000Z')).rejects.toThrow(
       'index not found'
     );
-    expect(deps.upsert).not.toHaveBeenCalled();
+    expect(deps.updateProgress).not.toHaveBeenCalled();
   });
 
   it('keeps the checkpoint of the completed chunks when a bulk fails', async () => {
@@ -334,7 +329,7 @@ describe('runEsqlRollup', () => {
     await expect(run(deps, createEsqlSLO(), '2026-12-11T08:00:00.000Z')).rejects.toThrow(
       'Failed to index ES|QL rollup documents: mapping'
     );
-    expect(deps.upsert.mock.calls.map(([state]) => state.checkpoint)).toEqual([
+    expect(deps.updateProgress.mock.calls.map(([, , progress]) => progress.checkpoint)).toEqual([
       '2026-12-11T10:00:00.000Z',
     ]);
   });

@@ -42,10 +42,10 @@ import {
 } from './mocks';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
-import { createEsqlRollupApiKeyServiceMock } from './esql_rollup/esql_rollup_api_key.mock';
+import { createEsqlExecutionRepositoryMock } from './esql_rollup/esql_execution_repository.mock';
 
 describe('CreateSLO', () => {
-  let mockApiKeyService: ReturnType<typeof createEsqlRollupApiKeyServiceMock>;
+  let mockExecutionRepository: ReturnType<typeof createEsqlExecutionRepositoryMock>;
   let mockScopedClusterClient: ScopedClusterClientMock;
   let mockSavedObjectsClient: jest.Mocked<SavedObjectsClientContract>;
   let mockLogger: jest.Mocked<MockedLogger>;
@@ -65,7 +65,7 @@ describe('CreateSLO', () => {
     mockTransformManager = createTransformManagerMock();
     mockTelemetry = createSloTelemetryReporterMock();
     mockSummaryTransformManager = createSummaryTransformManagerMock();
-    mockApiKeyService = createEsqlRollupApiKeyServiceMock();
+    mockExecutionRepository = createEsqlExecutionRepositoryMock();
     createSLO = new CreateSLO(
       mockScopedClusterClient,
       mockRepository,
@@ -77,7 +77,7 @@ describe('CreateSLO', () => {
       httpServiceMock.createStartContract().basePath,
       'some-user-id',
       mockTelemetry,
-      mockApiKeyService
+      mockExecutionRepository
     );
   });
 
@@ -191,11 +191,21 @@ describe('CreateSLO', () => {
         2
       );
       expect(mockRepository.create).toHaveBeenCalled();
-      expect(mockApiKeyService.grant).toHaveBeenCalledWith('esql-slo');
-      expect(mockApiKeyService.store).toHaveBeenCalledWith('esql-slo', {
-        id: 'new-key-id',
-        apiKey: 'new-key',
-      });
+      expect(mockExecutionRepository.grantApiKey).toHaveBeenCalledWith('esql-slo');
+      expect(mockExecutionRepository.create).toHaveBeenCalledWith(
+        { sloId: 'esql-slo', revision: 1, spaceId: 'some-space' },
+        { id: 'new-key-id', apiKey: 'new-key' }
+      );
+      expect(mockExecutionRepository.invalidateApiKey).not.toHaveBeenCalled();
+    });
+
+    it('does not grant a key nor create an execution document for other indicators', async () => {
+      await createSLO.execute(
+        createSLOParams({ indicator: createAPMTransactionErrorRateIndicator() })
+      );
+
+      expect(mockExecutionRepository.grantApiKey).not.toHaveBeenCalled();
+      expect(mockExecutionRepository.create).not.toHaveBeenCalled();
     });
 
     it('invalidates the granted API key when the creation fails', async () => {
@@ -212,8 +222,8 @@ describe('CreateSLO', () => {
 
       await expect(createSLO.execute(sloParams)).rejects.toThrow('boom');
 
-      expect(mockApiKeyService.invalidate).toHaveBeenCalledWith('new-key-id');
-      expect(mockApiKeyService.invalidateAndDelete).toHaveBeenCalledWith('esql-slo');
+      expect(mockExecutionRepository.invalidateApiKey).toHaveBeenCalledWith('new-key-id');
+      expect(mockExecutionRepository.invalidateAndDelete).toHaveBeenCalledWith('esql-slo', 1);
     });
 
     it('rejects an invalid ES|QL indicator before creating anything', async () => {

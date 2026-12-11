@@ -46,7 +46,7 @@ import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
-import type { EsqlRollupApiKeyService } from './esql_rollup/esql_rollup_api_key';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
 import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 import { validateEsqlIndicator } from './esql_rollup/validate_esql_indicator';
 import { getTransformQueryComposite } from './utils/get_transform_compite_query';
@@ -64,7 +64,7 @@ export class CreateSLO {
     private basePath: IBasePath,
     private username: string,
     private telemetry: SloTelemetryReporter,
-    private esqlRollupApiKeyService: EsqlRollupApiKeyService
+    private esqlExecutionRepository: EsqlExecutionRepository
   ) {}
 
   public async execute(params: CreateSLOParams): Promise<CreateSLOResponse> {
@@ -89,13 +89,13 @@ export class CreateSLO {
       await validateEsqlIndicator(slo, this.scopedClusterClient.asCurrentUser, { signal });
     }
     // the rollup task runs the ES|QL query with a key holding the caller's privileges
-    const apiKey = isEsql ? await this.esqlRollupApiKeyService.grant(slo.id) : undefined;
+    const apiKey = isEsql ? await this.esqlExecutionRepository.grantApiKey(slo.id) : undefined;
 
     const rollbackOperations: RollbackOperation[] = [];
     if (apiKey) {
       rollbackOperations.push(async () => {
-        await this.esqlRollupApiKeyService.invalidate(apiKey.id);
-        await this.esqlRollupApiKeyService.invalidateAndDelete(slo.id);
+        await this.esqlExecutionRepository.invalidateApiKey(apiKey.id);
+        await this.esqlExecutionRepository.invalidateAndDelete(slo.id, slo.revision);
       });
     }
     const createPromise = this.repository.create(slo);
@@ -140,7 +140,12 @@ export class CreateSLO {
 
       await allSettledOrThrow([
         createPromise,
-        apiKey ? this.esqlRollupApiKeyService.store(slo.id, apiKey) : Promise.resolve(),
+        apiKey
+          ? this.esqlExecutionRepository.create(
+              { sloId: slo.id, revision: slo.revision, spaceId: this.spaceId },
+              apiKey
+            )
+          : Promise.resolve(),
         sloPipelinePromise,
         rollupTransformPromise,
         summaryPipelinePromise,

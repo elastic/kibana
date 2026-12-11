@@ -12,20 +12,18 @@ import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { storedSloDefinitionSchema } from '@kbn/slo-schema';
 import { omit } from 'lodash';
 import type { StoredSLODefinition } from '../../../domain/models';
-import { SO_SLO_ESQL_ROLLUP_STATE_TYPE, SO_SLO_TYPE } from '../../../saved_objects';
+import { SO_SLO_TYPE } from '../../../saved_objects';
 import type { SLOConfig } from '../../../types';
 import { createESQLCustomIndicator, createSLO } from '../../fixtures/slo';
-import type { EsqlRollupState } from '../../esql_rollup/esql_rollup_state_repository';
+import type { EsqlExecution } from '../../esql_rollup/esql_execution_repository';
+import { createEsqlExecutionRepository } from '../../esql_rollup/esql_execution_repository';
+import { createEsqlExecutionRepositoryMock } from '../../esql_rollup/esql_execution_repository.mock';
 import { runEsqlRollup } from '../../esql_rollup/run_esql_rollup';
-import type { EsqlRollupApiKeyService } from '../../esql_rollup/esql_rollup_api_key';
-import { createEsqlRollupApiKeyService } from '../../esql_rollup/esql_rollup_api_key';
 import { baseTaskConfig, createLicensedStartPlugins } from '../utils/task_fixtures.mock';
 import { EsqlRollupTask, TYPE } from './esql_rollup_task';
 
 jest.mock('../../esql_rollup/run_esql_rollup');
-jest.mock('../../esql_rollup/esql_rollup_api_key');
-
-const mockGetDecrypted = jest.fn();
+jest.mock('../../esql_rollup/esql_execution_repository');
 
 const mockRunEsqlRollup = jest.mocked(runEsqlRollup);
 
@@ -50,6 +48,7 @@ describe('EsqlRollupTask', () => {
   let loggingSystem: ReturnType<typeof loggingSystemMock.create>;
   let soRepository: ReturnType<typeof savedObjectsRepositoryMock.create>;
   let signal: AbortSignal;
+  let executionRepository: ReturnType<typeof createEsqlExecutionRepositoryMock>;
 
   const createTask = (config: Partial<SLOConfig> = {}) => {
     const core = coreMock.createSetup();
@@ -65,7 +64,13 @@ describe('EsqlRollupTask', () => {
     });
   };
 
-  const givenSLOs = (ids: string[], states: Record<string, Partial<EsqlRollupState>> = {}) => {
+  /** `executions` lists the SLOs having an execution document, with its progress. */
+  const givenSLOs = (
+    ids: string[],
+    executions: Record<string, Partial<EsqlExecution>> = Object.fromEntries(
+      ids.map((id) => [id, {}])
+    )
+  ) => {
     soRepository.createPointInTimeFinder.mockReturnValue({
       close: jest.fn(),
       async *find() {
@@ -77,28 +82,20 @@ describe('EsqlRollupTask', () => {
         };
       },
     });
-    soRepository.bulkGet.mockImplementation(async (objects) => ({
-      saved_objects: (objects ?? []).map(({ id }) => {
-        const sloId = id.replace(/-1$/, '');
-        return states[sloId]
-          ? {
-              id,
-              type: SO_SLO_ESQL_ROLLUP_STATE_TYPE,
-              references: [],
-              attributes: { sloId, revision: 1, spaceId: 'space-1', ...states[sloId] },
-            }
-          : {
-              id,
-              type: SO_SLO_ESQL_ROLLUP_STATE_TYPE,
-              references: [],
-              error: { statusCode: 404, error: 'Not Found', message: 'not found' },
-            };
-      }),
-    }));
+    executionRepository.bulkGet.mockResolvedValue(
+      new Map(
+        Object.entries(executions).map(([sloId, execution]) => [
+          `${sloId}-1`,
+          { sloId, revision: 1, spaceId: 'space-1', apiKeyId: 'key-id', ...execution },
+        ])
+      )
+    );
   };
 
-  const upserted = () =>
-    soRepository.create.mock.calls.map(([, attributes]) => attributes as EsqlRollupState);
+  const progressOf = (sloId: string) =>
+    executionRepository.updateProgress.mock.calls
+      .filter(([id]) => id === sloId)
+      .map(([, , progress]) => progress);
 
   const startTask = async (config: Partial<SLOConfig> = {}) => {
     const task = createTask(config);
@@ -109,13 +106,12 @@ describe('EsqlRollupTask', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.mocked(createEsqlRollupApiKeyService).mockReturnValue({
-      getDecrypted: mockGetDecrypted,
-    } as unknown as EsqlRollupApiKeyService);
+    executionRepository = createEsqlExecutionRepositoryMock();
+    executionRepository.getDecryptedApiKey.mockResolvedValue({ id: 'key-id', apiKey: 'secret' });
+    jest.mocked(createEsqlExecutionRepository).mockReturnValue(executionRepository);
     loggingSystem = loggingSystemMock.create();
     soRepository = savedObjectsRepositoryMock.create();
     signal = new AbortController().signal;
-    mockGetDecrypted.mockResolvedValue({ id: 'key-id', apiKey: 'secret' });
     mockRunEsqlRollup.mockResolvedValue({
       chunks: 1,
       queries: 1,
@@ -189,6 +185,7 @@ describe('EsqlRollupTask', () => {
       givenSLOs(['slo-aaaa', 'slo-bbbb', 'slo-cccc'], {
         'slo-aaaa': { lastAttemptAt: '2026-12-11T11:00:00.000Z', lastError: 'old' },
         'slo-bbbb': { lastAttemptAt: '2026-12-11T10:00:00.000Z' },
+        'slo-cccc': {},
       });
       const { task } = await startTask();
 
@@ -199,21 +196,53 @@ describe('EsqlRollupTask', () => {
         'slo-bbbb',
         'slo-aaaa',
       ]);
-      expect(mockRunEsqlRollup).toHaveBeenCalledWith(
-        expect.objectContaining({ spaceId: 'space-1' })
-      );
-      const states = upserted();
-      expect(states).toHaveLength(3);
-      for (const state of states) {
-        expect(state).toEqual({
-          sloId: expect.any(String),
-          revision: 1,
-          spaceId: 'space-1',
+      expect(executionRepository.updateProgress).toHaveBeenCalledTimes(3);
+      for (const sloId of ['slo-aaaa', 'slo-bbbb', 'slo-cccc']) {
+        const [progress] = progressOf(sloId);
+        expect(progress).toEqual({
           checkpoint: '2026-12-11T11:59:00.000Z',
           lastAttemptAt: expect.any(String),
-          lastSuccessAt: state.lastAttemptAt,
+          lastSuccessAt: progress.lastAttemptAt,
+          lastError: null,
         });
       }
+      expect(executionRepository.getDecryptedApiKey).toHaveBeenCalledWith('slo-aaaa', 1);
+      expect(executionRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('runs the first rollup of a revision from no checkpoint', async () => {
+      givenSLOs(['slo-aaaa', 'slo-bbbb'], {
+        'slo-aaaa': {},
+        'slo-bbbb': { checkpoint: '2026-12-11T10:00:00.000Z' },
+      });
+      const { task } = await startTask();
+
+      await task.runTask(createTaskInstance(), signal);
+
+      const checkpoints = Object.fromEntries(
+        mockRunEsqlRollup.mock.calls.map(([{ slo, checkpoint }]) => [slo.id, checkpoint])
+      );
+      expect(checkpoints).toEqual({
+        'slo-aaaa': undefined,
+        'slo-bbbb': '2026-12-11T10:00:00.000Z',
+      });
+    });
+
+    it('skips an SLO without execution document and never creates one', async () => {
+      givenSLOs(['slo-aaaa', 'slo-bbbb'], { 'slo-bbbb': {} });
+      const { task } = await startTask();
+
+      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
+
+      expect(mockRunEsqlRollup.mock.calls.map(([{ slo }]) => slo.id)).toEqual(['slo-bbbb']);
+      expect(progressOf('slo-aaaa')).toEqual([]);
+      expect(executionRepository.create).not.toHaveBeenCalled();
+      expect(soRepository.create).not.toHaveBeenCalled();
+      expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([
+        [
+          'ES|QL SLO [slo-aaaa] revision [1] has no execution document: reset the SLO to resume its rollups',
+        ],
+      ]);
     });
 
     it('records the error of a failed SLO, keeps its checkpoint and processes the others', async () => {
@@ -223,6 +252,7 @@ describe('EsqlRollupTask', () => {
           lastAttemptAt: '2026-12-11T09:00:00.000Z',
           lastSuccessAt: '2026-12-11T09:00:00.000Z',
         },
+        'slo-bbbb': {},
       });
       mockRunEsqlRollup.mockImplementation(async ({ slo }) => {
         if (slo.id === 'slo-aaaa') {
@@ -234,27 +264,21 @@ describe('EsqlRollupTask', () => {
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
 
-      const states = upserted();
-      expect(states.find(({ sloId }) => sloId === 'slo-aaaa')).toEqual({
-        sloId: 'slo-aaaa',
-        revision: 1,
-        spaceId: 'space-1',
-        checkpoint: '2026-12-11T10:00:00.000Z',
-        lastAttemptAt: expect.any(String),
-        lastSuccessAt: '2026-12-11T09:00:00.000Z',
-        lastError: 'Unknown index [gone]',
-      });
-      expect(states.find(({ sloId }) => sloId === 'slo-bbbb')).toMatchObject({
-        lastSuccessAt: expect.any(String),
-      });
+      // no checkpoint and no lastSuccessAt: the partial update keeps the stored ones
+      expect(progressOf('slo-aaaa')).toEqual([
+        { lastAttemptAt: expect.any(String), lastError: 'Unknown index [gone]' },
+      ]);
+      expect(progressOf('slo-bbbb')).toEqual([
+        expect.objectContaining({ lastSuccessAt: expect.any(String), lastError: null }),
+      ]);
       expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([
         ['ES|QL rollup of SLO [slo-aaaa] failed: Unknown index [gone]'],
       ]);
     });
 
-    it('records a missing API key as a failure of that SLO only', async () => {
+    it('skips an SLO whose execution document was deleted since the run started', async () => {
       givenSLOs(['slo-aaaa', 'slo-bbbb']);
-      mockGetDecrypted.mockImplementation(async (sloId: string) =>
+      executionRepository.getDecryptedApiKey.mockImplementation(async (sloId: string) =>
         sloId === 'slo-aaaa' ? undefined : { id: 'key-id', apiKey: 'secret' }
       );
       const { task } = await startTask();
@@ -262,9 +286,7 @@ describe('EsqlRollupTask', () => {
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
 
       expect(mockRunEsqlRollup.mock.calls.map(([{ slo }]) => slo.id)).toEqual(['slo-bbbb']);
-      expect(upserted().find(({ sloId }) => sloId === 'slo-aaaa')?.lastError).toMatch(
-        /^no API key found for SLO \[slo-aaaa\]/
-      );
+      expect(progressOf('slo-aaaa')).toEqual([]);
     });
 
     it('stops quietly when the run is cancelled', async () => {
@@ -273,7 +295,7 @@ describe('EsqlRollupTask', () => {
       const { task } = await startTask();
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
-      expect(soRepository.create).not.toHaveBeenCalled();
+      expect(executionRepository.updateProgress).not.toHaveBeenCalled();
     });
 
     it('reports a failed run when the SLOs cannot be listed', async () => {
