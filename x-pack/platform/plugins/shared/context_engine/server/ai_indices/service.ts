@@ -14,6 +14,7 @@ import pRetry from 'p-retry';
 import {
   AI_INDEX_DATA_STREAM_PREFIX as DATA_STREAM_PREFIX,
   AI_INDEX_INDEX_PREFIX as INDEX_PREFIX,
+  AI_INDEX_SCAN_PAGE_SIZE,
   MAX_AI_INDEX_AUTOMATIONS,
   MAX_AI_INDICES,
 } from '../../common/constants';
@@ -182,6 +183,13 @@ export interface AiIndexSpendTarget {
   id: string;
   automations: AiIndexSpendAutomation[];
 }
+
+// `(id, space)` identifies a registry entry, so this is a total order and a valid
+// `search_after` key.
+const SPEND_TARGET_SCAN_SORT: estypes.Sort = [
+  { id: { order: 'asc', missing: '_last' } },
+  { space: { order: 'asc', missing: '_last' } },
+];
 
 const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
   // A managed AI index runs its dreaming workflows without attaching them as automations. Their
@@ -577,23 +585,36 @@ export class AiIndexService {
 
   /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
-    const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
-    });
-    return response.hits.hits.flatMap((hit) => {
-      if (!hit._source || hit._id === undefined) {
-        return [];
+    const targets: AiIndexSpendTarget[] = [];
+    let searchAfter: estypes.SortResults | undefined;
+    let hasMorePages = true;
+
+    while (hasMorePages) {
+      const response = await this.storageClient.search({
+        size: AI_INDEX_SCAN_PAGE_SIZE,
+        track_total_hits: false,
+        sort: SPEND_TARGET_SCAN_SORT,
+        ...(searchAfter !== undefined && { search_after: searchAfter }),
+        query: createSpaceDslFilter(spaceId),
+      });
+
+      const { hits } = response.hits;
+      for (const hit of hits) {
+        if (!hit._source || hit._id === undefined) {
+          continue;
+        }
+        const document = toAiIndexDocument(hit._source, hit._id);
+        targets.push({ id: document.id, automations: toSpendAutomations(document) });
       }
-      const document = toAiIndexDocument(hit._source, hit._id);
-      return [
-        {
-          id: document.id,
-          automations: toSpendAutomations(document),
-        },
-      ];
-    });
+
+      searchAfter = hits.at(-1)?.sort;
+      hasMorePages =
+        hits.length === AI_INDEX_SCAN_PAGE_SIZE &&
+        searchAfter !== undefined &&
+        searchAfter.length > 0;
+    }
+
+    return targets;
   }
 
   async get(aiIndexId: string, spaceId: string): Promise<AiIndexItem> {
@@ -716,10 +737,18 @@ export class AiIndexService {
 
   async list(spaceId: string): Promise<AiIndexItem[]> {
     const items = await this.searchSpace(spaceId);
-    const missingManagedIds =
-      this.managedBootstrap
-        ?.getManagedIds()
-        .filter((id) => !items.some((item) => item.id === id)) ?? [];
+    const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
+    if (managedIds.length === 0) {
+      return items;
+    }
+
+    // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
+    // their absence from it says nothing about whether they exist.
+    const presentIds =
+      items.length < MAX_AI_INDICES
+        ? new Set(items.map(({ id }) => id))
+        : await this.findExistingManagedIds(managedIds, spaceId);
+    const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
       return items;
     }
@@ -779,6 +808,36 @@ export class AiIndexService {
       }
       return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
     });
+  }
+
+  /**
+   * Managed ids that already hold a document in the space. A failed lookup reports every id
+   * present, leaving repair to `get` or to the next list.
+   */
+  private async findExistingManagedIds(
+    managedIds: string[],
+    spaceId: string
+  ): Promise<Set<string>> {
+    try {
+      const response = await this.storageClient.search({
+        size: managedIds.length,
+        track_total_hits: false,
+        _source: ['id'],
+        query: {
+          bool: { filter: [createSpaceDslFilter(spaceId), { terms: { id: managedIds } }] },
+        },
+      });
+      return new Set(
+        response.hits.hits.flatMap((hit) => (hit._source?.id ? [hit._source.id] : []))
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to resolve managed AI indices in space '${spaceId}': ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return new Set(managedIds);
+    }
   }
 
   /** Managed documents are resolved against their registration on read; user-owned ones are returned as stored. */

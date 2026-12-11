@@ -143,6 +143,9 @@ export const DEFAULT_AI_INDEX_TYPE: AiIndexType = 'index';
  */
 export const MAX_AI_INDICES = 100;
 
+/** Page size of the internal scans that read every matching AI index registry entry. */
+export const AI_INDEX_SCAN_PAGE_SIZE = 1000;
+
 export const MAX_AI_INDEX_ID_LENGTH = 256;
 export const MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH = 256;
 export const MAX_AI_INDEX_DESCRIPTION_LENGTH = 2048;

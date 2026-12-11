@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type {
   ElasticsearchClient,
   IScopedClusterClient,
@@ -14,42 +15,67 @@ import type {
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
 import { formatErrorMessage } from '../utils/format_es_error';
-import { MAX_AI_INDICES } from '../../common/constants';
+import { AI_INDEX_SCAN_PAGE_SIZE } from '../../common/constants';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import type { AiIndexAutomation, AiIndexDest } from '../../common/http_api/ai_indices';
 import type { DeleteWorkflowsApi } from '../types';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { aiIndicesIndexName, type StoredAiIndexDocument } from './storage';
 
+// `(id, space)` identifies a registry entry, so this is a total order and a valid
+// `search_after` key.
+const SCAN_SORT: estypes.Sort = [
+  { id: { order: 'asc', missing: '_last' } },
+  { space: { order: 'asc', missing: '_last' } },
+];
+
 /**
- * Other registry entries pointing at the same backing store, labelled `space/id` when they live in
- * another space.
+ * Every other registry entry pointing at the same backing store, labelled `space/id` when it lives
+ * in another space.
  */
 const findOtherUsersOfDest = async (
   esClient: ElasticsearchClient,
   destValue: string,
   exclude: { aiIndexId: string; spaceId: string }
 ): Promise<string[]> => {
-  const response = await esClient.search<StoredAiIndexDocument>({
-    index: aiIndicesIndexName,
-    size: MAX_AI_INDICES,
-    track_total_hits: false,
-    query: {
-      bool: {
-        filter: [{ term: { 'dest.value': destValue } }],
-        must_not: [createAiIndexIdentityDslFilter(exclude.aiIndexId, exclude.spaceId)],
+  const otherIds: string[] = [];
+  let searchAfter: estypes.SortResults | undefined;
+  let hasMorePages = true;
+
+  while (hasMorePages) {
+    const response = await esClient.search<StoredAiIndexDocument>({
+      index: aiIndicesIndexName,
+      size: AI_INDEX_SCAN_PAGE_SIZE,
+      track_total_hits: false,
+      sort: SCAN_SORT,
+      ...(searchAfter !== undefined && { search_after: searchAfter }),
+      query: {
+        bool: {
+          filter: [{ term: { 'dest.value': destValue } }],
+          must_not: [createAiIndexIdentityDslFilter(exclude.aiIndexId, exclude.spaceId)],
+        },
       },
-    },
-  });
-  return response.hits.hits.flatMap((hit) => {
-    const id = hit._source?.id ?? hit._id;
-    if (id === undefined) {
-      return [];
+    });
+
+    const { hits } = response.hits;
+    for (const hit of hits) {
+      const id = hit._source?.id ?? hit._id;
+      if (id === undefined) {
+        continue;
+      }
+      // Pre-upgrade documents carry no `space` and belong to the default space.
+      const space = hit._source?.space ?? DEFAULT_SPACE_ID;
+      otherIds.push(space === exclude.spaceId ? id : `${space}/${id}`);
     }
-    // Pre-upgrade documents carry no `space` and belong to the default space.
-    const space = hit._source?.space ?? DEFAULT_SPACE_ID;
-    return [space === exclude.spaceId ? id : `${space}/${id}`];
-  });
+
+    searchAfter = hits.at(-1)?.sort;
+    hasMorePages =
+      hits.length === AI_INDEX_SCAN_PAGE_SIZE &&
+      searchAfter !== undefined &&
+      searchAfter.length > 0;
+  }
+
+  return otherIds;
 };
 
 /** Best-effort backing-store delete. Returns an error string on failure, null on success or 404. */

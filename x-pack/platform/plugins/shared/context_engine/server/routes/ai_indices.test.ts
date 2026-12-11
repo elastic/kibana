@@ -28,6 +28,7 @@ import type { ContextEngineAnalyticsService } from '../telemetry';
 import { registerAiIndexRoutes } from './ai_indices';
 import { listKiTypeCountsResponseSchema } from './schemas/ai_indices_schema';
 import {
+  AI_INDEX_SCAN_PAGE_SIZE,
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH,
@@ -35,7 +36,6 @@ import {
   MAX_AI_INDEX_QUERY_PARAMS,
   MAX_AI_INDEX_SOURCES,
   MAX_AI_INDEX_SOURCE_VALUE_LENGTH,
-  MAX_AI_INDICES,
   MAX_AI_INDEX_TRACES,
   MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS,
   MAX_AI_INDEX_USER_ID_LENGTH,
@@ -2539,8 +2539,12 @@ describe('ai indices routes', () => {
 
         expect(esInternalSearch).toHaveBeenCalledWith({
           index: aiIndicesIndexName,
-          size: MAX_AI_INDICES,
+          size: AI_INDEX_SCAN_PAGE_SIZE,
           track_total_hits: false,
+          sort: [
+            { id: { order: 'asc', missing: '_last' } },
+            { space: { order: 'asc', missing: '_last' } },
+          ],
           query: {
             bool: {
               filter: [{ term: { 'dest.value': aiIndexItem.dest.value } }],
