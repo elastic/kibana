@@ -147,6 +147,7 @@ describe('recall client', () => {
       describe: jest.fn(),
       export: jest.fn(),
       list: jest.fn(),
+      listPage: jest.fn(),
       search: jest.fn(),
     };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);

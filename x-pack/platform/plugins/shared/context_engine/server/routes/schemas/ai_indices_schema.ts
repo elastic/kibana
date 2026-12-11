@@ -21,6 +21,8 @@ import {
   MAX_AI_INDEX_DEST_VALUE_LENGTH,
   MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH,
   MAX_AI_INDEX_ID_LENGTH,
+  MAX_AI_INDEX_LIST_WINDOW,
+  MAX_AI_INDEX_LIST_SEARCH_LENGTH,
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH,
@@ -32,6 +34,7 @@ import {
   MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS,
   MAX_AI_INDEX_TRACE_VALUE_LENGTH,
   MAX_AI_INDEX_USER_ID_LENGTH,
+  MAX_AI_INDICES,
   MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
@@ -769,11 +772,52 @@ export const updateAiIndexResponseSchema = () =>
     { meta: { description: 'Confirms that the AI Index was updated.' } }
   );
 
+export const listAiIndicesQuerySchema = schema.object(
+  {
+    page: schema.number({
+      min: 1,
+      max: MAX_AI_INDEX_LIST_WINDOW,
+      defaultValue: 1,
+      validate: validateInteger,
+      meta: { description: 'The page of AI Indices to return, counting from 1.' },
+    }),
+    per_page: schema.number({
+      min: 1,
+      max: MAX_AI_INDICES,
+      defaultValue: MAX_AI_INDICES,
+      validate: validateInteger,
+      meta: { description: 'How many AI Indices one page holds.' },
+    }),
+    search: schema.maybe(
+      schema.string({
+        minLength: 1,
+        maxLength: MAX_AI_INDEX_LIST_SEARCH_LENGTH,
+        meta: {
+          description:
+            'When set, return only the AI Indices whose id or destination contains this text, ignoring case, or whose description contains it as a phrase.',
+        },
+      })
+    ),
+  },
+  {
+    validate: ({ page, per_page: perPage }) =>
+      page * perPage > MAX_AI_INDEX_LIST_WINDOW
+        ? `[page]: cannot reach past AI Index ${MAX_AI_INDEX_LIST_WINDOW} at [per_page]: ${perPage}`
+        : undefined,
+  }
+);
+
 export const listAiIndexResponseSchema = () =>
   schema.object({
     // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
     ai_indices: schema.arrayOf(aiIndexHttpItemResponseSchema(), {
       meta: { description: 'The AI Indices available to the caller in the current space.' },
+    }),
+    total: schema.number({
+      meta: {
+        description:
+          'How many AI Indices in the current space match `search`, counted before the ones the caller cannot read are left out.',
+      },
     }),
   });
 

@@ -28,6 +28,8 @@ import type { ContextEngineAnalyticsService } from '../telemetry';
 import { registerAiIndexRoutes } from './ai_indices';
 import { listKiTypeCountsResponseSchema } from './schemas/ai_indices_schema';
 import {
+  MAX_AI_INDEX_LIST_WINDOW,
+  MAX_AI_INDEX_LIST_SEARCH_LENGTH,
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH,
@@ -309,6 +311,7 @@ describe('ai indices routes', () => {
       describe: jest.fn(),
       export: jest.fn(),
       list: jest.fn(),
+      listPage: jest.fn(),
       search: jest.fn(),
     };
     readServiceParams = [];
@@ -429,7 +432,7 @@ describe('ai indices routes', () => {
     expect(aiIndexService.setFeedbackAnalysis).not.toHaveBeenCalled();
     expect(readService.query).not.toHaveBeenCalled();
     expect(readService.describe).not.toHaveBeenCalled();
-    expect(readService.list).not.toHaveBeenCalled();
+    expect(readService.listPage).not.toHaveBeenCalled();
   });
 
   it('registers routes with the expected access and privileges', () => {
@@ -2417,9 +2420,12 @@ describe('ai indices routes', () => {
   });
 
   describe('GET /api/context_engine/ai_index', () => {
+    const validateListQuery = (query: Record<string, unknown>) =>
+      getQuerySchema('GET', AI_INDEX_PATH).validate(query);
+
     it('lists the AI Indices readable by the current user through the read service', async () => {
       const readable = [{ id: 'a' }];
-      readService.list.mockResolvedValue(readable as never);
+      readService.listPage.mockResolvedValue({ aiIndices: readable as never, total: 1 });
       const request = httpServerMock.createKibanaRequest();
 
       await getRoute('GET', AI_INDEX_PATH).handler(createContext(), request, response);
@@ -2428,11 +2434,55 @@ describe('ai indices routes', () => {
       expect(readServiceParams[0].request).toBe(request);
       expect(readServiceParams[0].esClient).toMatchObject({ search: esSearch, get: esGet });
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(response.ok).toHaveBeenCalledWith({ body: { ai_indices: readable } });
+      expect(response.ok).toHaveBeenCalledWith({ body: { ai_indices: readable, total: 1 } });
+    });
+
+    it('passes the page and the search through to the read service', async () => {
+      readService.listPage.mockResolvedValue({ aiIndices: [], total: 0 });
+
+      await callRoute('GET', AI_INDEX_PATH, {
+        query: { page: 3, per_page: 20, search: 'support' },
+      });
+
+      expect(readService.listPage).toHaveBeenCalledWith({
+        page: 3,
+        perPage: 20,
+        search: 'support',
+      });
+    });
+
+    it('defaults to the first page of the maximum size, unfiltered', () => {
+      expect(validateListQuery({})).toEqual({ page: 1, per_page: MAX_AI_INDICES });
+    });
+
+    it('rejects a page size above the maximum, a page below one and a fractional page', () => {
+      expect(() => validateListQuery({ per_page: MAX_AI_INDICES + 1 })).toThrow('per_page');
+      expect(() => validateListQuery({ page: 0 })).toThrow('page');
+      expect(() => validateListQuery({ page: 1.5 })).toThrow('must be an integer');
+    });
+
+    it('rejects a page past the Elasticsearch result window and an overlong search', () => {
+      expect(() => validateListQuery({ page: MAX_AI_INDEX_LIST_WINDOW + 1 })).toThrow('page');
+      expect(() =>
+        validateListQuery({ search: 'a'.repeat(MAX_AI_INDEX_LIST_SEARCH_LENGTH + 1) })
+      ).toThrow('search');
+    });
+
+    it('bounds the window by the product, so a small page size still reaches far', () => {
+      const perPage = 10;
+      const lastPage = MAX_AI_INDEX_LIST_WINDOW / perPage;
+
+      expect(validateListQuery({ page: lastPage, per_page: perPage })).toEqual({
+        page: lastPage,
+        per_page: perPage,
+      });
+      expect(() => validateListQuery({ page: lastPage + 1, per_page: perPage })).toThrow(
+        'cannot reach past'
+      );
     });
 
     it('passes Elasticsearch 4xx errors through with their status', async () => {
-      readService.list.mockRejectedValue(createEsError(403, 'security_exception'));
+      readService.listPage.mockRejectedValue(createEsError(403, 'security_exception'));
 
       await callRoute('GET', AI_INDEX_PATH, {});
 
@@ -3317,14 +3367,17 @@ describe('ai indices routes', () => {
 
     it('leaves the config out of the public AI index', async () => {
       aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
+      readService.listPage.mockResolvedValue({
+        aiIndices: [{ ...aiIndexItem, dreaming }],
+        total: 1,
+      });
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});
 
       expect(response.ok.mock.calls).toEqual([
         [{ body: aiIndexItem }],
-        [{ body: { ai_indices: [aiIndexItem] } }],
+        [{ body: { ai_indices: [aiIndexItem], total: 1 } }],
       ]);
     });
 

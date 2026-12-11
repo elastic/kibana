@@ -137,11 +137,17 @@ export const AI_INDEX_INDEX_PREFIX = `${AI_INDEX_DEST_PREFIX}idx-`;
  */
 export const DEFAULT_AI_INDEX_TYPE: AiIndexType = 'index';
 
-/**
- * Hard limit on the number of AI indices returned by the list API.
- * TODO: Remove this limit (or make it configurable) and add pagination support to List API.
- */
+/** Default and maximum page size of the AI index list API. */
 export const MAX_AI_INDICES = 100;
+
+/**
+ * Furthest entry the AI index list API reaches, as `page * per_page`. An offset read cannot cross
+ * `index.max_result_window`.
+ */
+export const MAX_AI_INDEX_LIST_WINDOW = 10000;
+
+/** Longest free-text search the AI index list API accepts. */
+export const MAX_AI_INDEX_LIST_SEARCH_LENGTH = 256;
 
 export const MAX_AI_INDEX_ID_LENGTH = 256;
 export const MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH = 256;

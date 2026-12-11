@@ -22,7 +22,7 @@ describe('listAiIndices', () => {
 
   it('requests the versioned list endpoint and returns the response', async () => {
     const http = createHttp();
-    const response: ListAiIndexResponse = { ai_indices: [] };
+    const response: ListAiIndexResponse = { ai_indices: [], total: 0 };
     http.get.mockResolvedValue(response);
 
     const result = await listAiIndices(http);
