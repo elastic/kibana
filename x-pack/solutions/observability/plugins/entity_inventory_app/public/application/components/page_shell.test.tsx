@@ -11,6 +11,7 @@ import { createMemoryHistory } from 'history';
 import { render, screen, within } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import type { EntityInventoryEntityCategory } from '../../types';
 import { createPublicConfigMock } from '../../mocks';
@@ -30,9 +31,11 @@ const renderWithServices = (ui: React.ReactElement) => {
     <KibanaContextProvider
       services={{ ...coreMock.createStart(), unifiedSearch, config: createPublicConfigMock() }}
     >
-      <Router history={createMemoryHistory()}>
-        <EntityInventoryDateRangeProvider>{ui}</EntityInventoryDateRangeProvider>
-      </Router>
+      <QueryClientProvider client={new QueryClient()}>
+        <Router history={createMemoryHistory()}>
+          <EntityInventoryDateRangeProvider>{ui}</EntityInventoryDateRangeProvider>
+        </Router>
+      </QueryClientProvider>
     </KibanaContextProvider>
   );
 };

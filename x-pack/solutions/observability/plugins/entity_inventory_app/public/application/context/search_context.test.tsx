@@ -12,6 +12,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { Filter } from '@kbn/es-query';
 import { coreMock } from '@kbn/core/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { EntityInventoryEntityCategory } from '../../types';
 import { DEFAULT_TIME_RANGE } from '../constants';
 import { INVALID_QUERY_TOAST_TITLE, TIME_RANGE_NOT_ALLOWED_TOAST_TITLE } from '../translations';
@@ -20,6 +21,7 @@ import {
   EntityInventoryDateRangeProvider,
   useEntityInventoryDateRange,
 } from './date_range_context';
+import { ATTRIBUTE_VALUES_QUERY_KEY } from '../filters/utils/attribute_values_cache';
 import { EntityInventorySearchProvider, useEntityInventorySearch } from './search_context';
 
 const renderSearchHook = (
@@ -29,17 +31,20 @@ const renderSearchHook = (
   const core = coreMock.createStart();
   const config = createPublicConfigMock({ timeRangeLimitDisabled });
   const history = createMemoryHistory({ initialEntries: [initialEntry] });
+  const queryClient = new QueryClient();
   let entityCategory: EntityInventoryEntityCategory = 'kubernetes';
   let dateRangeContext: ReturnType<typeof useEntityInventoryDateRange>;
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <KibanaContextProvider services={{ ...core, config }}>
-      <Router history={history}>
-        <EntityInventoryDateRangeProvider>
-          <EntityInventorySearchProvider entityCategory={entityCategory}>
-            {children}
-          </EntityInventorySearchProvider>
-        </EntityInventoryDateRangeProvider>
-      </Router>
+      <QueryClientProvider client={queryClient}>
+        <Router history={history}>
+          <EntityInventoryDateRangeProvider>
+            <EntityInventorySearchProvider entityCategory={entityCategory}>
+              {children}
+            </EntityInventorySearchProvider>
+          </EntityInventoryDateRangeProvider>
+        </Router>
+      </QueryClientProvider>
     </KibanaContextProvider>
   );
   const hook = renderHook(
@@ -54,7 +59,14 @@ const renderSearchHook = (
     hook.rerender();
   };
 
-  return { core, history, getDateRangeContext: () => dateRangeContext, changeCategory, ...hook };
+  return {
+    core,
+    history,
+    queryClient,
+    getDateRangeContext: () => dateRangeContext,
+    changeCategory,
+    ...hook,
+  };
 };
 
 const kuery = (query: string) => ({ language: 'kuery', query });
@@ -265,6 +277,53 @@ describe('EntityInventorySearchProvider', () => {
 
     expect(tokenAfterFirstSubmit).not.toBe(initialToken);
     expect(result.current.refreshToken).not.toBe(tokenAfterFirstSubmit);
+  });
+
+  describe('refreshing the attribute values', () => {
+    it('refetches the stale attribute values when the same range is submitted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: result.current.dateRange });
+      });
+
+      expect(refetchQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ATTRIBUTE_VALUES_QUERY_KEY, type: 'active' }),
+        { cancelRefetch: false }
+      );
+    });
+
+    it('does not refetch them when a different range is submitted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-1h', to: 'now' } });
+      });
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch them when only the entity category changes', () => {
+      const { queryClient, changeCategory } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      changeCategory('hosts');
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch them when the submitted range is not accepted', () => {
+      const { result, queryClient } = renderSearchHook();
+      const refetchQueries = jest.spyOn(queryClient, 'refetchQueries');
+
+      act(() => {
+        result.current.submit({ dateRange: { from: 'now-5x', to: 'now' } });
+      });
+
+      expect(refetchQueries).not.toHaveBeenCalled();
+    });
   });
 
   it('throws a descriptive error when used outside the provider', () => {

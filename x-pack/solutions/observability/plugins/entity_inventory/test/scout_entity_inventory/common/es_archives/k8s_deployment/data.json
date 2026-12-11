@@ -820,3 +820,49 @@
     }
   }
 }
+
+{
+  "type": "doc",
+  "value": {
+    "index": ".ds-metrics-k8sclusterreceiver.otel-default-2026.11.01-000001",
+    "source": {
+      "@timestamp": "2026-11-08T10:00:00.000Z",
+      "k8s": {
+        "cluster": {
+          "name": "scout-cluster"
+        },
+        "namespace": {
+          "name": "metered"
+        },
+        "deployment": {
+          "name": "with-metric",
+          "uid": "uid-metered-with-metric",
+          "available": 1,
+          "desired": 1
+        }
+      }
+    }
+  }
+}
+
+{
+  "type": "doc",
+  "value": {
+    "index": ".ds-metrics-k8sclusterreceiver.otel-default-2026.11.01-000001",
+    "source": {
+      "@timestamp": "2026-11-08T10:00:00.000Z",
+      "k8s": {
+        "cluster": {
+          "name": "scout-metricless-cluster"
+        },
+        "namespace": {
+          "name": "metricless"
+        },
+        "deployment": {
+          "name": "without-metric",
+          "uid": "uid-metricless-without-metric"
+        }
+      }
+    }
+  }
+}

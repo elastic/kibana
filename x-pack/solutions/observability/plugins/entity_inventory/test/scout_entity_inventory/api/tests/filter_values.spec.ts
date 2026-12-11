@@ -23,6 +23,14 @@ const TS_ONLY = {
   to: '2026-11-05T15:00:00.000Z',
 };
 
+// 10:00 on 2026-11-08 holds `metered/with-metric`, with replicas, and `metricless/without-metric`,
+// in the cluster `scout-metricless-cluster`, with an identity and no metric at all.
+const METRICS_ONLY = {
+  types: ['k8s.deployment'],
+  from: '2026-11-08T09:00:00.000Z',
+  to: '2026-11-08T11:00:00.000Z',
+};
+
 // The two suggested filters of `k8s.deployment`: an attribute and an identity field.
 const CLUSTER = 'k8s.cluster.name';
 const NAMESPACE = 'kubernetes.namespace';
@@ -66,7 +74,7 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       const body: AttributeValuesResponse = response.body;
 
-      expect(body).toStrictEqual({
+      expect(body).toMatchObject({
         values: ['scout-cluster'],
         invalidSelections: [],
         truncated: false,
@@ -92,6 +100,21 @@ apiTest.describe(
 
         expect(namespaces).toHaveStatusCode(200);
         expect(namespaces.body.values).toStrictEqual(['timeseries']);
+        expect(namespaces.body.errors).toStrictEqual([]);
+        expect(clusters).toHaveStatusCode(200);
+        expect(clusters.body.values).toStrictEqual(['scout-cluster']);
+        expect(clusters.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'leaves out the values of documents that carry no metric, as the list does',
+      async ({ apiClient }) => {
+        const namespaces = await postValues(apiClient, { ...METRICS_ONLY, attribute: NAMESPACE });
+        const clusters = await postValues(apiClient, { ...METRICS_ONLY, attribute: CLUSTER });
+
+        expect(namespaces).toHaveStatusCode(200);
+        expect(namespaces.body.values).toStrictEqual(['metered']);
         expect(namespaces.body.errors).toStrictEqual([]);
         expect(clusters).toHaveStatusCode(200);
         expect(clusters.body.values).toStrictEqual(['scout-cluster']);
@@ -168,6 +191,132 @@ apiTest.describe(
       expect(response.body.truncated).toBe(false);
     });
 
+    apiTest('lists only the values that contain the search text', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'latf',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['platform']);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
+    apiTest('ignores the case of the search text', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'CHECK',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout']);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
+    apiTest('searches the text literally, so a wildcard matches nothing', async ({ apiClient }) => {
+      for (const search of ['*', '?', 'check*', 'c?eckout', '\\']) {
+        const response = await postValues(apiClient, { ...BASE, attribute: NAMESPACE, search });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual([]);
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    });
+
+    apiTest('narrows the search by the selections of the other filters', async ({ apiClient }) => {
+      const inCluster = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'check',
+        filters: { [CLUSTER]: ['scout-cluster'] },
+      });
+      const inOtherCluster = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'check',
+        filters: { [CLUSTER]: ['other-cluster'] },
+      });
+
+      expect(inCluster).toHaveStatusCode(200);
+      expect(inCluster.body.values).toStrictEqual(['checkout']);
+      expect(inCluster.body.errors).toStrictEqual([]);
+      expect(inOtherCluster).toHaveStatusCode(200);
+      expect(inOtherCluster.body.values).toStrictEqual([]);
+      expect(inOtherCluster.body.errors).toStrictEqual([]);
+    });
+
+    apiTest(
+      'does not report a selected value as no longer offered while searching',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...BASE,
+          attribute: NAMESPACE,
+          search: 'plat',
+          selected: ['checkout', 'gone'],
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual(['platform']);
+        expect(response.body.invalidSelections).toStrictEqual([]);
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest('treats a search of only spaces as no search', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: '   ',
+        selected: ['gone'],
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout', 'platform']);
+      expect(response.body.invalidSelections).toStrictEqual(['gone']);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
+    apiTest(
+      'searches the values of documents that live only in the time-series index, through the TS plan',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...TS_ONLY,
+          attribute: NAMESPACE,
+          search: 'SERIES',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual(['timeseries']);
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest('applies the limit to the values that match the search', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'o',
+        limit: 1,
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout']);
+      expect(response.body.truncated).toBe(true);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
+    apiTest('rejects a search text over 256 characters with 400', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'a'.repeat(257),
+      });
+
+      expect(response).toHaveStatusCode(400);
+    });
+
     apiTest('rejects an attribute no type suggests with 400', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
         ...BASE,
@@ -216,6 +365,26 @@ apiTest.describe(
       expect(tooSmall).toHaveStatusCode(400);
       expect(tooBig).toHaveStatusCode(400);
     });
+
+    apiTest(
+      'rejects more than 100 values in a filter or in the selected values with 400',
+      async ({ apiClient }) => {
+        const tooMany = Array.from({ length: 101 }, (_, index) => `value-${index}`);
+        const inFilter = await postValues(apiClient, {
+          ...BASE,
+          attribute: CLUSTER,
+          filters: { [NAMESPACE]: tooMany },
+        });
+        const inSelected = await postValues(apiClient, {
+          ...BASE,
+          attribute: CLUSTER,
+          selected: tooMany,
+        });
+
+        expect(inFilter).toHaveStatusCode(400);
+        expect(inSelected).toHaveStatusCode(400);
+      }
+    );
 
     apiTest('rejects documentFilter in the body with 400', async ({ apiClient }) => {
       const response = await postValues(apiClient, {

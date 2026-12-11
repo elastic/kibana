@@ -16,6 +16,8 @@ export const MAX_LIST_LIMIT = 9_999;
 /** The longest text the values route accepts as a filter value, and so the longest it offers. */
 export const MAX_FILTER_VALUE_LENGTH = 256;
 
+export const MAX_FILTER_VALUES = 100;
+
 /** One ES|QL cell: a scalar, or an array when the column is multi-valued. */
 export type ESQLValue = estypes.FieldValue | estypes.FieldValue[];
 
@@ -306,11 +308,13 @@ export interface PlanResponse {
 export interface AttributeValuesResponse {
   /** The distinct values as the list shows them, sorted, at most the limit. */
   values: string[];
-  /** The selected values that are not among the values offered. */
+  /** The selected values that are not among the values offered; empty when the request has a search. */
   invalidSelections: string[];
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;
   errors: AttributeValuesSourceError[];
+  /** Server phases of the call, as in `_list`; the probes are the longest of the types in scope. */
+  timings: ListTimings;
 }
 
 /** One point of a metric series: `x` is the bucket start as an ISO timestamp, `y` the metric value in that bucket. */

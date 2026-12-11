@@ -38,6 +38,18 @@ const recordList = (recorder: PerformanceRecorder, browserMs: number) =>
     },
   });
 
+const recordFilterValues = (recorder: PerformanceRecorder, browserMs: number, errorCount = 0) =>
+  recorder.record({
+    route: 'cloud.provider/_values',
+    startedAt: Date.UTC(2026, 10, 19, 10),
+    browserMs,
+    status: 'ok',
+    serverMs: 12.5,
+    errorMessage: null,
+    errorCount,
+    list: null,
+  });
+
 const renderOverlay = (enabled: boolean) => {
   const core = createCoreStartMock();
   core.featureFlags.useBooleanValue.mockReturnValue(enabled);
@@ -82,6 +94,41 @@ describe('PerformanceOverlay', () => {
     act(() => recordList(recorder, 61.26));
     expect(screen.getByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
       'Inventory performance · 61.3 ms'
+    );
+  });
+
+  it('keeps the badge on the latest list call after a later filter values call', async () => {
+    const { recorder } = renderOverlay(true);
+
+    act(() => {
+      recordList(recorder, 61.26);
+      recordFilterValues(recorder, 340);
+    });
+
+    expect(await screen.findByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
+      'Inventory performance · 61.3 ms'
+    );
+  });
+
+  it('keeps the badge on a list call that failed, instead of an older one that worked', async () => {
+    const { recorder } = renderOverlay(true);
+
+    act(() => {
+      recordList(recorder, 61.26);
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10, 1),
+        browserMs: 25.5,
+        status: 'error',
+        serverMs: null,
+        errorMessage: 'boom',
+        list: null,
+      });
+      recordFilterValues(recorder, 340);
+    });
+
+    expect(await screen.findByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
+      'Inventory performance · 25.5 ms'
     );
   });
 
@@ -301,6 +348,38 @@ describe('PerformanceOverlay', () => {
 
     fireEvent.click(select);
     expect(subtitle()).toHaveTextContent('61.3 ms round trip');
+  });
+
+  it('lists a filter values call in the history, without a breakdown of its own', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recordList(recorder, 61.26);
+      recordFilterValues(recorder, 340);
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const historyRows = screen.getAllByTestId('entityInventoryPerformanceHistoryRow');
+    expect(historyRows).toHaveLength(2);
+    expect(historyRows[0]).toHaveTextContent('filter values: cloud.provider');
+    expect(historyRows[0]).toHaveTextContent('340 ms');
+    expect(historyRows[0]).toHaveTextContent('12.5 ms');
+    expect(
+      within(historyRows[0]).queryByTestId('entityInventoryPerformanceHistorySelect')
+    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId('entityInventoryPerformanceDetailSubtitle')).toHaveTextContent(
+      '61.3 ms round trip'
+    );
+  });
+
+  it('shows the error count of a filter values call in the history', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => recordFilterValues(recorder, 340, 2));
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const [row] = screen.getAllByTestId('entityInventoryPerformanceHistoryRow');
+    expect(within(row).getByText('2')).toBeInTheDocument();
   });
 
   it('clamps query generation at zero when the probes outlast planning', async () => {

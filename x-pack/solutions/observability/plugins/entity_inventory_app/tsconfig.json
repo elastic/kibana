@@ -32,6 +32,7 @@
     "@kbn/server-route-repository-client",
     "@kbn/shared-ux-router",
     "@kbn/rison",
-    "@kbn/kibana-utils-common",
+    "@kbn/react-query",
+    "@kbn/kibana-utils-common"
   ]
 }
