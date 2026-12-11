@@ -147,7 +147,6 @@ export const AiIndexDetailPage = () => {
   }, [location, history]);
 
   const {
-    summary,
     // Knowledge documents without relationships: what the Knowledge documents tab lists.
     total: knowledgeDocumentsTotal,
     isLoading: isKiSummaryLoading,
@@ -165,7 +164,8 @@ export const AiIndexDetailPage = () => {
   // `useListKi` keeps the previous AI index's response while this one loads.
   const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
-  const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
+  const hasKnowledgeIndicators =
+    hasLoadedKiSummary && !kiSummaryError && knowledgeDocumentsTotal > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
@@ -194,7 +194,10 @@ export const AiIndexDetailPage = () => {
     refetchAgentConnection: agentConnection.refetch,
     // Not after a failed count: each new try would show the error toast again.
     isWaitingForDocuments:
-      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
+      hasLoadedKiSummary &&
+      !kiSummaryError &&
+      aiIndex?.managed !== true &&
+      knowledgeDocumentsTotal === 0,
     refetchDocumentCount: refetchKiSummary,
   });
 

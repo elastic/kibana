@@ -144,15 +144,14 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
   // Every type with its count, in one request. The previous counts stay while new filters load.
   const typeCounts = useKiTypeCounts({ aiIndexId, status, query, keepPreviousData: true });
 
-  // Entities are optional: without entity types in the dreaming config there is no Entities
-  // group. When the config can't be read (memory off, or an error), entity documents still show.
+  // The dreaming config only orders the types. Which groups show comes from the documents: an AI
+  // index that does not learn entities has no entity documents, so it has no Entities group.
   const isMemoryEnabled = useMemoryEnabled();
   const dreaming = useAiIndexDreaming(aiIndexId, { enabled: isMemoryEnabled === true, retry: 1 });
   const dreamingTypes = useMemo(
     () => (dreaming.dreaming ? dreamingTypesOf(dreaming.dreaming) : undefined),
     [dreaming.dreaming]
   );
-  const showEntities = dreamingTypes === undefined || dreamingTypes.entities.length > 0;
   const typeOrder = useMemo(
     () =>
       dreamingTypes
@@ -168,10 +167,9 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     () =>
       buildKiTypeGroups({
         typeCounts: typeCounts.data?.types ?? [],
-        showEntities,
         typeOrder,
       }),
-    [showEntities, typeCounts.data?.types, typeOrder]
+    [typeCounts.data?.types, typeOrder]
   );
   const shownTypes = useMemo(
     () => groups.flatMap(({ types }) => types.map(({ type }) => type)),
@@ -214,6 +212,10 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
       ? `search:${query}|${status.join(',')}`
       : expansion.key;
   if (expansion.key !== expansionKey) {
+    if (isSearching) {
+      // Every matching type opens, so their groups open too.
+      setCollapsedGroups(new Set());
+    }
     setExpansion({
       key: expansionKey,
       types: isSearching
@@ -259,7 +261,8 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
 
   // Documents load only for the open types the tree shows.
   const sizesByType = useMemo(() => {
-    const sizes: Record<string, number> = {};
+    // No prototype: a type is free text and may be `__proto__`.
+    const sizes: Record<string, number> = Object.create(null);
     groups.forEach(({ id, types }) => {
       if (collapsedGroups.has(id)) {
         return;

@@ -131,8 +131,6 @@ export interface KiTypeGroup {
 
 interface BuildKiTypeGroupsArgs {
   typeCounts: readonly KiTypeCount[];
-  /** False when the AI index does not learn entities: the Entities group is left out. */
-  showEntities: boolean;
   /** Types in the order the dreaming config lists them. Other types follow, A to Z. */
   typeOrder?: readonly string[];
 }
@@ -143,7 +141,6 @@ interface BuildKiTypeGroupsArgs {
  */
 export const buildKiTypeGroups = ({
   typeCounts,
-  showEntities,
   typeOrder = [],
 }: BuildKiTypeGroupsArgs): KiTypeGroup[] => {
   const position = new Map(typeOrder.map((type, index) => [type, index]));
@@ -157,9 +154,6 @@ export const buildKiTypeGroups = ({
   };
 
   return KI_TYPE_GROUPS.flatMap(({ id, label, description }) => {
-    if (id === 'entity' && !showEntities) {
-      return [];
-    }
     const types = typeCounts
       .filter(({ type, count }) => count > 0 && getKiTypeGroupId(type) === id)
       .map(({ type, count }) => ({ type, count, label: getKiTypeLabel(type) }))

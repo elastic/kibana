@@ -23,7 +23,6 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { getRouterLinkProps } from '@kbn/router-utils';
 import React from 'react';
-import { KI_NOT_DELETED_STATUSES } from '../../../../common/ki_lifecycle_status';
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { useListKi } from '../../hooks/use_list_ki';
@@ -49,7 +48,8 @@ export const RECENT_KNOWLEDGE_DOCUMENTS_SIZE = 5;
  */
 export const RECENT_KNOWLEDGE_DOCUMENTS_QUERY = {
   size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
-  status: KI_NOT_DELETED_STATUSES,
+  // Active only, like the tree's default filter, so the counts match.
+  status: ['active'],
   sort: 'updated',
   excludeTypes: [RELATIONSHIP_KI_TYPE],
 } as const;

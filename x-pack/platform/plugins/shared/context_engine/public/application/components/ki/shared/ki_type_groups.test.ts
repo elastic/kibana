@@ -71,7 +71,7 @@ describe('buildKiTypeGroups', () => {
   ];
 
   it('lists Entities, Facts and Other types with every type that has documents', () => {
-    const groups = buildKiTypeGroups({ typeCounts, showEntities: true });
+    const groups = buildKiTypeGroups({ typeCounts });
 
     expect(groups.map(({ id, label }) => [id, label])).toEqual([
       ['entity', 'Entities'],
@@ -90,7 +90,7 @@ describe('buildKiTypeGroups', () => {
   });
 
   it('never lists relationships or types without documents', () => {
-    const types = buildKiTypeGroups({ typeCounts, showEntities: true }).flatMap((group) =>
+    const types = buildKiTypeGroups({ typeCounts }).flatMap((group) =>
       group.types.map(({ type }) => type)
     );
 
@@ -98,20 +98,13 @@ describe('buildKiTypeGroups', () => {
     expect(types).not.toContain('entity.team');
   });
 
-  it('leaves out Entities when the AI index does not learn entities', () => {
-    const groups = buildKiTypeGroups({ typeCounts, showEntities: false });
-
-    expect(groups.map(({ id }) => id)).toEqual(['fact', 'other']);
-  });
-
   it('leaves out groups without types', () => {
     const groups = buildKiTypeGroups({
       typeCounts: [{ type: 'fact.glossary', count: 3 }],
-      showEntities: true,
     });
 
     expect(groups.map(({ id }) => id)).toEqual(['fact']);
-    expect(buildKiTypeGroups({ typeCounts: [], showEntities: true })).toEqual([]);
+    expect(buildKiTypeGroups({ typeCounts: [] })).toEqual([]);
   });
 
   it('follows the dreaming config order, then lists unknown types A to Z', () => {
@@ -122,7 +115,6 @@ describe('buildKiTypeGroups', () => {
         { type: 'entity.service', count: 18 },
         { type: 'entity.dashboard', count: 2 },
       ],
-      showEntities: true,
       typeOrder: ['entity.service', 'entity.alert'],
     });
 

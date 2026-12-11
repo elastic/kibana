@@ -214,12 +214,10 @@ describe('KiTreeView', () => {
     expect(getTypeItem('entity.alert')).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('hides Entities when the AI index does not learn entities', async () => {
-    mockUseAiIndexDreaming.mockReturnValue({
-      dreaming: { enabled: true, facts: [{ type: 'component_behavior' }] },
-      workflowIds: [],
-      isLoading: false,
-      isError: false,
+  it('has no Entities group when the AI index has no entity documents', async () => {
+    mockListKiTypeCounts.mockResolvedValue({
+      types: TYPE_COUNTS.types.filter(({ type }) => !type.startsWith('entity.')),
+      truncated: false,
     });
     renderView();
 
@@ -227,6 +225,55 @@ describe('KiTreeView', () => {
     expect(screen.queryByTestId('contextKiTreeGroup-entity')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextKiTreeGroup-fact')).toBeInTheDocument();
     expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('103');
+  });
+
+  it('still lists entity documents when the dreaming config has no entity types', async () => {
+    mockUseAiIndexDreaming.mockReturnValue({
+      dreaming: { enabled: false },
+      workflowIds: [],
+      isLoading: false,
+      isError: false,
+    });
+    renderView();
+
+    await screen.findByRole('tree');
+    expect(screen.getByTestId('contextKiTreeGroup-entity')).toBeInTheDocument();
+    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('156');
+  });
+
+  it('opens a collapsed group when a search matches its types', async () => {
+    renderView();
+    await screen.findByRole('tree');
+    fireEvent.click(
+      within(screen.getByTestId('contextKiTreeGroup-entity')).getAllByTestId(
+        'contextKiTreeGroupRow'
+      )[0]
+    );
+    expect(screen.getByTestId('contextKiTreeGroup-entity')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+
+    mockListKiTypeCounts.mockResolvedValue({
+      types: [{ type: 'entity.service', count: 2 }],
+      truncated: false,
+    });
+    const searchBox = screen.getByTestId('contextListKiSearchBox');
+    fireEvent.change(searchBox, { target: { value: 'checkout' } });
+    fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('contextKiTreeGroup-entity')).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      )
+    );
+    await waitFor(() =>
+      expect(mockListKis).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ type: 'entity.service', query: 'checkout' })
+      )
+    );
   });
 
   it('lists types outside Entities and Facts in their own group', async () => {

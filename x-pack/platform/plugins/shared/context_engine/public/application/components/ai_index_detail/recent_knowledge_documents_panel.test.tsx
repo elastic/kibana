@@ -10,7 +10,6 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
-import { KI_NOT_DELETED_STATUSES } from '../../../../common/ki_lifecycle_status';
 import {
   RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
   RecentKnowledgeDocumentsPanel,
@@ -82,7 +81,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     expect(mockUseListKi).toHaveBeenCalledWith({
       aiIndexId: 'my-index',
       size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
-      status: KI_NOT_DELETED_STATUSES,
+      status: ['active'],
       sort: 'updated',
       excludeTypes: ['memory.relationship'],
     });
