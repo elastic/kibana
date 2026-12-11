@@ -82,4 +82,7 @@ fileGroups:
     - test/**/*
     - server/lib/spec_definitions/kibana_api_doc_links/*.json
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!packaging/package.json'
 tasks: {}

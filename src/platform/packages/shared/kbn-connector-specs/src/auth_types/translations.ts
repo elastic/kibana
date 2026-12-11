@@ -443,6 +443,62 @@ export const BASIC_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.basicWit
   defaultMessage: 'Basic authentication (with TLS)',
 });
 
+export const BASIC_LOGIN_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (token login)',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must start with a single / and hold no query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (session token)',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must be an absolute path, without a query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.label',
+  {
+    defaultMessage: 'Token header',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.message',
+  {
+    defaultMessage: 'The token header must be an HTTP header name.',
+  }
+);
+
 export const BEARER_WITH_TLS_AUTH_CA_LABEL = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.label',
   {

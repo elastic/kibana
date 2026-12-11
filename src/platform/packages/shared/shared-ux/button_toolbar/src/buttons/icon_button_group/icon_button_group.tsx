@@ -96,7 +96,13 @@ export const IconButtonGroup = ({
         );
 
         return toolTipContent ? (
-          <EuiToolTip key={id} content={toolTipContent} {...toolTipProps}>
+          <EuiToolTip
+            key={id}
+            content={toolTipContent}
+            // A tooltip repeating the accessible name would be announced twice.
+            disableScreenReaderOutput={toolTipContent === (title ?? label)}
+            {...toolTipProps}
+          >
             {element}
           </EuiToolTip>
         ) : (
