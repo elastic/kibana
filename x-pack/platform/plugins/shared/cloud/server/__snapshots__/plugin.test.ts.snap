@@ -43,6 +43,7 @@ Object {
   },
   "trialDaysLeft": [Function],
   "trialEndDate": undefined,
+  "workloadIdentity": undefined,
 }
 `;
 
