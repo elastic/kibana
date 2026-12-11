@@ -122,9 +122,9 @@ export interface UnifiedHistogramChartProps {
      */
     description: string;
     /**
-     * Marks the counts as an estimate even when they fit the bars.
+     * Explains why the counts are an estimate. Marks them approximate even when they fit the bars.
      */
-    approximate?: boolean;
+    approximateReason?: string;
     /**
      * Counts the subset with the request params that produced the loaded histogram.
      * Buckets `timeField` by `interval` and returns each bucket keyed by `timeColumn`.
@@ -404,7 +404,7 @@ export function UnifiedHistogramChart({
           return;
         }
         setComparisonAttributes({ key, histogram: currentHistogram, attributes });
-        reportStatus(comparison.approximate || split.approximate ? 'approximate' : 'applied');
+        reportStatus(comparison.approximateReason || split.approximate ? 'approximate' : 'applied');
       })
       .catch((error: { name?: string }) => {
         if (!controller.signal.aborted && error?.name !== 'AbortError') {
@@ -562,6 +562,7 @@ export function UnifiedHistogramChart({
                   <EuiFlexItem grow={false}>
                     <HistogramComparisonBadge
                       description={comparison.description}
+                      explanation={comparison.approximateReason}
                       status={
                         comparisonStatus?.key === comparison.key
                           ? comparisonStatus.status

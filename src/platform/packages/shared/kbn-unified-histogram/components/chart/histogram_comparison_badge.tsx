@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 
@@ -16,6 +16,10 @@ export type HistogramComparisonStatus = 'loading' | 'applied' | 'approximate' | 
 
 export interface HistogramComparisonBadgeProps {
   description: string;
+  /**
+   * Shown in the info tooltip when the counts are approximate.
+   */
+  explanation?: string;
   status: HistogramComparisonStatus;
   onClear: () => void;
 }
@@ -24,9 +28,13 @@ const clearLabel = i18n.translate('unifiedHistogram.comparison.clear', {
   defaultMessage: 'Clear comparison',
 });
 
+const cappedCountsExplanation = i18n.translate('unifiedHistogram.comparison.cappedCounts', {
+  defaultMessage: 'Some counts were higher than the bar totals and were capped to fit.',
+});
+
 const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
   approximate: i18n.translate('unifiedHistogram.comparison.approximate', {
-    defaultMessage: 'Comparison is approximate.',
+    defaultMessage: 'Approximate counts',
   }),
   unavailable: i18n.translate('unifiedHistogram.comparison.unavailable', {
     defaultMessage: 'Comparison is unavailable.',
@@ -40,6 +48,7 @@ const badgeItemCss = css({
 
 export const HistogramComparisonBadge = ({
   description,
+  explanation,
   status,
   onClear,
 }: HistogramComparisonBadgeProps) => {
@@ -69,6 +78,17 @@ export const HistogramComparisonBadge = ({
           <EuiText size="xs" color="subdued" data-test-subj="unifiedHistogramComparisonNote">
             {note}
           </EuiText>
+        </EuiFlexItem>
+      )}
+      {status === 'approximate' && (
+        <EuiFlexItem grow={false}>
+          <EuiIconTip
+            type="info"
+            size="s"
+            color="subdued"
+            content={explanation || cappedCountsExplanation}
+            iconProps={{ 'data-test-subj': 'unifiedHistogramComparisonInfo' }}
+          />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

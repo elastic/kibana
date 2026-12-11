@@ -188,15 +188,19 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
           </div>
           <div data-test-subj="row-actions">
             {actions.map((action) => (
-              <button
-                key={action['data-test-subj']}
-                aria-label={action['aria-label']}
-                data-test-subj={action['data-test-subj']}
-                data-icon-type={action.iconType}
-                onClick={action.onClick}
-              >
-                {action.label}
-              </button>
+              <React.Fragment key={action['data-test-subj']}>
+                <button
+                  aria-label={action['aria-label']}
+                  data-test-subj={action['data-test-subj']}
+                  data-icon-type={action.iconType}
+                  onClick={action.onClick}
+                >
+                  {action.label}
+                </button>
+                <span data-test-subj={`${action['data-test-subj']}-tooltip`}>
+                  {action.tooltipContent}
+                </span>
+              </React.Fragment>
             ))}
           </div>
         </>
@@ -227,6 +231,11 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
         Node.DOCUMENT_POSITION_FOLLOWING
       );
       expect(compareButton).toHaveAccessibleName('Compare with total');
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton-tooltip')
+      ).toHaveTextContent(
+        'Show this pattern on the histogram to compare with total document volume.'
+      );
       expect(compareButton).toHaveAttribute('data-icon-type', 'eye');
       expect(compareButton).not.toHaveTextContent('Compare');
       expect(
@@ -251,6 +260,9 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
         screen.queryByTestId('row-pattern-dscCascadeRowComparingBadge')
       ).not.toBeInTheDocument();
       const stopButton = screen.getByRole('button', { name: 'Stop comparing with total' });
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton-tooltip')
+      ).toHaveTextContent('Stop comparing this pattern with total document volume.');
       expect(stopButton).toHaveAttribute('data-icon-type', 'eyeSlash');
       expect(stopButton).not.toHaveTextContent('Stop comparing');
       expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-selected', 'true');

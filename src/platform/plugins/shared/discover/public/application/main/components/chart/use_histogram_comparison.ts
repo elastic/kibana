@@ -30,6 +30,11 @@ const selectedPatternLabel = i18n.translate('discover.histogramComparison.select
   defaultMessage: 'Selected pattern',
 });
 
+const approximateReason = i18n.translate('discover.histogramComparison.approximateReason', {
+  defaultMessage:
+    'The chart counts messages that contain this pattern’s words. This can include messages grouped under other patterns, so counts may be higher than the pattern’s count.',
+});
+
 /** Connects the profile's table selection to the histogram as an approximate count series. */
 export const useHistogramComparison = (
   context: HistogramComparisonContext
@@ -48,7 +53,7 @@ export const useHistogramComparison = (
       key: selection.key,
       label: selectedPatternLabel,
       description: selection.label,
-      approximate: true,
+      approximateReason,
       onClear: () => publishHistogramComparison(() => {})(undefined),
       loadCounts: async ({ fetchParams, timeField, timeColumn, interval, signal }) => {
         const { dataSource, filters, timeRange, esqlVariables, isApproximate, requestAdapter } =

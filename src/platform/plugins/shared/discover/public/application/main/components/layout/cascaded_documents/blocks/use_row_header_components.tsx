@@ -399,6 +399,21 @@ const stopComparingWithTotalLabel = i18n.translate(
   }
 );
 
+const compareWithTotalTooltip = i18n.translate(
+  'discover.dataCascade.row.action.compareWithTotalTooltip',
+  {
+    defaultMessage:
+      'Show this pattern on the histogram to compare with total document volume. Counts are approximate and can include messages from other patterns that contain the same words.',
+  }
+);
+
+const stopComparingWithTotalTooltip = i18n.translate(
+  'discover.dataCascade.row.action.stopComparingWithTotalTooltip',
+  {
+    defaultMessage: 'Stop comparing this pattern with total document volume.',
+  }
+);
+
 const getArrayBadgeDisplayValue = (value: string | number) =>
   typeof value === 'number' ? value : value || NO_VALUE_PLACEHOLDER;
 
@@ -565,6 +580,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
         {
           iconType: selected ? 'eyeSlash' : 'eye',
           'aria-label': selected ? stopComparingWithTotalLabel : compareWithTotalLabel,
+          tooltipContent: selected ? stopComparingWithTotalTooltip : compareWithTotalTooltip,
           'data-test-subj': `${rowData.id}-dscCascadeRowCompareWithTotalButton`,
           onClick: () => histogramComparison.toggle(rowData),
         },

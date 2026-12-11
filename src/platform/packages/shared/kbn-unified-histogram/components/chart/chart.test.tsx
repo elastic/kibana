@@ -13,7 +13,7 @@ import { createDefaultInspectorAdapters, type Datatable } from '@kbn/expressions
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import type { UnifiedHistogramFetchStatus } from '../../types';
 import React from 'react';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { allSuggestionsMock } from '../../__mocks__/suggestions';
 import { checkChartAvailability } from './utils/check_chart_availability';
 import type { DataSource } from '@kbn/data-source';
@@ -506,11 +506,18 @@ describe('Chart', () => {
         expect(note).toHaveTextContent('Comparison is unavailable.');
         return;
       }
+      const info = screen.queryByTestId('unifiedHistogramComparisonInfo');
       if (status === 'approximate') {
-        expect(note).toHaveTextContent('Comparison is approximate.');
+        expect(note).toHaveTextContent('Approximate counts');
+        expect(info).toBeInTheDocument();
         return;
       }
       expect(note).not.toBeInTheDocument();
+      expect(info).not.toBeInTheDocument();
+    };
+    const expectComparisonExplanation = async (text: string) => {
+      fireEvent.mouseOver(screen.getByTestId('unifiedHistogramComparisonInfo'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
     };
     const mountHistogramComparison = async (
       comparison: UnifiedHistogramChartProps['comparison']
@@ -652,7 +659,7 @@ describe('Chart', () => {
     });
 
     it('marks estimated counts as approximate even when they fit the bars', async () => {
-      const comparison = { ...createComparison(), approximate: true };
+      const comparison = { ...createComparison(), approximateReason: 'Counts similar messages.' };
       await mountHistogramComparison(comparison);
 
       await act(async () => {
@@ -660,6 +667,20 @@ describe('Chart', () => {
       });
 
       expectComparisonStatus('approximate');
+      await expectComparisonExplanation('Counts similar messages.');
+    });
+
+    it('marks counts capped to the bar totals as approximate', async () => {
+      const comparison = { ...createComparison(), approximateReason: '' };
+      comparison.loadCounts.mockResolvedValue([{ timestamp: 1, count: 15 }]);
+      await mountHistogramComparison(comparison);
+
+      await act(async () => {
+        lastLensProps().onLoad?.(false, histogramAdapters());
+      });
+
+      expectComparisonStatus('approximate');
+      await expectComparisonExplanation('Some counts were higher than the bar totals');
     });
 
     it('does not count against a table loaded for previous fetch params', async () => {

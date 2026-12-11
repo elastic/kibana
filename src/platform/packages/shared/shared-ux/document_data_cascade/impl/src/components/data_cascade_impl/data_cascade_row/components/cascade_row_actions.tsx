@@ -16,6 +16,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiPopover,
+  EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
   type EuiButtonIconProps,
@@ -76,17 +77,27 @@ export const CascadeRowActions = function RowActions({
     () =>
       hideActionsOnMobile
         ? []
-        : headerRowActions.slice(0, maxActionCount).map(({ label, ...props }, index) => (
-            <EuiFlexItem key={index} grow={false}>
-              {label ? (
+        : headerRowActions
+            .slice(0, maxActionCount)
+            .map(({ label, tooltipContent, ...props }, index) => {
+              const action = label ? (
                 <EuiButtonEmpty {...defaultActionProps} {...props}>
                   {label}
                 </EuiButtonEmpty>
               ) : (
                 <EuiButtonIcon {...defaultActionProps} {...props} iconSize="s" />
-              )}
-            </EuiFlexItem>
-          )),
+              );
+
+              return (
+                <EuiFlexItem key={index} grow={false}>
+                  {tooltipContent ? (
+                    <EuiToolTip content={tooltipContent}>{action}</EuiToolTip>
+                  ) : (
+                    action
+                  )}
+                </EuiFlexItem>
+              );
+            }),
     [defaultActionProps, headerRowActions, maxActionCount, hideActionsOnMobile]
   );
 
@@ -94,8 +105,13 @@ export const CascadeRowActions = function RowActions({
     () =>
       headerRowActions
         .slice(hideActionsOnMobile ? 0 : maxActionCount)
-        .map(({ label, iconType, ...props }, index) => (
-          <EuiContextMenuItem key={index} icon={iconType} {...props}>
+        .map(({ label, iconType, tooltipContent, ...props }, index) => (
+          <EuiContextMenuItem
+            key={index}
+            icon={iconType}
+            toolTipContent={tooltipContent}
+            {...props}
+          >
             {label}
           </EuiContextMenuItem>
         )),

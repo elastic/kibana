@@ -106,6 +106,7 @@ export interface CascadeRowActionProps {
   headerRowActions: Array<
     Pick<EuiButtonIconProps, 'iconType' | 'aria-label' | 'data-test-subj'> & {
       onClick: (e: React.MouseEvent<Element>) => void;
+      tooltipContent?: React.ReactNode;
     } & (
         | {
             label?: React.ReactNode;

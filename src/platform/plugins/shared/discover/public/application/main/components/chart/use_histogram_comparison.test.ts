@@ -81,7 +81,7 @@ describe('useHistogramComparison', () => {
 
     expect(result.current?.label).toBe('Selected pattern');
     expect(result.current?.description).toBe('user * logged in');
-    expect(result.current?.approximate).toBe(true);
+    expect(result.current?.approximateReason).toContain('grouped under other patterns');
   });
 
   it('quotes the time column and field when counting the selection', async () => {

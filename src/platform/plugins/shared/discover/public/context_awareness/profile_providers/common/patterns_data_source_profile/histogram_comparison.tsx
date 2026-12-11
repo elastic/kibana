@@ -41,9 +41,9 @@ const stopComparingLabel = i18n.translate('discover.patternsProfile.stopComparin
   defaultMessage: 'Stop comparing with total',
 });
 
-const orderedFilterTooltip = i18n.translate('discover.patternsProfile.compareWithTotalTooltip', {
+const compareWithTotalTooltip = i18n.translate('discover.patternsProfile.compareWithTotalTooltip', {
   defaultMessage:
-    'Compare this pattern with total document volume. The comparison counts messages that match the pattern’s words in order.',
+    'Show this pattern on the histogram to compare with total document volume. Counts are approximate and can include messages from other patterns that contain the same words.',
 });
 
 const stopComparingTooltip = i18n.translate(
@@ -251,7 +251,7 @@ const CompareWithTotalControl = ({
       iconType={selected ? 'eyeSlash' : 'eye'}
       color={selected ? 'primary' : 'text'}
       label={selected ? stopComparingLabel : compareWithTotalLabel}
-      tooltipContent={selected ? stopComparingTooltip : orderedFilterTooltip}
+      tooltipContent={selected ? stopComparingTooltip : compareWithTotalTooltip}
       onClick={() => {
         publishPatternsHistogramComparison(
           toolkit,
