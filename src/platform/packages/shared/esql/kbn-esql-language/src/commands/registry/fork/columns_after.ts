@@ -10,7 +10,7 @@ import { uniqBy } from 'lodash';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import type { ESQLAstAllCommands, ESQLAstForkCommand } from '@elastic/esql/types';
 import { columnsWithFlattenedKeys } from '../../definitions/utils/columns';
-import { esqlCommandRegistry } from '../../../..';
+import { esqlCommandRegistry } from '..';
 import type { ESQLColumnData } from '../types';
 import { UnmappedFieldsStrategy } from '../types';
 import type { IAdditionalFields } from '../registry';

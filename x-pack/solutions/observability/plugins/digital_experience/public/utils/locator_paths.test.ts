@@ -45,6 +45,11 @@ const routerLinks: Record<ApplicationTabId, (serviceName: string) => string> = {
       path: { serviceName },
       query: { source: 'otel' },
     }),
+  alerts: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/alerts', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
 };
 
 describe('the paths of the locator', () => {

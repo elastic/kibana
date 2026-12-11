@@ -36,7 +36,7 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
     defaultMessage: 'Connect other sources',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.steps.investigate', {
-    defaultMessage: 'Try first investigation',
+    defaultMessage: 'Run your first investigation',
   }),
   automate: i18n.translate('xpack.nightshift.onboarding.steps.automate', {
     defaultMessage: 'Create first automation',

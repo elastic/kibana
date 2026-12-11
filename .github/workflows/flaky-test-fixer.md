@@ -59,6 +59,9 @@ engine:
   version: '2.1.317'
   model: claude-opus-5-5
   max-turns: 200
+  # Claude Code tells the agent to end PR descriptions with a "Generated with Claude Code" line;
+  # gh-aw already adds its own footer, so drop it. Commit trailers are left alone.
+  args: ['--settings', '{"attribution":{"pr":""}}']
   env:
     BUILDKITE_API_TOKEN: ${{ steps.buildkite_auth.outputs.token }}
     ANTHROPIC_BASE_URL: https://llm.idea.elastichosting.ai/anthropic
@@ -434,15 +437,19 @@ Write the body so a developer can grasp the fix and its root cause at a glance, 
 
   Omit the table for every other kind of flake.>
 
-  <when relevant causal history is strongly supported, include this section after the Summary and its runtime table, if present; otherwise omit it entirely>
-  ### Relevant history
-  - #<relevant-pr>: <one sentence naming the relevant file or symbol changes and their precise causal role>
-  <repeat the bullet only for each additional relevant PR>
+  <details>
+  <summary>Context</summary>
 
-  ### Context
   <a few bullets of additional context around this flake, in the same concise, high-value style as the Summary — every bullet earned, and omit any you cannot back with real evidence. Cover, where known:
   - a link to the failed test investigator's comment on the issue, flagging whether this patch follows or departs from their proposed fix — and, if you re-investigated because that comment was stale (see "Validate the investigation is current"), say so and summarize what your fresh analysis concluded
   - a one-line recount of where the failures happened — e.g. the CI pipeline/lane and how often/recently — from the issue's CI data and the investigator's comment>
+
+  <when relevant causal history is strongly supported, close the block with this subsection; otherwise omit it entirely>
+  #### Relevant history
+  - #<relevant-pr>: <one sentence naming the relevant file or symbol changes and their precise causal role>
+  <repeat the bullet only for each additional relevant PR>
+
+  </details>
 
   <details>
   <summary>Verification</summary>
@@ -461,13 +468,15 @@ Write the body so a developer can grasp the fix and its root cause at a glance, 
   </details>
   ```
 
-The first line links only the failed-test issue. When supported, the **Relevant history** section follows the Summary (and its runtime table, when present) and precedes Context; it links the one PR, or small set of PRs, needed to understand how the flake became possible or observable:
+The first line links only the failed-test issue. Only the Summary (and its runtime table, when present) is shown expanded: the context bullets and Relevant history sit together in one collapsed Context block right below it, above Verification. Leave a blank line after each `</summary>` so the Markdown inside renders.
+
+When relevant causal history is strongly supported, the **Relevant history** subsection closes the Context block; it links the one PR, or small set of PRs, needed to understand how the flake became possible or observable:
 - Write exactly one bullet and one sentence per PR. Name the relevant file(s), component, helper, assertion, or API that changed and state the PR's precise causal role — e.g. introduced the faulty behavior, exposed a pre-existing issue, or supplied a prerequisite change.
 - Use `git log` / `git blame` only as evidence to investigate, never as proof that the author or last person to touch the file caused the flake. Omit the entire section when the causal link is ambiguous or no PR materially helps explain it.
 - Never name, `@`-mention, or request review from the linked PR authors. Describe each PR's precise causal role in the Relevant history section without assigning personal responsibility.
 - Add more `Fixes #<issue-number>` references if this fix resolves multiple issues.
 
-Add the following at the very end of the PR description (and outside of the details block):
+Add the following at the very end of the PR description (and outside of the details blocks):
 
 ```markdown
 > [!IMPORTANT]

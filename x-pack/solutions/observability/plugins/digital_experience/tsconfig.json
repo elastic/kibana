@@ -6,6 +6,10 @@
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
     "@kbn/actions-plugin",
+    "@kbn/alerting-v2-constants",
+    "@kbn/alerting-v2-plugin",
+    "@kbn/alerting-v2-schemas",
+    "@kbn/alerting-v2-utils",
     "@kbn/apm-data-access-plugin",
     "@kbn/apm-types",
     "@kbn/apm-types-shared",
@@ -26,6 +30,7 @@
     "@kbn/core-ui-settings-common",
     "@kbn/core-ui-settings-server-mocks",
     "@kbn/config-schema",
+    "@kbn/crypto-browser",
     "@kbn/connector-specs",
     "@kbn/css-utils",
     "@kbn/dashboard-plugin",
@@ -58,6 +63,8 @@
     "@kbn/rison",
     "@kbn/session-replay-player",
     "@kbn/share-plugin",
+    "@kbn/cps",
+    "@kbn/cps-utils",
     "@kbn/shared-ux-column-presets",
     "@kbn/shared-ux-link-redirect-app",
     "@kbn/ui-callout",
@@ -80,6 +87,8 @@
     "@kbn/workflows-management-plugin",
     "@kbn/zod",
     "@kbn/core-test-helpers-deprecations-getters",
+    "@kbn/core-saved-objects-server",
+    "@kbn/logging-mocks",
   ],
   "exclude": ["target/**/*"]
 }

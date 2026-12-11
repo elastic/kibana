@@ -226,9 +226,17 @@ export const createCustomThresholdExecutor = ({
       // AND logic; because we need to evaluate all criteria, if one of them reports no data then the
       // whole alert is in a No Data/Error state
       const isNoDataFound = alertResults.some((result) => result[group]?.isNoData);
+      // A condition omits groups that are not breaching and have a value, so the group
+      // is not necessarily in the first condition. Its details are the same in every condition.
+      const groupEvaluation = alertResults.find((result) => result[group])?.[group];
+      if (!groupEvaluation) {
+        // Unreachable: `group` comes from the keys of `alertResults`.
+        thresholdLogger.warn(`Skipping group "${group}": no condition returned an evaluation`);
+        continue;
+      }
 
       if (isNoDataFound && group !== UNGROUPED_FACTORY_KEY) {
-        nextMissingGroups.add({ key: group, bucketKey: alertResults[0][group].bucketKey });
+        nextMissingGroups.add({ key: group, bucketKey: groupEvaluation.bucketKey });
       }
 
       const isIndeterminateState =
@@ -296,10 +304,7 @@ export const createCustomThresholdExecutor = ({
         const timestamp = startedAt.toISOString();
         const threshold = getThreshold(criteria);
         const evaluationValues = getEvaluationValues(alertResults, group);
-        // alertResults is an array since there can be multiple conditions
-        // we use the first result as the group information is the same between different conditions
-        // and we should always have at least one condition
-        const flattenGrouping = alertResults[0][group].flattenGrouping;
+        const flattenGrouping = groupEvaluation.flattenGrouping;
         const groups = getFormattedGroups(flattenGrouping);
         const grouping = unflattenGrouping(flattenGrouping);
         const actionGroupId: CustomThresholdActionGroup =
@@ -312,9 +317,7 @@ export const createCustomThresholdExecutor = ({
                 : FIRED_ACTIONS_ID;
 
         const additionalContext = hasAdditionalContext(params.groupBy, validGroupByForContext)
-          ? alertResults && alertResults.length > 0
-            ? (alertResults[0][group].context ?? {})
-            : {}
+          ? (groupEvaluation.context ?? {})
           : {};
 
         const contextTags = [additionalContext.tags ?? []].flat();

@@ -117,7 +117,6 @@ function buildEuiGridColumn({
   isSummaryOnlyColumn,
   isSortEnabled,
   isResizable,
-  isPlainRecord,
   toastNotifications,
   uiActions,
   hasEditDataViewPermission,
@@ -135,7 +134,6 @@ function buildEuiGridColumn({
   columnDisplay,
   onResize,
   sortedColumns,
-  disableCellActions = false,
   dataGridRef,
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
@@ -148,7 +146,6 @@ function buildEuiGridColumn({
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
   isResizable: boolean;
-  isPlainRecord?: boolean;
   toastNotifications: ToastsStart;
   uiActions?: UiActionsStart;
   hasEditDataViewPermission: () => boolean;
@@ -166,7 +163,6 @@ function buildEuiGridColumn({
   columnDisplay?: string;
   onResize: UnifiedDataTableProps['onResize'];
   sortedColumns?: EuiDataGridColumnSortingConfig[];
-  disableCellActions?: boolean;
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
@@ -214,7 +210,7 @@ function buildEuiGridColumn({
 
   let cellActions: EuiDataGridColumnCellAction[];
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     cellActions = EMPTY_CELL_ACTIONS;
   } else {
     if (columnCellActions?.length && cellActionsHandling === 'replace') {
@@ -370,7 +366,7 @@ function buildEuiGridColumn({
     return customGridColumnsConfiguration[column.id]({ column, headerRowHeight });
   }
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     column.isExpandable = false;
   }
 
@@ -394,9 +390,6 @@ export function getEuiGridColumns({
   dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
-  isResizable = true,
-  disableCellActions = false,
-  isPlainRecord,
   services,
   hasEditDataViewPermission,
   valueToStringConverter,
@@ -422,9 +415,6 @@ export function getEuiGridColumns({
   dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
-  isResizable?: boolean;
-  isPlainRecord?: boolean;
-  disableCellActions?: boolean;
   services: {
     uiSettings: IUiSettingsClient;
     toastNotifications: ToastsStart;
@@ -460,8 +450,7 @@ export function getEuiGridColumns({
       dataView,
       isSummaryOnlyColumn,
       isSortEnabled: isSortEnabled && isInteractive,
-      isResizable: isResizable && isInteractive,
-      isPlainRecord,
+      isResizable: isInteractive,
       toastNotifications: services.toastNotifications,
       uiActions: services.uiActions,
       hasEditDataViewPermission,
@@ -477,7 +466,6 @@ export function getEuiGridColumns({
       columnDisplay: settings?.columns?.[column]?.display,
       onResize,
       sortedColumns,
-      disableCellActions: disableCellActions || !isInteractive,
       dataGridRef,
       hideFilteringOnComputedColumns,
       documentsDisplayMode,
