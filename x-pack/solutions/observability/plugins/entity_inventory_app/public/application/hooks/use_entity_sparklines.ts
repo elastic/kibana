@@ -18,14 +18,23 @@ import { SPARKLINES_LOAD_ERROR_TOAST_TITLE } from '../translations';
 import { useEntityInventorySearch } from '../context/search_context';
 import { getEntityId, getEntityIdField } from '../utils/get_entity_id';
 import { getFirstScalar } from '../utils/get_first_scalar';
+import type { SourceProblem } from '../utils/list_source_problems';
+import { listDetailsSourceProblems } from '../utils/list_source_problems';
 import { toAbsoluteTimeRange } from '../utils/to_absolute_time_range';
 import type { FetchResult } from '../utils/to_fetch_result';
 import { FETCH_OPTIONS, toFetchResult } from '../utils/to_fetch_result';
 
-/** The metric series by entity id of the visible rows, `{}` before the first response and after a failure. */
-export type EntitySparklinesResult = FetchResult<MetricSeriesByEntityId>;
+/** The metric series by entity id of the visible rows and the source problems of their `_details` response, `{}` and `[]` before the first response, when nothing was requested and after a failure. */
+export interface EntitySparklinesResult extends FetchResult<MetricSeriesByEntityId> {
+  sourceProblems: SourceProblem[];
+}
 
-const NO_SERIES: MetricSeriesByEntityId = {};
+interface EntitySparklines {
+  timeseries: MetricSeriesByEntityId;
+  sourceProblems: SourceProblem[];
+}
+
+const NO_SPARKLINES: EntitySparklines = { timeseries: {}, sourceProblems: [] };
 
 /** Requests the metric series of the first `MAX_DETAILS_ENTITIES` visible rows with an entity id over the selected range, once the list has loaded. */
 export const useEntitySparklines = ({
@@ -66,25 +75,25 @@ export const useEntitySparklines = ({
       );
   }, [columns, visibleRows]);
 
-  const state = useAbortableAsync<MetricSeriesByEntityId>(
+  const state = useAbortableAsync<EntitySparklines>(
     async ({ signal }) => {
       if (isListLoading) {
-        return NO_SERIES;
+        return NO_SPARKLINES;
       }
       const range = toAbsoluteTimeRange(latestDateRange.current);
       if (entities.length === 0 || !range) {
-        return NO_SERIES;
+        return NO_SPARKLINES;
       }
       try {
-        const { timeseries } = await inventoryApi.getEntityDetails(
+        const { timeseries, probes, queries } = await inventoryApi.getEntityDetails(
           entityType,
           { ...range, entities },
           { signal }
         );
-        return timeseries;
+        return { timeseries, sourceProblems: listDetailsSourceProblems({ probes, queries }) };
       } catch (error) {
         if (signal.aborted) {
-          return NO_SERIES;
+          return NO_SPARKLINES;
         }
         throw error;
       }
@@ -97,6 +106,12 @@ export const useEntitySparklines = ({
     }
   );
 
-  const result = toFetchResult(state, NO_SERIES);
-  return { ...result, loading: result.loading || isListLoading };
+  const { data, loading, error, refresh } = toFetchResult(state, NO_SPARKLINES);
+  return {
+    data: data.timeseries,
+    sourceProblems: data.sourceProblems,
+    loading: loading || isListLoading,
+    error,
+    refresh,
+  };
 };

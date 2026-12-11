@@ -32,9 +32,14 @@ import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
 
+const noop = () => {};
+
 /** The grid of a loaded list with the preferences kept in state, as `EntityTable` keeps them. */
 const StatefulEntityDataGrid = (
-  props: Omit<EntityDataGridProps, 'isListLoading' | 'preferences' | 'onPreferencesChange'>
+  props: Omit<
+    EntityDataGridProps,
+    'isListLoading' | 'preferences' | 'onPreferencesChange' | 'onDetailsSourceProblemsChange'
+  >
 ) => {
   const [preferences, setPreferences] = useState<EntityTablePreferences>(NO_PREFERENCES);
   return (
@@ -43,6 +48,7 @@ const StatefulEntityDataGrid = (
       isListLoading={false}
       preferences={preferences}
       onPreferencesChange={setPreferences}
+      onDetailsSourceProblemsChange={noop}
     />
   );
 };
@@ -174,6 +180,7 @@ const renderWidgetTable = (
         isListLoading={false}
         preferences={preferences}
         onPreferencesChange={jest.fn()}
+        onDetailsSourceProblemsChange={jest.fn()}
       />
     </Providers>
   );

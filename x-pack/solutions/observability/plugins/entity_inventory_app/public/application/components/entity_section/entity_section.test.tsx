@@ -6,12 +6,16 @@
  */
 
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
-import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
+import type { EntityInventoryApiClient } from '../../../inventory_api/client';
+import {
+  HOST_TYPE_FIXTURE,
+  K8S_DEPLOYMENT_TYPE_FIXTURE,
+} from '../../../__fixtures__/inventory_data';
 import { installIntersectionObserverMock } from '../../../__fixtures__/intersection_observer_mock';
 import type { IntersectionObserverMockControls } from '../../../__fixtures__/intersection_observer_mock';
 import { createScenarioEntityInventoryApiClient } from '../../../__fixtures__/inventory_scenarios';
@@ -27,12 +31,15 @@ const renderSection = ({
   scenario,
   onTruncatedChange,
   entityType = HOST_TYPE_FIXTURE,
+  getEntityDetails,
 }: {
   scenario: FixtureScenario;
   onTruncatedChange: (truncated: boolean) => void;
   entityType?: InventoryType;
+  getEntityDetails?: EntityInventoryApiClient['getEntityDetails'];
 }) => {
-  const inventoryApi = createScenarioEntityInventoryApiClient({ scenario });
+  const scenarioClient = createScenarioEntityInventoryApiClient({ scenario });
+  const inventoryApi = getEntityDetails ? { ...scenarioClient, getEntityDetails } : scenarioClient;
   // Installed before `render` so a request made on mount is counted, and calls through.
   const getEntities = jest.spyOn(inventoryApi, 'getEntities');
   const history = createMemoryHistory();
@@ -56,6 +63,57 @@ const renderSection = ({
 };
 
 describe('EntitySection', () => {
+  describe('source problems of the metric trends', () => {
+    it('lists a failed details query in the section-header warning tooltip when the list has no problems', async () => {
+      const fixtureClient = createScenarioEntityInventoryApiClient();
+      const getEntityDetails: EntityInventoryApiClient['getEntityDetails'] = async (
+        type,
+        request,
+        options
+      ) => ({
+        ...(await fixtureClient.getEntityDetails(type, request, options)),
+        queries: [
+          {
+            indexPattern: 'metrics-kubernetes.state_deployment-*',
+            engine: 'TS',
+            esql: 'TS metrics-kubernetes.state_deployment-*',
+            params: [],
+            rowCount: 0,
+            took: null,
+            documentsFound: null,
+            valuesLoaded: null,
+            rowsEmitted: null,
+            cpuNanos: null,
+            driverNanos: null,
+            bytesRead: null,
+            shards: null,
+            isPartial: null,
+            error: { kind: 'failed', status: 500, reason: 'circuit_breaking_exception' },
+          },
+        ],
+      });
+      renderSection({
+        scenario: 'normal',
+        onTruncatedChange: jest.fn(),
+        entityType: K8S_DEPLOYMENT_TYPE_FIXTURE,
+        getEntityDetails,
+      });
+
+      const section = await screen.findByTestId('entityInventoryTypeSection');
+      expect(await within(section).findByTestId('entityInventoryTable')).toBeInTheDocument();
+      fireEvent.mouseOver(
+        await within(section).findByTestId('entityInventoryListWarningsIndicator')
+      );
+      const tooltip = await screen.findByRole('tooltip');
+
+      expect(
+        within(tooltip)
+          .getAllByRole('listitem')
+          .map(({ textContent }) => textContent)
+      ).toEqual(['metrics-kubernetes.state_deployment-* (500): circuit_breaking_exception']);
+    });
+  });
+
   describe('truncation reporting', () => {
     it('reports the truncated list once, and not again on every render of the page', async () => {
       const onTruncatedChange = jest.fn();

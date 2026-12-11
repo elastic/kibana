@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import type {
   EuiDataGridColumn,
   EuiDataGridCellValueElementProps,
@@ -29,6 +29,7 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import { useEntitySparklines } from '../../hooks/use_entity_sparklines';
 import { getEntityId, getEntityIdField } from '../../utils/get_entity_id';
+import type { SourceProblem } from '../../utils/list_source_problems';
 import { getDefaultVisibleColumns } from '../../utils/get_default_visible_columns';
 import { getEntityNameFallback } from '../../utils/get_entity_name_fallback';
 import { formatCellValue } from '../../utils/format_cell_value';
@@ -81,7 +82,10 @@ export interface EntityDataGridProps {
   /** The column, sort and page size choices; the caller keeps them while the table is unmounted. */
   preferences: EntityTablePreferences;
   onPreferencesChange: (preferences: EntityTablePreferences) => void;
+  onDetailsSourceProblemsChange: (problems: SourceProblem[]) => void;
 }
+
+const NO_SOURCE_PROBLEMS: SourceProblem[] = [];
 
 /**
  * One entity type's results as a data grid. It shows the type's default columns in declared order,
@@ -96,6 +100,7 @@ export const EntityDataGrid = ({
   isListLoading,
   preferences,
   onPreferencesChange,
+  onDetailsSourceProblemsChange,
 }: EntityDataGridProps) => {
   const {
     services: { uiSettings },
@@ -183,12 +188,20 @@ export const EntityDataGrid = ({
     () => sortedRows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
     [sortedRows, pageIndex, pageSize]
   );
-  const { data: seriesByEntityId, loading: isSeriesLoading } = useEntitySparklines({
+  const {
+    data: seriesByEntityId,
+    loading: isSeriesLoading,
+    sourceProblems: detailsSourceProblems,
+  } = useEntitySparklines({
     entityType: type,
     list,
     visibleRows,
     isListLoading,
   });
+  useEffect(() => {
+    onDetailsSourceProblemsChange(detailsSourceProblems);
+    return () => onDetailsSourceProblemsChange(NO_SOURCE_PROBLEMS);
+  }, [detailsSourceProblems, onDetailsSourceProblemsChange]);
   const entityIdField = useMemo(() => getEntityIdField(list.columns), [list.columns]);
 
   const renderCellValue = useCallback(

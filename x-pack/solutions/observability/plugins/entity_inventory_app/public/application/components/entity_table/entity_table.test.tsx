@@ -40,6 +40,7 @@ const renderTable = (listResult: Partial<EntityListResult>) => {
           <EntityTable
             entityType={HOST_TYPE_FIXTURE}
             listResult={{ data: INITIAL_LIST_RESPONSE, loading: false, refresh, ...nextListResult }}
+            onDetailsSourceProblemsChange={jest.fn()}
           />
         </EntityTablePreferencesProvider>
       </MockEntityInventoryProvider>

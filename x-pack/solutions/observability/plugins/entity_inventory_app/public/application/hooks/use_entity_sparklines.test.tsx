@@ -300,7 +300,12 @@ describe('useEntitySparklines', () => {
     const { result, rerender, services } = renderUseEntitySparklines(inventoryApi);
     await flushRequests();
 
-    expect(result.current).toMatchObject({ data: {}, loading: false, error: failWith });
+    expect(result.current).toMatchObject({
+      data: {},
+      loading: false,
+      error: failWith,
+      sourceProblems: [],
+    });
     expect(services.notifications.toasts.addError).toHaveBeenCalledWith(failWith, {
       title: SPARKLINES_LOAD_ERROR_TOAST_TITLE,
     });
@@ -331,6 +336,91 @@ describe('useEntitySparklines', () => {
       error: undefined,
     });
     expect(services.notifications.toasts.addError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports no source problems before the first response', () => {
+    const inventoryApi = createClientMock();
+    inventoryApi.getEntityDetails.mockImplementationOnce(() => new Promise<never>(() => {}));
+
+    const { result } = renderUseEntitySparklines(inventoryApi);
+
+    expect(result.current.sourceProblems).toEqual([]);
+  });
+
+  it('keeps the series and reports a failed query of the response as a source problem, without a toast', async () => {
+    const inventoryApi = createClientMock();
+    const response = await respondWith(buildTimeseries(PAGE_1));
+    inventoryApi.getEntityDetails.mockResolvedValueOnce({
+      ...response,
+      queries: [
+        {
+          indexPattern: 'metrics-system.*-*',
+          engine: 'TS',
+          esql: 'TS metrics-system.*-*',
+          params: [],
+          rowCount: 0,
+          took: null,
+          documentsFound: null,
+          valuesLoaded: null,
+          rowsEmitted: null,
+          cpuNanos: null,
+          driverNanos: null,
+          bytesRead: null,
+          shards: null,
+          isPartial: null,
+          error: { kind: 'failed', status: 500, reason: 'circuit_breaking_exception' },
+        },
+      ],
+    });
+    const { result, services } = renderUseEntitySparklines(inventoryApi);
+    await flushRequests();
+
+    expect(result.current).toMatchObject({
+      data: buildTimeseries(PAGE_1),
+      loading: false,
+      error: undefined,
+      sourceProblems: [
+        { indexPattern: 'metrics-system.*-*', status: 500, reason: 'circuit_breaking_exception' },
+      ],
+    });
+    expect(services.notifications.toasts.addError).not.toHaveBeenCalled();
+  });
+
+  it('reports a partial probe of the response as possibly incomplete metric trends', async () => {
+    const inventoryApi = createClientMock();
+    const response = await respondWith(buildTimeseries(PAGE_1));
+    inventoryApi.getEntityDetails.mockResolvedValueOnce({
+      ...response,
+      probes: [
+        {
+          indexPattern: 'metrics-system.*-*',
+          esql: 'TS metrics-system.*-* | LIMIT 1',
+          params: [],
+          outcome: 'time_series',
+          took: null,
+          documentsFound: null,
+          valuesLoaded: null,
+          rowsEmitted: null,
+          cpuNanos: null,
+          driverNanos: null,
+          bytesRead: null,
+          shards: null,
+          isPartial: true,
+          error: null,
+        },
+      ],
+    });
+    const { result } = renderUseEntitySparklines(inventoryApi);
+    await flushRequests();
+
+    expect(result.current.sourceProblems).toEqual([
+      {
+        indexPattern: 'metrics-system.*-*',
+        status: null,
+        reason:
+          'partial result: some shards or clusters did not answer, so metric trends may be incomplete',
+      },
+    ]);
   });
 
   it('does not show an error toast when unmounted while the request is in flight', async () => {
