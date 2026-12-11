@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { IScopedClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
-import { MAX_AI_INDICES } from '../../common/constants';
+import { AI_INDEX_SCAN_PAGE_SIZE } from '../../common/constants';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import { deleteAutomationResources, deleteBackingStoreResource } from './delete_resources';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
@@ -176,8 +176,12 @@ describe('deleteBackingStoreResource', () => {
 
     expect(registrySearch).toHaveBeenCalledWith({
       index: aiIndicesIndexName,
-      size: MAX_AI_INDICES,
+      size: AI_INDEX_SCAN_PAGE_SIZE,
       track_total_hits: false,
+      sort: [
+        { id: { order: 'asc', missing: '_last' } },
+        { space: { order: 'asc', missing: '_last' } },
+      ],
       query: {
         bool: {
           filter: [{ term: { 'dest.value': 'ai-index-ds-customer_support' } }],
@@ -231,6 +235,46 @@ describe('deleteBackingStoreResource', () => {
       )
     ).resolves.toMatch(/default\/my-ai-index/);
     expect(deleteDataStream).not.toHaveBeenCalled();
+  });
+
+  const scanPage = (from: number, count: number) => ({
+    hits: {
+      hits: Array.from({ length: count }, (_unused, offset) => {
+        const id = `other-${String(from + offset).padStart(5, '0')}`;
+        return { _id: id, _source: { id, space: 'default' }, sort: [id, 'default'] };
+      }),
+    },
+  });
+
+  it('pages past the first window, so a later user of the dest still keeps it', async () => {
+    registrySearch
+      .mockResolvedValueOnce(scanPage(0, AI_INDEX_SCAN_PAGE_SIZE))
+      .mockResolvedValueOnce(scanPage(AI_INDEX_SCAN_PAGE_SIZE, 1));
+
+    const result = await deleteBackingStore({ type: 'index', value: 'my-backing-index' });
+
+    expect(registrySearch).toHaveBeenCalledTimes(2);
+    expect(registrySearch.mock.calls[0][0]).not.toHaveProperty('search_after');
+    expect(registrySearch.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ search_after: ['other-00999', 'default'] })
+    );
+    expect(result).toContain('other-01000');
+    expect(deleteIndex).not.toHaveBeenCalled();
+  });
+
+  it('stops when a full page carries no sort value to resume from', async () => {
+    registrySearch.mockResolvedValue({
+      hits: {
+        hits: Array.from({ length: AI_INDEX_SCAN_PAGE_SIZE }, (_unused, offset) => ({
+          _id: `other-${offset}`,
+        })),
+      },
+    });
+
+    await deleteBackingStore({ type: 'index', value: 'my-backing-index' });
+
+    expect(registrySearch).toHaveBeenCalledTimes(1);
+    expect(deleteIndex).not.toHaveBeenCalled();
   });
 
   it('excludes the deleted entry by id and space, so the same id elsewhere still counts', async () => {

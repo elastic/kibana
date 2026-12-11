@@ -8,7 +8,11 @@
 import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { MAX_AI_INDEX_AUTOMATIONS, MAX_AI_INDICES } from '../../common/constants';
+import {
+  AI_INDEX_SCAN_PAGE_SIZE,
+  MAX_AI_INDEX_AUTOMATIONS,
+  MAX_AI_INDICES,
+} from '../../common/constants';
 import {
   attachedDreamingWorkflowIdsFor,
   dreamingBatchWorkflowIdFor,
@@ -1008,6 +1012,59 @@ describe('AiIndexService', () => {
           ],
         },
       ]);
+    });
+
+    const scanPage = (from: number, count: number) =>
+      ({
+        hits: {
+          hits: Array.from({ length: count }, (_unused, offset) => {
+            const id = `index-${String(from + offset).padStart(5, '0')}`;
+            return {
+              ...storedHit({ ...aiIndexDocument, id, automations: [] }, { id }),
+              _index: AI_INDICES_INDEX,
+              sort: [id, DEFAULT_SPACE],
+            };
+          }),
+        },
+      }) as Awaited<ReturnType<AiIndexStorageClient['search']>>;
+
+    it('pages past the first window until the space is exhausted', async () => {
+      storageClient.search
+        .mockResolvedValueOnce(scanPage(0, AI_INDEX_SCAN_PAGE_SIZE))
+        .mockResolvedValueOnce(scanPage(AI_INDEX_SCAN_PAGE_SIZE, 3));
+
+      const targets = await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(targets).toHaveLength(AI_INDEX_SCAN_PAGE_SIZE + 3);
+      expect(targets.at(-1)).toEqual({ id: 'index-01002', automations: [] });
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      expect(storageClient.search.mock.calls[0][0]).not.toHaveProperty('search_after');
+      expect(storageClient.search.mock.calls[1][0]).toEqual(
+        expect.objectContaining({
+          size: AI_INDEX_SCAN_PAGE_SIZE,
+          search_after: ['index-00999', DEFAULT_SPACE],
+          sort: [
+            { id: { order: 'asc', missing: '_last' } },
+            { space: { order: 'asc', missing: '_last' } },
+          ],
+        })
+      );
+    });
+
+    it('stops when a full page carries no sort value to resume from', async () => {
+      storageClient.search.mockResolvedValue(
+        searchResponse(
+          Array.from({ length: AI_INDEX_SCAN_PAGE_SIZE }, (_unused, offset) => {
+            const id = `index-${offset}`;
+            return storedHit({ ...aiIndexDocument, id, automations: [] }, { id });
+          })
+        ) as Awaited<ReturnType<AiIndexStorageClient['search']>>
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toHaveLength(
+        AI_INDEX_SCAN_PAGE_SIZE
+      );
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
     });
   });
 
