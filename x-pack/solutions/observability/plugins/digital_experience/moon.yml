@@ -42,7 +42,6 @@ dependsOn:
   - '@kbn/core-ui-settings-common'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/config-schema'
-  - '@kbn/crypto-browser'
   - '@kbn/connector-specs'
   - '@kbn/css-utils'
   - '@kbn/dashboard-plugin'
