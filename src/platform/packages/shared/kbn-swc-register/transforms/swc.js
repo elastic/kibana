@@ -34,6 +34,7 @@ const swcTransform = (path, source, cache) => {
   const result = getTransformSync()(
     source,
     getNodeRegisterSwcConfig(path, {
+      source,
       inlineSourceMaps: !cache,
       inlineSourcesContent: !cache,
     })
