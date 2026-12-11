@@ -301,17 +301,51 @@ describe('runEsqlRollup', () => {
     });
   });
 
-  it('throws when the query returns the row limit', async () => {
-    const deps = createDeps();
-    deps.esClient.esql.query.mockResolvedValue(
-      result(
-        Array.from({ length: ESQL_ROLLUP_ROW_LIMIT }, () => [1, 1, '2026-12-11T11:50:00.000Z', 'h'])
-      )
+  const rowLimitResult = () =>
+    result(
+      Array.from({ length: ESQL_ROLLUP_ROW_LIMIT }, () => [1, 1, '2026-12-11T08:00:00.000Z', 'h'])
     );
 
-    await expect(run(deps, createEsqlSLO(), '2026-12-11T11:50:00.000Z')).rejects.toThrow(
-      /more than 10000 rows .* not supported/
+  it('halves the chunk and retries when the query returns the row limit', async () => {
+    const deps = createDeps();
+    deps.esClient.esql.query
+      .mockResolvedValueOnce(rowLimitResult())
+      .mockResolvedValue(result([[1, 2, '2026-12-11T08:00:00.000Z', 'host-a']]));
+    deps.internalClient.bulk.mockResolvedValue({ errors: false, items: [], took: 1 });
+    const slo = createEsqlSLO();
+
+    const res = await run(deps, slo, '2026-12-11T08:00:00.000Z');
+
+    expect(res).toEqual({ chunks: 4, queries: 5, docs: 4, checkpoint: '2026-12-11T11:59:00.000Z' });
+    expect(
+      deps.esClient.esql.query.mock.calls.map(([params]) => {
+        const { gte, lt } = (
+          params.filter as { range: Record<string, { gte: string; lt: string }> }
+        ).range['@timestamp'];
+        return [gte, lt];
+      })
+    ).toEqual([
+      ['2026-12-11T08:00:00.000Z', '2026-12-11T10:00:00.000Z'],
+      ['2026-12-11T08:00:00.000Z', '2026-12-11T09:00:00.000Z'],
+      ['2026-12-11T09:00:00.000Z', '2026-12-11T10:00:00.000Z'],
+      ['2026-12-11T10:00:00.000Z', '2026-12-11T11:00:00.000Z'],
+      ['2026-12-11T11:00:00.000Z', '2026-12-11T11:59:00.000Z'],
+    ]);
+    expect(deps.updateProgress.mock.calls[0]).toEqual([
+      slo.id,
+      slo.revision,
+      { checkpoint: '2026-12-11T09:00:00.000Z' },
+    ]);
+  });
+
+  it('throws when a single bucket returns the row limit', async () => {
+    const deps = createDeps();
+    deps.esClient.esql.query.mockResolvedValue(rowLimitResult());
+
+    await expect(run(deps, createEsqlSLO(), '2026-12-11T08:00:00.000Z')).rejects.toThrow(
+      /more than 10000 rows for \[2026-12-11T08:00:00.000Z, 2026-12-11T08:01:00.000Z\): this is not supported/
     );
+    expect(deps.esClient.esql.query).toHaveBeenCalledTimes(7);
     expect(deps.updateProgress).not.toHaveBeenCalled();
   });
 

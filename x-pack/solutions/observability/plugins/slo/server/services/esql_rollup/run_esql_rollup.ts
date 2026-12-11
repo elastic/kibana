@@ -179,8 +179,9 @@ export const runEsqlRollup = async ({
   const { timestampField } = slo.indicator.params;
   const query = buildEsqlRollupQuery(slo);
 
+  let chunkBuckets = ESQL_ROLLUP_CHUNK_BUCKETS;
   for (let cur = from; cur < persistTo;) {
-    const chunkPersistTo = Math.min(cur + ESQL_ROLLUP_CHUNK_BUCKETS * bucketMs, persistTo);
+    const chunkPersistTo = Math.min(cur + chunkBuckets * bucketMs, persistTo);
     const chunkQueryTo = Math.min(chunkPersistTo + holdbackMs, queryTo);
 
     const response = await queryClient.esql.query(
@@ -200,11 +201,15 @@ export const runEsqlRollup = async ({
     result.queries++;
 
     if (response.values.length >= ESQL_ROLLUP_ROW_LIMIT) {
-      throw new Error(
-        `The ES|QL rollup query returned more than ${ESQL_ROLLUP_ROW_LIMIT} rows for [${new Date(
-          cur
-        ).toISOString()}, ${new Date(chunkQueryTo).toISOString()}): this is not supported`
-      );
+      if (chunkBuckets === 1) {
+        throw new Error(
+          `The ES|QL rollup query returned more than ${ESQL_ROLLUP_ROW_LIMIT} rows for [${new Date(
+            cur
+          ).toISOString()}, ${new Date(chunkQueryTo).toISOString()}): this is not supported`
+        );
+      }
+      chunkBuckets = Math.floor(chunkBuckets / 2);
+      continue;
     }
 
     const docs = toEsqlRollupDocs(slo, response, chunkPersistTo);
