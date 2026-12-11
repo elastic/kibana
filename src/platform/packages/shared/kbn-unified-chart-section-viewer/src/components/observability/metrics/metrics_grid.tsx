@@ -23,6 +23,7 @@ import {
   dismissAllFlyoutsExceptFor,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
+import { EXEMPLARS_OVERLAY_PROVIDER_ID } from '@kbn/metrics-exemplars-common';
 import { getFieldSearchMatchingHighlight } from '@kbn/field-utils';
 import { stableStringify } from '@kbn/std';
 import type { Dimension, UnifiedMetricsGridProps, ParsedMetricItem } from '../../../types';
@@ -375,6 +376,11 @@ const ChartItem = React.memo(
       [euiTheme.colors.vis]
     );
     const color = useMemo(() => colorPalette[index % colorPalette.length], [index, colorPalette]);
+    // `true` doesn't force exemplars on, it leaves the decision to the provider's own rules.
+    const xyOverlayProviders = useMemo(
+      () => ({ [EXEMPLARS_OVERLAY_PROVIDER_ID]: gridSettings.showExemplars }),
+      [gridSettings.showExemplars]
+    );
 
     const recordExploredMetric = useCallback<React.MouseEventHandler<HTMLDivElement>>(
       (event) => {
@@ -531,6 +537,7 @@ const ChartItem = React.memo(
           quickActionIds={METRICS_QUICK_ACTION_IDS}
           userMessages={userMessages}
           profileId={profileId}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </A11yGridCell>
     );

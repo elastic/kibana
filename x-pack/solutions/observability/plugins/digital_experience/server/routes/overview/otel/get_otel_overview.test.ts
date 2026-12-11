@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
@@ -89,6 +90,7 @@ const setup = ({ logs }: { logs?: unknown }) => {
 };
 
 const PARAMS = {
+  indices: LOCAL_INDICES,
   serviceName: 'shop',
   start: 10,
   end: 20,

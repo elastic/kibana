@@ -179,6 +179,7 @@ describe('alertsRouteRepository', () => {
 
     const result = await handler({
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
@@ -192,6 +193,7 @@ describe('alertsRouteRepository', () => {
 
     const disabledResult = await handler({
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
@@ -213,6 +215,7 @@ describe('alertsRouteRepository', () => {
       params: {},
       request: {},
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
