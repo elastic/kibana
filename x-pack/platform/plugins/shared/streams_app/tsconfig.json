@@ -117,6 +117,10 @@
     "@kbn/zod",
     "@kbn/ui-callout",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/agent-builder-common",
+    "@kbn/agent-builder-server",
+    "@kbn/entity-centric-lab-flyout",
+    "@kbn/kql"
   ]
 }

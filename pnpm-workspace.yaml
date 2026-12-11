@@ -829,6 +829,7 @@ packages:
   - 'src/platform/packages/shared/kbn-encrypted-saved-objects-shared'
   - 'src/platform/packages/shared/kbn-entity-access-control'
   - 'src/platform/packages/shared/kbn-entity-access-control-ui'
+  - 'src/platform/packages/shared/kbn-entity-centric-lab-flyout'
   - 'src/platform/packages/shared/kbn-es'
   - 'src/platform/packages/shared/kbn-es-archiver'
   - 'src/platform/packages/shared/kbn-es-errors'

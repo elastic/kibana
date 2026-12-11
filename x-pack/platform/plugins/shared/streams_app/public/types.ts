@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { AppMountParameters } from '@kbn/core/public';
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -34,7 +35,8 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { EvalsPublicStart } from '@kbn/evals-plugin/public';
-import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { KqlPluginStart } from '@kbn/kql/public';
+import type { EntityFlyoutServices } from '@kbn/entity-centric-lab-flyout';
 
 /* eslint-disable @typescript-eslint/no-empty-interface*/
 export interface ConfigSchema {}
@@ -54,6 +56,10 @@ export interface StreamsAppSetupDependencies {
 }
 
 export interface StreamsAppStartDependencies {
+  // Optional — Agent Builder is only wired in environments where it's
+  // available. The entity-centric lab uses it to power the flyout's
+  // "Add to chat" footer button; when omitted, the button is hidden.
+  agentBuilder?: AgentBuilderPluginStart;
   charts: ChartsPluginStart;
   data: DataPublicPluginStart;
   datasetQuality: DatasetQualityPluginStart;
@@ -62,6 +68,9 @@ export interface StreamsAppStartDependencies {
   fieldFormats: FieldFormatsStart;
   fieldsMetadata: FieldsMetadataPublicStart;
   indexLifecycleManagement?: IndexLifecycleManagementPluginStart;
+  // Optional — used by the entity-centric lab (ElasticOn) to inject
+  // in-memory value suggestions into the unified search bar's autocomplete.
+  kql?: KqlPluginStart;
   indexManagement: IndexManagementPluginStart;
   ingestPipelines: IngestPipelinesPluginStart;
   licensing: LicensingPluginStart;
@@ -77,7 +86,10 @@ export interface StreamsAppStartDependencies {
   spaces?: SpacesPluginStart;
   console: ConsolePluginStart;
   evals?: EvalsPublicStart;
-  agentBuilder?: AgentBuilderPluginStart;
+  /** Observability — entity lab alert detail child flyout renderer (optional plugin). */
+  observability?: {
+    readonly renderEntityCentricLabAlertDetailFlyout?: EntityFlyoutServices['renderAlertDetailFlyout'];
+  };
 }
 
 export interface StreamsAppPublicSetup {}

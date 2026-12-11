@@ -435,6 +435,9 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   // hidden; server-registered only
   'security.hunt_coordinator_result',
 
+  // Observability – entity-centric lab prototype
+  'entity_centric_lab_entity_context',
+
   // Observability
   'observability.ai_insight',
   'observability.error',

@@ -41,6 +41,7 @@ import { VIEW_MODE } from '../../../../../common/constants';
 import { useAppStateSelector } from '../../state_management/redux';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { DiscoverNoResults } from '../no_results';
+import { EntityCentricLabPanel, useEntityCentricLab } from '../../../../lab/entity_centric';
 import { LoadingSpinner } from '../loading_spinner/loading_spinner';
 import { DiscoverSidebarResponsive } from '../sidebar';
 import type { DiscoverTopNavProps } from '../top_nav/discover_topnav';
@@ -161,6 +162,11 @@ export function DiscoverLayout() {
     () => getResultState(dataState.fetchStatus, dataState.foundDocuments ?? false),
     [dataState.fetchStatus, dataState.foundDocuments]
   );
+
+  // When the entity-centric lab is on, the fake logs panel takes over the
+  // "no results" state (real queries against the demo cluster usually return
+  // nothing for the current time range) so the scenario is always reachable.
+  const { enabled: entityCentricLabEnabled } = useEntityCentricLab();
 
   const setAppState = useCallback<UseColumnsProps['setAppState']>(
     ({ settings, ...rest }) => {
@@ -520,9 +526,10 @@ export function DiscoverLayout() {
                     <div css={styles.mainPanel}>
                       <PanelsToggle omitChartButton omitTableButton dataTestSubjSuffix="InPage" />
                     </div>
+                    <EntityCentricLabPanel />
                     {dataState.error ? (
                       errorCallout
-                    ) : (
+                    ) : entityCentricLabEnabled ? null : (
                       <DiscoverNoResults
                         isTimeBased={isTimeBased}
                         query={globalQueryState.query}

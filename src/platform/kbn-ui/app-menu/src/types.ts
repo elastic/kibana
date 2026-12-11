@@ -343,6 +343,11 @@ export interface AppMenuSwitch {
   tooltipContent?: string | (() => string | undefined);
   tooltipTitle?: string | (() => string | undefined);
   'data-test-subj'?: string;
+  /**
+   * When true, the switch is only shown inside the overflow menu. By default it sits inline
+   * beside the menu items, and moves into the overflow menu only when the menu collapses.
+   */
+  overflow?: boolean;
 }
 
 interface AppMenuPrimaryActionBase extends AppMenuItemBase {

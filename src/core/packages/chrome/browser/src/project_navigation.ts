@@ -159,6 +159,36 @@ interface NodeDefinitionCommon<LinkId extends AppDeepLinkId, Id extends string> 
    * (optional) The type of badge shown next to the item (e.g. `beta`, `techPreview`, `new`).
    */
   badgeType?: BadgeType;
+
+  /**
+   * (optional) Right-aligned notification count for the side-nav item
+   * (e.g. resources with active alerts). 10,000 renders as `10k`; above as `10k+`.
+   */
+  notificationCount?: number;
+
+  /**
+   * (optional) Absolute href opened when the notification badge is clicked.
+   */
+  notificationHref?: string;
+
+  /**
+   * (optional) Right-aligned inventoried resource count (hollow badge), shown
+   * beside {@link notificationCount} when both are set.
+   */
+  inventoryCount?: number;
+
+  /**
+   * (optional) Of {@link notificationCount}, how many resources have an active
+   * alert inside a maintenance window. The side nav keeps the danger badge and
+   * adds a bell-off mark plus hover copy.
+   */
+  maintenanceCount?: number;
+
+  /**
+   * (optional) When this node is a side-nav section, skip the horizontal rule
+   * drawn under it. Defaults to showing the rule.
+   */
+  sideNavDivider?: boolean;
 }
 
 interface ChromeNavigationNodeCommon extends Omit<
