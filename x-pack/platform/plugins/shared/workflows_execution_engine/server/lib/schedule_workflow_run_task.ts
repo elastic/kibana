@@ -34,6 +34,11 @@ export const getErrorMessage = (error: unknown): string => {
   return String(error);
 };
 
+export const taskScheduleError = (message: string): { type: string; message: string } => ({
+  type: 'TaskScheduleError',
+  message,
+});
+
 // A persisted execution with no task would otherwise stay pending forever.
 export const markExecutionsFailed = async (
   {
@@ -47,7 +52,7 @@ export const markExecutionsFailed = async (
     return;
   }
   const finishedAt = new Date().toISOString();
-  const error = { type: 'TaskScheduleError', message };
+  const error = taskScheduleError(message);
   const existing = await Promise.all(
     executions.map(async ({ id, spaceId }) => {
       try {

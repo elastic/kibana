@@ -141,6 +141,17 @@ async function armSyncParentWakeTask(
   });
 }
 
+async function armSyncParentWakeTaskOrFail(
+  params: WorkflowExecutionLoopParams,
+  workflowExecution: EsWorkflowExecution
+): Promise<void> {
+  try {
+    await armSyncParentWakeTask(params, workflowExecution);
+  } catch (error) {
+    throw new ResumeTaskSchedulingError(error);
+  }
+}
+
 /**
  * Lost-wakeup handshake: after attempting to arm the parent's authenticated resume
  * task, re-read the sync child. If it already finished during arming, pull the
@@ -295,9 +306,7 @@ export async function handleExecutionDelay(
       // Arm 1st when the timeout scheduler did not, so the handshake can wake it. A parent parked
       // without a wake task could never be resumed, so it fails like an unschedulable wait.
       if (!scheduledResume) {
-        await armSyncParentWakeTask(params, workflowExecution).catch((error) => {
-          throw new ResumeTaskSchedulingError(error);
-        });
+        await armSyncParentWakeTaskOrFail(params, workflowExecution);
       }
       await wakeIfSyncChildAlreadyTerminal(
         params,

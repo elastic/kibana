@@ -10,7 +10,11 @@ import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kb
 
 import { drainConcurrencyQueueSlots } from './concurrency_queue_drainer';
 import { resumeSyncParentIfNeeded } from '../execution_functions/resume_sync_parent_if_needed';
-import { getErrorMessage, markExecutionsFailed } from '../lib/schedule_workflow_run_task';
+import {
+  getErrorMessage,
+  markExecutionsFailed,
+  taskScheduleError,
+} from '../lib/schedule_workflow_run_task';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { WorkflowTaskRunAs } from '../service_account_execution';
@@ -135,7 +139,7 @@ export async function maybeScheduleDormantQueuedRunIfNeeded({
     return {
       ...execution,
       status: ExecutionStatus.FAILED,
-      error: { type: 'TaskScheduleError', message },
+      error: taskScheduleError(message),
     };
   }
 
