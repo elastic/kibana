@@ -9,14 +9,20 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { UserMessageTextStyles } from './use_user_message_text_styles';
 
-export interface ImageBadgeProps {
+export interface AttachmentBadgeProps {
   name: string;
-  styles: Pick<UserMessageTextStyles, 'imageBadgeWrapper' | 'imageBadgeInner'>;
-  onHoverImage?: (name: string | null) => void;
+  iconType: 'image' | 'document';
+  styles: Pick<UserMessageTextStyles, 'attachmentBadgeWrapper' | 'attachmentBadgeInner'>;
+  onHoverAttachment?: (name: string | null) => void;
 }
 
-/** Inline image badge. Its tooltip shows the full name only when the label is truncated. */
-export const ImageBadge: React.FC<ImageBadgeProps> = ({ name, styles, onHoverImage }) => {
+/** Inline attachment badge. Its tooltip shows the full name only when the label is truncated. */
+export const AttachmentBadge: React.FC<AttachmentBadgeProps> = ({
+  name,
+  iconType,
+  styles,
+  onHoverAttachment,
+}) => {
   const [isTruncated, setIsTruncated] = useState(false);
 
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -30,20 +36,20 @@ export const ImageBadge: React.FC<ImageBadgeProps> = ({ name, styles, onHoverIma
 
   const handleMouseEnter = () => {
     measureTruncation();
-    onHoverImage?.(name);
+    onHoverAttachment?.(name);
   };
 
   return (
     <EuiToolTip content={isTruncated ? name : undefined} disableScreenReaderOutput>
       <span
-        css={styles.imageBadgeWrapper}
+        css={styles.attachmentBadgeWrapper}
         tabIndex={0}
         onMouseEnter={handleMouseEnter}
         onFocus={measureTruncation}
-        onMouseLeave={() => onHoverImage?.(null)}
+        onMouseLeave={() => onHoverAttachment?.(null)}
       >
-        <EuiIcon type="image" size="s" aria-hidden={true} />
-        <span ref={labelRef} className="image-badge-label" css={styles.imageBadgeInner}>
+        <EuiIcon type={iconType} size="s" aria-hidden={true} />
+        <span ref={labelRef} className="attachment-badge-label" css={styles.attachmentBadgeInner}>
           {name}
         </span>
       </span>

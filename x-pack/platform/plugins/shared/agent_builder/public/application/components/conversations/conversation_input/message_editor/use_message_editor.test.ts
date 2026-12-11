@@ -135,7 +135,32 @@ describe('useMessageEditor setContent', () => {
       result.current.controller.setContent('[photo.png](image://photo.png)');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['photo.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['photo.png']);
+  });
+
+  it('restores a serialized binary placeholder as a binary chip', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.setContent('[invoice.pdf](binary://invoice.pdf)');
+    });
+
+    expect(result.current.controller.getPlaceholderNames('binary')).toEqual(['invoice.pdf']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
+  });
+
+  it('restores a serialized text file placeholder as a text chip', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.setContent('[notes.md](text://notes.md)');
+    });
+
+    expect(result.current.controller.getPlaceholderNames('text')).toEqual(['notes.md']);
+    expect(result.current.controller.getPlaceholderNames('binary')).toEqual([]);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
   });
 
   it('is not empty when the message only holds an image attachment', () => {
@@ -345,7 +370,7 @@ describe('useMessageEditor insertText', () => {
   });
 });
 
-describe('useMessageEditor insertImagePlaceholder', () => {
+describe('useMessageEditor insertAttachmentPlaceholder', () => {
   let div: HTMLDivElement;
 
   beforeEach(() => {
@@ -363,10 +388,10 @@ describe('useMessageEditor insertImagePlaceholder', () => {
     attachRef(result.current.messageEditor, div);
 
     act(() => {
-      result.current.controller.insertImagePlaceholder('shot.png');
+      result.current.controller.insertAttachmentPlaceholder('shot.png', 'image');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['shot.png']);
     expect(result.current.controller.isEmpty).toBe(false);
   });
 
@@ -380,13 +405,25 @@ describe('useMessageEditor insertImagePlaceholder', () => {
     setCursorAtEnd(outside);
 
     act(() => {
-      result.current.controller.insertImagePlaceholder('shot.png');
+      result.current.controller.insertAttachmentPlaceholder('shot.png', 'image');
     });
 
     expect(div.firstChild?.textContent).toBe('hello');
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['shot.png']);
     expect(outside.textContent).toBe('elsewhere');
     document.body.removeChild(outside);
+  });
+
+  it('inserts a file chip of its own kind', () => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.insertAttachmentPlaceholder('report.pdf', 'binary');
+    });
+
+    expect(result.current.controller.getPlaceholderNames('binary')).toEqual(['report.pdf']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
   });
 
   it('keeps the chips of several files in the order they were inserted', () => {
@@ -394,10 +431,10 @@ describe('useMessageEditor insertImagePlaceholder', () => {
     attachRef(result.current.messageEditor, div);
 
     act(() => {
-      result.current.controller.insertImagePlaceholder('a.png');
-      result.current.controller.insertImagePlaceholder('b.png');
+      result.current.controller.insertAttachmentPlaceholder('a.png', 'image');
+      result.current.controller.insertAttachmentPlaceholder('b.png', 'image');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['a.png', 'b.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['a.png', 'b.png']);
   });
 });

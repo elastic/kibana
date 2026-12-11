@@ -10,9 +10,9 @@ import { css } from '@emotion/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
-import { ImageBadge } from './image_badge';
+import { AttachmentBadge } from './attachment_badge';
 
-const styles = { imageBadgeWrapper: css``, imageBadgeInner: css`` };
+const styles = { attachmentBadgeWrapper: css``, attachmentBadgeInner: css`` };
 
 const mockLabelWidths = ({
   scrollWidth,
@@ -25,14 +25,14 @@ const mockLabelWidths = ({
   jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);
 };
 
-const renderBadge = (name: string) =>
+const renderBadge = (name: string, iconType: 'image' | 'document' = 'image') =>
   render(
     <EuiProvider>
-      <ImageBadge name={name} styles={styles} />
+      <AttachmentBadge name={name} iconType={iconType} styles={styles} />
     </EuiProvider>
   );
 
-describe('ImageBadge', () => {
+describe('AttachmentBadge', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -65,5 +65,16 @@ describe('ImageBadge', () => {
     act(() => screen.getByText('a-very-long-screenshot-name.png').parentElement!.focus());
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
+  });
+
+  it('shows the tooltip for a truncated file name too', async () => {
+    mockLabelWidths({ scrollWidth: 200, clientWidth: 100 });
+    renderBadge('a-very-long-quarterly-report.pdf', 'document');
+
+    await userEvent.hover(screen.getByText('a-very-long-quarterly-report.pdf').parentElement!);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'a-very-long-quarterly-report.pdf'
+    );
   });
 });

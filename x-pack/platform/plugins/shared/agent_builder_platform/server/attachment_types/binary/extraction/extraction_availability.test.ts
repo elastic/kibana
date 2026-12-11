@@ -14,7 +14,7 @@ import {
 import { createDocumentExtractionAvailability } from './extraction_availability';
 
 const createEsClient = (request: jest.Mock) =>
-  ({ transport: { request } } as unknown as ElasticsearchClient);
+  ({ transport: { request } }) as unknown as ElasticsearchClient;
 
 interface GetEndpointsResponse {
   endpoints: Array<{ inference_id: string }>;

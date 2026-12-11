@@ -16467,7 +16467,6 @@
     "xpack.agentBuilder.subagents.pickerLabel": "Delegierbare Subagenten",
     "xpack.agentBuilder.subagents.selfOption.label": "Dieser Agent (Self-Fork)",
     "xpack.agentBuilder.subagents.title": "Subagents",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "Anhang entfernen",
     "xpack.agentBuilder.timeline.agentLoading": "Der Agent generiert eine Reaktion",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "Dieses Ereignis konnte nicht gerendert werden",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "Agent sagte: {message}",

@@ -16451,7 +16451,6 @@
     "xpack.agentBuilder.subagents.pickerLabel": "Sous-agents délégables",
     "xpack.agentBuilder.subagents.selfOption.label": "Cet agent (fork de lui-même)",
     "xpack.agentBuilder.subagents.title": "Sous-agents",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "Supprimer la pièce jointe",
     "xpack.agentBuilder.timeline.agentLoading": "L'agent génère une réponse",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "Impossible d’afficher cet événement",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "L'agent a dit : {message}",
