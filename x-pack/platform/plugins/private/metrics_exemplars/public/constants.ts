@@ -27,3 +27,8 @@ export const EXEMPLAR_FLYOUT_HISTORY_KEY = Symbol('metricsExemplarsFlyout');
 export const TRACE_OVERVIEW_TAB_ID = 'metrics_exemplars_trace_overview';
 /** Default doc viewer tab registered by the unifiedDocViewer plugin. */
 export const TABLE_TAB_ID = 'doc_view_table';
+
+/** Raise it to draw more exemplars, closer together on horizontal axis. */
+export const SLICE_COUNT = 8;
+/** Raise it to draw fewer exemplars, less apart on vertical axis. */
+export const SIGMA_MULTIPLIER = 2;
