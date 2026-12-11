@@ -15,8 +15,13 @@ import { DockerCharts, KubernetesContainerCharts } from '../../charts';
 import { DOCKER_METRIC_TYPES, INTEGRATIONS, KUBERNETES_METRIC_TYPES } from '../../constants';
 import { useIntegrationCheck } from '../../hooks/use_integration_check';
 import { AddMetricsCallout } from '../../add_metrics_callout';
+import { AssetMetricsExperience } from './metrics_experience';
 
 export const ContainerMetrics = () => {
+  return <AssetMetricsExperience legacyMetrics={<LegacyContainerMetrics />} />;
+};
+
+const LegacyContainerMetrics = () => {
   const ref = useRef<HTMLDivElement>(null);
   const { dateRange } = useDatePickerContext();
   const { entity } = useAssetDetailsRenderPropsContext();
