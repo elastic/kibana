@@ -5,19 +5,27 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { analyticsServiceMock, securityServiceMock } from '@kbn/core/server/mocks';
+import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
+import { eventLoggerMock } from '@kbn/event-log-plugin/server/mocks';
+import { spacesServiceMock } from '@kbn/spaces-plugin/server/spaces_service/spaces_service.mock';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ActionTypeRegistry } from '../../action_type_registry';
 import { actionsConfigMock } from '../../actions_config.mock';
 import { getConnectorType } from '../../fixtures';
 import type { PluginSetupContract } from '../../plugin';
+import { ActionExecutionSourceType } from '../action_execution_source';
 import { ActionExecutor } from '../action_executor';
+import { SpecVersionUnavailableError } from '../errors';
 import { ConnectorRateLimiter } from '../connector_rate_limiter';
 import { loadFixture } from '../declarative_connectors/__fixtures__/load_fixture';
 import { licenseStateMock } from '../license_state.mock';
 import { TaskRunnerFactory } from '../task_runner_factory';
 import { inMemoryMetricsMock } from '../../monitoring/in_memory_metrics.mock';
+import { actionsAuthorizationMock, actionsMock } from '../../mocks';
 import { buildTypeFromStoredSpec } from './build_type_from_stored_spec';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type {
@@ -80,7 +88,38 @@ describe('loadCatalogConnectorTypes', () => {
     getRelayClient: jest.fn(),
     getConnectorJwtSigner: jest.fn(),
   } as unknown as PluginSetupContract;
+  const KIBANA_VERSION = '9.5.0';
+  const encryptedSavedObjectsClient = encryptedSavedObjectsMock.createClient();
   let registry: ActionTypeRegistry;
+  let actionExecutor: ActionExecutor;
+  let licenseState: ReturnType<typeof licenseStateMock.create>;
+
+  const createLicensedYaml = (id: string, version: string, minimumLicense: string) =>
+    createYaml(id, version).replace('minimumLicense: gold', `minimumLicense: ${minimumLicense}`);
+
+  const executeConnector = async (typeId: string, specVersion: string) => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      id: 'connector-1',
+      type: 'action',
+      attributes: {
+        name: 'connector',
+        actionTypeId: typeId,
+        specVersion,
+        config: {},
+        secrets: {},
+        isMissingSecrets: false,
+      },
+      references: [],
+    });
+    return actionExecutor.execute({
+      actionExecutionId: 'execution-1',
+      actionId: 'connector-1',
+      params: {},
+      executionId: 'execution-id',
+      request: {} as KibanaRequest,
+      source: { type: ActionExecutionSourceType.HTTP_REQUEST, source: 'test' },
+    });
+  };
 
   const load = (
     storage: ReturnType<typeof createStorage>,
@@ -96,20 +135,38 @@ describe('loadCatalogConnectorTypes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    actionExecutor = new ActionExecutor({
+      isESOCanEncrypt: true,
+      connectorRateLimiter: new ConnectorRateLimiter({
+        config: { email: { limit: 100, lookbackWindow: '1m' } },
+      }),
+    });
+    licenseState = licenseStateMock.create();
+    licenseState.isLicenseValidForActionType.mockReturnValue({ isValid: true });
     registry = new ActionTypeRegistry({
       licensing: licensingMock.createSetup(),
       taskManager,
-      taskRunnerFactory: new TaskRunnerFactory(
-        new ActionExecutor({
-          isESOCanEncrypt: true,
-          connectorRateLimiter: new ConnectorRateLimiter({
-            config: { email: { limit: 100, lookbackWindow: '1m' } },
-          }),
-        }),
-        inMemoryMetricsMock.create()
-      ),
+      taskRunnerFactory: new TaskRunnerFactory(actionExecutor, inMemoryMetricsMock.create()),
       actionsConfigUtils: actionsConfigMock.create(),
-      licenseState: licenseStateMock.create(),
+      licenseState,
+      inMemoryConnectors: [],
+    });
+    const spaces = spacesServiceMock.createStartContract();
+    const security = securityServiceMock.createStart();
+    const authorization = actionsAuthorizationMock.create();
+    actionExecutor.initialize({
+      logger,
+      kibanaVersion: KIBANA_VERSION,
+      spaces,
+      security,
+      getServices: () => actionsMock.createServices(),
+      getUnsecuredServices: () => actionsMock.createUnsecuredServices(),
+      actionTypeRegistry: registry,
+      analyticsService: analyticsServiceMock.createAnalyticsServiceStart(),
+      encryptedSavedObjectsClient,
+      eventLogger: eventLoggerMock.create(),
+      getActionsAuthorizationWithRequest: jest.fn().mockReturnValue(authorization),
+      getCurrentUserProfileIdFromAPIKey: jest.fn().mockResolvedValue(undefined),
       inMemoryConnectors: [],
     });
   });
@@ -239,20 +296,86 @@ describe('loadCatalogConnectorTypes', () => {
   it.each([
     ['1.0', '2.0'],
     ['2.0', '1.0'],
-  ])('builds both stored versions in order: %s, %s', async (firstVersion, secondVersion) => {
+  ])(
+    'registers one versioned type serving both stored versions in order: %s, %s',
+    async (firstVersion, secondVersion) => {
+      const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+        buildTypeFromStoredSpec(definition, actions)
+      );
+      const definitions = [
+        createDefinition('.declarative-a', firstVersion),
+        createDefinition('.declarative-a', secondVersion),
+      ];
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: firstVersion },
+          { id: '.declarative-a', version: secondVersion },
+        ]),
+        definitions,
+      });
+
+      await expect(
+        loadCatalogConnectorTypes({
+          storage,
+          actionTypeRegistry: registry,
+          buildType,
+          logger,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toBe(1);
+
+      expect(buildType).toHaveBeenCalledTimes(2);
+      expect(buildType).toHaveBeenNthCalledWith(1, definitions[0]);
+      expect(buildType).toHaveBeenNthCalledWith(2, definitions[1]);
+      expect(registry.isVersioned('.declarative-a')).toBe(true);
+      expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+      expect(registry.get('.declarative-a', '2.0')).toBeDefined();
+      expect(registry.getAllTypes().filter((id) => id === '.declarative-a')).toHaveLength(1);
+      expect(taskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
+      expect(logger.warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it('adds a newly stored version to the existing entry on a second load', async () => {
+    await load(
+      createStorage({
+        manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+        definitions: [createDefinition('.declarative-a', '1.0')],
+      })
+    );
+
+    await expect(
+      load(
+        createStorage({
+          manifest: createManifest([
+            { id: '.declarative-a', version: '1.0' },
+            { id: '.declarative-a', version: '1.1' },
+          ]),
+          definitions: [
+            createDefinition('.declarative-a', '1.0'),
+            createDefinition('.declarative-a', '1.1'),
+          ],
+        })
+      )
+    ).resolves.toBe(0);
+
+    expect(registry.hasVersion('.declarative-a', '1.0')).toBe(true);
+    expect(registry.hasVersion('.declarative-a', '1.1')).toBe(true);
+    expect(taskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('version 1.0: version is already loaded')
+    );
+  });
+
+  it('skips a duplicate version row in the same load with a warning', async () => {
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
       buildTypeFromStoredSpec(definition, actions)
     );
-    const definitions = [
-      createDefinition('.declarative-a', firstVersion),
-      createDefinition('.declarative-a', secondVersion),
-    ];
+    const definition = createDefinition('.declarative-a', '1.0');
     const storage = createStorage({
-      manifest: createManifest([
-        { id: '.declarative-a', version: firstVersion },
-        { id: '.declarative-a', version: secondVersion },
-      ]),
-      definitions,
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      definitions: [definition, definition],
     });
 
     await expect(
@@ -265,15 +388,12 @@ describe('loadCatalogConnectorTypes', () => {
       })
     ).resolves.toBe(1);
 
-    expect(buildType).toHaveBeenCalledTimes(2);
-    expect(buildType).toHaveBeenNthCalledWith(1, definitions[0]);
-    expect(buildType).toHaveBeenNthCalledWith(2, definitions[1]);
-    expect(registry.has('.declarative-a')).toBe(true);
+    expect(buildType).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already loaded'));
   });
 
-  it('continues to another stored version when a version fails to build', async () => {
+  it('marks only a version that fails to build as unbuildable and keeps the good version', async () => {
     const storage = createStorage({
       manifest: createManifest([
         { id: '.declarative-a', version: '2.0' },
@@ -287,8 +407,133 @@ describe('loadCatalogConnectorTypes', () => {
 
     await expect(load(storage)).resolves.toBe(1);
 
-    expect(registry.has('.declarative-a')).toBe(true);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+    expect(() => registry.get('.declarative-a', '2.0')).toThrow(
+      expect.objectContaining({
+        constructor: SpecVersionUnavailableError,
+        reason: 'cannot_build',
+      })
+    );
+
+    const result = await executeConnector('.declarative-a', '2.0');
+    expect(result).toEqual(
+      expect.objectContaining({
+        actionId: 'connector-1',
+        status: 'error',
+        retry: false,
+        message: expect.stringContaining('"2.0"'),
+      })
+    );
+    expect(result.message).toContain(KIBANA_VERSION);
+  });
+
+  it('marks only a version that fails the license check as unbuildable', async () => {
+    const storage = createStorage({
+      manifest: createManifest([
+        { id: '.declarative-a', version: '1.0' },
+        { id: '.declarative-a', version: '2.0' },
+      ]),
+      definitions: [
+        createDefinition('.declarative-a', '1.0'),
+        createDefinition(
+          '.declarative-a',
+          '2.0',
+          createLicensedYaml('.declarative-a', '2.0', 'basic')
+        ),
+      ],
+    });
+
+    await expect(load(storage)).resolves.toBe(1);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('gold license'));
+    expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+    expect(() => registry.get('.declarative-a', '2.0')).toThrow(
+      expect.objectContaining({ reason: 'cannot_build' })
+    );
+
+    const result = await executeConnector('.declarative-a', '2.0');
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'error',
+        retry: false,
+        message: expect.stringContaining('"2.0"'),
+      })
+    );
+    expect(result.message).toContain(KIBANA_VERSION);
+  });
+
+  it('warns about manifest rows with an invalid or major 0 version and does not mark them', async () => {
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const storage = createStorage({
+      manifest: {
+        raw: JSON.stringify({
+          connectors: [
+            { id: '.declarative-a', version: '1.0' },
+            { id: '.declarative-b', version: '0.1' },
+            { id: '.declarative-c', version: '0.0' },
+            { id: '.declarative-d', version: 'not-a-version' },
+            { id: '.declarative-e' },
+          ],
+        }),
+      },
+      definitions: [createDefinition('.declarative-a', '1.0')],
+    });
+
+    await expect(load(storage)).resolves.toBe(1);
+
+    expect(logger.warn).toHaveBeenCalledTimes(4);
+    for (const id of ['.declarative-b', '.declarative-c', '.declarative-d', '.declarative-e']) {
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(`"${id}"`));
+    }
+    expect(markUnbuildableVersion).not.toHaveBeenCalled();
+  });
+
+  it('warns about a stored definition with an invalid or major 0 version and does not mark it', async () => {
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+      buildTypeFromStoredSpec(definition, actions)
+    );
+    const storage = createStorage({
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+    });
+    storage.getDefinitions.mockResolvedValue([
+      createDefinition('.declarative-a', '0.1'),
+      createDefinition('.declarative-a', '1.0.0'),
+    ]);
+
+    await expect(
+      loadCatalogConnectorTypes({
+        storage,
+        actionTypeRegistry: registry,
+        buildType,
+        logger,
+        signal: new AbortController().signal,
+      })
+    ).resolves.toBe(0);
+
+    expect(buildType).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(markUnbuildableVersion).not.toHaveBeenCalled();
+    expect(registry.has('.declarative-a')).toBe(false);
+  });
+
+  it('does not mark a version unbuildable when its id is already registered in-tree', async () => {
+    registry.register(getConnectorType({ id: '.declarative-a', name: 'In tree' }));
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const storage = createStorage({
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0')],
+    });
+
+    await expect(load(storage)).resolves.toBe(0);
+
+    expect(registry.isVersioned('.declarative-a')).toBe(false);
+    expect(registry.get('.declarative-a').name).toBe('In tree');
+    expect(markUnbuildableVersion).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
   });
 
   it('still throws when an existing id is registered again after the load', async () => {
