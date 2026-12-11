@@ -954,6 +954,18 @@ describe('runSessionsTask', () => {
       );
     });
 
+    it('does not cap the first sessions at the watermark, which never passes the sync delay', async () => {
+      jest.mocked(syncWatermark).mockResolvedValue(NOW - 2 * MINUTE_MS);
+
+      await run({ ...caughtUpState, lastWriteAt: null });
+
+      expect(syncWatermark).not.toHaveBeenCalled();
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: true }));
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ until: expect.anything() })
+      );
+    });
+
     it('waits for Elasticsearch to show what it writes only in a run that may probe', async () => {
       const tracked = {
         ...caughtUpState,

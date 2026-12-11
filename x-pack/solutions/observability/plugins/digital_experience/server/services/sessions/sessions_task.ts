@@ -340,11 +340,12 @@ export const runSessionsTask = async ({
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
     // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
     // point, so the regular pass doesn't pass events by before they land. Only near the events:
-    // a run still catching up doesn't reach the sync delay anyway.
+    // a run still catching up doesn't reach the sync delay anyway, and neither does one before the
+    // first session is written, which goes up to now (`reachNow`) rather than wait for any delay.
     // While runs are slow, they leave out what only reflects late events sooner.
     const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
     const until =
-      bucketConfig && !rebuild && state.caughtUp === true
+      bucketConfig && !rebuild && state.caughtUp === true && lastWriteBefore !== null
         ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
         : undefined;
     const result = await summarizeSessions({
