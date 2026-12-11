@@ -117,8 +117,7 @@ on serverless and stateful.
 - **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
   environment and the mobile filters (see **Filters** under the mobile summaries) as
   `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the date picker
-  pinned to the right. A picked value fits its capped button (`12em`), so picking one never moves
-  the toolbar's controls; the selected values show as pills in a row below the toolbar, which
+  pinned to the right. The selected values show as pills in a row below the toolbar, which
   moves the sections below it down while a filter is set. The filters are in the URL, so a reload or a shared link keeps them; the router drops
   a `mobileFilters` param the mobile routes reject (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
@@ -1450,8 +1449,8 @@ before the crash, each read for one session located through the summaries.
   filter's values with their sessions over the session summaries, one query per filter
   (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
   own, so its other values stay selectable. The most used releases are listed newest first, sorted
-  in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer, any number of version
-  numbers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
+  in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer with at most 32
+  dot-separated identifiers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
   versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Country only shows once some
   session has one, as it needs GeoIP at ingest. When the route fails, the Overview says so in a

@@ -64,6 +64,21 @@ describe('toFilterOptions', () => {
     ).toEqual([{ key: 'x'.repeat(64), count: 2 }]);
   });
 
+  it('measures Unicode values in code points, as the options query does before its limit', () => {
+    const supplementary = '😀';
+    const tooLong = supplementary.repeat(257);
+    const valid = supplementary.repeat(256);
+    expect(
+      toFilterOptions(
+        'device',
+        rows([
+          ...Array.from({ length: 100 }, () => ({ value: tooLong, count: 2 })),
+          { value: valid, count: 1 },
+        ])
+      )
+    ).toEqual([{ key: valid, count: 1 }]);
+  });
+
   it('leaves out an OS version without a numeric major, which the filter could not match', () => {
     expect(
       toFilterOptions(

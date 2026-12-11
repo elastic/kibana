@@ -768,6 +768,20 @@ apiTest.describe(
           network: [{ key: 'cell', count: 3 }],
         });
 
+        const byDevice = await getCrashGroups(
+          apiClient,
+          cookieHeader,
+          {
+            ...query,
+            filters: mobileFilters({ device: [SUMMARIES_FILTERS_DEVICE.identifier] }),
+          },
+          SUMMARIES_FILTERS_APP
+        );
+        expect(byDevice.crashGroups.map(({ type }) => type).sort()).toStrictEqual([
+          'java.lang.IllegalStateException',
+          'java.lang.NullPointerException',
+        ]);
+
         const detail = await getCrashGroupDetail(
           apiClient,
           cookieHeader,
@@ -779,6 +793,14 @@ apiTest.describe(
           top: [{ key: SUMMARIES_FILTERS_DEVICE.name, count: 2 }],
           other: 0,
         });
+
+        const freezes = await getCrashGroups(
+          apiClient,
+          cookieHeader,
+          { ...query, kind: 'freezes' },
+          SUMMARIES_FILTERS_APP
+        );
+        expect(freezes.crashGroups).toStrictEqual([]);
       }
     );
 

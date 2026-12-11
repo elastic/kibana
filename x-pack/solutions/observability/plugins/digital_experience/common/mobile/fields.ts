@@ -205,6 +205,10 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
+/** A field as session attributes keep it: trimmed, and empty or the literal `null` as missing. */
+export const cleanedValueOf = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(TRIM(TO_STRING(${column})) IN ("", "null"), NULL, TRIM(TO_STRING(${column})))`;
+
 /**
  * `column` unless it's empty or missing, else `fallback`. One `CASE` rather than `COALESCE` over
  * `nonEmpty`, which Elasticsearch evaluates about ten times slower on every document.

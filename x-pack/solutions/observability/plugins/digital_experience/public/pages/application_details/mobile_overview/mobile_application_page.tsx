@@ -48,7 +48,7 @@ const DISCOVER_EVENTS_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.openInDiscoverEventsTooltip',
   {
     defaultMessage:
-      "Discover filters each event by its own network and country, while this page filters each session by its last ones, so Discover can list a session's events in part.",
+      "Discover filters each event by its own network and country, while Overview and Crashes filter each session by its last ones, so Discover can list a session's events in part.",
   }
 );
 

@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ComposerQuery } from '@elastic/esql';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { codePointLength } from '../../../common/filter_lengths';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import {
   MOBILE_FILTER_MAX_LENGTHS,
@@ -45,7 +46,7 @@ const OPERATION_SUFFIXES: Readonly<Record<MobileFilterName, string>> = {
 export const toFilterOptions = (name: MobileFilterName, rows: FilterOptionRow[]): FacetBucket[] =>
   rows.flatMap(({ [RESULT_COLUMNS.value]: key, [RESULT_COLUMNS.count]: count }): FacetBucket[] =>
     key &&
-    key.length <= MOBILE_FILTER_MAX_LENGTHS[name] &&
+    codePointLength(key) <= MOBILE_FILTER_MAX_LENGTHS[name] &&
     (name !== 'osVersion' || parseOsMajorVersion(key))
       ? [{ key, count: count ?? 0 }]
       : []

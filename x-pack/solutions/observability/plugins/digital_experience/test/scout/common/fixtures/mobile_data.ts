@@ -755,7 +755,7 @@ const filtersResource = (
   );
 
 const SUMMARIES_FILTERS_DEVICE_FIELDS = {
-  'device.model.identifier': SUMMARIES_FILTERS_DEVICE.identifier,
+  'device.model.identifier': ` ${SUMMARIES_FILTERS_DEVICE.identifier} `,
   'device.model.name': SUMMARIES_FILTERS_DEVICE.name,
 };
 
@@ -1001,6 +1001,7 @@ const summariesSpans = (startMs: number) => [
     resource: SUMMARIES_FILTERS_RESOURCES.android15,
     attributes: {
       'session.id': SUMMARIES_FILTERS_SESSIONS.android15,
+      'elastic.error.kind': 'anr',
       'network.connection.type': 'cell',
       'http.request.method': 'GET',
       'url.full': 'https://api.example.com/feed',

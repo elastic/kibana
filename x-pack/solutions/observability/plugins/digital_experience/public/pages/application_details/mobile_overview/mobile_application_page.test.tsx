@@ -193,7 +193,9 @@ describe('MobileApplicationPage', () => {
       fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
 
       expect(
-        await screen.findByText(/Discover filters each event by its own network and country/)
+        await screen.findByText(
+          /Discover filters each event by its own network and country, while Overview and Crashes/
+        )
       ).toBeInTheDocument();
     }
   );

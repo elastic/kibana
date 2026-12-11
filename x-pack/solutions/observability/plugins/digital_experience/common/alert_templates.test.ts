@@ -14,6 +14,7 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { escapeStringValue } from '@kbn/esql-utils';
 import qs from 'query-string';
+import { MAX_RELEASE_LENGTH } from './filter_lengths';
 import { parseAlertRuleQuery } from './alert_rule_query';
 import { mobileFiltersParam, type MobileFilters } from './mobile/mobile_filters';
 import {
@@ -499,7 +500,8 @@ describe('grouping cap, view links, tags, and escaping', () => {
     expect(rule.query.base).toContain(escapeStringValue(`&${before}`));
     expect(rule.query.base).toContain(escapeStringValue(after));
     expect(rule.query.base).toContain(`REPLACE(REPLACE(version, "!", "!!"), "'", "!'")`);
-    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(1);
+    // Both CASE branches use one complete mobileFilters param.
+    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(2);
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
   it.each([
@@ -551,6 +553,41 @@ describe('grouping cap, view links, tags, and escaping', () => {
       mobileFiltersParam.read(searchParamsOf(groupUrl).get('mobileFilters') ?? undefined)
     ).toEqual({ os: include('iOS'), release: include('2.0.0') });
     expect(searchParamsOf(groupUrl).has('release')).toBe(false);
+  });
+
+  it("keeps a mobile rule's OS in notification links when the grouped release is too long", () => {
+    const osOnly = { os: include('iOS') };
+    const baseViewUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+    });
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_crash_free_sessions',
+      baseViewUrl,
+      groupValues: { version: 'x'.repeat(MAX_RELEASE_LENGTH + 1) },
+    });
+
+    expect(
+      mobileFiltersParam.read(searchParamsOf(groupUrl).get('mobileFilters') ?? undefined)
+    ).toEqual(osOnly);
+  });
+
+  it("keeps a mobile rule's OS in generated alert links when the grouped release is too long", () => {
+    const osOnly = { os: include('iOS') };
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+      groupBy: ['version'],
+    });
+    const staticFilters = mobileFiltersParam.encode(osOnly);
+    const fallback = `&${qs.stringify({ mobileFilters: staticFilters })}`;
+
+    expect(rule.query.base).toContain(`CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}`);
+    expect(rule.query.base).toContain(escapeStringValue(fallback));
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
   it('keeps service names longer than a tag', () => {

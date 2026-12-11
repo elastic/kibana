@@ -24,6 +24,7 @@ import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { codePointLength, MAX_RELEASE_LENGTH } from './filter_lengths';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
 import {
@@ -294,6 +295,14 @@ const releaseFilter = (release: string): MobileFilters['release'] => [
   { value: release, exclude: false },
 ];
 
+const withSelectableRelease = (
+  filters: MobileFilters,
+  release: string | undefined
+): MobileFilters =>
+  release && codePointLength(release) <= MAX_RELEASE_LENGTH
+    ? { ...filters, release: releaseFilter(release) }
+    : filters;
+
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
@@ -367,11 +376,7 @@ export const buildAlertGroupViewUrl = ({
   );
   const groupRelease = isMobile ? groupValues?.version : undefined;
   const mobileFilters = isMobile
-    ? mobileFiltersParam.encode(
-        groupRelease
-          ? { ...baseMobileFilters, release: releaseFilter(groupRelease) }
-          : baseMobileFilters
-      )
+    ? mobileFiltersParam.encode(withSelectableRelease(baseMobileFilters, groupRelease))
     : undefined;
 
   const appPath = buildDigitalExperienceAppPath({
@@ -428,7 +433,7 @@ const GROUP_RELEASE_PLACEHOLDER = 'group_release';
  * The mobile filters param of `filters` and the group's release, as the parts of an ES|QL
  * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
  */
-const mobileFiltersWithGroupReleaseParts = (filters: MobileFilters): string[] => {
+const mobileFiltersWithGroupReleaseExpr = (filters: MobileFilters): string => {
   // Longer until the other filters' values don't hold it, so it splits the param in two only.
   const partsAround = (placeholder: string): string[] => {
     const parts = qs
@@ -442,7 +447,16 @@ const mobileFiltersWithGroupReleaseParts = (filters: MobileFilters): string[] =>
   };
   const [before, after] = partsAround(GROUP_RELEASE_PLACEHOLDER);
   const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
-  return [escapeStringValue(`&${before}`), esqlUrlEncode(risonRelease), escapeStringValue(after)];
+  const withRelease = `CONCAT(${[
+    escapeStringValue(`&${before}`),
+    esqlUrlEncode(risonRelease),
+    escapeStringValue(after),
+  ].join(', ')})`;
+  const staticFilters = mobileFiltersParam.encode(filters);
+  const withoutRelease = escapeStringValue(
+    staticFilters ? `&${qs.stringify({ [MOBILE_FILTERS_URL_PARAM]: staticFilters })}` : ''
+  );
+  return `CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}, ${withRelease}, ${withoutRelease})`;
 };
 
 const buildViewUrlEsqlExpr = (
@@ -474,7 +488,7 @@ const buildViewUrlEsqlExpr = (
     parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
   }
   if (withGroupRelease) {
-    parts.push(...mobileFiltersWithGroupReleaseParts(mobileFilters));
+    parts.push(mobileFiltersWithGroupReleaseExpr(mobileFilters));
   }
   return `CONCAT(${parts.join(', ')})`;
 };

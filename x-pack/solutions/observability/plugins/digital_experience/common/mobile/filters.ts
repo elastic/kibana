@@ -10,7 +10,7 @@ import type { ESQLAstExpression } from '@elastic/esql/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { partitionFilterValues } from '../filter_values';
 import { mobileDocuments } from './documents';
-import { isAnyOf, mobileColumn, nonEmpty } from './fields';
+import { cleanedValueOf, isAnyOf, mobileColumn, nonEmpty } from './fields';
 import {
   MOBILE_FILTER_NAMES,
   omitMobileFilters,
@@ -70,7 +70,7 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
   os: () => mobileColumn('osName'),
   osVersion: () => osMajorVersion(),
   // The identifier, as the session summaries keep it: marketing names would split a device.
-  device: () => mobileColumn('deviceModelIdentifier'),
+  device: () => cleanedValueOf(mobileColumn('deviceModelIdentifier')),
   network: () => mobileColumn('networkConnectionType'),
   country: () =>
     esql.exp`COALESCE(${nonEmpty(mobileColumn('countryIso'))}, ${nonEmpty(
