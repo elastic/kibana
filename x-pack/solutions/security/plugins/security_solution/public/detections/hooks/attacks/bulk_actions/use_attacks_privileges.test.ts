@@ -162,4 +162,26 @@ describe('useAttacksPrivileges', () => {
       loading: false,
     });
   });
+
+  it('should not report loading when the attack privileges query is disabled', () => {
+    mockUseAlertsPrivileges.mockReturnValue({
+      hasIndexWrite: true,
+      loading: false,
+    } as ReturnType<typeof useAlertsPrivileges>);
+
+    // react-query v4 reports a disabled query as `isLoading` until it runs
+    mockUseGetMissingIndexPrivileges.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isInitialLoading: false,
+    } as unknown as ReturnType<typeof useGetMissingIndexPrivileges>);
+
+    const { result } = renderHook(() => useAttacksPrivileges(), { wrapper });
+
+    expect(result.current).toEqual({
+      hasIndexWrite: true,
+      hasAttackIndexWrite: false,
+      loading: false,
+    });
+  });
 });

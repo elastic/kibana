@@ -45,7 +45,6 @@ const getMissingIndexPrivileges = async (
   return response.index_privileges;
 };
 
-/** Retrieves the missing Attack discovery index privileges, only for users with the Attack discovery privilege. */
 export const useGetMissingIndexPrivileges = () => {
   const { addError } = useAppToasts();
   const { capabilities } = useKibana().services.application;
@@ -58,7 +57,7 @@ export const useGetMissingIndexPrivileges = () => {
     async ({ signal }) => getMissingIndexPrivileges(signal),
     {
       ...DEFAULT_QUERY_OPTIONS,
-      // The route requires the Attack discovery privilege; without it the request can only fail with a 403.
+      // The route requires the Attack discovery privilege, so without it the request always returns 403
       enabled: hasAttackDiscoveryPrivilege,
       onError: (error) => {
         addError(error, { title: i18n.GET_ATTACK_DISCOVERY_MISSING_PRIVILEGES_FAILURE });
