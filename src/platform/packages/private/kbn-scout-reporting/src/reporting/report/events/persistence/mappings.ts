@@ -12,6 +12,9 @@ export const buildkiteProperties: Record<PropertyName, MappingProperty> = {
   branch: {
     type: 'keyword',
   },
+  target_branch: {
+    type: 'keyword',
+  },
   commit: {
     type: 'wildcard',
   },
@@ -145,6 +148,33 @@ export const testRunProperties: Record<PropertyName, MappingProperty> = {
       },
       attributes: {
         type: 'keyword',
+      },
+      elastic_cloud: {
+        type: 'object',
+        properties: {
+          project: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'keyword',
+              },
+            },
+          },
+          deployment: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'keyword',
+              },
+            },
+          },
+          region: {
+            type: 'keyword',
+          },
+          environment: {
+            type: 'keyword',
+          },
+        },
       },
     },
   },

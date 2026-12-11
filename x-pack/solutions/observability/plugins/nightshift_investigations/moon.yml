@@ -17,10 +17,13 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/nightshift_investigations
 dependsOn:
+  - '@kbn/elastic-apps-common'
   - '@kbn/dev-cli-runner'
   - '@kbn/share-plugin'
   - '@kbn/deeplinks-observability'
   - '@kbn/nightshift-decision-trees'
+  - '@kbn/nightshift-investigation-evaluators'
+  - '@kbn/config'
   - '@kbn/config-schema'
   - '@kbn/core'
   - '@kbn/core-http-server'
@@ -29,6 +32,7 @@ dependsOn:
   - '@kbn/server-route-repository'
   - '@kbn/server-route-repository-client'
   - '@kbn/spaces-plugin'
+  - '@kbn/task-manager-plugin'
   - '@kbn/std'
   - '@kbn/workflows'
   - '@kbn/workflows-execution-engine'
@@ -43,6 +47,7 @@ dependsOn:
   - '@kbn/significant-events-schema'
   - '@kbn/nightshift-ai'
   - '@kbn/nightshift-shared'
+  - '@kbn/nightshift-sources-plugin'
   - '@kbn/agent-builder-server'
   - '@kbn/agentic-investigations-plugin'
   - '@kbn/evals-plugin'
@@ -58,6 +63,7 @@ dependsOn:
   - '@kbn/rule-registry-plugin'
   - '@kbn/actions-plugin'
   - '@kbn/actions-types'
+  - '@kbn/connector-specs'
   - '@kbn/alerting-plugin'
   - '@kbn/sandbox-plugin'
   - '@kbn/context-engine-plugin'
@@ -76,11 +82,29 @@ dependsOn:
   - '@kbn/core-security-common'
   - '@kbn/eval-kql'
   - '@kbn/rrule'
+  - '@kbn/inference-tracing'
+  - '@kbn/core-logging-server-mocks'
+  - '@kbn/lock-manager'
+  - '@kbn/cloud-plugin'
+  - '@kbn/connector-specs'
+  - '@kbn/server-route-repository-utils'
+  - '@kbn/isomer'
+  - '@kbn/isomer-plugin'
+  - '@kbn/isomer-components'
+  - '@kbn/core-security-server'
+  - '@kbn/evals'
+  - '@kbn/dev-cli-errors'
+  - '@kbn/dev-utils'
+  - '@kbn/repo-info'
+  - '@kbn/setup-node-env'
+  - '@kbn/user-profile-components'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -93,4 +117,8 @@ fileGroups:
     - scripts/**/*
     - test/scout*/**/*
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!AGENTS.md'
+    - '!.agents/skills/**/*'
 tasks: {}

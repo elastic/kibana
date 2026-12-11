@@ -3,13 +3,13 @@ navigation_title: "GitHub"
 type: reference
 description: "Use the GitHub data source to search code, issues, and pull requests, retrieve file contents, access repository metadata, and start a workflow from repository webhooks."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # GitHub connector [github-action-type]
 
-The GitHub data source connects to GitHub through the GitHub MCP server. It provides search across code, repositories, issues, pull requests, and users. It also provides access to commits, branches, tags, releases, teams, and file contents. It supports two authentication methods: Bearer token (personal access token) and OAuth Authorization Code. It can start a workflow from a repository webhook.
+The GitHub data source connects to GitHub through the GitHub MCP server. It provides search across code, repositories, issues, pull requests, and users. It also provides access to commits, branches, tags, releases, teams, and file contents. It can start a workflow from a repository webhook.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -21,13 +21,35 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 GitHub connectors have the following configuration properties:
 
+::::{applies-switch}
+:::{applies-item} serverless: preview
+
+Authentication
+:   GitHub connectors support the following authentication types:
+
+    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**.
+    - **Personal Access Token (PAT)**. A GitHub personal access token. Enter it in **Token**.
+
+:::
+:::{applies-item} stack: preview 9.5
+
+Authentication
+:   GitHub connectors support the following authentication types:
+
+    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
+    - **Personal Access Token (PAT)**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). Enter it in **Token**.
+
+:::
+:::{applies-item} stack: preview =9.4
+
 MCP Server URL
 :   The URL of the GitHub MCP server. Defaults to `https://api.githubcopilot.com/mcp/`.
 
 Authentication
-:   Choose one of the following authentication methods:
-    - **Bearer Token**: A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials) for instructions.
-    - **OAuth Authorization Code**: Connects via GitHub's OAuth flow. Requires a GitHub OAuth App with an authorization URL (`https://github.com/login/oauth/authorize`) and token URL (`https://github.com/login/oauth/access_token`). The default scope is `repo`. Refer to [OAuth credentials](#github-oauth-credentials) for setup instructions.
+:   **Bearer token**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). In {{kib}}, enter it in **Token**.
+
+:::
+::::
 
 ## Receive GitHub events [github-inbound-events]
 ```{applies_to}
@@ -179,19 +201,19 @@ The GitHub connector exposes the following actions:
 :   List issues in a repository. Uses cursor-based pagination.
 
 `listPullRequests`
-:   List pull requests in a repository. Uses cursor-based pagination.
+:   List pull requests in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listCommits`
-:   List commits in a repository. Uses cursor-based pagination.
+:   List commits in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listBranches`
-:   List branches in a repository. Uses cursor-based pagination.
+:   List branches in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listTags`
-:   List tags in a repository. Uses cursor-based pagination.
+:   List tags in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listReleases`
-:   List releases in a repository. Uses cursor-based pagination.
+:   List releases in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `getCommit`
 :   Get details of a specific commit.
@@ -210,6 +232,9 @@ The GitHub connector exposes the following actions:
 
 `getIssueComments`
 :   Get comments for a specific issue in a repository.
+
+`getIssueTimeline` {applies_to}`serverless:` {applies_to}`stack: ga 9.7+`
+:   Get the timeline of an issue or pull request with exact timestamps: labels added or removed, comments, cross-references from other issues or repositories, closes and reopens with the reason, review requests, and reviews. Returns one page of up to 100 events, oldest first, so the latest events are on the last page. Use `excludeEventTypes`, for example `subscribed` and `mentioned`, to drop noisy events before paging, and use `page` to read the next page while `hasMore` is `true`. The result also has `lastPage`, which you can pass as `page` to go straight to the latest events. The `line-commented` and `commit-commented` events group several comments in one entry: the timestamp, author, ID, and URL are those of the first comment, and `commentCount` gives the number of comments.
 
 `createIssue` {applies_to}`serverless:` {applies_to}`stack: ga 9.6+`
 :   Create a new issue in a repository.
@@ -253,6 +278,19 @@ The GitHub connector exposes the following actions:
 `callTool`
 :   Call any tool on the GitHub MCP server directly by name. Use this as an escape hatch when a specific tool is not yet exposed as a named action.
 
+## Built-in Agent Builder skill for GitHub [github-agent-builder-skill]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+When you assign a GitHub connector to an Agent Builder agent, the agent also gets the built-in `connector-github` skill. With it, the agent can find issues or pull requests by label, author, assignee, text, or date, and list the issues or pull requests of one repository. The skill returns compact results, such as an issue's number, title, state, and labels, instead of the full API response.
+
+For anything else, such as reading an issue's comments or creating a pull request, the agent uses the [connector actions](#github-action-configuration).
+
+The skill runs as a workflow. It needs Elastic Workflows and the **Execute** privilege for **Workflows**. If either is missing, the agent uses the connector actions instead. For details, refer to [Connector skills](docs-content://explore-analyze/ai-features/agent-builder/builtin-skills-reference.md#agent-builder-connector-skills).
+
 ## Connector networking configuration [github-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
@@ -273,13 +311,37 @@ To use the GitHub connector with a personal access token:
      - **Write actions** (createIssue, addIssueComment, updateIssue, createPullRequest, updatePullRequest, mergePullRequest, addLabels, addAssignee, requestReviewers, createBranch, createOrUpdateFile, triggerWorkflow): grant **read and write** access to **Contents**, **Issues**, and **Pull requests**. For `triggerWorkflow`, also grant **read and write** access to **Actions**.
      - **Metadata** read access is always required.
 5. Select **Generate token**.
-6. Copy the token and store it securely. Use this value as the **Bearer Token** when configuring the GitHub connector in {{kib}}.
+6. Copy the token and store it securely.
+7. In {{kib}}, select the authentication type, then enter the token in the **Token** field.
+
+   ::::{applies-switch}
+   :::{applies-item} serverless: preview
+
+   Select **Personal Access Token (PAT)**.
+
+   :::
+   :::{applies-item} stack: preview 9.5
+
+   Select **Personal Access Token (PAT)**.
+
+   :::
+   :::{applies-item} stack: preview =9.4
+
+   Select **Bearer token**.
+
+   :::
+   ::::
 
 ::::{note}
 Classic personal access tokens also work. When using a classic token, select the `repo` scope for full repository access, or `public_repo` for public repositories only.
 ::::
 
 ## Get OAuth credentials [github-oauth-credentials]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.5
+```
 
 To use the GitHub connector with OAuth:
 
@@ -289,4 +351,4 @@ To use the GitHub connector with OAuth:
    - Set a descriptive name (for example, "Kibana GitHub Connector").
    - Set the **Authorization callback URL** to your Kibana OAuth redirect URI.
 4. After creating the app, copy the **Client ID** and generate a **Client Secret**.
-5. In {{kib}}, select **OAuth Authorization Code** as the authentication method and enter the Client ID and Client Secret.
+5. In {{kib}}, select **OAuth 2.0 Authorization Code** as the authentication method and enter the **Client ID** and **Client secret**.

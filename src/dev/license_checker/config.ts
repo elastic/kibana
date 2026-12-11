@@ -26,6 +26,7 @@ export const LICENSE_ALLOWED = [
   '(WTFPL OR MIT)',
   '(MIT OR WTFPL)',
   '(Unlicense OR Apache-2.0)',
+  '(Apache-2.0 OR UPL-1.0)', // oracledb: dual-licensed, we elect Apache-2.0
   'AFLv2.1',
   '(AFL-2.1 OR BSD-3-Clause)',
   'Apache 2.0',
@@ -63,6 +64,7 @@ export const LICENSE_ALLOWED = [
   'new BSD, and MIT',
   '(OFL-1.1 AND MIT)',
   'PSF',
+  'PSF-2.0',
   'Public Domain',
   'Unlicense',
   'WTFPL OR ISC',
@@ -110,7 +112,7 @@ export const PER_PACKAGE_ALLOWED_LICENSES = {
 export const LICENSE_OVERRIDES = {
   'jsts@1.6.2': ['Eclipse Distribution License - v 1.0'], // cf. https://github.com/bjornharrtell/jsts
   '@mapbox/jsonlint-lines-primitives@2.0.2': ['MIT'], // license in readme https://github.com/tmcw/jsonlint
-  '@elastic/ems-client@8.7.0': ['Elastic License 2.0'],
+  '@elastic/ems-client@8.8.1': ['Elastic License 2.0'],
   '@elastic/esql-grammar': ['Elastic License 2.0'],
   '@elastic/esql-promql-grammar': ['Elastic License 2.0'],
   '@elastic/esql-types': ['Elastic License 2.0'],

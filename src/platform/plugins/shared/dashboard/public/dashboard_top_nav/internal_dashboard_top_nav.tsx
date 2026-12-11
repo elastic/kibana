@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import deepEqual from 'fast-deep-equal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import UseUnmount from 'react-use/lib/useUnmount';
 
@@ -44,6 +43,7 @@ import { AppMenuComponent, type AppMenuConfig } from '@kbn/core-chrome-app-menu-
 import { DASHBOARD_APP_ID, LANDING_PAGE_PATH } from '../../common/page_bundle_constants';
 import { useDashboardApi } from '../dashboard_api/use_dashboard_api';
 import { useDashboardInternalApi } from '../dashboard_api/use_dashboard_internal_api';
+import { useApplyUnpublishedChanges } from '../dashboard_api/use_apply_unpublished_changes';
 import {
   dashboardManagedBadge,
   getDashboardBreadcrumb,
@@ -175,14 +175,9 @@ export function InternalDashboardTopNav({
     query,
     title,
     viewMode,
-    publishedChildFilters,
-    unpublishedChildFilters,
-    publishedTimeslice,
-    unpublishedTimeslice,
-    publishedEsqlVariables,
-    unpublishedEsqlVariables,
     dataLoading,
     canCancel,
+    replayCacheLastFetched,
   ] = useBatchedPublishingSubjects(
     dashboardApi.dataSources$,
     dashboardApi.fullScreenMode$,
@@ -192,25 +187,12 @@ export function InternalDashboardTopNav({
     dashboardApi.query$,
     dashboardApi.title$,
     dashboardApi.viewMode$,
-    dashboardApi.publishedChildFilters$,
-    dashboardApi.unpublishedChildFilters$,
-    dashboardApi.publishedTimeslice$,
-    dashboardApi.unpublishedTimeslice$,
-    dashboardInternalApi.publishedEsqlVariables$,
-    dashboardInternalApi.unpublishedEsqlVariables$,
     dashboardApi.dataLoading$,
-    dashboardApi.canCancel$
+    dashboardApi.canCancel$,
+    dashboardInternalApi.replayCacheLastFetched$
   );
 
-  const hasUnpublishedFilters = useMemo(() => {
-    return !deepEqual(publishedChildFilters ?? [], unpublishedChildFilters ?? []);
-  }, [publishedChildFilters, unpublishedChildFilters]);
-  const hasUnpublishedTimeslice = useMemo(() => {
-    return !deepEqual(publishedTimeslice, unpublishedTimeslice);
-  }, [publishedTimeslice, unpublishedTimeslice]);
-  const hasUnpublishedVariables = useMemo(() => {
-    return !deepEqual(publishedEsqlVariables, unpublishedEsqlVariables);
-  }, [publishedEsqlVariables, unpublishedEsqlVariables]);
+  const { hasUnpublishedChanges, applyUnpublishedChanges } = useApplyUnpublishedChanges();
 
   const hasEsqlPanel = useHasEsqlPanel(dashboardApi);
 
@@ -535,15 +517,12 @@ export function InternalDashboardTopNav({
             if (isUpdate === false) {
               dashboardApi.forceRefresh();
             }
-            if (hasUnpublishedFilters) dashboardApi.publishFilters();
-            if (hasUnpublishedTimeslice) dashboardApi.publishTimeslice();
-            if (hasUnpublishedVariables) dashboardInternalApi.publishVariables();
+            applyUnpublishedChanges();
           }}
           onSavedQueryIdChange={setSavedQueryId}
-          hasDirtyState={
-            hasUnpublishedFilters || hasUnpublishedTimeslice || hasUnpublishedVariables
-          }
+          hasDirtyState={hasUnpublishedChanges}
           isLoading={dataLoading ?? false}
+          cachedResultsLoadedAt={replayCacheLastFetched}
           onCancel={canCancel ? dashboardApi.cancelAllRequests : undefined}
           useBackgroundSearchButton={
             dataService.search.isBackgroundSearchEnabled &&
@@ -555,8 +534,15 @@ export function InternalDashboardTopNav({
             disabled: viewMode === 'non-interactive' || !hasEsqlPanel,
             additionalText: i18n.translate('dashboard.esqlApproximationToggle.additionalText', {
               defaultMessage:
-                'Fast mode requires at least one ES|QL visualization that uses STATS in the dashboard.',
+                'Fast mode can only apply to panels based on an ES|QL query with a STATS command.',
             }),
+            additionalDisabledText: i18n.translate(
+              'dashboard.esqlApproximationToggle.additionalDisabledText',
+              {
+                defaultMessage:
+                  'Fast mode requires at least one panel based on an ES|QL query with a STATS command.',
+              }
+            ),
           }}
         />
       )}

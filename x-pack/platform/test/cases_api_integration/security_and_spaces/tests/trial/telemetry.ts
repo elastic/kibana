@@ -15,6 +15,8 @@ import {
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_WORKFLOW_ORIGIN_TYPE,
   INTERNAL_FIELD_DEFINITIONS_URL,
+  OBSERVABLE_TYPE_AGENT_ID,
+  OBSERVABLE_TYPE_HOSTNAME,
   OBSERVABLE_TYPE_IPV4,
   OBSERVABLE_WORKFLOW_ORIGIN_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -80,6 +82,24 @@ export default ({ getService }: FtrProviderContext): void => {
         const res = await getTelemetry(supertest);
         const casesTelemetry = getCasesTelemetry(res);
         expect(casesTelemetry.cases.all.total).toBe(2);
+      });
+    });
+
+    it('should count cases by the source of extractObservables', async () => {
+      await createCase(supertest, getPostCaseRequest());
+      await createCase(supertest, getPostCaseRequest({ settings: { syncAlerts: true } }));
+      await createCase(supertest, getPostCaseRequest({ settings: { syncAlerts: true } }));
+
+      await runTelemetryTask(supertest);
+
+      await retry.try(async () => {
+        const res = await getTelemetry(supertest);
+        const { all } = getCasesTelemetry(res).cases;
+        expect(all.total).toBe(3);
+        expect(all.extractObservablesSourceExplicit).toBe(1);
+        expect(all.extractObservablesSourceSpaceDefault).toBe(2);
+        expect(all.extractObservablesSourceTemplate).toBe(0);
+        expect(all.extractObservablesSourceRule).toBe(0);
       });
     });
 
@@ -568,6 +588,113 @@ export default ({ getService }: FtrProviderContext): void => {
             obs: zeroedScope,
             main: zeroedScope,
           });
+        });
+      });
+    });
+
+    describe('observable type settings', () => {
+      /**
+       * Drops the stored snapshot, which `deleteAllCaseItems` leaves behind and the collector
+       * serves verbatim. Without this the retry below can pass on the PREVIOUS run's snapshot
+       * before the task overwrites it, so the assertions would hold even against a broken query.
+       */
+      const deleteTelemetrySnapshot = async () => {
+        await es.deleteByQuery({
+          index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+          q: `type:${CASE_TELEMETRY_SAVED_OBJECT}`,
+          wait_for_completion: true,
+          refresh: true,
+          conflicts: 'proceed',
+        });
+      };
+
+      it('should report the observable type settings snapshot', async () => {
+        // Default space: two added fields on a built-in type, one turned off default field, and
+        // a custom type with two fields. That makes 3 added fields.
+        await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: {
+              owner: 'securitySolution',
+              observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+              observableTypeSettings: [
+                {
+                  key: OBSERVABLE_TYPE_IPV4.key,
+                  paths: [
+                    { path: 'client.ip', enabled: true },
+                    { path: 'source.ip', enabled: false },
+                  ],
+                },
+                {
+                  key: 'employee-id',
+                  paths: [
+                    { path: 'user.employee_id', enabled: true },
+                    { path: 'user.alt_id', enabled: true },
+                  ],
+                },
+              ],
+            },
+          })
+        );
+
+        // Another space, which the query must still count: it turns off two default fields.
+        await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: {
+              owner: 'securitySolution',
+              observableTypeSettings: [
+                { key: OBSERVABLE_TYPE_IPV4.key, paths: [{ path: 'source.ip', enabled: false }] },
+                {
+                  key: OBSERVABLE_TYPE_AGENT_ID.key,
+                  paths: [{ path: 'agent.id', enabled: false }],
+                },
+              ],
+            },
+          }),
+          200,
+          { user: superUser, space: 'space1' }
+        );
+
+        // Not the security solution owner, so it must not be counted at all.
+        await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: {
+              owner: 'securitySolutionFixture',
+              observableTypeSettings: [
+                {
+                  key: OBSERVABLE_TYPE_HOSTNAME.key,
+                  paths: [{ path: 'host.name', enabled: false }],
+                },
+              ],
+            },
+          })
+        );
+
+        await deleteTelemetrySnapshot();
+        await runTelemetryTask(supertest);
+
+        await retry.try(async () => {
+          const res = await getTelemetry(supertest);
+          const casesTelemetry = getCasesTelemetry(res);
+
+          expect(casesTelemetry.observableTypeSettings).toBeDefined();
+
+          expect(casesTelemetry.observableTypeSettings).toEqual({
+            configurationsWithSettings: 2,
+            customFieldsAdded: 3,
+            disabledDefaultFields: [
+              { typeKey: OBSERVABLE_TYPE_IPV4.key, path: 'source.ip', count: 2 },
+              { typeKey: OBSERVABLE_TYPE_AGENT_ID.key, path: 'agent.id', count: 1 },
+            ],
+          });
+
+          // Nothing the user typed may leave the cluster.
+          const reported = JSON.stringify(casesTelemetry.observableTypeSettings);
+          ['employee-id', 'client.ip', 'user.employee_id', 'user.alt_id'].forEach((secret) =>
+            expect(reported).not.toContain(secret)
+          );
         });
       });
     });

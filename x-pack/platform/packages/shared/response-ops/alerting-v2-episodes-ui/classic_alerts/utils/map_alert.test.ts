@@ -44,11 +44,13 @@ describe('mapClassicAlertToEpisode', () => {
     'kibana.alert.rule.uuid': 'rule-uuid-1',
     'kibana.alert.rule.name': 'My Rule',
     'kibana.alert.rule.category': 'Test',
+    'kibana.alert.rule.rule_type_id': 'apm.error_rate',
     'kibana.alert.workflow_tags': ['tag-a', 'tag-b'],
     'kibana.alert.workflow_status': 'open',
     'kibana.alert.duration.us': 7_200_000_000,
     'kibana.alert.severity': 'critical',
     'kibana.alert.case_ids': ['case-1', 'case-2'],
+    'kibana.alert.reason': 'CPU usage is 95%, above the threshold of 90%',
   };
 
   it('maps all fields correctly', () => {
@@ -68,6 +70,7 @@ describe('mapClassicAlertToEpisode', () => {
       last_tags: ['tag-a', 'tag-b'],
       severity: 'critical',
       rule_category: 'Test',
+      reason: 'CPU usage is 95%, above the threshold of 90%',
       supports_actions: false,
       supports_timeline: false,
     });
@@ -88,6 +91,7 @@ describe('mapClassicAlertToEpisode', () => {
       alertUuid: 'alert-uuid-1',
       instanceId: 'instance-1',
       ruleId: 'rule-uuid-1',
+      ruleTypeId: 'apm.error_rate',
       workflowStatus: 'open',
       workflowTags: ['tag-a', 'tag-b'],
       caseIds: ['case-1', 'case-2'],
@@ -115,6 +119,7 @@ describe('mapClassicAlertToEpisode', () => {
     expect(episode['episode.id']).toBe('uuid-minimal');
     expect(episode['episode.status']).toBe(ALERT_EPISODE_STATUS.INACTIVE);
     expect(episode['rule.name']).toBeUndefined();
+    expect(episode.reason).toBeUndefined();
     expect(episode.severity).toBeNull();
     expect(episode.last_tags).toEqual([]);
     expect(episode.last_assignee_uid).toBeNull();
@@ -219,5 +224,68 @@ describe('mapClassicAlertToEpisode', () => {
       TEST_INDEX
     );
     expect(episode.maintenance_window_ids).toEqual(expected);
+  });
+
+  it('populates custom_fields for requested extraSourceFields across flat, nested, array-of-objects, and .keyword keys', () => {
+    const episode = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        host: { name: 'web-01', ip: ['10.0.0.1'] },
+        'service.name': 'checkout',
+        'custom.entries': [{ host: 'web-01' }, { host: 'web-02' }],
+        cluster: {
+          nodes: [{ name: 'node-1', tags: ['primary', 'east'] }, { tags: ['west'] }],
+        },
+      },
+      TEST_INDEX,
+      [
+        'host.name',
+        'host.ip.keyword',
+        'service.name',
+        'custom.entries.host',
+        'cluster.nodes.name',
+        'cluster.nodes.tags',
+        'cluster.nodes.missing',
+        'missing.field',
+      ]
+    );
+
+    expect(episode.custom_fields).toEqual({
+      'host.name': 'web-01',
+      'host.ip.keyword': ['10.0.0.1'],
+      'service.name': 'checkout',
+      'custom.entries.host': ['web-01', 'web-02'],
+      'cluster.nodes.name': ['node-1'],
+      'cluster.nodes.tags': ['primary', 'east', 'west'],
+    });
+  });
+
+  it('uses deterministic longest-prefix precedence regardless of _source key order', () => {
+    const dottedFirst = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        'kibana.alert': { grouping: { env: 'dotted-prefix' } },
+        kibana: { alert: { grouping: { env: 'nested' } } },
+      },
+      TEST_INDEX,
+      ['kibana.alert.grouping.env']
+    );
+    const nestedFirst = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        kibana: { alert: { grouping: { env: 'nested' } } },
+        'kibana.alert': { grouping: { env: 'dotted-prefix' } },
+      },
+      TEST_INDEX,
+      ['kibana.alert.grouping.env']
+    );
+
+    expect(dottedFirst.custom_fields).toEqual({ 'kibana.alert.grouping.env': 'dotted-prefix' });
+    expect(nestedFirst.custom_fields).toEqual({ 'kibana.alert.grouping.env': 'dotted-prefix' });
+  });
+
+  it('omits custom_fields when none of the requested extraSourceFields are present', () => {
+    const episode = mapClassicAlertToEpisode(baseSource, TEST_INDEX, ['host.name']);
+    expect(episode.custom_fields).toBeUndefined();
   });
 });

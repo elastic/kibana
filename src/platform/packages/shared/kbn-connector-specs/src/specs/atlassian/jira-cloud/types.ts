@@ -9,6 +9,18 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+// Jira Cloud rejects descriptions and comments longer than 32,767 characters.
+const JIRA_MAX_TEXT_FIELD_LENGTH = 32_767;
+// The REST API documents no per-issue label limit (the UI stops at 55, but the API
+// accepts more), and updateIssue replaces the whole set returned by getIssue.
+const JIRA_MAX_LABELS = 1000;
+
+/** Atlassian account IDs are at most 128 characters (`User.accountId` in the Jira REST API v3 spec). */
+export const ACCOUNT_ID_MAX_LENGTH = 128;
+
+/** `GET /rest/api/3/project/search` returns at most 100 projects per page. */
+export const PROJECTS_MAX_RESULTS = 100;
+
 // =============================================================================
 // Action input schemas & inferred types
 // =============================================================================
@@ -56,6 +68,8 @@ export const GetProjectsInputSchema = lazySchema(() =>
   z.object({
     maxResults: z
       .number()
+      .int()
+      .max(PROJECTS_MAX_RESULTS)
       .optional()
       .describe('Maximum number of projects to return (default determined by Jira API)'),
     startAt: z
@@ -101,7 +115,7 @@ export const SearchUsersInputSchema = lazySchema(() =>
       .describe("User's username or email address for exact lookup"),
     accountId: z
       .string()
-      .max(200)
+      .max(ACCOUNT_ID_MAX_LENGTH)
       .optional()
       .describe("User's Atlassian account ID for exact lookup (e.g., 5b10ac8d82e05b22cc7d4ef5)"),
     startAt: z
@@ -143,7 +157,7 @@ export const CreateIssueInputSchema = lazySchema(() =>
       ),
     description: z
       .string()
-      .max(32768)
+      .max(JIRA_MAX_TEXT_FIELD_LENGTH)
       .optional()
       .describe('Issue body in plain text. Newlines become separate paragraphs in Jira.'),
     priority: z
@@ -153,12 +167,12 @@ export const CreateIssueInputSchema = lazySchema(() =>
       .describe('Priority name (e.g. Highest, High, Medium, Low, Lowest).'),
     labels: z
       .array(z.string().max(255))
-      .max(50)
+      .max(JIRA_MAX_LABELS)
       .optional()
       .describe('Labels to apply. Labels cannot contain spaces.'),
     assigneeAccountId: z
       .string()
-      .max(200)
+      .max(ACCOUNT_ID_MAX_LENGTH)
       .optional()
       .describe(
         'Atlassian account ID of the assignee. Use searchUsers to resolve a name or email to an accountId.'
@@ -182,7 +196,7 @@ export const UpdateIssueInputSchema = lazySchema(() =>
       summary: z.string().min(1).max(255).optional().describe('New summary / title for the issue.'),
       description: z
         .string()
-        .max(32768)
+        .max(JIRA_MAX_TEXT_FIELD_LENGTH)
         .optional()
         .describe('New description in plain text. Replaces the existing description entirely.'),
       issueType: z.string().max(255).optional().describe('New issue type name or numeric ID.'),
@@ -193,12 +207,12 @@ export const UpdateIssueInputSchema = lazySchema(() =>
         .describe('New priority name (e.g. High, Medium, Low).'),
       labels: z
         .array(z.string().max(255))
-        .max(50)
+        .max(JIRA_MAX_LABELS)
         .optional()
         .describe('Replacement label set. Replaces all existing labels.'),
       assigneeAccountId: z
         .string()
-        .max(200)
+        .max(ACCOUNT_ID_MAX_LENGTH)
         .nullable()
         .optional()
         .describe(
@@ -230,7 +244,7 @@ export const AddCommentInputSchema = lazySchema(() =>
     body: z
       .string()
       .min(1)
-      .max(32768)
+      .max(JIRA_MAX_TEXT_FIELD_LENGTH)
       .describe('Comment text in plain text. Newlines become separate paragraphs.'),
   })
 );
@@ -306,7 +320,7 @@ export const AssignIssueInputSchema = lazySchema(() =>
       .describe('Issue key (e.g. PROJ-123) or numeric issue ID to assign.'),
     accountId: z
       .string()
-      .max(200)
+      .max(ACCOUNT_ID_MAX_LENGTH)
       .nullable()
       .describe(
         'Atlassian account ID of the new assignee. ' +
@@ -361,7 +375,7 @@ export const LinkIssuesInputSchema = lazySchema(() =>
       ),
     comment: z
       .string()
-      .max(32768)
+      .max(JIRA_MAX_TEXT_FIELD_LENGTH)
       .optional()
       .describe('Optional comment to add to the link in plain text.'),
   })
@@ -393,7 +407,7 @@ export const AddWatcherInputSchema = lazySchema(() =>
       .describe('Issue key (e.g. PROJ-123) or numeric issue ID to add a watcher to.'),
     accountId: z
       .string()
-      .max(200)
+      .max(ACCOUNT_ID_MAX_LENGTH)
       .describe(
         'Atlassian account ID of the user to add as a watcher. ' +
           'Use searchUsers to resolve a name or email to an accountId.'
@@ -408,7 +422,10 @@ export const RemoveWatcherInputSchema = lazySchema(() =>
       .string()
       .max(200)
       .describe('Issue key (e.g. PROJ-123) or numeric issue ID to remove a watcher from.'),
-    accountId: z.string().max(200).describe('Atlassian account ID of the watcher to remove.'),
+    accountId: z
+      .string()
+      .max(ACCOUNT_ID_MAX_LENGTH)
+      .describe('Atlassian account ID of the watcher to remove.'),
   })
 );
 export type RemoveWatcherInput = z.infer<typeof RemoveWatcherInputSchema>;

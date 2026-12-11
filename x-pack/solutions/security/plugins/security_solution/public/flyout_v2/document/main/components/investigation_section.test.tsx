@@ -82,7 +82,7 @@ const createMockHit = (
     },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const mockHit = createMockHit({
   'event.kind': 'signal',
@@ -141,6 +141,22 @@ describe('InvestigationSection', () => {
 
     expect(getByTestId(`${INVESTIGATION_SECTION_TEST_ID}Header`)).toHaveTextContent(
       INVESTIGATION_SECTION_TITLE
+    );
+  });
+
+  it('is expanded by default when nothing is stored', () => {
+    render(
+      <IntlProvider locale="en">
+        <Provider store={store}>
+          <Router history={history}>
+            <InvestigationSection hit={mockHit} renderCellActions={mockRenderCellActions} />
+          </Router>
+        </Provider>
+      </IntlProvider>
+    );
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: true })
     );
   });
 

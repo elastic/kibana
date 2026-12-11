@@ -15,6 +15,9 @@ import type {
   AiIndexSource,
   AiIndexTrace,
 } from '../../common/http_api/ai_indices';
+import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dreaming';
+import type { AiIndexAutomationInterval } from './automation_history';
+import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
 export const aiIndicesIndexName = '.context-engine-ai-indices';
 
@@ -40,6 +43,8 @@ const storageSettings = {
       automations: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
+      // Read back by spend attribution and never queried.
+      automation_history: types.object({ enabled: false }),
       sources: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
@@ -61,16 +66,26 @@ const storageSettings = {
           allowed_actions: types.keyword({}),
         },
       }),
+      dreaming: types.object({ enabled: false }),
+      dreaming_cursors: types.object({ enabled: false }),
     },
   },
 } satisfies IndexStorageSettings;
 
+/** Where the last dreaming page of one source stopped. */
+export interface StoredDreamingCursor {
+  /** ISO 8601 time to read from. */
+  from: string;
+  /** Tie-breaker within `from`: the id of the last item read. */
+  after?: string;
+  date_saved: string;
+}
+
 interface AiIndexDocumentFields {
   description?: string;
   feedback_analysis?: AiIndexFeedbackAnalysis;
-  // Optional for backward compatibility with entries written before memory
-  // support existed; absence is treated as enabled (`true`) on read.
-  memory_enabled?: boolean;
+  dreaming?: AiIndexDreamingConfig;
+  dreaming_cursors?: Partial<Record<DreamingCursorSource, StoredDreamingCursor>>;
   // Optional for backward compatibility with entries written before managed
   // indices existed; absence is treated as unmanaged (`false`) on read.
   managed?: boolean;
@@ -78,13 +93,31 @@ interface AiIndexDocumentFields {
   date_modified: string;
   dest: AiIndexDest;
   automations: AiIndexAutomation[];
+  // Optional for documents written before the history existed; derived on every write.
+  automation_history?: AiIndexAutomationInterval[];
   sources: AiIndexSource[];
   // Optional for documents written before traces existed; absence is `[]` on read.
   traces?: AiIndexTrace[];
 }
 
+/** A dreaming config as stored; its entities may hold relationship `edges`, dropped on read. */
+export type StoredDreamingConfig = Omit<AiIndexDreamingConfig, 'entities'> & {
+  entities?:
+    | (DreamingEntities & {
+        edges?: Array<{
+          type: string;
+          source: string;
+          target: string;
+          description?: string;
+        }> | null;
+      })
+    | null;
+};
+
 /** What the index may hold: pre-upgrade documents predate `id` and `space`. */
-export interface StoredAiIndexDocument extends AiIndexDocumentFields {
+export interface StoredAiIndexDocument extends Omit<AiIndexDocumentFields, 'dreaming'> {
+  dreaming?: StoredDreamingConfig;
+  memory_enabled?: boolean;
   // The logical id was the ES `_id` before ids became a field.
   id?: string;
   // The space was implicitly default before space support existed.

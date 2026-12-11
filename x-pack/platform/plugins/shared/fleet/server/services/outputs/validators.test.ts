@@ -6,8 +6,15 @@
  */
 
 import { OutputInvalidError } from '../../errors';
+import { appContextService } from '../app_context';
 
-import { validateKafkaAuthMethods, validateKafkaKerberos, validateKafkaOAuth2 } from './validators';
+import {
+  validateKafkaAuthMethods,
+  validateKafkaKerberos,
+  validateKafkaOAuth2,
+  validateOtlpExporterDoesNotUseManagedEndpoint,
+  validateOtlpTlsCertificatesHaveNoPrivateKey,
+} from './validators';
 
 const kafkaOutput = (fields: Record<string, unknown>) =>
   ({
@@ -17,7 +24,7 @@ const kafkaOutput = (fields: Record<string, unknown>) =>
     is_default: false,
     is_default_monitoring: false,
     ...fields,
-  } as any);
+  }) as any;
 
 describe('validateKafkaOAuth2', () => {
   const oauth2 = {
@@ -152,6 +159,7 @@ describe('validateKafkaKerberos', () => {
     auth_type: 'keytab',
     config_path: '/etc/krb5.conf',
     keytab: '/etc/kafka.keytab',
+    username: 'kafka',
     realm: 'EXAMPLE.COM',
   };
   const passwordKerberos = {
@@ -216,6 +224,22 @@ describe('validateKafkaKerberos', () => {
     );
   });
 
+  it('requires a username (the principal) for the keytab authentication', () => {
+    expect(() =>
+      validateKafkaKerberos(
+        kafkaOutput({ auth_type: 'kerberos', kerberos: { ...keytabKerberos, username: undefined } })
+      )
+    ).toThrow(new OutputInvalidError('kerberos.username is required'));
+  });
+
+  it('does not accept a blank username', () => {
+    expect(() =>
+      validateKafkaKerberos(
+        kafkaOutput({ auth_type: 'kerberos', kerberos: { ...keytabKerberos, username: '   ' } })
+      )
+    ).toThrow(new OutputInvalidError('kerberos.username is required'));
+  });
+
   it('requires a username and a password for the password authentication', () => {
     expect(() =>
       validateKafkaKerberos(
@@ -225,9 +249,7 @@ describe('validateKafkaKerberos', () => {
           secrets: { kerberos: { password: { id: 'secret-id' } } },
         })
       )
-    ).toThrow(
-      new OutputInvalidError('kerberos.username is required when kerberos.auth_type is password')
-    );
+    ).toThrow(new OutputInvalidError('kerberos.username is required'));
     expect(() =>
       validateKafkaKerberos(kafkaOutput({ auth_type: 'kerberos', kerberos: passwordKerberos }))
     ).toThrow(
@@ -235,5 +257,137 @@ describe('validateKafkaKerberos', () => {
         'secrets.kerberos.password is required when kerberos.auth_type is password'
       )
     );
+  });
+});
+
+describe('validateOtlpTlsCertificatesHaveNoPrivateKey', () => {
+  const block = (label: string) => `-----BEGIN ${label}-----\nMIIB\n-----END ${label}-----`;
+  const otlpOutput = (tls: Record<string, unknown> | null) =>
+    ({
+      name: 'otlp',
+      type: 'otlp',
+      otlp_exporter: { endpoint: 'collector.example.com:4317', protocol: 'grpc', tls },
+    }) as any;
+
+  it('accepts certificates, cleared settings and outputs without TLS', () => {
+    expect(() =>
+      validateOtlpTlsCertificatesHaveNoPrivateKey(
+        otlpOutput({ ca_pem: block('CERTIFICATE'), cert_pem: block('CERTIFICATE') })
+      )
+    ).not.toThrow();
+    expect(() =>
+      validateOtlpTlsCertificatesHaveNoPrivateKey(otlpOutput({ ca_pem: null, cert_pem: null }))
+    ).not.toThrow();
+    expect(() => validateOtlpTlsCertificatesHaveNoPrivateKey(otlpOutput(null))).not.toThrow();
+    expect(() =>
+      validateOtlpTlsCertificatesHaveNoPrivateKey(kafkaOutput({ auth_type: 'none' }))
+    ).not.toThrow();
+  });
+
+  it.each([
+    ['ca_pem', 'PRIVATE KEY'],
+    ['cert_pem', 'RSA PRIVATE KEY'],
+    ['cert_pem', 'EC PRIVATE KEY'],
+    ['cert_pem', 'ENCRYPTED PRIVATE KEY'],
+  ])('rejects a %s with a %s block', (field, label) => {
+    const validate = () =>
+      validateOtlpTlsCertificatesHaveNoPrivateKey(
+        otlpOutput({ [field]: `${block('CERTIFICATE')}\n${block(label)}` })
+      );
+
+    expect(validate).toThrow(OutputInvalidError);
+    expect(validate).toThrow(`otlp_exporter.tls.${field} cannot contain a private key`);
+  });
+});
+
+describe('validateOtlpExporterDoesNotUseManagedEndpoint', () => {
+  const managedUrl = 'https://managed-otlp.ingest.elastic.cloud';
+  const error = new OutputInvalidError(
+    'The managed OTLP endpoint is currently unsupported for OTLP outputs: set an endpoint of your own OTLP receiver in otlp_exporter.endpoint, and in the signal endpoints if they are set'
+  );
+  const mockManagedUrl = (url: string | undefined) =>
+    jest
+      .spyOn(appContextService, 'getCloud')
+      .mockReturnValue((url ? { managedOtlp: { url } } : {}) as any);
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('rejects the managed endpoint, whatever its scheme and port', () => {
+    mockManagedUrl(managedUrl);
+
+    ['managed-otlp.ingest.elastic.cloud:443', `${managedUrl}:4317`, `${managedUrl}/`].forEach(
+      (endpoint) => {
+        expect(() =>
+          validateOtlpExporterDoesNotUseManagedEndpoint({ endpoint, protocol: 'grpc' })
+        ).toThrow(error);
+      }
+    );
+  });
+
+  it.each(['traces_endpoint', 'metrics_endpoint', 'logs_endpoint', 'profiles_endpoint'])(
+    'rejects the managed endpoint as the %s of an HTTP exporter',
+    (field) => {
+      mockManagedUrl(managedUrl);
+
+      expect(() =>
+        validateOtlpExporterDoesNotUseManagedEndpoint({
+          endpoint: 'https://gateway.example.com:4318',
+          protocol: 'http/protobuf',
+          [field]: `${managedUrl}/v1/signal`,
+        } as any)
+      ).toThrow(error);
+    }
+  );
+
+  it('ignores signal endpoints on a gRPC exporter, which does not use them', () => {
+    mockManagedUrl(managedUrl);
+
+    expect(() =>
+      validateOtlpExporterDoesNotUseManagedEndpoint({
+        endpoint: 'gateway.example.com:4317',
+        protocol: 'grpc',
+        traces_endpoint: managedUrl,
+      } as any)
+    ).not.toThrow();
+  });
+
+  it('accepts external endpoints', () => {
+    mockManagedUrl(managedUrl);
+
+    expect(() =>
+      validateOtlpExporterDoesNotUseManagedEndpoint({
+        endpoint: 'https://gateway.example.com:4318',
+        protocol: 'http/protobuf',
+        logs_endpoint: 'https://other.example.com:4318/v1/logs',
+      })
+    ).not.toThrow();
+  });
+
+  it('accepts the managed endpoint when the internal setting allows it', () => {
+    mockManagedUrl(managedUrl);
+    jest
+      .spyOn(appContextService, 'getConfig')
+      .mockReturnValue({ internal: { allowOtlpManagedEndpoint: true } } as any);
+
+    expect(() =>
+      validateOtlpExporterDoesNotUseManagedEndpoint({
+        endpoint: 'managed-otlp.ingest.elastic.cloud:443',
+        protocol: 'grpc',
+      })
+    ).not.toThrow();
+  });
+
+  it('accepts anything when there is no managed OTLP endpoint, or no exporter', () => {
+    mockManagedUrl(undefined);
+
+    expect(() =>
+      validateOtlpExporterDoesNotUseManagedEndpoint({
+        endpoint: 'managed-otlp.ingest.elastic.cloud:443',
+        protocol: 'grpc',
+      })
+    ).not.toThrow();
+    expect(() => validateOtlpExporterDoesNotUseManagedEndpoint(undefined)).not.toThrow();
   });
 });

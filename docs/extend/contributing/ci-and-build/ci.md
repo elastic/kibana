@@ -65,10 +65,13 @@ Build an archive that can be used to serve Kibana's static assets.
 Build FIPS cloud Docker images that can be used for testing deployments on Elastic Cloud.
 
 #### `ci:build-cloud-image`
-Build cloud Docker images that can be used for testing deployments on Elastic Cloud.
+Build cloud Docker images that can be used for testing deployments on Elastic Cloud, and publish their static assets to the Kibana CDN.
 
 #### `ci:build-docker-fips`
 Build Docker Wolfi image with FIPS enabled.
+
+#### `ci:build-fips-provider`
+Build the OpenSSL FIPS provider into the Linux distributions. PR builds skip it unless they have `ci:build-os-packages` or `ci:build-all-platforms`, or change how the provider is built.
 
 #### `ci:build-os-packages`
 Build Docker images, and Debian and RPM packages.

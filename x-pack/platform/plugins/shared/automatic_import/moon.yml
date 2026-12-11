@@ -58,7 +58,6 @@ dependsOn:
   - '@kbn/shared-ux-router'
   - '@kbn/react-query'
   - '@kbn/elastic-assistant'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ingest-pipelines-plugin'
   - '@kbn/code-editor'
   - '@kbn/monaco'
@@ -67,11 +66,15 @@ dependsOn:
   - '@kbn/inference-common'
   - '@kbn/shared-ux-ai-components'
   - '@kbn/core-http-browser'
+  - '@kbn/ui-callout'
+  - '@kbn/handlebars'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

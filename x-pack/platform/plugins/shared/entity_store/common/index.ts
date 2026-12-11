@@ -63,6 +63,7 @@ export const ENTITY_STORE_ROUTES = {
     STATUS: `${PUBLIC_BASE_ROUTE}/status`,
     START: `${PUBLIC_BASE_ROUTE}/start`,
     STOP: `${PUBLIC_BASE_ROUTE}/stop`,
+    UPDATE_API_KEY: `${PUBLIC_BASE_ROUTE}/update_api_key`,
     ENABLE_HISTORY_SNAPSHOT: `${PUBLIC_BASE_ROUTE}/history_snapshot/enable`,
     DISABLE_HISTORY_SNAPSHOT: `${PUBLIC_BASE_ROUTE}/history_snapshot/disable`,
     CRUD_CREATE: `${PUBLIC_BASE_ROUTE}/entities/{entityType}`,
@@ -85,6 +86,7 @@ export const ENTITY_STORE_ROUTES = {
     ENGINE_CONFIG: `${INTERNAL_BASE_ROUTE}/{entityType}`,
     FORCE_LOG_EXTRACTION: `${INTERNAL_BASE_ROUTE}/{entityType}/force_log_extraction`,
     FORCE_HISTORY_SNAPSHOT: `${INTERNAL_BASE_ROUTE}/force_history_snapshot`,
+    SYSTEM_EVENTS_SETUP: `${INTERNAL_BASE_ROUTE}/system_events/_setup`,
     ENTITY_MAINTAINERS_START: `${INTERNAL_BASE_ROUTE}/entity_maintainers/start/{id}`,
     ENTITY_MAINTAINERS_STOP: `${INTERNAL_BASE_ROUTE}/entity_maintainers/stop/{id}`,
     ENTITY_MAINTAINERS_RUN: `${INTERNAL_BASE_ROUTE}/entity_maintainers/run/{id}`,
@@ -103,6 +105,7 @@ export {
 } from './entity_maintainers';
 
 export { RESOLUTION_RULE_IDS, RESOLUTION_RULE_KINDS } from './domain/resolution_rules/constants';
+export { SYSTEM_EVENTS_INDEX_PATTERN, getSystemEventsDashboardId } from './domain/system_events';
 export type { ResolutionRuleId, ResolutionRuleKind } from './domain/resolution_rules/constants';
 
 export const getErrorMessage = (error: unknown): string => {
@@ -135,10 +138,28 @@ export type {
 } from './domain/definitions/entity_schema';
 
 // Consumed by the entity inventory plugin, which must not restate the store's definition rules.
-export { entitySchema } from './domain/definitions/entity_schema';
+export {
+  entitySchema,
+  ENTITY_DEFINITION_TYPE_PATTERN,
+  ENTITY_DEFINITION_TYPE_MAX_LENGTH,
+} from './domain/definitions/entity_schema';
 export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
-export type { DynamicAttribute, DynamicSource } from './domain/definitions/dynamic';
-export { getIdentityFields, getPresenceFilter } from './domain/definitions/dynamic';
+export type {
+  DynamicAttribute,
+  DynamicDisplayLabel,
+  DynamicMetric,
+  DynamicMetricAgg,
+  DynamicMetricUnit,
+  DynamicSource,
+} from './domain/definitions/dynamic';
+export {
+  MAX_FIELD_PATH_LENGTH,
+  METRIC_AGGS,
+  METRIC_UNITS,
+  getIdentityCompositions,
+  getIdentityFields,
+  getPresenceFilter,
+} from './domain/definitions/dynamic';
 
 export type {
   Entity,
@@ -176,6 +197,8 @@ export interface IdentitySourceFields {
   requiresOneOf: string[];
   /** All field names used in EUID composition, deduplicated. */
   identitySourceFields: string[];
+  /** Other document fields the EUID evaluation reads; disjoint from `identitySourceFields`. */
+  evaluationSourceFields: string[];
 }
 
 export type { NonEcsTimelineDataRow } from './domain/euid/non_ecs_timeline_data';

@@ -1,0 +1,225 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { createHash } from 'crypto';
+import type { estypes } from '@elastic/elasticsearch';
+import { CORE_WEB_VITAL, type CoreWebVital } from '../../../common/core_web_vitals';
+import {
+  SESSIONS_HISTOGRAM_BUCKET_RATIO,
+  SESSIONS_FRUSTRATION_VALUES,
+  SESSIONS_JOURNEY_SIZE,
+  toPagePath,
+} from '../../../common/sessions';
+import { DEVICE_DESKTOP_LABEL, DEVICE_MOBILE_LABEL } from '../../../common/otel_source_fields';
+import type { SessionAttribute } from '../../../common/session_attribute_fields';
+import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
+import type { SessionDocument, SessionHistogram, WebVitalSamples } from './sessions_index';
+import { attributeColumn } from './summary_queries';
+
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
+export type EsqlRow = Record<string, estypes.FieldValue | estypes.FieldValue[]>;
+
+/** The rows of an ES|QL response, keyed by column name. */
+export const toEsqlRows = ({ columns, values }: estypes.EsqlEsqlResult): EsqlRow[] =>
+  values.map((row) => Object.fromEntries(columns.map(({ name }, index) => [name, row[index]])));
+
+const attributeOf = (row: EsqlRow, attribute: SessionAttribute): string | null =>
+  stringOrNull(row[attributeColumn(attribute)]);
+
+const MOBILE_DEVICE_LABELS: Record<string, string> = {
+  true: DEVICE_MOBILE_LABEL,
+  false: DEVICE_DESKTOP_LABEL,
+};
+
+/** The device model or type, else "Mobile" or "Desktop", as the Overview's device filter reads it. */
+const deviceOf = (row: EsqlRow): string | null =>
+  attributeOf(row, 'device') ?? MOBILE_DEVICE_LABELS[attributeOf(row, 'mobile') ?? ''] ?? null;
+
+/** Pages without repeats, from page URLs the summary query returns in first-view order. */
+const toJourney = (urls: string[]): string[] =>
+  urls.reduce<string[]>((journey, url) => {
+    const page = toPagePath(url);
+    return page !== null && journey.length < SESSIONS_JOURNEY_SIZE && !journey.includes(page)
+      ? [...journey, page]
+      : journey;
+  }, []);
+
+/** Up to `SESSIONS_FRUSTRATION_VALUES` distinct values, in the order of their signals. */
+const distinctCapped = (values: string[]): string[] =>
+  [...new Set(values)].slice(0, SESSIONS_FRUSTRATION_VALUES);
+
+const toFrustrationPages = (urls: string[]): string[] =>
+  distinctCapped(urls.flatMap((url) => toPagePath(url) ?? []));
+
+const byVital = <T>(valueOf: (vital: CoreWebVital) => T): Record<CoreWebVital, T> => ({
+  lcp: valueOf(CORE_WEB_VITAL.lcp),
+  inp: valueOf(CORE_WEB_VITAL.inp),
+  cls: valueOf(CORE_WEB_VITAL.cls),
+  fcp: valueOf(CORE_WEB_VITAL.fcp),
+  ttfb: valueOf(CORE_WEB_VITAL.ttfb),
+});
+
+const toWebVitalSamples = (row: EsqlRow, vital: CoreWebVital): WebVitalSamples => {
+  const samples = numberOr(row[`${vital}_samples`], 0);
+  const good = numberOr(row[`${vital}_good`], 0);
+  const upToNeedsImprovement = numberOr(row[`${vital}_up_to_needs_improvement`], 0);
+  return {
+    count: samples,
+    good,
+    needs_improvement: upToNeedsImprovement - good,
+    poor: samples - upToNeedsImprovement,
+  };
+};
+
+const LOG_BUCKET_RATIO = Math.log(SESSIONS_HISTOGRAM_BUCKET_RATIO);
+
+/**
+ * The bucket a sample falls in: the nearest power of the bucket ratio, to 4 significant digits,
+ * which keeps the stored values short. A sample that is not positive, like a CLS of 0, is its own.
+ */
+const bucketOf = (sample: number): number =>
+  sample > 0
+    ? Number(
+        (
+          SESSIONS_HISTOGRAM_BUCKET_RATIO ** Math.round(Math.log(sample) / LOG_BUCKET_RATIO)
+        ).toPrecision(4)
+      )
+    : sample;
+
+/**
+ * A session's samples as a histogram, `undefined` without any. A session that had more samples
+ * (`total`) than the summary keeps has its counts scaled up to them.
+ */
+export const toHistogram = (samples: unknown, total: number): SessionHistogram | undefined => {
+  const counts = new Map<number, number>();
+  (Array.isArray(samples) ? samples : [samples]).forEach((sample) => {
+    if (typeof sample === 'number' && Number.isFinite(sample)) {
+      const bucket = bucketOf(sample);
+      counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+    }
+  });
+  if (counts.size === 0) {
+    return undefined;
+  }
+  const buckets = [...counts].sort(([a], [b]) => a - b);
+  const kept = buckets.reduce((sum, [, bucketCount]) => sum + bucketCount, 0);
+  const scale = total > kept ? total / kept : 1;
+  return {
+    values: buckets.map(([value]) => value),
+    counts: buckets.map(([, bucketCount]) => Math.max(1, Math.round(bucketCount * scale))),
+  };
+};
+
+const withHistogram = (histogram: SessionHistogram | undefined) => (histogram ? { histogram } : {});
+
+/** Each vital's histogram, leaving out the vitals without samples. */
+const toVitalHistograms = (row: EsqlRow): SessionDocument['web_vital_histograms'] =>
+  Object.fromEntries(
+    Object.entries(
+      byVital((vital) => toHistogram(row[`${vital}_values`], numberOr(row[`${vital}_samples`], 0)))
+    ).filter(([, histogram]) => histogram !== undefined)
+  );
+
+/** The document id of a session: the same id can be reused by another application. */
+export const sessionDocumentId = (serviceName: string, sessionId: string): string =>
+  createHash('sha256')
+    .update(JSON.stringify([serviceName, sessionId]))
+    .digest('base64url');
+
+/** The lowercased values, without repeats, that a search of the summaries matches. */
+export const searchValues = (values: Array<string | null>): string[] => [
+  ...new Set(values.flatMap((value) => (value ? [value.toLowerCase()] : []))),
+];
+
+/** One summary per row of the summary query, with its journey, entry and exit page. */
+export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
+  rows.flatMap((row) => {
+    const serviceName = stringOrNull(row.service);
+    const sessionId = stringOrNull(row.session);
+    const startTime = stringOrNull(row.start_time);
+    const endTime = stringOrNull(row.end_time);
+    if (!serviceName || !sessionId || !startTime || !endTime) {
+      return [];
+    }
+    const journey = toJourney(stringsOf(row.pages));
+    const [lastUrl] = stringsOf(row.exit);
+    const lastPage = lastUrl ? toPagePath(lastUrl) : null;
+    const pageViewCount = numberOr(row.page_view_count, 0);
+    const durationMs = Math.max(0, Date.parse(endTime) - Date.parse(startTime));
+    const user = attributeOf(row, 'user');
+    const browser = attributeOf(row, 'browser');
+    const os = attributeOf(row, 'os');
+    const countryIso = attributeOf(row, 'countryIso');
+    const city = attributeOf(row, 'city');
+    const entryPage = journey[0] ?? lastPage;
+    // The exit page is the one viewed last, journey or not.
+    const exitPage = lastPage ?? journey[journey.length - 1] ?? null;
+
+    return [
+      {
+        session: { id: sessionId, sampling_rate: numberOr(row.sampling_rate, 1) },
+        service: { name: serviceName, version: attributeOf(row, 'appVersion') },
+        start_time: startTime,
+        end_time: endTime,
+        duration_ms: Number.isFinite(durationMs) ? durationMs : 0,
+        event_count: numberOr(row.event_count, 0),
+        page_view_count: pageViewCount,
+        page_load_count: numberOr(row.page_load_count, 0),
+        click_count: numberOr(row.click_count, 0),
+        js_error_count: numberOr(row.js_error_count, 0),
+        load_time: {
+          p75: numberOr(row.load_time_p75, null),
+          count: numberOr(row.load_time_samples, 0),
+          ...withHistogram(toHistogram(row.load_time_values, numberOr(row.load_time_samples, 0))),
+        },
+        rage_click_count: numberOr(row.rage_click_count, 0),
+        dead_click_count: numberOr(row.dead_click_count, 0),
+        error_click_count: numberOr(row.error_click_count, 0),
+        frustration_count: numberOr(row.frustration_count, 0),
+        frustration_targets: distinctCapped(stringsOf(row.frustration_targets)),
+        frustration_pages: toFrustrationPages(stringsOf(row.frustration_urls)),
+        http_request_count: numberOr(row.http_request_count, 0),
+        http_failed_request_count: numberOr(row.http_failed_request_count, 0),
+        http_request_duration: {
+          sum_ms: numberOr(row.http_request_duration_sum, 0) / NANOSECONDS_PER_MILLISECOND,
+          count: numberOr(row.http_timed_request_count, 0),
+        },
+        // Bounced when the visit never left the page it landed on: the pages it saw, not the
+        // page views, which a browser can report several of for one page. The journey is capped
+        // at the first URLs, so the exit page, which is not, has the last word. A session with no
+        // captured page isn't a bounce: there was none to leave.
+        bounced: journey.length === 1 && exitPage === entryPage,
+        has_replay: numberOr(row.replay_start_count, 0) > 0,
+        entry_page: entryPage,
+        exit_page: exitPage,
+        journey,
+        environment: attributeOf(row, 'environment'),
+        user: { key: user },
+        user_agent: {
+          browser,
+          browser_version: attributeOf(row, 'browserVersion'),
+          os,
+          device: deviceOf(row),
+        },
+        geo: { country_iso: countryIso, region: attributeOf(row, 'region'), city },
+        web_vitals: byVital((vital) => numberOr(row[`${vital}_p75`], null)),
+        web_vital_samples: byVital((vital) => toWebVitalSamples(row, vital)),
+        web_vital_histograms: toVitalHistograms(row),
+        search: searchValues([
+          sessionId,
+          user,
+          browser,
+          os,
+          countryIso,
+          city,
+          exitPage,
+          ...journey,
+        ]),
+      },
+    ];
+  });
