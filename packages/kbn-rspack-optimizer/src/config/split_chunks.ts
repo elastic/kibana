@@ -70,6 +70,21 @@ export const getSplitChunksCacheGroups = (): CacheGroups => ({
     reuseExistingChunk: true,
   },
 
+  // Canvas code is shared only by Canvas' own lazy chunks (application,
+  // arg_types, canvas_plugin_src, ...). `sharedPlugins` counts chunks, not
+  // plugins, so without this group those modules are hoisted into
+  // `shared-plugins`, which is preloaded on every page. `name: false` keeps
+  // the shared Canvas code in on-demand chunks that only load with Canvas.
+  canvasPlugin: {
+    test: /[\\/]plugins[\\/](?:private|shared)[\\/]canvas[\\/]/,
+    name: false,
+    chunks: 'async' as const,
+    priority: 36,
+    minChunks: 2,
+    minSize: 0,
+    reuseExistingChunk: true,
+  },
+
   // --- Vendor cache groups (highest priority among named groups) ---
   // Named vendor groups beat /plugins/ and /packages/ path matches so
   // node_modules never leak into those chunks. jquery is excluded here
