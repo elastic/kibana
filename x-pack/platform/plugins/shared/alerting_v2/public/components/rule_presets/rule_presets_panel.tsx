@@ -116,6 +116,7 @@ export const RulePresetsPanel: React.FC<RulePresetsPanelProps> = ({ onSelectPres
         </EuiFlexGroup>
       ) : isError ? (
         <EuiCallOut
+          announceOnMount
           color="danger"
           iconType="alert"
           title={
