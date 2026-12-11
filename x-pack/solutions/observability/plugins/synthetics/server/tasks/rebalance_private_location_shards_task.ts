@@ -20,6 +20,7 @@ import { getRecentlyActiveAgentIds } from '../synthetics_service/private_locatio
 import {
   isCheckinStale,
   planLocationRebalance,
+  RECOVERY_STABILITY_MS,
   STALE_DATA_MS,
 } from '../synthetics_service/private_location/plan_rebalance';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
@@ -31,6 +32,8 @@ import {
 } from '../telemetry/constants';
 import {
   buildRebalanceEvent,
+  classifyShardingError,
+  countNewlyRecoveryEligible,
   diffHealthyAgents,
   getRebalanceReason,
   hashLocationId,
@@ -39,6 +42,7 @@ import {
   summarizeDistribution,
 } from '../telemetry/sharding_telemetry';
 import type {
+  PrivateLocationRebalanceErrorStage,
   PrivateLocationRebalanceReason,
   PrivateLocationShardingMode,
 } from '../telemetry/types';
@@ -98,6 +102,8 @@ interface RebalanceTaskState extends Record<string, unknown> {
   shardingMode?: PrivateLocationShardingMode;
   /** Telemetry only: epoch ms of each location's last daily snapshot. */
   snapshotAt?: Record<string, number>;
+  /** Telemetry only: epoch ms of the previous rebalance run, to detect agents crossing RECOVERY_STABILITY_MS. */
+  lastRunAt?: number;
   /** Locations already reported as broken, so persistent faults are logged and reported once. */
   locationIssues?: Record<string, PrivateLocationRebalanceReason>;
 }
@@ -208,6 +214,7 @@ export class RebalancePrivateLocationShardsTask {
           nextSnapshotAt[location.id] = lastSnapshotAt;
         }
         let agentsTotal = 0;
+        let errorStage: PrivateLocationRebalanceErrorStage = 'get_agents';
         try {
           const agents = await getAgentInfo(this.serverSetup, location.agentPolicyId, signal);
 
@@ -273,6 +280,7 @@ export class RebalancePrivateLocationShardsTask {
 
           // Idempotent placement + diff-based writes: only monitors whose assigned
           // agent changed are rewritten; steady state performs zero writes.
+          errorStage = 'rebalance_writes';
           const result = await this.syntheticsMonitorClient.privateLocationAPI.rebalanceShards({
             location: {
               id: location.id,
@@ -304,13 +312,19 @@ export class RebalancePrivateLocationShardsTask {
             healthyAgentIds,
           });
           // `healthySince` is empty after an all-unhealthy run, so the diff can't see the return.
-          const recovered =
-            priorIssues[location.id] === 'no_healthy_agents'
-              ? healthyAgentIds.length
-              : recoveredByDiff;
+          const recoveredFromNoHealthyAgents = priorIssues[location.id] === 'no_healthy_agents';
+          const recovered = recoveredFromNoHealthyAgents ? healthyAgentIds.length : recoveredByDiff;
+          const newlyRecoveryEligible = countNewlyRecoveryEligible({
+            priorHealthySince,
+            agentPolicyId: location.agentPolicyId,
+            recoveryAgentIds,
+            priorRunAt: taskState.lastRunAt,
+            stabilityMs: RECOVERY_STABILITY_MS,
+          });
           const reason = getRebalanceReason({
-            evicted,
             recovered,
+            newlyRecoveryEligible,
+            recoveredFromNoHealthyAgents,
             monitorsFailedOver: result.failedOver,
             monitorsMoved: result.moved,
             moveFailures: result.failed,
@@ -350,6 +364,7 @@ export class RebalancePrivateLocationShardsTask {
               locationHash: hashLocationId(location.id),
               agentsTotal,
               agentsHealthy: healthyAgentIds.length,
+              agentsBrowserCapable: browserAgentIds.length,
               agentsWithCapacity: capacities.size,
               monitorsTotal: result.total,
               browserMonitors: result.browserMonitors,
@@ -371,6 +386,8 @@ export class RebalancePrivateLocationShardsTask {
               buildRebalanceEvent({
                 locationId: location.id,
                 reason: 'error',
+                errorStage,
+                errorCode: classifyShardingError(e),
                 stackVersion,
                 durationMs: Date.now() - locationStartedAt,
                 counts: { agentsTotal },
@@ -386,6 +403,7 @@ export class RebalancePrivateLocationShardsTask {
           healthySince: nextHealthySince,
           ...PIN_DRAIN_RESET,
           shardingMode: mode,
+          lastRunAt: now,
           locationIssues: nextIssues,
           snapshotAt: nextSnapshotAt,
         }),
@@ -530,19 +548,21 @@ export class RebalancePrivateLocationShardsTask {
       );
     }
 
-    reportShardingEvent(
-      this.serverSetup.telemetry,
-      this.serverSetup.logger,
-      PL_SHARDING_STATE_EVENT_TYPE,
-      {
-        event: 'pin_drain',
-        mode,
-        pinsCleared: cleared,
-        pinsFailed: failed,
-        drainAttempt: attemptsSoFar + 1,
-        stackVersion: this.serverSetup.stackVersion,
-      }
-    );
+    if (cleared > 0 || failed > 0) {
+      reportShardingEvent(
+        this.serverSetup.telemetry,
+        this.serverSetup.logger,
+        PL_SHARDING_STATE_EVENT_TYPE,
+        {
+          event: 'pin_drain',
+          mode,
+          pinsCleared: cleared,
+          pinsFailed: failed,
+          drainAttempt: attemptsSoFar + 1,
+          stackVersion: this.serverSetup.stackVersion,
+        }
+      );
+    }
 
     const live = await this.returnedState(taskInstance);
     if (!wasSwitchOn && isRebalancePrivateLocationShardsEnabled({ state: live })) {
