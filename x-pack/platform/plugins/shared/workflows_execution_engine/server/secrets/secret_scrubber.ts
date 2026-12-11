@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { types } from 'util';
 import { SECRET_VALUE_MIN_LENGTH } from '@kbn/secrets';
 import type { SerializedError } from '@kbn/workflows';
 import { getSecretForms } from './secret_forms';
@@ -39,8 +40,9 @@ export interface SecretScrubber {
   scrubText(text: string): string;
   /**
    * Returns a copy of a JSON-like value with every string, key and number that is a value
-   * scrubbed. Throws `SecretScrubbingError` for what it cannot check: a circular or very deep
-   * structure, a function, or data that is not plain, such as binary data.
+   * scrubbed. Checks `Uint8Array` (including `Buffer`) through its UTF-8 and base64 views and
+   * throws `SecretScrubbingError` if a secret matches, or for anything else it cannot check:
+   * a circular or very deep structure, a function, or other non-plain data.
    */
   scrub(value: unknown): unknown;
   /** Like `scrub` for a record, which keeps its type. */
@@ -59,6 +61,8 @@ const isPlainRecord = (value: object): value is Record<string, unknown> => {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
+
+const isByteArray = (value: unknown): value is Uint8Array => types.isUint8Array(value);
 
 /**
  * Most text holds no value, and a regular expression that ignores case is slow. Looking for the
@@ -135,6 +139,20 @@ export const createSecretScrubber = (): SecretScrubber => {
     return found.length === 0 ? text : replaceForms({ text, forms: found, maskByLowerCase });
   };
 
+  const hasSecretText = (text: string): boolean =>
+    forms.length > 0 && text.length >= SECRET_VALUE_MIN_LENGTH && findForms(forms, text).length > 0;
+
+  // Byte arrays (e.g. from `base64_decode_bytes` or binary responses) are checked through their
+  // UTF-8 and base64 views rather than replaced in place, because masking would corrupt binary
+  // payloads. A byte array that holds a secret fails closed.
+  const scrubBytes = (value: Uint8Array): Uint8Array => {
+    const view = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    if (hasSecretText(view.toString('utf8')) || hasSecretText(view.toString('base64'))) {
+      throw new SecretScrubbingError('binary data contains a secret');
+    }
+    return Buffer.isBuffer(value) ? Buffer.from(view) : new Uint8Array(view);
+  };
+
   // A number is scrubbed as the text it prints as, and kept as a number if nothing changes.
   const scrubNumber = (value: number | bigint): number | bigint | string => {
     const scrubbed = scrubText(String(value));
@@ -159,6 +177,9 @@ export const createSecretScrubber = (): SecretScrubber => {
     }
     if (typeof value !== 'object') {
       throw new SecretScrubbingError(`a value of type ${typeof value} cannot be checked`);
+    }
+    if (isByteArray(value)) {
+      return scrubBytes(value);
     }
     if (ancestors.includes(value)) {
       throw new SecretScrubbingError('the structure refers to itself');

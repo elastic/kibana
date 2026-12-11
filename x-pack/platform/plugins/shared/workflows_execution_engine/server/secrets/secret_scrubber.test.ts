@@ -109,8 +109,34 @@ describe('createSecretScrubber', () => {
       expect(value).toEqual({ a: KEY });
     });
 
+    it('checks Uint8Array and Buffer via UTF-8 and base64 views, copying clean bytes and refusing secrets', () => {
+      const scrubber = createScrubber();
+      const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const cleanBuffer = Buffer.from('plain binary payload');
+      // Only the slice [offset, end) should be inspected and copied, not adjacent backing bytes.
+      const backing = Buffer.concat([Buffer.from(KEY), Buffer.from('clean')]);
+      const cleanSlice = new Uint8Array(backing.buffer, backing.byteOffset + KEY.length, 5);
+
+      const scrubbedBytes = scrubber.scrub(pngBytes);
+      const scrubbedBuffer = scrubber.scrub(cleanBuffer);
+      const scrubbedSlice = scrubber.scrub(cleanSlice);
+
+      expect(scrubbedBytes).toEqual(pngBytes);
+      expect(scrubbedBytes).not.toBe(pngBytes);
+      expect(Buffer.isBuffer(scrubbedBuffer)).toBe(true);
+      expect(scrubbedBuffer).toEqual(cleanBuffer);
+      expect(scrubbedBuffer).not.toBe(cleanBuffer);
+      expect(scrubbedSlice).toEqual(new Uint8Array(Buffer.from('clean')));
+
+      const offsetSecret = new Uint8Array([0xff, ...Buffer.from(KEY), 0xfe]);
+      const base64Secret = new Uint8Array(Buffer.from(Buffer.from(KEY).toString('base64')));
+      expect(() => scrubber.scrub(Buffer.from(KEY))).toThrow(SecretScrubbingError);
+      expect(() => scrubber.scrub(offsetSecret)).toThrow(SecretScrubbingError);
+      expect(() => scrubber.scrub(base64Secret)).toThrow(SecretScrubbingError);
+    });
+
     it.each([
-      ['binary data', Buffer.from(KEY)],
+      ['an ArrayBuffer', new ArrayBuffer(8)],
       ['a map', new Map([['k', KEY]])],
       ['an instance of a class', new (class Token {})()],
       ['an error', new Error(KEY)],

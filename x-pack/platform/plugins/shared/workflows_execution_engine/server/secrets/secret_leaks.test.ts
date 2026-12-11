@@ -391,6 +391,29 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       // A structure that refers to itself is also refused by the check of the size of the output.
       expect(sinks).toMatch(/could not be checked for secrets|exceeded the 10 MB size limit/);
     });
+
+    it('allows clean base64_decode_bytes steps alongside secrets, and fails closed if the bytes contain a secret', async () => {
+      const decodeStep: WorkflowYaml['steps'][number] = {
+        name: 'decode',
+        type: 'data.set',
+        with: { payload: '${{ consts.encoded | base64_decode_bytes }}' },
+      };
+
+      const cleanRun = await runWorkflowWith({
+        steps: [callWithKey('call'), decodeStep],
+        extra: { consts: { encoded: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') } },
+      });
+      expectNoLeaks(cleanRun.sinks);
+      expect(cleanRun.sinks).not.toContain('could not be checked for secrets');
+
+      jest.clearAllMocks();
+      const secretRun = await runWorkflowWith({
+        steps: [callWithKey('call'), decodeStep],
+        extra: { consts: { encoded: Buffer.from(KEY).toString('base64') } },
+      });
+      expectNoLeaks(secretRun.sinks);
+      expect(secretRun.sinks).toContain('could not be checked for secrets');
+    });
   });
 
   describe('when other steps use the result', () => {

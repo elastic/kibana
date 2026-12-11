@@ -31,8 +31,10 @@ The forms found are listed in `secret_forms.ts`: raw, other Unicode normal forms
 base64 (three alignments, URL-safe), hex, JSON, HTML and XML text, and a number written as one.
 Matching ignores case.
 
-A value that cannot be checked (binary data, a class instance, a structure that refers to itself)
-fails the step, and a log event that cannot be checked is dropped.
+Byte arrays (`Uint8Array` / `Buffer`, such as from `base64_decode_bytes`) are checked through their
+UTF-8 and base64 views and fail the step if a secret matches, rather than being masked in place.
+Any other value that cannot be checked (a class instance, another binary view, a structure that
+refers to itself) fails the step, and a log event that cannot be checked is dropped.
 
 `secret_leaks.test.ts` runs whole workflows against a service that sends the value back in every
 form, in the output, in a failure and in a thrown error, and looks for the value in everything the
@@ -49,8 +51,9 @@ fails when the scrubber starts to find one.
 
 1. **A service that changes the value.** Not found: a hash, the value reversed, a part of it, split
    across fields, with a character added, as HTML numeric entities, in hex with separators, encoded
-   twice. A key with several lines is found whole, but not one line of it, or indented.
-   Finding a part or a line needs window matching, which was left out to stay simple.
+   twice, or compressed / non-UTF-8 binary encodings inside a byte array. A key with several lines
+   is found whole, but not one line of it, or indented. Finding a part or a line needs window
+   matching, which was left out to stay simple.
 2. **Anything that leaves through the request itself.** An editor can send a secret to any URL the
    server reaches, including a Kibana API that stores it, or to a service that returns it changed
    (1). Any workflow editor of a space can use every secret of the space. Who may use which secret
