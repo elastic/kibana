@@ -169,9 +169,11 @@ const createService = (
     bulkCreate: jest.fn(),
   };
   const getAttachmentsClient = jest.fn().mockResolvedValue(attachmentsClient);
+  const conversationExists = jest.fn().mockResolvedValue(true);
   const resolveUser = jest.fn().mockResolvedValue(analyst('decider'));
   return {
     getAttachmentsClient,
+    conversationExists,
     resolveUser,
     esClient,
     service: new ProposalsService({
@@ -181,6 +183,7 @@ const createService = (
       analytics,
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
+      conversationExists,
       resolveUser,
     }),
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
@@ -2286,6 +2289,19 @@ describe('ProposalsService', () => {
   });
 
   describe('clone', () => {
+    it('refuses to re-offer a failed action whose conversation was deleted, creating no retry', async () => {
+      const storage = createStorage(baseDocument({ decision: 'approved', status: 'failed' }));
+      const { service, conversationExists, attachmentsClient } = createService(storage);
+      conversationExists.mockResolvedValue(false);
+
+      await expect(
+        service.clone({ id: 'proposal-1', executionError: 'rule API rejected it' }, SPACE_ID, request)
+      ).rejects.toThrow(/conversation was deleted.*rule API rejected it/);
+
+      expect(storage.index).not.toHaveBeenCalled();
+      expect(attachmentsClient.create).not.toHaveBeenCalled();
+    });
+
     it('inherits the origin, so a retry stays in the queue that raised it', async () => {
       const storage = createStorage(
         baseDocument({ origin: 'nightshift', decision: 'approved', status: 'failed' })
