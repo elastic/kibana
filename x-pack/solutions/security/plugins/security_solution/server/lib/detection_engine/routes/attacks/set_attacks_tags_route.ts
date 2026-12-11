@@ -25,7 +25,7 @@ import {
   MAX_TAGS_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
 import { updateAlertsTags } from '../common/operations/update_alerts_tags';
-import { prefetchChangedListFieldIds } from '../common/operations/prefetch_previous_statuses';
+import { prefetchChangedListFieldIds } from '../common/operations/prefetch_changed_list_fields';
 import { validateAlertTagsArrays } from '../common/validators/validate_alert_arrays';
 import { getAttackAlertsIndex } from '../common/index_patterns/get_attack_alerts_index';
 import { executeCascadeListField } from './cascade_list_field_helpers';

@@ -104,7 +104,30 @@ describe('Sentry', () => {
       expect(mockClient.get).toHaveBeenCalledWith(
         'https://sentry.io/api/0/organizations/my-org/issues/123/'
       );
-      expect(result).toEqual(expect.objectContaining({ id: '123', title: 'TypeError' }));
+      expect(result).toEqual(
+        expect.objectContaining({ found: true, id: '123', title: 'TypeError' })
+      );
+    });
+
+    it('should return found: false when Sentry has no such issue', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 404, data: { detail: 'Not found' } },
+      });
+
+      await expect(
+        Sentry.actions.getIssue.handler(mockContext, { issueId: '999' })
+      ).resolves.toEqual({ found: false, issueId: '999' });
+    });
+
+    it('should throw for other error statuses', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 401, data: { detail: 'Invalid token' } },
+        message: 'Request failed',
+      });
+
+      await expect(
+        Sentry.actions.getIssue.handler(mockContext, { issueId: '123' })
+      ).rejects.toThrow('Sentry getIssue failed (status 401): Invalid token');
     });
 
     it('should URL-encode an issue ID containing reserved characters', async () => {

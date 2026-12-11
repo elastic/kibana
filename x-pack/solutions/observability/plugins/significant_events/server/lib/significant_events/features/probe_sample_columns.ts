@@ -8,7 +8,8 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { esql } from '@elastic/esql';
-import { getEsqlColumnSchema, type EsqlColumnSchema } from '@kbn/ai-tools';
+import { esqlTimeRange, getEsqlColumnSchema, type EsqlColumnSchema } from '@kbn/ai-tools';
+import type { OnboardingBlockerCode } from '@kbn/significant-events-schema';
 import { SOURCE_TIMESTAMP_FIELD, getTimestampColumnProblem } from '@kbn/nightshift-shared';
 import { parseError } from '../../streams/parse_error';
 import { isIndexNotFoundError } from '../latest_source_query';
@@ -25,7 +26,7 @@ export const withSamplingErrorContext = async <T>(
     // Missing data is the caller's input, not a sampling failure.
     if (isIndexNotFoundError(err)) {
       throw new StatusError(
-        `There are no documents to sample: an index behind [${index}] does not exist yet.`,
+        `There are no documents to sample: an index behind [${index}] does not exist.`,
         400
       );
     }
@@ -36,7 +37,7 @@ export const withSamplingErrorContext = async <T>(
 export type SampleColumnsProbe =
   | { kind: 'supported'; columns: EsqlColumnSchema[] | undefined }
   | { kind: 'empty' }
-  | { kind: 'unsupported'; problem: string };
+  | { kind: 'unsupported'; code: OnboardingBlockerCode; problem: string };
 
 interface ProbeSampleColumnsParams {
   esClient: ElasticsearchClient;
@@ -77,9 +78,18 @@ const probeColumns = async ({
     });
   } catch (error) {
     const { type, message } = parseError(error);
+    // Before the generic refusal: a missing index is also a `verification_exception`.
+    if (isIndexNotFoundError(error)) {
+      return {
+        kind: 'unsupported',
+        code: 'index_not_found',
+        problem: `An index behind [${index}] does not exist.`,
+      };
+    }
     if (type === 'verification_exception') {
       return {
         kind: 'unsupported',
+        code: 'invalid_query',
         problem: `Elasticsearch rejects the query behind [${index}]: ${message}`,
       };
     }
@@ -101,8 +111,15 @@ const probeColumns = async ({
   const fullColumns = await getEsqlColumnSchema({ esClient, index, signal });
   // An empty schema alone is not enough: an index that holds documents but maps no field
   // reports it too, and that one is an invalid source.
-  if (fullColumns.length === 0 && !(await hasAnyDocument({ esClient, index, signal }))) {
-    return { kind: 'empty' };
+  if (fullColumns.length === 0) {
+    const documents = await probeDocuments({ esClient, index, signal });
+    if (documents === 'none') {
+      return { kind: 'empty' };
+    }
+    if (documents === 'unknown') {
+      logger.warn(`No cluster answered behind [${index}], sampling without the column probe`);
+      return { kind: 'supported', columns: undefined };
+    }
   }
   // Normally a refusal: the source has data but no usable @timestamp. It passes only when an
   // index was created between the two probes, and then these columns carry the entity fields
@@ -113,24 +130,38 @@ const probeColumns = async ({
 const checkTimestampColumn = (index: string, columns: EsqlColumnSchema[]): SampleColumnsProbe => {
   const problem = getTimestampColumnProblem(columns);
   return problem
-    ? { kind: 'unsupported', problem: `Cannot sample [${index}]: ${problem}` }
+    ? {
+        kind: 'unsupported',
+        code: 'invalid_timestamp',
+        problem: `Cannot sample [${index}]: ${problem}`,
+      }
     : { kind: 'supported', columns };
 };
 
-/** One cheap `LIMIT 1` count: tells a view with no data yet apart from one that has documents. */
-const hasAnyDocument = async ({
+type DocumentPresence = 'none' | 'some' | 'unknown';
+
+/** A zero counts even on a partial answer; `unknown` is the empty answer of a query no cluster served. */
+export const probeDocuments = async ({
   esClient,
   index,
+  range,
   signal,
 }: {
   esClient: ElasticsearchClient;
   index: string;
+  range?: { start: number; end: number };
   signal: AbortSignal;
-}): Promise<boolean> => {
+}): Promise<DocumentPresence> => {
+  const source = range
+    ? esql.from([index]).where`${esqlTimeRange(range.start, range.end)}`
+    : esql.from([index]);
   const response = (await esClient.esql.query(
-    { query: esql.from([index]).limit(1).pipe`STATS total = COUNT(*)`.print('basic') },
+    { query: source.limit(1).pipe`STATS total = COUNT(*)`.print('basic') },
     { signal }
   )) as unknown as { values: unknown[][] };
   const total = response.values[0]?.[0];
-  return typeof total === 'number' && total > 0;
+  if (typeof total !== 'number') {
+    return 'unknown';
+  }
+  return total > 0 ? 'some' : 'none';
 };

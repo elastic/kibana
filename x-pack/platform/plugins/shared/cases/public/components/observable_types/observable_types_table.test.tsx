@@ -224,7 +224,9 @@ describe('ObservableTypesTable', () => {
       screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
     );
     await userEvent.type(
-      screen.getByTestId(`observable-type-path-input-${OBSERVABLE_TYPE_AGENT_ID.key}`),
+      within(
+        screen.getByTestId(`observable-type-path-input-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      ).getByRole('combobox'),
       'host.id{Enter}'
     );
 

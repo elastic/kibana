@@ -13,11 +13,12 @@ import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import { buildEsQuery } from '@kbn/es-query';
 import { getTime } from '@kbn/data-plugin/common';
 import { registerGetSourceInfoRoute } from './get_source_info';
-import { esqlRouteRequestCounter } from '../metrics';
+import { recordRouteFailure } from '../metrics';
 
 jest.mock('../metrics', () => ({
   ...jest.requireActual('../metrics'),
-  esqlRouteRequestCounter: { add: jest.fn() },
+  recordRouteSuccess: jest.fn(),
+  recordRouteFailure: jest.fn(),
 }));
 
 jest.mock('@kbn/esql-utils', () => ({
@@ -253,12 +254,7 @@ describe('registerGetSourceInfoRoute', () => {
       body: { columns: [], error: { statusCode: 400, message: 'Unknown index [lo]' } },
     });
     // The metric records the status actually returned, and why the query failed.
-    expect(esqlRouteRequestCounter.add).toHaveBeenCalledWith(1, {
-      route: 'source_info',
-      outcome: 'failure',
-      'http.response.status_code': 200,
-      'error.type': '400',
-    });
+    expect(recordRouteFailure).toHaveBeenCalledWith('source_info', 200, { 'error.type': '400' });
     expect(response.customError).not.toHaveBeenCalled();
     expect(errorLogger.error).not.toHaveBeenCalled();
   });
@@ -276,12 +272,7 @@ describe('registerGetSourceInfoRoute', () => {
       statusCode: 403,
       body: { message: 'unauthorized' },
     });
-    expect(esqlRouteRequestCounter.add).toHaveBeenCalledWith(1, {
-      route: 'source_info',
-      outcome: 'failure',
-      'http.response.status_code': 403,
-      'error.type': '403',
-    });
+    expect(recordRouteFailure).toHaveBeenCalledWith('source_info', 403, { 'error.type': '403' });
     expect(response.ok).not.toHaveBeenCalled();
   });
 });

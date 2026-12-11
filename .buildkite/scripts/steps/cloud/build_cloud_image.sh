@@ -3,10 +3,13 @@
 set -euo pipefail
 
 source .buildkite/scripts/common/util.sh
+source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
 .buildkite/scripts/bootstrap.sh
 
 export KBN_NP_PLUGINS_BUILT=true
+
+load_cdn_config
 
 VERSION="$(jq -r '.version' package.json)-SNAPSHOT"
 BUILD_OUTPUT_IMAGE="docker.elastic.co/kibana-ci/kibana-cloud:$VERSION-$GIT_COMMIT"
@@ -18,17 +21,20 @@ set +e
 DISTRIBUTION_EXISTS=$(docker manifest inspect $KIBANA_CLOUD_IMAGE &> /dev/null; echo $?)
 set -e
 
-if  [ $DISTRIBUTION_EXISTS -eq 0 ]; then
-  echo "Distribution already exists, skipping build"
+# ECH deployments may serve static assets from the CDN (server.cdn.url), so the image is only reusable with its CDN assets
+if [ $DISTRIBUTION_EXISTS -eq 0 ] && cdn_assets_ready; then
+  echo "Distribution and CDN assets already exist, skipping build"
 else
   node scripts/build \
     --cloud \
-    --skip-cdn-assets \
     --skip-docker-contexts \
     --skip-docker-image-archive \
     --tar-zstd \
     --docker-tag-qualifier="$GIT_COMMIT"
   retag_and_push_image "$BUILD_OUTPUT_IMAGE" "$KIBANA_CLOUD_IMAGE"
+
+  echo "--- Upload CDN assets"
+  upload_cdn_assets "target/kibana-$VERSION-cdn-assets.tar.gz"
 fi
 
 cat <<EOF | buildkite-agent annotate --style "info" --context kibana-cloud-image

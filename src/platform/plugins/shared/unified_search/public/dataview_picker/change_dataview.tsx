@@ -27,7 +27,6 @@ import {
   EuiTextTruncate,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinBreakpoints,
   htmlIdGenerator,
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -116,13 +115,10 @@ export function ChangeDataView({
   const kibana = useKibana<IUnifiedSearchPluginServices>();
   const { application, data, dataViews, dataViewEditor } = kibana.services;
 
-  const isMobile = useIsWithinBreakpoints(['xs']);
-
   const styles = changeDataViewStyles({
     fullWidth: trigger.fullWidth,
     dataViewsList,
     theme: euiTheme,
-    isMobile,
   });
 
   // Create a reusable id to ensure search input is the first focused item in the popover even though it's not the first item
