@@ -7,7 +7,6 @@
 
 import type { PrivateLocationAttributes } from '../../runtime_types/private_locations';
 import { buildPackagePolicyLinks, inspectSyntheticsMonitorRoute } from './inspect_monitor';
-import { ELASTIC_MANAGED_LOCATIONS_DISABLED } from './project_monitor/add_monitor_project';
 
 const makePrivateLocation = (
   overrides: Partial<PrivateLocationAttributes> = {}
@@ -208,9 +207,11 @@ describe('inspectSyntheticsMonitorRoute', () => {
   const buildRouteContext = ({
     locations,
     elasticManagedLocationsEnabled,
+    canSave = true,
   }: {
     locations: Array<{ id: string; label: string; isServiceManaged: boolean }>;
     elasticManagedLocationsEnabled: boolean;
+    canSave?: boolean;
   }) => {
     const inspectMonitor = jest.fn().mockResolvedValue({
       publicConfigs: null,
@@ -252,7 +253,7 @@ describe('inspectSyntheticsMonitorRoute', () => {
         coreStart: {
           capabilities: {
             resolveCapabilities: jest.fn().mockResolvedValue({
-              uptime: { elasticManagedLocationsEnabled, save: true },
+              uptime: { elasticManagedLocationsEnabled, save: canSave },
             }),
           },
         },
@@ -267,19 +268,31 @@ describe('inspectSyntheticsMonitorRoute', () => {
     return { routeContext, inspectMonitor, response };
   };
 
-  it('returns 403 when inspecting a service-managed location without elasticManagedLocationsEnabled', async () => {
-    const { routeContext, inspectMonitor, response } = buildRouteContext({
-      locations: [{ id: 'us_east', label: 'US East', isServiceManaged: true }],
-      elasticManagedLocationsEnabled: false,
-    });
+  it.each([
+    { role: 'Read', canSave: false },
+    { role: 'minimal_all', canSave: true },
+  ])(
+    'allows $role users to inspect managed locations without the sub-feature',
+    async ({ canSave }) => {
+      const { routeContext, inspectMonitor, response } = buildRouteContext({
+        locations: [{ id: 'us_east', label: 'US East', isServiceManaged: true }],
+        elasticManagedLocationsEnabled: false,
+        canSave,
+      });
 
-    await inspectSyntheticsMonitorRoute().handler(routeContext as any);
+      await inspectSyntheticsMonitorRoute().handler(routeContext as any);
 
-    expect(response.forbidden).toHaveBeenCalledWith({
-      body: { message: ELASTIC_MANAGED_LOCATIONS_DISABLED },
-    });
-    expect(inspectMonitor).not.toHaveBeenCalled();
-  });
+      expect(response.forbidden).not.toHaveBeenCalled();
+      expect(response.ok).toHaveBeenCalledTimes(1);
+      expect(inspectMonitor).toHaveBeenCalledWith(
+        expect.objectContaining({ monitor: expect.objectContaining({ type: 'http' }) }),
+        [],
+        'default',
+        true,
+        canSave
+      );
+    }
+  );
 
   it('allows inspecting a private-location-only monitor without elasticManagedLocationsEnabled', async () => {
     const { routeContext, inspectMonitor, response } = buildRouteContext({
