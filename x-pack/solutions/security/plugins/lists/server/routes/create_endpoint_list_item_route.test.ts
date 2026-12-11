@@ -27,7 +27,7 @@ describe('createEndpointListItemRoute', () => {
     const router = {
       versioned: {
         post: () => ({
-          addVersion: (_: unknown, routeHandler: typeof handler) => {
+          addVersion: (_: unknown, routeHandler: typeof handler): void => {
             handler = routeHandler;
           },
         }),
@@ -36,7 +36,7 @@ describe('createEndpointListItemRoute', () => {
     createEndpointListItemRoute(router);
   });
 
-  const callRoute = () => {
+  const callRoute = (): Promise<unknown> => {
     const context = {
       lists: Promise.resolve({
         getExceptionListClient: () => ({
@@ -74,7 +74,7 @@ describe('createEndpointListItemRoute', () => {
     });
     expect(createEndpointListItem).not.toHaveBeenCalled();
     expect(response.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
-    const { body } = response.custom.mock.calls[0][0];
+    const [[{ body }]] = response.custom.mock.calls;
     expect(JSON.parse(body.toString()).message).toEqual(
       'exception list item id: "shared-item-id" already exists'
     );
