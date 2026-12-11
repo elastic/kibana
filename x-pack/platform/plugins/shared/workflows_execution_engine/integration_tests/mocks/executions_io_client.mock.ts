@@ -5,40 +5,56 @@
  * 2.0.
  */
 
-import type { JsonObject } from '@kbn/utility-types';
+import type { JsonObject, JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowStepExecution } from '@kbn/workflows';
-import { executionIoId } from '@kbn/workflows/server';
-import type { StepExecutionRepositoryMock } from './step_execution_repository.mock';
+import type { ExecutionIoType } from '@kbn/workflows/server';
+import { executionIoId, parseExecutionIoId } from '@kbn/workflows/server';
 import type {
-  ExecutionIoCreateDocument,
-  ExecutionsIoBulkCreateRequest,
   ExecutionsIoClient,
   GetExecutionsIoByIdsOptions,
 } from '../../server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { EsExecutionIo } from '../../server/repositories/data_access_layer/implementations/executions_io/types';
 import type {
   BulkItemResponse,
+  BulkRequestOptions,
   BulkResponse,
   GetExecutionsByIdsResponse,
 } from '../../server/repositories/data_access_layer/types';
 
 const IO_INDEX = 'workflows-executions-io';
 
+export interface InMemoryExecutionsIoClientOptions {
+  /**
+   * Step docs to mirror IO onto for assertion compatibility (nightshift / older suites).
+   * Mirroring is skipped when {@link shouldMirrorToStep} returns false.
+   */
+  stepExecutions?: Map<string, EsWorkflowStepExecution>;
+  /** When false, do not project IO values onto step docs (e.g. heap suites). Default true. */
+  shouldMirrorToStep?: () => boolean;
+}
+
 /**
  * In-memory executions IO client for integration tests.
- * An existing id is overwritten, matching {@link ExecutionsIoClient.bulkCreate}.
- * Stored values are also copied onto the step execution record so existing
- * assertions can keep reading `input` and `output` from there.
+ * An existing id is overwritten, matching stream upserts.
+ * Optionally mirrors values onto step docs so `step.output` / `step.input` still work.
  */
 export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
   private readonly documents = new Map<string, EsExecutionIo>();
+  private readonly stepExecutions: Map<string, EsWorkflowStepExecution> | undefined;
+  private readonly shouldMirrorToStep: () => boolean;
 
-  constructor(private readonly stepExecutions: StepExecutionRepositoryMock) {
-    stepExecutions.setIoProjection((step) => this.project(step));
+  constructor(options: InMemoryExecutionsIoClientOptions = {}) {
+    this.stepExecutions = options.stepExecutions;
+    this.shouldMirrorToStep = options.shouldMirrorToStep ?? (() => true);
   }
 
   public clear(): void {
     this.documents.clear();
+  }
+
+  /** Sync read of a stored IO value (assertion helper). */
+  public getValue(type: ExecutionIoType, executionId: string): JsonValue | null | undefined {
+    return this.documents.get(executionIoId(type, executionId))?.value;
   }
 
   public async getByIds(
@@ -52,7 +68,7 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
     const items: GetExecutionsByIdsResponse<EsExecutionIo>['items'] = [];
     const missing: string[] = [];
     for (const id of ids) {
-      const document = projectSource(this.documents.get(id), options?.sourceIncludes);
+      const document = projectSource(this.documents.get(id), options?.sourceIncludes?.map(String));
       if (document) {
         items.push({ document, index: IO_INDEX, seqNo: 1, primaryTerm: 1 });
       } else {
@@ -62,73 +78,71 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
     return { items, missing };
   }
 
-  public async bulkCreate(request: ExecutionsIoBulkCreateRequest): Promise<BulkResponse> {
-    if (request.documents.length === 0) {
+  public async bulk(request: BulkRequestOptions<EsExecutionIo>): Promise<BulkResponse> {
+    if (request.items.length === 0) {
       return { items: [], errors: false };
     }
 
-    const timestamp = new Date().toISOString();
-    const items: BulkItemResponse[] = [];
-    for (const document of request.documents) {
-      items.push(this.createOne(document, timestamp));
-    }
+    const items: BulkItemResponse[] = request.items.map((item) => {
+      if (!('document' in item) || !item.document?.id) {
+        return {
+          id: '',
+          index: '',
+          error: { type: 'illegal_argument_exception', reason: 'document id required' },
+        };
+      }
+      return this.upsertOne(item.document as EsExecutionIo);
+    });
     return { items, errors: items.some((item) => item.error !== undefined) };
   }
 
-  private createOne(document: ExecutionIoCreateDocument, timestamp: string): BulkItemResponse {
-    const id = executionIoId(document.type, document.executionId);
-    if (this.documents.has(id)) {
-      // Same overwrite as ExecutionsIoDataClient.bulkCreate.
-      // https://github.com/elastic/security-team/issues/20687
-      return this.updateOne(document);
-    }
-
+  private upsertOne(document: EsExecutionIo): BulkItemResponse {
+    const id = document.id || executionIoId(document.type, document.executionId);
+    const existed = this.documents.has(id);
     const stored: EsExecutionIo = {
       ...document,
       id,
-      '@timestamp': document['@timestamp'] || timestamp,
+      '@timestamp': document['@timestamp'] || new Date().toISOString(),
     };
     this.documents.set(id, stored);
-    this.projectStep(document.executionId);
-    return { id, index: IO_INDEX, seqNo: 1, primaryTerm: 1, result: 'created' };
+    this.mirrorToStep(stored);
+    return {
+      id,
+      index: IO_INDEX,
+      seqNo: 1,
+      primaryTerm: 1,
+      result: existed ? 'updated' : 'created',
+    };
   }
 
-  private updateOne(document: ExecutionIoCreateDocument): BulkItemResponse {
-    const id = executionIoId(document.type, document.executionId);
-    const existing = this.documents.get(id);
-    if (!existing) {
-      return {
-        id,
-        index: '',
-        error: { type: 'document_missing_exception', reason: 'document not found' },
-      };
+  /**
+   * Re-apply stored IO onto a step doc. Call after step upserts so payloads
+   * still appear when the engine wrote IO before the step document existed.
+   */
+  public mirrorExistingForStep(executionId: string): void {
+    if (!this.stepExecutions || !this.shouldMirrorToStep()) {
+      return;
     }
-
-    this.documents.set(id, {
-      ...existing,
-      value: document.value,
-      size: document.size,
-    });
-    this.projectStep(document.executionId);
-    return { id, index: IO_INDEX, seqNo: 1, primaryTerm: 1, result: 'updated' };
-  }
-
-  private projectStep(executionId: string): void {
-    const step = this.stepExecutions.stepExecutions.get(executionId);
-    if (step) {
-      this.project(step);
+    const step = this.stepExecutions.get(executionId);
+    if (!step) {
+      return;
     }
-  }
-
-  private project(step: EsWorkflowStepExecution): void {
-    const input = this.documents.get(executionIoId('input', step.id));
-    const output = this.documents.get(executionIoId('output', step.id));
-    if (input && input.value != null) {
+    const input = this.documents.get(executionIoId('input', executionId));
+    if (input) {
       step.input = input.value;
     }
+    const output = this.documents.get(executionIoId('output', executionId));
     if (output) {
-      step.output = output.value ?? null;
+      step.output = output.value;
     }
+  }
+
+  private mirrorToStep(document: EsExecutionIo): void {
+    const parsed = parseExecutionIoId(document.id);
+    if (!parsed) {
+      return;
+    }
+    this.mirrorExistingForStep(parsed.executionId);
   }
 }
 

@@ -64,6 +64,7 @@ describe('createAwaitExecutionsStepDefinition', () => {
   let executions: EsWorkflowExecution[];
   let dependencies: AwaitExecutionsStepDependencies;
   let readBatch: jest.Mock;
+  let getByIds: jest.Mock;
   let innerStepIdsByStep: Record<string, string[]>;
   let stepExecutions: StepExecutionMetadata[];
   let stepOutputs: Record<string, JsonValue>;
@@ -113,6 +114,7 @@ describe('createAwaitExecutionsStepDefinition', () => {
           ])
         )
     );
+    getByIds = jest.fn().mockResolvedValue({ items: [], missing: [] });
 
     const readExecutions = async (ids: string[]) =>
       new Map(
@@ -135,6 +137,9 @@ describe('createAwaitExecutionsStepDefinition', () => {
       stepExecutionRepository: {
         getStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([]),
       } as unknown as jest.Mocked<StepExecutionRepository>,
+      executionsIoDataClient: {
+        getByIds,
+      } as AwaitExecutionsStepDependencies['executionsIoDataClient'],
       workflowGraph: {
         hasStep: (stepId: string) => stepId in innerStepIdsByStep,
         getInnerStepIds: (stepId: string) => new Set(innerStepIdsByStep[stepId]),
@@ -180,6 +185,53 @@ describe('createAwaitExecutionsStepDefinition', () => {
         ],
       },
     });
+  });
+
+  it('hydrates last-step output from the IO stream when context.output is absent', async () => {
+    executions = [
+      buildExecution('a', ExecutionStatus.COMPLETED, {
+        context: { parentWorkflowExecutionId: PARENT_EXECUTION_ID },
+        stepExecutionIds: ['step-exec-1', 'step-exec-2'],
+      }),
+    ];
+    (
+      dependencies.stepExecutionRepository.getStepExecutionsByWorkflowExecution as jest.Mock
+    ).mockResolvedValue([
+      {
+        id: 'step-exec-1',
+        stepId: 'step1',
+        spaceId: SPACE_ID,
+        scopeStack: [],
+        outputId: 'output:step-exec-1',
+      },
+      {
+        id: 'step-exec-2',
+        stepId: 'step2',
+        spaceId: SPACE_ID,
+        scopeStack: [],
+        outputId: 'output:step-exec-2',
+      },
+    ]);
+    getByIds.mockResolvedValue({
+      items: [
+        { document: { id: 'output:step-exec-1', value: { first: true } } },
+        { document: { id: 'output:step-exec-2', value: { second: true } } },
+      ],
+      missing: [],
+    });
+
+    await expect(start({ 'execution-ids': ['a'] })).resolves.toEqual({
+      output: {
+        results: [
+          expect.objectContaining({
+            executionId: 'a',
+            status: 'completed',
+            output: { second: true },
+          }),
+        ],
+      },
+    });
+    expect(getByIds).toHaveBeenCalledWith(['output:step-exec-1', 'output:step-exec-2']);
   });
 
   it('hands the resolved executions to polling while one is still running', async () => {

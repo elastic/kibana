@@ -96,16 +96,14 @@ steps:
     });
 
     it('step_fail is FAILED; step_large is COMPLETED; pause step is WAITING', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       expect(steps.find((s) => s.stepId === 'step_fail')?.status).toBe(ExecutionStatus.FAILED);
       expect(steps.find((s) => s.stepId === 'step_large')?.status).toBe(ExecutionStatus.COMPLETED);
       expect(steps.find((s) => s.stepId === 'pause')?.status).toBe(ExecutionStatus.WAITING);
     });
 
     it('step_fail output in ES is null', () => {
-      const stepFail = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
-        (s) => s.stepId === 'step_fail'
-      );
+      const stepFail = fixture.stepExecutions().find((s) => s.stepId === 'step_fail');
       // The mock repository simulates ES: null output stored there = no output was ever produced
       expect(stepFail?.output).toBeNull();
     });
@@ -128,18 +126,14 @@ steps:
     });
 
     it('step_consumer completed — rehydrated step_large output successfully', () => {
-      const stepConsumer = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_consumer');
+      const stepConsumer = fixture.stepExecutions().find((s) => s.stepId === 'step_consumer');
       expect(stepConsumer?.status).toBe(ExecutionStatus.COMPLETED);
       // console step returns its rendered message as output; step_large produced 20000 bytes
       expect(stepConsumer?.output as string).toContain('20000');
     });
 
     it('step_large was rehydrated (named by step_consumer; load() omitted outputs)', () => {
-      const stepLargeExec = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_large');
+      const stepLargeExec = fixture.stepExecutions().find((s) => s.stepId === 'step_large');
 
       const rehydrationCalls = callsReadingOutput(getByIdsSpy, stepLargeExec?.id);
       expect(rehydrationCalls.length).toBeGreaterThan(0);
@@ -148,9 +142,7 @@ steps:
     it('step_fail output remains null after resume', () => {
       // Resume fetches step_fail because the consumer names it, and Elasticsearch
       // still has null. Null is the failed step's output.
-      const stepFailExec = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_fail');
+      const stepFailExec = fixture.stepExecutions().find((s) => s.stepId === 'step_fail');
       // The repository (simulating ES) still has null output — rehydration did not corrupt it
       expect(stepFailExec?.output).toBeNull();
       // The workflow completed without errors despite step_fail's null output being in context
@@ -234,7 +226,7 @@ steps:
     });
 
     it('setup_step and then_step completed; else_step never executed', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       expect(steps.find((s) => s.stepId === 'setup_step')?.status).toBe(ExecutionStatus.COMPLETED);
       expect(steps.find((s) => s.stepId === 'then_step')?.status).toBe(ExecutionStatus.COMPLETED);
       // else_step must NOT have run — its output would indicate wrong branch was taken
@@ -261,9 +253,7 @@ steps:
     });
 
     it('final_step completed', () => {
-      const finalStep = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'final_step');
+      const finalStep = fixture.stepExecutions().find((s) => s.stepId === 'final_step');
       expect(finalStep?.status).toBe(ExecutionStatus.COMPLETED);
     });
 
@@ -276,7 +266,7 @@ steps:
     });
 
     it('setup_step and then_step were rehydrated for final_step', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const setupStepExec = steps.find((s) => s.stepId === 'setup_step');
       const thenStepExec = steps.find((s) => s.stepId === 'then_step');
 
@@ -285,16 +275,12 @@ steps:
     });
 
     it('else_step was never executed, so it has no output to rehydrate', () => {
-      const elseStepExec = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'else_step');
+      const elseStepExec = fixture.stepExecutions().find((s) => s.stepId === 'else_step');
       expect(elseStepExec).toBeUndefined();
     });
 
     it('final_step output proves setup_step payload was successfully rehydrated (non-zero size)', () => {
-      const finalStep = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'final_step');
+      const finalStep = fixture.stepExecutions().find((s) => s.stepId === 'final_step');
       // console step output = rendered message; 20000 chars → size filter returns 20000
       expect(finalStep?.output as string).toContain('20000');
     });
@@ -376,7 +362,7 @@ steps:
     });
 
     it('all pre-pause steps are COMPLETED', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       expect(steps.find((s) => s.stepId === 'step_large')?.status).toBe(ExecutionStatus.COMPLETED);
       expect(steps.find((s) => s.stepId === 'step_small')?.status).toBe(ExecutionStatus.COMPLETED);
       // step_retry_target: slack1 always succeeds, so there is exactly 1 completed execution
@@ -405,9 +391,7 @@ steps:
     });
 
     it('step_consumer renders both the large and small rehydrated outputs', () => {
-      const stepConsumer = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_consumer');
+      const stepConsumer = fixture.stepExecutions().find((s) => s.stepId === 'step_consumer');
       expect(stepConsumer?.status).toBe(ExecutionStatus.COMPLETED);
       const rendered = String(stepConsumer?.output);
       // 20000 chars in payload → size filter returns 20000
@@ -416,7 +400,7 @@ steps:
     });
 
     it('fetches both named producers because neither fits the 1-byte cache', () => {
-      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const steps = fixture.stepExecutions();
       const stepLargeExec = steps.find((s) => s.stepId === 'step_large');
       const stepSmallExec = steps.find((s) => s.stepId === 'step_small');
 

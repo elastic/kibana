@@ -37,7 +37,7 @@ export const workflowsExecutionEngineMock = {
       stepExecutionsDataClient: createMockStepDataClient(),
       executionsIoDataClient: {
         getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-        bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+        bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
       },
     },
     workflowEventLoggerService: createMockWorkflowEventLoggerService(),

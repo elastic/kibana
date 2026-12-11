@@ -6,10 +6,16 @@
  */
 
 import type { EsWorkflowStepExecution } from '@kbn/workflows';
-import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+import type {
+  ExecutionsIoClient,
+  GetExecutionsIoByIdsOptions,
+} from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+
+type ExecutionsIoReader = Pick<ExecutionsIoClient, 'getByIds'>;
+type IoSourceIncludes = NonNullable<GetExecutionsIoByIdsOptions['sourceIncludes']>;
 
 export interface HydrateExecutionIoParams {
-  executionsIoDataClient: ExecutionsIoClient;
+  executionsIoDataClient: ExecutionsIoReader;
   stepExecutions?: EsWorkflowStepExecution[];
   includeInput?: boolean;
   includeOutput?: boolean;
@@ -71,18 +77,21 @@ export async function hydrateExecutionIo({
 function sideSourceIncludes(
   paths: readonly string[],
   side: 'input' | 'output'
-): string[] | undefined {
+): IoSourceIncludes | undefined {
   if (paths.includes(side)) {
     return undefined;
   }
   const prefix = `${side}.`;
   const fields = paths
     .filter((path) => path.startsWith(prefix))
-    .map((path) => `value.${path.slice(prefix.length)}`);
+    .map((path) => `value.${path.slice(prefix.length)}` as IoSourceIncludes[number]);
   return fields.length > 0 ? fields : undefined;
 }
 
-function sameSourceIncludes(left: string[] | undefined, right: string[] | undefined): boolean {
+function sameSourceIncludes(
+  left: IoSourceIncludes | undefined,
+  right: IoSourceIncludes | undefined
+): boolean {
   if (left === right) {
     return true;
   }
@@ -93,10 +102,10 @@ function sameSourceIncludes(left: string[] | undefined, right: string[] | undefi
 }
 
 async function fetchSide(
-  executionsIoDataClient: ExecutionsIoClient,
+  executionsIoDataClient: ExecutionsIoReader,
   ids: string[],
-  sourceIncludes: string[] | undefined
-): Promise<Awaited<ReturnType<ExecutionsIoClient['getByIds']>>['items']> {
+  sourceIncludes: IoSourceIncludes | undefined
+): Promise<Awaited<ReturnType<ExecutionsIoReader['getByIds']>>['items']> {
   if (ids.length === 0) {
     return [];
   }

@@ -48,7 +48,7 @@ function buildHarness(opts: { maxBytes?: number } = {}) {
   );
   const ioClient = {
     getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-    bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
   };
   const service = new StepIoService({
     ioClient: ioClient as unknown as ExecutionsIoClient,
@@ -159,7 +159,7 @@ describe('StepIoService', () => {
           ],
           missing: ['output:missing'],
         }),
-        bulkCreate: jest.fn(),
+        bulk: jest.fn(),
       } as unknown as ExecutionsIoClient;
       const service = new StepIoService({
         ioClient,
@@ -547,8 +547,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
-          created.push(request.documents.map((document) => document.id));
+        bulk: jest.fn(async (request: { items: Array<{ document: { id: string } }> }) => {
+          created.push(request.items.map((item) => item.document.id));
           if (created.length === 1) {
             write(service, 'later');
           }
@@ -573,7 +573,7 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds,
-        bulkCreate: jest.fn(
+        bulk: jest.fn(
           () =>
             new Promise<{ items: []; errors: false }>((resolve) => {
               resolveCreate = resolve;
@@ -583,7 +583,7 @@ describe('StepIoService flush', () => {
       logger: loggerMock.create(),
     });
 
-    // While bulkCreate is in flight, liveIo (inFlightIo) still wins over the LRU.
+    // While bulk is in flight, liveIo (inFlightIo) still wins over the LRU.
     service.write({
       executionId: 'first',
       contextId: 'first',
@@ -609,7 +609,7 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async () => {
+        bulk: jest.fn(async () => {
           calls += 1;
           write(service, 'later');
           return { items: [], errors: true };
@@ -627,7 +627,7 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async () => ({
+        bulk: jest.fn(async () => ({
           errors: true,
           items: [
             {
@@ -658,8 +658,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
-          created.push(request.documents.map((document) => document.id));
+        bulk: jest.fn(async (request: { items: Array<{ document: { id: string } }> }) => {
+          created.push(request.items.map((item) => item.document.id));
           if (created.length === 1) {
             return { items: [], errors: true };
           }
@@ -696,8 +696,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ value: unknown }> }) => {
-          created.push(request.documents.map((document) => document.value));
+        bulk: jest.fn(async (request: { items: Array<{ document: { value: unknown } }> }) => {
+          created.push(request.items.map((item) => item.document.value));
           if (created.length === 1) {
             service.write({
               executionId: 'first',
@@ -723,8 +723,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
-          created.push(request.documents.map((document) => document.id));
+        bulk: jest.fn(async (request: { items: Array<{ document: { id: string } }> }) => {
+          created.push(request.items.map((item) => item.document.id));
           return { items: [], errors: false };
         }),
       } as unknown as ExecutionsIoClient,
@@ -756,8 +756,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
-          created.push(request.documents.map((document) => document.id));
+        bulk: jest.fn(async (request: { items: Array<{ document: { id: string } }> }) => {
+          created.push(request.items.map((item) => item.document.id));
           return { items: [], errors: false };
         }),
       } as unknown as ExecutionsIoClient,
@@ -789,8 +789,8 @@ describe('StepIoService flush', () => {
     const service = new StepIoService({
       ioClient: {
         getByIds: jest.fn(),
-        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
-          created.push(request.documents.map((document) => document.id));
+        bulk: jest.fn(async (request: { items: Array<{ document: { id: string } }> }) => {
+          created.push(request.items.map((item) => item.document.id));
           return { items: [], errors: false };
         }),
       } as unknown as ExecutionsIoClient,

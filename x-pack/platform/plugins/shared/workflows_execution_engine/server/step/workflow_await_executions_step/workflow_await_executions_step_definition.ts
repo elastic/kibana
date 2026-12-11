@@ -27,6 +27,7 @@ import {
   type ServerPollStepDefinition,
 } from '@kbn/workflows-extensions/server';
 import { lazySchema, z } from '@kbn/zod/v4';
+import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
 import { hasExecutionChain } from '../../utils';
@@ -82,6 +83,7 @@ export interface AwaitExecutionsStepDependencies {
     'getWorkflowExecutionStatusesByIds' | 'getWorkflowExecutionsByIds'
   >;
   stepExecutionRepository: StepExecutionRepository;
+  executionsIoDataClient: Pick<ExecutionsIoClient, 'getByIds'>;
   workflowGraph: Pick<WorkflowRuntimeGraph, 'hasStep' | 'getInnerStepIds'>;
   workflowExecutionState: Pick<WorkflowExecutionState, 'getAllStepExecutions' | 'getStepExecution'>;
   stepIoService: Pick<StepIoService, 'readBatch'>;
@@ -248,7 +250,11 @@ const buildOutput = async (
 };
 
 const buildResult = async (
-  { stepExecutionRepository, workflowLogger }: AwaitExecutionsStepDependencies,
+  {
+    stepExecutionRepository,
+    executionsIoDataClient,
+    workflowLogger,
+  }: AwaitExecutionsStepDependencies,
   execution: EsWorkflowExecution
 ): Promise<AwaitedExecutionResult> => {
   const result: AwaitedExecutionResult = {
@@ -264,7 +270,11 @@ const buildResult = async (
   }
 
   if (execution.status === ExecutionStatus.COMPLETED) {
-    const output = await readChildExecutionOutput(execution, stepExecutionRepository);
+    const output = await readChildExecutionOutput(
+      execution,
+      stepExecutionRepository,
+      executionsIoDataClient
+    );
     return output === undefined ? result : { ...result, output };
   }
 

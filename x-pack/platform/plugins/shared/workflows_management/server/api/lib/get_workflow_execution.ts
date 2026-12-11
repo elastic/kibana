@@ -27,7 +27,7 @@ import { WORKFLOW_EXECUTION_EMBEDDED_STEPS_MAX_COUNT } from '../../../common';
 interface GetWorkflowExecutionParams {
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
-  executionsIoDataClient: ExecutionsIoClient;
+  executionsIoDataClient: Pick<ExecutionsIoClient, 'getByIds'>;
   logger: Logger;
   workflowExecutionId: string;
   spaceId: string;

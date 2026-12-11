@@ -14,22 +14,21 @@ import type {
 
 export class StepExecutionRepositoryMock implements Required<StepExecutionRepository> {
   public stepExecutions = new Map<string, EsWorkflowStepExecution>();
-  /**
-   * Copies stored IO onto a step document after each upsert. The engine no
-   * longer persists `input` / `output` on the step record; tests still read them there.
-   */
-  private projectStoredIo: ((step: EsWorkflowStepExecution) => void) | undefined;
 
   /**
    * When true, drop `output` (and `input`) from stored docs after each upsert.
    * Use for heap measurement so the fake ES store does not retain every payload.
    * Default false — rehydration / eviction suites assert on stored output.
+   * When true, the in-memory IO client also skips mirroring payloads onto step docs.
    */
   public discardOutputsAfterUpsert = false;
 
-  public setIoProjection(project: (step: EsWorkflowStepExecution) => void): void {
-    this.projectStoredIo = project;
-  }
+  /**
+   * Optional hook to re-apply IO-stream payloads onto the step after upsert
+   * (IO may have been written before the step document existed).
+   */
+  public afterUpsert?: (stepExecutionId: string) => void;
+
   public searchStepExecutionsByExecutionId(
     executionId: string
   ): Promise<EsWorkflowStepExecution[]> {
@@ -106,12 +105,13 @@ export class StepExecutionRepositoryMock implements Required<StepExecutionReposi
         ...(stepExecution as EsWorkflowStepExecution),
       };
 
-      this.projectStoredIo?.(merged);
       if (this.discardOutputsAfterUpsert) {
         delete (merged as { output?: unknown }).output;
         delete (merged as { input?: unknown }).input;
       }
+
       this.stepExecutions.set(stepExecution.id, merged);
+      this.afterUpsert?.(stepExecution.id);
     }
     return Promise.resolve();
   }

@@ -220,6 +220,7 @@ export async function setupDependencies(
     workflowRepository,
     workflowExecutionRepository,
     stepExecutionRepository,
+    executionsIoDataClient,
     workflowsExecutionEngine,
     spaceId,
     request: fakeRequest,

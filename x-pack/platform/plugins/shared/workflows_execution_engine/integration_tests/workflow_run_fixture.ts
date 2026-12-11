@@ -8,8 +8,10 @@
 import YAML from 'yaml';
 import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/actions-plugin/server';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { EsWorkflowExecution, WorkflowYaml } from '@kbn/workflows';
+import type { JsonValue } from '@kbn/utility-types';
+import type { EsWorkflowExecution, EsWorkflowStepExecution, WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
+import type { ExecutionIoType } from '@kbn/workflows/server';
 import { StepExecutionRepositoryMock, WorkflowExecutionRepositoryMock } from './mocks';
 import { ScopedActionsClientMock, UnsecuredActionsClientMock } from './mocks/actions_plugin_mock';
 import { InMemoryExecutionsIoClient } from './mocks/executions_io_client.mock';
@@ -60,9 +62,43 @@ export class WorkflowRunFixture {
   public readonly fakeKibanaRequest = {} as KibanaRequest;
   public readonly workflowExecutionRepositoryMock = new WorkflowExecutionRepositoryMock();
   public readonly stepExecutionRepositoryMock = new StepExecutionRepositoryMock();
-  public readonly executionsIoClient = new InMemoryExecutionsIoClient(
-    this.stepExecutionRepositoryMock
-  );
+  public readonly executionsIoClient = new InMemoryExecutionsIoClient({
+    stepExecutions: this.stepExecutionRepositoryMock.stepExecutions,
+    shouldMirrorToStep: () => !this.stepExecutionRepositoryMock.discardOutputsAfterUpsert,
+  });
+
+  /** Stored step documents (IO mirrored onto input/output for assertion compatibility). */
+  public stepExecutions(): EsWorkflowStepExecution[] {
+    return Array.from(this.stepExecutionRepositoryMock.stepExecutions.values());
+  }
+
+  /** Reads a step's IO value from the executions IO store. */
+  public getStepIo(stepExecutionId: string, type: ExecutionIoType): JsonValue | null | undefined {
+    return this.executionsIoClient.getValue(type, stepExecutionId);
+  }
+
+  public getStepInput(stepExecutionId: string): JsonValue | null | undefined {
+    return this.getStepIo(stepExecutionId, 'input');
+  }
+
+  public getStepOutput(stepExecutionId: string): JsonValue | null | undefined {
+    return this.getStepIo(stepExecutionId, 'output');
+  }
+
+  /** Assertion helper: read output IO for a step doc (or undefined if no step). */
+  public readOutput(
+    step: Pick<EsWorkflowStepExecution, 'id'> | undefined | null
+  ): JsonValue | null | undefined {
+    return step ? this.getStepOutput(step.id) : undefined;
+  }
+
+  /** Assertion helper: read input IO for a step doc (or undefined if no step). */
+  public readInput(
+    step: Pick<EsWorkflowStepExecution, 'id'> | undefined | null
+  ): JsonValue | null | undefined {
+    return step ? this.getStepInput(step.id) : undefined;
+  }
+
   private readonly workflowExecutionRepository = this
     .workflowExecutionRepositoryMock as unknown as WorkflowExecutionRepository;
   private readonly stepExecutionRepository = this
@@ -114,6 +150,9 @@ export class WorkflowRunFixture {
   private bindIoClient(): void {
     this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient = this
       .executionsIoClient as typeof this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient;
+    this.stepExecutionRepositoryMock.afterUpsert = (stepExecutionId) => {
+      this.executionsIoClient.mirrorExistingForStep(stepExecutionId);
+    };
   }
 
   public runWorkflow({

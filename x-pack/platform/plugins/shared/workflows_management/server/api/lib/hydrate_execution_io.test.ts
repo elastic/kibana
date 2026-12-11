@@ -9,6 +9,8 @@ import type { EsWorkflowStepExecution } from '@kbn/workflows';
 import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { hydrateExecutionIo } from './hydrate_execution_io';
 
+type ExecutionsIoReader = Pick<ExecutionsIoClient, 'getByIds'>;
+
 describe('hydrateExecutionIo', () => {
   const step = {
     id: 'step-1',
@@ -29,7 +31,7 @@ describe('hydrateExecutionIo', () => {
       })),
       missing: [],
     }));
-    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoClient;
+    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoReader;
 
     await hydrateExecutionIo({
       executionsIoDataClient,
@@ -57,7 +59,7 @@ describe('hydrateExecutionIo', () => {
       })),
       missing: [],
     }));
-    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoClient;
+    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoReader;
 
     await hydrateExecutionIo({
       executionsIoDataClient,
@@ -93,7 +95,7 @@ describe('hydrateExecutionIo', () => {
       })),
       missing: [],
     }));
-    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoClient;
+    const executionsIoDataClient = { getByIds } as unknown as ExecutionsIoReader;
 
     await hydrateExecutionIo({
       executionsIoDataClient,
