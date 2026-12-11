@@ -18,7 +18,7 @@ import type {
 } from '@kbn/core/public';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { Logger } from '@kbn/logging';
 import type { RecentlyAccessed } from '@kbn/recently-accessed';
 import {

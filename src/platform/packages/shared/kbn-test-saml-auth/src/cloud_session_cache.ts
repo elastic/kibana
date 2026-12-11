@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLocalDirDiskCacheStore } from '@kbn/cache-cli';
@@ -25,6 +24,10 @@ import type { ToolingLog } from '@kbn/tooling-log';
 /** Cache lifetime in minutes, '0' disables caching. */
 export const CLOUD_SESSION_CACHE_TTL_ENV_VAR = 'TEST_CLOUD_SESSION_CACHE_TTL_MINS';
 
+/**
+ * Cloud rejects some sessions from 30 minutes on, none earlier (measured in MKI QA runs). Reusing a
+ * session past that point saved no logins, only requests that Cloud then rejected.
+ */
 const DEFAULT_TTL_MINUTES = 30;
 const MINUTE_MS = 60_000;
 const DEFAULT_CACHE_DIR = 'cloud_sessions';
@@ -35,6 +38,8 @@ export interface CloudSessionKey {
 }
 
 export interface CloudSessionCache {
+  /** Where the cache keeps its entries, so that the login lock can live beside them. */
+  readonly dir: string;
   get(key: CloudSessionKey): Promise<string | undefined>;
   set(key: CloudSessionKey, token: string): Promise<void>;
   delete(key: CloudSessionKey): Promise<void>;
@@ -94,11 +99,12 @@ export const createCloudSessionCache = ({
   }
 
   const cache = createCache({ stores: [createLocalDirDiskCacheStore({ dir, ttl: ttlMs })] });
-  // Hashing the key keeps the user email out of the file name and the name filesystem-safe.
-  const toCacheKey = ({ hostname, email }: CloudSessionKey) =>
-    createHash('sha256').update(`${hostname}|${email}`).digest('hex');
+  // The disk store hashes the key into the file name, which keeps the user email out of it.
+  const toCacheKey = ({ hostname, email }: CloudSessionKey) => `${hostname}|${email}`;
 
   return {
+    dir: cacheDir,
+
     async get(key) {
       try {
         const token = await cache.get<string>(toCacheKey(key));
