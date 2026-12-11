@@ -304,6 +304,15 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
+        if (!invocationResult.parsed) {
+          // `parsed` is null when the model returned no `extract_structured_response` tool call
+          const { content, response_metadata: responseMetadata } = invocationResult.raw;
+          throw new Error(
+            `The model response did not match the schema. Raw content: ${JSON.stringify(
+              content
+            )}; response metadata: ${JSON.stringify(responseMetadata ?? {})}`
+          );
+        }
         return {
           // We modify the output to match the expected schema
           // For now, structured output flow does not output response_metadata,

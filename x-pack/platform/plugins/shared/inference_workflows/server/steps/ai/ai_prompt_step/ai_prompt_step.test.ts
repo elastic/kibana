@@ -325,6 +325,23 @@ describe('aiPromptStepDefinition', () => {
         expect(mockChatModel.invoke).not.toHaveBeenCalled();
       });
 
+      it('fails with a clear error when the model returns no tool call', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { summary: { type: 'string' } } },
+          },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: { content: '', response_metadata: { finish_reason: 'stop' } },
+        });
+
+        await expect(handler(contextWithSchema)).rejects.toThrow(/did not match the schema/);
+        await expect(handler(contextWithSchema)).rejects.toThrow(/finish_reason/);
+      });
+
       it('should report the token usage and connector under metadata.usage', async () => {
         const contextWithSchema = {
           ...mockContext,
