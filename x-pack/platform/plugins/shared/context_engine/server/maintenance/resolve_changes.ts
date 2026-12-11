@@ -37,6 +37,7 @@ import {
 import {
   addReferences,
   relationshipContent,
+  relationshipReferences,
   relationshipTitle,
   type BuildDocument,
 } from '../dreaming/apply';
@@ -363,11 +364,9 @@ export const resolveMaintenanceChanges = (
         ...(link.description !== undefined && { description: link.description }),
         content: relationshipContent(title, link.description),
         attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: addReferences(
-          [
-            { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
-            { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
-          ],
+        references: relationshipReferences(
+          from,
+          to,
           (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
         ),
         ...(permissions && { permissions }),
@@ -617,6 +616,9 @@ export const resolveMaintenanceChanges = (
       continue;
     }
     claimed.add(id);
+    if (title !== undefined) {
+      retitled.set(id, title);
+    }
     groups.push({
       item,
       writes: [{ id, build: rewrite({ title, content }, lostIds ?? []) }],

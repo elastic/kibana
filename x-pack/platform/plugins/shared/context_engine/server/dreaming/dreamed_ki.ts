@@ -16,7 +16,7 @@ export type DreamedKiAttributes = Record<string, string | number | boolean | str
 export interface DreamedKiReference {
   uri: string;
   relation?: KiReferenceRelation;
-  /** The description of a `relates_to` reference. */
+  /** A short label for what the reference points at, such as its title. */
   description?: string;
 }
 

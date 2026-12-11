@@ -23,13 +23,15 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useState } from 'react';
-import { readKiDocumentLifecycleStatus } from '../../../../../common/ki_lifecycle_status';
+import {
+  readKiDocumentLifecycleStatus,
+  resolveKiStatus,
+} from '../../../../../common/ki_lifecycle_status';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
 import type { KiDocument } from '../../../../../common/http_api/knowledge_indicators';
 import { useCanWriteContextEngine } from '../../../hooks/use_can_write_context_engine';
 import { useKi } from '../../../hooks/use_ki';
 import type { SelectedKi } from '../../../hooks/use_selected_ki';
-import { resolveKiStatus } from '../../../utils/ki_expiry';
 import { getKiDisplayTitle } from '../list/list_ki_helpers';
 import { KiFormattedDate } from '../shared/ki_formatted_date';
 import { KiStatusBadge } from '../shared/ki_status_badge';
@@ -267,7 +269,12 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         data-test-subj="contextKiViewerDetails"
       >
         <EuiSpacer size="m" />
-        <ViewKiMetadataPanel kiId={ki?.id ?? kiId} document={document} isLoading={isLoading} />
+        <ViewKiMetadataPanel
+          kiId={ki?.id ?? kiId}
+          document={document}
+          references={ki?.resolved_references}
+          isLoading={isLoading}
+        />
       </EuiAccordion>
 
       {showActions ? (

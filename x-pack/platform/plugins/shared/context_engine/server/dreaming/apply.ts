@@ -51,7 +51,7 @@ import {
   type DreamedKiAttributes,
   type DreamedKiReference,
 } from './dreamed_ki';
-import { memoryUri } from './ids';
+import { isMemoryKiId, memoryUri } from './ids';
 import {
   derivedPermissions,
   isVisibleInSpace,
@@ -94,6 +94,8 @@ export interface ApplyContext {
   spaceId: string;
   /** The permissions of each memory the model was shown. */
   memoryPermissions: ReadonlyMap<string, KiPermissions | undefined>;
+  /** The label of each memory a write may cite, stored as its reference's description. */
+  memoryLabels?: ReadonlyMap<string, string>;
   /**
    * For writes without memories: who the KIs may be for, in place of the memories' permissions.
    * Each KI keeps its own permissions. `own` accepts any KI.
@@ -116,7 +118,15 @@ export const addReferences = (
 ): DreamedKiReference[] => {
   const byKey = new Map<string, DreamedKiReference>();
   for (const reference of [...(current ?? []), ...additions]) {
-    byKey.set(referenceKey(reference), byKey.get(referenceKey(reference)) ?? reference);
+    const key = referenceKey(reference);
+    const existing = byKey.get(key);
+    const { uri, relation } = existing ?? reference;
+    const description = reference.description || existing?.description || undefined;
+    byKey.set(key, {
+      uri,
+      ...(relation !== undefined && { relation }),
+      ...(description !== undefined && { description }),
+    });
   }
   const references = [...byKey.values()];
   while (references.length > MAX_KI_REFERENCES) {
@@ -129,8 +139,18 @@ export const addReferences = (
   return references.slice(-MAX_KI_REFERENCES);
 };
 
-const sourceReferences = (sourceMemoryIds: readonly string[]): DreamedKiReference[] =>
-  sourceMemoryIds.map((id) => ({ uri: memoryUri(id), relation: 'derived_from' }));
+const sourceReferences = (
+  { memoryLabels }: ApplyContext,
+  sourceMemoryIds: readonly string[]
+): DreamedKiReference[] =>
+  sourceMemoryIds.map((id) => {
+    const description = isMemoryKiId(id) ? undefined : memoryLabels?.get(id);
+    return {
+      uri: memoryUri(id),
+      relation: 'derived_from',
+      ...(description !== undefined && { description }),
+    };
+  });
 
 /** Builds the KI to store; undefined when it would not change. */
 export type BuildDocument = (
@@ -374,7 +394,7 @@ interface UpsertSpec {
   build: BuildDocument;
 }
 
-const upsertEntity = (operation: UpsertEntityOperation): UpsertSpec => ({
+const upsertEntity = (context: ApplyContext, operation: UpsertEntityOperation): UpsertSpec => ({
   kiId: operation.id,
   sourceMemoryIds: operation.sourceMemoryIds,
   build: (current) => ({
@@ -388,11 +408,14 @@ const upsertEntity = (operation: UpsertEntityOperation): UpsertSpec => ({
       ...operation.attributes,
       ...sightingAttributes(current, operation.sourceMemoryIds, operation.lastSeenAt),
     }),
-    references: addReferences(current?.references, sourceReferences(operation.sourceMemoryIds)),
+    references: addReferences(
+      current?.references,
+      sourceReferences(context, operation.sourceMemoryIds)
+    ),
   }),
 });
 
-const upsertFact = (operation: UpsertFactOperation): UpsertSpec => ({
+const upsertFact = (context: ApplyContext, operation: UpsertFactOperation): UpsertSpec => ({
   kiId: operation.id,
   sourceMemoryIds: operation.sourceMemoryIds,
   build: (current) => ({
@@ -404,7 +427,10 @@ const upsertFact = (operation: UpsertFactOperation): UpsertSpec => ({
       ...current?.attributes,
       ...sightingAttributes(current, operation.sourceMemoryIds, operation.lastSeenAt),
     }),
-    references: addReferences(current?.references, sourceReferences(operation.sourceMemoryIds)),
+    references: addReferences(
+      current?.references,
+      sourceReferences(context, operation.sourceMemoryIds)
+    ),
   }),
 });
 
@@ -420,17 +446,46 @@ export const relationshipTitle = ({
 export const relationshipContent = (title: string, description: string | undefined): string =>
   description !== undefined ? `${title}.\n${description}` : `${title}.`;
 
-const upsertRelationship = (operation: UpsertRelationshipOperation): UpsertSpec => ({
+const endReference = ({ id }: Pick<DreamedKi, 'id'>): DreamedKiReference => ({
+  uri: kiUri(id),
+  relation: 'relates_to',
+});
+
+/**
+ * The references of a relationship: its two ends, replacing any references to them it had, then
+ * the rest of `current`, then `additions`.
+ */
+export const relationshipReferences = (
+  from: Pick<DreamedKi, 'id'>,
+  to: Pick<DreamedKi, 'id'>,
+  current: readonly DreamedKiReference[] | undefined,
+  additions: readonly DreamedKiReference[] = []
+): DreamedKiReference[] => {
+  const ends = [endReference(from), endReference(to)];
+  const isEnd = ({ uri, relation }: DreamedKiReference): boolean =>
+    relation === 'relates_to' && ends.some((end) => end.uri === uri);
+  return addReferences([...ends, ...(current ?? []).filter((ref) => !isEnd(ref))], additions);
+};
+
+const upsertRelationship = (
+  context: ApplyContext,
+  operation: UpsertRelationshipOperation
+): UpsertSpec => ({
   kiId: operation.id,
   sourceMemoryIds: operation.sourceMemoryIds,
   build: (current) => {
     const title = relationshipTitle(operation);
     const description = operation.description ?? current?.description;
-    const cited = new Set(current ? citedMemoryIds(current) : []);
+    const references = relationshipReferences(
+      operation.from,
+      operation.to,
+      current?.references,
+      sourceReferences(context, operation.sourceMemoryIds)
+    );
     if (
       current?.title === title &&
       current.description === description &&
-      operation.sourceMemoryIds.every((id) => cited.has(id))
+      isEqual(current.references, references)
     ) {
       return undefined;
     }
@@ -446,11 +501,7 @@ const upsertRelationship = (operation: UpsertRelationshipOperation): UpsertSpec 
         [RELATIONSHIP_RELATION_ATTRIBUTE]: operation.relation,
         [RELATIONSHIP_KEY_ATTRIBUTE]: operation.key,
       },
-      references: addReferences(current?.references, [
-        { uri: kiUri(operation.from.id), relation: 'relates_to', description: 'from' },
-        { uri: kiUri(operation.to.id), relation: 'relates_to', description: 'to' },
-        ...sourceReferences(operation.sourceMemoryIds),
-      ]),
+      references,
     };
   },
 });
@@ -468,14 +519,14 @@ const rejectedItemOf = (operation: UpsertOperation): string => {
   }
 };
 
-const upsertSpecOf = (operation: UpsertOperation): UpsertSpec => {
+const upsertSpecOf = (context: ApplyContext, operation: UpsertOperation): UpsertSpec => {
   switch (operation.op) {
     case 'upsert_entity':
-      return upsertEntity(operation);
+      return upsertEntity(context, operation);
     case 'upsert_fact':
-      return upsertFact(operation);
+      return upsertFact(context, operation);
     case 'upsert_relationship':
-      return upsertRelationship(operation);
+      return upsertRelationship(context, operation);
   }
 };
 
@@ -679,7 +730,7 @@ const planTombstone = (context: ApplyContext, plan: KiPlan): DeleteResult => {
 const planStep = (context: ApplyContext, plan: KiPlan, operation: Operation): Outcome =>
   operation.op === 'delete'
     ? planTombstone(context, plan)
-    : planUpsert(context, plan, upsertSpecOf(operation));
+    : planUpsert(context, plan, upsertSpecOf(context, operation));
 
 /** Whether the plan has something to store: a KI that did not exist and was deleted again has not. */
 const hasWrite = ({ changed, state, revision }: KiPlan): boolean =>

@@ -316,6 +316,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     const [cited, title, content] = bool.should;
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
+    expect(readExisting?._source).not.toContain('references');
     expect(rankExisting?.size).toBe(300);
     expect(rankExisting?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
     expect(rankExisting?.collapse).toEqual({ field: 'id' });
