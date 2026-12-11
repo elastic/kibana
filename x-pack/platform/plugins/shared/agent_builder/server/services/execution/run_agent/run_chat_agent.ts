@@ -24,6 +24,7 @@ import {
   ChatEventType,
   AgentExecutionMode,
   EventActorType,
+  isThread,
   parseExecutionId,
   platformCoreTools,
   unreadSettledSteerIds,
@@ -47,6 +48,7 @@ import { registerInternalTools } from './tools/register_internal_tools';
 import { createExecuteDynamicTool } from './tools/execute_dynamic_tool';
 import { resolveConfiguration } from './utils/configuration';
 import { areMemoryToolsEnabled } from './utils/memory_tools';
+import { getMemoryWritableAiIndexIds } from './utils/resolve_ai_index_catalog';
 import { ensureValidInput } from './utils/preflight_checks';
 import { buildResumeInitialization } from './utils/resume_initialization';
 import { DEFAULT_MAX_TOOL_RESULT_TOKENS } from './utils/tool_result_guardrail';
@@ -469,6 +471,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       filteredSkills,
       relevantSkillsEnabled,
       parentConversationId: conversation?.id,
+      isThread: isThread(conversation),
       subagentTracker,
       conversationExists: (id: string) => conversationClient.exists(id),
       agentConfiguration,
@@ -718,6 +721,9 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         conversationAccessControl: conversation?.access_control,
         connectorId: model.connector.connectorId,
         agentConfiguration,
+        memoryWritableAiIndexIds: getMemoryWritableAiIndexIds(
+          resolvedConfiguration.aiIndexCatalog ?? []
+        ),
       });
     } catch (err) {
       logger.error(`After-round hooks failed: ${err instanceof Error ? err.message : String(err)}`);

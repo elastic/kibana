@@ -38,7 +38,7 @@ const description = `Save a session memory for the current user in this space. R
 
 The memory is not written to an AI Index directly. Dreaming may later promote it into AI Indices of this agent, where anyone who can read them can see what it learned. So do not record personal details or individual user preferences.
 
-\`${internalTools.recall}\` finds the memory only after dreaming has promoted it, not right after this call.
+\`${internalTools.recall}\` returns the memory to the current user from any conversation in this space.
 
 Pass id to revise a memory, which replaces it in full.`;
 

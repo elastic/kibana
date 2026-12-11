@@ -184,7 +184,7 @@ UI metadata extension system that enables:
 - Field-level UI hints (sensitive fields, widgets, sections, ordering)
 - Conditional field visibility
 - Dynamic option loading from actions
-- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.textarea()`, etc.)
+- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.url()`, etc.)
 
 #### `specs/`
 Directory containing actual connector implementations
@@ -459,6 +459,12 @@ The connector doc page (`docs/reference/connectors-kibana/{type}-action-type.md`
 
 ## Authentication Patterns
 
+When adding an auth type, put its implementation and tests in `src/auth_types` and add a CODEOWNERS rule for the implementing team. Export the definition from `src/all_auth_types.ts`. If it needs Node-only code, export the server implementation from `server.ts` under the same name and reuse the shared schema.
+
+The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
+
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test.
+
 ### Header-Based Authentication
 
 ```typescript
@@ -506,11 +512,8 @@ import { withUIMeta, UISchemas } from '../connector_spec_ui';
 // Sensitive field (password/token)
 apiKey: UISchemas.secret('sk-...').describe('API Key')
 
-// Multi-line text
-message: UISchemas.textarea({ rows: 5 }).describe('Message')
-
-// JSON editor
-config: UISchemas.json().describe('Configuration')
+// URL field
+serverUrl: UISchemas.url('https://example.com').describe('Server URL')
 
 // With custom metadata
 field: withUIMeta(z.string(), {

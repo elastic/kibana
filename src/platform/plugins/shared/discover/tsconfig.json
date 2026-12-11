@@ -12,6 +12,7 @@
     ".storybook/**/*"
   ],
   "kbn_references": [
+    "@kbn/agent-builder-visualizations-common",
     "@kbn/search-sessions-management-plugin",
     "@kbn/core",
     "@kbn/charts-plugin",
@@ -28,7 +29,6 @@
     "@kbn/home-plugin",
     "@kbn/share-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/data-view-field-editor-plugin",
     "@kbn/field-formats-plugin",
@@ -41,6 +41,7 @@
     "@kbn/analytics",
     "@kbn/saved-objects-management-plugin",
     "@kbn/lens-plugin",
+    "@kbn/lens-embeddable-utils",
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/i18n",
@@ -137,6 +138,7 @@
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
     "@kbn/as-code-export-flyout-component",
+    "@kbn/as-code-import-flyout-component",
     "@kbn/as-code-filters-schema",
     "@kbn/as-code-filters-transforms",
     "@kbn/as-code-shared-schemas",
@@ -169,6 +171,7 @@
     "@kbn/use-observable",
     "@kbn/core-security-server",
     "@kbn/change-history",
+    "@kbn/change-history-ui",
     "@kbn/test-es-server",
     "@kbn/es",
     "@kbn/core-http-server",
@@ -179,7 +182,9 @@
     "@kbn/core-http-browser",
     "@kbn/core-http-browser-mocks",
     "@kbn/discover-session-constants",
-    "@kbn/esql-browser"
+    "@kbn/esql-browser",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

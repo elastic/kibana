@@ -187,4 +187,33 @@ describe('getCommandMapExpressionSuggestions', () => {
       });
     });
   });
+
+  describe('case-insensitive names', () => {
+    it('is case-sensitive by default', () => {
+      expect(getCommandMapExpressionSuggestions('{ "PARAM1": "a", ', availableParameters)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: 'param1' })])
+      );
+      expect(getCommandMapExpressionSuggestions('{ "PARAM1": ', availableParameters)).toEqual([]);
+    });
+
+    it('skips the parameters already used, whatever their case', () => {
+      const suggestions = getCommandMapExpressionSuggestions(
+        '{ "PARAM1": "value1", ',
+        availableParameters,
+        false,
+        true
+      );
+      expect(suggestions.map((s) => s.label)).toEqual(['param2']);
+    });
+
+    it('suggests the values of a parameter written in another case', () => {
+      const suggestions = getCommandMapExpressionSuggestions(
+        '{ "PARAM1": ',
+        availableParameters,
+        false,
+        true
+      );
+      expect(suggestions.map((s) => s.label)).toEqual(['value1', 'value2']);
+    });
+  });
 });

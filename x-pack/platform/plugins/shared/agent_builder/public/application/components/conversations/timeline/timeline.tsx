@@ -8,13 +8,15 @@
 import React, { useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import moment from 'moment';
-import type { AgentDefinition, VersionedAttachment } from '@kbn/agent-builder-common';
+import type { AgentDefinition, Thread, VersionedAttachment } from '@kbn/agent-builder-common';
 import { UserMessageEvent } from './items/user_message_event';
 import { SubagentReportEvent } from './items/subagent_report_event';
+import { ThreadCreatedEvent } from './items/thread_created_event';
 import { AttachmentEvent } from './items/attachment_event';
 import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
+import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 
 interface TimelineProps {
@@ -25,6 +27,10 @@ interface TimelineProps {
   isResuming?: boolean;
   /** True while an execution is in flight in this conversation; passed to custom event renderers. */
   isStreaming?: boolean;
+  /** Thread summaries for this parent conversation, keyed by thread id. */
+  threadSummaries?: ReadonlyMap<string, Thread>;
+  /** True while thread summaries are initially loading. */
+  isThreadSummariesLoading?: boolean;
 }
 
 const itemDate = (item: TimelineItem): string =>
@@ -36,6 +42,8 @@ export const Timeline: React.FC<TimelineProps> = ({
   conversationAttachments,
   isResuming = false,
   isStreaming = false,
+  threadSummaries,
+  isThreadSummariesLoading = false,
 }) => {
   const startsNewDateGroup = (index: number): boolean => {
     const previous = items[index - 1];
@@ -53,6 +61,13 @@ export const Timeline: React.FC<TimelineProps> = ({
     <>
       <EuiFlexGroup direction="column" gutterSize="l">
         {items.map((item, index) => {
+          if (item.kind === 'threadStarted') {
+            return (
+              <EuiFlexItem key={item.key} grow={false} data-timeline-item-key={item.key}>
+                <ThreadStartedDivider event={item.event} />
+              </EuiFlexItem>
+            );
+          }
           const showDivider = startsNewDateGroup(index);
           let content: React.ReactNode;
           switch (item.kind) {
@@ -69,6 +84,15 @@ export const Timeline: React.FC<TimelineProps> = ({
               break;
             case 'agentMessage':
               content = <SubagentReportEvent event={item.event} />;
+              break;
+            case 'threadCreated':
+              content = (
+                <ThreadCreatedEvent
+                  event={item.event}
+                  summary={threadSummaries?.get(item.event.data.conversation_id)}
+                  isSummaryLoading={isThreadSummariesLoading}
+                />
+              );
               break;
             case 'agentTurn':
               content = (

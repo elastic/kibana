@@ -19,6 +19,7 @@ import {
   serviceNameParam,
   START_AFTER_END_ISSUE,
 } from '../params';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getOtelUsage } from './otel/get_otel_usage';
 
 export const APPLICATION_USAGE_ENDPOINT =
@@ -43,6 +44,15 @@ export const usageRouteRepository = createDigitalExperienceServerRoute({
   ),
   handler: async (resources): Promise<ApplicationUsageResponse> => {
     const { withSegments } = resources.params.query;
-    return getOtelUsage({ ...(await toApplicationSearch(resources)), withSegments });
+    const search = await toApplicationSearch(resources);
+    // Only the Overview reads the breakdowns' segments, and can read them from the summaries.
+    const summaries = withSegments
+      ? await getSummariesReachFor({
+          indices: search.indices,
+          getSessionsServices: resources.getSessionsServices,
+          logger: resources.logger,
+        })
+      : null;
+    return getOtelUsage({ ...search, withSegments, summaries });
   },
 });

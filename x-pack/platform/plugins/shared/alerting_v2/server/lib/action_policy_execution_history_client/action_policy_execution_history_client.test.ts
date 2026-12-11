@@ -11,7 +11,6 @@ import type { ActionPolicyClient } from '../action_policy_client/action_policy_c
 import type { RulesClient } from '../rules_client';
 import type { EventLogServiceContract } from '../services/event_log_service/event_log_service';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
-import type { SpaceId } from '@kbn/core-spaces-common';
 import { createSpacesServiceMock } from '../services/spaces_service/spaces_service.mock';
 import { ACTION_POLICY_EVENT_ACTIONS } from '../services/event_log_service/constants';
 import { ACTION_POLICY_SAVED_OBJECT_TYPE, RULE_SAVED_OBJECT_TYPE } from '../../saved_objects';
@@ -57,7 +56,7 @@ const buildWorkflow = (id: string, name: string) => ({ id, name }) as any;
 const buildFindRulesResponse = (rules: Array<{ id: string; metadata: { name: string } }>) =>
   ({ items: rules, total: rules.length, page: 1, perPage: rules.length }) as any;
 
-const createMocks = () => {
+const createMocks = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
   const eventLogService: jest.Mocked<EventLogServiceContract> = {
     logEvent: jest.fn(),
     findActionPolicyExecutionEvents: jest.fn().mockResolvedValue({
@@ -80,10 +79,9 @@ const createMocks = () => {
     getWorkflowsByIds,
     getClient: jest.fn(() => ({ getWorkflowsByIds })),
   };
-  const { spacesService, spaces } = createSpacesServiceMock();
-  spaces.spacesService.getSpaceId.mockReturnValue('default' as SpaceId);
+  const { spacesService } = createSpacesServiceMock();
   const { loggerService, mockLogger } = createLoggerService();
-  const request = httpServerMock.createKibanaRequest();
+  const request = httpServerMock.createKibanaRequest({ spaceId });
 
   const client = new ActionPolicyExecutionHistoryClient(
     eventLogService,
@@ -101,7 +99,6 @@ const createMocks = () => {
     actionPolicyClient,
     rulesClient,
     workflowsManagement,
-    spaces,
     request,
     logger: mockLogger,
   };
@@ -184,8 +181,9 @@ describe('ActionPolicyExecutionHistoryClient', () => {
     });
 
     it('passes the request-scoped spaceId to event log + workflows lookup', async () => {
-      const { client, eventLogService, workflowsManagement, spaces, request } = createMocks();
-      (spaces.spacesService.getSpaceId as jest.Mock).mockReturnValue('my-space');
+      const { client, eventLogService, workflowsManagement, request } = createMocks({
+        spaceId: 'my-space',
+      });
       eventLogService.findActionPolicyExecutionEvents.mockResolvedValue({
         events: [buildEvent({ policyId: 'p-1', ruleIds: ['r-1'], workflowIds: ['w-1'] })],
         page: 1,
@@ -195,7 +193,6 @@ describe('ActionPolicyExecutionHistoryClient', () => {
 
       await client.listExecutionHistory({});
 
-      expect(spaces.spacesService.getSpaceId).toHaveBeenCalledWith(request);
       expect(eventLogService.findActionPolicyExecutionEvents).toHaveBeenCalledWith(
         expect.objectContaining({ spaceId: 'my-space' })
       );

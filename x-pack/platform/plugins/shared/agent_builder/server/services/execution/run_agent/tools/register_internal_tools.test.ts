@@ -157,6 +157,14 @@ describe('registerInternalTools - subagents', () => {
     expect(addedToolIds(toolManager)).not.toEqual(expect.arrayContaining(['run_subagent']));
   });
 
+  it('does not register the subagent tools in a thread', async () => {
+    const { context, toolManager } = createContext();
+
+    await register(context, ['other-agent'], { isThread: true });
+
+    expect(addedToolIds(toolManager)).not.toEqual(expect.arrayContaining(['run_subagent']));
+  });
+
   it('does not register the subagent tools in standalone mode', async () => {
     const { context, toolManager } = createContext({
       executionMode: AgentExecutionMode.standalone,
@@ -380,8 +388,8 @@ describe('registerInternalTools - remember and forget', () => {
     resolveAllowedSubagentsMock.mockResolvedValue([]);
   });
 
-  const ownIndex = { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', memoryEnabled: true };
-  const managedIndex = { id: 'elastic', esqlTarget: 'sml-main', memoryEnabled: false };
+  const ownIndex = { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', canWriteMemories: true };
+  const readOnlyIndex = { id: 'elastic', esqlTarget: 'sml-main', canWriteMemories: false };
 
   const registerWith = async (overrides: Record<string, unknown>) => {
     const contextEngine = { isAvailable: jest.fn(), recall: jest.fn() };
@@ -394,9 +402,14 @@ describe('registerInternalTools - remember and forget', () => {
     return { contextEngine, toolManager };
   };
 
-  it('are registered together, with remember limited to the AI indices that take memories', async () => {
+  it('are registered together, with remember limited to the AI indices the caller can write memories to', async () => {
     const { contextEngine, toolManager } = await registerWith({
-      aiIndexCatalog: [ownIndex, managedIndex, { id: 'deleted', memoryEnabled: true }],
+      aiIndexCatalog: [
+        ownIndex,
+        readOnlyIndex,
+        { id: 'unknown', esqlTarget: 'ai-index-idx-unknown' },
+        { id: 'deleted', canWriteMemories: true },
+      ],
     });
 
     expect(addedToolIds(toolManager)).toEqual(expect.arrayContaining(['remember', 'forget']));
@@ -409,8 +422,8 @@ describe('registerInternalTools - remember and forget', () => {
   });
 
   it.each([
-    ['every resolved AI index is managed', { aiIndexCatalog: [managedIndex] }],
-    ['no AI index resolved', { aiIndexCatalog: [{ id: 'deleted', memoryEnabled: true }] }],
+    ['the caller can write memories to no resolved AI index', { aiIndexCatalog: [readOnlyIndex] }],
+    ['no AI index resolved', { aiIndexCatalog: [{ id: 'deleted', canWriteMemories: true }] }],
     ['there is no catalog', { aiIndexCatalog: undefined }],
     [
       'the run has no conversation',
@@ -429,8 +442,8 @@ describe('registerInternalTools - remember and forget', () => {
     expect(createForgetTool).not.toHaveBeenCalled();
   });
 
-  it('leaves recall offered when every resolved AI index is managed', async () => {
-    const { toolManager } = await registerWith({ aiIndexCatalog: [managedIndex] });
+  it('leaves recall offered when the caller can write memories to no resolved AI index', async () => {
+    const { toolManager } = await registerWith({ aiIndexCatalog: [readOnlyIndex] });
 
     expect(addedToolIds(toolManager)).toContain('recall');
   });

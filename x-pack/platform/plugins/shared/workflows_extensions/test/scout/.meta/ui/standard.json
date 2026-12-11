@@ -1,5 +1,5 @@
 {
-  "sha1": "48d1adf9fa5062550dc7084c5681cdc186cb953c",
+  "sha1": "433eaea9ca8162548c3bd8625a66ffffc76e66b7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -24,8 +24,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_extensions/test/scout/ui/tests/step_definitions_client_registration.spec.ts",
-        "line": 74,
-        "column": 25
+        "line": 60,
+        "column": 7
       }
     }
   ]

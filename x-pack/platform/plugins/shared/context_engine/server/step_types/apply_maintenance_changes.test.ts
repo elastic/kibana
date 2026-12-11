@@ -12,6 +12,7 @@ import type { AiIndexService } from '../ai_indices/service';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { toMaintenanceItem } from '../maintenance/gather';
 import { createMaintenanceReader, type MaintenanceReader } from '../maintenance/reader';
+import type { SessionMemoryService } from '../session_memory/types';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
@@ -58,9 +59,22 @@ const batch = {
   relationships: [],
 };
 
+const noChanges = {
+  merges: [],
+  contradictions: [],
+  rewrites: [],
+  summaries: [],
+  relationships: [],
+};
+
 const changes = {
   contradictions: [
-    { ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim the current plan' },
+    {
+      ids: ['f-old', 'f-new'],
+      label: 'conflict',
+      confidence: 'high',
+      reason: 'Both claim the current plan',
+    },
   ],
 };
 
@@ -74,6 +88,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       isContextEngineEnabled: async () => true,
       isDreamingAvailable: async () => dreamingAvailable,
       checkWritePrivilege: async () => true,
+      getSessionMemoryService: async () => ({}) as SessionMemoryService,
       ...mockKiStepTelemetry(),
     });
 
@@ -125,8 +140,113 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         },
       ],
       needs_review: [],
+      review_items: [],
       rejected: [],
-      plans: [{ batch, changes }],
+      plans: [{ batch, changes: { ...noChanges, ...changes }, rejected: [] }],
+    });
+  });
+
+  it('leaves out of the plan a change an earlier batch already plans', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-new', 'f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      review_items: [],
+      rejected: [],
+      plans: [{ batch, changes: noChanges, rejected: [] }],
+    });
+  });
+
+  it('rejects a change that names an item an earlier batch plans, keeping the rejection for apply', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    const rejected = [
+      {
+        item: 'contradiction between f-old and f-new',
+        reason: 'f-old is already changed by another change',
+      },
+    ];
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      review_items: [],
+      rejected,
+      plans: [{ batch, changes: noChanges, rejected }],
+    });
+  });
+
+  it('routes contradictions to review_items with proposed resolutions when conflict_resolution is review_all', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        conflict_resolution: 'review_all',
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(softDeleteKi).not.toHaveBeenCalled();
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [
+        {
+          id: 'f-old',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+        {
+          id: 'f-new',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+      ],
+      review_items: [
+        {
+          kind: 'conflict',
+          ids: ['f-old', 'f-new'],
+          trigger: 'policy',
+          confidence: 'high',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+          proposed: {
+            winner_id: 'f-new',
+            loser_ids: ['f-old'],
+          },
+        },
+      ],
+      rejected: [],
     });
   });
 

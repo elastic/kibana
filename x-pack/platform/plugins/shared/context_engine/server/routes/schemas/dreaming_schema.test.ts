@@ -104,6 +104,23 @@ describe('dreamingConfigSchema', () => {
     ).toThrow();
   });
 
+  it('accepts settle minutes from 1 to 60', () => {
+    expect(dreamingConfigSchema.validate({ ...config, settle_minutes: 1 })).toEqual({
+      ...config,
+      settle_minutes: 1,
+    });
+    expect(dreamingConfigSchema.validate({ ...config, settle_minutes: 60 })).toEqual({
+      ...config,
+      settle_minutes: 60,
+    });
+  });
+
+  it.each([0, -1, 61, 2.5])('rejects settle minutes of %d', (settleMinutes) => {
+    expect(() =>
+      dreamingConfigSchema.validate({ ...config, settle_minutes: settleMinutes })
+    ).toThrow();
+  });
+
   describe('maintenance', () => {
     const maintenance = {
       enabled: true,
@@ -161,6 +178,28 @@ describe('dreamingConfigSchema', () => {
       expect(() =>
         dreamingConfigSchema.validate({ enabled: false, maintenance: { enabled: true } })
       ).toThrow('Maintenance needs at least one fact or entity type to maintain.');
+    });
+
+    it('accepts a conflict resolution slider preset', () => {
+      const tuned = { ...maintenance, conflict_resolution: 'conservative' };
+      expect(dreamingConfigSchema.validate({ ...config, maintenance: tuned })).toEqual({
+        ...config,
+        maintenance: tuned,
+      });
+    });
+
+    it.each([
+      ['conflict_resolution', 'aggressive'],
+      ['conflict_policy', 'both'],
+      ['min_confidence', 'medium'],
+      ['on_tie', 'auto'],
+    ])('rejects %s set to %s', (field, value) => {
+      expect(() =>
+        dreamingConfigSchema.validate({
+          ...config,
+          maintenance: { ...maintenance, [field]: value },
+        })
+      ).toThrow();
     });
   });
 });

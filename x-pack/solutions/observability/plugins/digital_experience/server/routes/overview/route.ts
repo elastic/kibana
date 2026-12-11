@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
 import type {
@@ -16,6 +17,7 @@ import type {
 } from '../../../common/types/overview';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -72,13 +74,23 @@ const overviewRoute = createDigitalExperienceServerRoute({
         .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
     })
   ),
-  handler: async ({ params, context, request }): Promise<ApplicationOverviewResponse> => {
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationOverviewResponse> => {
     const { serviceName } = params.path;
     const { environment, filters, percentile, kuery, timeZone } = params.query;
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const { elasticsearch } = await context.core;
+    const [{ elasticsearch }, indices] = await Promise.all([
+      context.core,
+      getIndices(context.core, logger),
+    ]);
+    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
@@ -93,6 +105,8 @@ const overviewRoute = createDigitalExperienceServerRoute({
       kuery: kueryToQuery(kuery),
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
+      summaries,
+      indices,
     });
   },
 });
@@ -110,12 +124,26 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
         .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
     })
   ),
-  handler: async ({ params, context, request, logger }): Promise<ApplicationOverviewKpisResponse> =>
-    getOtelOverviewKpis({
-      ...(await toApplicationSearch({ params, context, request, logger })),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationOverviewKpisResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const summaries = await getSummariesReachFor({
+      indices: search.indices,
+      getSessionsServices,
+      logger,
+    });
+    return getOtelOverviewKpis({
+      ...search,
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
-    }),
+      summaries,
+    });
+  },
 });
 
 /**
@@ -130,6 +158,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   handler: async ({ params, context, logger, request }): Promise<ApplicationEntryPagesResponse> => {
     const { elasticsearch } = await context.core;
     const { start, end, environment, filters } = params.query;
+    const indices = await getIndices(context.core, logger);
     try {
       return await getEntryPages(
         elasticsearch.client.asCurrentUser,
@@ -139,6 +168,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
           end: Date.parse(end),
           environment,
           filters: readOverviewFilters(filters),
+          indices,
         },
         getRequestAbortedSignal(request.events.aborted$)
       );
