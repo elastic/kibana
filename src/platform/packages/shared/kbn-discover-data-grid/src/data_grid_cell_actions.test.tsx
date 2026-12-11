@@ -323,6 +323,17 @@ describe('DataGrid cell actions and details', () => {
       await waitFor(() => expect(cell).toHaveFocus());
     });
 
+    it('returns focus to the cell when the last action disappears in a column without details', async () => {
+      const { user, rerender } = renderGrid({ columns: columnsWithActions });
+      const cell = getValueCell(0);
+      await enterCell(user, cell);
+
+      rerender(<TestGrid columns={createColumns({ getActions: () => [] })} />);
+
+      await waitFor(() => expect(cell).toHaveFocus());
+      expect(within(cell).queryByRole('group', { name: 'Cell actions' })).toBeNull();
+    });
+
     it('expands the toolbar while the pointer rests on the trigger', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(1);

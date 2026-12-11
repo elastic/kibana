@@ -168,6 +168,14 @@ export const DataGridCell = <TRow extends object>({
   const returnFocusToCell = useCallback(() => {
     void focusCell(stableAddress);
   }, [focusCell, stableAddress]);
+  // Removing the focused action, or the whole toolbar with it, leaves focus on the document body,
+  // outside the grid. This runs in the commit that removes it, before the blur that Chromium fires
+  // for the removal updates the focus state.
+  useLayoutEffect(() => {
+    if (cellFocus === 'content' && document.activeElement === document.body) {
+      returnFocusToCell();
+    }
+  }, [actions, cellFocus, returnFocusToCell]);
   const focusOnCloseRef = useRef<DataGridDetailsCloseFocus>('none');
   const openDetails = useCallback(
     () => setDetailsCell(stableAddress),

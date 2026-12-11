@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { FocusEvent, MouseEvent, RefObject } from 'react';
+import type { MouseEvent, RefObject } from 'react';
 import { css, keyframes } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 import {
@@ -39,7 +39,7 @@ interface DataGridCellActionsProps {
   readonly cellRef: RefObject<HTMLDivElement>;
   readonly onOpenDetails: () => void;
   readonly onCloseDetails: () => void;
-  /** Returns focus to the cell when the focused action disappears, or after a click runs one. */
+  /** Returns focus to the cell after a click runs an action. */
   readonly onReturnFocusToCell: () => void;
   /** The part of the viewport that the grid shows, which the expanded toolbar stays inside. */
   readonly getBoundary: () => DataGridDetailsBoundary | undefined;
@@ -104,28 +104,6 @@ export const DataGridCellActions = ({
     }
   }, [hasDetails, onOpenDetails]);
 
-  // Removing the focused action's button leaves focus on the document body, outside the grid.
-  const focusedButtonRef = useRef<EventTarget | null>(null);
-  const onFocus = useCallback(({ target }: FocusEvent<HTMLDivElement>) => {
-    focusedButtonRef.current = target;
-  }, []);
-  const onBlur = useCallback(({ relatedTarget }: FocusEvent<HTMLDivElement>) => {
-    if (relatedTarget) {
-      focusedButtonRef.current = null;
-    }
-  }, []);
-  useLayoutEffect(() => {
-    const focusedButton = focusedButtonRef.current;
-    if (
-      focusedButton instanceof Node &&
-      !focusedButton.isConnected &&
-      document.activeElement === document.body
-    ) {
-      focusedButtonRef.current = null;
-      onReturnFocusToCell();
-    }
-  }, [actions, onReturnFocusToCell]);
-
   const runAction = useCallback(
     ({ detail }: MouseEvent<HTMLButtonElement>, onExecute: () => void) => {
       onExecute();
@@ -174,8 +152,6 @@ export const DataGridCellActions = ({
       css={styles.container}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      onFocus={onFocus}
-      onBlur={onBlur}
     >
       {isExpanded ? (
         <div
