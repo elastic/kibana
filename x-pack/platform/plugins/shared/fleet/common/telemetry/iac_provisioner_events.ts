@@ -299,6 +299,346 @@ export const IAC_PROVISIONER_CALLBACK_RECEIVED_EVENT: EventTypeOpts<IacCallbackR
 };
 
 /**
+ * Where a stack was launched from: the AWS onboarding (and Existing Identity) or the Fleet
+ * package policy create and edit pages. Named by the browser at launch.
+ */
+export type IacCallbackLaunchSurface = IacKeyCheckActionSurface;
+
+export interface IacCallbackLaunchedFields {
+  provider: string;
+  surface?: IacCallbackLaunchSurface;
+  /** False when the launch fell back to the static template (no key on the record). */
+  hasRenderedTemplate: boolean;
+  blueprintId?: string;
+  blueprintVersion?: string;
+  accountType?: string;
+}
+
+/**
+ * Server-side: one event per callback record created, i.e. per Launch CloudFormation that can
+ * report back. The denominator for every callback rate.
+ */
+export const IAC_PROVISIONER_CALLBACK_LAUNCHED_EVENT: EventTypeOpts<IacCallbackLaunchedFields> = {
+  eventType: 'iac_provisioner_callback_launched',
+  schema: {
+    provider: {
+      type: 'keyword',
+      _meta: { description: 'Cloud provider the deployment was launched in.' },
+    },
+    surface: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'UI surface the launch came from: onboarding (AWS onboarding, Existing Identity) or package_policy_editor (Fleet create and edit pages).',
+        optional: true,
+      },
+    },
+    hasRenderedTemplate: {
+      type: 'boolean',
+      _meta: {
+        description:
+          'Whether the launched template was rendered by the IaC Provisioner (a key is on the record) rather than the static fallback.',
+      },
+    },
+    blueprintId: {
+      type: 'keyword',
+      _meta: {
+        description: 'IaC Provisioner blueprint the template was rendered from.',
+        optional: true,
+      },
+    },
+    blueprintVersion: {
+      type: 'keyword',
+      _meta: { description: 'Version of that blueprint.', optional: true },
+    },
+    accountType: {
+      type: 'keyword',
+      _meta: {
+        description: 'single-account or organization-account, as chosen at launch.',
+        optional: true,
+      },
+    },
+  },
+};
+
+/** Why a launched stack could not report back to this Kibana. Queried by exact string. */
+export type IacCallbackUnavailableReason = 'no_public_url' | 'not_https';
+
+export interface IacCallbackUnavailableFields {
+  reason: IacCallbackUnavailableReason;
+}
+
+/**
+ * Server-side: one event each time the browser asks whether the callback can be used and the
+ * answer is no. Counts deployments the callback cannot serve, by cause.
+ */
+export const IAC_PROVISIONER_CALLBACK_UNAVAILABLE_EVENT: EventTypeOpts<IacCallbackUnavailableFields> =
+  {
+    eventType: 'iac_provisioner_callback_unavailable',
+    schema: {
+      reason: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "Why the callback cannot be used: 'no_public_url' (server.publicBaseUrl is not set) or 'not_https' (it is set but not an https URL).",
+        },
+      },
+    },
+  };
+
+/**
+ * How a report was judged. 'received': applied now, an identity was created. 'replay': the same
+ * report again, for a record already received. 'receiving': the same report is being applied by
+ * another request. 'failed': accepted, but the identity could not be made; the stack retries.
+ * The rest refused it: 'not_found' (unknown record or wrong token), 'conflict' (different values
+ * after the record was received), 'gone' (expired or cancelled), 'invalid' (malformed, or a
+ * required proof missing) and 'unverified' (the proof did not verify).
+ */
+export type IacCallbackReportOutcome =
+  | 'received'
+  | 'replay'
+  | 'receiving'
+  | 'failed'
+  | 'not_found'
+  | 'conflict'
+  | 'gone'
+  | 'invalid'
+  | 'unverified';
+
+export interface IacCallbackReportJudgedFields {
+  /** The record's provider, or 'unknown' when no record was admitted. */
+  provider: string;
+  outcome: IacCallbackReportOutcome;
+  /**
+   * For 'unverified', the verifier's rejection (e.g. sts_unreachable, account_mismatch); for
+   * 'invalid', which check refused it (no_receiver, report_shape, report_values, proof_required).
+   */
+  rejectionReason?: string;
+  /** How the report proved its origin, when the proof was judged. */
+  originProof?: IacCallbackOriginProof;
+  /** Seconds between the launch (record creation) and this report. */
+  secondsSinceLaunch?: number;
+  /** Round trip of the origin verification, when one ran. */
+  verifyLatencyMs?: number;
+}
+
+/**
+ * Server-side: one event per report judged, whatever the verdict. Unlike
+ * IAC_PROVISIONER_CALLBACK_RECEIVED_EVENT, which counts a record's first accepted report once,
+ * this counts every request the stack makes, so retries and refusals are visible.
+ */
+export const IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT: EventTypeOpts<IacCallbackReportJudgedFields> =
+  {
+    eventType: 'iac_provisioner_callback_report_judged',
+    schema: {
+      provider: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "Cloud provider of the record the report was received for; 'unknown' when no record was admitted.",
+        },
+      },
+      outcome: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "How the report was judged: 'received' (applied, identity created), 'replay' (same report again after receipt), 'receiving' (same report being applied elsewhere), 'failed' (accepted but the identity could not be made; the stack retries), 'not_found' (unknown record or wrong token), 'conflict' (different values after receipt), 'gone' (expired or cancelled), 'invalid' (malformed or required proof missing), 'unverified' (proof did not verify).",
+        },
+      },
+      rejectionReason: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "Why it was refused: for 'unverified' the verifier's reason (invalid_region, malformed_authorization, unsigned_binding, proof_not_bound, sts_unreachable, sts_rejected, account_mismatch, not_callback_function); for 'invalid' the failed check (no_receiver, report_shape, report_values, proof_required).",
+          optional: true,
+        },
+      },
+      originProof: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "How the report proved its origin ('verified', 'rejected', 'missing'), when judged.",
+          optional: true,
+        },
+      },
+      secondsSinceLaunch: {
+        type: 'long',
+        _meta: {
+          description: 'Seconds between the record creation (Launch) and this report.',
+          optional: true,
+        },
+      },
+      verifyLatencyMs: {
+        type: 'long',
+        _meta: {
+          description: 'Origin verification round trip in milliseconds, when one ran.',
+          optional: true,
+        },
+      },
+    },
+  };
+
+/**
+ * Which request applied the stored report: the stack's own report, or the browser poll taking
+ * over a report nobody was applying any more.
+ */
+export type IacCallbackIdentitySource = 'report' | 'poll_recovery';
+export type IacCallbackIdentityErrorClass = 'cloud_connector_create' | 'saved_object' | 'other';
+
+export interface IacCallbackIdentityCreatedFields {
+  provider: string;
+  source: IacCallbackIdentitySource;
+  success: boolean;
+  errorClass?: IacCallbackIdentityErrorClass;
+  /** From the accepted report being applied to the record being marked received, or to the failure. */
+  applyLatencyMs: number;
+}
+
+/** Server-side: one event per attempt to create the identity from an accepted report. */
+export const IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT: EventTypeOpts<IacCallbackIdentityCreatedFields> =
+  {
+    eventType: 'iac_provisioner_callback_identity_created',
+    schema: {
+      provider: {
+        type: 'keyword',
+        _meta: { description: 'Cloud provider of the record the identity was created from.' },
+      },
+      source: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "Which request applied the report: 'report' (the stack's own request) or 'poll_recovery' (the browser poll took over a report nobody was applying).",
+        },
+      },
+      success: {
+        type: 'boolean',
+        _meta: { description: 'Whether the identity was created and the record marked received.' },
+      },
+      errorClass: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "On failure, what failed: 'cloud_connector_create' (the connector service refused it), 'saved_object' (a saved objects error), 'other'.",
+          optional: true,
+        },
+      },
+      applyLatencyMs: {
+        type: 'long',
+        _meta: { description: 'Milliseconds from applying the accepted report to the outcome.' },
+      },
+    },
+  };
+
+/**
+ * How the browser's wait on a launched stack ended. 'received': the identity was created from
+ * the stack's report. 'expired': the poll deadline passed without one. 'not_found': the record
+ * vanished. 'cancelled_*': the form retired the record: at the user's request, because a later
+ * render failed (the stack could never report), or to create the identity by hand.
+ * 'superseded': a later Launch replaced it. 'unmounted': the form went away while waiting.
+ */
+export type IacCallbackWaitOutcome =
+  | 'received'
+  | 'expired'
+  | 'not_found'
+  | 'cancelled_by_user'
+  | 'cancelled_template_error'
+  | 'cancelled_for_manual_create'
+  | 'superseded'
+  | 'unmounted';
+
+export interface IacCallbackWaitEndedFields {
+  provider: string;
+  surface?: IacCallbackLaunchSurface;
+  outcome: IacCallbackWaitOutcome;
+  /** Milliseconds from the record creation to the end of the wait. */
+  waitMs: number;
+  /** How many times the browser asked the server for the record. */
+  pollCount: number;
+}
+
+/** Browser-side: one event per launched record the form stopped waiting on, however it ended. */
+export const IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT: EventTypeOpts<IacCallbackWaitEndedFields> =
+  {
+    eventType: 'iac_provisioner_callback_wait_ended',
+    schema: {
+      provider: {
+        type: 'keyword',
+        _meta: { description: 'Cloud provider the deployment was launched in.' },
+      },
+      surface: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'UI surface the launch came from: onboarding (AWS onboarding, Existing Identity) or package_policy_editor (Fleet create and edit pages).',
+          optional: true,
+        },
+      },
+      outcome: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "How the wait ended: 'received' (identity created from the report), 'expired' (poll deadline passed), 'not_found' (record vanished), 'cancelled_by_user', 'cancelled_template_error' (a later render failed so the stack could never report), 'cancelled_for_manual_create' (the user created the identity by hand), 'superseded' (a later Launch replaced it), 'unmounted' (the form went away).",
+        },
+      },
+      waitMs: {
+        type: 'long',
+        _meta: { description: 'Milliseconds from the record creation to the end of the wait.' },
+      },
+      pollCount: {
+        type: 'integer',
+        _meta: { description: 'How many times the browser polled the record.' },
+      },
+    },
+  };
+
+/**
+ * Why the identity was typed in by hand rather than created from a stack's report: the feature
+ * is off for this Kibana, the callback cannot be used here, a wait ended without an identity,
+ * or the user chose to while the callback was available.
+ */
+export type IacCallbackManualCreateReason =
+  | 'callback_disabled'
+  | 'callback_unavailable'
+  | 'callback_gave_up'
+  | 'user_choice';
+
+export interface IacCallbackManualCreateFields {
+  provider: string;
+  surface?: IacCallbackLaunchSurface;
+  reason: IacCallbackManualCreateReason;
+}
+
+/**
+ * Browser-side: one event per identity created by pasting ARNs. The counter-metric of the
+ * callback: manual entries it did not replace, and why.
+ */
+export const IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT: EventTypeOpts<IacCallbackManualCreateFields> =
+  {
+    eventType: 'iac_provisioner_callback_manual_create',
+    schema: {
+      provider: {
+        type: 'keyword',
+        _meta: { description: 'Cloud provider of the identity created by hand.' },
+      },
+      surface: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'UI surface: onboarding (AWS onboarding, Existing Identity) or package_policy_editor (Fleet create and edit pages).',
+          optional: true,
+        },
+      },
+      reason: {
+        type: 'keyword',
+        _meta: {
+          description:
+            "Why the identity was typed in: 'callback_disabled' (feature off), 'callback_unavailable' (no https public URL), 'callback_gave_up' (a wait ended without an identity), 'user_choice' (the callback was available).",
+        },
+      },
+    },
+  };
+
+/**
  * Minimal registrar interface so this file works with both
  * AnalyticsServiceSetup (server) and the browser analytics client without
  * importing @kbn/core.
@@ -317,4 +657,10 @@ export const registerIacProvisionerTelemetryEvents = (
   analytics.registerEventType(IAC_PROVISIONER_UPGRADE_CHECK_COMPLETED_EVENT);
   analytics.registerEventType(IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT);
   analytics.registerEventType(IAC_PROVISIONER_CALLBACK_RECEIVED_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_LAUNCHED_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_UNAVAILABLE_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT);
+  analytics.registerEventType(IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT);
 };

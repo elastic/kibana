@@ -23,6 +23,12 @@ import {
 } from './use_provisioning_callback';
 
 jest.mock('../../../hooks/use_request/provisioning_callback');
+jest.mock('../../../hooks', () => ({ useStartServices: jest.fn() }));
+
+const mockReportEvent = jest.fn();
+const { useStartServices: mockedUseStartServices } = jest.requireMock('../../../hooks') as {
+  useStartServices: jest.Mock;
+};
 
 const mockedAvailabilityQuery = jest.mocked(useGetProvisioningCallbackAvailabilityQuery);
 const mockedCreate = jest.mocked(sendCreateProvisioningCallback);
@@ -70,6 +76,7 @@ describe('useProvisioningCallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(NOW);
+    mockedUseStartServices.mockReturnValue({ analytics: { reportEvent: mockReportEvent } });
     setAvailability({ available: true, kibana_url: 'https://kb.example.com' });
     mockedCreate.mockResolvedValue({
       data: { item: pendingItem(), token: 'tok-1' },
@@ -785,6 +792,163 @@ describe('useProvisioningCallback', () => {
     expect(params).toBeUndefined();
     await poll();
     expect(mockedGet).not.toHaveBeenCalled();
+  });
+
+  describe('counting how the wait ended', () => {
+    const WAIT_ENDED = 'iac_provisioner_callback_wait_ended';
+    const received = () =>
+      mockedGet.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', {
+            status: 'received',
+            ...RECEIVED_VALUES,
+            cloud_connector_id: 'cc-1',
+          }),
+        },
+        error: null,
+      } as any);
+    const start = async (surface?: 'onboarding' | 'package_policy_editor') => {
+      const rendered = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws', surface })
+      );
+      await act(async () => {
+        await rendered.result.current.start({});
+      });
+      return rendered;
+    };
+
+    it('names the surface the launch came from on the record', async () => {
+      await start('package_policy_editor');
+
+      expect(mockedCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'aws', surface: 'package_policy_editor' })
+      );
+    });
+
+    it('leaves the surface out of the record when none was given', async () => {
+      await start();
+
+      expect(mockedCreate).toHaveBeenCalledWith(
+        expect.not.objectContaining({ surface: expect.anything() })
+      );
+    });
+
+    it('counts a received wait with how long it took and how often it asked', async () => {
+      const { result } = await start('onboarding');
+      await poll();
+      received();
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        provider: 'aws',
+        surface: 'onboarding',
+        outcome: 'received',
+        waitMs: 2 * PROVISIONING_CALLBACK_POLL_INTERVAL_MS,
+        pollCount: 2,
+      });
+      // The wait ended once; a cancel afterwards has nothing to count.
+      await act(async () => {
+        await result.current.cancel();
+      });
+      expect(mockReportEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a wait that ran past the deadline as expired', async () => {
+      await start();
+      jest.setSystemTime(new Date('2026-10-13T12:00:01.000Z'));
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        provider: 'aws',
+        outcome: 'expired',
+        waitMs: expect.any(Number),
+        pollCount: 0,
+      });
+    });
+
+    it('counts a record that vanished as not_found', async () => {
+      await start();
+      mockedGet.mockResolvedValue({ data: null, error: { statusCode: 404 } } as any);
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'not_found', pollCount: 1 })
+      );
+    });
+
+    it('counts a cancel by why the form asked for it', async () => {
+      for (const [reason, outcome] of [
+        [undefined, 'cancelled_by_user'],
+        ['template_error', 'cancelled_template_error'],
+        ['manual_create', 'cancelled_for_manual_create'],
+      ] as const) {
+        mockReportEvent.mockClear();
+        const { result } = await start();
+        await act(async () => {
+          await result.current.cancel(reason);
+        });
+        expect(mockReportEvent).toHaveBeenCalledWith(
+          WAIT_ENDED,
+          expect.objectContaining({ outcome })
+        );
+      }
+    });
+
+    it('counts a cancel that found the stack had reported as received', async () => {
+      mockedDelete.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', {
+            status: 'received',
+            ...RECEIVED_VALUES,
+            cloud_connector_id: 'cc-1',
+          }),
+        },
+        error: null,
+      } as any);
+      const { result } = await start();
+      await act(async () => {
+        await result.current.cancel();
+      });
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'received' })
+      );
+    });
+
+    it('counts a record a later Launch replaced as superseded', async () => {
+      mockedCreate
+        .mockResolvedValueOnce({
+          data: { item: pendingItem('cb-1'), token: 'k1' },
+          error: null,
+        } as any)
+        .mockResolvedValueOnce({
+          data: { item: pendingItem('cb-2'), token: 'k2' },
+          error: null,
+        } as any);
+      const { result } = await start();
+      await act(async () => {
+        await result.current.start({});
+      });
+
+      expect(mockReportEvent).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'superseded' })
+      );
+    });
+
+    it('counts a wait the form left behind as unmounted', async () => {
+      const { unmount } = await start();
+      await poll();
+      unmount();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'unmounted', pollCount: 1 })
+      );
+    });
   });
 
   it('stops polling on unmount', async () => {

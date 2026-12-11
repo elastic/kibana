@@ -13,7 +13,14 @@ import {
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
   PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
 } from '../../common/constants';
-import type { IacCallbackOriginProof } from '../../common/telemetry/iac_provisioner_events';
+import type {
+  IacCallbackIdentityErrorClass,
+  IacCallbackIdentitySource,
+  IacCallbackLaunchSurface,
+  IacCallbackOriginProof,
+  IacCallbackReportJudgedFields,
+  IacCallbackReportOutcome,
+} from '../../common/telemetry/iac_provisioner_events';
 import type { CloudProvider } from '../../common/types/models/cloud_connector';
 import type {
   CloudConnectorCallback,
@@ -35,7 +42,12 @@ import {
   mintProvisioningCallbackToken,
 } from './provisioning_callback_token';
 import { getProvisioningCallbackProvider } from './provisioning_callback_providers/registry';
-import { reportIacProvisionerCallbackReceived } from './telemetry/iac_provisioner_telemetry';
+import {
+  reportIacProvisionerCallbackIdentityCreated,
+  reportIacProvisionerCallbackLaunched,
+  reportIacProvisionerCallbackReceived,
+  reportIacProvisionerCallbackReportJudged,
+} from './telemetry/iac_provisioner_telemetry';
 import type { RegisteredProvisioningCallbackProvider } from './provisioning_callback_providers/registry';
 
 /** How long the stack has to call back. Also the lifetime of the token bound to the record. */
@@ -52,6 +64,8 @@ export interface CreateProvisioningCallbackOptions {
   provider: CloudProvider;
   createdBy?: string;
   spaceId?: string;
+  /** Telemetry only: the UI surface the launch came from. */
+  surface?: IacCallbackLaunchSurface;
   /** Name, account type and template details for the cloud connector created when the stack reports back. */
   identity?: CloudConnectorCallbackIdentity;
 }
@@ -94,6 +108,44 @@ export type ProvisioningCallbackReceiveResult =
    * record is left as it was, for a report that does verify.
    */
   | { outcome: 'unverified'; reason: string; detail?: string };
+
+/**
+ * What judging a report learned about it, for the telemetry event sent once it is judged. Filled
+ * in as the checks run, so a report refused early still says what was known of it.
+ */
+interface ReportTrace {
+  provider?: string;
+  createdAt?: string;
+  /** Set when the report was answered 'received' for a record that had already received it. */
+  replay?: boolean;
+  rejectionReason?: string;
+  originProof?: IacCallbackOriginProof;
+  verifyLatencyMs?: number;
+}
+
+const toJudgedFields = (
+  trace: ReportTrace,
+  outcome: IacCallbackReportOutcome
+): IacCallbackReportJudgedFields => ({
+  provider: trace.provider ?? 'unknown',
+  outcome,
+  ...(trace.rejectionReason ? { rejectionReason: trace.rejectionReason } : {}),
+  ...(trace.originProof ? { originProof: trace.originProof } : {}),
+  ...(trace.createdAt
+    ? { secondsSinceLaunch: Math.round((Date.now() - new Date(trace.createdAt).getTime()) / 1000) }
+    : {}),
+  ...(trace.verifyLatencyMs !== undefined ? { verifyLatencyMs: trace.verifyLatencyMs } : {}),
+});
+
+const toIdentityErrorClass = (error: unknown): IacCallbackIdentityErrorClass => {
+  if (error instanceof CloudConnectorCreateError) {
+    return 'cloud_connector_create';
+  }
+  if (SavedObjectsErrorHelpers.isSavedObjectsClientError(error as Error)) {
+    return 'saved_object';
+  }
+  return 'other';
+};
 
 /**
  * Audit log entry for each outcome of a report. The `invalid` and `unverified` messages come from
@@ -225,7 +277,7 @@ class ProvisioningCallbackService {
    */
   public async create(
     soClient: SavedObjectsClientContract,
-    { provider, createdBy, spaceId, identity = {} }: CreateProvisioningCallbackOptions
+    { provider, createdBy, spaceId, surface, identity = {} }: CreateProvisioningCallbackOptions
   ): Promise<{ item: CloudConnectorCallback; token: string }> {
     const id = uuidv4();
     const now = new Date();
@@ -264,6 +316,16 @@ class ProvisioningCallbackService {
         attributes.expires_at
       }]`
     );
+    reportIacProvisionerCallbackLaunched({
+      provider,
+      ...(surface ? { surface } : {}),
+      hasRenderedTemplate: Boolean(identity.iac_key),
+      ...(identity.iac_blueprint_id ? { blueprintId: identity.iac_blueprint_id } : {}),
+      ...(identity.iac_blueprint_version
+        ? { blueprintVersion: identity.iac_blueprint_version }
+        : {}),
+      ...(identity.account_type ? { accountType: identity.account_type } : {}),
+    });
     await this.deleteExpired(soClient);
 
     return { item: toItem(so.id, so.attributes), token };
@@ -341,7 +403,14 @@ class ProvisioningCallbackService {
       return toItem(so.id, taken.attributes);
     }
     try {
-      return await this.apply(soClient, so.id, taken.attributes, payload, taken.version);
+      return await this.apply(
+        soClient,
+        so.id,
+        taken.attributes,
+        payload,
+        taken.version,
+        'poll_recovery'
+      );
     } catch (error) {
       this.logger.warn(
         `Could not apply the stored report of provisioning callback [id=${so.id}]: ${error.message}`
@@ -365,10 +434,12 @@ class ProvisioningCallbackService {
     id: string,
     input: ProvisioningCallbackReceiveInput
   ): Promise<ProvisioningCallbackReceiveResult> {
+    const trace: ReportTrace = {};
     let result: ProvisioningCallbackReceiveResult;
     try {
-      result = await this.judgeReport(soClient, id, input);
+      result = await this.judgeReport(soClient, id, input, trace);
     } catch (error) {
+      reportIacProvisionerCallbackReportJudged(toJudgedFields(trace, 'failed'));
       this.auditReport(id, input.payload, {
         message: 'Provisioning callback report could not be applied',
         type: 'error',
@@ -377,6 +448,12 @@ class ProvisioningCallbackService {
       });
       throw error;
     }
+    reportIacProvisionerCallbackReportJudged(
+      toJudgedFields(
+        trace,
+        result.outcome === 'received' && trace.replay ? 'replay' : result.outcome
+      )
+    );
     if (result.outcome === 'not_found') {
       // The caller was not admitted, so nothing it sent is trusted enough to be recorded.
       this.auditReport(undefined, undefined, REPORT_AUDIT.not_found);
@@ -431,9 +508,14 @@ class ProvisioningCallbackService {
   private async judgeReport(
     soClient: SavedObjectsClientContract,
     id: string,
-    { token, payload }: ProvisioningCallbackReceiveInput
+    { token, payload }: ProvisioningCallbackReceiveInput,
+    trace: ReportTrace
   ): Promise<ProvisioningCallbackReceiveResult> {
     const so = await this.getSavedObject(soClient, id);
+    if (so) {
+      trace.provider = so.attributes.provider;
+      trace.createdAt = so.attributes.created_at;
+    }
     if (
       !so ||
       !isProvisioningCallbackTokenValid(
@@ -450,6 +532,7 @@ class ProvisioningCallbackService {
     // before any of its report is looked at.
     const receiver = getProvisioningCallbackProvider(so.attributes.provider);
     if (!receiver) {
+      trace.rejectionReason = 'no_receiver';
       return {
         outcome: 'invalid',
         message: `provider ${so.attributes.provider} has no provisioning callback receiver in this Kibana`,
@@ -460,11 +543,13 @@ class ProvisioningCallbackService {
     try {
       receiver.reportSchema.validate(payload);
     } catch (error) {
+      trace.rejectionReason = 'report_shape';
       return { outcome: 'invalid', message: error.message };
     }
     const { origin_proof: proof, ...report } = payload;
     const invalid = receiver.validateReport(report);
     if (invalid) {
+      trace.rejectionReason = 'report_values';
       return { outcome: 'invalid', message: invalid };
     }
 
@@ -492,6 +577,8 @@ class ProvisioningCallbackService {
           provider: so.attributes.provider,
           originProof: 'rejected',
         });
+        trace.originProof = 'rejected';
+        trace.rejectionReason = 'proof_required';
         return {
           outcome: 'invalid',
           message: `origin_proof is required: the deployment was launched from ${so.attributes.iac_blueprint_id} ${so.attributes.iac_blueprint_version}, which sends one`,
@@ -504,7 +591,9 @@ class ProvisioningCallbackService {
         `Provisioning callback report [id=${so.id}] carries no origin proof; accepted as a report of a deployment launched before proofs were sent`
       );
       originProof = 'missing';
+      trace.originProof = originProof;
     } else {
+      const verifyStartedAt = Date.now();
       const verification = await receiver.verifyOrigin(
         proof,
         { callbackId: so.id, report },
@@ -515,11 +604,14 @@ class ProvisioningCallbackService {
             ],
         }
       );
+      trace.verifyLatencyMs = Date.now() - verifyStartedAt;
       if (!verification.verified) {
         reportIacProvisionerCallbackReceived({
           provider: so.attributes.provider,
           originProof: 'rejected',
         });
+        trace.originProof = 'rejected';
+        trace.rejectionReason = verification.reason;
         this.logger.warn(
           `Provisioning callback report [id=${so.id}] caller identity not verified [reason=${
             verification.reason
@@ -535,6 +627,7 @@ class ProvisioningCallbackService {
         `Provisioning callback report [id=${so.id}] caller identity verified [account=${verification.account}] [principal=${verification.principal}]`
       );
       originProof = 'verified';
+      trace.originProof = originProof;
     }
 
     let { attributes, version } = so;
@@ -575,6 +668,7 @@ class ProvisioningCallbackService {
 
     if (attributes.status === 'received') {
       // A retry of the same report gets the same result.
+      trace.replay = true;
       return { outcome: 'received', item: toItem(so.id, attributes) };
     }
 
@@ -595,7 +689,7 @@ class ProvisioningCallbackService {
       ({ attributes, version } = taken);
     }
 
-    const item = await this.apply(soClient, so.id, attributes, report, version);
+    const item = await this.apply(soClient, so.id, attributes, report, version, 'report');
     return { outcome: 'received', item };
   }
 
@@ -609,17 +703,37 @@ class ProvisioningCallbackService {
     id: string,
     attributes: ProvisioningCallbackSOAttributes,
     payload: CloudConnectorCallbackReceivedValues,
-    version: string | undefined
+    version: string | undefined,
+    source: IacCallbackIdentitySource
   ): Promise<CloudConnectorCallback> {
+    const startedAt = Date.now();
+    const count = (
+      outcome: { success: true } | { success: false; errorClass: IacCallbackIdentityErrorClass }
+    ) =>
+      reportIacProvisionerCallbackIdentityCreated({
+        provider: attributes.provider,
+        source,
+        ...outcome,
+        applyLatencyMs: Date.now() - startedAt,
+      });
+
     let connector: CreatedCloudConnector;
     try {
       connector = await this.ensureCloudConnector(id, attributes, payload);
     } catch (error) {
+      count({ success: false, errorClass: toIdentityErrorClass(error) });
       await this.releaseClaim(soClient, id, version);
       throw error;
     }
 
-    const item = await this.finish(soClient, id, attributes, connector, version);
+    let item: CloudConnectorCallback;
+    try {
+      item = await this.finish(soClient, id, attributes, connector, version);
+    } catch (error) {
+      count({ success: false, errorClass: toIdentityErrorClass(error) });
+      throw error;
+    }
+    count({ success: true });
     this.logger.info(
       `Provisioning callback received [id=${id}] [cloud_connector_id=${connector.id}]`
     );

@@ -56,10 +56,14 @@ const mockIacKeyCheck = IacKeyCheck as jest.MockedFunction<typeof IacKeyCheck>;
 const {
   useIacProvisioner: mockUseIacProvisioner,
   useDisabledIdentityFederationProviders: mockUseDisabledIdentityFederationProviders,
+  useStartServices: mockUseStartServices,
 } = jest.requireMock('../../../hooks') as {
   useIacProvisioner: jest.MockedFunction<() => { isIacProvisionerEnabled: boolean }>;
   useDisabledIdentityFederationProviders: jest.MockedFunction<() => readonly string[]>;
+  useStartServices: jest.Mock;
 };
+const mockReportEvent = jest.fn();
+const MANUAL_CREATE = 'iac_provisioner_callback_manual_create';
 
 const STATIC_TEMPLATE_URL = 'https://console.aws.amazon.com/cloudformation/static';
 const VALID_STACK_ARN = 'arn:aws:cloudformation:us-east-1:123456789012:stack/my-stack/abc';
@@ -232,6 +236,7 @@ describe('AwsIdentityFederationSetup', () => {
 
     mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: false });
     mockUseDisabledIdentityFederationProviders.mockReturnValue([]);
+    mockUseStartServices.mockReturnValue({ analytics: { reportEvent: mockReportEvent } });
     mockCallbackCancel.mockResolvedValue('cancelled');
     mockUseProvisioningCallback.mockReturnValue({
       available: false,
@@ -356,6 +361,34 @@ describe('AwsIdentityFederationSetup', () => {
           role_arn: { value: NEW_ROLE_ARN, type: 'text' },
         },
       });
+    });
+
+    it('counts the manual identity as one the callback could not make here', async () => {
+      const user = userEvent.setup();
+      renderSetup({ cloud });
+
+      await fillRequiredNewIdentityFields(user);
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+
+      expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
+        provider: 'aws',
+        surface: 'onboarding',
+        reason: 'callback_unavailable',
+      });
+    });
+
+    it('counts the manual identity as one made with the callback off when identity federation is off', async () => {
+      mockUseDisabledIdentityFederationProviders.mockReturnValue(['aws']);
+      const user = userEvent.setup();
+      renderSetup({ cloud });
+
+      await fillRequiredNewIdentityFields(user);
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        MANUAL_CREATE,
+        expect.objectContaining({ reason: 'callback_disabled' })
+      );
     });
 
     it('flags Role ARN as required when the host reports invalid required vars', () => {
@@ -632,7 +665,11 @@ describe('AwsIdentityFederationSetup', () => {
         'my-identity'
       );
 
-      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({ enabled: true, provider: 'aws' });
+      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
+        enabled: true,
+        provider: 'aws',
+        surface: 'onboarding',
+      });
       const { getLaunchStackParams } = mockUseCloudConnectorTemplate.mock.lastCall![0];
       await act(async () => {
         await getLaunchStackParams?.(RENDERED_IAC_CONFIRM);
@@ -656,7 +693,11 @@ describe('AwsIdentityFederationSetup', () => {
         'my-identity'
       );
 
-      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({ enabled: true, provider: 'aws' });
+      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
+        enabled: true,
+        provider: 'aws',
+        surface: 'onboarding',
+      });
       const { getLaunchStackParams } = mockUseCloudConnectorTemplate.mock.lastCall![0];
       await act(async () => {
         await getLaunchStackParams?.(undefined);
@@ -731,7 +772,35 @@ describe('AwsIdentityFederationSetup', () => {
       mockUseDisabledIdentityFederationProviders.mockReturnValue(['aws']);
       renderSetup({ cloud, integrations });
 
-      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({ enabled: false, provider: 'aws' });
+      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
+        enabled: false,
+        provider: 'aws',
+        surface: 'onboarding',
+      });
+    });
+
+    it('tells the callback which surface the host says it is on, for telemetry', () => {
+      renderSetup({ cloud, integrations, telemetrySurface: 'package_policy_editor' });
+
+      expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
+        enabled: true,
+        provider: 'aws',
+        surface: 'package_policy_editor',
+      });
+    });
+
+    it("counts a manual identity made while the callback was available as the user's choice", async () => {
+      const user = userEvent.setup();
+      renderSetup({ cloud, integrations });
+
+      await fillRequiredNewIdentityFields(user);
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+
+      expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
+        provider: 'aws',
+        surface: 'onboarding',
+        reason: 'user_choice',
+      });
     });
 
     it('shows a spinner with a waiting hint while the stack has not called back yet', () => {
@@ -932,6 +1001,7 @@ describe('AwsIdentityFederationSetup', () => {
       await user.click(screen.getByTestId('awsIdentityFederationSetup-cancelCallback'));
 
       expect(mockCallbackCancel).toHaveBeenCalledTimes(1);
+      expect(mockCallbackCancel).toHaveBeenCalledWith('user');
       expect(mockAddDanger).not.toHaveBeenCalled();
     });
 
@@ -1133,7 +1203,14 @@ describe('AwsIdentityFederationSetup', () => {
       await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
 
       expect(mockCallbackCancel).toHaveBeenCalledTimes(1);
+      expect(mockCallbackCancel).toHaveBeenCalledWith('manual_create');
       expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ name: 'my-identity' }));
+      // The identity was typed in because the wait ended without one.
+      expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
+        provider: 'aws',
+        surface: 'onboarding',
+        reason: 'callback_gave_up',
+      });
     });
 
     it('does not create by hand when the stack reported first', async () => {
@@ -1147,6 +1224,8 @@ describe('AwsIdentityFederationSetup', () => {
 
       expect(mockCallbackCancel).toHaveBeenCalledTimes(1);
       expect(mockMutate).not.toHaveBeenCalled();
+      // No identity was typed in, so there is nothing to count.
+      expect(mockReportEvent).not.toHaveBeenCalled();
     });
 
     it('does not create by hand when the record could not be retired', async () => {
@@ -1237,7 +1316,7 @@ describe('AwsIdentityFederationSetup', () => {
       );
       renderSetup({ cloud, integrations });
 
-      expect(mockCallbackCancel).toHaveBeenCalled();
+      expect(mockCallbackCancel).toHaveBeenCalledWith('template_error');
     });
 
     it('keeps waiting on a rendered launch', () => {

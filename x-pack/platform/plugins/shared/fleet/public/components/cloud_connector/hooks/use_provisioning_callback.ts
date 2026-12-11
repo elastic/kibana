@@ -7,12 +7,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useStartServices } from '../../../hooks';
 import {
   sendCreateProvisioningCallback,
   sendDeleteProvisioningCallback,
   sendGetProvisioningCallback,
   useGetProvisioningCallbackAvailabilityQuery,
 } from '../../../hooks/use_request/provisioning_callback';
+import {
+  IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT,
+  type IacCallbackLaunchSurface,
+  type IacCallbackWaitOutcome,
+} from '../../../../common/telemetry/iac_provisioner_events';
 import type {
   CloudConnectorCallback,
   CloudConnectorCallbackIdentity,
@@ -41,6 +47,25 @@ export type ProvisioningCallbackClientStatus =
  * record could not be retired and is still live; the caller must not create by hand yet.
  */
 export type ProvisioningCallbackCancelOutcome = 'cancelled' | 'created' | 'failed';
+
+/**
+ * Why the form stops waiting: the user asked to, a later render failed so the stack can never
+ * report, or the identity is being created by hand. Telemetry only.
+ */
+export type ProvisioningCallbackCancelReason = 'user' | 'template_error' | 'manual_create';
+
+const CANCEL_OUTCOMES: Record<ProvisioningCallbackCancelReason, IacCallbackWaitOutcome> = {
+  user: 'cancelled_by_user',
+  template_error: 'cancelled_template_error',
+  manual_create: 'cancelled_for_manual_create',
+};
+
+/** The record being waited on, as telemetry describes the wait once it ends. */
+interface WaitInProgress {
+  id: string;
+  createdAt: number;
+  pollCount: number;
+}
 
 /** The cloud connector created when the stack reported back, with the ARNs it reported. */
 export interface CloudConnectorCallbackCreated {
@@ -86,7 +111,7 @@ export interface UseProvisioningCallbackResult {
    * create an identity the form no longer watches. See `ProvisioningCallbackCancelOutcome` for what the
    * caller may do next.
    */
-  cancel: () => Promise<ProvisioningCallbackCancelOutcome>;
+  cancel: (reason?: ProvisioningCallbackCancelReason) => Promise<ProvisioningCallbackCancelOutcome>;
 }
 
 const toCreated = (item: CloudConnectorCallback): CloudConnectorCallbackCreated | undefined =>
@@ -125,11 +150,15 @@ const toIdentityBody = (
 export const useProvisioningCallback = ({
   enabled,
   provider,
+  surface,
 }: {
   enabled: boolean;
   /** The cloud the deployment is launched in; the record is created for it. */
   provider: CloudProvider;
+  /** Telemetry only: the UI surface the launch comes from. */
+  surface?: IacCallbackLaunchSurface;
 }): UseProvisioningCallbackResult => {
+  const { analytics } = useStartServices();
   // The server decides whether the stack could call back: `server.publicBaseUrl` must be set and
   // be https. It is also the URL the stack is given.
   const {
@@ -147,6 +176,30 @@ export const useProvisioningCallback = ({
   const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   // `start` awaits the create request; don't poll a record created after the form unmounted.
   const mountedRef = useRef(true);
+  // The wait telemetry describes once it ends; cleared then, so each record is counted once.
+  const waitRef = useRef<WaitInProgress | undefined>(undefined);
+
+  /** Counts how the wait on `id` ended, once; a record no longer waited on counts nothing. */
+  const endWait = useCallback(
+    (id: string, outcome: IacCallbackWaitOutcome) => {
+      const wait = waitRef.current;
+      if (!wait || wait.id !== id) {
+        return;
+      }
+      waitRef.current = undefined;
+      analytics.reportEvent(IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT.eventType, {
+        provider,
+        ...(surface ? { surface } : {}),
+        outcome,
+        waitMs: Date.now() - wait.createdAt,
+        pollCount: wait.pollCount,
+      });
+    },
+    [analytics, provider, surface]
+  );
+  // The unmount cleanup reads the latest without re-running on its changes.
+  const endWaitRef = useRef(endWait);
+  endWaitRef.current = endWait;
 
   const stopPolling = useCallback(() => {
     if (timerRef.current) {
@@ -189,11 +242,12 @@ export const useProvisioningCallback = ({
         receivedIdRef.current = id;
         setCreated(toCreated(item));
         setStatus('received');
+        endWait(id, 'received');
         return 'created';
       }
       return 'cancelled';
     },
-    [stopPolling]
+    [stopPolling, endWait]
   );
 
   const startPolling = useCallback(
@@ -223,6 +277,7 @@ export const useProvisioningCallback = ({
           }
           if (outcome === 'cancelled') {
             setStatus('expired');
+            endWait(id, 'expired');
           } else if (outcome === 'created' && activeIdRef.current === id) {
             // The report is being applied. The server finishes it, hands the record back to
             // pending, or retires it once the record has expired with nobody applying the report
@@ -232,8 +287,12 @@ export const useProvisioningCallback = ({
             // The record is still live; the id is kept so a manual Create retries the cancel.
             stopPolling();
             setStatus('expired');
+            endWait(id, 'expired');
           }
           return;
+        }
+        if (waitRef.current?.id === id) {
+          waitRef.current.pollCount += 1;
         }
         const { data, error } = await sendGetProvisioningCallback(id);
         if (activeIdRef.current !== id) {
@@ -245,6 +304,7 @@ export const useProvisioningCallback = ({
             stopPolling();
             activeIdRef.current = undefined;
             setStatus('error');
+            endWait(id, 'not_found');
           }
           return;
         }
@@ -254,6 +314,7 @@ export const useProvisioningCallback = ({
           stopPolling();
           activeIdRef.current = undefined;
           setStatus('received');
+          endWait(id, 'received');
         } else if (data.item.status === 'receiving') {
           setStatus('receiving');
         } else if (data.item.status === 'pending') {
@@ -262,32 +323,38 @@ export const useProvisioningCallback = ({
         }
       }, PROVISIONING_CALLBACK_POLL_INTERVAL_MS);
     },
-    [retire, stopPolling]
+    [retire, stopPolling, endWait]
   );
 
-  const cancel = useCallback(async (): Promise<ProvisioningCallbackCancelOutcome> => {
-    const id = activeIdRef.current;
-    if (!id) {
-      return 'cancelled';
-    }
-    const outcome = await retire(id);
-    if (isSuperseded(id)) {
+  const cancel = useCallback(
+    async (
+      reason: ProvisioningCallbackCancelReason = 'user'
+    ): Promise<ProvisioningCallbackCancelOutcome> => {
+      const id = activeIdRef.current;
+      if (!id) {
+        return 'cancelled';
+      }
+      const outcome = await retire(id);
+      if (isSuperseded(id)) {
+        return outcome;
+      }
+      if (outcome === 'cancelled') {
+        // Cancelled, or already gone: nothing will arrive.
+        setStatus('idle');
+        endWait(id, CANCEL_OUTCOMES[reason]);
+      } else if (outcome === 'created' && activeIdRef.current === id && !timerRef.current) {
+        // The report is being applied and nothing is polling any more (the deadline had passed
+        // and its cancel failed). Watch for the identity a little longer.
+        setStatus('receiving');
+        startPolling(
+          id,
+          new Date(Date.now() + PROVISIONING_CALLBACK_RECEIVING_GRACE_MS).toISOString()
+        );
+      }
       return outcome;
-    }
-    if (outcome === 'cancelled') {
-      // Cancelled, or already gone: nothing will arrive.
-      setStatus('idle');
-    } else if (outcome === 'created' && activeIdRef.current === id && !timerRef.current) {
-      // The report is being applied and nothing is polling any more (the deadline had passed
-      // and its cancel failed). Watch for the identity a little longer.
-      setStatus('receiving');
-      startPolling(
-        id,
-        new Date(Date.now() + PROVISIONING_CALLBACK_RECEIVING_GRACE_MS).toISOString()
-      );
-    }
-    return outcome;
-  }, [retire, startPolling]);
+    },
+    [retire, startPolling, endWait]
+  );
 
   const start = useCallback(
     async (identity: CloudConnectorCallbackStartInput) => {
@@ -302,11 +369,13 @@ export const useProvisioningCallback = ({
       activeIdRef.current = undefined;
       setStatus('idle');
       if (previousId) {
+        endWait(previousId, 'superseded');
         sendDeleteProvisioningCallback(previousId).catch(() => {});
       }
 
       const { data, error } = await sendCreateProvisioningCallback({
         provider,
+        ...(surface ? { surface } : {}),
         ...toIdentityBody(identity),
       });
       if (error?.statusCode === 412) {
@@ -320,6 +389,11 @@ export const useProvisioningCallback = ({
         return undefined;
       }
       activeIdRef.current = data.item.id;
+      waitRef.current = {
+        id: data.item.id,
+        createdAt: new Date(data.item.created_at).getTime(),
+        pollCount: 0,
+      };
       setCreated(undefined);
       setStatus('pending');
       startPolling(data.item.id, data.item.expires_at);
@@ -336,7 +410,7 @@ export const useProvisioningCallback = ({
         ElasticCallbackToken: data.token,
       };
     },
-    [enabled, provider, kibanaUrl, recheckAvailability, stopPolling, startPolling]
+    [enabled, provider, surface, kibanaUrl, recheckAvailability, stopPolling, startPolling, endWait]
   );
 
   useEffect(() => {
@@ -344,6 +418,9 @@ export const useProvisioningCallback = ({
     return () => {
       mountedRef.current = false;
       stopPolling();
+      if (activeIdRef.current) {
+        endWaitRef.current(activeIdRef.current, 'unmounted');
+      }
       activeIdRef.current = undefined;
     };
   }, [stopPolling]);
