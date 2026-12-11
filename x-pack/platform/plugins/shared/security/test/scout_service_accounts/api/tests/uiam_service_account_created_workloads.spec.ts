@@ -16,12 +16,12 @@ import type { ApiClientFixture, KbnClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
-import { apiTest, HEADERS, ORG_ADMIN_HEADERS, serviceAccountPath } from '../fixtures';
-import { workloadPath } from '../fixtures/service_account_workloads';
 import {
   createSystemIndicesEsClient,
   SYSTEM_INDICES_HEADERS,
-} from '../fixtures/system_indices_es_client';
+} from '../../../scout/api/fixtures/system_indices_es_client';
+import { apiTest, HEADERS, ORG_ADMIN_HEADERS, serviceAccountPath } from '../fixtures';
+import { workloadPath } from '../fixtures/service_account_workloads';
 
 const TASKS_PATH = 'internal/service_accounts_test/_tasks';
 // How long to wait for a rule run, and for Task Manager's index to show a new task.

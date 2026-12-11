@@ -10,6 +10,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   settleIncompleteProposalStatusSchema,
   settleIncompleteProposalStepCommonDefinition,
+  undecidedEndStatus,
 } from '@kbn/proposals-common';
 import { ProposalNotFoundError } from '../services/errors/proposal_not_found_error';
 import type { ProposalsService } from '../services/proposals_service';
@@ -35,7 +36,7 @@ export const getSettleIncompleteProposalStepDefinition = ({
   createServerStepDefinition({
     ...settleIncompleteProposalStepCommonDefinition,
     handler: async (context) => {
-      let settling: { proposalId: string; status?: 'failed' | 'expired' } | undefined;
+      let settling: { proposalId: string; status?: 'failed' | 'expired' | 'aborted' } | undefined;
       try {
         const input = parseStepInput(
           settleIncompleteProposalStepCommonDefinition.inputSchema,
@@ -52,7 +53,23 @@ export const getSettleIncompleteProposalStepDefinition = ({
         const latest = await service.getLatestRevision(input.proposalId, spaceId);
         const proposal = await service.get(latest.proposalId, spaceId, request);
 
-        const status = input.status ?? (proposal.decision !== undefined ? 'failed' : 'expired');
+        // Something else already closed the proposal without a decision, such as the orphan
+        // sweep after a cancelled gate. Rewriting it would conflict and fail the run. Settled
+        // outcomes (`failed`, `succeeded`, `no_action`) still conflict, so a late settle can't
+        // rewrite what an action did.
+        if (proposal.status === 'expired' || proposal.status === 'aborted') {
+          return {
+            output: {
+              proposalId: latest.proposalId,
+              status: proposal.status,
+              decision: proposal.decision,
+            },
+          };
+        }
+
+        const status =
+          input.status ??
+          (proposal.decision !== undefined ? 'failed' : undecidedEndStatus(proposal, Date.now()));
         // Kept so that a proposal deleted before the write still reports this status.
         settling = { proposalId: input.proposalId, status };
 

@@ -18,7 +18,11 @@ import type {
 } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
 import { LIST_FIXTURES_BY_TYPE, NORMAL_ROW_COUNT } from './inventory_data';
-import { createFixtureEntityInventoryApiClient, throwIfAborted } from './inventory_client';
+import {
+  createFixtureEntityInventoryApiClient,
+  throwIfAborted,
+  withRequestedAlertCounts,
+} from './inventory_client';
 
 /** The list scenarios the scenario client can return. */
 export type FixtureScenario =
@@ -211,7 +215,7 @@ export const createScenarioEntityInventoryApiClient = ({
   failWith,
 }: ScenarioEntityInventoryApiClientOptions = {}): EntityInventoryApiClient => ({
   ...createFixtureEntityInventoryApiClient(),
-  getEntities: async (type, _request, { signal }) => {
+  getEntities: async (type, request, { signal }) => {
     throwIfAborted(signal);
     if (failWith) {
       throw failWith;
@@ -220,6 +224,6 @@ export const createScenarioEntityInventoryApiClient = ({
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return response;
+    return withRequestedAlertCounts(response, request);
   },
 });

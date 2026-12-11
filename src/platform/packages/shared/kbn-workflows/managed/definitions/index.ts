@@ -100,6 +100,7 @@ import {
 } from './nightshift_investigations/bound_hooks';
 import { NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW } from './nightshift_investigations/decision_tree_hydrate';
 import { NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW } from './nightshift_investigations/failure_sweep';
+import { NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW } from './nightshift_investigations/failure_sweep/bound_failure_sweep';
 import { NIGHTSHIFT_INVESTIGATION_WORKFLOW } from './nightshift_investigations/investigation';
 import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW } from './nightshift_investigations/investigation/bound_investigation';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from './nightshift_investigations/onboarding_suggestions';
@@ -209,6 +210,10 @@ export { NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID } from './nightshift_inves
 export { NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID } from './nightshift_investigations/sandbox_materialize_workspace';
 export { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from './nightshift_investigations/agent_optimize';
 export { NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID } from './nightshift_investigations/failure_sweep';
+export {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  type NightshiftBoundInvestigationFailureSweepTemplateValues,
+} from './nightshift_investigations/failure_sweep/bound_failure_sweep';
 export { NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID } from './nightshift_investigations/investigation';
 export {
   getNightshiftBoundInvestigationWorkflowId,
@@ -389,6 +394,7 @@ export const managedWorkflowDefinitions = [
   NIGHTSHIFT_BOUND_DECISION_TREE_HYDRATE_WORKFLOW,
   NIGHTSHIFT_SLACK_THREAD_WORKFLOW,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW,
   NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW,
   NIGHTSHIFT_ONLINE_EVALS_WORKFLOW,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW,
