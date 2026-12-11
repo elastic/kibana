@@ -51,9 +51,22 @@ export type DataGridViewport =
   /** Fills the height of its container, which needs a height of its own, up to the screen height. */
   | { readonly mode: 'fill' }
   /** Has a fixed height in pixels. */
-  | { readonly mode: 'fixed'; readonly height: number };
+  | { readonly mode: 'fixed'; readonly height: number }
+  /** As tall as its rows' measured height, up to `maxHeight` pixels, and scrolls beyond it. */
+  | { readonly mode: 'content'; readonly maxHeight: number };
 
 const FILL_VIEWPORT: DataGridViewport = { mode: 'fill' };
+
+const getInitialViewportHeight = (viewport: DataGridViewport): number => {
+  switch (viewport.mode) {
+    case 'fixed':
+      return viewport.height;
+    case 'content':
+      return viewport.maxHeight;
+    case 'fill':
+      return 0;
+  }
+};
 
 /** Cell spacing and text size, from EUI tokens. */
 export interface DataGridCellDensity {
@@ -245,7 +258,7 @@ export const DataGrid = <TRow extends object>({
     rangeExtractor: extractRowRange,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
-    initialRect: { width: 0, height: viewport.mode === 'fixed' ? viewport.height : 0 },
+    initialRect: { width: 0, height: getInitialViewportHeight(viewport) },
     directDomUpdates: true,
   });
   rowVirtualizerRef.current = rowVirtualizer;
@@ -371,6 +384,7 @@ export const DataGrid = <TRow extends object>({
           ]}
           style={{
             blockSize: viewport.mode === 'fixed' ? viewport.height : undefined,
+            maxBlockSize: viewport.mode === 'content' ? viewport.maxHeight : undefined,
             scrollPaddingBlockStart: headerHeight,
           }}
           onFocus={onGridFocus}

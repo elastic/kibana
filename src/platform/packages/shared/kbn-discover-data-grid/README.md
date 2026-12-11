@@ -78,7 +78,9 @@ The `viewport` option decides how the grid's scroll viewport gets its height. By
 (`{ mode: 'fill' }`) the grid fills its container, which needs a height of its own, such as a flex
 item with a defined size. It is never taller than the screen, even in a taller container, so the
 number of mounted rows stays bounded when the container has no height. Use
-`{ mode: 'fixed', height }` for a fixed height in pixels, which can be taller than the screen.
+`{ mode: 'fixed', height }` for a fixed height in pixels, which can be taller than the screen, and
+`{ mode: 'content', maxHeight }` for a grid that is as tall as its rows, up to `maxHeight` pixels,
+and scrolls beyond it, such as a short table in a page that scrolls itself.
 The grid does not measure its container: the browser sizes the viewport and the virtualizer observes
 it.
 Pass `data-test-subj` to give the grid element, the element with the `grid` role, a test subject.

@@ -20,6 +20,7 @@ import { TableGrid } from '../../doc_viewer_table/table_grid';
 import type {
   TableGridAppearance,
   TableGridCellContext,
+  TableGridViewport,
 } from '../../doc_viewer_table/table_grid/model';
 import { FormattedValue } from './components/formatted_value';
 import { NamePopoverContent } from './components/name_popover_content';
@@ -56,6 +57,11 @@ const CONTENT_FRAMEWORK_TABLE_APPEARANCE = {
   rowHover: 'none',
   header: 'shade',
 } satisfies Partial<TableGridAppearance>;
+
+// These tables list a few curated fields, so they grow with their rows like the legacy renderer's,
+// in a page that scrolls itself. The bound, more than twice the tallest of them, keeps the number of
+// mounted rows bounded if a list ever grows that far.
+const CONTENT_FRAMEWORK_TABLE_VIEWPORT: TableGridViewport = { mode: 'content', maxHeight: 1500 };
 
 export function ContentFrameworkTable({
   hit,
@@ -224,6 +230,7 @@ export function ContentFrameworkTable({
         renderCellDetails={cellPopoverRenderer}
         appearance={CONTENT_FRAMEWORK_TABLE_APPEARANCE}
         headerVisibility={false}
+        viewport={CONTENT_FRAMEWORK_TABLE_VIEWPORT}
       />
     </div>
   );

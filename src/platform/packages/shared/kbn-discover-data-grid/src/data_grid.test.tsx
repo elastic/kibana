@@ -81,6 +81,17 @@ describe('DataGrid viewport', () => {
     expect(mockUseVirtualizer.mock.calls[0][0].initialRect).toEqual({ width: 0, height: 250 });
   });
 
+  it('grows a content viewport with its rows, up to its maximum height in pixels', () => {
+    renderGrid({ viewport: { mode: 'content', maxHeight: 300 } });
+
+    const { blockSize, maxBlockSize } = getComputedStyle(screen.getByRole('grid'));
+    // Without a height of its own, the grid is as tall as its rows.
+    expect(blockSize).toBe('');
+    expect(maxBlockSize).toBe('300px');
+    // Until its height is read, the grid mounts the rows that would fill its maximum height.
+    expect(mockUseVirtualizer.mock.calls[0][0].initialRect).toEqual({ width: 0, height: 300 });
+  });
+
   it('fills its container, up to the screen height, by default', () => {
     renderGrid({ viewport: null });
 

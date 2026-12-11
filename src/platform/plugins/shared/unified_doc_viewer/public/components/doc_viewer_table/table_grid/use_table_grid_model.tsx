@@ -29,6 +29,7 @@ import type {
   TableGridColumn,
   TableGridColumnSizing,
   TableGridModel,
+  TableGridViewport,
 } from './model';
 
 export const GRID_COLUMN_FIELD_NAME = 'name';
@@ -44,6 +45,8 @@ const defaultAppearance: TableGridAppearance = {
   rowHover: 'highlight',
   header: 'underline',
 };
+
+const FILL_VIEWPORT: TableGridViewport = { mode: 'fill' };
 
 export interface UseTableGridModelParams {
   id: string;
@@ -62,6 +65,7 @@ export interface UseTableGridModelParams {
   appearance?: Partial<TableGridAppearance>;
   headerVisibility?: boolean;
   hideFilteringOnComputedColumns?: boolean;
+  viewport?: TableGridViewport;
 }
 
 const getRowId = (row: FieldRow) => row.name;
@@ -83,6 +87,7 @@ export const useTableGridModel = ({
   appearance,
   headerVisibility,
   hideFilteringOnComputedColumns,
+  viewport = FILL_VIEWPORT,
 }: UseTableGridModelParams): TableGridModel<FieldRow> => {
   const { toasts } = getUnifiedDocViewerServices();
   const scrollTopRef = useRestorableRef('scrollTop', 0);
@@ -218,7 +223,17 @@ export const useTableGridModel = ({
           scrollTopRef.current = scrollTop;
         },
       },
+      viewport,
     }),
-    [appearance, gridColumns, headerVisibility, id, leadingControlColumns, rows, scrollTopRef]
+    [
+      appearance,
+      gridColumns,
+      headerVisibility,
+      id,
+      leadingControlColumns,
+      rows,
+      scrollTopRef,
+      viewport,
+    ]
   );
 };

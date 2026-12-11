@@ -38,6 +38,7 @@ export const KbnDataGridAdapter = <TRow extends object>({
     rows,
     appearance: { border, stripes, rowHover, header },
     headerVisibility,
+    viewport,
   } = model;
   const styles = useMemoCss(componentStyles);
   const columns = useMemo(() => {
@@ -70,6 +71,7 @@ export const KbnDataGridAdapter = <TRow extends object>({
       columns={columns}
       rows={rows}
       getRowId={getRowId}
+      viewport={viewport}
       density={DOC_VIEWER_DENSITY}
       appearance={gridAppearance}
       css={styles.fieldsGrid}
