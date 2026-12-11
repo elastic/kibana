@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import type { TimeRange } from '@kbn/es-query';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
@@ -31,6 +31,7 @@ import {
 import { mergeKpis } from '../utils/merge_kpis';
 import { queryKeys } from '../query_keys';
 import { useToastSourceErrors } from './use_toast_source_errors';
+import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 
 export interface EpisodesKpisData {
   alertsCount: number;
@@ -82,6 +83,7 @@ export const useEpisodesKpisQuery = ({
   const additionalEpisodesDataSource = useAdditionalEpisodesDataSource();
   const queryV2Source = useQueryV2Source();
   const spaceId = useSpaceId(services.spaces);
+  const queryClient = useQueryClient();
 
   // The current user profile is only needed to compute the "assigned to me"
   // count. Users without a profile (anonymous or proxy-authenticated) still get
@@ -113,17 +115,24 @@ export const useEpisodesKpisQuery = ({
         additionalSource: additionalEpisodesDataSource,
       });
       const { v2, additional, errors } = await fetchFromV2AndSource({
-        v2: () =>
-          executeEsqlQuery<EpisodesKpisRow>({
+        v2: async () => {
+          const tagRuleIds = await fetchTagRuleIds({
+            queryClient,
+            spaceId,
+            tags: filterState?.tags,
+            http: services.http,
+          });
+          return executeEsqlQuery<EpisodesKpisRow>({
             expressions: services.expressions,
-            query: buildEpisodesKpisQuery(spaceId, currentUserUid, filterState),
+            query: buildEpisodesKpisQuery(spaceId, currentUserUid, filterState, { tagRuleIds }),
             input: {
               type: 'kibana_context' as const,
               esqlVariables: [],
               ...(timeRangeFilter ? { filters: [timeRangeFilter] } : {}),
             },
             abortSignal: signal,
-          }),
+          });
+        },
         source: sourceQueries.additionalSource,
         fromSource: (source) =>
           source.fetchKpis?.({ services, filterState, timeRange, abortSignal: signal }),

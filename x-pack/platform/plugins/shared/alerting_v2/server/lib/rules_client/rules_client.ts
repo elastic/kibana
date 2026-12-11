@@ -15,6 +15,7 @@ import {
   FIND_DEFAULT_PER_PAGE,
   isStateTransitionAllowed,
   putRuleDataSchema,
+  RULE_TAG_RESOLUTION_MAX_IDS,
   updateRuleDataSchema,
   type BulkCreateError,
   type BulkGetRulesResponse,
@@ -82,7 +83,11 @@ import type { PluginConfig } from '../../config';
 import { ConfigService } from '../services/config_service/config_service';
 import { convertEveryToSchedulesPerMinute, parseDurationToMs } from '../duration';
 import type { RulesClientEventOrigin } from './types';
-import { buildMatchingRulesFilter, buildRuleSoFilter } from './build_rule_filter';
+import {
+  buildMatchingRulesFilter,
+  buildRuleSoFilter,
+  buildRuleTagsFilter,
+} from './build_rule_filter';
 import { buildSoSearch, RULE_SEARCH_FIELDS } from './build_so_search';
 import { RulesClientEventOriginToken } from './tokens';
 import type {
@@ -175,6 +180,15 @@ const toRuleNotFoundError = (id: string): BulkOperationError => ({
     details: { rule_id: id },
   },
 });
+
+const ruleTagResolutionLimitExceeded = (matchCount: number): Boom.Boom =>
+  Boom.badRequest(
+    `Tags match ${matchCount} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select more specific tags.`,
+    {
+      code: ALERTING_ERROR_CODES.RULE_TAG_RESOLUTION_LIMIT_EXCEEDED,
+      details: { match_count: matchCount, limit: RULE_TAG_RESOLUTION_MAX_IDS },
+    }
+  );
 
 /** Where a prepared bulk-create item came from, so its errors are reported by request position. */
 interface BulkCreateItemPosition {
@@ -1191,6 +1205,35 @@ export class RulesClient {
       size: params.size,
       field: 'routing_tags',
     });
+  }
+
+  /** Returns the IDs of alert rules with any of the given tags, rejecting rather than truncating. */
+  @withApm
+  public async getRuleIdsByTags(tags: string[]): Promise<string[]> {
+    if (tags.length === 0) {
+      return [];
+    }
+
+    const soParams = this.buildSoQueryParams({ filter: buildRuleTagsFilter(tags) });
+    const total = await this.rulesSavedObjectService.countByQuery(soParams);
+
+    if (total > RULE_TAG_RESOLUTION_MAX_IDS) {
+      throw ruleTagResolutionLimitExceeded(total);
+    }
+
+    if (total === 0) {
+      return [];
+    }
+
+    // Rules can gain the tags after the count, so one extra id proves the limit was passed.
+    const ids = await this.rulesSavedObjectService.getRuleIdsByQuery({
+      ...soParams,
+      maxItems: RULE_TAG_RESOLUTION_MAX_IDS + 1,
+    });
+    if (ids.length > RULE_TAG_RESOLUTION_MAX_IDS) {
+      throw ruleTagResolutionLimitExceeded(ids.length);
+    }
+    return ids;
   }
 
   /** Returns how many rules were created from each of the given rule templates. */

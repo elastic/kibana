@@ -14,6 +14,7 @@ import {
   buildEpisodesQuery,
   PAGE_SIZE_ESQL_VARIABLE,
   type AlertEpisodeEsqlRow,
+  type EpisodesFilterOptions,
   type EpisodesFilterState,
   type EpisodesSortState,
 } from '@kbn/alerting-v2-common-queries';
@@ -25,6 +26,7 @@ export interface FetchAlertingEpisodesOptions {
   pageSize: number;
   timeRange?: TimeRange | null;
   filterState?: EpisodesFilterState;
+  filterOptions?: EpisodesFilterOptions;
   sortState?: EpisodesSortState;
   abortSignal?: AbortSignal;
   services: { expressions: ExpressionsStart };
@@ -40,10 +42,11 @@ export const fetchAlertingEpisodes = ({
   pageSize,
   services: { expressions },
   filterState,
+  filterOptions,
   sortState = { sortField: '@timestamp', sortDirection: 'desc' },
   timeRange,
 }: FetchAlertingEpisodesOptions): Promise<AlertEpisodeEsqlRow[]> => {
-  const query = buildEpisodesQuery(spaceId, sortState, filterState);
+  const query = buildEpisodesQuery(spaceId, sortState, filterState, filterOptions);
 
   const input: {
     type: 'kibana_context';

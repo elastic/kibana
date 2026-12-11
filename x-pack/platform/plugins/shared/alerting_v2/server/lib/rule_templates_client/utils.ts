@@ -14,8 +14,8 @@ import type { KueryNode } from '@kbn/es-query';
 import type { SavedObjectsFindOptions } from '@kbn/core/server';
 import { TAGS_RESPONSE_LIMIT } from '@kbn/alerting-v2-constants';
 import { nodeBuilder, nodeTypes } from '@kbn/es-query';
+import { escapeTermsInclude } from '@kbn/alerting-v2-utils';
 import { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../../common/saved_object_types';
-import { escapeTermsInclude } from '../escape_terms_include';
 
 const ATTRIBUTES_PREFIX = `${RULE_TEMPLATE_SAVED_OBJECT_TYPE}.attributes`;
 
