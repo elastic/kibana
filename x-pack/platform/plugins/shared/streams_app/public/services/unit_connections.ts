@@ -116,12 +116,15 @@ const removeDestinationFromRoutes = (
   routes: readonly RouteRule[],
   destinationId: string
 ): RouteRule[] =>
-  routes.flatMap((route) => {
+  routes.map((route) => {
     if (isDelegatingRoute(route) || !route.destinations.includes(destinationId)) {
-      return [route];
+      return route;
     }
-    const destinations = route.destinations.filter((id) => id !== destinationId);
-    return destinations.length > 0 ? [{ ...route, destinations }] : [];
+
+    return {
+      ...route,
+      destinations: route.destinations.filter((id) => id !== destinationId),
+    };
   });
 
 const replacePipelines = (unit: Unit, pipelines: Unit['unit']['pipelines']): Unit =>
