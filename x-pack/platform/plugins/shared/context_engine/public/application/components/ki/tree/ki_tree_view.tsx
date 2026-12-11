@@ -84,29 +84,10 @@ const KiTreeEmpty = () => (
   />
 );
 
-const KiViewerPlaceholder = () => (
-  <EuiPanel hasBorder paddingSize="l" data-test-subj="contextKiViewerPlaceholder">
-    <EuiEmptyPrompt
-      iconType="document"
-      titleSize="xs"
-      color="subdued"
-      title={
-        <h3>
-          <FormattedMessage
-            id="xpack.contextEngine.knowledgeDocuments.viewerPlaceholder.title"
-            defaultMessage="Select a Knowledge document"
-          />
-        </h3>
-      }
-      body={
-        <p>
-          <FormattedMessage
-            id="xpack.contextEngine.knowledgeDocuments.viewerPlaceholder.body"
-            defaultMessage="Open a type in the tree and pick a document to read it here."
-          />
-        </p>
-      }
-    />
+/** Holds the viewer's place while the first document opens on load. */
+const KiViewerLoading = () => (
+  <EuiPanel hasBorder paddingSize="l" data-test-subj="contextKiViewerLoading">
+    <EuiSkeletonText lines={5} />
   </EuiPanel>
 );
 
@@ -136,6 +117,7 @@ export const KiTreeView = ({
     clearFilters,
     selectedKi,
     selectKi,
+    isAutoSelecting,
     isTruncated,
     isLoading,
     isFetching,
@@ -213,7 +195,7 @@ export const KiTreeView = ({
       <div css={styles.split} data-test-subj="contextListKiSplit">
         <div>{renderTree()}</div>
         <div
-          css={[styles.viewerColumn, !selectedKi && styles.viewerColumnPlaceholder]}
+          css={[styles.viewerColumn, !selectedKi && styles.viewerColumnEmpty]}
           data-test-subj="contextListKiViewerColumn"
         >
           {selectedKi ? (
@@ -222,9 +204,9 @@ export const KiTreeView = ({
               aiIndexId={aiIndexId}
               selectedKi={selectedKi}
             />
-          ) : (
-            <KiViewerPlaceholder />
-          )}
+          ) : isAutoSelecting ? (
+            <KiViewerLoading />
+          ) : null}
         </div>
       </div>
     );

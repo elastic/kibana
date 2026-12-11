@@ -12,8 +12,6 @@ import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
   DEFAULT_FEEDBACK_ANALYSIS_SIGNAL_TIME_RANGE_FROM,
-  DEFAULT_KI_GROUP_PREVIEW_SIZE,
-  DEFAULT_KI_GROUPS,
   DEFAULT_KI_PAGE_SIZE,
   MAX_AI_INDEX_AUTOMATION_LENGTH,
   MAX_AI_INDEX_AUTOMATIONS,
@@ -37,8 +35,6 @@ import {
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
   MAX_INDEX_NAME_BYTES,
   MAX_KI_EXCLUDE_TYPES,
-  MAX_KI_GROUP_PREVIEW_SIZE,
-  MAX_KI_GROUPS,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
   MAX_KI_TYPE_COUNTS,
@@ -391,19 +387,6 @@ const kiExcludeTypesQuerySchema = (description: string) =>
     { meta: { description } }
   );
 
-const kiGroupTypesQuerySchema = schema.oneOf(
-  [
-    kiTypeQuerySchema('A Knowledge Indicator type.'),
-    schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type.'), { maxSize: MAX_KI_GROUPS }),
-  ],
-  {
-    meta: {
-      description:
-        'When set, exactly these types are the groups (types without a match are left out) and `max_groups` is ignored. `total_other` counts all other KIs.',
-    },
-  }
-);
-
 const kiListSortQuerySchema = schema.oneOf(
   KI_LIST_SORTS.map((value) => schema.literal(value)) as [Type<KiListSort>],
   {
@@ -435,6 +418,14 @@ export const listKisQuerySchema = schema.object({
     kiExcludeTypesQuerySchema(
       'When set, leave out KIs of these types. KIs without a type are kept. `total` follows this filter, `summary` does not.'
     )
+  ),
+  untyped: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'When true, return only KIs without a type that `type` can filter by: no type, or one longer than the type filter limit. These are the KIs `_type_counts` counts as `untyped`.',
+      },
+    })
   ),
   status: schema.maybe(kiListStatusesQuerySchema),
   sort: kiListSortQuerySchema,
@@ -486,33 +477,19 @@ export const listKiTypeCountsResponseSchema = () =>
         description: `Whether more distinct types exist than the ${MAX_KI_TYPE_COUNTS} returned.`,
       },
     }),
+    total: schema.number({
+      meta: {
+        description:
+          'Every matching Knowledge Indicator, with or without a type, including types past the limit.',
+      },
+    }),
+    untyped: schema.number({
+      meta: {
+        description:
+          'Matching Knowledge Indicators without a type that the list `type` filter takes: no type, or one longer than the limit. List them with `untyped=true`.',
+      },
+    }),
   });
-
-export const listKiGroupsQuerySchema = schema.object({
-  max_groups: schema.number({
-    min: 1,
-    max: MAX_KI_GROUPS,
-    defaultValue: DEFAULT_KI_GROUPS,
-    validate: validateInteger,
-    meta: { description: 'The most type groups to return, biggest first.' },
-  }),
-  types: schema.maybe(kiGroupTypesQuerySchema),
-  exclude_types: schema.maybe(
-    kiExcludeTypesQuerySchema(
-      'When set, KIs of these types are left out before grouping: `total`, the groups and `total_other` cover only the other KIs. KIs without a type are kept.'
-    )
-  ),
-  preview_size: schema.number({
-    min: 1,
-    max: MAX_KI_GROUP_PREVIEW_SIZE,
-    defaultValue: DEFAULT_KI_GROUP_PREVIEW_SIZE,
-    validate: validateInteger,
-    meta: { description: 'The number of KIs returned in each group.' },
-  }),
-  status: schema.maybe(kiListStatusesQuerySchema),
-  sort: kiListSortQuerySchema,
-  query: kiSearchQuerySchema,
-});
 
 export const getKiQuerySchema = schema.object({
   index: schema.string({

@@ -26,9 +26,16 @@ import {
   getStatusesForFilter,
   type ListKiStatusFilterValue,
 } from '../list/list_ki_helpers';
-import { buildKiTypeGroups, getKiTypeGroupId, type KiTypeGroupId } from '../shared/ki_type_groups';
+import {
+  buildKiTypeGroups,
+  getKiTreeType,
+  getKiTypeGroupId,
+  type KiTypeGroupId,
+} from '../shared/ki_type_groups';
 
-/** Documents a type loads when it opens, and how many more each "Show more" row loads. */
+/** Documents a type shows when it opens: few, so the tree stays a map of the whole index. */
+export const KI_TREE_FIRST_PAGE_SIZE = 10;
+/** How many more documents each "Show more" row loads. */
 export const KI_TREE_PAGE_SIZE = DEFAULT_KI_PAGE_SIZE;
 
 export interface KiTreeTypeNode {
@@ -168,8 +175,9 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
       buildKiTypeGroups({
         typeCounts: typeCounts.data?.types ?? [],
         typeOrder,
+        untypedCount: typeCounts.data?.untyped ?? 0,
       }),
-    [typeCounts.data?.types, typeOrder]
+    [typeCounts.data?.types, typeCounts.data?.untyped, typeOrder]
   );
   const shownTypes = useMemo(
     () => groups.flatMap(({ types }) => types.map(({ type }) => type)),
@@ -185,7 +193,7 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     index: selectedKi?.index ?? '',
     enabled: selectedKi !== undefined,
   });
-  const selectedType = selectedDocument?.document.type;
+  const selectedType = selectedDocument ? getKiTreeType(selectedDocument.document.type) : undefined;
 
   const isTypeCountsFresh =
     !typeCounts.isLoading && !typeCounts.isPreviousData && !typeCounts.isError;
@@ -269,7 +277,7 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
       }
       types.forEach(({ type }) => {
         if (expansion.types.has(type)) {
-          sizes[type] = getOwnValue(pageSizes, type) ?? KI_TREE_PAGE_SIZE;
+          sizes[type] = getOwnValue(pageSizes, type) ?? KI_TREE_FIRST_PAGE_SIZE;
         }
       });
     });
@@ -282,6 +290,65 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     status: docFilters.status,
     sort,
   });
+
+  // On load with nothing open, the first type of the first group opens and its first document
+  // (the latest, in the default sort) opens in the viewer. Once per visit: after that the user's
+  // choices stand, and a deep link or a search skips it.
+  const [autoSelect, setAutoSelect] = useState<'pending' | 'opening' | 'done'>(() =>
+    selectedKi !== undefined ? 'done' : 'pending'
+  );
+  const firstType = groups[0]?.types[0]?.type;
+  const isFirstTypeOpen = firstType !== undefined && expansion.types.has(firstType);
+  const firstTypeDocs = firstType !== undefined ? getOwnValue(docsByType, firstType) : undefined;
+  const isOrderKnown = !dreaming.isLoading;
+  useEffect(() => {
+    if (autoSelect === 'done') {
+      return;
+    }
+    if (selectedKi !== undefined || isSearching) {
+      setAutoSelect('done');
+      return;
+    }
+    if (autoSelect === 'pending') {
+      if (!isTypeCountsFresh || !isOrderKnown) {
+        return;
+      }
+      if (firstType === undefined) {
+        setAutoSelect('done');
+        return;
+      }
+      setExpansion((current) =>
+        current.types.has(firstType)
+          ? current
+          : { ...current, types: new Set([...current.types, firstType]) }
+      );
+      setAutoSelect('opening');
+      return;
+    }
+    // Closed again before its documents came, or they failed: leave the viewer empty.
+    if (!isFirstTypeOpen || firstTypeDocs?.isError) {
+      setAutoSelect('done');
+      return;
+    }
+    if (firstTypeDocs?.kis === undefined) {
+      return;
+    }
+    const [firstDoc] = firstTypeDocs.kis;
+    if (firstDoc !== undefined) {
+      selectKi(firstDoc, { replace: true });
+    }
+    setAutoSelect('done');
+  }, [
+    autoSelect,
+    firstType,
+    firstTypeDocs,
+    isFirstTypeOpen,
+    isOrderKnown,
+    isSearching,
+    isTypeCountsFresh,
+    selectKi,
+    selectedKi,
+  ]);
 
   const tree = useMemo(
     (): KiTreeGroupNode[] =>
@@ -360,6 +427,8 @@ export const useKiTree = ({ id: aiIndexId }: GetAiIndexResponse) => {
     clearFilters,
     selectedKi: resolvedSelectedKi,
     selectKi,
+    /** The first document is being opened on load; the viewer shows a placeholder meanwhile. */
+    isAutoSelecting: autoSelect !== 'done',
     isTruncated: typeCounts.data?.truncated ?? false,
     isLoading: typeCounts.isLoading || dreaming.isLoading,
     // The types and counts are refetching (a filter or search change). An open type loading its

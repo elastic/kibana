@@ -59,7 +59,7 @@ export const useListKiPanelStyles = () => {
         },
       }),
       // Nothing open: in one column the tree comes first, without an empty viewer above it.
-      viewerColumnPlaceholder: css({
+      viewerColumnEmpty: css({
         [narrowMedia]: {
           display: 'none',
         },

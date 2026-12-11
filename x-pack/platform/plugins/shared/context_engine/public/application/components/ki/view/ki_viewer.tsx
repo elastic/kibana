@@ -65,7 +65,10 @@ const KiViewerBadges = ({ document }: { document: KiDocument }) => {
       responsive={false}
       data-test-subj="contextKiViewerBadges"
     >
-      <KiTypeDisplay as="badge" type={document.type} data-test-subj="contextViewKiTypeBadge" />
+      {/* The breadcrumb above the title names the type; only a type without one gets a badge. */}
+      {getKiTypePath(document.type) === undefined ? (
+        <KiTypeDisplay as="badge" type={document.type} data-test-subj="contextViewKiTypeBadge" />
+      ) : null}
       {status !== 'active' ? (
         <KiStatusBadge status={status} data-test-subj="contextViewKiStatusBadge" />
       ) : null}

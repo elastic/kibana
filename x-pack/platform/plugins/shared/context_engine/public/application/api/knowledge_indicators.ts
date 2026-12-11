@@ -34,6 +34,8 @@ interface ListKisArgs {
   size?: number;
   type?: string;
   excludeTypes?: string[];
+  /** Only documents without a type the `type` filter takes. */
+  untyped?: boolean;
   query?: string;
   status?: KiStatus[];
   sort?: KiListSort;
@@ -42,7 +44,7 @@ interface ListKisArgs {
 
 export const listKis = (
   http: HttpStart,
-  { aiIndexId, size, type, excludeTypes, query, status, sort, signal }: ListKisArgs
+  { aiIndexId, size, type, excludeTypes, untyped, query, status, sort, signal }: ListKisArgs
 ): Promise<ListKisResponse> =>
   http.get<ListKisResponse>(buildPath(AI_INDEX_KI_LIST_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
@@ -52,6 +54,7 @@ export const listKis = (
       ...(excludeTypes !== undefined && excludeTypes.length > 0
         ? { exclude_types: excludeTypes }
         : {}),
+      ...(untyped === true ? { untyped } : {}),
       ...(query !== undefined ? { query } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(sort !== undefined ? { sort } : {}),

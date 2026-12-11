@@ -31,6 +31,8 @@ const { listKiTypeCounts: mockListKiTypeCounts } = jest.requireMock('../api/know
 const successResponse: ListKiTypeCountsResponse = {
   types: [{ type: 'fact.a', count: 1 }],
   truncated: false,
+  total: 1,
+  untyped: 0,
 };
 
 type UseKiTypeCountsArgs = Parameters<typeof useKiTypeCounts>[0];

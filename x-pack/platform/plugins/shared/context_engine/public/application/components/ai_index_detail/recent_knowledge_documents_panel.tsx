@@ -41,11 +41,7 @@ const headerStyle = css({ flexGrow: 0 });
 
 export const RECENT_KNOWLEDGE_DOCUMENTS_SIZE = 5;
 
-/**
- * Also used by the Overview page for its counts, so both share one request. Relationships are left
- * out: they link documents and are not browsed on their own, so `total` counts what the Knowledge
- * documents tree shows.
- */
+/** Active documents without relationships, the ones the Knowledge documents tree lists. */
 export const RECENT_KNOWLEDGE_DOCUMENTS_QUERY = {
   size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
   // Active only, like the tree's default filter, so the counts match.

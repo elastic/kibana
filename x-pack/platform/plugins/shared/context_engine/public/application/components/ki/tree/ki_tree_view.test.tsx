@@ -54,6 +54,8 @@ const TYPE_COUNTS: ListKiTypeCountsResponse = {
     { type: 'entity.service', count: 18 },
   ],
   truncated: false,
+  total: 276,
+  untyped: 0,
 };
 
 const makeKis = (type: string, count: number, prefix = type): KiListItem[] =>
@@ -85,6 +87,15 @@ const renderView = (initialPath?: string) =>
 const getTypeItem = (type: string) => screen.getByTestId(`contextKiTreeType-${type}`);
 const getTypeRow = (type: string) =>
   within(getTypeItem(type)).getAllByTestId('contextKiTreeTypeRow')[0];
+/** On load the first type (Service) opens and its first document opens in the viewer. */
+const waitForFirstDocument = async () => {
+  await screen.findByRole('tree');
+  await waitFor(() =>
+    expect(
+      within(getTypeItem('entity.service')).getAllByTestId('contextKiTreeDoc')[0]
+    ).toHaveAttribute('aria-selected', 'true')
+  );
+};
 
 describe('KiTreeView', () => {
   beforeEach(() => {
@@ -110,10 +121,11 @@ describe('KiTreeView', () => {
     jest.clearAllMocks();
   });
 
-  it('opens on Entities and Facts with every type closed and no documents loaded', async () => {
-    renderView();
+  it('opens the first type on load and shows its latest document in the viewer', async () => {
+    const { history } = renderView();
 
     const tree = await screen.findByRole('tree', { name: 'Knowledge documents' });
+    await waitForFirstDocument();
     const entities = screen.getByTestId('contextKiTreeGroup-entity');
     const facts = screen.getByTestId('contextKiTreeGroup-fact');
 
@@ -126,15 +138,28 @@ describe('KiTreeView', () => {
       within(entities)
         .getAllByRole('treeitem')
         .map((item) => item.getAttribute('data-test-subj'))
+        .filter((testSubj) => testSubj?.startsWith('contextKiTreeType-'))
     ).toEqual(['contextKiTreeType-entity.service', 'contextKiTreeType-entity.alert']);
-    expect(getTypeItem('entity.service')).toHaveAttribute('aria-expanded', 'false');
+    // The first type opens with its first page of 10; the rest stay closed.
+    expect(getTypeItem('entity.service')).toHaveAttribute('aria-expanded', 'true');
+    expect(within(getTypeItem('entity.service')).getAllByTestId('contextKiTreeDoc')).toHaveLength(
+      10
+    );
+    expect(getTypeItem('entity.alert')).toHaveAttribute('aria-expanded', 'false');
+    expect(history.location.search).toBe('?doc=entity.service-1');
     expect(screen.queryByTestId('contextKiTreeTypeCount')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextKiTreeGroup-other')).not.toBeInTheDocument();
     expect(within(tree).queryByText(/relationship/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('156');
     expect(screen.queryByTestId('contextListKiTiles')).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextKiViewerPlaceholder')).toBeInTheDocument();
-    expect(mockListKis).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
+      'Entities / Service'
+    );
+    expect(mockListKis).toHaveBeenCalledTimes(1);
+    expect(mockListKis).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: 'entity.service', size: 10, sort: 'updated' })
+    );
     expect(mockListKiTypeCounts).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ aiIndexId: 'sample-ki', status: ['active'] })
@@ -143,7 +168,8 @@ describe('KiTreeView', () => {
 
   it('loads the documents of a type when it opens, a page at a time', async () => {
     renderView();
-    await screen.findByRole('tree');
+    await waitForFirstDocument();
+    mockListKis.mockClear();
 
     fireEvent.click(getTypeRow('fact.telemetry_location'));
 
@@ -151,13 +177,13 @@ describe('KiTreeView', () => {
     await waitFor(() =>
       expect(
         within(getTypeItem('fact.telemetry_location')).getAllByTestId('contextKiTreeDoc')
-      ).toHaveLength(25)
+      ).toHaveLength(10)
     );
     expect(mockListKis).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         type: 'fact.telemetry_location',
-        size: 25,
+        size: 10,
         status: ['active'],
         sort: 'updated',
       })
@@ -167,18 +193,26 @@ describe('KiTreeView', () => {
     const showMore = within(getTypeItem('fact.telemetry_location')).getByTestId(
       'contextKiTreeShowMore'
     );
-    expect(showMore).toHaveTextContent('Show 12 more');
+    expect(showMore).toHaveTextContent('Show 25 more');
 
     fireEvent.click(showMore);
 
     await waitFor(() =>
       expect(
         within(getTypeItem('fact.telemetry_location')).getAllByTestId('contextKiTreeDoc')
-      ).toHaveLength(37)
+      ).toHaveLength(35)
     );
     expect(mockListKis).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ type: 'fact.telemetry_location', size: 50 })
+      expect.objectContaining({ type: 'fact.telemetry_location', size: 35 })
+    );
+    fireEvent.click(
+      within(getTypeItem('fact.telemetry_location')).getByTestId('contextKiTreeShowMore')
+    );
+    await waitFor(() =>
+      expect(
+        within(getTypeItem('fact.telemetry_location')).getAllByTestId('contextKiTreeDoc')
+      ).toHaveLength(37)
     );
     expect(
       within(getTypeItem('fact.telemetry_location')).queryByTestId('contextKiTreeShowMore')
@@ -187,10 +221,9 @@ describe('KiTreeView', () => {
 
   it('highlights the selected document and shows where it sits above its title', async () => {
     const { history } = renderView();
-    await screen.findByRole('tree');
+    await waitForFirstDocument();
 
-    fireEvent.click(getTypeRow('entity.service'));
-    const docs = await within(getTypeItem('entity.service')).findAllByTestId('contextKiTreeDoc');
+    const docs = within(getTypeItem('entity.service')).getAllByTestId('contextKiTreeDoc');
     fireEvent.click(docs[1]);
 
     expect(history.location.pathname).toBe(`/ai_index/sample-ki/knowledge_documents/${INDEX}`);
@@ -200,7 +233,6 @@ describe('KiTreeView', () => {
     expect(await screen.findByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
       'Entities / Service'
     );
-    expect(screen.queryByTestId('contextKiViewerPlaceholder')).not.toBeInTheDocument();
   });
 
   it('opens the type of a deep-linked document and highlights it', async () => {
@@ -276,6 +308,41 @@ describe('KiTreeView', () => {
     );
   });
 
+  it('lists documents without a type in a No type row, loaded with untyped', async () => {
+    mockListKiTypeCounts.mockResolvedValue({
+      types: [{ type: 'runbook', count: 4 }],
+      truncated: false,
+      total: 6,
+      untyped: 2,
+    });
+    mockListKis.mockImplementation((_http: unknown, args: { untyped?: boolean; type?: string }) =>
+      Promise.resolve(
+        listResponse(args.untyped ? makeKis('', 2, 'untyped') : makeKis(args.type ?? '', 4))
+      )
+    );
+    renderView();
+
+    const other = await screen.findByTestId('contextKiTreeGroup-other');
+    expect(within(other).getAllByTestId('contextKiTreeGroupCount')[0]).toHaveTextContent('6');
+    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('6');
+    const untypedRow = screen.getByTestId('contextKiTreeType-\u0000untyped');
+    expect(untypedRow).toHaveTextContent('No type');
+
+    fireEvent.click(within(untypedRow).getAllByTestId('contextKiTreeTypeRow')[0]);
+
+    await waitFor(() =>
+      expect(within(untypedRow).getAllByTestId('contextKiTreeDoc')).toHaveLength(2)
+    );
+    expect(mockListKis).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ untyped: true, size: 10 })
+    );
+    expect(mockListKis).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: '\u0000untyped' })
+    );
+  });
+
   it('lists types outside Entities and Facts in their own group', async () => {
     mockListKiTypeCounts.mockResolvedValue({
       types: [
@@ -294,7 +361,7 @@ describe('KiTreeView', () => {
 
   it('narrows the tree to the matching types while searching, and resets when cleared', async () => {
     renderView();
-    await screen.findByRole('tree');
+    await waitForFirstDocument();
 
     mockListKiTypeCounts.mockImplementation((_http: unknown, { query }: { query?: string }) =>
       Promise.resolve(
@@ -345,14 +412,25 @@ describe('KiTreeView', () => {
     fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
 
     await waitFor(() => expect(getTypeItem('entity.alert')).toBeInTheDocument());
-    expect(getTypeItem('entity.service')).toHaveAttribute('aria-expanded', 'false');
+    // Back to browsing: only the open document's type stays open.
+    expect(getTypeItem('entity.service')).toHaveAttribute('aria-expanded', 'true');
     expect(getTypeItem('fact.telemetry_location')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('loads documents for a new search only once its matching types are known', async () => {
     const countsFor: Record<string, ListKiTypeCountsResponse> = {
-      latency: { types: [{ type: 'entity.service', count: 2 }], truncated: false },
-      timeout: { types: [{ type: 'entity.alert', count: 1 }], truncated: false },
+      latency: {
+        types: [{ type: 'entity.service', count: 2 }],
+        truncated: false,
+        total: 2,
+        untyped: 0,
+      },
+      timeout: {
+        types: [{ type: 'entity.alert', count: 1 }],
+        truncated: false,
+        total: 1,
+        untyped: 0,
+      },
     };
     let releaseTimeoutCounts: () => void = () => {};
     mockListKiTypeCounts.mockImplementation((_http: unknown, { query }: { query?: string }) => {
@@ -367,7 +445,8 @@ describe('KiTreeView', () => {
       Promise.resolve(listResponse(makeKis(type, 1)))
     );
     renderView();
-    await screen.findByRole('tree');
+    await waitForFirstDocument();
+    mockListKis.mockClear();
 
     const searchBox = screen.getByTestId('contextListKiSearchBox');
     fireEvent.change(searchBox, { target: { value: 'latency' } });
@@ -432,9 +511,17 @@ describe('KiTreeView', () => {
   });
 
   it('offers a retry when the documents of a type cannot be loaded', async () => {
-    mockListKis.mockRejectedValueOnce(new Error('boom'));
+    const listDocs = mockListKis.getMockImplementation()!;
+    let failed = false;
+    mockListKis.mockImplementation((http: unknown, args: { type: string }) => {
+      if (args.type === 'entity.alert' && !failed) {
+        failed = true;
+        return Promise.reject(new Error('boom'));
+      }
+      return listDocs(http, args);
+    });
     renderView();
-    await screen.findByRole('tree');
+    await waitForFirstDocument();
 
     fireEvent.click(getTypeRow('entity.alert'));
 
@@ -443,7 +530,7 @@ describe('KiTreeView', () => {
 
     await waitFor(() =>
       expect(within(getTypeItem('entity.alert')).getAllByTestId('contextKiTreeDoc')).toHaveLength(
-        25
+        10
       )
     );
   });

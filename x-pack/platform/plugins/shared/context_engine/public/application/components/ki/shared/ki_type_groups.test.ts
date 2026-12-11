@@ -10,6 +10,7 @@ import {
   getKiTypeGroupId,
   getKiTypeLabel,
   getKiTypePath,
+  UNTYPED_KI_TREE_TYPE,
 } from './ki_type_groups';
 
 describe('getKiTypeGroupId', () => {
@@ -52,10 +53,14 @@ describe('getKiTypePath', () => {
     expect(getKiTypePath('runbook')).toEqual({ groupLabel: 'Other types', typeLabel: 'Runbook' });
   });
 
-  it('has no path for relationships or documents without a type', () => {
+  it('has no path for relationships', () => {
     expect(getKiTypePath('memory.relationship')).toBeUndefined();
-    expect(getKiTypePath(undefined)).toBeUndefined();
-    expect(getKiTypePath('')).toBeUndefined();
+  });
+
+  it('puts documents without a type under Other types / No type', () => {
+    const untyped = { groupLabel: 'Other types', typeLabel: 'No type' };
+    expect(getKiTypePath(undefined)).toEqual(untyped);
+    expect(getKiTypePath('')).toEqual(untyped);
   });
 });
 
@@ -105,6 +110,26 @@ describe('buildKiTypeGroups', () => {
 
     expect(groups.map(({ id }) => id)).toEqual(['fact']);
     expect(buildKiTypeGroups({ typeCounts: [] })).toEqual([]);
+  });
+
+  it('lists documents without a type last in Other types, in its count', () => {
+    const groups = buildKiTypeGroups({
+      typeCounts: [
+        { type: 'runbook', count: 4 },
+        { type: 'fact.glossary', count: 1 },
+      ],
+      untypedCount: 2,
+    });
+
+    expect(groups.map(({ id }) => id)).toEqual(['fact', 'other']);
+    expect(groups[1].count).toBe(6);
+    expect(groups[1].types).toEqual([
+      { type: 'runbook', label: 'Runbook', count: 4 },
+      { type: UNTYPED_KI_TREE_TYPE, label: 'No type', count: 2 },
+    ]);
+    expect(
+      buildKiTypeGroups({ typeCounts: [], untypedCount: 3 }).map(({ id, count }) => [id, count])
+    ).toEqual([['other', 3]]);
   });
 
   it('follows the dreaming config order, then lists unknown types A to Z', () => {

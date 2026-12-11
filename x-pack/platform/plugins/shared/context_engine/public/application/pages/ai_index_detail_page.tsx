@@ -29,7 +29,6 @@ import {
   LearnMorePanel,
   ManageAutomationsLink,
   OverviewStatCards,
-  RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
 } from '../components/ai_index_detail';
@@ -46,7 +45,7 @@ import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
-import { useListKi } from '../hooks/use_list_ki';
+import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_count';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
@@ -146,23 +145,15 @@ export const AiIndexDetailPage = () => {
     history.replace({ ...location, state: undefined });
   }, [location, history]);
 
+  // Knowledge documents the tree lists by default: active, without relationships. The URL id, so
+  // the count loads in parallel with the AI index instead of after it.
   const {
-    // Knowledge documents without relationships: what the Knowledge documents tab lists.
     total: knowledgeDocumentsTotal,
-    isLoading: isKiSummaryLoading,
-    isPreviousData: isKiSummaryPreviousData,
+    isLoading: isKiSummaryPending,
     error: kiSummaryError,
     refetch: refetchKiSummary,
-  } = useListKi({
-    // The URL id, so the summary loads in parallel with the AI index instead of after it.
-    aiIndexId: id,
-    ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
-    // No toast for an AI index that does not exist: the page shows that error.
-    notifyOnError: aiIndex !== undefined,
-  });
+  } = useKnowledgeDocumentsCount(id);
 
-  // `useListKi` keeps the previous AI index's response while this one loads.
-  const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
   const hasKnowledgeIndicators =
     hasLoadedKiSummary && !kiSummaryError && knowledgeDocumentsTotal > 0;

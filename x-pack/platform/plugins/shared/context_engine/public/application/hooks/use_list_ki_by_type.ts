@@ -12,6 +12,7 @@ import type { KiStatus } from '../../../common/ki_lifecycle_status';
 import type { KiListSort } from '../../../common/ki_list_sort';
 import type { KiListItem, ListKisResponse } from '../../../common/http_api/knowledge_indicators';
 import { listKis } from '../api/knowledge_indicators';
+import { UNTYPED_KI_TREE_TYPE } from '../components/ki/shared/ki_type_groups';
 import { getErrorMessage } from '../utils/get_error_message';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
@@ -63,7 +64,8 @@ export const useListKiByType = ({
         listKis(http, {
           aiIndexId,
           size,
-          type,
+          // The "No type" row lists the documents without a type the filter takes.
+          ...(type === UNTYPED_KI_TREE_TYPE ? { untyped: true } : { type }),
           ...(query !== undefined ? { query } : {}),
           status: [...status],
           sort,
