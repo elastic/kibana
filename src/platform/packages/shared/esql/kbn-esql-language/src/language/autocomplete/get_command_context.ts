@@ -73,6 +73,7 @@ export const getCommandContext = async (
       break;
     }
     case 'into':
+    case 'eql':
       context = { sources: await getSources() };
       break;
     case 'join':

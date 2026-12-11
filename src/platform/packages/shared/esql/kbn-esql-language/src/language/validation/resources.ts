@@ -40,8 +40,8 @@ export async function retrieveSources(
   commands: ESQLAstAllCommands[],
   callbacks?: ESQLCallbacks
 ): Promise<Set<string>> {
-  // Only FROM and TS validate their sources, also inside subqueries.
-  if (!callbacks || !Walker.match(commands, { type: 'command', name: ['from', 'ts'] })) {
+  // Only FROM, TS and EQL validate their sources, also inside subqueries.
+  if (!callbacks || !Walker.match(commands, { type: 'command', name: ['from', 'ts', 'eql'] })) {
     return new Set();
   }
   const sources = await getSourcesHelper(callbacks)();
