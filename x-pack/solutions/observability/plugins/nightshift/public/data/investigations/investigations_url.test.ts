@@ -85,17 +85,21 @@ describe('groupBy', () => {
   });
 });
 
-describe('column roles', () => {
-  it('reads and writes which team and service column a filter matches', () => {
+describe('column filters', () => {
+  it('reads and writes the filters the search makes on a team or service column', () => {
     const state = parseInvestigationsSearch(
-      '?team=a&teamRole=impacted&service=s&serviceRole=causal&serviceRole=bogus'
+      '?responsible=commerce&impactedTeam=fulfillment&causal=db&impactedService=cart&teamRole=x'
     );
 
-    expect(state.teamRole).toEqual(['impacted']);
-    expect(state.serviceRole).toEqual(['causal']);
+    expect(state).toMatchObject({
+      responsible: ['commerce'],
+      impactedTeam: ['fulfillment'],
+      causal: ['db'],
+      impactedService: ['cart'],
+    });
     expect(buildInvestigationsSearch(state)).toBe(
-      '?team=a&service=s&teamRole=impacted&serviceRole=causal'
+      '?responsible=commerce&impactedTeam=fulfillment&causal=db&impactedService=cart'
     );
-    expect(parseInvestigationsSearch('?teamRole=nope')).not.toHaveProperty('teamRole');
+    expect(parseInvestigationsSearch('')).not.toHaveProperty('causal');
   });
 });

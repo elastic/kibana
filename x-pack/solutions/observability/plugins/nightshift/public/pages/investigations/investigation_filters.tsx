@@ -134,19 +134,13 @@ const resolveTeam = (value: string, records: readonly TeamRecord[]): string => {
 export const matchesTeamFilter = (
   metadata: InvestigationMetadata,
   teams?: string[],
-  records: readonly TeamRecord[] = [],
-  roles?: readonly InvestigationTeamRole[]
+  records: readonly TeamRecord[] = []
 ): boolean => {
   if (!teams?.length) {
     return true;
   }
-  // Both columns by default; with roles picked, only the teams in those columns count.
   const involved = [
-    ...new Set(
-      (roles?.length ? roles : (['responsible', 'impacted'] as const))
-        .flatMap((role) => getInvestigationTeamBadges(metadata, role))
-        .map(({ slug }) => resolveTeam(slug, records))
-    ),
+    ...new Set(getInvestigationTeamBadges(metadata).map(({ slug }) => resolveTeam(slug, records))),
   ];
   if (involved.length === 0) {
     return teams.includes(NO_TEAM_VALUE);
@@ -157,20 +151,33 @@ export const matchesTeamFilter = (
   return involved.some((slug) => wanted.has(slug));
 };
 
-/**
- * With roles picked, an investigation is for a service when the service is in one of those
- * columns (causal or impacted). Without roles the server's filter on the whole list applies.
- */
-export const matchesServiceFilter = (
+/** The investigation has one of these teams in the Responsible or Impacted column. */
+export const matchesTeamColumn = (
   metadata: InvestigationMetadata,
-  services?: string[],
-  roles?: readonly InvestigationServiceRole[]
+  role: InvestigationTeamRole,
+  teams?: readonly string[],
+  records: readonly TeamRecord[] = []
 ): boolean => {
-  if (!services?.length || !roles?.length) {
+  if (!teams?.length) {
+    return true;
+  }
+  const wanted = new Set(teams.map((slug) => resolveTeam(slug, records)));
+  return getInvestigationTeamBadges(metadata, role).some(({ slug }) =>
+    wanted.has(resolveTeam(slug, records))
+  );
+};
+
+/** The investigation has one of these services in the Causal or Impacted column. */
+export const matchesServiceColumn = (
+  metadata: InvestigationMetadata,
+  role: InvestigationServiceRole,
+  services?: readonly string[]
+): boolean => {
+  if (!services?.length) {
     return true;
   }
   const wanted = new Set(services.map((name) => name.toLowerCase()));
-  return roles.some((role) => getServicesForRole(metadata, role).some((name) => wanted.has(name)));
+  return getServicesForRole(metadata, role).some((name) => wanted.has(name));
 };
 
 /**

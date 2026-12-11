@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { InvestigationServiceRole } from '../../components/ui/investigation_services';
-import type { InvestigationTeamRole } from '../../components/ui/investigation_teams';
+import type { ColumnFilters } from '../../pages/investigations/investigation_search_tokens';
 import type { InvestigationSectionId } from './use_investigation_sections';
 
 export type InvestigationsSeverityFilter = 'critical' | 'high' | 'medium' | 'low' | 'none';
@@ -16,18 +15,16 @@ export type InvestigationsStateFilter = 'open' | 'closed';
 
 export type InvestigationsGroupBy = 'severity' | 'service';
 
-export interface InvestigationsUrlState {
+export interface InvestigationsUrlState extends ColumnFilters {
   query: string;
   severity: InvestigationsSeverityFilter[];
   state: InvestigationsStateFilter[];
   /** Team slugs, responsible or affected; `none` is investigations with neither. */
   team?: string[];
-  /** Which team column the picked teams are matched in; both when absent. */
-  teamRole?: InvestigationTeamRole[];
   /** Services the investigation concerns. */
   service?: string[];
-  /** Which service column the picked services are matched in; the whole list when absent. */
-  serviceRole?: InvestigationServiceRole[];
+  // Column filters from the search (`responsible:`, `impacted-team:`, `causal:`,
+  // `impacted-service:`) come from ColumnFilters.
   /** What the chart's rows are; severity when absent. */
   groupBy?: InvestigationsGroupBy;
   rangeFrom: string;
@@ -114,8 +111,10 @@ export const buildInvestigationsSearch = ({
   state,
   team = [],
   service = [],
-  teamRole = [],
-  serviceRole = [],
+  responsible = [],
+  impactedTeam = [],
+  causal = [],
+  impactedService = [],
   groupBy,
   rangeFrom,
   rangeTo,
@@ -137,11 +136,15 @@ export const buildInvestigationsSearch = ({
   for (const value of service) {
     params.append('service', value);
   }
-  for (const value of teamRole) {
-    params.append('teamRole', value);
-  }
-  for (const value of serviceRole) {
-    params.append('serviceRole', value);
+  for (const [name, values] of [
+    ['responsible', responsible],
+    ['impactedTeam', impactedTeam],
+    ['causal', causal],
+    ['impactedService', impactedService],
+  ] as const) {
+    for (const value of values) {
+      params.append(name, value);
+    }
   }
   if (groupBy === 'service') {
     params.set('groupBy', groupBy);
@@ -190,21 +193,22 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
     ...new Set([...params.getAll('team'), ...params.getAll('affected')].filter(Boolean)),
   ];
   const service = params.getAll('service').filter(Boolean);
-  const teamRole = [...new Set(params.getAll('teamRole'))].filter(
-    (value): value is InvestigationTeamRole => value === 'responsible' || value === 'impacted'
-  );
-  const serviceRole = [...new Set(params.getAll('serviceRole'))].filter(
-    (value): value is InvestigationServiceRole => value === 'causal' || value === 'impacted'
-  );
+  const column = (name: string) => [...new Set(params.getAll(name).filter(Boolean))];
+  const responsible = column('responsible');
+  const impactedTeam = column('impactedTeam');
+  const causal = column('causal');
+  const impactedService = column('impactedService');
 
   return {
     query,
     severity,
     state,
     ...(team.length ? { team } : {}),
-    ...(teamRole.length ? { teamRole } : {}),
+    ...(responsible.length ? { responsible } : {}),
+    ...(impactedTeam.length ? { impactedTeam } : {}),
+    ...(causal.length ? { causal } : {}),
+    ...(impactedService.length ? { impactedService } : {}),
     ...(service.length ? { service } : {}),
-    ...(serviceRole.length ? { serviceRole } : {}),
     ...(params.get('groupBy') === 'service' ? { groupBy: 'service' as const } : {}),
     rangeFrom,
     rangeTo,

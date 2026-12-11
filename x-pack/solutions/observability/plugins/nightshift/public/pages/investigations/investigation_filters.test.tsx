@@ -12,7 +12,8 @@ import React from 'react';
 import {
   InvestigationServiceFilter,
   InvestigationTeamFilter,
-  matchesServiceFilter,
+  matchesServiceColumn,
+  matchesTeamColumn,
   matchesTeamFilter,
 } from './investigation_filters';
 
@@ -271,25 +272,24 @@ describe('lazy filter options', () => {
   });
 });
 
-describe('column roles', () => {
+describe('column filters', () => {
   const meta = (metadata: Record<string, unknown>) =>
     ({ status: 'open', ...metadata }) as Parameters<typeof matchesTeamFilter>[0];
 
-  it('matches a team only in the picked team column', () => {
+  it('matches a team only in the column asked for', () => {
     const m = meta({ teams: ['commerce'], affected_teams: ['fulfillment'] });
 
-    expect(matchesTeamFilter(m, ['commerce'], [], ['responsible'])).toBe(true);
-    expect(matchesTeamFilter(m, ['commerce'], [], ['impacted'])).toBe(false);
-    expect(matchesTeamFilter(m, ['fulfillment'], [], ['impacted'])).toBe(true);
-    expect(matchesTeamFilter(m, ['fulfillment'])).toBe(true);
+    expect(matchesTeamColumn(m, 'responsible', ['commerce'])).toBe(true);
+    expect(matchesTeamColumn(m, 'impacted', ['commerce'])).toBe(false);
+    expect(matchesTeamColumn(m, 'impacted', ['fulfillment'])).toBe(true);
+    expect(matchesTeamColumn(m, 'impacted', [])).toBe(true);
   });
 
-  it('matches a service only in the picked service column', () => {
+  it('matches a service only in the column asked for', () => {
     const m = meta({ services: ['cart', 'db'], causal_services: ['db'] });
 
-    expect(matchesServiceFilter(m, ['db'], ['causal'])).toBe(true);
-    expect(matchesServiceFilter(m, ['db'], ['impacted'])).toBe(false);
-    expect(matchesServiceFilter(m, ['cart'], ['impacted'])).toBe(true);
-    expect(matchesServiceFilter(m, ['cart'], [])).toBe(true);
+    expect(matchesServiceColumn(m, 'causal', ['db'])).toBe(true);
+    expect(matchesServiceColumn(m, 'impacted', ['db'])).toBe(false);
+    expect(matchesServiceColumn(m, 'impacted', ['cart'])).toBe(true);
   });
 });

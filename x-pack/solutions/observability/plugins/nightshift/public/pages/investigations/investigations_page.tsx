@@ -11,7 +11,6 @@ import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiFieldSearch,
   EuiFilterGroup,
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -40,16 +39,16 @@ import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { SetTeamButton } from '../../components/ui/set_team_button';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServicesCell } from '../../components/ui/service_link';
-import type { InvestigationServiceRole } from '../../components/ui/investigation_services';
-import type { InvestigationTeamRole } from '../../components/ui/investigation_teams';
 import { TeamCell } from '../../components/ui/team_cell';
 import { getCausalServices, getImpactedServices } from '../../components/ui/investigation_services';
 import {
   InvestigationServiceFilter,
   InvestigationTeamFilter,
-  matchesServiceFilter,
+  matchesServiceColumn,
+  matchesTeamColumn,
   matchesTeamFilter,
 } from './investigation_filters';
+import { InvestigationSearch } from './investigation_search';
 import { ResizableHeader, useColumnWidths } from './resizable_columns';
 
 /** The lists stay fresh five minutes and do not refetch on every refocus. */
@@ -95,31 +94,6 @@ const SEVERITY_FILTER_LABEL = i18n.translate(
 const STATE_FILTER_LABEL = i18n.translate('xpack.nightshift.investigationsPage.stateFilterLabel', {
   defaultMessage: 'State',
 });
-
-const TEAM_ROLE_LABEL = i18n.translate('xpack.nightshift.investigationsPage.teamRoleLabel', {
-  defaultMessage: 'Team column',
-});
-const SERVICE_ROLE_LABEL = i18n.translate('xpack.nightshift.investigationsPage.serviceRoleLabel', {
-  defaultMessage: 'Service column',
-});
-const TEAM_ROLE_LABELS: Record<InvestigationTeamRole, string> = {
-  responsible: i18n.translate('xpack.nightshift.investigationsPage.teamRoleResponsible', {
-    defaultMessage: 'Responsible',
-  }),
-  impacted: i18n.translate('xpack.nightshift.investigationsPage.teamRoleImpacted', {
-    defaultMessage: 'Impacted',
-  }),
-};
-const SERVICE_ROLE_LABELS: Record<InvestigationServiceRole, string> = {
-  causal: i18n.translate('xpack.nightshift.investigationsPage.serviceRoleCausal', {
-    defaultMessage: 'Causal',
-  }),
-  impacted: i18n.translate('xpack.nightshift.investigationsPage.serviceRoleImpacted', {
-    defaultMessage: 'Impacted',
-  }),
-};
-const TEAM_ROLES: readonly InvestigationTeamRole[] = ['responsible', 'impacted'];
-const SERVICE_ROLES: readonly InvestigationServiceRole[] = ['causal', 'impacted'];
 
 const STATE_FILTER_LABELS: Record<InvestigationsStateFilter, string> = {
   open: i18n.translate('xpack.nightshift.investigationsPage.stateOpen', {
@@ -188,7 +162,6 @@ export function InvestigationsPage(): React.ReactElement {
   const history = useHistory();
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
-  const [draftQuery, setDraftQuery] = useState(urlState.query);
   const [sort, setSort] = useState<InvestigationsTableSort>(DEFAULT_INVESTIGATIONS_TABLE_SORT);
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
@@ -213,17 +186,11 @@ export function InvestigationsPage(): React.ReactElement {
     [history, selectedInvestigationId]
   );
 
-  // Back and Forward change the URL without the search box knowing.
-  useEffect(() => {
-    setDraftQuery(urlState.query);
-  }, [urlState.query]);
-
   // One request for every status, newest update first; the groups are split client-side, and
   // severity/state/time (last update) are filtered client-side too.
   const list = useFetchAllInvestigations({
     query: urlState.query || undefined,
-    // With a column picked the match is made here, in that column; the server knows the whole list.
-    services: urlState.serviceRole?.length ? undefined : urlState.service,
+    services: urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
     ...LIST_CACHE,
@@ -245,22 +212,31 @@ export function InvestigationsPage(): React.ReactElement {
           matchesState(investigation, urlState.state) &&
           // Responsible OR affected, so it is matched here: the list API's team filter only
           // knows the responsible teams. Like the rest, it covers the rows listed (capped).
-          matchesTeamFilter(
+          matchesTeamFilter(investigation.metadata, urlState.team, ownershipTeams) &&
+          matchesTeamColumn(
             investigation.metadata,
-            urlState.team,
-            ownershipTeams,
-            urlState.teamRole
+            'responsible',
+            urlState.responsible,
+            ownershipTeams
           ) &&
-          matchesServiceFilter(investigation.metadata, urlState.service, urlState.serviceRole)
+          matchesTeamColumn(
+            investigation.metadata,
+            'impacted',
+            urlState.impactedTeam,
+            ownershipTeams
+          ) &&
+          matchesServiceColumn(investigation.metadata, 'causal', urlState.causal) &&
+          matchesServiceColumn(investigation.metadata, 'impacted', urlState.impactedService)
       ),
     [
       allListed,
       urlState.severity,
       urlState.state,
       urlState.team,
-      urlState.teamRole,
-      urlState.service,
-      urlState.serviceRole,
+      urlState.responsible,
+      urlState.impactedTeam,
+      urlState.causal,
+      urlState.impactedService,
       ownershipTeams,
     ]
   );
@@ -546,16 +522,24 @@ export function InvestigationsPage(): React.ReactElement {
     >
       <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={2}>
-          <EuiFieldSearch
-            data-test-subj="nightshiftInvestigationsPageSearch"
-            placeholder={i18n.translate('xpack.nightshift.investigationsPage.searchPlaceholder', {
-              defaultMessage: 'Search',
-            })}
-            value={draftQuery}
-            onChange={(event) => setDraftQuery(event.target.value)}
-            onSearch={(value) => replaceUrl({ ...urlState, query: value })}
-            isClearable
-            fullWidth
+          <InvestigationSearch
+            query={urlState.query}
+            filters={{
+              responsible: urlState.responsible,
+              impactedTeam: urlState.impactedTeam,
+              causal: urlState.causal,
+              impactedService: urlState.impactedService,
+            }}
+            onChange={({ query, filters }) =>
+              replaceUrl({
+                ...urlState,
+                query,
+                responsible: filters.responsible,
+                impactedTeam: filters.impactedTeam,
+                causal: filters.causal,
+                impactedService: filters.impactedService,
+              })
+            }
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -603,29 +587,11 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(team) => replaceUrl({ ...urlState, team })}
               testSubject="nightshiftInvestigationsPageTeam"
             />
-            <FilterPopover
-              label={TEAM_ROLE_LABEL}
-              options={TEAM_ROLES}
-              selected={urlState.teamRole ?? []}
-              counts={undefined}
-              getLabel={(value) => TEAM_ROLE_LABELS[value]}
-              onChange={(teamRole) => replaceUrl({ ...urlState, teamRole })}
-              testSubject="nightshiftInvestigationsPageTeamRole"
-            />
             <InvestigationServiceFilter
               bare
               selected={urlState.service ?? []}
               onChange={(service) => replaceUrl({ ...urlState, service })}
               testSubject="nightshiftInvestigationsPageService"
-            />
-            <FilterPopover
-              label={SERVICE_ROLE_LABEL}
-              options={SERVICE_ROLES}
-              selected={urlState.serviceRole ?? []}
-              counts={undefined}
-              getLabel={(value) => SERVICE_ROLE_LABELS[value]}
-              onChange={(serviceRole) => replaceUrl({ ...urlState, serviceRole })}
-              testSubject="nightshiftInvestigationsPageServiceRole"
             />
           </EuiFilterGroup>
         </EuiFlexItem>
