@@ -1351,12 +1351,14 @@ describe('Run Single Report Task', () => {
       jobType = 'PNGV2',
       report = {},
       state = {},
+      maxAttempts = 3,
     }: {
       jobType?: string;
       report?: Partial<ReportSource>;
       state?: object;
+      maxAttempts?: number;
     } = {}) => {
-      configType = createMockConfigSchema({ capture: { maxAttempts: 3 } });
+      configType = createMockConfigSchema({ capture: { maxAttempts } });
       mockReporting = await createMockReportingCore(configType);
       const runTaskFn = jest.fn().mockResolvedValue({ content_type: 'image/png' });
       // stands in for the real export type of the job type
@@ -1428,9 +1430,32 @@ describe('Run Single Report Task', () => {
     };
 
     it.each([['PNGV2'], ['printable_pdf_v2'], ['printable_pdf']])(
-      'fails a %s report instead of generating it again',
+      'generates a %s report once more when Kibana stopped during its first attempt',
       async (jobType) => {
-        const { store, run, runTaskFn, interruptedReport } = await setupRerunTask({ jobType });
+        const { store, run, runTaskFn } = await setupRerunTask({ jobType });
+
+        expect(await run()).toBeUndefined();
+
+        expect(runTaskFn).toHaveBeenCalledTimes(1);
+        expect(store.setReportClaimed).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ attempts: 2 })
+        );
+        expect(store.setReportFailed).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Report test1 did not record the outcome of attempt 1, most likely because Kibana stopped unexpectedly. It will be generated again.',
+          { tags: ['test1'] }
+        );
+      }
+    );
+
+    it.each([['PNGV2'], ['printable_pdf_v2'], ['printable_pdf']])(
+      'fails a %s report instead of generating it a third time',
+      async (jobType) => {
+        const { store, run, runTaskFn, interruptedReport } = await setupRerunTask({
+          jobType,
+          report: { attempts: 2 },
+        });
 
         const error = await run();
 
@@ -1450,14 +1475,16 @@ describe('Run Single Report Task', () => {
         // removes the task
         expect(isUnrecoverableError(error!)).toBe(true);
         expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('most likely because Kibana stopped unexpectedly'),
+          'Report test1 did not record the outcome of attempt 2, most likely because Kibana stopped unexpectedly. It will not be generated again.',
           { tags: ['test1'] }
         );
       }
     );
 
     it('does not overwrite an outcome that the earlier attempt saved in the meantime', async () => {
-      const { store, run, interruptedReport, esClient } = await setupRerunTask();
+      const { store, run, interruptedReport, esClient } = await setupRerunTask({
+        report: { attempts: 2 },
+      });
       // the earlier attempt was still running, and has completed the report since it was read
       (esClient.get as unknown as jest.Mock).mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
 
@@ -1470,7 +1497,7 @@ describe('Run Single Report Task', () => {
     });
 
     it('keeps the task when the failed status could not be saved', async () => {
-      const { store, run, runTaskFn } = await setupRerunTask();
+      const { store, run, runTaskFn } = await setupRerunTask({ report: { attempts: 2 } });
       store.setReportFailed.mockRejectedValue(new Error('version conflict'));
 
       const error = await run();
@@ -1480,17 +1507,37 @@ describe('Run Single Report Task', () => {
       expect(runTaskFn).not.toHaveBeenCalled();
     });
 
-    it('generates a report of another type again', async () => {
-      const { store, run, runTaskFn } = await setupRerunTask({ jobType: 'csv_searchsource' });
+    it.each([[1], [2]])(
+      'generates a report of another type again after attempt %d',
+      async (attempts) => {
+        const { store, run, runTaskFn } = await setupRerunTask({
+          jobType: 'csv_searchsource',
+          report: { attempts },
+        });
 
-      expect(await run()).toBeUndefined();
+        expect(await run()).toBeUndefined();
 
-      expect(runTaskFn).toHaveBeenCalledTimes(1);
-      expect(store.setReportClaimed).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ attempts: 2 })
-      );
-      expect(store.setReportFailed).not.toHaveBeenCalled();
+        expect(runTaskFn).toHaveBeenCalledTimes(1);
+        expect(store.setReportClaimed).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ attempts: attempts + 1 })
+        );
+        expect(store.setReportFailed).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('It will be generated again.'),
+          { tags: ['test1'] }
+        );
+      }
+    );
+
+    it('fails a report whose only attempt was interrupted', async () => {
+      const { store, run, runTaskFn } = await setupRerunTask({ maxAttempts: 1 });
+
+      const error = await run();
+
+      expect(runTaskFn).not.toHaveBeenCalled();
+      expect(store.setReportFailed).toHaveBeenCalledTimes(1);
+      expect(isUnrecoverableError(error!)).toBe(true);
     });
 
     it('fails a report of another type when Kibana stopped during its last attempt', async () => {
@@ -1513,7 +1560,7 @@ describe('Run Single Report Task', () => {
     });
 
     it('generates the report again when page-render-service renders it', async () => {
-      const { store, run, runTaskFn } = await setupRerunTask();
+      const { store, run, runTaskFn } = await setupRerunTask({ report: { attempts: 2 } });
       const startDeps = await mockReporting.getPluginStartDeps();
       jest.spyOn(mockReporting, 'getPluginStartDeps').mockResolvedValue({
         ...startDeps,
@@ -1528,7 +1575,7 @@ describe('Run Single Report Task', () => {
 
     it.each([
       ['a pending report that no attempt claimed', { status: JOB_STATUS.PENDING, attempts: 0 }],
-      ['a report whose last attempt recorded an error', { process_expiration: null }],
+      ['a report whose last attempt recorded an error', { attempts: 2, process_expiration: null }],
     ])('generates %s', async (_name, report) => {
       const { store, run, runTaskFn } = await setupRerunTask({ report });
 
@@ -1536,6 +1583,7 @@ describe('Run Single Report Task', () => {
 
       expect(runTaskFn).toHaveBeenCalledTimes(1);
       expect(store.setReportFailed).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('generates a report that was only queuing for page-render-service', async () => {

@@ -54,11 +54,21 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       // expiration. One cut short by Kibana stopping does neither.
       const wasInterrupted =
         report.status === JOB_STATUS.PROCESSING && Boolean(report.process_expiration);
-      if (
-        wasInterrupted &&
-        (hasNoAttemptsLeft || (await this.isAbandonedWhenInterrupted(report.jobtype)))
-      ) {
-        throw new InterruptedReportError(report);
+      if (wasInterrupted) {
+        // Kibana can stop for a reason unrelated to the report, so an interrupted first attempt
+        // is retried. A second interruption is taken as caused by the report. Only the last
+        // attempt is known to have been interrupted, so an earlier error counts against it too.
+        const isFirstAttempt = report.attempts <= 1;
+        const isAbandoned =
+          hasNoAttemptsLeft ||
+          (!isFirstAttempt && (await this.isAbandonedWhenInterrupted(report.jobtype)));
+        if (isAbandoned) {
+          throw new InterruptedReportError(report);
+        }
+        this.logger.warn(
+          `Report ${report._id} did not record the outcome of attempt ${report.attempts}, most likely because Kibana stopped unexpectedly. It will be generated again.`,
+          { tags: [report._id] }
+        );
       }
       // Task Manager no longer enforces this limit, as it is allowed one attempt more.
       if (hasNoAttemptsLeft) {

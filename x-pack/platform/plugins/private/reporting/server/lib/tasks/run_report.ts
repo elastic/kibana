@@ -273,7 +273,8 @@ export abstract class RunReportTask<
 
   /**
    * True for a PNG or PDF report rendered by this Kibana's own browser. If Kibana stops while
-   * generating one, the report likely caused it, so it is failed instead of generated again.
+   * generating one, the report likely caused it, so it is failed instead of generated again. A
+   * single report is first given one retry.
    */
   protected async isAbandonedWhenInterrupted(jobType: string): Promise<boolean> {
     if (!BROWSER_RENDERED_JOB_TYPES.includes(jobType)) {
