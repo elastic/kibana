@@ -82,8 +82,8 @@ const NON_TERMINAL_EXECUTION_STATUSES = ExecutionStatusValues.filter(
   (status) => !isTerminalStatus(status)
 );
 
-const CANCELLED_RUN_RETRIES = 5;
-const CANCELLED_RUN_RETRY_MS = 1000;
+const CANCELLATION_POLLS = 30;
+const CANCELLATION_POLL_MS = 1000;
 
 const isRunInProgressError = (error: unknown): boolean =>
   error instanceof Error &&
@@ -304,6 +304,25 @@ export const createDreamingScheduleService = ({
 }): DreamingScheduleService => {
   const log = logger.get('dreaming_schedule');
 
+  const waitForNoActiveExecutions = (
+    workflowsManagement: DreamingWorkflowsApi,
+    workflowId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) =>
+    pRetry(
+      async () => {
+        const active = await workflowsManagement.getWorkflowExecutions(
+          { workflowId, statuses: NON_TERMINAL_EXECUTION_STATUSES, size: 1, request },
+          spaceId
+        );
+        if (active.total > 0) {
+          throw new Error(`The cancelled runs of workflow '${workflowId}' have not stopped`);
+        }
+      },
+      { retries: CANCELLATION_POLLS, minTimeout: CANCELLATION_POLL_MS, factor: 1 }
+    );
+
   const uninstall = async (
     workflow: DreamingWorkflow,
     aiIndexId: string,
@@ -324,22 +343,11 @@ export const createDreamingScheduleService = ({
       if (!isRunInProgressError(error) || !workflowsManagement) {
         throw error;
       }
-      await workflowsManagement.cancelAllActiveWorkflowExecutions(
-        workflow.workflowIdFor(aiIndexId, spaceId),
-        spaceId,
-        request
-      );
+      const workflowId = workflow.workflowIdFor(aiIndexId, spaceId);
+      await workflowsManagement.cancelAllActiveWorkflowExecutions(workflowId, spaceId, request);
+      await waitForNoActiveExecutions(workflowsManagement, workflowId, spaceId, request);
     }
-    await pRetry(run, {
-      retries: CANCELLED_RUN_RETRIES,
-      minTimeout: CANCELLED_RUN_RETRY_MS,
-      factor: 1,
-      onFailedAttempt: (error) => {
-        if (!isRunInProgressError(error)) {
-          throw error;
-        }
-      },
-    });
+    await run();
   };
 
   const automationFor = (workflow: DreamingWorkflow, aiIndexId: string, spaceId: string) =>
@@ -584,8 +592,18 @@ export const createDreamingScheduleService = ({
     },
 
     async remove({ aiIndexId, spaceId, request }) {
+      const failures: string[] = [];
       for (const workflow of ALL_WORKFLOWS) {
-        await uninstall(workflow, aiIndexId, spaceId, request);
+        try {
+          await uninstall(workflow, aiIndexId, spaceId, request);
+        } catch (error) {
+          failures.push(
+            `${workflow.label}: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+      }
+      if (failures.length > 0) {
+        throw new Error(`Failed to remove ${failures.join('; ')}`);
       }
       log.debug(() => `Removed dreaming for deleted AI index '${aiIndexId}' in space '${spaceId}'`);
     },
