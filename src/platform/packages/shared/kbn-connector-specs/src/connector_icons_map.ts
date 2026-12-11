@@ -611,6 +611,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.f5_big_ip',
+    lazy(() => import(/* webpackChunkName: "connectorIconf5bigip" */ './specs/f5_big_ip/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>

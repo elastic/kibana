@@ -10,8 +10,9 @@ import type { AxiosError } from 'axios';
 import type { Logger } from '@kbn/core/server';
 import type { BasicLoginHeaderTokenGetTokenOpts } from '@kbn/connector-specs';
 import type { ActionsConfigurationUtilities } from '../actions_config';
-import type { ConnectorToken, ConnectorTokenClientContract } from '../types';
+import type { ConnectorTokenClientContract } from '../types';
 import { request } from './axios_utils';
+import { getStoredLoginToken } from './get_stored_login_token';
 
 /** Visible ASCII without spaces: an empty or multi-line header value is not a token. */
 const TOKEN_PATTERN = /^[\x21-\x7e]+$/;
@@ -94,38 +95,11 @@ export const getBasicLoginHeaderToken = async ({
   connectorTokenClient,
   logger,
   configurationUtilities,
-}: GetBasicLoginHeaderTokenOpts): Promise<string> => {
-  let connectorToken: ConnectorToken | null = null;
-  let hasErrors = false;
-
-  if (connectorId && connectorTokenClient) {
-    ({ connectorToken, hasErrors } = await connectorTokenClient.get({ connectorId }));
-    if (
-      connectorToken &&
-      (!connectorToken.expiresAt || Date.parse(connectorToken.expiresAt) > Date.now())
-    ) {
-      return connectorToken.token;
-    }
-  }
-
-  const tokenRequestDate = Date.now();
-  const token = await requestBasicLoginHeaderToken(opts, logger, configurationUtilities);
-
-  if (connectorId && connectorTokenClient) {
-    try {
-      await connectorTokenClient.updateOrReplace({
-        connectorId,
-        token: connectorToken,
-        newToken: token,
-        tokenRequestDate,
-        expiresInSec: BASIC_LOGIN_HEADER_TOKEN_LIFETIME_SEC,
-        deleteExisting: hasErrors,
-      });
-    } catch (err) {
-      logger.warn(
-        `Not able to update connector token for connectorId: ${connectorId} due to error: ${err.message}`
-      );
-    }
-  }
-  return token;
-};
+}: GetBasicLoginHeaderTokenOpts): Promise<string> =>
+  getStoredLoginToken({
+    connectorId,
+    connectorTokenClient,
+    logger,
+    lifetimeSec: BASIC_LOGIN_HEADER_TOKEN_LIFETIME_SEC,
+    signIn: () => requestBasicLoginHeaderToken(opts, logger, configurationUtilities),
+  });

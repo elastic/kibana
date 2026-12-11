@@ -122,5 +122,6 @@ export * from './specs/fortigate/fortigate';
 export * from './specs/onelogin/onelogin';
 export * from './specs/abnormal_security/abnormal_security';
 export * from './specs/cisco_fmc/cisco_fmc';
+export * from './specs/f5_big_ip/f5_big_ip';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/cato/cato';
