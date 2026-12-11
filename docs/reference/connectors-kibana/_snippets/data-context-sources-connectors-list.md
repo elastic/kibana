@@ -114,6 +114,7 @@
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
+- [Palo Alto Next-Gen Firewall](/reference/connectors-kibana/palo-alto-ngfw-action-type.md): Block IPs, URLs, users, and applications on Panorama or a PAN-OS firewall with tags, address groups, external dynamic lists, and security rules, then commit and push the change.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 
 **Threat intelligence**
