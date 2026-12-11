@@ -43,6 +43,8 @@ interface DataGridCellDetailsPlacement {
   readonly container: HTMLElement;
   /** Keeps the details inside the boundary, by their distance from its edges. */
   readonly buffer: DataGridDetailsInsets;
+  /** Where in the cell, from its top, the details open over it. */
+  readonly anchorInset: number;
   readonly anchorPosition: PopoverAnchorPosition;
   readonly inlineSize: number;
   readonly maxBlockSize: number;
@@ -61,7 +63,6 @@ const NAVIGATION_KEYS = new Set<string>([
 ]);
 
 const EDGE_INSET = 4;
-const ANCHOR_OFFSET = 4;
 const MIN_INLINE_SIZE = 400;
 const MAX_BLOCK_SIZE = 400;
 
@@ -76,10 +77,11 @@ const getInsets = (
   boundary.left - area.left + extra,
 ];
 
-// The details open below their cell, or above it when there is no room below, from its inline
-// start. They are as wide as the cell, and wide enough to read in a narrow one, and keep inside the
-// boundary sideways. They are no taller than the room on the roomier side of the cell, so that they
-// fit on one side of it.
+// The details open over the part of their cell in view, from its inline start: down from its top,
+// unless there is more room up from its bottom, which is at least half the boundary however tall
+// the cell is. They are as wide as the cell, and wide enough to read in a narrow one, and keep
+// inside the boundary sideways. They are no taller than the room on the side they open to, so that
+// they stay inside the boundary even when their content grows.
 const getPlacement = (
   cell: HTMLElement,
   container: HTMLElement,
@@ -89,29 +91,31 @@ const getPlacement = (
   const cellRect = cell.getBoundingClientRect();
   const isRtl = getComputedStyle(cell).direction === 'rtl';
   // EuiPopover also keeps the details inside the viewport.
-  const roomAbove = cellRect.top - Math.max(boundary.top, 0);
-  const roomBelow =
-    Math.min(boundary.bottom, document.documentElement.clientHeight) - cellRect.bottom;
+  const minTop = Math.max(boundary.top, 0) + EDGE_INSET;
+  const maxBottom = Math.min(boundary.bottom, document.documentElement.clientHeight) - EDGE_INSET;
+  const top = Math.max(cellRect.top, minTop);
+  const bottom = Math.max(Math.min(cellRect.bottom, maxBottom), top);
+  const roomDown = maxBottom - top;
+  const roomUp = bottom - minTop;
+  const opensDown = roomDown >= Math.min(roomUp, MAX_BLOCK_SIZE);
 
   return {
     container,
     buffer: getInsets(containerRect, boundary, EDGE_INSET),
-    anchorPosition: isRtl ? 'downRight' : 'downLeft',
+    anchorInset: (opensDown ? top : bottom) - cellRect.top,
+    anchorPosition: `${opensDown ? 'down' : 'up'}${isRtl ? 'Right' : 'Left'}`,
     inlineSize: Math.min(
       Math.max(cellRect.width, MIN_INLINE_SIZE),
       Math.max(boundary.right - boundary.left - 2 * EDGE_INSET, 0)
     ),
-    maxBlockSize: Math.min(
-      MAX_BLOCK_SIZE,
-      Math.max(Math.max(roomAbove, roomBelow) - ANCHOR_OFFSET - EDGE_INSET, 0)
-    ),
+    maxBlockSize: Math.min(MAX_BLOCK_SIZE, opensDown ? roomDown : roomUp),
   };
 };
 
 /**
  * A cell's details: a popover with the consumer's content and every action of the cell with its
- * label. It follows its cell while the grid scrolls, closes once the cell is out of view, and
- * contains focus and keys.
+ * label. It opens over its cell, follows it while the grid scrolls, closes once the cell is out of
+ * view, and contains focus and keys.
  */
 export const DataGridCellDetails = ({
   cellRef,
@@ -201,8 +205,8 @@ export const DataGridCellDetails = ({
   );
 
   return (
-    // Covers the cell, so that the popover opens next to it.
-    <div css={styles.anchor}>
+    // Spans the cell's width where the details open, so that the popover opens over the cell.
+    <div css={styles.anchor} style={{ insetBlockStart: placement?.anchorInset }}>
       {placement && (
         <EuiPopover
           isOpen
@@ -211,14 +215,19 @@ export const DataGridCellDetails = ({
           display="block"
           anchorPosition={placement.anchorPosition}
           attachToAnchor
-          offset={ANCHOR_OFFSET}
+          offset={0}
           repositionToCrossAxis={false}
           repositionOnScroll
           container={placement.container}
           buffer={placement.buffer}
           panelPaddingSize="none"
-          panelStyle={{ inlineSize: placement.inlineSize, maxBlockSize: placement.maxBlockSize }}
-          panelProps={{ tabIndex: -1, css: styles.panel }}
+          panelProps={{
+            tabIndex: -1,
+            css: [
+              styles.panel,
+              { inlineSize: placement.inlineSize, maxBlockSize: placement.maxBlockSize },
+            ],
+          }}
           panelRef={setPanelRef}
           focusTrapProps={focusTrapProps}
           aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
@@ -250,7 +259,8 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
   return {
     anchor: css({
       position: 'absolute',
-      inset: 0,
+      insetInline: 0,
+      blockSize: 0,
       display: 'grid',
       pointerEvents: 'none',
     }),
