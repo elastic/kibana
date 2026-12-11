@@ -13,6 +13,7 @@ import { isSystemAction } from '../../../../lib/is_system_action';
 import type { ConnectorExecuteParams } from './types';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
 import type { ActionsClientContext } from '../../../../actions_client';
+import { ConnectorAuditAction, connectorAuditEvent } from '../../../../lib/audit_events';
 
 export async function execute(
   context: ActionsClientContext,
@@ -47,11 +48,22 @@ export async function execute(
     params,
     source?.type
   );
-  await context.authorization.ensureAuthorized({
-    operation: 'execute',
-    additionalPrivileges,
-    actionTypeId,
-  });
+  try {
+    await context.authorization.ensureAuthorized({
+      operation: 'execute',
+      additionalPrivileges,
+      actionTypeId,
+    });
+  } catch (error) {
+    context.auditLogger?.log(
+      connectorAuditEvent({
+        action: ConnectorAuditAction.EXECUTE,
+        savedObject: { type: ACTION_SAVED_OBJECT_TYPE, id: actionId },
+        error,
+      })
+    );
+    throw error;
+  }
 
   return context.actionExecutor.execute({
     actionId,

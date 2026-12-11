@@ -48,6 +48,7 @@ export interface ConnectorAuditEventParams {
   action: ConnectorAuditAction;
   outcome?: EcsEvent['outcome'];
   savedObject?: NonNullable<AuditEvent['kibana']>['saved_object'];
+  specVersion?: string;
   error?: Error;
 }
 
@@ -55,6 +56,7 @@ export function connectorAuditEvent({
   action,
   savedObject,
   outcome,
+  specVersion,
   error,
 }: ConnectorAuditEventParams): AuditEvent {
   const doc = savedObject ? `connector [id=${savedObject.id}]` : 'a connector';
@@ -76,6 +78,7 @@ export function connectorAuditEvent({
     },
     kibana: {
       saved_object: savedObject,
+      ...(specVersion !== undefined ? { action: { spec_version: specVersion } } : {}),
     },
     error: error && {
       code: error.name,

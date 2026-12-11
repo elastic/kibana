@@ -386,6 +386,15 @@ Intent is logged per requested alert ID, or once for query-based updates. Unavai
 Workflow events (`workflow_*`) are logged after the operation finishes, with `event.outcome` of `success` or `failure`. When no user request is available (for example a human-in-the-loop wait, timeout, or system cancel), the message actor is `System`. Managed workflows append `[managed=true]` to the message, plus `originalWorkflowId`, `ownerPlugin`, `space`, and `reason` when those values are present.
 ::::
 
+#### Type: none
+
+The following events have no `event.type` value.
+
+| **Action** | **Outcome** | **Description** |
+| --- | --- | --- |
+| `connector_execute` | `success` | User has executed a connector. For a versioned spec-backed connector, `kibana.action.spec_version` records the exact spec version that ran. |
+| | `failure` | Failed attempt to execute a connector. This includes a user who is not authorized to execute connectors, a connector that returned an error, and a spec version that is not available. `kibana.action.spec_version` is set only when a spec version was resolved. |
+
 ### Category: iam
 #### Type: creation
 
@@ -489,6 +498,7 @@ Audit logs are written in JSON using the [Elastic Common Schema (ECS)](ecs://ref
 | `kibana.session_id` | ID of the user session associated with the event.<br>Each login attempt results in a unique session id. |
 | `kibana.saved_object.type` | Type of saved object associated with the event.<br>Example: `dashboard` |
 | `kibana.saved_object.id` | ID of the saved object associated with the event. |
+| `kibana.action.spec_version` | Exact `major.minor` spec version of the versioned spec-backed connector that ran. Recorded on `connector_execute` events and omitted for other connectors.<br>Example: `1.2` |
 | `kibana.workload.plugin_id` | ID of the plugin that owns the workload a service account is bound to, or is executing for, as part of the event.<br>Example: `workflowsManagement` |
 | `kibana.workload.type` | Type of the workload.<br>Example: `workflow` |
 | `kibana.workload.id` | ID of the workload. |

@@ -72,6 +72,8 @@ import { UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS } from '../types';
 import { EVENT_LOG_ACTIONS } from '../constants/event_log';
 import type { ActionExecutionSource, ActionExecutionSourceType } from './action_execution_source';
 import type { RelatedSavedObjects } from './related_saved_objects';
+import { ACTION_SAVED_OBJECT_TYPE } from '../constants/saved_objects';
+import { ConnectorAuditAction, connectorAuditEvent } from './audit_events';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
 import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_error';
@@ -442,7 +444,8 @@ export class ActionExecutor {
         },
       },
       async (span) => {
-        const { actionTypeRegistry, analyticsService, eventLogger } = this.actionExecutorContext!;
+        const { actionTypeRegistry, analyticsService, eventLogger, security } =
+          this.actionExecutorContext!;
 
         const actionInfo = await this.getActionInfoInternal(actionId, namespace.namespace);
 
@@ -561,6 +564,20 @@ export class ActionExecutor {
           ? resolved.actionType.spec?.metadata.specVersion
           : undefined;
 
+        const logConnectorExecuteAudit = (auditError?: Error) => {
+          const auditLogger = request
+            ? security?.audit.asScoped(request)
+            : security?.audit.withoutRequest;
+          auditLogger?.log(
+            connectorAuditEvent({
+              action: ConnectorAuditAction.EXECUTE,
+              savedObject: { type: ACTION_SAVED_OBJECT_TYPE, id: actionId },
+              specVersion: executedSpecVersion,
+              error: auditError,
+            })
+          );
+        };
+
         const event = createActionEventLogRecordObject({
           actionId,
           action: EVENT_LOG_ACTIONS.execute,
@@ -644,6 +661,7 @@ export class ActionExecutor {
             },
           });
           eventLogger.logEvent(event);
+          logConnectorExecuteAudit(err);
           recordConnectorExecute({
             connectorType: actionTypeId,
             specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
@@ -756,6 +774,10 @@ export class ActionExecutor {
               }),
           durationMs: Date.now() - executionStartedAt,
         });
+
+        logConnectorExecuteAudit(
+          result.status === 'ok' ? undefined : new Error(actionErrorToMessage(result))
+        );
 
         event.event = event.event || {};
 

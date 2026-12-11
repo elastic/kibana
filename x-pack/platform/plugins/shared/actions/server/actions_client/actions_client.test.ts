@@ -3044,6 +3044,30 @@ describe('execute()', () => {
       });
     });
 
+    test('logs a failed connector_execute audit event when not authorised to execute', async () => {
+      authorization.ensureAuthorized.mockRejectedValue(
+        new Error(`Unauthorized to execute all actions`)
+      );
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await expect(
+        actionsClient.execute({
+          actionId: 'action-id',
+          params: { name: 'my name' },
+          source: asHttpRequestExecutionSource(request),
+        })
+      ).rejects.toThrow('Unauthorized to execute all actions');
+
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_execute', outcome: 'failure' }),
+          kibana: { saved_object: { id: 'action-id', type: 'action' } },
+          error: { code: 'Error', message: 'Unauthorized to execute all actions' },
+        })
+      );
+      expect(actionExecutor.execute).not.toHaveBeenCalled();
+    });
+
     test('ensures that system actions privileges are being authorized correctly', async () => {
       actionsClient = new ActionsClient({
         inMemoryConnectors: [
