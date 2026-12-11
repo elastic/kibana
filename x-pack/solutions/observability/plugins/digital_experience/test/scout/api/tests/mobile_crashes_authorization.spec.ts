@@ -62,6 +62,16 @@ const SUMMARIES_ONLY_ROLE = readOnly([
 /** Both Kibana privileges and the crash group summaries, but not the session summaries. */
 const CRASH_GROUP_SUMMARIES_ONLY_ROLE = readOnly([MOBILE_CRASH_GROUPS_INDEX_PATTERN]);
 
+/** The crash list's options of every mobile filter, without a crash group to list them from. */
+const NO_FILTER_OPTIONS = {
+  release: [],
+  os: [],
+  osVersion: [],
+  device: [],
+  network: [],
+  country: [],
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
 
@@ -149,8 +159,7 @@ apiTest.describe(
         // Elasticsearch skips the index the user can't read, so the response says it is missing.
         expect(response).toStrictEqual({
           crashGroups: [],
-          releases: [],
-          osNames: [],
+          filterOptions: NO_FILTER_OPTIONS,
           environments: [],
           isPartial: true,
         });
@@ -262,10 +271,7 @@ apiTest.describe(
         expect(list).toHaveStatusCode(200);
         expect(list.body).toStrictEqual({
           crashGroups: [],
-          releases: [],
-          osNames: [],
-          osVersions: [],
-          networkTypes: [],
+          filterOptions: NO_FILTER_OPTIONS,
           environments: [],
           isPartial: true,
         });

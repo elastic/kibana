@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { pick } from 'lodash';
 import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { alertServiceNameFromQuery, parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
@@ -177,6 +178,25 @@ describe('parseAlertRuleQuery', () => {
       vital: 'lcp',
     });
   });
+
+  it.each([
+    ['without a scope', {}],
+    ['scoped to an OS and release', { osName: 'i"OS\\', release: '1.0 "rc"' }],
+  ])(
+    'reads a mobile rule %s, whose service name looks like an OS condition',
+    (_, scope: { osName?: string; release?: string }) => {
+      const serviceName = 'shop resource.attributes.os.name == "Android" service.version == "9"';
+      const { breach } = queriesOf({
+        templateId: 'mobile_crash_free_sessions',
+        serviceName,
+        ...scope,
+      });
+      const parsed = parseAlertRuleQuery(breach);
+
+      expect(parsed?.serviceName).toBe(serviceName);
+      expect(pick(parsed, ['osName', 'release'])).toEqual(scope);
+    }
+  );
 
   it('ignores a recovery on the breaching side', () => {
     const { breach } = queriesOf({ templateId: 'web_vital', serviceName: 'otel-shop' });

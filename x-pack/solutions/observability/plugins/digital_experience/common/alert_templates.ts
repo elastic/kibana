@@ -429,16 +429,18 @@ const GROUP_RELEASE_PLACEHOLDER = 'group_release';
  * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
  */
 const mobileFiltersWithGroupReleaseParts = (filters: MobileFilters): string[] => {
-  const [before, after] = qs
-    .stringify({
-      [MOBILE_FILTERS_URL_PARAM]: encode(
-        mobileFiltersParam.toKibanaFilters({
-          ...filters,
-          release: releaseFilter(GROUP_RELEASE_PLACEHOLDER),
-        })
-      ),
-    })
-    .split(GROUP_RELEASE_PLACEHOLDER);
+  // Longer until the other filters' values don't hold it, so it splits the param in two only.
+  const partsAround = (placeholder: string): string[] => {
+    const parts = qs
+      .stringify({
+        [MOBILE_FILTERS_URL_PARAM]: encode(
+          mobileFiltersParam.toKibanaFilters({ ...filters, release: releaseFilter(placeholder) })
+        ),
+      })
+      .split(placeholder);
+    return parts.length === 2 ? parts : partsAround(`${placeholder}_`);
+  };
+  const [before, after] = partsAround(GROUP_RELEASE_PLACEHOLDER);
   const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
   return [escapeStringValue(`&${before}`), esqlUrlEncode(risonRelease), escapeStringValue(after)];
 };

@@ -82,13 +82,14 @@ function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sor
   return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
 }
 
-const renderTable = (selectedReleases: string[] = []) =>
+const renderTable = (selectedReleases: string[] = [], canAddRelease = true) =>
   render(
     <SortedTable
       releases={RELEASES}
       colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
       selectedReleases={selectedReleases}
       onToggleRelease={onToggleRelease}
+      canAddRelease={canAddRelease}
     />,
     {
       wrapper: ({ children }) => (
@@ -169,6 +170,7 @@ describe('ReleaseTable', () => {
         colors={new Map()}
         selectedReleases={[]}
         onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -228,6 +230,7 @@ describe('ReleaseTable', () => {
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
         selectedReleases={[]}
         onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -262,6 +265,7 @@ describe('ReleaseTable', () => {
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
         selectedReleases={[]}
         onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -333,6 +337,23 @@ describe('ReleaseTable', () => {
     expect(onToggleRelease).toHaveBeenLastCalledWith('1.0.0');
   });
 
+  it('offers no release to add when the filter is full, saying why, but still takes one off', async () => {
+    renderTable(['2.0.0'], false);
+
+    expect(
+      within(row('1.5.0')).queryByRole('button', { name: 'Filter by release 1.5.0' })
+    ).not.toBeInTheDocument();
+    const full = within(row('1.5.0')).getByTestId('digitalExperienceMobileReleaseFilterFull');
+    fireEvent.mouseOver(full);
+    expect(
+      await screen.findByText('A filter takes up to 10 values. Remove one to pick another.')
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
+    );
+    expect(onToggleRelease).toHaveBeenLastCalledWith('2.0.0');
+  });
+
   it('shows no share while filtered by releases, which would be of those only', () => {
     renderTable(['2.0.0']);
 
@@ -369,6 +390,7 @@ describe('ReleaseTable', () => {
         colors={new Map()}
         selectedReleases={[]}
         onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (

@@ -180,6 +180,33 @@ describe('MobileApplicationPage', () => {
     expect(useMobileDiscoverHref).toHaveBeenCalledWith('shop-mobile', 'overview');
   });
 
+  it.each([
+    ['network', { network: [{ value: 'cell', exclude: false }] }],
+    ['country', { country: [{ value: 'ES', exclude: true }] }],
+  ])(
+    'says Discover filters events, not sessions, by the %s',
+    async (_name, filters: MobileFilters) => {
+      mockFilters(filters);
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+      await openAppMenuOverflow();
+
+      fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+      expect(
+        await screen.findByText(/Discover filters each event by its own network and country/)
+      ).toBeInTheDocument();
+    }
+  );
+
+  it('has no Discover note without a network or country filter', async () => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/Discover filters each event/)).not.toBeInTheDocument();
+  });
+
   it('has no Open in Discover without access to Discover', () => {
     jest.mocked(useMobileDiscoverHref).mockReturnValue(undefined);
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);

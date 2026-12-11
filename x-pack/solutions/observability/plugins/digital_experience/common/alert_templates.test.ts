@@ -502,6 +502,36 @@ describe('grouping cap, view links, tags, and escaping', () => {
     expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(1);
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
+  it.each([
+    ['group_release', "1.0'beta!"],
+    ['group_release_ group_release__', '2.0.0'],
+  ])(
+    "keeps the rule's OS %p apart from the group's release %p in the view link",
+    (osName, release) => {
+      const { query } = buildAlertRuleData({
+        templateId: 'mobile_crash_free_sessions',
+        serviceName: 'shop-mobile',
+        osName,
+        groupBy: ['version'],
+      });
+      // The view link the ES|QL writes for a group of `release`
+      const releaseExpr = `URL_ENCODE_COMPONENT(CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'"))`;
+      const at = query.base.indexOf(releaseExpr);
+      const [, before] = query.base.slice(0, at).match(/("(?:[^"\\]|\\.)*"), $/) ?? [];
+      const [, after] =
+        query.base.slice(at + releaseExpr.length).match(/^, ("(?:[^"\\]|\\.)*")/) ?? [];
+      const risonRelease = `'${release.replace(/!/g, '!!').replace(/'/g, "!'")}'`;
+      const params = new URLSearchParams(
+        `${JSON.parse(before)}${encodeURIComponent(risonRelease)}${JSON.parse(after)}`
+      );
+
+      expect(mobileFiltersParam.read(params.get('mobileFilters') ?? undefined)).toEqual({
+        os: include(osName),
+        release: include(release),
+      });
+    }
+  );
+
   it("links a mobile group to its release, in the base link's filters", () => {
     const baseViewUrl = buildAlertViewUrl({
       templateId: 'mobile_crash_free_sessions',

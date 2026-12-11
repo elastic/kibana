@@ -61,7 +61,10 @@ export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDo
         ),
         release: stringOrNull(row.release),
         os: { name: osName, version: stringOrNull(row.os_version) },
-        device: { model: stringOrNull(row.device_model) },
+        device: {
+          model: stringOrNull(row.device_model),
+          model_name: stringOrNull(row.device_model_name),
+        },
         network: { connection_type: stringOrNull(row.network_type) },
         geo: { country_iso: stringOrNull(row.country_iso) },
         app: { installation_id: stringOrNull(row.installation_id) },

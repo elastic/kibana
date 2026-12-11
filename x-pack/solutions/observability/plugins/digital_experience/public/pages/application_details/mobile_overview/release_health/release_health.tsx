@@ -41,6 +41,8 @@ interface ReleaseFilterProps {
   selectedReleases: readonly string[];
   /** Adds a release to the filter, or takes it off. */
   onToggleRelease: (release: string) => void;
+  /** Whether the release filter takes another value; a full one only lets releases off. */
+  canAddRelease: boolean;
   /** Every release with data, whatever the release filter, so colours don't change when filtering. */
   rankedReleases: readonly string[];
 }
@@ -55,6 +57,7 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
   response: { releases, series, markers, histogram },
   selectedReleases,
   onToggleRelease,
+  canAddRelease,
   rankedReleases,
   sort,
   onSort,
@@ -77,6 +80,7 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
         colors={colors}
         selectedReleases={selectedReleases}
         onToggleRelease={onToggleRelease}
+        canAddRelease={canAddRelease}
         sort={sort}
         onSort={onSort}
       />

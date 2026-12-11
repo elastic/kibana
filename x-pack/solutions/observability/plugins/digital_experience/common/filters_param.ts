@@ -52,8 +52,8 @@ export interface FiltersParamCodec<TName extends string> {
   encode: (filters: FilterSelection<TName>) => string | undefined;
   /**
    * What a param selects, or what is wrong with it: not a list of `phrase` and `phrases` filters on
-   * the page's filters, a value that is empty, too long or given twice, or more values of a filter
-   * than it takes. It never repairs a param, so what a request asks for is what it gets.
+   * the page's filters, a value that is empty, too long, against its filter's rule or given twice,
+   * or more values of a filter than it takes. It never repairs a param, so what a request asks for is what it gets.
    */
   parse: (raw: string) => ParsedFiltersParam<TName>;
   /** What is wrong with a param, or `undefined` when `parse` takes it. */
@@ -75,14 +75,23 @@ const valuesOf = (type: unknown, params: unknown): unknown[] | undefined => {
   return type === FILTERS.PHRASES && Array.isArray(params) ? params : undefined;
 };
 
+/** A rule a filter's values follow besides their length, e.g. an OS version's numeric major. */
+export interface FilterValueRule {
+  isValid: (value: string) => boolean;
+  /** What a value looks like, in the issue of one that doesn't. */
+  shape: string;
+}
+
 /** The codec of the filters `names`, each value at most as long as `maxLengths` says. */
 export const createFiltersParam = <TName extends string>({
   names,
   maxLengths,
+  valueRules,
   pageName,
 }: {
   names: readonly TName[];
   maxLengths: Readonly<Record<TName, number>>;
+  valueRules?: Readonly<Partial<Record<TName, FilterValueRule>>>;
   /** Names the page in the issues, e.g. `Overview`. */
   pageName: string;
 }): FiltersParamCodec<TName> => {
@@ -137,6 +146,10 @@ export const createFiltersParam = <TName extends string>({
       for (const value of values) {
         if (typeof value !== 'string' || value === '' || value.length > maxLengths[key]) {
           return { issue: `A value of ${key} must be 1 to ${maxLengths[key]} characters` };
+        }
+        const rule = valueRules?.[key];
+        if (rule && !rule.isValid(value)) {
+          return { issue: `A value of ${key} must be ${rule.shape}` };
         }
         filters[key] = [...(filters[key] ?? []), { value, exclude: negate }];
       }

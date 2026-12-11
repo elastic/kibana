@@ -239,7 +239,7 @@ describe('getCrashGroup', () => {
     expect(breakdownRequests.map(({ query }) => /BY value = (\S+)/.exec(query)?.[1])).toEqual([
       'release',
       '`os.version`',
-      '`device.model`',
+      '`device.model_name`',
     ]);
   });
 

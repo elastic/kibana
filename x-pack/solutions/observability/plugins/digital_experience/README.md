@@ -75,9 +75,10 @@ on serverless and stateful.
   range, on any platform, whatever its session count, compared as versions so `2.10.0` is after
   `2.9.0` and `1.10` after `1.9` (`server/lib/mobile/queries.ts`, one row per application, so no
   row limit drops one). Only plain releases are compared (`RELEASE_VERSION_PATTERN`: dot-separated
-  numbers without leading zeros, of at most 9 digits, as `TO_VERSION` overflows past 2^31 - 1 and
-  then nulls every row of the query, or fails it): the `version` type sorts any other string after
-  all of them, so
+  numbers without leading zeros, within the bounds of Elasticsearch's `VersionEncoder`: at most 32
+  numbers, the first three up to 2^31 - 1 and the others under 128 digits, as `TO_VERSION` fails
+  the query or nulls its rows past them): the `version` type sorts any other string after all of
+  them, so
   a pre-release, a build suffix or a debug build (`3.0.0-beta`, `1.2.3+45`, `debug`, `v2.1.0`)
   would otherwise override the rollout. Empty versions are ignored. An application without a plain
   release falls back to the release that first showed up last, and among releases that first
@@ -107,7 +108,9 @@ on serverless and stateful.
   header, as the Session page does: the title, a badge per platform the application reported on,
   Share, the Overview tab, and **Open in Discover**, which opens the application's
   mobile events with the URL's filters, newest first, built in the browser from the URL
-  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). It fetches the KPIs
+  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). Discover filters each event by its
+  own network and country, where the page filters a session by its last ones, so with either
+  filter set the action says so in its tooltip. It fetches the KPIs
   (`use_mobile_kpis.ts`) for the header's badges and the Overview, and remounts per application, so
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
@@ -115,7 +118,8 @@ on serverless and stateful.
   environment and the mobile filters (see **Filters** under the mobile summaries) as
   `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the date picker
   pinned to the right. A picked value fits its capped button (`12em`), so picking one never moves
-  the page. The filters are in the URL, so a reload or a shared link keeps them; the router drops
+  the toolbar's controls; the selected values show as pills in a row below the toolbar, which
+  moves the sections below it down while a filter is set. The filters are in the URL, so a reload or a shared link keeps them; the router drops
   a `mobileFilters` param the mobile routes reject (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
@@ -146,8 +150,9 @@ on serverless and stateful.
   tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
   adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
-  the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
-  there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
+  the rest (last in the table, left out when nothing falls outside the top 5). With included
+  releases in the release filter, those are the groups, each with its own row and series, and there
+  is no "Other"; excluded ones only leave themselves out of the top 5 and "Other". A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
   crash, error or freeze rate: below it the table shows "Not enough data" and the rate charts leave the
   release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
   (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
@@ -159,8 +164,8 @@ on serverless and stateful.
   (`min_doc_count: 0`, `extended_bounds`, same time zone) lists them all, both of an hour repeated
   when clocks fall back included, and the route fills them with no sessions and no rates, so the
   charts never draw across them. A release **first appears** at the start of its first session
-  summary in the selected environment and OS, of any time (`mobileReleaseFirstSeenQuery`, not
-  filtered by release). A top release gets a marker when it first appears in the range, is numeric
+  summary in the selected environment and every filter but the release one, of any time
+  (`mobileReleaseFirstSeenQuery` over `mobileReleaseHistoryScopeQuery`). A top release gets a marker when it first appears in the range, is numeric
   (`RELEASE_VERSION_PATTERN`, so `2024.12.1-beta` gets none), first appears more than
   `RELEASE_MARKER_MIN_GAP_MS` (24 hours) after the application's first summary (so not on its first
   day of data), and is above every numeric release that first appeared before it (so a `1.9.1`
@@ -170,16 +175,19 @@ on serverless and stateful.
   and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks the
   releases with their stats in one query (one more than the top 5, which tells whether any are left
   for "Other", whose stats a second query counts only then), then reads the series, capped at 10,000
-  rows, and when each release first appeared; with the release filter, all at once. Releases with
+  rows, and when each release first appeared; with included releases, all at once. Releases with
   equal sessions keep their order (the highest first) and their colours, which follow every
   release's rank, so a release keeps its colour when the page is filtered to it; the table's sort
   survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
-  sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
-  crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows the rates with
-  two decimals; a release filters the page by it (the `release` filter; not one longer than
-  `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
-  and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
+  sessions (none with included releases, where it would be a share of those only), sorts by
+  sessions, users, crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows
+  the rates with two decimals. Clicking a release adds it to the included releases of the release
+  filter, or takes it out when it's in (`toggleFilterValue`), keeping the excluded ones; a release
+  longer than `MAX_RELEASE_LENGTH`, which the URL and the routes reject, isn't clickable, as the
+  release picker leaves it out, and with `FILTER_VALUE_CAP` (10) values in the filter, a release not
+  in it isn't either, with a tooltip saying why. The filter's values show as pills under the toolbar,
+  each with a cross that takes it off. Each chart has a one-line
   header (an `h3` and an info tip with the calculation), so all three plots line up, and a legend
   below it (hover a release to spotlight it, click to hide it); dragging over one narrows the time
   range. Session shares show one decimal at most (`formatKpiPercent`). The table also shows each
@@ -1369,10 +1377,14 @@ them.
   Native JavaScript error), the latest crash's `type`, `count`,
   `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
   (each crash's, one per millisecond, so a range counts only its own), `release`
-  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
-  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: the last value
-  on its non-crash records, as the session summary takes them, by an `INLINE STATS` over the
-  session's records before the crashes are kept, so the network and country filters keep a session
+  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (the
+  `device.model.identifier` the device filter matches, as in the session summaries) and
+  `device.model_name` (`deviceModelOf()`, the name the device breakdown shows),
+  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: read as the
+  session summary reads them, from the same log records and spans (`mobileSessionEvents`) and
+  attribute groups (`MOBILE_SESSION_ATTRIBUTE_GROUPS`, so the country is that of the latest event
+  with any geo field), a crash ranked below the other events, by an `INLINE STATS` over the
+  session's events before the crashes are kept, so the network and country filters keep a session
   and its crashes alike), `app.installation_id`, `environment` and `platform`.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
   `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
@@ -1429,7 +1441,8 @@ before the crash, each read for one session located through the summaries.
   summaries (`CRASH_GROUP_FILTER_FIELDS`: the same, with the crash's `release`). An OS version is
   the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
   `os.version`. A session's network and country are its last ones, so a session that changed
-  connection counts on its last one. Alert rules apply a single included OS and release
+  connection counts on its last one; Discover, over the raw events, filters each event by its own
+  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says. Alert rules apply a single included OS and release
   (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
   links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
   there from its ES|QL, as a quoted rison string.
@@ -1441,8 +1454,10 @@ before the crash, each read for one session located through the summaries.
   numbers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
   versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Country only shows once some
-  session has one, as it needs GeoIP at ingest. The KPI route no longer lists options; it keeps the
-  application's platforms and environments.
+  session has one, as it needs GeoIP at ingest. When the route fails, the Overview says so in a
+  callout with a retry that reloads the options only, and the pickers keep no options of other
+  filters. The KPI route no longer lists options; it keeps the application's platforms and
+  environments.
 - **Release split:** with releases included, the release health lists those releases only (up to
   10, no "Other"); without, it lists the top 5 by sessions and "Other", and excluded releases are
   left out of both.

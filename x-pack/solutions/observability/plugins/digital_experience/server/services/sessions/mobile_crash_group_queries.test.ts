@@ -13,9 +13,8 @@ describe('mobileCrashGroupSummaryQuery', () => {
   const { query, params } = mobileCrashGroupSummaryQuery(REBUILD, ['Abc-1', 'def'], 500);
 
   it('reads the on-time mobile events of the batch’s sessions in the rebuild window', () => {
-    // Crashes and freezes are log records, so the traces are never read
-    expect(query).toContain('FROM logs-*.otel-*');
-    expect(query).not.toContain('traces-*.otel-*');
+    // The spans too, as the session summary reads them: their network and country are the session's
+    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
     expect(query).toContain(
@@ -63,7 +62,11 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain(
       'sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)'
     );
-    expect(query).toContain('device_model = LAST(COALESCE(');
+    // The identifier, as the session summaries and the device filter have it; the name to show apart
+    expect(query).toContain(
+      'device_model = LAST(CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL), crash_time)'
+    );
+    expect(query).toContain('device_model_name = LAST(COALESCE(');
     expect(query).toContain('ios_reports = COUNT(*) WHERE');
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');
   });
@@ -82,6 +85,17 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(sessionStats).toBeLessThan(crashesOnly);
     expect(query).toContain('network_type = LAST(attribute_network_connection_type, crash_time)');
     expect(query).toContain('country_iso = LAST(attribute_country_iso, crash_time)');
+  });
+
+  // A record with a region and no country is the session's latest geo, so its country is none
+  it('times the country by the whole geo group, as the session summary does', () => {
+    const from = query.indexOf('seen_geo = CASE(');
+    const geoSeen = query.slice(from, query.indexOf('attribute_rank, NULL)', from));
+
+    expect(from).toBeGreaterThan(-1);
+    expect(geoSeen).toContain('attributes.client.geo.country_iso_code');
+    expect(geoSeen).toContain('attributes.client.geo.region_name');
+    expect(geoSeen).toContain('attributes.client.geo.city_name');
   });
 
   it('reads the stored release and environment, as the source indices have no aliases', () => {
