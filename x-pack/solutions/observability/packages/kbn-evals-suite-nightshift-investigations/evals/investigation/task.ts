@@ -254,7 +254,10 @@ export const runInvestigation = async (
   fetch: HttpHandler,
   example: InvestigationExample,
   connector: Pick<EvalConnector, 'id'>,
-  { timeoutMs = INVESTIGATION_TIMEOUT_MS }: { timeoutMs?: number } = {}
+  {
+    timeoutMs = INVESTIGATION_TIMEOUT_MS,
+    releaseSandbox = true,
+  }: { timeoutMs?: number; releaseSandbox?: boolean } = {}
 ): Promise<InvestigationTaskOutput> => {
   const started = Date.now();
   const output: InvestigationTaskOutput = {
@@ -343,7 +346,9 @@ export const runInvestigation = async (
     output.execution_error = errorMessage(error);
   }
   if (!investigation || !output.investigation_id) {
-    await releaseEvalSandbox(fetch, output.conversation_id);
+    if (releaseSandbox) {
+      await releaseEvalSandbox(fetch, output.conversation_id);
+    }
     return boundOutput(output);
   }
 
@@ -425,6 +430,8 @@ export const runInvestigation = async (
   } catch (error) {
     output.execution_error ??= error instanceof Error ? error.message : String(error);
   }
-  await releaseEvalSandbox(fetch, output.conversation_id);
+  if (releaseSandbox) {
+    await releaseEvalSandbox(fetch, output.conversation_id);
+  }
   return boundOutput(output);
 };

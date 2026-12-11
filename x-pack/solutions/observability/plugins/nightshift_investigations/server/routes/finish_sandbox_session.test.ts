@@ -6,6 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { SandboxRpcError } from '@kbn/sandbox-plugin/server';
 import { finishSandboxSessionRoute } from './finish_sandbox_session';
 
@@ -24,9 +25,10 @@ const makeRpcError = (statusCode: string, code: number) =>
   );
 
 describe('finishSandboxSessionRoute', () => {
-  it('requires agentBuilder:write privilege', () => {
+  it('requires Nightshift manage and agentBuilder:write privileges', () => {
     const { authz } = route.security;
     expect('requiredPrivileges' in authz && authz.requiredPrivileges).toEqual([
+      NIGHTSHIFT_API_PRIVILEGES.manage,
       'agentBuilder:write',
     ]);
   });

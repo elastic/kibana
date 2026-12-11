@@ -6,6 +6,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { SandboxRpcError } from '@kbn/sandbox-plugin/server';
 import {
   MAX_KEYWORD_LENGTH,
@@ -26,7 +27,7 @@ export const finishSandboxSessionRoute = createNightshiftInvestigationsServerRou
   },
   security: {
     authz: {
-      requiredPrivileges: ['agentBuilder:write'],
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, 'agentBuilder:write'],
     },
   },
   params: lazySchema(() =>
