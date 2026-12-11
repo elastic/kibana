@@ -60,7 +60,10 @@ const prepareConversation = async ({
   });
   return { ...result, previousRounds: roundsOfTimeline(result.timeline) };
 };
-import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+import {
+  createAttachmentStateManager,
+  createParentAttachmentsView,
+} from '@kbn/agent-builder-server/attachments';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 
 jest.mock('@kbn/agent-builder-server/tools', () => ({
@@ -833,6 +836,116 @@ describe('prepareConversation', () => {
       expect(result.attachmentTypes).toEqual([
         { type: 'text', description: 'A text attachment type' },
       ]);
+    });
+
+    describe("a thread's refs copied from its parent", () => {
+      const parentAttachment: VersionedAttachment = {
+        id: 'parent-1',
+        type: 'text',
+        active: true,
+        description: 'Parent notes',
+        current_version: 1,
+        versions: [
+          {
+            version: 1,
+            data: { content: 'v1' },
+            created_at: '2024-01-01T00:00:00.000Z',
+            content_hash: 'hash-v1',
+            estimated_tokens: 1,
+          },
+        ],
+      };
+
+      const copiedRound = () =>
+        createRound({
+          input: {
+            message: 'Copied from the parent',
+            attachment_refs: [
+              {
+                attachment_id: 'parent-1',
+                version: 1,
+                operation: 'created',
+                actor: 'user' as const,
+              },
+            ],
+            attachment_context:
+              '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>',
+          },
+        });
+
+      it("resolves their type through the parent view and renders them as the parent's", async () => {
+        mockContext.parentAttachments = createParentAttachmentsView([parentAttachment], {
+          getTypeDefinition: () => undefined,
+        });
+        mockAttachmentsService.getTypeDefinition.mockReturnValue({
+          id: 'text',
+          validate: jest.fn(),
+          format: jest.fn(),
+          getAgentDescription: () => 'A text attachment type',
+        });
+
+        const result = await prepareConversation({
+          previousRounds: [copiedRound()],
+          nextInput: { message: 'New message' },
+          context: mockContext,
+        });
+
+        const { input } = result.previousRounds[0];
+
+        expect(input.attachment_refs![0]).toMatchObject({
+          attachment_id: 'parent-1',
+          type: 'text',
+        });
+        expect(input.attachment_context).toContain('source="parent_conversation"');
+        expect(input.attachment_context).toContain('get_parent_attachment(attachment_id)');
+        expect(input.attachment_context).not.toContain('attachment_read');
+        expect(result.attachmentTypes).toEqual([
+          { type: 'text', description: 'A text attachment type' },
+        ]);
+        expect(mockContext.attachmentStateManager.getAll()).toEqual([]);
+      });
+
+      it("keeps the thread's own attachment when the id is in both", async () => {
+        mockContext.attachmentStateManager = makeStateManager([
+          { ...parentAttachment, description: 'Thread notes' },
+        ]);
+        mockContext.parentAttachments = createParentAttachmentsView([parentAttachment], {
+          getTypeDefinition: () => undefined,
+        });
+
+        const result = await prepareConversation({
+          previousRounds: [copiedRound()],
+          nextInput: { message: 'New message' },
+          context: mockContext,
+        });
+
+        expect(result.previousRounds[0].input.attachment_context).toBe(
+          '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>'
+        );
+      });
+
+      it('leaves the stored context alone when the parent is not available', async () => {
+        const result = await prepareConversation({
+          previousRounds: [copiedRound()],
+          nextInput: { message: 'New message' },
+          context: mockContext,
+        });
+
+        const { input } = result.previousRounds[0];
+
+        expect(input.attachment_refs).toEqual([
+          {
+            attachment_id: 'parent-1',
+            version: 1,
+            operation: 'created',
+            actor: 'user',
+            type: undefined,
+          },
+        ]);
+        expect(input.attachment_context).toBe(
+          '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>'
+        );
+      });
     });
 
     it('deduplicates types across rounds — all refs get type set, but attachmentTypes lists each type once', async () => {

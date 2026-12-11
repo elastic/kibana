@@ -54,6 +54,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     skillsStore,
     skillLoads,
     attachmentStateManager,
+    parentAttachments,
     logger,
     promptManager,
     stateManager,
@@ -129,6 +130,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     skillsStore,
     skillLoads,
     attachmentStateManager,
+    parentAttachments,
     stateManager,
     promptManager,
     attachments: createAttachmentsService({

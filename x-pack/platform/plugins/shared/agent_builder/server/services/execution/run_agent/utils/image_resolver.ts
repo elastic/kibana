@@ -9,11 +9,16 @@ import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/logging';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner';
-import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+import type {
+  AttachmentStateManager,
+  ParentAttachmentsView,
+} from '@kbn/agent-builder-server/attachments';
 import type { PromptImageResolver } from '../prompts/types';
 
 export interface CreateImageResolverOptions {
   attachmentStateManager: AttachmentStateManager;
+  /** Where a thread's images that belong to its parent are looked up. */
+  parentAttachments?: ParentAttachmentsView;
   attachments: AttachmentsService;
   request: KibanaRequest;
   spaceId: string;
@@ -28,6 +33,7 @@ export interface CreateImageResolverOptions {
  */
 export const createImageResolver = ({
   attachmentStateManager,
+  parentAttachments,
   attachments,
   request,
   spaceId,
@@ -43,7 +49,9 @@ export const createImageResolver = ({
       return cache.get(cacheKey)?.value ?? undefined;
     }
     try {
-      const snapshot = attachmentStateManager.get(attachmentId, { version });
+      const snapshot =
+        attachmentStateManager.get(attachmentId, { version }) ??
+        parentAttachments?.get(attachmentId, { version });
       if (!snapshot) {
         cache.set(cacheKey, { value: null });
         return undefined;

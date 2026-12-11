@@ -65,8 +65,14 @@ import type {
   WritableSkillsStore,
   SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
-import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+import type {
+  AttachmentStateManager,
+  ParentAttachmentsView,
+} from '@kbn/agent-builder-server/attachments';
+import {
+  createAttachmentStateManager,
+  createParentAttachmentsView,
+} from '@kbn/agent-builder-server/attachments';
 import type { AgentExecutionService, ExecutionRunAs } from '@kbn/agent-builder-server/execution';
 import { DEDUCTIVE_AGENT_ID, getDeductiveConfig } from '../run_agent/deductive/config';
 import type { ToolsServiceStart } from '../../tools';
@@ -148,6 +154,8 @@ export interface CreateScopedRunnerDeps {
   skillsStore: WritableSkillsStore;
   skillLoads: SkillLoadLog;
   attachmentStateManager: AttachmentStateManager;
+  /** Read-only view of a thread's parent attachments, absent when there is no parent to read. */
+  parentAttachments?: ParentAttachmentsView;
   skillServiceStart: SkillServiceStart;
   pluginsServiceStart: PluginsServiceStart;
   toolManager: ToolManager;
@@ -195,6 +203,7 @@ export type CreateRunnerDeps = Omit<
   | 'skillsStore'
   | 'skillLoads'
   | 'attachmentStateManager'
+  | 'parentAttachments'
   | 'modelProvider'
   | 'promptManager'
   | 'stateManager'
@@ -305,6 +314,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     maxContentLength,
     reasoningLevel,
     conversation,
+    parentConversation,
     nextInput,
     promptState,
     abortSignal,
@@ -325,6 +335,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     maxContentLength?: number;
     reasoningLevel?: ChatCompletionReasoningEffort;
     conversation?: Conversation;
+    parentConversation?: Conversation;
     nextInput?: ConverseInput;
     promptState?: PromptStorageState;
     abortSignal?: AbortSignal;
@@ -342,6 +353,12 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
     });
+
+    const parentAttachments = parentConversation
+      ? createParentAttachmentsView(parentConversation.attachments ?? [], {
+          getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
+        })
+      : undefined;
 
     const stateManager = createConversationStateManager(conversation);
     const promptManager = createPromptManager({ state: promptState });
@@ -420,6 +437,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       skillsStore,
       skillLoads,
       attachmentStateManager,
+      parentAttachments,
       stateManager,
       promptManager,
       toolManager,
@@ -483,7 +501,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         ...otherParams
       } = params;
       const { agentId } = params;
-      const { nextInput, conversation } = params.agentParams;
+      const { nextInput, conversation, parentConversation } = params.agentParams;
       const interactivity = normalizeInteractive(interactive, executionMode);
       const runner = await createScopedRunnerWithDeps({
         request,
@@ -496,6 +514,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         maxContentLength,
         reasoningLevel,
         conversation,
+        parentConversation,
         nextInput,
         abortSignal,
         executionMode,

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { partition } from 'lodash';
 import type {
   NoticeTimelineEvent,
   ConversationEvent,
@@ -25,13 +26,14 @@ import {
   isMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { CompactionSummary } from '@kbn/agent-builder-common/chat';
-import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
+import type { AttachmentInput, AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import type { ProcessedAttachmentType, ProcessedRoundInput } from '@kbn/agent-builder-server';
 import type {
   AttachmentResolveContext,
   AttachmentStateManager,
   AttachmentValidateContext,
+  ParentAttachmentsView,
 } from '@kbn/agent-builder-server/attachments';
 import type { AgentHandlerContext } from '@kbn/agent-builder-server/agents';
 
@@ -130,7 +132,7 @@ export const prepareConversation = async ({
   /** Steers settled without being read (see `unreadSettledSteerIds`): kept as history. Absent without stored events. */
   unreadSteerIds?: ReadonlySet<string>;
 }): Promise<ProcessedConversation> => {
-  const { attachments: attachmentsService, attachmentStateManager } = context;
+  const { attachments: attachmentsService, attachmentStateManager, parentAttachments } = context;
   const resolveContext: AttachmentResolveContext = {
     request: context.request,
     spaceId: context.spaceId,
@@ -183,6 +185,7 @@ export const prepareConversation = async ({
       author: authorAndOrigin(round.userMessage).author,
       actor: round.userMessage.actor,
       attachmentStateManager,
+      parentAttachments,
     });
     processedInputs.push(processedInput);
 
@@ -327,21 +330,42 @@ const prepareRoundInput = ({
   author,
   actor,
   attachmentStateManager,
+  parentAttachments,
 }: {
   input: UserMessageEventData;
   author?: ConversationRoundAuthor;
   actor?: EventActor;
   attachmentStateManager: AttachmentStateManager;
+  parentAttachments?: ParentAttachmentsView;
 }): ProcessedRoundInput => {
   // An agent's input is attributed to the agent, never to a user author.
   const agentActor = actor?.type === EventActorType.agent ? actor : undefined;
   const inputAttachments: Partial<ProcessedRoundInput> = {};
   if (input.attachment_refs) {
+    const isParentRef = ({ attachment_id: attachmentId }: AttachmentVersionRef): boolean =>
+      attachmentStateManager.getAttachmentRecord(attachmentId) === undefined &&
+      parentAttachments?.getAttachmentRecord(attachmentId) !== undefined;
+
+    const [parentRefs, ownRefs] = partition(input.attachment_refs, isParentRef);
+
     inputAttachments.attachment_refs = input.attachment_refs.map((ref) => ({
       ...ref,
-      type: attachmentStateManager.getAttachmentRecord(ref.attachment_id)?.type,
+      type: (
+        attachmentStateManager.getAttachmentRecord(ref.attachment_id) ??
+        parentAttachments?.getAttachmentRecord(ref.attachment_id)
+      )?.type,
     }));
-    if ('attachment_context' in input && input.attachment_context) {
+
+    if (parentAttachments && parentRefs.length > 0) {
+      // Refs a thread copied from its parent: the stored context, written for the parent, points
+      // at the wrong read tool.
+      inputAttachments.attachment_context = [
+        formatAttachmentsMetadata(ownRefs, attachmentStateManager),
+        formatAttachmentsMetadata(parentRefs, parentAttachments, { fromParent: true }),
+      ]
+        .filter(Boolean)
+        .join('\n');
+    } else if ('attachment_context' in input && input.attachment_context) {
       inputAttachments.attachment_context = input.attachment_context;
     } else {
       inputAttachments.attachment_context = formatAttachmentsMetadata(
