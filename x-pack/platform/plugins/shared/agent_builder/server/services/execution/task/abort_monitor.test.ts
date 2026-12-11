@@ -26,6 +26,7 @@ const createMockExecutionClient = (
 const createPeek = (overrides: Partial<ExecutionPeek> = {}): ExecutionPeek => ({
   status: ExecutionStatus.running,
   eventCount: 0,
+  cursor: 0,
   lastHeartbeat: '2024-01-01T00:00:00.000Z',
   conversationId: 'conv-1',
   agentId: 'agent-1',

@@ -8,6 +8,7 @@
 import type { Observable } from 'rxjs';
 import type {
   AgentExecutionMode,
+  AssistantResponse,
   ChatEvent,
   ChatTriggerMode,
   ConverseInput,
@@ -214,6 +215,8 @@ interface BaseAgentExecution {
   eventCount: number;
   /** Inline events emitted during the execution. The array index is the event number. */
   events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
   /** Caller-provided metadata. */
   metadata?: Record<string, string>;
   /** The ID of the parent execution that spawned this standalone execution. */

@@ -36,6 +36,7 @@ import type { AgentExecutionClient } from './agent_execution_client';
 import { createAgentExecutionClient } from './agent_execution_client';
 import { agentExecutionIndexName } from './agent_execution_storage';
 import { agentExecutionBatchIndexName } from './agent_execution_batch_storage';
+import { EVENT_BATCH_READ_PAGE_SIZE } from '../constants';
 
 type MockEsClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
@@ -46,6 +47,14 @@ const updateScript = (esClient: MockEsClient, call = 0) =>
       script: { source: string; params: Record<string, unknown> };
     }
   ).script;
+
+const chunkEvent = (text: string): ChatEvent =>
+  ({
+    type: ChatEventType.messageChunk,
+    data: { message_id: 'm1', text_chunk: text },
+  }) as ChatEvent;
+
+const notFoundError = () => Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
 
 const alreadyExistsError = () =>
   Object.assign(new Error('conflict'), {
@@ -371,6 +380,214 @@ describe('AgentExecutionClient', () => {
         signal,
       });
     });
+
+    const baseSource = {
+      execution_id: 'exec-1',
+      '@timestamp': '2026-01-01T00:00:00.000Z',
+      status: ExecutionStatus.completed,
+      agent_id: 'agent-1',
+      space_id: 'default',
+      agent_params: { nextInput: { message: 'hello' } },
+    };
+
+    it('returns the stored response', async () => {
+      esClient.get.mockResolvedValueOnce({
+        _source: { ...baseSource, batch_count: 1, response: { message: 'done' } },
+      } as never);
+
+      expect((await getClient.get('exec-1'))?.response).toEqual({ message: 'done' });
+    });
+
+    it('falls back to the round_complete event of an execution stored inline', async () => {
+      const roundComplete = {
+        type: ChatEventType.roundComplete,
+        data: { round: { response: { message: 'old' } } },
+      };
+      esClient.get.mockResolvedValueOnce({
+        _source: { ...baseSource, events: [chunkEvent('a'), roundComplete] },
+      } as never);
+
+      expect((await getClient.get('exec-1'))?.response).toEqual({ message: 'old' });
+    });
+
+    it('has no response while the execution has not completed', async () => {
+      esClient.get.mockResolvedValueOnce({
+        _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 1 },
+      } as never);
+
+      expect(await getClient.get('exec-1')).not.toHaveProperty('response');
+    });
+  });
+
+  describe('readEvents', () => {
+    let esClient: MockEsClient;
+    let readClient: AgentExecutionClient;
+
+    const [e0, e1, e2, e3] = ['a', 'b', 'c', 'd'].map(chunkEvent);
+
+    const executionSource = (source: Record<string, unknown>) =>
+      esClient.get.mockResolvedValueOnce({ _source: source } as never);
+
+    const batchDoc = (sequence: number, events: ChatEvent[]) => ({
+      _index: agentExecutionBatchIndexName,
+      _id: `exec-1:${sequence}`,
+      found: true,
+      _source: {
+        execution_id: 'exec-1',
+        sequence,
+        '@timestamp': '2026-01-01T00:00:00.000Z',
+        events,
+      },
+    });
+
+    const sequenceOf = (id: string) => Number(id.split(':')[1]);
+
+    beforeEach(() => {
+      esClient = elasticsearchServiceMock.createElasticsearchClient();
+      readClient = createAgentExecutionClient({ logger: loggerMock.create(), esClient });
+    });
+
+    it('inline: returns the events from the given position and the new cursor', async () => {
+      executionSource({ status: ExecutionStatus.running, events: [e0, e1, e2] });
+
+      await expect(readClient.readEvents('exec-1', 1)).resolves.toEqual({
+        events: [e1, e2],
+        cursor: 3,
+      });
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('reads the execution without anything but the fields it needs', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 0 });
+
+      await readClient.readEvents('exec-1');
+
+      const [request] = esClient.get.mock.calls[0];
+      expect(request).toMatchObject({
+        index: agentExecutionIndexName,
+        id: 'exec-1',
+        _source_includes: ['batch_count', 'events'],
+      });
+    });
+
+    it('batches: reads the batches from the cursor up to batch_count, in order', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 3 });
+      esClient.mget.mockResolvedValueOnce({
+        docs: [batchDoc(1, [e1, e2]), batchDoc(2, [e3])],
+      } as never);
+
+      await expect(readClient.readEvents('exec-1', 1)).resolves.toEqual({
+        events: [e1, e2, e3],
+        cursor: 3,
+      });
+      expect(esClient.mget).toHaveBeenCalledWith({
+        index: agentExecutionBatchIndexName,
+        ids: ['exec-1:1', 'exec-1:2'],
+      });
+    });
+
+    it.each([
+      ['the cursor is already at batch_count', 2, 2],
+      ['no batch was written yet', 0, 0],
+    ])('batches: reads nothing when %s', async (_, batchCount, from) => {
+      executionSource({ status: ExecutionStatus.running, batch_count: batchCount });
+
+      await expect(readClient.readEvents('exec-1', from)).resolves.toEqual({
+        events: [],
+        cursor: from,
+      });
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('batches: stops at a missing batch and does not move the cursor past it', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 4 });
+      esClient.mget.mockResolvedValueOnce({
+        docs: [
+          batchDoc(1, [e1]),
+          { _index: agentExecutionBatchIndexName, _id: 'exec-1:2', found: false },
+          batchDoc(3, [e3]),
+        ],
+      } as never);
+
+      await expect(readClient.readEvents('exec-1', 1)).resolves.toEqual({
+        events: [e1],
+        cursor: 2,
+      });
+    });
+
+    it('batches: treats a missing batch index as missing batches', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 1 });
+      esClient.mget.mockResolvedValueOnce({
+        docs: [
+          {
+            _index: agentExecutionBatchIndexName,
+            _id: 'exec-1:0',
+            error: { type: 'index_not_found_exception', reason: 'no such index' },
+          },
+        ],
+      } as never);
+
+      await expect(readClient.readEvents('exec-1', 0)).resolves.toEqual({ events: [], cursor: 0 });
+    });
+
+    it('batches: throws on any other per-document error', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 1 });
+      esClient.mget.mockResolvedValueOnce({
+        docs: [
+          {
+            _index: agentExecutionBatchIndexName,
+            _id: 'exec-1:0',
+            error: { type: 'shard_failure', reason: 'boom' },
+          },
+        ],
+      } as never);
+
+      await expect(readClient.readEvents('exec-1', 0)).rejects.toThrow('boom');
+    });
+
+    it('batches: reads more batches than one page', async () => {
+      const batchCount = EVENT_BATCH_READ_PAGE_SIZE + 1;
+      executionSource({ status: ExecutionStatus.running, batch_count: batchCount });
+      esClient.mget.mockImplementation((async ({ ids }: { ids: string[] }) => ({
+        docs: ids.map((id) => batchDoc(sequenceOf(id), [chunkEvent(id)])),
+      })) as never);
+
+      const { events, cursor } = await readClient.readEvents('exec-1', 0);
+
+      expect(esClient.mget).toHaveBeenCalledTimes(2);
+      expect(events).toHaveLength(batchCount);
+      expect(events[batchCount - 1]).toEqual(chunkEvent(`exec-1:${batchCount - 1}`));
+      expect(cursor).toBe(batchCount);
+    });
+
+    it('batches: keeps the pages already read when a later page reports a missing index', async () => {
+      const batchCount = EVENT_BATCH_READ_PAGE_SIZE + 1;
+      executionSource({ status: ExecutionStatus.running, batch_count: batchCount });
+      esClient.mget
+        .mockImplementationOnce((async ({ ids }: { ids: string[] }) => ({
+          docs: ids.map((id) => batchDoc(sequenceOf(id), [e0])),
+        })) as never)
+        .mockRejectedValueOnce(notFoundError());
+
+      const { events, cursor } = await readClient.readEvents('exec-1', 0);
+
+      expect(events).toHaveLength(EVENT_BATCH_READ_PAGE_SIZE);
+      expect(cursor).toBe(EVENT_BATCH_READ_PAGE_SIZE);
+    });
+
+    it('batches: rethrows a read error that is not a missing index', async () => {
+      executionSource({ status: ExecutionStatus.running, batch_count: 1 });
+      const boom = Object.assign(new Error('boom'), { meta: { statusCode: 500 } });
+      esClient.mget.mockRejectedValueOnce(boom);
+
+      await expect(readClient.readEvents('exec-1', 0)).rejects.toBe(boom);
+    });
+
+    it('throws when the execution does not exist', async () => {
+      esClient.get.mockRejectedValueOnce(notFoundError());
+
+      await expect(readClient.readEvents('gone')).rejects.toThrow('Execution gone not found');
+    });
   });
 
   describe('peek', () => {
@@ -405,6 +622,7 @@ describe('AgentExecutionClient', () => {
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.running,
         eventCount: 3,
+        cursor: 3,
         agentId: 'parent-agent',
         conversationId: 'conv-1',
         owner,
@@ -421,6 +639,7 @@ describe('AgentExecutionClient', () => {
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.aborted,
         eventCount: 4,
+        cursor: 4,
         abortReason,
       });
       const [request] = esClient.get.mock.calls[0];
@@ -435,7 +654,22 @@ describe('AgentExecutionClient', () => {
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.scheduled,
         eventCount: 0,
+        cursor: 0,
       });
+    });
+
+    it('returns the batch count as cursor for an execution stored in batches', async () => {
+      stored({ status: ExecutionStatus.running, batch_count: 3 });
+
+      expect((await peekClient.peek('exec-1'))?.cursor).toBe(3);
+      const [request] = esClient.get.mock.calls[0];
+      expect((request as { _source_includes: string[] })._source_includes).toContain('batch_count');
+    });
+
+    it('returns the event count as cursor for an execution stored inline', async () => {
+      stored({ status: ExecutionStatus.running, event_count: 5 });
+
+      expect((await peekClient.peek('exec-1'))?.cursor).toBe(5);
     });
 
     it('returns undefined for a missing execution and rethrows other errors', async () => {

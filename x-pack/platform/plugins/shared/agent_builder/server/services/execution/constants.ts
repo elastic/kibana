@@ -26,6 +26,9 @@ export const FOLLOW_POLL_INTERVAL_MS = 250;
 /** How often (ms) execution events are batched before being written to ES. */
 export const EVENT_BATCH_INTERVAL_MS = 250;
 
+/** How many event batches are fetched per request when reading the stored events of an execution. */
+export const EVENT_BATCH_READ_PAGE_SIZE = 100;
+
 /**
  * Max number of retries when reading remaining events after a terminal execution status.
  * ES near-real-time indexing may not make events searchable immediately after they are written.

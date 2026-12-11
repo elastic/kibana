@@ -1267,10 +1267,11 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.aborted,
         eventCount: 1,
+        cursor: 1,
       });
       mockExecutionClient.readEvents.mockResolvedValue({
-        status: ExecutionStatus.aborted,
         events: [{ type: 'execution_aborted', id: 'r1::execution_aborted' } as never],
+        cursor: 1,
       });
 
       const result = await service.abortExecution('exec-1');
@@ -1290,14 +1291,14 @@ describe('AgentExecutionService', () => {
         eventCount: 3,
       } as never);
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 3 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 5 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 3, cursor: 3 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 5, cursor: 5 });
       mockExecutionClient.readEvents.mockResolvedValue({
-        status: ExecutionStatus.aborted,
         events: [
           { type: 'tool_call' } as never,
           { type: 'execution_aborted', id: 'r1::execution_aborted' } as never,
         ],
+        cursor: 5,
       });
 
       const result = await service.abortExecution('exec-1');
@@ -1342,6 +1343,7 @@ describe('AgentExecutionService', () => {
         mockExecutionClient.peek.mockResolvedValue({
           status: ExecutionStatus.aborted,
           eventCount: 0,
+          cursor: 0,
         });
 
         const promise = service.abortExecution('exec-1');
@@ -1475,6 +1477,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
         eventCount: 1,
+        cursor: 1,
       });
       mockExecutionClient.readEvents.mockResolvedValueOnce({
         events: [fakeEvent],
@@ -1745,7 +1748,7 @@ describe('AgentExecutionService', () => {
       });
 
       it('returns the existing execution on replay without validating', async () => {
-        const existing = { status: ExecutionStatus.scheduled, eventCount: 0 };
+        const existing = { status: ExecutionStatus.scheduled, eventCount: 0, cursor: 0 };
         mockExecutionClient.peek.mockResolvedValueOnce(existing).mockResolvedValueOnce(existing);
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
 
@@ -1832,6 +1835,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
         eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
 
@@ -1847,6 +1851,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
         eventCount: 0,
+        cursor: 0,
       });
 
       await executeSubAgent();
@@ -1858,6 +1863,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
         eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
 
@@ -1882,6 +1888,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
         eventCount: 0,
+        cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
       await service
@@ -1918,6 +1925,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
         eventCount: 3,
+        cursor: 3,
       });
 
       const result = await executeWithKey('Ev123');
@@ -1932,6 +1940,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
         eventCount: 1,
+        cursor: 1,
         conversationId: 'conversation-from-first-request',
       });
 
@@ -1945,6 +1954,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.scheduled,
         eventCount: 0,
+        cursor: 0,
       });
 
       const result = await executeWithKey('Ev123');
@@ -2180,6 +2190,7 @@ describe('AgentExecutionService', () => {
         mockExecutionClient.peek.mockResolvedValue({
           status: ExecutionStatus.scheduled,
           eventCount: 0,
+          cursor: 0,
         });
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
 
@@ -2355,6 +2366,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
         eventCount: 0,
+        cursor: 0,
         agentId: 'parent-agent',
         owner: { id: 'profile-1', username: 'alice' },
       });
@@ -2822,6 +2834,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
         eventCount: 0,
+        cursor: 0,
         conversationId: 'conversation-1',
       });
 
@@ -2933,6 +2946,7 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
         eventCount: 3,
+        cursor: 3,
       });
 
       const result = await service.executeAgent({

@@ -68,7 +68,7 @@ const peekResult = (
   eventCount: number,
   error?: { code: AgentBuilderErrorCode; message: string },
   lastHeartbeat?: string
-): ExecutionPeek => ({ status, eventCount, error, lastHeartbeat });
+): ExecutionPeek => ({ status, eventCount, cursor: eventCount, error, lastHeartbeat });
 
 /**
  * Helper to build the return value of `executionClient.readEvents`.
@@ -77,7 +77,7 @@ const readEventsResult = (
   events: ChatEvent[],
   status: ExecutionStatus,
   error?: { code: AgentBuilderErrorCode; message: string }
-) => ({ events, status, error });
+) => ({ events, cursor: 0, status, error });
 
 /**
  * Collect all events emitted by the observable.
@@ -313,6 +313,7 @@ describe('followExecution$', () => {
     executionClient.peek.mockResolvedValueOnce({
       status: ExecutionStatus.failed,
       eventCount: 0,
+      cursor: 0,
       error: {
         code: AgentBuilderErrorCode.internalError,
         message: 'Error executing agent',
@@ -423,6 +424,7 @@ describe('followExecution$', () => {
         .mockResolvedValueOnce({
           status: ExecutionStatus.aborted,
           eventCount: 1,
+          cursor: 1,
           error: persistedError as never,
         });
       executionClient.readEvents.mockResolvedValueOnce(

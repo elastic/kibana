@@ -8,6 +8,7 @@
 import type { Observable } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type {
+  AssistantResponse,
   ChatTriggerMode,
   Conversation,
   ConversationRound,
@@ -185,6 +186,8 @@ export interface SubAgentExecution {
   status: ExecutionStatus;
   error?: SerializedExecutionError;
   events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
 }
 
 /**
