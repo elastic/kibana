@@ -24,7 +24,13 @@ export function isWebGlError(error: unknown): boolean {
 
 export function isWebGl2Available(): boolean {
   try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'));
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) {
+      return false;
+    }
+    // Release the probe context, browsers limit the number of live WebGL contexts
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch (e) {
     return false;
   }

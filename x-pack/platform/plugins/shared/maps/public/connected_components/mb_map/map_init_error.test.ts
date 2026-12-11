@@ -52,7 +52,25 @@ describe('isWebGl2Available', () => {
   });
 
   test('is true when a webgl2 context can be created', () => {
-    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({});
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({
+      getExtension: () => ({ loseContext: jest.fn() }),
+    });
+    expect(isWebGl2Available()).toBe(true);
+  });
+
+  test('releases the probe context', () => {
+    const loseContext = jest.fn();
+    const getExtension = jest.fn().mockReturnValue({ loseContext });
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({ getExtension });
+    expect(isWebGl2Available()).toBe(true);
+    expect(getExtension).toHaveBeenCalledWith('WEBGL_lose_context');
+    expect(loseContext).toHaveBeenCalledTimes(1);
+  });
+
+  test('is still true when the context cannot be released', () => {
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({
+      getExtension: () => null,
+    });
     expect(isWebGl2Available()).toBe(true);
   });
 });

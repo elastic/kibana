@@ -13,6 +13,12 @@ import { getWebGlUnavailableMessage } from './map_init_error';
 import { getDefaultMapSettings } from '../../reducers/map/default_map_settings';
 
 const mockMapConstructor = jest.fn();
+const mockReportUiCounter = jest.fn();
+let mockUsageCollector: { reportUiCounter: jest.Mock } | undefined;
+const mockSupported = jest.fn();
+jest.mock('@mapbox/mapbox-gl-supported', () => ({
+  supported: (options?: unknown) => mockSupported(options),
+}));
 jest.mock('@kbn/mapbox-gl', () => ({
   maplibregl: {
     NavigationControl: class {},
@@ -30,7 +36,7 @@ jest.mock('./glyphs', () => ({
 }));
 jest.mock('../../kibana_services', () => ({
   getPreserveDrawingBuffer: () => false,
-  getUsageCollection: () => undefined,
+  getUsageCollection: () => mockUsageCollector,
   isScreenshotMode: () => false,
 }));
 jest.mock('./draw_control/draw_filter_control', () => ({ DrawFilterControl: () => null }));
@@ -74,6 +80,10 @@ describe('MbMap initialization errors', () => {
 
   beforeEach(() => {
     mockMapConstructor.mockReset();
+    mockReportUiCounter.mockReset();
+    mockSupported.mockReset();
+    mockSupported.mockReturnValue(false);
+    mockUsageCollector = { reportUiCounter: mockReportUiCounter };
   });
 
   afterEach(() => {
@@ -90,8 +100,36 @@ describe('MbMap initialization errors', () => {
     expect(mockMapConstructor).not.toHaveBeenCalled();
   });
 
+  test('reports usage once when WebGL is unavailable', async () => {
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue(null);
+    const setMapInitError = jest.fn();
+    renderMbMap(setMapInitError);
+
+    await waitFor(() => expect(setMapInitError).toHaveBeenCalledTimes(1));
+    expect(mockReportUiCounter).toHaveBeenCalledTimes(1);
+    expect(mockReportUiCounter).toHaveBeenCalledWith('maps', 'loaded', 'gl_webglNotSupported');
+  });
+
+  test('reports usage once when the map is created', async () => {
+    mockSupported.mockReturnValue(true);
+    HTMLCanvasElement.prototype.getContext = jest
+      .fn()
+      .mockReturnValue({ getExtension: () => null });
+    mockMapConstructor.mockImplementation(() => {
+      throw new Error('stop after construction');
+    });
+    const setMapInitError = jest.fn();
+    renderMbMap(setMapInitError);
+
+    await waitFor(() => expect(setMapInitError).toHaveBeenCalledTimes(1));
+    expect(mockReportUiCounter).toHaveBeenCalledWith('maps', 'loaded', 'gl_webglSupported');
+    expect(
+      mockReportUiCounter.mock.calls.filter(([, , name]) => name === 'gl_webglSupported')
+    ).toHaveLength(1);
+  });
+
   test('shows a readable message when maplibre throws the raw WebGL error', async () => {
-    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({});
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({ getExtension: () => null });
     mockMapConstructor.mockImplementation(() => {
       throw new Error('Failed to initialize WebGL.{"requestedAttributes":{"alpha":true}}');
     });
@@ -103,7 +141,7 @@ describe('MbMap initialization errors', () => {
   });
 
   test('passes other errors through unchanged', async () => {
-    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({});
+    HTMLCanvasElement.prototype.getContext = jest.fn().mockReturnValue({ getExtension: () => null });
     mockMapConstructor.mockImplementation(() => {
       throw new Error('Invalid map options');
     });

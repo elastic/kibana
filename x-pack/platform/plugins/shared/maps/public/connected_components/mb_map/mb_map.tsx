@@ -245,6 +245,8 @@ export class MbMap extends Component<Props> {
 
     // maplibre does not throw when WebGL is unavailable, the map would silently never load
     if (!isWebGl2Available()) {
+      // _createMbMapInstance reports usage, but is never reached here
+      this._reportUsage();
       this.props.setMapInitError(getWebGlUnavailableMessage());
       return;
     }
