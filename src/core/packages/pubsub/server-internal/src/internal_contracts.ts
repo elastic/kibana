@@ -8,11 +8,26 @@
  */
 
 import type {
+  ElasticsearchCapabilities,
+  ElasticsearchClient,
+} from '@kbn/core-elasticsearch-server';
+import type {
   PubSubEventInit,
   PubSubPublishResult,
   PubSubSubscription,
   Topic,
 } from '@kbn/core-pubsub-server';
+
+/**
+ * Topic options not exposed to plugins yet: durable topics become public with the first
+ * subscription mode that reads them back from Elasticsearch.
+ *
+ * @internal
+ */
+export interface InternalPubSubTopicOptions {
+  /** Store the topic's events in Elasticsearch before `publish` resolves. Defaults to `false`. */
+  readonly durable?: boolean;
+}
 
 /**
  * Setup contract consumed by the plugin context, which adds the calling plugin id.
@@ -21,13 +36,24 @@ import type {
  * @internal
  */
 export interface InternalPubSubSetup {
-  registerTopic<TData>(pluginId: string, topic: Topic<TData>): void;
+  registerTopic<TData>(
+    pluginId: string,
+    topic: Topic<TData>,
+    options?: InternalPubSubTopicOptions
+  ): void;
   /** `subscription.consumer` is plugin-local; the service stores it as `${pluginId}.${consumer}`. */
   subscribe<TData>(
     pluginId: string,
     topic: Topic<TData>,
     subscription: PubSubSubscription<TData>
   ): void;
+}
+
+/** @internal */
+export interface PubSubStartDeps {
+  /** Only used when a durable topic is registered. */
+  readonly elasticsearchClient: ElasticsearchClient;
+  readonly esCapabilities: ElasticsearchCapabilities;
 }
 
 /**

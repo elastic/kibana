@@ -12,12 +12,18 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 import { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, PubSubEventInit, Topic } from '@kbn/core-pubsub-server';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { scopeConsumerName } from './consumer_name';
 import type { InternalPubSubStart } from './internal_contracts';
 import { PUBSUB_MAX_DATA_BYTES, PUBSUB_MAX_PENDING_EVENTS, PubSubService } from './pubsub_service';
 
 const PLUGIN = 'ordersPlugin';
+
+const startDeps = {
+  elasticsearchClient: elasticsearchClientMock.createElasticsearchClient(),
+  esCapabilities: { serverless: false },
+};
 
 interface NamedData {
   message: string;
@@ -76,10 +82,10 @@ describe('PubSubService registration', () => {
     ).toThrow('Topic "orders" is already registered by "ordersPlugin".');
   });
 
-  it('throws when a topic is registered after setup', () => {
+  it('throws when a topic is registered after setup', async () => {
     const service = createService();
     const setup = service.setup();
-    service.start();
+    await service.start(startDeps);
 
     expect(() => setup.registerTopic(PLUGIN, defineTopic<OrdersNameTopic>('orders'))).toThrow(
       'Cannot register topic "orders" outside of setup.'
@@ -114,7 +120,7 @@ describe('PubSubService registration', () => {
     ).toThrow(/invalid/i);
   });
 
-  it('starts when a subscription is added before its topic is registered', () => {
+  it('starts when a subscription is added before its topic is registered', async () => {
     const service = createService();
     const setup = service.setup();
     const topic = defineTopic<OrdersNameTopic>('orders');
@@ -122,10 +128,10 @@ describe('PubSubService registration', () => {
     setup.subscribe(PLUGIN, topic, { consumer: 'sync', handler: () => {} });
     setup.registerTopic(PLUGIN, topic);
 
-    expect(() => service.start()).not.toThrow();
+    await expect(service.start(startDeps)).resolves.toBeDefined();
   });
 
-  it('starts and warns when a subscription topic was never registered, for example because the producer is disabled', () => {
+  it('starts and warns when a subscription topic was never registered, for example because the producer is disabled', async () => {
     const logger = loggerMock.create();
     const service = new PubSubService(mockCoreContext.create({ logger }));
     const setup = service.setup();
@@ -135,7 +141,7 @@ describe('PubSubService registration', () => {
       handler: () => {},
     });
 
-    expect(() => service.start()).not.toThrow();
+    await expect(service.start(startDeps)).resolves.toBeDefined();
     const [warning] = loggerMock.collect(logger).warn.map(([message]) => String(message));
     expect(warning).toContain('ordersPlugin.sync');
     expect(warning).toContain('orders');
@@ -186,7 +192,7 @@ describe('PubSubService dispatch', () => {
     return { logger, service, setup, topic };
   };
 
-  const start = (service: PubSubService): InternalPubSubStart => service.start();
+  const start = (service: PubSubService): Promise<InternalPubSubStart> => service.start(startDeps);
 
   it('resolves publish before the handler starts, and does not wait for the handler to finish', async () => {
     const { service, setup, topic } = createHarness();
@@ -203,7 +209,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     const published = publish(PLUGIN, topic, { id: nextId(), data: { secret: 'one' } });
 
     await published;
@@ -236,7 +242,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
 
     await requestContext.run('alice', () =>
       publish(PLUGIN, topic, { id: firstId, data: { secret: 'one' } })
@@ -274,7 +280,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     const first = await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'one' } });
     const second = await publish('anyPlugin', topic, { id: nextId(), data: { secret: 'two' } });
     const shipment = await publish('shippingPlugin', other, {
@@ -310,7 +316,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     const first = await publish(PLUGIN, topic, { id: nextId(), data: { secret } });
     const second = await publish(PLUGIN, topic, { id: nextId(), data: { secret } });
     await flushDispatch();
@@ -373,7 +379,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'one' } });
     await flushDispatch();
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'two' } });
@@ -392,7 +398,7 @@ describe('PubSubService dispatch', () => {
     const service = new PubSubService(mockCoreContext.create());
     service.setup();
     const definedOnly = defineTopic<ShipmentsSecretTopic>('shipments');
-    const { publish } = start(service);
+    const { publish } = await start(service);
 
     await expect(
       publish(PLUGIN, definedOnly, { id: nextId(), data: { secret: 'missing' } })
@@ -401,7 +407,7 @@ describe('PubSubService dispatch', () => {
 
   it('throws for oversized or circular data', async () => {
     const { service, topic } = createHarness();
-    const { publish } = start(service);
+    const { publish } = await start(service);
 
     const oversized = 'a'.repeat(PUBSUB_MAX_DATA_BYTES);
     await expect(
@@ -417,7 +423,7 @@ describe('PubSubService dispatch', () => {
 
   it('rejects a missing, empty, or oversized event id', async () => {
     const { service, topic } = createHarness();
-    const { publish } = start(service);
+    const { publish } = await start(service);
     const data = { secret: 'id' };
 
     const missingId = { data } as PubSubEventInit<typeof data>;
@@ -439,7 +445,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     await publish(PLUGIN, topic, { id: 'webhook-1', data: { secret: 'first' } });
     await publish(PLUGIN, topic, { id: 'webhook-1', data: { secret: 'retry' } });
     await flushDispatch();
@@ -471,7 +477,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     const publishOne = (value: string) =>
       publish(PLUGIN, topic, { id: nextId(), data: { secret: value } });
 
@@ -526,7 +532,7 @@ describe('PubSubService dispatch', () => {
       },
     });
 
-    const { publish } = start(service);
+    const { publish } = await start(service);
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'in-flight' } });
     await flushDispatch();
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'queued' } });
@@ -569,10 +575,10 @@ describe('PubSubEvent shape', () => {
     return { service, topic, received, subscribe };
   };
 
-  it('resolves with the id and acceptedAt, and delivers the producer event plus topic and acceptedAt', async () => {
+  it('resolves with the id and acceptedAt, and delivers the producer event plus topic, publisher and acceptedAt', async () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('sync');
-    const { publish } = service.start();
+    const { publish } = await service.start(startDeps);
     const data = { secret: 'same' };
 
     const result = await publish(PLUGIN, topic, { id: 'order-42:v7', data });
@@ -585,6 +591,7 @@ describe('PubSubEvent shape', () => {
     expect(event).toEqual({
       id: 'order-42:v7',
       topic: 'orders',
+      publisher: PLUGIN,
       data,
       acceptedAt: result.acceptedAt,
     });
@@ -595,7 +602,7 @@ describe('PubSubEvent shape', () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('left');
     subscribe('right');
-    const { publish } = service.start();
+    const { publish } = await service.start(startDeps);
     const data = { secret: 'original', tags: ['a'] };
 
     await publish(PLUGIN, topic, { id: nextId(), data });
@@ -615,7 +622,7 @@ describe('PubSubEvent shape', () => {
   it('delivers data with JSON semantics, so undefined properties are dropped', async () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('sync');
-    const { publish } = service.start();
+    const { publish } = await service.start(startDeps);
 
     await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'json', tags: undefined } });
     await flushDispatch();
@@ -649,7 +656,7 @@ describe('JSON round-trip check', () => {
 
   it('in development, rejects data that would arrive mangled and names the path', async () => {
     const { service, topic, received } = createHarness(true);
-    const { publish } = service.start();
+    const { publish } = await service.start(startDeps);
 
     await expect(
       publish(PLUGIN, topic, { id: nextId(), data: { secret: 'dev', createdAt: new Date(0) } })
@@ -663,7 +670,7 @@ describe('JSON round-trip check', () => {
 
   it('in production, delivers whatever JSON produced', async () => {
     const { service, topic, received } = createHarness(false);
-    const { publish } = service.start();
+    const { publish } = await service.start(startDeps);
 
     await publish(PLUGIN, topic, {
       id: nextId(),
