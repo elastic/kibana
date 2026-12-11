@@ -130,6 +130,81 @@ describe('DatastreamInitializer', () => {
     });
   });
 
+  describe('version skew', () => {
+    const managedDefinition: ResourceDefinition = {
+      ...resourceDefinition,
+      version: 2,
+      manageLifecycle: true,
+      lifecycle: { data_retention: '30d' },
+    };
+
+    const mockDeployedTemplateVersion = (version: number) => {
+      esClient.indices.getIndexTemplate.mockResolvedValue({
+        index_templates: [
+          {
+            name: resourceDefinition.dataStreamName,
+            index_template: {
+              index_patterns: [],
+              composed_of: [],
+              _meta: { version, previousVersions: [] },
+            },
+          },
+        ],
+      });
+    };
+
+    it('does not change the lifecycle or the index settings when a newer version installed the template', async () => {
+      mockDeployedTemplateVersion(3);
+
+      const initializer = new DatastreamInitializer(mockLogger, esClient, managedDefinition);
+      await initializer.initialize();
+
+      expect(esClient.indices.putDataLifecycle).not.toHaveBeenCalled();
+      expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+    });
+
+    it('applies the lifecycle and the index settings when the template is on the same version', async () => {
+      mockDeployedTemplateVersion(2);
+
+      const initializer = new DatastreamInitializer(mockLogger, esClient, managedDefinition);
+      await initializer.initialize();
+
+      expect(esClient.indices.putDataLifecycle).toHaveBeenCalledWith({
+        name: resourceDefinition.dataStreamName,
+        enabled: true,
+        data_retention: '30d',
+      });
+      expect(esClient.indices.putSettings).toHaveBeenCalledTimes(2);
+    });
+
+    it('upgrades the lifecycle and the index settings when an older version installed the template', async () => {
+      mockDeployedTemplateVersion(1);
+
+      const initializer = new DatastreamInitializer(mockLogger, esClient, managedDefinition);
+      await initializer.initialize();
+
+      expect(esClient.indices.putDataLifecycle).toHaveBeenCalledWith({
+        name: resourceDefinition.dataStreamName,
+        enabled: true,
+        data_retention: '30d',
+      });
+      expect(esClient.indices.putSettings).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails initialization when reading the deployed template fails', async () => {
+      esClient.indices.createDataStream.mockImplementation(async () => {
+        esClient.indices.getIndexTemplate.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 500 } as DiagnosticResult)
+        );
+        return { acknowledged: true };
+      });
+
+      const initializer = new DatastreamInitializer(mockLogger, esClient, managedDefinition);
+      await expect(initializer.initialize()).rejects.toMatchObject({ statusCode: 500 });
+      expect(esClient.indices.putDataLifecycle).not.toHaveBeenCalled();
+    });
+  });
+
   describe('ingest pipeline', () => {
     it('installs the pipeline before the index template', async () => {
       const initializer = new DatastreamInitializer(mockLogger, esClient, resourceDefinition);
