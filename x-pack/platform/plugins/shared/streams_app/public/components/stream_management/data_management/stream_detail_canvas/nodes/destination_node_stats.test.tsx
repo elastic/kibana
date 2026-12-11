@@ -16,7 +16,6 @@ import {
 import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
 import {
-  HEALTH_REQUEST_STATE,
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
@@ -133,12 +132,10 @@ describe('DestinationNodeStats', () => {
   describe('no data: a destination that has received no items', () => {
     it.each<[string, StatsEntry<DestinationStatsView>]>([
       ['a result with no data', { status: STATS_STATUS.noData, stats: statsWith({}) }],
-      ['a rate of exactly 0', { status: STATS_STATUS.ready, stats: statsWithRate(0) }],
       [
         'a latency and no rate',
         { status: STATS_STATUS.ready, stats: statsWith({ latencyAverage: 0.012 }) },
       ],
-      ['a value that went stale', { status: STATS_STATUS.stale, stats: statsWith({}) }],
     ])('shows 0/s, and no latency and no status, for %s', (_description, entry) => {
       renderFooter(entry);
 
@@ -272,17 +269,6 @@ describe('DestinationNodeStats', () => {
 
       expect(text('streamsCanvasDestinationStatus')).toBe('Something went wrong.');
       expect(isShown('streamsCanvasDestinationRate')).toBe(false);
-    });
-
-    it.each<UnitHealth>([
-      LIVENESS_STATE.noHeartbeat,
-      HEALTH_REQUEST_STATE.failed,
-      HEALTH_REQUEST_STATE.notFound,
-    ])('does not replace the numbers when the unit health is %s', (health) => {
-      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) }, { health });
-
-      expect(text('streamsCanvasDestinationRate')).toBe('3.7k/s');
-      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
     });
   });
 

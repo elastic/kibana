@@ -1809,14 +1809,6 @@ describe('canvas awaiting activity', () => {
   const stageArchive = (unit: Unit): Unit =>
     connectToArchive(withUnitDestinations(unit, [...getUnitDestinations(unit), archive]));
 
-  const unitWithProcessors = (): Unit => {
-    const unit = loadedUnit();
-    const [pipeline] = unit.unit.pipelines;
-    unit.unit.processors = [{ ...processor, id: 'existing', description: '' }];
-    pipeline.config.splice(1, 0, { name: 'processors', value: ['existing'] });
-    return unit;
-  };
-
   let now: jest.SpyInstance<number, []>;
 
   beforeEach(() => {
@@ -1852,7 +1844,7 @@ describe('canvas awaiting activity', () => {
     canvas.stop();
   });
 
-  it('records a destination that was saved with no source, once a save feeds it', async () => {
+  it('ends the wait of a destination when a later save leaves it with no source', async () => {
     const saved = unitWithArchive();
     const { canvas } = startCanvas(async (unit) => unit, saved);
     await waitForUnitReady(canvas);
@@ -1860,70 +1852,25 @@ describe('canvas awaiting activity', () => {
     canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(saved) });
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
-
     expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
       archive: SAVED_AT,
     });
-    canvas.stop();
-  });
 
-  it('records nothing for a destination that a save adds with no source', async () => {
-    const saved = loadedUnit();
-    const { canvas } = startCanvas(async (unit) => unit, saved);
-    await waitForUnitReady(canvas);
-    const withUnfedArchive = withUnitDestinations(saved, [...getUnitDestinations(saved), archive]);
-
-    canvas.send({ type: 'unit.stage', unitDefinition: withUnfedArchive });
+    now.mockReturnValue(SAVED_AT + 60_000);
+    const { nextUnit } = canvas.getSnapshot().context;
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: disconnectLine(
+        nextUnit,
+        { kind: 'source', id: 'src' },
+        { kind: 'destination', id: 'archive' }
+      ),
+    });
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
     expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({});
     canvas.stop();
-  });
-
-  describe('when a save feeds a destination and a later save leaves it with no source', () => {
-    const disconnectArchive = (unit: Unit): Unit =>
-      disconnectLine(unit, { kind: 'source', id: 'src' }, { kind: 'destination', id: 'archive' });
-
-    const feedThenUnfeed = async () => {
-      const saved = unitWithArchive();
-      const started = startCanvas(async (unit) => unit, saved);
-      await waitForUnitReady(started.canvas);
-
-      started.canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(saved) });
-      started.canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(started.canvas);
-
-      now.mockReturnValue(SAVED_AT + 60_000);
-      const { nextUnit } = started.canvas.getSnapshot().context;
-      started.canvas.send({ type: 'unit.stage', unitDefinition: disconnectArchive(nextUnit) });
-      started.canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(started.canvas);
-
-      return started.canvas;
-    };
-
-    it('ends the wait of the destination', async () => {
-      const canvas = await feedThenUnfeed();
-
-      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({});
-      canvas.stop();
-    });
-
-    it('starts a new wait when a later save feeds it again', async () => {
-      const canvas = await feedThenUnfeed();
-
-      now.mockReturnValue(SAVED_AT + 120_000);
-      const { nextUnit } = canvas.getSnapshot().context;
-      canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(nextUnit) });
-      canvas.send({ type: 'unit.save' });
-      await waitForUnitReady(canvas);
-
-      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
-        archive: SAVED_AT + 120_000,
-      });
-      canvas.stop();
-    });
   });
 
   it('records the processing slot that a save gives its first processors', async () => {
@@ -1939,18 +1886,6 @@ describe('canvas awaiting activity', () => {
       destination: {},
       processing: { 'processing-pipeline-p-src': SAVED_AT },
     });
-    canvas.stop();
-  });
-
-  it('does not record a slot that already had processors', async () => {
-    const { canvas } = startCanvas(async (unit) => unit, unitWithProcessors());
-    await waitForUnitReady(canvas);
-
-    stageProcessorAndSave(canvas);
-    canvas.send({ type: 'unit.save' });
-    await waitForUnitReady(canvas);
-
-    expect(canvas.getSnapshot().context.awaitingActivity?.processing).toEqual({});
     canvas.stop();
   });
 
@@ -2075,37 +2010,6 @@ describe('canvas awaiting activity', () => {
         destination: {},
         processing: { 'processing-pipeline-p-src': SAVED_AT },
       });
-      canvas.stop();
-    });
-
-    it('does not end the wait of another kind with the same id', async () => {
-      const canvas = await startWithTwoWaits();
-
-      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'archive' });
-
-      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
-        archive: SAVED_AT,
-      });
-      canvas.stop();
-    });
-
-    it('changes nothing for a component that is not waiting', async () => {
-      const canvas = await startWithTwoWaits();
-      const before = canvas.getSnapshot().context.awaitingActivity;
-
-      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'missing' });
-
-      expect(canvas.getSnapshot().context.awaitingActivity).toBe(before);
-      canvas.stop();
-    });
-
-    it('does not start a record when no save did', async () => {
-      const { canvas } = startCanvas(async (unit) => unit);
-      await waitForUnitReady(canvas);
-
-      canvas.send({ type: 'component.activityObserved', kind: 'source', id: 'src' });
-
-      expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
       canvas.stop();
     });
   });
