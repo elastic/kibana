@@ -53,6 +53,8 @@ export function StepPreview({
 }: StepPreviewProps) {
   const preview = useDatasetPreview(DATASET_PREVIEW_QUERY, isPreviewRequested);
   const { isLoading, refresh } = preview;
+  // The document view is a narrow reading column, so it has nothing to expand.
+  const isExpandable = view !== 'document';
   const expandLabel = isExpanded
     ? createDatasetWizardStrings.previewCollapseButton
     : createDatasetWizardStrings.previewExpandButton;
@@ -86,7 +88,7 @@ export function StepPreview({
       </EuiText>
       <EuiSpacer size="m" />
       {isPreviewRequested ? (
-        <div css={isExpanded ? expandedTableStyles : undefined}>
+        <div css={isExpanded && isExpandable ? expandedTableStyles : undefined}>
           <DatasetPreview
             preview={preview}
             view={view}

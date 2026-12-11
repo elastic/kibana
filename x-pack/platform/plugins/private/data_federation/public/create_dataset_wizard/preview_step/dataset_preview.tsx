@@ -11,6 +11,7 @@ import type { ESQLDataGridState } from '@kbn/esql-datagrid/public';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import type { PreviewView } from '../mapping_step/prototype_layout_menu';
+import { DocumentDatasetPreview } from './document_dataset_preview';
 import { TransposedDatasetPreview } from './transposed_dataset_preview';
 import type { DatasetPreviewState } from './use_dataset_preview';
 
@@ -75,6 +76,14 @@ export const DatasetPreview = ({
         titleSize="xs"
         body={<p>{createDatasetWizardStrings.previewNoResultsDescription}</p>}
       />
+    );
+  }
+
+  if (view === 'document') {
+    return (
+      <div data-test-subj="createDatasetWizardPreviewGrid">
+        <DocumentDatasetPreview result={result} maxHeight={PREVIEW_MAX_HEIGHT} />
+      </div>
     );
   }
 

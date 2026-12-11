@@ -149,6 +149,37 @@ describe('StepPreview', () => {
     expect(screen.getByText('Document 2')).toBeInTheDocument();
   });
 
+  it('shows one document at a time and pages between documents in the document view', async () => {
+    mockResults([['hello'], ['world']]);
+    renderStep({ view: 'document' });
+
+    expect(await screen.findByTestId('createDatasetWizardPreviewDocument')).toBeVisible();
+    expect(screen.queryByTestId('mockEsqlDataGrid')).not.toBeInTheDocument();
+    expect(screen.getByText('message')).toBeInTheDocument();
+    expect(screen.getByText('hello')).toBeInTheDocument();
+    expect(screen.queryByText('world')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('pagination-button-next'));
+
+    expect(screen.getByText('world')).toBeInTheDocument();
+    expect(screen.queryByText('hello')).not.toBeInTheDocument();
+  });
+
+  it('filters the fields of a document by name in the document view', async () => {
+    mockResults([['hello']]);
+    renderStep({ view: 'document' });
+    await screen.findByTestId('createDatasetWizardPreviewDocument');
+
+    await userEvent.type(screen.getByTestId('createDatasetWizardPreviewDocumentSearch'), 'nope');
+
+    expect(screen.queryByText('message')).not.toBeInTheDocument();
+
+    await userEvent.clear(screen.getByTestId('createDatasetWizardPreviewDocumentSearch'));
+    await userEvent.type(screen.getByTestId('createDatasetWizardPreviewDocumentSearch'), 'MESS');
+
+    expect(screen.getByText('message')).toBeInTheDocument();
+  });
+
   it('re-runs the preview query when Refresh is clicked', async () => {
     mockResults([['hello']]);
     renderStep();

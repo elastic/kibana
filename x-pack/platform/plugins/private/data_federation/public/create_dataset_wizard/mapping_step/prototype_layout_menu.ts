@@ -10,7 +10,7 @@ import type { AppHeaderMenu } from '@kbn/app-header';
 import type { PreviewMode } from './mapping_editor';
 
 export type StepLayout = 'current' | 'new' | 'new-persistent';
-export type PreviewView = 'table' | 'transposed';
+export type PreviewView = 'table' | 'transposed' | 'document';
 
 interface PrototypeOption<T extends string> {
   id: T;
@@ -34,6 +34,7 @@ const PREVIEW_MODE_OPTIONS: ReadonlyArray<PrototypeOption<PreviewMode>> = [
 const PREVIEW_VIEW_OPTIONS: ReadonlyArray<PrototypeOption<PreviewView>> = [
   { id: 'table', label: 'View 1: Documents as rows' },
   { id: 'transposed', label: 'View 2: Documents as columns' },
+  { id: 'document', label: 'View 3: One document at a time' },
 ];
 
 interface PrototypeLayoutMenuParams {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useMemo, type ReactNode } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
@@ -25,6 +25,7 @@ import {
 import { FieldIcon, getFieldIconType, getFieldTypeName } from '@kbn/field-utils';
 import { i18n } from '@kbn/i18n';
 
+import { useAvailableScrollHeight } from './use_available_scroll_height';
 import type { DatasetPreviewResult } from './use_dataset_preview';
 
 const MIN_FIELD_COLUMN_WIDTH = 120;
@@ -32,20 +33,6 @@ const MIN_FIELD_COLUMN_WIDTH = 120;
 const FIELD_NAME_CHAR_WIDTH = 7;
 const FIELD_NAME_EXTRA_WIDTH = 56;
 const DOCUMENT_COLUMN_WIDTH = 200;
-// Room left under the table for the wizard navigation buttons, so the whole step fits on screen.
-const VIEWPORT_BOTTOM_RESERVED = 120;
-const MIN_SCROLL_HEIGHT = 200;
-
-const getScrollParent = (element: HTMLElement): HTMLElement | null => {
-  let parent = element.parentElement;
-  while (parent) {
-    const { overflowY } = window.getComputedStyle(parent);
-    if (overflowY === 'auto' || overflowY === 'scroll') return parent;
-    parent = parent.parentElement;
-  }
-  return null;
-};
-
 const formatValue = (value: unknown): string => {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'object') return JSON.stringify(value);
@@ -72,37 +59,8 @@ export const TransposedDatasetPreview = ({
   const { euiTheme } = useEuiTheme();
   const { fontSize } = useEuiFontSize('s');
   const scrollBarStyles = useEuiScrollBar();
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [availableHeight, setAvailableHeight] = useState(maxHeight);
-
-  useLayoutEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const scrollParent = getScrollParent(container);
-
-    // Measured against the scroll position at the top of the area, so scrolling doesn't change it.
-    const updateAvailableHeight = () => {
-      const { top } = container.getBoundingClientRect();
-      const parentRect = scrollParent?.getBoundingClientRect();
-      const offsetInArea = parentRect
-        ? top - parentRect.top + (scrollParent?.scrollTop ?? 0)
-        : top + window.scrollY;
-      const areaHeight = parentRect
-        ? Math.min(scrollParent?.clientHeight ?? 0, window.innerHeight - parentRect.top)
-        : window.innerHeight;
-      const space = areaHeight - offsetInArea - VIEWPORT_BOTTOM_RESERVED;
-      setAvailableHeight(Math.min(maxHeight, Math.max(MIN_SCROLL_HEIGHT, space)));
-    };
-
-    updateAvailableHeight();
-    window.addEventListener('resize', updateAvailableHeight);
-    const resizeObserver = new ResizeObserver(updateAvailableHeight);
-    resizeObserver.observe(scrollParent ?? document.body);
-    return () => {
-      window.removeEventListener('resize', updateAvailableHeight);
-      resizeObserver.disconnect();
-    };
-  }, [maxHeight]);
+  const { ref: scrollContainerRef, height: availableHeight } =
+    useAvailableScrollHeight<HTMLDivElement>(maxHeight);
 
   const fieldColumnWidth = useMemo(
     () =>
