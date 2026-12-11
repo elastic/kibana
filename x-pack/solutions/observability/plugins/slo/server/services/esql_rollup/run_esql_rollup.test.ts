@@ -126,11 +126,23 @@ describe('toEsqlRollupDocs', () => {
     ]);
   });
 
-  it('skips rows with a null value and held back buckets', () => {
+  it('counts a null numerator as 0 when the bucket has a denominator', () => {
+    const docs = toEsqlRollupDocs(
+      createEsqlSLO(),
+      result([[null, 10, '2026-12-11T11:00:00.000Z', 'host-a']]),
+      persistBefore
+    );
+
+    expect(docs.map(({ doc }) => doc.slo)).toEqual([
+      { numerator: 0, denominator: 10, groupings: { 'host.name': 'host-a' } },
+    ]);
+  });
+
+  it('skips rows with a null denominator and held back buckets', () => {
     const docs = toEsqlRollupDocs(
       createEsqlSLO(),
       result([
-        [null, 10, '2026-12-11T11:00:00.000Z', 'host-a'],
+        [null, null, '2026-12-11T11:00:00.000Z', 'host-a'],
         [1, null, '2026-12-11T11:00:00.000Z', 'host-b'],
         [1, 1, '2026-12-11T11:10:00.000Z', 'host-c'],
         [1, 1, '2026-12-11T11:09:00.000Z', 'host-d'],

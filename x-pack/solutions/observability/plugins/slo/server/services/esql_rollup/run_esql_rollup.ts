@@ -108,7 +108,7 @@ export const toEsqlRollupDocs = (
       return index === undefined ? undefined : row[index];
     };
     const timestamp = get('@timestamp');
-    const numerator = get('slo.numerator');
+    const numerator = get('slo.numerator') ?? 0;
     const denominator = get('slo.denominator');
 
     if (
