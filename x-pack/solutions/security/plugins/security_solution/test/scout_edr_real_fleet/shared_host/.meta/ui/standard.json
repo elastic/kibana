@@ -1,5 +1,5 @@
 {
-  "sha1": "ed8b4fb3dff51aeede1123b573156f4993780191",
+  "sha1": "38c9b7078715b3e919079de5dbf6aa9cc2d79eeb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_reassign_agent_policy.spec.ts",
-        "line": 45,
-        "column": 7
+        "line": 55,
+        "column": 13
       }
     }
   ]

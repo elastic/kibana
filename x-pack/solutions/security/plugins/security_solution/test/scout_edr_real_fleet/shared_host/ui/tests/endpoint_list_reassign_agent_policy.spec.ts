@@ -8,14 +8,20 @@
 import { APP_LOAD_TIMEOUT_MS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import type { IndexedFleetEndpointPolicyResponse } from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import { waitForAppliedEndpointPolicyWithKbnClient } from '../../../fixtures/applied_endpoint_policy';
+import { readPackagePolicyRevision } from '../../../fixtures/package_policy_revision';
 import { test } from '../fixtures';
 import {
   getAgentPolicyId,
   reassignAgentPolicy,
-  waitForAppliedAgentPolicy,
+  waitForAssignedAgentPolicy,
 } from '../fixtures/agent_policy_reassign';
 import { expectHostInMetadataList } from '../fixtures/endpoint_metadata_list';
-import { createEndpointPolicy, deleteEndpointPolicy } from '../fixtures/endpoint_policy';
+import {
+  createEndpointPolicy,
+  deleteEndpointPolicy,
+  getCreatedPackagePolicy,
+} from '../fixtures/endpoint_policy';
 
 const TEST_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -33,20 +39,26 @@ test.describe(
       await browserAuth.loginAsPlatformEngineer();
     });
 
-    test.afterEach(async ({ kbnClient, enrolledEndpoint }) => {
+    test.afterEach(async ({ kbnClient, log, enrolledEndpoint }) => {
       const current = reassignment;
       reassignment = undefined;
       if (!current) {
         return;
       }
 
-      const { agentId } = enrolledEndpoint;
+      const { agentId, packagePolicyId } = enrolledEndpoint;
       const { originalAgentPolicyId, targetPolicy } = current;
       // Later specs of this worker share the host: put it back on its policy before they run.
       if ((await getAgentPolicyId(kbnClient, agentId)) !== originalAgentPolicyId) {
         await reassignAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
       }
-      await waitForAppliedAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
+      await waitForAssignedAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
+      await waitForAppliedEndpointPolicyWithKbnClient(kbnClient, agentId, {
+        packagePolicyId,
+        minimumRevision: await readPackagePolicyRevision(kbnClient, packagePolicyId),
+        failOnUnacceptedStatus: true,
+        log,
+      });
 
       // Only after the restore: Fleet rejects deleting a policy the agent is still on, and that error would hide the restore failure.
       if (targetPolicy) {
@@ -72,6 +84,7 @@ test.describe(
       );
       reassignment.targetPolicy = targetPolicy;
       const [{ id: targetAgentPolicyId, name: targetAgentPolicyName }] = targetPolicy.agentPolicies;
+      const { id: targetPackagePolicyId } = getCreatedPackagePolicy(targetPolicy);
 
       await test.step('open Reassign agent policy from the host row', async () => {
         await endpointList.goto();
@@ -92,8 +105,17 @@ test.describe(
         await expectHostInMetadataList(kbnClient, agentId);
       });
 
-      await test.step('the host reports the new agent policy applied', async () => {
-        await waitForAppliedAgentPolicy(kbnClient, agentId, targetAgentPolicyId);
+      await test.step('Fleet records the new agent policy', async () => {
+        await waitForAssignedAgentPolicy(kbnClient, agentId, targetAgentPolicyId);
+      });
+
+      await test.step('the host applies the new endpoint policy', async () => {
+        await waitForAppliedEndpointPolicyWithKbnClient(kbnClient, agentId, {
+          packagePolicyId: targetPackagePolicyId,
+          minimumRevision: await readPackagePolicyRevision(kbnClient, targetPackagePolicyId),
+          failOnUnacceptedStatus: true,
+          log,
+        });
       });
     });
   }
