@@ -14,6 +14,7 @@ import type {
 } from './types';
 
 export type { ContextEnginePluginSetup, ContextEnginePluginStart } from './types';
+export type { ActionProposal, ProposalsProvider } from './proposals/provider';
 export type { SessionEventInput } from './session_events/types';
 export { MAX_TOOL_RESULT_CHARS } from './dreaming/transcript_text';
 export type {

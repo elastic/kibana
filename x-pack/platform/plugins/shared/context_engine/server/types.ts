@@ -25,12 +25,15 @@ import type { AiIndexProperties } from '../common/http_api/ai_indices';
 import type { AiIndexDataReadServiceApi } from './ai_indices/data_read_service';
 import type { AiIndexService } from './ai_indices/service';
 import type { ImprovementsServiceApi } from './improvements/service';
+import type { ProposalsProvider } from './proposals/provider';
 import type { RecallClient } from './recall_client/client';
 import type { SessionMemoryClient } from './session_memory_client/client';
 import type { SignalsServiceApi } from './signals/service';
 
 export interface ContextEnginePluginSetup {
   registerAiIndex: (id: string, properties: AiIndexProperties) => void;
+  /** Registers how Context Engine puts changes up for a person to approve. At most one. */
+  registerProposalsProvider: (provider: ProposalsProvider) => void;
 }
 
 export interface GetAiIndexDataReadServiceParams {

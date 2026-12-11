@@ -1,0 +1,103 @@
+version: '1'
+name: Resolve memory review item
+description: >
+  Context Engine action: applies a change memory maintenance left for a person to decide. Run by
+  the proposals service once a person approves the proposal, so the write is attributed to the
+  approver.
+enabled: true
+tags:
+  - action
+  - context-engine
+consts:
+  actionMetadata:
+    name: Resolve memory review item
+    category: context-engine
+    description: Keeps one fact or entity of an AI index and tombstones the ones it replaces.
+    impact: medium
+    reversible: false
+    approvalPolicy: always-gate
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        actionInput:
+          type: object
+          description: The change memory maintenance proposed, and which item to keep.
+          properties:
+            ai_index_id:
+              type: string
+              description: The AI index the facts or entities belong to.
+            kind:
+              type: string
+              enum:
+                - merge
+                - changed
+                - conflict
+              description: What maintenance found.
+            trigger:
+              type: string
+              description: Why maintenance left the change for a person.
+            confidence:
+              type: string
+              description: How sure the model was. Recorded with the proposal and ignored by this action.
+            reason:
+              type: string
+              description: Why maintenance proposed the change.
+            winner_id:
+              type: string
+              description: The fact or entity maintenance would keep.
+            loser_ids:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                type: string
+              description: The facts or entities maintenance would tombstone.
+            keep_id:
+              type: string
+              description: >
+                The fact or entity to keep as written instead, tombstoning the others. Without it,
+                `winner_id` is kept and takes the proposed text.
+            title:
+              type: string
+              description: The title the kept item would get.
+            description:
+              type: string
+              description: The description the kept item would get.
+            content:
+              type: array
+              items:
+                type: string
+              description: The content the kept item would get, in parts that are joined in order.
+            fingerprint:
+              type: string
+              description: Changes when one of the items does, so an outdated proposal is not applied.
+          required:
+            - ai_index_id
+            - kind
+            - trigger
+            - reason
+            - winner_id
+            - loser_ids
+            - fingerprint
+      required:
+        - actionInput
+      additionalProperties: false
+outputs:
+  - name: kept_id
+    type: string
+  - name: tombstoned_ids
+    type: array
+steps:
+  - name: resolve_review_item
+    type: context-engine.resolveReviewItem
+    with:
+      ai_index_id: '{{ inputs.actionInput.ai_index_id }}'
+      review_item: '${{ inputs.actionInput }}'
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      kept_id: '${{ steps.resolve_review_item.output.kept_id }}'
+      tombstoned_ids: '${{ steps.resolve_review_item.output.tombstoned_ids }}'

@@ -113,17 +113,24 @@ export const splitByPlanned = (
   };
 };
 
+export interface MaintenanceText {
+  title?: string;
+  description?: string;
+  content?: string;
+}
+
+/** A change left for a person, with the text it would have written to the item it keeps. */
+export interface MaintenanceHeldChange {
+  review: MaintenancePendingReview;
+  text: MaintenanceText;
+}
+
 export interface ResolvedMaintenance {
   groups: MaintenanceGroup[];
   needsReview: MaintenanceChange[];
   reviewItems: MaintenancePendingReview[];
+  held: MaintenanceHeldChange[];
   rejected: Array<{ item: string; reason: string }>;
-}
-
-interface Text {
-  title?: string;
-  description?: string;
-  content?: string;
 }
 
 const CONFIDENCE_RANK: Readonly<Record<MaintenanceConfidence, number>> = {
@@ -155,7 +162,7 @@ const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
 
 const withText = (
   current: DreamedKi,
-  { title, description, content }: Text,
+  { title, description, content }: MaintenanceText,
   patterns = accessPatternsOf(current)
 ) => ({
   ...(title !== undefined && { title }),
@@ -165,7 +172,7 @@ const withText = (
   }),
 });
 
-const sameText = (a: Text, b: Text): boolean =>
+const sameText = (a: MaintenanceText, b: MaintenanceText): boolean =>
   a.title === b.title && a.description === b.description && a.content === b.content;
 
 const memoryUrisOf = (ki: DreamedKi): string[] =>
@@ -185,7 +192,7 @@ const mergedOccurrences = (current: DreamedKi, absorbed: readonly DreamedKi[]): 
 
 /** The kept item takes the memories and sightings of the others, and supersedes each. */
 const mergeInto =
-  (absorbed: readonly DreamedKi[], text: Text): BuildDocument =>
+  (absorbed: readonly DreamedKi[], text: MaintenanceText): BuildDocument =>
   (current) => {
     if (!current) {
       return undefined;
@@ -226,7 +233,7 @@ const supersede =
     };
 
 const rewrite =
-  (text: Text, lostIds: readonly string[]): BuildDocument =>
+  (text: MaintenanceText, lostIds: readonly string[]): BuildDocument =>
   (current) => {
     if (!current) {
       return undefined;
@@ -245,6 +252,148 @@ const rewrite =
     };
   };
 
+const mergeGroup = (
+  item: string,
+  survivor: DreamedKi,
+  absorbed: readonly DreamedKi[],
+  text: MaintenanceText,
+  reason: string
+): MaintenanceGroup => ({
+  item,
+  writes: [{ id: survivor.id, build: mergeInto(absorbed, text) }],
+  moves: [],
+  tombstones: absorbed.map(({ id }) => id),
+  changes: [
+    { id: survivor.id, change: 'merged', reason },
+    ...absorbed.map(({ id }): MaintenanceChange => ({
+      id,
+      change: 'superseded',
+      reason: `Merged into ${survivor.id}: ${reason}`,
+    })),
+  ],
+});
+
+const supersedeGroup = (
+  item: string,
+  winner: DreamedKi,
+  loser: DreamedKi,
+  reason: string
+): MaintenanceGroup => ({
+  item,
+  writes: [{ id: winner.id, build: supersede(loser) }],
+  moves: [],
+  tombstones: [loser.id],
+  changes: [{ id: loser.id, change: 'superseded', reason }],
+});
+
+interface MovesContext {
+  kis: ReadonlyMap<string, DreamedKi>;
+  links: ReadonlyMap<string, readonly DreamedKi[]>;
+  spaceId: string;
+  /** The item each absorbed item was merged into. */
+  absorbedInto: ReadonlyMap<string, string>;
+  /** The new title of each kept item that got one. */
+  retitled: ReadonlyMap<string, string>;
+  /** Items tombstoned without being merged into another. */
+  discarded: ReadonlySet<string>;
+}
+
+/** Relationships of the absorbed items, re-pointed at what is kept of each end. */
+const movesOf = (
+  absorbed: readonly DreamedKi[],
+  { kis, links, spaceId, absorbedInto, retitled, discarded }: MovesContext
+): MaintenanceGroup['moves'] => {
+  const moves = new Map<string, Omit<DreamedKi, 'governance'>>();
+  const keptKiOf = (id: string): DreamedKi | undefined => {
+    const ki = kis.get(id);
+    const title = retitled.get(id);
+    return ki && title !== undefined ? { ...ki, title } : ki;
+  };
+  for (const link of absorbed.flatMap(({ id }) => links.get(id) ?? [])) {
+    const parsed = parseRelationship(link);
+    if (!parsed) {
+      continue;
+    }
+    const fromId = absorbedInto.get(parsed.from) ?? parsed.from;
+    const toId = absorbedInto.get(parsed.to) ?? parsed.to;
+    const from = keptKiOf(fromId);
+    const to = keptKiOf(toId);
+    const key = relationshipKey(fromId, parsed.relation, toId);
+    const id = relationshipId(key);
+    if (
+      fromId === toId ||
+      !from ||
+      !to ||
+      isKiDeleted(from) ||
+      isKiDeleted(to) ||
+      discarded.has(fromId) ||
+      discarded.has(toId) ||
+      id === link.id ||
+      moves.has(id)
+    ) {
+      continue;
+    }
+    const permissions = derivedPermissions([from.permissions, to.permissions], spaceId);
+    if (!samePermissions(link.permissions, permissions)) {
+      continue;
+    }
+    const title = relationshipTitle({ from, relation: parsed.relation, to });
+    moves.set(id, {
+      id,
+      type: RELATIONSHIP_KI_TYPE,
+      title,
+      ...(link.description !== undefined && { description: link.description }),
+      content: relationshipContent(title, link.description),
+      attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
+      references: addReferences(
+        [
+          { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
+          { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
+        ],
+        (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
+      ),
+      ...(permissions && { permissions }),
+    });
+  }
+  return [...moves].map(([id, document]) => ({ id, document }));
+};
+
+/**
+ * The writes of a change a person decided. With text, the kept item absorbs the replaced ones;
+ * without, it only supersedes the one replaced.
+ */
+export const decidedGroup = ({
+  item,
+  kept,
+  replaced,
+  text,
+  reason,
+  kis,
+  links,
+  spaceId,
+}: {
+  item: string;
+  kept: DreamedKi;
+  replaced: readonly DreamedKi[];
+  text?: MaintenanceText;
+  reason: string;
+} & Pick<MovesContext, 'kis' | 'links' | 'spaceId'>): MaintenanceGroup => {
+  if (text === undefined) {
+    return supersedeGroup(item, kept, replaced[0], reason);
+  }
+  return {
+    ...mergeGroup(item, kept, replaced, text, reason),
+    moves: movesOf(replaced, {
+      kis,
+      links,
+      spaceId,
+      absorbedInto: new Map(replaced.map(({ id }) => [id, kept.id])),
+      retitled: new Map(text.title !== undefined ? [[kept.id, text.title]] : []),
+      discarded: new Set(),
+    }),
+  };
+};
+
 /** Resolves a maintenance change set against the batch it was proposed for. */
 export const resolveMaintenanceChanges = (
   changeSet: MaintenanceChangeSet,
@@ -260,6 +409,7 @@ export const resolveMaintenanceChanges = (
   const groups: MaintenanceGroup[] = [];
   const needsReview: MaintenanceChange[] = [];
   const reviewItems: MaintenancePendingReview[] = [];
+  const held: MaintenanceHeldChange[] = [];
   const rejected: Array<{ item: string; reason: string }> = [];
   const reviewed = new Map(batch.items.map((item) => [item.id, item]));
   const shown = new Map([...batch.items, ...batch.neighbors].map((item) => [item.id, item]));
@@ -319,68 +469,11 @@ export const resolveMaintenanceChanges = (
   const discarded = new Set<string>();
   const pendingMoves: Array<{ group: MaintenanceGroup; absorbed: readonly DreamedKi[] }> = [];
 
-  /** Relationships of the absorbed items, re-pointed at what is kept of each end. */
-  const movesOf = (absorbed: readonly DreamedKi[]) => {
-    const moves = new Map<string, Omit<DreamedKi, 'governance'>>();
-    const keptKiOf = (id: string): DreamedKi | undefined => {
-      const ki = kis.get(id);
-      const title = retitled.get(id);
-      return ki && title !== undefined ? { ...ki, title } : ki;
-    };
-    for (const link of absorbed.flatMap(({ id }) => links.get(id) ?? [])) {
-      const parsed = parseRelationship(link);
-      if (!parsed) {
-        continue;
-      }
-      const fromId = absorbedInto.get(parsed.from) ?? parsed.from;
-      const toId = absorbedInto.get(parsed.to) ?? parsed.to;
-      const from = keptKiOf(fromId);
-      const to = keptKiOf(toId);
-      const key = relationshipKey(fromId, parsed.relation, toId);
-      const id = relationshipId(key);
-      if (
-        fromId === toId ||
-        !from ||
-        !to ||
-        isKiDeleted(from) ||
-        isKiDeleted(to) ||
-        discarded.has(fromId) ||
-        discarded.has(toId) ||
-        id === link.id ||
-        moves.has(id)
-      ) {
-        continue;
-      }
-      const permissions = derivedPermissions([from.permissions, to.permissions], spaceId);
-      if (!samePermissions(link.permissions, permissions)) {
-        continue;
-      }
-      const title = relationshipTitle({ from, relation: parsed.relation, to });
-      moves.set(id, {
-        id,
-        type: RELATIONSHIP_KI_TYPE,
-        title,
-        ...(link.description !== undefined && { description: link.description }),
-        content: relationshipContent(title, link.description),
-        attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: addReferences(
-          [
-            { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
-            { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
-          ],
-          (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
-        ),
-        ...(permissions && { permissions }),
-      });
-    }
-    return [...moves].map(([id, document]) => ({ id, document }));
-  };
-
   const merge = (
     item: string,
     survivor: DreamedKi,
     absorbed: DreamedKi[],
-    text: Text,
+    text: MaintenanceText,
     reason: string
   ) => {
     [survivor, ...absorbed].forEach(({ id }) => claimed.add(id));
@@ -388,20 +481,7 @@ export const resolveMaintenanceChanges = (
     if (text.title !== undefined) {
       retitled.set(survivor.id, text.title);
     }
-    const group: MaintenanceGroup = {
-      item,
-      writes: [{ id: survivor.id, build: mergeInto(absorbed, text) }],
-      moves: [],
-      tombstones: absorbed.map(({ id }) => id),
-      changes: [
-        { id: survivor.id, change: 'merged', reason },
-        ...absorbed.map(({ id }): MaintenanceChange => ({
-          id,
-          change: 'superseded',
-          reason: `Merged into ${survivor.id}: ${reason}`,
-        })),
-      ],
-    };
+    const group = mergeGroup(item, survivor, absorbed, text, reason);
     groups.push(group);
     pendingMoves.push({ group, absorbed });
   };
@@ -413,6 +493,7 @@ export const resolveMaintenanceChanges = (
     confidence,
     reason,
     proposed,
+    text = {},
   }: {
     kind: MaintenancePendingReview['kind'];
     ids: readonly string[];
@@ -420,19 +501,22 @@ export const resolveMaintenanceChanges = (
     confidence?: MaintenanceConfidence;
     reason: string;
     proposed?: MaintenanceProposedResolution;
+    text?: MaintenanceText;
   }) => {
     ids.forEach((id) => claimed.add(id));
     needsReview.push(
       ...ids.map((id): MaintenanceChange => ({ id, change: 'needs_review', reason }))
     );
-    reviewItems.push({
+    const review: MaintenancePendingReview = {
       kind,
       ids: [...ids],
       trigger,
       ...(confidence !== undefined && { confidence }),
       reason: reason.slice(0, MAX_MAINTENANCE_REVIEW_REASON_LENGTH),
       ...(proposed !== undefined && { proposed }),
-    });
+    };
+    reviewItems.push(review);
+    held.push({ review, text });
   };
 
   for (const { survivor: survivorId, absorbed: absorbedIds, reason, ...text } of changeSet.merges) {
@@ -459,6 +543,7 @@ export const resolveMaintenanceChanges = (
         trigger: 'person_edited',
         reason: `They look like duplicates, but a person edited one, so its text cannot take in the others: ${reason}`,
         proposed: proposedMerge(),
+        text,
       });
       continue;
     }
@@ -471,6 +556,7 @@ export const resolveMaintenanceChanges = (
         trigger: 'user_linked',
         reason: `They look like duplicates, but a relationship that belongs to one user links an item to absorb: ${reason}`,
         proposed: proposedMerge(),
+        text,
       });
       continue;
     }
@@ -505,6 +591,7 @@ export const resolveMaintenanceChanges = (
       winner_id: winner.id,
       loser_ids: [loser.id],
     };
+    const text: MaintenanceText = label === 'changed' && !editedWins ? { content } : {};
     const loserLabel =
       lastSeenOf(loser) < lastSeenOf(winner) ? 'the older one' : 'the one to replace';
     if (isPersonEdited(loser)) {
@@ -515,6 +602,7 @@ export const resolveMaintenanceChanges = (
         confidence,
         reason: `They contradict each other, and a person edited ${loserLabel}: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -526,6 +614,7 @@ export const resolveMaintenanceChanges = (
         confidence,
         reason: `They contradict each other, but a relationship that belongs to one user links ${loserLabel}: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -537,6 +626,7 @@ export const resolveMaintenanceChanges = (
         confidence,
         reason: `The value changed, but a person edited the newer one, so it cannot keep the earlier value: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -554,6 +644,7 @@ export const resolveMaintenanceChanges = (
             ? `The value changed, and conflict resolution is set to review changes: ${reason}`
             : `They conflict, and conflict resolution is set to review conflicts: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -565,6 +656,7 @@ export const resolveMaintenanceChanges = (
         confidence,
         reason: `They may contradict each other (${confidence} confidence), so a person should check: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -576,6 +668,7 @@ export const resolveMaintenanceChanges = (
         confidence,
         reason: `They contradict each other, and neither was seen later or in more memories: ${reason}`,
         proposed,
+        text,
       });
       continue;
     }
@@ -586,22 +679,16 @@ export const resolveMaintenanceChanges = (
     claimed.add(winner.id);
     claimed.add(loser.id);
     discarded.add(loser.id);
-    groups.push({
-      item,
-      writes: [{ id: winner.id, build: supersede(loser) }],
-      moves: [],
-      tombstones: [loser.id],
-      changes: [
-        {
-          id: loser.id,
-          change: 'superseded',
-          reason:
-            label === 'changed'
-              ? `Replaced by ${winner.id}, which a person edited later: ${reason}`
-              : `Conflicts with ${winner.id}: ${reason}`,
-        },
-      ],
-    });
+    groups.push(
+      supersedeGroup(
+        item,
+        winner,
+        loser,
+        label === 'changed'
+          ? `Replaced by ${winner.id}, which a person edited later: ${reason}`
+          : `Conflicts with ${winner.id}: ${reason}`
+      )
+    );
   }
 
   for (const { id, title, content, reason } of changeSet.rewrites) {
@@ -687,8 +774,8 @@ export const resolveMaintenanceChanges = (
   }
 
   for (const { group, absorbed } of pendingMoves) {
-    group.moves = movesOf(absorbed);
+    group.moves = movesOf(absorbed, { kis, links, spaceId, absorbedInto, retitled, discarded });
   }
 
-  return { groups, needsReview, reviewItems, rejected };
+  return { groups, needsReview, reviewItems, held, rejected };
 };

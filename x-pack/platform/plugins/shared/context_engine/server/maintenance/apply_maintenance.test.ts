@@ -161,6 +161,23 @@ describe('applyMaintenanceGroups', () => {
     ]);
   });
 
+  it('rewrites and tombstones person-edited items when a person decided', async () => {
+    const attributes = { 'memory.edited_by': 'api://context_engine.ki.update' };
+    stored.set('e-1', entity('e-1', { attributes }));
+    stored.set('e-2', entity('e-2', { attributes }));
+
+    const result = await applyMaintenanceGroups(context({ personDecided: true }), [mergeGroup()]);
+
+    expect(putKiRevision).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kiId: 'e-1',
+        document: expect.objectContaining({ content: 'Merged.' }),
+      })
+    );
+    expect(result.tombstoned).toEqual(['e-2']);
+    expect(result.rejected).toEqual([]);
+  });
+
   it('only plans on a dry run', async () => {
     const dryRun = new Map<string, PlannedWrite>();
 

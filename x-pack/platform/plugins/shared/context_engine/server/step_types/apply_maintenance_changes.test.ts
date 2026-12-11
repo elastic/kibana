@@ -12,6 +12,7 @@ import type { AiIndexService } from '../ai_indices/service';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { toMaintenanceItem } from '../maintenance/gather';
 import { createMaintenanceReader, type MaintenanceReader } from '../maintenance/reader';
+import type { ProposalsProvider } from '../proposals/provider';
 import type { SessionMemoryService } from '../session_memory/types';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
@@ -79,7 +80,8 @@ const changes = {
 };
 
 describe('getApplyMaintenanceChangesStepDefinition', () => {
-  const definition = (dreamingAvailable = true) =>
+  const telemetry = mockKiStepTelemetry();
+  const definition = (dreamingAvailable = true, proposalsProvider?: ProposalsProvider) =>
     getApplyMaintenanceChangesStepDefinition({
       getAiIndexService: () =>
         ({
@@ -89,7 +91,8 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       isDreamingAvailable: async () => dreamingAvailable,
       checkWritePrivilege: async () => true,
       getSessionMemoryService: async () => ({}) as SessionMemoryService,
-      ...mockKiStepTelemetry(),
+      getProposalsProvider: () => proposalsProvider,
+      ...telemetry,
     });
 
   beforeEach(() => {
@@ -247,6 +250,72 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         },
       ],
       rejected: [],
+    });
+  });
+
+  describe('with a proposals provider', () => {
+    const reviewAll = (input: Record<string, unknown> = {}) =>
+      createMockStepContext({
+        input: {
+          ai_index_id: 'support',
+          batch,
+          changes,
+          conflict_resolution: 'review_all',
+          ...input,
+        },
+        esClient: {},
+      });
+
+    it('puts a change left for a person up as a proposal', async () => {
+      const create = jest.fn().mockResolvedValue(true);
+      const context = reviewAll();
+
+      const { output } = await definition(true, { create }).handler(context);
+
+      expect(putKiRevision).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledWith({
+        spaceId: 'default',
+        request: context.contextManager.getFakeRequest(),
+        proposal: expect.objectContaining({
+          conversationId: 'context-engine:support',
+          title: 'Conflict: f-new / f-old',
+          actionWorkflowId: 'system-context-engine-action-resolve-review-item',
+          actionInput: expect.objectContaining({
+            ai_index_id: 'support',
+            kind: 'conflict',
+            winner_id: 'f-new',
+            loser_ids: ['f-old'],
+          }),
+          confidence: 'high',
+        }),
+      });
+      expect(output).toEqual(
+        expect.objectContaining({ review_items: [expect.objectContaining({ kind: 'conflict' })] })
+      );
+    });
+
+    it('proposes nothing when it only plans', async () => {
+      const create = jest.fn().mockResolvedValue(true);
+
+      await definition(true, { create }).handler(reviewAll({ plan_only: true }));
+
+      expect(create).not.toHaveBeenCalled();
+      expect(putKiRevision).not.toHaveBeenCalled();
+    });
+
+    it('still lists the change for review when the proposal cannot be created', async () => {
+      const create = jest.fn().mockRejectedValue(new Error('no manage_proposals privilege'));
+
+      const { output } = await definition(true, { create }).handler(reviewAll());
+
+      expect(telemetry.logger.warn).toHaveBeenCalledWith(
+        "Could not put the changes left for review in AI index 'support' up as proposals: no manage_proposals privilege"
+      );
+      expect(putKiRevision).not.toHaveBeenCalled();
+      expect(output).toEqual(
+        expect.objectContaining({ review_items: [expect.objectContaining({ kind: 'conflict' })] })
+      );
     });
   });
 

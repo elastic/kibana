@@ -21,6 +21,7 @@ const MANAGED_WORKFLOW_STEP_IDS = [
   'context-engine.applyDreamRelationships',
   'context-engine.getDreamingCursor',
   'context-engine.setDreamingCursor',
+  'context-engine.resolveReviewItem',
 ];
 
 const loadDefinitions = async () => {
