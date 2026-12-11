@@ -152,6 +152,7 @@ toc:
           - file: connectors-kibana/misp-action-type.md
           - file: connectors-kibana/mongodb-action-type.md
           - file: connectors-kibana/mysql-action-type.md
+          - file: connectors-kibana/netskope-action-type.md
           - file: connectors-kibana/new-relic-action-type.md
           - file: connectors-kibana/notion-action-type.md
           - file: connectors-kibana/okta-action-type.md
