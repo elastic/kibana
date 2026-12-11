@@ -85,6 +85,24 @@ export const OBSERVABLE_CREATED = i18n.translate('xpack.cases.caseView.observabl
   defaultMessage: 'Observable created',
 });
 
+export const OBSERVABLE_NOT_ADDED = i18n.translate('xpack.cases.caseView.observables.notAdded', {
+  defaultMessage: 'Observable not added',
+});
+
+export const OBSERVABLE_ALREADY_IN_CASE = i18n.translate(
+  'xpack.cases.caseView.observables.alreadyInCase',
+  {
+    defaultMessage: 'The case already has an observable of this type with this value.',
+  }
+);
+
+export const OBSERVABLE_OVER_LIMIT = (limit: number) =>
+  i18n.translate('xpack.cases.caseView.observables.overLimit', {
+    values: { limit },
+    defaultMessage:
+      'The case reached its limit of {limit, number} observables. Delete observables to make room for new ones.',
+  });
+
 export const OBSERVABLE_REMOVED = i18n.translate('xpack.cases.caseView.observables.removed', {
   defaultMessage: 'Observable removed',
 });
