@@ -143,4 +143,5 @@ export {
   getAlertIdFromEpisode,
   INVESTIGATE_EPISODE_ACTION_ID,
 } from './episode_actions/investigate_episode_action';
+export { OPEN_IN_APM_EPISODE_ACTION_ID } from './episode_actions/open_in_apm';
 export { VIEW_V1_ALERT_IN_APP_ACTION_ID } from './episode_actions/view_in_app';
