@@ -246,11 +246,11 @@ describe('template-specific ES|QL queries', () => {
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError',
-      errorGroupId: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
+      errorGroupId: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
     });
     expect(scoped.query.base).toContain('exception_type == "TypeError"');
     expect(scoped.query.base).toContain(
-      '| WHERE error_group == "aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475"'
+      '| WHERE error_group == "8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a"'
     );
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
   });

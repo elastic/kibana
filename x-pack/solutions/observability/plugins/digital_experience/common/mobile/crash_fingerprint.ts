@@ -56,6 +56,10 @@ export const CRASH_FRAME_RULES = {
   // (`index-DiwrgTda.js`, `vendor.3f9a1c2e.chunk.js`), and the line and column, which a minifier or a
   // rebuild moves. The hash has a digit or a capital in it, so that `-component` is a name. Few rules,
   // each reading every frame once: ES|QL runs each over every error of the range.
+  // The engines write different frames for one bug (Chrome qualifies a method as `Cart.price` and
+  // keeps native frames, Firefox names an anonymous callback `total/<`, Safari leaves out the caller
+  // of a tail call, and Chrome stops at 10 frames), so a bug is one group across the builds of an
+  // engine, and across engines only when its frames are plain functions.
   browserStack: [
     JAVASCRIPT_STACK_HEADER_RULE,
     // Chrome's `at fn (url)`, `at async fn (url)` and anonymous `at url` are `fn@url` and `@url`

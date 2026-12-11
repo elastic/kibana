@@ -7,6 +7,7 @@
 
 import { esql } from '@elastic/esql';
 import { jsErrorFingerprint } from './js_error_fingerprint';
+import { BROWSER_STACKS } from './js_error_fingerprint.real_stacks.test_helpers';
 import {
   EXPECTED_JS_ERROR_FINGERPRINTS,
   JS_ERROR_CASES,
@@ -32,7 +33,7 @@ describe('JS error fingerprint rules', () => {
     expect(jsErrorFramesOf(JS_ERROR_CASES.chromeBuildA)).toBe(
       [
         'submitTransfer@index.js',
-        'HTMLButtonElement.onClick@vendor.chunk.js',
+        'onClick@vendor.chunk.js',
         '@index.js',
         'loadPayees@app.min.js',
       ].join('\n')
@@ -43,10 +44,33 @@ describe('JS error fingerprint rules', () => {
     expect(fingerprintOf('chromeBuildA')).toBe(fingerprintOf('chromeBuildB'));
   });
 
-  it('groups a Firefox stack with the same bug in Chrome, whatever its message', () => {
+  it('groups a Firefox stack of plain functions with the same bug in Chrome, whatever its message', () => {
     expect(fingerprintOf('firefoxBuildA')).toBe(fingerprintOf('chromeBuildA'));
     expect(fingerprintOf('firefoxBuildB')).toBe(fingerprintOf('chromeBuildA'));
     expect(fingerprintOf('chromeOtherMessage')).toBe(fingerprintOf('chromeBuildA'));
+  });
+
+  describe('stacks as Chromium, Firefox and WebKit write them', () => {
+    const fingerprintOfStack = (stacktrace: string) =>
+      jsErrorFingerprintOf({ type: 'TypeError', message: 'm', stacktrace });
+
+    it.each(['chromium', 'firefox', 'webkit'] as const)(
+      'groups the bug of two builds in %s',
+      (engine) => {
+        const { buildA, buildB } = BROWSER_STACKS[engine];
+        expect(fingerprintOfStack(buildA)).toBe(fingerprintOfStack(buildB));
+      }
+    );
+
+    // Each engine writes its own frames: Chrome qualifies methods and keeps native frames, Firefox
+    // names an anonymous callback after its caller, and Safari leaves out a tail call's caller. A bug
+    // is one group in each engine, not across them.
+    it('gives each engine its own group', () => {
+      const fingerprints = new Set(
+        Object.values(BROWSER_STACKS).map(({ buildA }) => fingerprintOfStack(buildA))
+      );
+      expect(fingerprints.size).toBe(3);
+    });
   });
 
   it('splits another caller and another type', () => {

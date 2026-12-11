@@ -191,7 +191,7 @@ describe('CreateAlertFlyout', () => {
       serviceName: 'otel-shop',
       templateId: 'error_group_spike',
       errorType: 'TypeError',
-      errorGroupId: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
+      errorGroupId: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
     });
 
     fireEvent.click(screen.getByTestId('digitalExperienceAlertCreateSubmit'));
@@ -204,7 +204,7 @@ describe('CreateAlertFlyout', () => {
         params: {
           body: expect.objectContaining({
             errorType: 'TypeError',
-            errorGroupId: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
+            errorGroupId: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
           }),
         },
       })

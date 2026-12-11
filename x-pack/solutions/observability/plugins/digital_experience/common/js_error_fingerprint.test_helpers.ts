@@ -49,7 +49,7 @@ const chromeStack = ({
   [
     `${TYPE_ERROR}: ${MESSAGE}`,
     `    at ${caller} (https://shop.example.com/assets/index-${hash}.js:1:${column})`,
-    `    at HTMLButtonElement.onClick (https://shop.example.com/assets/vendor.${vendorHash}.chunk.js?v=${version}:1:20117)`,
+    `    at onClick (https://shop.example.com/assets/vendor.${vendorHash}.chunk.js?v=${version}:1:20117)`,
     `    at https://shop.example.com/assets/index-${hash}.js:1:${column + 100}`,
     `    at async loadPayees (https://cdn.example.com/${version}/app.min.js#main:2:3)`,
   ].join('\n');
@@ -70,7 +70,7 @@ const firefoxStack = ({
 }): string =>
   [
     `${caller}@https://shop.example.com/assets/index-${hash}.js:1:${column}`,
-    `HTMLButtonElement.onClick@https://shop.example.com/assets/vendor.${vendorHash}.chunk.js?v=${version}:1:20117`,
+    `onClick@https://shop.example.com/assets/vendor.${vendorHash}.chunk.js?v=${version}:1:20117`,
     `@https://shop.example.com/assets/index-${hash}.js:1:${column + 100}`,
     `async*loadPayees@https://cdn.example.com/${version}/app.min.js#main:2:3`,
   ].join('\n');
@@ -140,14 +140,14 @@ export const JS_ERROR_CASES = {
 
 /** The fingerprints ES|QL computes for `JS_ERROR_CASES`, checked against Elasticsearch. */
 export const EXPECTED_JS_ERROR_FINGERPRINTS: Record<keyof typeof JS_ERROR_CASES, string> = {
-  chromeBuildA: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
-  chromeBuildB: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
-  firefoxBuildA: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
-  firefoxBuildB: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
-  firefoxTrailingNewline: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
-  chromeOtherCaller: 'fe35b55ffe3bf254158f04fd8b8813ad1b8aa3f28fa093bf8cc2252ec20892f2',
-  chromeOtherType: 'b27181e9871716f6115daedaf9d0bbc9c7807530bc0b2502e7c2df846d13e94a',
-  chromeOtherMessage: 'aa8b07eb722eaa3db5c9c6f9d586f266d15f35ab3111be58d2a4b6afa94d2475',
+  chromeBuildA: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+  chromeBuildB: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+  firefoxBuildA: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+  firefoxBuildB: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+  firefoxTrailingNewline: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
+  chromeOtherCaller: '83d30a23b24c7bbfc3f95247c7c6e160ea88ae54f7fa35e979bc069cb818fa79',
+  chromeOtherType: '9992030b8fdcd05864f6048dc544f6cfe7963cf3a3c7234ac969c9032a8e099b',
+  chromeOtherMessage: '8924321a030c0340c44004e0a781b3f1a03b6812c68d1ff6f2f8cf65c887a61a',
   safariNative: '96d406012a700856bdc643d374e4d5046d9a08e3fe99f91cbb6dc383868368ab',
   chromeNative: '2ab6b321de759f940aa4960da564e69d0fe33f8dafac22f31e7df7bff3f11a4e',
   viteDevelopment: '51c9c316b9c028adfe2fd4ce916fb82d54a328b18b4e19eb0b625ad6f65e783c',
