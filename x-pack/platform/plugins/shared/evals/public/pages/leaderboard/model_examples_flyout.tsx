@@ -43,6 +43,7 @@ export interface ExamplesTarget {
 }
 
 const ALL_DATASETS = '';
+const ALL_EVALUATORS = '';
 
 const suiteEvaluators = (evaluators: LeaderboardEvaluator[], suiteId: string) =>
   evaluators
@@ -95,7 +96,7 @@ export const ModelExamplesFlyout: React.FC<{
   const titleId = useGeneratedHtmlId();
   const [suiteId, setSuiteId] = useState(target.suiteId);
   const [datasetId, setDatasetId] = useState(target.datasetId ?? ALL_DATASETS);
-  const [evaluatorChoice, setEvaluatorChoice] = useState(target.evaluatorName);
+  const [evaluatorChoice, setEvaluatorChoice] = useState(target.evaluatorName ?? ALL_EVALUATORS);
   const suiteDatasets = datasets.filter((dataset) => dataset.suiteId === suiteId);
 
   const { data, isFetching, error } = useLeaderboardExamples({
@@ -116,33 +117,35 @@ export const ModelExamplesFlyout: React.FC<{
       ? options
       : options.filter(({ evaluatorName }) => scored.has(evaluatorName));
   }, [evaluators, suiteId, examples]);
-  const evaluator =
-    evaluatorOptions.find(({ evaluatorName }) => evaluatorName === evaluatorChoice) ??
-    evaluatorOptions[0];
+  const chosen = evaluatorOptions.find(({ evaluatorName }) => evaluatorName === evaluatorChoice);
+  // A chosen evaluator that no longer scores the examples shown falls back to all of them.
+  const shownEvaluators = chosen ? [chosen] : evaluatorOptions;
   const failing = examples.filter(({ failedRuns }) => failedRuns > 0).length;
 
   const columns: Array<EuiBasicTableColumn<LeaderboardExample>> = [
-    {
-      field: 'datasetName',
-      name: i18n.EXAMPLES_DATASET_LABEL,
-      sortable: true,
-      truncateText: true,
-    },
+    ...(datasetId === ALL_DATASETS
+      ? [
+          {
+            field: 'datasetName',
+            name: i18n.EXAMPLES_DATASET_LABEL,
+            sortable: true,
+            truncateText: true,
+          },
+        ]
+      : []),
     {
       field: 'exampleId',
       name: i18n.EXAMPLES_COLUMN_EXAMPLE,
       sortable: true,
       truncateText: true,
     },
-    {
-      name: evaluator?.evaluatorName ?? i18n.EXAMPLES_EVALUATOR_LABEL,
+    ...shownEvaluators.map((evaluator): EuiBasicTableColumn<LeaderboardExample> => ({
+      name: evaluator.evaluatorName,
       align: 'right',
-      sortable: (example) => getScore(example, evaluator?.evaluatorName) ?? -Infinity,
+      sortable: (example) => getScore(example, evaluator.evaluatorName) ?? -Infinity,
       render: (example: LeaderboardExample) =>
-        evaluator
-          ? formatValue(getEvaluatorFormat(evaluator), getScore(example, evaluator.evaluatorName))
-          : '—',
-    },
+        formatValue(getEvaluatorFormat(evaluator), getScore(example, evaluator.evaluatorName)),
+    })),
     {
       name: i18n.EXAMPLES_COLUMN_RUNS,
       align: 'right',
@@ -193,7 +196,7 @@ export const ModelExamplesFlyout: React.FC<{
                 onChange={(event) => {
                   setSuiteId(event.target.value);
                   setDatasetId(ALL_DATASETS);
-                  setEvaluatorChoice(undefined);
+                  setEvaluatorChoice(ALL_EVALUATORS);
                 }}
               />
             </EuiFlexItem>
@@ -219,11 +222,14 @@ export const ModelExamplesFlyout: React.FC<{
               compressed
               prepend={i18n.EXAMPLES_EVALUATOR_LABEL}
               aria-label={i18n.EXAMPLES_EVALUATOR_LABEL}
-              options={evaluatorOptions.map(({ evaluatorName }) => ({
-                value: evaluatorName,
-                text: evaluatorName,
-              }))}
-              value={evaluator?.evaluatorName}
+              options={[
+                { value: ALL_EVALUATORS, text: i18n.EXAMPLES_ALL_EVALUATORS },
+                ...evaluatorOptions.map(({ evaluatorName }) => ({
+                  value: evaluatorName,
+                  text: evaluatorName,
+                })),
+              ]}
+              value={chosen?.evaluatorName ?? ALL_EVALUATORS}
               onChange={(event) => setEvaluatorChoice(event.target.value)}
             />
           </EuiFlexItem>
@@ -258,6 +264,7 @@ export const ModelExamplesFlyout: React.FC<{
               items={examples}
               itemId={({ datasetId: dataset, exampleId }) => `${dataset}|${exampleId}`}
               columns={columns}
+              tableLayout="auto"
               loading={isFetching}
               noItemsMessage={isFetching ? undefined : i18n.EXAMPLES_EMPTY}
               pagination={{ pageSizeOptions: [25, 50, 100], initialPageSize: 25 }}
