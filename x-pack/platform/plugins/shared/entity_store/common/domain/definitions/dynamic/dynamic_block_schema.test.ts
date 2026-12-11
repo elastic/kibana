@@ -6,7 +6,7 @@
  */
 
 import {
-  DYNAMIC_CATEGORIES,
+  DEFINITION_CATEGORIES,
   MAX_ATTRIBUTE_NAME_LENGTH,
   MAX_ATTRIBUTES_PER_SOURCE,
   MAX_DEFAULT_COLUMNS,
@@ -350,7 +350,7 @@ describe('dynamicBlockSchema', () => {
       expect(dynamicBlockSchema.safeParse({ sources: [source()] }).data?.category).toBeUndefined();
     });
 
-    it.each(DYNAMIC_CATEGORIES)('accepts "%s"', (category) => {
+    it.each(DEFINITION_CATEGORIES)('accepts "%s"', (category) => {
       expect(withCategory(category).data?.category).toBe(category);
     });
 

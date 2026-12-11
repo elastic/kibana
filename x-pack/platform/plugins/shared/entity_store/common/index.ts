@@ -154,7 +154,7 @@ export type {
   DynamicSource,
 } from './domain/definitions/dynamic';
 export {
-  DYNAMIC_CATEGORIES,
+  DEFINITION_CATEGORIES,
   MAX_FIELD_PATH_LENGTH,
   METRIC_AGGS,
   METRIC_UNITS,

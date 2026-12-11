@@ -39,7 +39,7 @@ The rule is implemented in `dynamic_definition_rules.ts` and shares one helper w
 
 ## Category
 
-`category`: the family the inventory groups the type under, one of `hosts` or `kubernetes` (`DYNAMIC_CATEGORIES`). Optional and presentation only, like `defaultColumns`: the generator never reads it, and the inventory's `types` response returns it as declared and leaves it out when the definition does.
+`category`: the family the inventory groups the type under, one of `hosts` or `kubernetes` (`DEFINITION_CATEGORIES`). Optional and presentation only, like `defaultColumns`: the generator never reads it, and the inventory's `types` response returns it as declared and leaves it out when the definition does.
 
 ```ts
 dynamic: {
