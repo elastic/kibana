@@ -38,8 +38,9 @@ import type { PersistedScoreLike } from '../src/longmemeval/run_checks';
  */
 const RUN_ID = Date.now().toString(36);
 const QUESTION_IDS = resolveSelectedIds(DREAMING_EVENTS_QUESTION_IDS);
+/** Per attempt, so a question that is run again still fits. */
 const MINUTES_PER_QUESTION = 8;
-const TEST_TIMEOUT_MS = (QUESTION_IDS.length * MINUTES_PER_QUESTION + 10) * 60_000;
+const TEST_TIMEOUT_MS = (QUESTION_IDS.length * MINUTES_PER_QUESTION * MAX_ATTEMPTS + 10) * 60_000;
 const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
 const SCORE_READ_BACK_ATTEMPTS = 12;
 const SCORE_READ_BACK_INTERVAL_MS = 5_000;

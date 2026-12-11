@@ -119,7 +119,7 @@
       "configPath": "x-pack/platform/packages/shared/context-engine/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events.playwright.config.ts",
       "serverConfigSet": "evals_agent_builder",
       "defaultJudge": "eis-zai-glm-5-2",
-      "description": "Spike: ten LongMemEval-S histories, each saved as session events, dreamed with a real model and asked its question, scoring the dates, the answer and the cost (search-team#17382).",
+      "description": "Ten LongMemEval-S histories, each saved as session events, dreamed with a real model and asked its question, scoring the answer and what dreaming and answering cost (search-team#17382).",
       "tags": [
         "platform",
         "context-engine",
@@ -127,7 +127,11 @@
       ],
       "ciLabels": [
         "evals:memory-longmemeval-dreaming-events"
-      ]
+      ],
+      "weeklyEisModelGroups": [
+        "eis/anthropic-claude-5.5-sonnet"
+      ],
+      "stepTimeoutInMinutes": 200
     },
     {
       "id": "ml",
