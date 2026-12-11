@@ -53,6 +53,27 @@ describe('loadSessionTranscripts step', () => {
     });
   });
 
+  it('returns the id, update time and permissions of each transcript apart from its text', async () => {
+    const permissions = { kibana: { privileges: [{ space: 'team-a' }] } };
+    const memory = {
+      id: 'session:s/t',
+      type: 'session.turn',
+      title: 'A round',
+      content: 'User: hello',
+      updated_at: '2026-11-12T08:00:00.000Z',
+      attributes: { 'session.id': 's' },
+      permissions,
+    };
+    jest.mocked(loadSessionTranscripts).mockResolvedValue([memory]);
+
+    await expect(run()).resolves.toEqual({
+      output: {
+        memories: [memory],
+        memory_refs: [{ id: 'session:s/t', updated_at: '2026-11-12T08:00:00.000Z', permissions }],
+      },
+    });
+  });
+
   it('uses the batch budget it is given', async () => {
     await run({ ...input, batch_tokens: 200 });
 
@@ -64,7 +85,7 @@ describe('loadSessionTranscripts step', () => {
   it('loads nothing while memory is off', async () => {
     memoryEnabled = false;
 
-    await expect(run()).resolves.toEqual({ output: { memories: [] } });
+    await expect(run()).resolves.toEqual({ output: { memories: [], memory_refs: [] } });
     expect(loadSessionTranscripts).not.toHaveBeenCalled();
   });
 

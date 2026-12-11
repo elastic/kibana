@@ -35,3 +35,22 @@ export const dreamingMemorySchema = lazySchema(() =>
 );
 
 export type DreamingMemory = z.infer<typeof dreamingMemorySchema>;
+
+/** What `applyDreamChanges` reads of a memory the model was shown: everything but its text. */
+export const dreamingMemoryReferenceSchema = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    updated_at: z.string(),
+    permissions: z.object({
+      kibana: z.object({ privileges: z.array(z.object({ space: z.string() })) }),
+    }),
+  })
+);
+
+export type DreamingMemoryReference = z.infer<typeof dreamingMemoryReferenceSchema>;
+
+export const toDreamingMemoryReference = ({
+  id,
+  updated_at: updatedAt,
+  permissions,
+}: DreamingMemory): DreamingMemoryReference => ({ id, updated_at: updatedAt, permissions });
