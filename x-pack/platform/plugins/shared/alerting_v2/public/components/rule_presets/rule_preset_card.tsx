@@ -6,7 +6,16 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiCard, EuiCode, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiSpacer, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiCard,
+  EuiCode,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 

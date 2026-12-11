@@ -702,8 +702,7 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps<Thresh
                           const fieldType = nextField ? fieldMap[nextField]?.type : undefined;
                           updateStat(idx, {
                             field: nextField,
-                            cast:
-                              fieldType === 'histogram' ? 'exponential_histogram' : undefined,
+                            cast: fieldType === 'histogram' ? 'exponential_histogram' : undefined,
                           });
                         }}
                         placeholder={i18n.translate(

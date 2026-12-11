@@ -95,8 +95,7 @@ const TEMPLATE_TITLE = i18n.translate('xpack.alertingV2.ruleCreateOptionsPanel.t
 const TEMPLATE_DESCRIPTION = i18n.translate(
   'xpack.alertingV2.ruleCreateOptionsPanel.templateDescription',
   {
-    defaultMessage:
-      'Ready-made rules with your space settings pre-filled. Edit before saving.',
+    defaultMessage: 'Ready-made rules with your space settings pre-filled. Edit before saving.',
   }
 );
 const TEMPLATE_BACK_LABEL = i18n.translate(

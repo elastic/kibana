@@ -164,15 +164,13 @@ export class RuleTemplatesClient {
       });
 
       const providerIds = new Set(matchedProviders.map(({ id }) => id));
-      const soItems = res.saved_objects
-        .slice(soStart, soStart + soNeeded)
-        .flatMap((so) => {
-          if (providerIds.has(so.id)) {
-            return [];
-          }
-          const item = this.tryTransformRuleTemplate(so.id, so.attributes);
-          return item ? [item] : [];
-        });
+      const soItems = res.saved_objects.slice(soStart, soStart + soNeeded).flatMap((so) => {
+        if (providerIds.has(so.id)) {
+          return [];
+        }
+        const item = this.tryTransformRuleTemplate(so.id, so.attributes);
+        return item ? [item] : [];
+      });
 
       items = [...pageProviders, ...soItems];
       total = matchedProviders.length + res.total;
