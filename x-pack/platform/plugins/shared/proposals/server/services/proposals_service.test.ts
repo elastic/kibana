@@ -2295,7 +2295,11 @@ describe('ProposalsService', () => {
       conversationExists.mockResolvedValue(false);
 
       await expect(
-        service.clone({ id: 'proposal-1', executionError: 'rule API rejected it' }, SPACE_ID, request)
+        service.clone(
+          { id: 'proposal-1', executionError: 'rule API rejected it' },
+          SPACE_ID,
+          request
+        )
       ).rejects.toThrow(/conversation was deleted.*rule API rejected it/);
 
       expect(storage.index).not.toHaveBeenCalled();
