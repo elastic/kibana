@@ -27,7 +27,7 @@ import type {
   OptionsListRequestBody,
   OptionsListResponse,
 } from '../../common/options_list/types';
-import { esqlColumnValuesToOptionsListResponse } from './options_list_esql_response';
+import { esqlColumnValuesToOptionsListResponse } from '../../common/options_list/options_list_esql_response';
 import { getValidationAggregationBuilder } from './options_list_validation_queries';
 import { getSuggestionAggregationBuilder } from './suggestion_queries';
 
