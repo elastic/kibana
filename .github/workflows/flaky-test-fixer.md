@@ -59,6 +59,9 @@ engine:
   version: '2.1.317'
   model: claude-opus-5-5
   max-turns: 200
+  # Claude Code tells the agent to end PR descriptions with a "Generated with Claude Code" line;
+  # gh-aw already adds its own footer, so drop it. Commit trailers are left alone.
+  args: ['--settings', '{"attribution":{"pr":""}}']
   env:
     BUILDKITE_API_TOKEN: ${{ steps.buildkite_auth.outputs.token }}
     ANTHROPIC_BASE_URL: https://llm.idea.elastichosting.ai/anthropic
