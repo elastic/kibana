@@ -348,6 +348,11 @@ export interface SessionsStatus {
   summarizedUntil: string | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
+  /**
+   * When a run last wrote a session summary, or `null` before any did. The app lists the sessions
+   * again when it changes, rather than on every run, most of which write none.
+   */
+  lastWriteAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
   /**
@@ -473,6 +478,13 @@ export interface SessionSummary {
   exitPage: string | null;
   journey: string[];
   environment: string | null;
+  /**
+   * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
+   * events and replay are read from there.
+   */
+  cluster: string | null;
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibanaUrl: string | null;
   user: string | null;
   userAgent: SessionUserAgent;
   geo: SessionGeo;

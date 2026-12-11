@@ -51,6 +51,12 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   RESET_SESSIONS_SETTINGS: 'resetSessionsSettings',
   /** The user closes the session summaries settings without saving. */
   CANCEL_SESSIONS_SETTINGS: 'cancelSessionsSettings',
+  /** The user opens the remote clusters settings. */
+  OPEN_REMOTE_CLUSTERS_SETTINGS: 'openRemoteClustersSettings',
+  /** The user saves the remote clusters settings. */
+  SAVE_REMOTE_CLUSTERS_SETTINGS: 'saveRemoteClustersSettings',
+  /** The user closes the remote clusters settings without saving. */
+  CANCEL_REMOTE_CLUSTERS_SETTINGS: 'cancelRemoteClustersSettings',
   /** The user opens the sessions list narrowed to what they clicked, e.g. a browser. */
   VIEW_SESSIONS: 'viewSessions',
   /** The user opens the full list behind a summary, e.g. every error from the Overview. */
@@ -111,6 +117,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_CONNECTOR: 'createConnector',
   /** The user opens the Create alert flyout from a page's header. */
   CREATE_ALERT: 'createAlert',
+  /** The user opens the Create SLO flyout from a page's header. */
+  CREATE_SLO: 'createSlo',
+  /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
+  OPEN_SLO_EDITOR: 'openSloEditor',
 } as const;
 
 /*
@@ -149,6 +159,12 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
   RETRY: 'applicationsRetry',
   SHOW_ALL_ENVIRONMENTS: 'showAllEnvironments',
   ENABLE_SESSIONS: 'applicationsEnableSessions',
+} as const;
+
+export const SLOS_EBT_ELEMENTS = {
+  CHIP_BREACH_LINK: 'sloChipBreachLink',
+  CHIP_CREATE: 'sloChipCreate',
+  EDIT_IN_SLO_EDITOR: 'sloEditInEditor',
 } as const;
 
 export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
@@ -266,4 +282,11 @@ export const SESSIONS_EBT_ELEMENTS = {
   SETTINGS_FREQUENCY: 'sessionsSettingsFrequency',
   SETTINGS_CONCURRENCY: 'sessionsSettingsConcurrency',
   SETTINGS_RETRY: 'sessionsSettingsRetry',
+} as const;
+
+/** The elements of the remote clusters settings. */
+export const REMOTE_CLUSTERS_EBT_ELEMENTS = {
+  SETTINGS_SAVE: 'remoteClustersSettingsSave',
+  SETTINGS_CANCEL: 'remoteClustersSettingsCancel',
+  SETTINGS_RETRY: 'remoteClustersSettingsRetry',
 } as const;

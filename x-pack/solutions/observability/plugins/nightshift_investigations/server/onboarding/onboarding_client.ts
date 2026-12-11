@@ -115,11 +115,9 @@ const toExecutionResponse = (
 export const createOnboardingClient = ({
   getDeps,
   logger,
-  ensureFailureSweep,
 }: {
   getDeps: () => OnboardingClientDeps;
   logger: Logger;
-  ensureFailureSweep?: (request: KibanaRequest, spaceId: string) => Promise<void>;
 }): OnboardingClient => {
   const getSpaceId = (request: KibanaRequest): string =>
     getDeps().spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
@@ -215,7 +213,6 @@ export const createOnboardingClient = ({
       if (assistantEnabled) {
         await installAssistantAgent({ agentBuilder, spaceId, availability: agentAvailability });
       }
-      await ensureFailureSweep?.(request, spaceId);
       logger.info(`Enabled nightshift in space "${spaceId}": investigation agent installed`);
 
       try {

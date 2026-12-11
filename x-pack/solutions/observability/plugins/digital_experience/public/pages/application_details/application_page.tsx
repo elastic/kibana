@@ -37,11 +37,14 @@ import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../..
 import { AlertsTab } from '../alerts/alerts_tab';
 import type { CreateAlertPrefill } from '../alerts/create_alert_context';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
+import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import {
   useSessionsAlertFilters,
   type SessionsAlertFilters,
@@ -235,6 +238,7 @@ function WebApplicationPage({
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const sessionsSettings = useSessionsSettingsMenu({
     enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
   });
@@ -255,6 +259,9 @@ function WebApplicationPage({
           ...getTabAlertPrefill(selectedTab, filters, sessionsAlertFilters),
         }
       : undefined
+  );
+  const createSloMenuItem = useCreateSloMenuItem(
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab ? { serviceName } : undefined
   );
   useEffect(() => {
     if (isUnsupportedTab) {
@@ -328,6 +335,10 @@ function WebApplicationPage({
   };
 
   const getMenu = (): AppHeaderMenu | undefined => {
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    const settingsItems = [remoteClustersSettings.menuItem, sessionsSettings.menuItem].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
     if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
       return {
         items: [
@@ -342,11 +353,12 @@ function WebApplicationPage({
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
           ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+          ...(createSloMenuItem ? [createSloMenuItem] : []),
+          ...settingsItems,
         ],
       };
     }
-    // The settings serve every application, so they're in the menu rather than on the tab.
-    const items = [createAlertMenuItem, sessionsSettings.menuItem].filter(
+    const items = [createAlertMenuItem, createSloMenuItem, ...settingsItems].filter(
       (item): item is NonNullable<typeof item> => item !== undefined
     );
     return items.length > 0 ? { items } : undefined;
@@ -367,8 +379,10 @@ function WebApplicationPage({
           'data-test-subj': `digitalExperienceTab-${id}`,
         }))}
       />
+      {!isUnsupportedTab && <RemoteClustersCallout inPageSection />}
       {renderTab()}
       {sessionsSettings.flyout}
+      {remoteClustersSettings.flyout}
     </>
   );
 }

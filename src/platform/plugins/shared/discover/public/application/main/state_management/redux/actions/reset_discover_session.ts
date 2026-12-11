@@ -34,10 +34,13 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
     {
       updatedDiscoverSession,
       nextSelectedTabId,
+      invalidateAllTabs,
     }:
       | {
           updatedDiscoverSession?: DiscoverSession;
           nextSelectedTabId?: string;
+          /** Treats every tab as changed, for an updated session that wasn't saved from the current tab state. */
+          invalidateAllTabs?: boolean;
         }
       | undefined = {},
     { dispatch, getState, extra: { services, runtimeStateManager, searchSessionManager } }
@@ -51,7 +54,13 @@ export const resetDiscoverSession = createInternalStateAsyncThunk(
 
     // If an updated session is provided, we know it has just been saved and all tab state is up to date.
     // Otherwise we're resetting the current session, and need to detect changes to mark tabs for refetch.
-    const unsavedTabIds = updatedDiscoverSession ? [] : state.tabs.unsavedIds;
+    // A session that changed on the server (e.g. restored from its history) may differ in any tab,
+    // so every tab is invalidated and the cache of tabs that aren't selected is dropped.
+    const unsavedTabIds = invalidateAllTabs
+      ? discoverSession.tabs.map(({ id }) => id)
+      : updatedDiscoverSession
+        ? []
+        : state.tabs.unsavedIds;
     const selectedTabId = nextSelectedTabId ?? state.tabs.unsafeCurrentId;
     const reinitializedTabIds: string[] = [];
 
