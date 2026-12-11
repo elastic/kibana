@@ -6,11 +6,13 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelNetwork } from './get_otel_network';
 
 const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
 const PARAMS = {
+  indices: LOCAL_INDICES,
   serviceName: 'shop',
   start: 10,
   end: 20,

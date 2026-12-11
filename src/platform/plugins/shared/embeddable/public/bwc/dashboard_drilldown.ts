@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Reference } from '@kbn/content-management-utils/src/types';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { DrilldownState } from '../../server';
 
 export function transformDashboardDrilldown(
   urlState: DrilldownState & { dashboardRefName?: string },
-  references?: Reference[]
+  references?: SavedObjectReference[]
 ) {
   if (!urlState.dashboardRefName) {
     return urlState;
