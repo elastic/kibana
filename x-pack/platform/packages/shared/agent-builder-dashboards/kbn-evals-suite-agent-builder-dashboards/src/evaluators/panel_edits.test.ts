@@ -190,6 +190,105 @@ describe('dashboard panel edits evaluator', () => {
       expect(result.score).toBe(0);
       expect(result.explanation).toContain('is a metric, not a data_table with decorated columns');
     });
+
+    it('matches columns the edit renamed by the field or expression behind them', async () => {
+      const renamed = ({ url = false, requests = false }) =>
+        editPanel('top-urls', (panel) => ({
+          ...panel,
+          config: {
+            ...panel.config,
+            data_source: {
+              type: 'esql',
+              query:
+                'FROM kibana_sample_data_logs | STATS `Request Count` = COUNT() BY url = url.keyword | SORT `Request Count` DESC',
+            },
+            rows: [{ column: 'url', ...(url ? badge : {}) }],
+            metrics: [{ column: 'Request Count', ...(requests ? badge : {}) }],
+          },
+        }));
+      const both: PanelEditGold = { ...gold, decoratedTableColumns: ['url.keyword', 'Requests'] };
+
+      expect((await evaluateEdits([gold], renamed({ requests: true }))).score).toBe(1);
+      expect((await evaluateEdits([both], renamed({ url: true, requests: true }))).score).toBe(1);
+      const wrongColumn = await evaluateEdits([gold], renamed({ url: true }));
+      expect(wrongColumn.score).toBe(0);
+      expect(wrongColumn.explanation).toContain('decorates [url], asked for [Requests]');
+    });
+
+    it('compares the columns as sets, so a repeated asked name stands for one column', async () => {
+      const repeated: PanelEditGold = { ...gold, decoratedTableColumns: ['Requests', 'Requests'] };
+
+      expect((await evaluateEdits([repeated], decorateTopUrls({ requests: true }))).score).toBe(1);
+      expect(
+        (await evaluateEdits([repeated], decorateTopUrls({ url: true, requests: true }))).score
+      ).toBe(0);
+    });
+
+    describe('after an edit that regenerates the query', () => {
+      const regenerate = (
+        id: string,
+        query: string,
+        columns: { rows: Array<Record<string, unknown>>; metrics: Array<Record<string, unknown>> }
+      ) =>
+        editPanel(id, (panel) => ({
+          ...panel,
+          config: { ...panel.config, data_source: { type: 'esql', query }, ...columns },
+        }));
+
+      it('matches a column that keeps its asked name, whatever it now computes', async () => {
+        // The renamed `url` keeps the names from matching as a whole.
+        const result = await evaluateEdits(
+          [{ ...gold, decoratedTableColumns: ['url.keyword', 'Requests'] }],
+          regenerate(
+            'top-urls',
+            'FROM kibana_sample_data_logs | STATS Requests = COUNT(url.keyword) BY url = url.keyword',
+            { rows: [{ column: 'url', ...badge }], metrics: [{ column: 'Requests', ...badge }] }
+          )
+        );
+        expect(result.score).toBe(1);
+      });
+
+      it('keeps a filtered measure apart from the unfiltered one it counts like', async () => {
+        const result = await evaluateEdits(
+          [gold],
+          regenerate(
+            'top-urls',
+            'FROM kibana_sample_data_logs | STATS Requests = COUNT(*), Errors = COUNT(*) WHERE response.keyword >= "400" BY url.keyword',
+            {
+              rows: [{ column: 'url.keyword' }],
+              metrics: [{ column: 'Requests' }, { column: 'Errors', ...badge }],
+            }
+          )
+        );
+        expect(result.score).toBe(0);
+        expect(result.explanation).toContain('decorates [Errors], asked for [Requests]');
+      });
+
+      it('pairs each asked column with its own decorated column', async () => {
+        // Both measures count every row, so each one matches an asked `Requests`.
+        const twoCounts = regenerate(
+          'top-urls',
+          'FROM kibana_sample_data_logs | STATS Requests = COUNT(*), Hits = COUNT() BY url.keyword',
+          {
+            rows: [{ column: 'url.keyword' }],
+            metrics: [
+              { column: 'Requests', ...badge },
+              { column: 'Hits', ...badge },
+            ],
+          }
+        );
+
+        const groupLeftPlain = await evaluateEdits(
+          [{ ...gold, decoratedTableColumns: ['url.keyword', 'Requests'] }],
+          twoCounts
+        );
+        expect(groupLeftPlain.score).toBe(0);
+        expect(groupLeftPlain.explanation).toContain(
+          'decorates [Requests, Hits], asked for [url.keyword, Requests]'
+        );
+        expect((await evaluateEdits([gold], twoCounts)).score).toBe(0);
+      });
+    });
   });
 
   describe('color', () => {

@@ -6,9 +6,10 @@
  */
 
 import chroma from 'chroma-js';
-import { compact } from 'lodash';
+import { compact, uniq } from 'lodash';
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
+import { columnsReferToSameExpression } from '@kbn/evals-suite-agent-builder-visualizations';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-common';
 import { matchConfig } from '../config_gold';
@@ -18,6 +19,7 @@ import {
   getLeafPanels,
   getPanelContainers,
   getPanelKind,
+  getPanelQueries,
   isRecord,
 } from '../dashboard_panels';
 import { hasWrittenDashboard } from '../extract_dashboard';
@@ -262,18 +264,38 @@ const BULLET_ITEM = /^\s*[-*+]\s+\S/;
 const countBulletItems = (content: string): number =>
   content.split('\n').filter((line) => BULLET_ITEM.test(line)).length;
 
-/** Why the panel is not a data table decorating exactly the `asked` columns, if it is not. */
+/**
+ * Why the panel is not a data table decorating exactly the `asked` columns, if it is not.
+ * A column matches an asked one by name, else as the visualization suite matches columns,
+ * because an edit that regenerates the query may rename them: decorated names through the
+ * panel's query, asked names through the seed panel's query when there is one.
+ */
 const getTableDecorationMismatch = (
   panel: AttachmentPanel,
-  asked: readonly string[]
+  asked: readonly string[],
+  seed: AttachmentPanel | undefined
 ): string | undefined => {
   const decorated = getDecoratedTableColumns(panel)?.map(({ name }) => name);
   if (!decorated) {
     return `is a ${getPanelKind(panel)}, not a data_table with decorated columns`;
   }
-  return decorated.length === asked.length && asked.every((column) => decorated.includes(column))
-    ? undefined
-    : `decorates [${decorated.join(', ')}], asked for [${asked.join(', ')}]`;
+  const mismatch = `decorates [${decorated.join(', ')}], asked for [${asked.join(', ')}]`;
+  const askedColumns = uniq(asked);
+  if (decorated.length !== askedColumns.length) {
+    return mismatch;
+  }
+  // Exactly the asked names, so no query needs parsing.
+  if (askedColumns.every((askedColumn) => decorated.includes(askedColumn))) {
+    return undefined;
+  }
+  const [query = ''] = getPanelQueries(panel);
+  const [askedQuery = query] = seed ? getPanelQueries(seed) : [];
+  const isAsked = (column: string, askedColumn: string): boolean =>
+    column === askedColumn || columnsReferToSameExpression(askedColumn, askedQuery, column, query);
+  const matches =
+    decorated.every((column) => askedColumns.some((askedColumn) => isAsked(column, askedColumn))) &&
+    askedColumns.every((askedColumn) => decorated.some((column) => isAsked(column, askedColumn)));
+  return matches ? undefined : mismatch;
 };
 
 /** The panel as config gold sees it: a Vega spec parsed into an object. */
@@ -281,6 +303,15 @@ const toMatchedPanel = ({ type, config }: AttachmentPanel): Record<string, unkno
   type,
   config: type === VEGA_EMBEDDABLE_TYPE ? { ...config, spec: parseVegaSpec(config.spec) } : config,
 });
+
+/** The seed panel a gold names by id, as it was before the edit; none for an added panel. */
+const getSeedPanel = (
+  item: LayoutItem,
+  before: DashboardAttachmentData | undefined
+): AttachmentPanel | undefined =>
+  typeof item === 'string' && before
+    ? getLeafPanels(before).find(({ id }) => id === item)
+    : undefined;
 
 /** A seed panel by id, or the first panel of the kind, in reading order, that the seed lacks. */
 const resolvePanel = (
@@ -335,7 +366,7 @@ const checkPanelEdit = (
       ? `spec draws no ${vegaMark} mark`
       : undefined,
     decoratedTableColumns !== undefined
-      ? getTableDecorationMismatch(panel, decoratedTableColumns)
+      ? getTableDecorationMismatch(panel, decoratedTableColumns, getSeedPanel(item, before))
       : undefined,
   ]);
 
@@ -351,7 +382,7 @@ const checkPanelEdit = (
  * panel the prompt adds, ends up as the gold describes it: the listed `type`
  * and `config` values, subset-matched as the visualization suite matches its
  * config gold, plus a requested color hue (in a Vega spec too), markdown
- * bullet list or terms, Vega mark type, or the exact table columns it
+ * bullet list or terms, Vega mark type, or the set of table columns it
  * decorates. Whether the rest of the layout held is scored by Dashboard
  * Layout Edit.
  */

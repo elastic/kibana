@@ -126,8 +126,12 @@ export interface PanelEditGold {
   /** The Vega spec draws a mark of this type (`rect` for a heatmap), in any view or layer. */
   vegaMark?: string;
   /**
-   * The columns of a data table the prompt asks to decorate (`apply_color_to`), by exact name;
-   * every other column stays plain, and any other panel kind fails. For a seed panel named by id,
+   * The columns of a data table the prompt asks to decorate (`apply_color_to`); every other column
+   * stays plain, and any other panel kind fails. Name a column the seed panel has as the seed names
+   * it, and any other (on an added panel, or one the prompt adds) by its field or expression
+   * (`url.keyword`, `COUNT(*)`), since the agent picks its aliases. A column matches by name, else
+   * by the field or expression behind its `STATS`, `EVAL` or `BY` alias, as the visualization suite
+   * matches columns, so an edit that renames a column still matches. For a seed panel named by id,
    * Dashboard Chart Styling leaves its table decorations to this check.
    */
   decoratedTableColumns?: readonly string[];

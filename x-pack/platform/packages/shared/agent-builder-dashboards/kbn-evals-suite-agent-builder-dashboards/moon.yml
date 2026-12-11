@@ -24,6 +24,7 @@ dependsOn:
   - '@kbn/dashboard-agent-authoring'
   - '@kbn/esql-utils'
   - '@kbn/evals'
+  - '@kbn/evals-suite-agent-builder-visualizations'
   - '@kbn/lens-common'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/tooling-log'
