@@ -109,23 +109,21 @@ export const getVerdictTitle = (suites: string) =>
     values: { suites },
   });
 
-export const getTopTierSingle = (model: string) =>
-  i18n.translate('xpack.evals.leaderboard.topTierSingle', {
-    defaultMessage: '{model} is clearly ahead of the other models.',
-    values: { model },
-  });
+export const TOP_TIER_LABEL = i18n.translate('xpack.evals.leaderboard.topTierLabel', {
+  defaultMessage: 'Top tier',
+});
 
-export const getTopTierMany = (models: string) =>
-  i18n.translate('xpack.evals.leaderboard.topTierMany', {
-    defaultMessage: '{models} are the top tier. The data cannot reliably tell them apart.',
-    values: { models },
-  });
+export const NEXT_TIER_LABEL = i18n.translate('xpack.evals.leaderboard.nextTierLabel', {
+  defaultMessage: 'Next',
+});
 
-export const getNextTier = (models: string) =>
-  i18n.translate('xpack.evals.leaderboard.nextTier', {
-    defaultMessage: 'Next: {models}.',
-    values: { models },
-  });
+export const TOP_TIER_SINGLE_NOTE = i18n.translate('xpack.evals.leaderboard.topTierSingleNote', {
+  defaultMessage: 'Clearly ahead of the other models',
+});
+
+export const TOP_TIER_TIE_NOTE = i18n.translate('xpack.evals.leaderboard.topTierTieNote', {
+  defaultMessage: 'Too close to call: the data cannot reliably tell them apart',
+});
 
 export const getEvaluatedCount = (count: number) =>
   i18n.translate('xpack.evals.leaderboard.evaluatedCount', {

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import {
+  EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -83,6 +84,40 @@ export const LeaderboardStats: React.FC<{
   );
 };
 
+const TIER_LABEL_WIDTH = 88;
+
+/** One tier of the verdict: a label and the tier's models as pills. */
+const TierRow: React.FC<{
+  label: string;
+  models: string[];
+  color: 'success' | 'hollow';
+  note?: string;
+}> = ({ label, models, color, note }) => (
+  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+    <EuiFlexItem grow={false} css={{ width: TIER_LABEL_WIDTH }}>
+      <EuiText size="s">
+        <strong>{label}</strong>
+      </EuiText>
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
+        {models.map((modelId) => (
+          <EuiFlexItem grow={false} key={modelId}>
+            <EuiBadge color={color}>{modelId}</EuiBadge>
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGroup>
+    </EuiFlexItem>
+    {note && (
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs" color="subdued">
+          {note}
+        </EuiText>
+      </EuiFlexItem>
+    )}
+  </EuiFlexGroup>
+);
+
 export const LeaderboardVerdict: React.FC<{
   suites: string[];
   models: LeaderboardModel[];
@@ -98,23 +133,20 @@ export const LeaderboardVerdict: React.FC<{
       <EuiTitle size="s">
         <h3>{i18n.getVerdictTitle(list(suites))}</h3>
       </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s">
-        <p>
-          <strong>
-            {topTier.length === 1
-              ? i18n.getTopTierSingle(topTier[0])
-              : i18n.getTopTierMany(list(topTier))}
-          </strong>
-          {nextTier && (
-            <>
-              <br />
-              {i18n.getNextTier(list(nextTier))}
-            </>
-          )}
-        </p>
-      </EuiText>
-      <EuiSpacer size="s" />
+      <EuiSpacer size="m" />
+      <TierRow
+        label={i18n.TOP_TIER_LABEL}
+        models={topTier}
+        color="success"
+        note={topTier.length === 1 ? i18n.TOP_TIER_SINGLE_NOTE : i18n.TOP_TIER_TIE_NOTE}
+      />
+      {nextTier && (
+        <>
+          <EuiSpacer size="s" />
+          <TierRow label={i18n.NEXT_TIER_LABEL} models={nextTier} color="hollow" />
+        </>
+      )}
+      <EuiSpacer size="m" />
       {stats}
     </EuiPanel>
   );
