@@ -40,16 +40,16 @@ export class BrowserToolExecutor {
         const validatedParams = tool.schema.parse(call.params);
         await tool.handler(validatedParams);
 
-        if (this.toasts) {
+        if (this.toasts && tool.displayName) {
           this.toasts.addSuccess({
-            title: `Executed: ${tool.description}`,
+            title: tool.displayName,
             toastLifeTimeMs: 3000,
           });
         }
       } catch (error) {
         if (this.toasts) {
           this.toasts.addDanger({
-            title: `Failed to execute: ${tool.description}`,
+            title: `Failed to execute: ${tool.displayName ?? tool.id}`,
             text: error instanceof Error ? error.message : String(error),
           });
         }
