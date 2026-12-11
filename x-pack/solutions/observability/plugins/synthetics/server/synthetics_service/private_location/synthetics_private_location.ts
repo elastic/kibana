@@ -1023,7 +1023,9 @@ export class SyntheticsPrivateLocation {
   }
 
   async bumpAgentPolicyRevision(agentPolicyId: string): Promise<void> {
-    await bumpAgentPolicyRevision(this.server, agentPolicyId);
+    await bumpAgentPolicyRevision(this.server, agentPolicyId, {
+      agentVersionConditionsUnchanged: true,
+    });
   }
 
   /**

@@ -284,6 +284,64 @@ describe('PackagePolicyService.getDefaultAndSpacePackagePolicies (via bulkCreate
     });
   });
 
+  it('forwards agentVersionConditionsUnchanged from Fleet bulkCreate and bulkUpdate', async () => {
+    const { server, fleetBulkCreate, fleetBulkUpdate, bumpRevision } = makeServer();
+    const created = policy({ id: 'monitor-1-policyId', condition: "agent.id == 'agent-1'" });
+    const updated: UpdatePackagePolicyWithId = {
+      ...policy({
+        id: 'monitor-2-policyId',
+        condition: "agent.id == 'agent-2'",
+        package: { name: 'synthetics', title: 'Synthetics', version: '1.0.0' },
+      }),
+      id: 'monitor-2-policyId',
+    };
+    fleetBulkCreate.mockResolvedValue({
+      created: [created],
+      failed: [],
+      agentVersionConditionsUnchanged: true,
+    });
+    fleetBulkUpdate.mockResolvedValue({
+      updatedPolicies: [updated],
+      failedPolicies: [],
+      agentVersionConditionsUnchanged: true,
+    });
+    const service = new PackagePolicyService(server);
+
+    const createReq = service.bulkCreate({ newPolicies: [created], spaceId: DEFAULT_SPACE_ID });
+    await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+    await createReq;
+
+    expect(bumpRevision).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      expect.anything(),
+      'policyId',
+      {
+        asyncDeploy: true,
+        agentVersionConditionsUnchanged: true,
+      }
+    );
+
+    const updateReq = service.bulkUpdate({
+      policiesToUpdate: [updated],
+      spaceId: DEFAULT_SPACE_ID,
+    });
+    await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+    await updateReq;
+
+    expect(bumpRevision).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      expect.anything(),
+      'policyId',
+      {
+        asyncDeploy: true,
+        agentVersionConditionsUnchanged: true,
+        updatedPackageNames: ['synthetics'],
+      }
+    );
+  });
+
   it('batches scalable-location updates before bumping the agent policy revision', async () => {
     const { server, fleetBulkUpdate, bumpRevision } = makeServer();
     const updatedPolicy: UpdatePackagePolicyWithId = {
@@ -751,6 +809,38 @@ describe('PackagePolicyService.bulkUpdateInSpace', () => {
     });
     await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
     await request;
+
+    expect(bumpRevision).toHaveBeenCalledTimes(1);
+    expect(bumpRevision).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'ap-1', {
+      asyncDeploy: true,
+      agentVersionConditionsUnchanged: true,
+    });
+  });
+
+  it('recomputes version conditions when a condition-only update coalesces with a delete', async () => {
+    const { server, fleetBulkUpdate, fleetDelete, fleetGetByIDs, bumpRevision } = makeServer();
+    const bulkUpdatePartial = jest.fn().mockResolvedValue({
+      failedPolicies: [],
+      updatedPolicies: [{ id: 'm1-loc' }],
+    });
+    (server.fleet.packagePolicyService as unknown as Record<string, unknown>).bulkUpdatePartial =
+      bulkUpdatePartial;
+    const deletedPolicy = policy({
+      id: 'm2-loc',
+      policy_ids: ['ap-1'],
+      condition: "agent.id == 'a'",
+    });
+    fleetGetByIDs.mockResolvedValue([deletedPolicy]);
+    fleetDelete.mockResolvedValue([{ id: 'm2-loc', success: true, policy_ids: ['ap-1'] }]);
+    expect(fleetBulkUpdate).not.toHaveBeenCalled();
+
+    const service = new PackagePolicyService(server);
+    const requests = Promise.all([
+      service.bulkUpdateInSpace({ policiesToUpdate: [update('m1-loc')], spaceId: 'team-x' }),
+      service.bulkDelete({ policyIdsToDelete: ['m2-loc'], spaceId: DEFAULT_SPACE_ID }),
+    ]);
+    await jest.advanceTimersByTimeAsync(AGENT_POLICY_REVISION_BATCH_WINDOW_MS);
+    await requests;
 
     expect(bumpRevision).toHaveBeenCalledTimes(1);
     expect(bumpRevision).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'ap-1', {
