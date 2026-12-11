@@ -20,6 +20,7 @@ export const FIPS_140_3_IMAGE = 'family/kibana-fips-140-3-ubuntu-2404';
 export const FIPS_140_2_IMAGE = 'family/kibana-fips-140-2-ubuntu-2404';
 
 // constrain AgentImageConfig to the type that doesn't have the `queue` property
+// THROWAWAY: comment-only change so the PR diff is not empty (an empty diff is skippable and runs no CI).
 export const DEFAULT_AGENT_IMAGE_CONFIG: BuildkiteAgentTargetingRule = {
   provider: 'gcp',
   image: 'family/kibana-ubuntu-2404',
