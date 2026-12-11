@@ -91,8 +91,6 @@ describe('TaskHandler event streaming and finalization', () => {
     status: ExecutionStatus.scheduled,
     agentId: 'agent-1',
     spaceId: 'default',
-    eventCount: 0,
-    events: [],
     executionMode: AgentExecutionMode.conversation,
     agentParams: {
       conversationId: 'conversation-1',
@@ -525,8 +523,6 @@ describe('TaskHandler running as a bound service account', () => {
     status: ExecutionStatus.scheduled,
     agentId: 'agent-1',
     spaceId: 'default',
-    eventCount: 0,
-    events: [],
     executionMode: AgentExecutionMode.conversation,
     runAs: { type: 'service_account', serviceAccountId: 'sa-1' },
     agentParams: { conversationId: 'conversation-1', nextInput: { message: 'hello' } },

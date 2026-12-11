@@ -57,7 +57,6 @@ const mockExecutionClient: jest.Mocked<AgentExecutionClient> = {
   create: jest.fn(),
   get: jest.fn(),
   updateStatus: jest.fn(),
-  appendEvents: jest.fn(),
   createEventBatch: jest.fn(),
   publishBatchCount: jest.fn(),
   updateHeartbeat: jest.fn(),
@@ -232,8 +231,6 @@ describe('AgentExecutionService', () => {
         conversationOperation: 'UPDATE',
         receivedAt: '2024-01-01T00:00:00.000Z',
       },
-      eventCount: 0,
-      events: [],
     });
   });
 
@@ -249,8 +246,6 @@ describe('AgentExecutionService', () => {
       parentExecutionId: 'parent-1',
       owner: { id: 'profile-1', username: 'alice' },
       agentParams: { nextInput: { message: 'go' }, parentTriggerMode: ChatTriggerMode.Always },
-      eventCount: 0,
-      events: [],
     };
 
     let wakeRun: jest.SpyInstance;
@@ -387,8 +382,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockImplementation(async (params) => ({
         '@timestamp': new Date().toISOString(),
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
-        events: [],
         ...params,
         agentParams: {
           ...params.agentParams,
@@ -1323,8 +1316,8 @@ describe('AgentExecutionService', () => {
 
     it('should update status to aborted for running execution', async () => {
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.running, eventCount: 0, cursor: 0 })
-        .mockResolvedValue({ status: ExecutionStatus.aborted, eventCount: 1, cursor: 1 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 0 })
+        .mockResolvedValue({ status: ExecutionStatus.aborted, cursor: 1 });
       mockExecutionClient.readEvents.mockResolvedValue({
         events: [{ type: 'execution_aborted', id: 'r1::execution_aborted' } as never],
         cursor: 1,
@@ -1342,9 +1335,9 @@ describe('AgentExecutionService', () => {
 
     it('waits for the terminal event to land on the execution document, reading only new events', async () => {
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.running, eventCount: 3, cursor: 3 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 3, cursor: 3 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 5, cursor: 5 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 3 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 3 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 5 });
       mockExecutionClient.readEvents.mockResolvedValue({
         events: [
           { type: 'tool_call' } as never,
@@ -1364,8 +1357,8 @@ describe('AgentExecutionService', () => {
       // first peek: before the abort. Second peek: inside the wait, the cursor has moved by one
       // batch, which holds more than one event.
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.running, eventCount: 4, cursor: 4 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 5, cursor: 5 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 4 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 5 });
       mockExecutionClient.readEvents.mockResolvedValueOnce({
         events: [
           { type: 'tool_call' } as never,
@@ -1383,9 +1376,9 @@ describe('AgentExecutionService', () => {
 
     it('keeps waiting from the cursor each read returns', async () => {
       mockExecutionClient.peek
-        .mockResolvedValueOnce({ status: ExecutionStatus.running, eventCount: 1, cursor: 1 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 2, cursor: 2 })
-        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, eventCount: 3, cursor: 3 });
+        .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 1 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 2 })
+        .mockResolvedValueOnce({ status: ExecutionStatus.aborted, cursor: 3 });
       mockExecutionClient.readEvents
         .mockResolvedValueOnce({
           events: [{ type: 'tool_call' } as never, { type: 'tool_result' } as never],
@@ -1414,7 +1407,6 @@ describe('AgentExecutionService', () => {
     it('does not wait when asked not to, or when the execution had not started', async () => {
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
       });
       expect(await service.abortExecution('exec-1', { waitForTerminal: false })).toEqual({
@@ -1428,7 +1420,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.peek.mockClear();
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
         cursor: 0,
       });
       expect(await service.abortExecution('exec-2')).toEqual({
@@ -1443,8 +1434,8 @@ describe('AgentExecutionService', () => {
       jest.useFakeTimers();
       try {
         mockExecutionClient.peek
-          .mockResolvedValueOnce({ status: ExecutionStatus.running, eventCount: 0, cursor: 0 })
-          .mockResolvedValue({ status: ExecutionStatus.aborted, eventCount: 0, cursor: 0 });
+          .mockResolvedValueOnce({ status: ExecutionStatus.running, cursor: 0 })
+          .mockResolvedValue({ status: ExecutionStatus.aborted, cursor: 0 });
 
         const promise = service.abortExecution('exec-1');
         await jest.advanceTimersByTimeAsync(ABORT_WAIT_FOR_TERMINAL_TIMEOUT_MS + 1000);
@@ -1472,7 +1463,6 @@ describe('AgentExecutionService', () => {
     it('should quietly no-op for a terminal execution', async () => {
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.completed,
-        eventCount: 0,
         cursor: 0,
       });
 
@@ -1494,7 +1484,6 @@ describe('AgentExecutionService', () => {
     it('records the reason given to abortExecution', async () => {
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
       });
 
@@ -1537,7 +1526,6 @@ describe('AgentExecutionService', () => {
       });
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
       });
 
@@ -1571,7 +1559,6 @@ describe('AgentExecutionService', () => {
       // peek: failed with 1 event
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
-        eventCount: 1,
         cursor: 1,
       });
       mockExecutionClient.readEvents.mockResolvedValueOnce({
@@ -1843,7 +1830,7 @@ describe('AgentExecutionService', () => {
       });
 
       it('returns the existing execution on replay without validating', async () => {
-        const existing = { status: ExecutionStatus.scheduled, eventCount: 0, cursor: 0 };
+        const existing = { status: ExecutionStatus.scheduled, cursor: 0 };
         mockExecutionClient.peek.mockResolvedValueOnce(existing).mockResolvedValueOnce(existing);
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
 
@@ -1876,8 +1863,6 @@ describe('AgentExecutionService', () => {
           conversationOperation: 'UPDATE',
           receivedAt: '2024-01-01T00:00:00.000Z',
         },
-        eventCount: 0,
-        events: [],
       });
       mockHandleAgentExecution.mockResolvedValue(of());
       mockCollectAndWriteEvents.mockResolvedValue({ batchCount: 0 });
@@ -1929,7 +1914,6 @@ describe('AgentExecutionService', () => {
     it("acts as the parent execution's owner", async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
@@ -1945,7 +1929,6 @@ describe('AgentExecutionService', () => {
     it('acts as the request user when the parent has no recorded owner', async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
       });
 
@@ -1957,7 +1940,6 @@ describe('AgentExecutionService', () => {
     it('a wake run acts as the owner of the sub-agent execution it reports', async () => {
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 0,
         cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
@@ -1982,7 +1964,6 @@ describe('AgentExecutionService', () => {
 
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 0,
         cursor: 0,
         owner: { id: 'profile-1', username: 'alice' },
       });
@@ -2019,7 +2000,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 3,
         cursor: 3,
       });
 
@@ -2034,7 +2014,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 1,
         cursor: 1,
         conversationId: 'conversation-from-first-request',
       });
@@ -2048,7 +2027,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
         cursor: 0,
       });
 
@@ -2135,8 +2113,6 @@ describe('AgentExecutionService', () => {
           conversationOperation: 'UPDATE' as const,
           receivedAt: '2024-01-01T00:00:00.000Z',
         },
-        eventCount: 0,
-        events: [],
         metadata: { source: 'test' },
       };
       mockExecutionClient.find.mockResolvedValue([fakeExecution]);
@@ -2284,7 +2260,6 @@ describe('AgentExecutionService', () => {
       it('does not run the hooks for a replayed delivery', async () => {
         mockExecutionClient.peek.mockResolvedValue({
           status: ExecutionStatus.scheduled,
-          eventCount: 0,
           cursor: 0,
         });
         mockExecutionClient.create.mockRejectedValueOnce(conflictError());
@@ -2460,7 +2435,6 @@ describe('AgentExecutionService', () => {
       conversationClient.exists.mockResolvedValue(false);
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.running,
-        eventCount: 0,
         cursor: 0,
         agentId: 'parent-agent',
         owner: { id: 'profile-1', username: 'alice' },
@@ -2756,8 +2730,6 @@ describe('AgentExecutionService', () => {
           ({
             '@timestamp': new Date().toISOString(),
             status: ExecutionStatus.scheduled,
-            eventCount: 0,
-            events: [],
             ...params,
           }) as AgentExecution
       );
@@ -2928,7 +2900,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.failed,
-        eventCount: 0,
         cursor: 0,
         conversationId: 'conversation-1',
       });
@@ -3040,7 +3011,6 @@ describe('AgentExecutionService', () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       mockExecutionClient.peek.mockResolvedValueOnce({
         status: ExecutionStatus.completed,
-        eventCount: 3,
         cursor: 3,
       });
 

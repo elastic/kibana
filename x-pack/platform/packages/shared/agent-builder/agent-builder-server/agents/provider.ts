@@ -185,7 +185,6 @@ export interface SubAgentExecution {
   executionId: string;
   status: ExecutionStatus;
   error?: SerializedExecutionError;
-  events: ChatEvent[];
   /** The response of the completed round. Absent until the execution completes. */
   response?: AssistantResponse;
 }

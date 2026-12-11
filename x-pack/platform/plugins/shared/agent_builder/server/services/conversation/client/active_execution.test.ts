@@ -22,7 +22,6 @@ const heldBy = (executionId: string, record?: NormalizedConversation['execution'
 
 const heartbeatAgo = (seconds: number) => ({
   status: ExecutionStatus.running,
-  eventCount: 0,
   cursor: 0,
   lastHeartbeat: new Date(Date.now() - seconds * 1000).toISOString(),
 });
@@ -122,9 +121,7 @@ describe('isExecutionStale', () => {
   it.each([ExecutionStatus.completed, ExecutionStatus.failed])(
     'is stale once the execution is %s',
     (status) => {
-      expect(
-        isExecutionStale({ status, eventCount: 0, cursor: 0, lastHeartbeat: secondsAgo(0) }, NOW)
-      ).toBe(true);
+      expect(isExecutionStale({ status, cursor: 0, lastHeartbeat: secondsAgo(0) }, NOW)).toBe(true);
     }
   );
 
@@ -133,7 +130,6 @@ describe('isExecutionStale', () => {
       isExecutionStale(
         {
           status: ExecutionStatus.running,
-          eventCount: 0,
           cursor: 0,
           lastHeartbeat: secondsAgo(30),
         },
@@ -147,7 +143,6 @@ describe('isExecutionStale', () => {
       isExecutionStale(
         {
           status: ExecutionStatus.running,
-          eventCount: 0,
           cursor: 0,
           lastHeartbeat: secondsAgo(90),
         },
@@ -161,7 +156,6 @@ describe('isExecutionStale', () => {
       isExecutionStale(
         {
           status: ExecutionStatus.scheduled,
-          eventCount: 0,
           cursor: 0,
           lastHeartbeat: secondsAgo(90),
         },
@@ -175,7 +169,6 @@ describe('isExecutionStale', () => {
       isExecutionStale(
         {
           status: ExecutionStatus.scheduled,
-          eventCount: 0,
           cursor: 0,
           lastHeartbeat: secondsAgo(6 * 60),
         },
@@ -187,7 +180,7 @@ describe('isExecutionStale', () => {
   it('is live while an aborted execution winds down with a fresh heartbeat', () => {
     expect(
       isExecutionStale(
-        { status: ExecutionStatus.aborted, eventCount: 0, cursor: 0, lastHeartbeat: secondsAgo(5) },
+        { status: ExecutionStatus.aborted, cursor: 0, lastHeartbeat: secondsAgo(5) },
         NOW
       )
     ).toBe(false);
@@ -198,7 +191,6 @@ describe('isExecutionStale', () => {
       isExecutionStale(
         {
           status: ExecutionStatus.aborted,
-          eventCount: 0,
           cursor: 0,
           lastHeartbeat: secondsAgo(90),
         },
@@ -208,8 +200,6 @@ describe('isExecutionStale', () => {
   });
 
   it('is stale without a heartbeat', () => {
-    expect(
-      isExecutionStale({ status: ExecutionStatus.running, eventCount: 0, cursor: 0 }, NOW)
-    ).toBe(true);
+    expect(isExecutionStale({ status: ExecutionStatus.running, cursor: 0 }, NOW)).toBe(true);
   });
 });

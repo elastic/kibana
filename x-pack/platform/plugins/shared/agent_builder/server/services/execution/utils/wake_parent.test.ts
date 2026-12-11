@@ -46,7 +46,6 @@ const finishedChild = {
   parentExecutionId: 'parent-1',
   owner: { id: 'profile-1', username: 'alice' },
   agentParams: { nextInput: { message: 'go' }, parentTriggerMode: ChatTriggerMode.Always },
-  events: [],
   response: { message: 'APPLE' },
 } as unknown as AgentExecution;
 

@@ -986,8 +986,6 @@ describe('handleAgentExecution', () => {
       agentId: 'test-agent',
       spaceId: 'default',
       owner,
-      eventCount: 0,
-      events: [],
       executionMode: AgentExecutionMode.conversation,
       agentParams: {
         agentId: 'test-agent',

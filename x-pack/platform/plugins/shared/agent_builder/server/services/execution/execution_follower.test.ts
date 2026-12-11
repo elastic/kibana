@@ -25,7 +25,6 @@ const createMockExecutionClient = () =>
     create: jest.fn(),
     get: jest.fn(),
     updateStatus: jest.fn(),
-    appendEvents: jest.fn(),
     createEventBatch: jest.fn(),
     publishBatchCount: jest.fn(),
     updateHeartbeat: jest.fn(),
@@ -68,7 +67,7 @@ const peekResult = (
   cursor: number,
   error?: { code: AgentBuilderErrorCode; message: string },
   lastHeartbeat?: string
-): ExecutionPeek => ({ status, cursor, eventCount: cursor, error, lastHeartbeat });
+): ExecutionPeek => ({ status, cursor, error, lastHeartbeat });
 
 /**
  * Helper to build the return value of `executionClient.readEvents`: the events read, and the
@@ -289,7 +288,6 @@ describe('followExecution$', () => {
     const executionClient = createMockExecutionClient();
     executionClient.peek.mockResolvedValueOnce({
       status: ExecutionStatus.failed,
-      eventCount: 0,
       cursor: 0,
       error: {
         code: AgentBuilderErrorCode.internalError,
@@ -394,7 +392,6 @@ describe('followExecution$', () => {
         .mockResolvedValueOnce(peekResult(ExecutionStatus.aborted, 0))
         .mockResolvedValueOnce({
           status: ExecutionStatus.aborted,
-          eventCount: 1,
           cursor: 1,
           error: persistedError as never,
         });

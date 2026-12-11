@@ -92,6 +92,16 @@ describe('AgentExecutionClient', () => {
       );
     });
 
+    it('creates the document without inline events', async () => {
+      const execution = await client.create(createParams);
+
+      const [{ document }] = mockStorageClient.index.mock.calls[0];
+      expect(document).not.toHaveProperty('events');
+      expect(document).not.toHaveProperty('event_count');
+      expect(execution).not.toHaveProperty('events');
+      expect(execution).not.toHaveProperty('eventCount');
+    });
+
     it('stores the owner on the document and returns it', async () => {
       const owner = { id: 'profile-alice', username: 'alice' };
 
@@ -410,6 +420,17 @@ describe('AgentExecutionClient', () => {
       expect((await getClient.get('exec-1'))?.response).toEqual({ message: 'old' });
     });
 
+    it('does not return the events of an execution', async () => {
+      esClient.get.mockResolvedValueOnce({
+        _source: { ...baseSource, event_count: 1, events: [chunkEvent('a')] },
+      } as never);
+
+      const execution = await getClient.get('exec-1');
+
+      expect(execution).not.toHaveProperty('events');
+      expect(execution).not.toHaveProperty('eventCount');
+    });
+
     it('has no response while the execution has not completed', async () => {
       esClient.get.mockResolvedValueOnce({
         _source: { ...baseSource, status: ExecutionStatus.running, batch_count: 1 },
@@ -621,7 +642,6 @@ describe('AgentExecutionClient', () => {
 
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.running,
-        eventCount: 3,
         cursor: 3,
         agentId: 'parent-agent',
         conversationId: 'conv-1',
@@ -638,7 +658,6 @@ describe('AgentExecutionClient', () => {
 
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.aborted,
-        eventCount: 4,
         cursor: 4,
         abortReason,
       });
@@ -653,7 +672,6 @@ describe('AgentExecutionClient', () => {
 
       expect(await peekClient.peek('exec-1')).toEqual({
         status: ExecutionStatus.scheduled,
-        eventCount: 0,
         cursor: 0,
       });
     });

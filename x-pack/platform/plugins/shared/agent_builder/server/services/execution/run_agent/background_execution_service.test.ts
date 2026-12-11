@@ -37,7 +37,6 @@ describe('BackgroundExecutionService', () => {
         getExecution: jest.fn().mockResolvedValue({
           executionId: 'exec-1',
           status: ExecutionStatus.completed,
-          events: [],
           response: { message: 'done', structured_output: { ok: true } },
         }),
       });
@@ -85,7 +84,6 @@ describe('BackgroundExecutionService', () => {
           executionId: 'exec-1',
           status: ExecutionStatus.failed,
           error: { code: 'internal_error', message: 'LLM timeout' },
-          events: [],
         }),
       });
 
@@ -115,7 +113,6 @@ describe('BackgroundExecutionService', () => {
         getExecution: jest.fn().mockResolvedValue({
           executionId: 'exec-1',
           status: ExecutionStatus.completed,
-          events: [],
           response: { message: 'done' },
         }),
       });

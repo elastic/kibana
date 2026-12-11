@@ -75,7 +75,6 @@ export interface ExecutionPeek {
   error?: SerializedExecutionError;
   /** Where the abort came from; only set once an abort was requested. */
   abortReason?: ExecutionAbortReason;
-  eventCount: number;
   /**
    * How far the stored events go: a number of batches for an execution stored in batches, a number
    * of events for one stored inline. Only meaningful as the `from` of
@@ -129,8 +128,6 @@ const fromEs = (source: AgentExecutionProperties): AgentExecution => {
     ...(source.owner ? { owner: source.owner } : {}),
     ...(source.run_as ? { runAs: runAsFromEs(source.run_as) } : {}),
     agentParams: source.agent_params,
-    eventCount: source.event_count ?? 0,
-    events: source.events ?? [],
     ...(response ? { response } : {}),
     ...(source.error ? { error: source.error } : {}),
     ...(source.abort_reason ? { abortReason: source.abort_reason } : {}),
@@ -161,9 +158,6 @@ export interface AgentExecutionClient {
     status: ExecutionStatus,
     options?: UpdateExecutionStatusOptions
   ): Promise<void>;
-
-  /** Append events to an execution document using a scripted update. */
-  appendEvents(executionId: string, events: ChatEvent[]): Promise<void>;
 
   /**
    * Creates the document of an event batch, and resolves once it exists. A batch that already
@@ -271,8 +265,6 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         ? { run_as: { type: runAs.type, service_account_id: runAs.serviceAccountId } }
         : {}),
       agent_params: agentParams,
-      event_count: 0,
-      events: [],
       metadata: metadata ?? {},
     };
 
@@ -336,25 +328,6 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           response: response ?? null,
           batch_count: batchCount ?? null,
         },
-      },
-    });
-  }
-
-  async appendEvents(executionId: string, events: ChatEvent[]): Promise<void> {
-    if (events.length === 0) {
-      return;
-    }
-    await this.esClient.update({
-      index: agentExecutionIndexName,
-      id: executionId,
-      retry_on_conflict: UPDATE_RETRY_ON_CONFLICT,
-      script: {
-        source: `
-          if (ctx._source.events == null) { ctx._source.events = []; }
-          for (def e : params.new_events) { ctx._source.events.add(e); }
-          ctx._source.event_count = ctx._source.events.size();
-        `,
-        params: { new_events: events },
       },
     });
   }
@@ -440,6 +413,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           'status',
           'error',
           'abort_reason',
+          // the cursor of an execution stored inline
           'event_count',
           'batch_count',
           'last_heartbeat',
@@ -465,7 +439,6 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         agentParams && 'conversationId' in agentParams ? agentParams.conversationId : undefined;
       return {
         status: source.status,
-        eventCount: source.event_count ?? 0,
         cursor: source.batch_count ?? source.event_count ?? 0,
         ...(source.error ? { error: source.error } : {}),
         ...(source.abort_reason ? { abortReason: source.abort_reason } : {}),

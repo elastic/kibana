@@ -17,8 +17,6 @@ describe('KibanaTaskStore', () => {
       status: ExecutionStatus.running,
       agentId: 'agent-1',
       spaceId: 'default',
-      eventCount: 0,
-      events: [],
       executionMode: AgentExecutionMode.conversation,
       agentParams: { nextInput: { message: 'hello' } },
       ...overrides,
