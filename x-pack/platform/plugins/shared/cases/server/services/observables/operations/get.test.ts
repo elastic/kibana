@@ -43,9 +43,9 @@ const caseReferenceQuery = (caseIds: string[]) => ({
 });
 
 const OLDEST_FIRST = [
-  { 'cases-observables.created_at': { order: 'asc' } },
-  { 'cases-observables.type_key': { order: 'asc' } },
-  { 'cases-observables.value': { order: 'asc' } },
+  { 'cases-observables.created_at': { order: 'asc', missing: '_last' } },
+  { 'cases-observables.type_key': { order: 'asc', missing: '_last' } },
+  { 'cases-observables.value': { order: 'asc', missing: '_last' } },
 ];
 
 const rawHit = (
@@ -76,6 +76,11 @@ const searchResponse = <A = unknown>({
   _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
   hits: { total: { value: total, relation: 'eq' }, hits },
   ...(aggregations != null && { aggregations }),
+});
+
+const tiedIdsResponse = (...ids: string[]): estypes.EsqlQueryResponse => ({
+  columns: [{ name: '_id', type: 'keyword' }],
+  values: ids.map((id) => [`${CASE_OBSERVABLE_SAVED_OBJECT}:${id}`]),
 });
 
 const withFieldObservables = (id: string, count: number): CaseWithFieldObservables => ({
@@ -321,7 +326,7 @@ describe('ObservableGetter', () => {
     it('sorts by the requested field and breaks ties by type key and value', async () => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
         searchResponse({
-          hits: [rawHit('observable-1', {}, ['2026-11-06T09:30:00.000Z', 'ipv4', '10.0.0.8'])],
+          hits: [rawHit('observable-1', {}, [1_794_216_600_000, 'ipv4', '10.0.0.8'])],
           total: 7,
         })
       );
@@ -336,12 +341,12 @@ describe('ObservableGetter', () => {
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
         type: CASE_OBSERVABLE_SAVED_OBJECT,
         namespaces: [NAMESPACE],
-        size: 20,
+        size: 21,
         track_total_hits: true,
         sort: [
-          { 'cases-observables.created_at': { order: 'desc' } },
-          { 'cases-observables.type_key': { order: 'asc' } },
-          { 'cases-observables.value': { order: 'asc' } },
+          { 'cases-observables.created_at': { order: 'desc', missing: '_last' } },
+          { 'cases-observables.type_key': { order: 'asc', missing: '_last' } },
+          { 'cases-observables.value': { order: 'asc', missing: '_last' } },
         ],
         query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
       });
@@ -349,24 +354,122 @@ describe('ObservableGetter', () => {
         items: [
           {
             observable: expect.objectContaining({ id: 'observable-1', value: '10.0.0.8' }),
-            sort: ['2026-11-06T09:30:00.000Z', 'ipv4', '10.0.0.8'],
+            sort: [1_794_216_600_000, 'ipv4', '10.0.0.8'],
           },
         ],
         total: 7,
       });
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(1);
+      expect(unsecuredSavedObjectsClient.esql).not.toHaveBeenCalled();
+    });
+
+    it('fails when Elasticsearch returns sort values it cannot page with', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({ hits: [rawHit('a', {}, ['not a time', 'ipv4', '10.0.0.8'])] })
+      );
+      await expect(
+        getter.findPage({ caseId: CASE_ID, perPage: 1, sortField: 'createdAt', sortOrder: 'desc' })
+      ).rejects.toMatchObject({ output: { statusCode: 500 } });
+    });
+
+    it('uses the smallest IDs in the entire boundary tie, not just the hits ES returned', async () => {
+      const sort = [null, 'ipv4', 42];
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('a', 'b'));
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(
+          searchResponse({ hits: ['e', 'b', 'd'].map((id) => rawHit(id, {}, sort)), total: 5 })
+        )
+        .mockResolvedValueOnce(searchResponse({ hits: [rawHit('b'), rawHit('a')] }));
+
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 2,
+        sortField: 'value',
+        sortOrder: 'asc',
+      });
+
+      expect(page.items.map(({ observable: { id } }) => id)).toEqual(['a', 'b']);
+      expect(page.total).toBe(5);
+      const [idQuery] = unsecuredSavedObjectsClient.esql.mock.calls[0];
+      expect(idQuery.pipeline.toRequest()).toEqual({
+        query: 'WHERE _id > ?after | SORT _id ASC | LIMIT ?size | KEEP _id',
+        params: [{ after: '' }, { size: 2 }],
+      });
+      expect(idQuery).toMatchObject({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        metadata: ['_id'],
+        namespaces: [NAMESPACE],
+        filter: {
+          bool: {
+            filter: [
+              { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
+              { bool: { must_not: { exists: { field: 'cases-observables.value' } } } },
+              { term: { 'cases-observables.type_key': 'ipv4' } },
+              { term: { 'cases-observables.created_at': 42 } },
+            ],
+          },
+        },
+      });
+    });
+
+    it('resumes inside a tie and fills the rest of the page from later sort values', async () => {
+      const sort = [42, 'ipv4', '10.0.0.8'];
+      savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:b`);
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('c'));
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(
+          searchResponse({ hits: [rawHit('z', {}, [43, 'ipv4', '10.0.0.9'])], total: 4 })
+        )
+        .mockResolvedValueOnce(searchResponse({ hits: [rawHit('c')] }));
+
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 2,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
+        searchAfter: sort,
+        afterTieId: 'b',
+      });
+
+      expect(page.items.map(({ observable: { id } }) => id)).toEqual(['c', 'z']);
+      expect(page.total).toBe(4);
+      expect(unsecuredSavedObjectsClient.esql.mock.calls[0][0].pipeline.toRequest().params).toEqual(
+        [{ after: `${CASE_OBSERVABLE_SAVED_OBJECT}:b` }, { size: 2 }]
+      );
+    });
+
+    it('does not report the end of the list if a tied row disappears between reads', async () => {
+      savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:a`);
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('b'));
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(searchResponse({ total: 3 }))
+        .mockResolvedValueOnce(searchResponse({}));
+
+      await expect(
+        getter.findPage({
+          caseId: CASE_ID,
+          perPage: 1,
+          sortField: 'value',
+          sortOrder: 'asc',
+          searchAfter: [null, 'ipv4', 42],
+          afterTieId: 'a',
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
     });
 
     it.each([
-      ['value', ['value', 'type_key']],
-      ['typeKey', ['type_key', 'value']],
-    ] as const)('sorts by %s with its tie-breaker', async (sortField, fields) => {
+      ['value', ['value', 'type_key', 'created_at']],
+      ['typeKey', ['type_key', 'value', 'created_at']],
+    ] as const)('sorts by %s with its tie-breakers', async (sortField, fields) => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
 
       await getter.findPage({ caseId: CASE_ID, perPage: 20, sortField, sortOrder: 'asc' });
 
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
-          sort: fields.map((field) => ({ [`cases-observables.${field}`]: { order: 'asc' } })),
+          sort: fields.map((field) => ({
+            [`cases-observables.${field}`]: { order: 'asc', missing: '_last' },
+          })),
         })
       );
     });
@@ -377,7 +480,7 @@ describe('ObservableGetter', () => {
       await getter.findPage({
         caseId: CASE_ID,
         perPage: 20,
-        searchAfter: ['10.0.0.8', 'observable-type-ipv4'],
+        searchAfter: ['10.0.0.8', 'observable-type-ipv4', 1_794_216_600_000],
         sortField: 'value',
         sortOrder: 'asc',
         typeKeys: ['observable-type-ipv4'],
@@ -386,7 +489,7 @@ describe('ObservableGetter', () => {
 
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
-          search_after: ['10.0.0.8', 'observable-type-ipv4'],
+          search_after: ['10.0.0.8', 'observable-type-ipv4', 1_794_216_600_000],
           query: {
             bool: {
               filter: [
