@@ -1934,7 +1934,50 @@ describe('ProposalsService', () => {
           'proposals_proposal_decided',
           expect.objectContaining({ decision: 'approved', revision: 1 })
         );
-        expect(JSON.stringify(analytics.reportEvent.mock.calls)).not.toContain('duplicate');
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ dismiss_reason: expect.anything() })
+        );
+      });
+
+      it('reports no dismiss reason for a dismissal with no stored reason', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'dismissed', status: 'no_action', decisionMode: 'manual' },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'dismissed' })
+        );
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ dismiss_reason: expect.anything() })
+        );
+      });
+
+      it('reports no revision for a proposal stored before revisions existed', async () => {
+        const storage = createStorage(baseDocument({ revision: undefined }));
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'manual' },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'approved' })
+        );
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ revision: expect.anything() })
+        );
       });
 
       it('reports an auto approval as auto', async () => {
@@ -5750,7 +5793,7 @@ describe('ProposalsService — gateless proposals', () => {
       [true, 'approved', undefined],
       [false, 'dismissed', 'handled_elsewhere'],
     ] as const)(
-      'reports a direct decision when approved is %s',
+      'reports a direct decision when approved is %s, with the dismiss reason only on a dismissal',
       async (approved, decision, dismissReason) => {
         const storage = createStorage(gateless());
         const { service, analytics } = createService(storage);

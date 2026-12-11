@@ -125,9 +125,9 @@ export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): vo
       dismiss_reason: {
         type: 'keyword',
         _meta: {
-          description: `Reason picked from a fixed list when dismissing: ${dismissReasonSchema.options.join(
+          description: `Reason that the analyst picked from a fixed list to dismiss the proposal: ${dismissReasonSchema.options.join(
             ', '
-          )}. Absent unless the decision is dismissed.`,
+          )}. Absent on an approval, and on a dismissal with no stored reason.`,
           optional: true,
         },
       },
@@ -135,7 +135,7 @@ export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): vo
         type: 'long',
         _meta: {
           description:
-            'Revision of the decided proposal, 1 for the first. Only for Detection Watch proposals does a value above 1 mean an edit in chat, because Alert Triage grouping, Hunt dedup and Nightshift also revise proposals automatically.',
+            'Position of the decided proposal in its revision chain. The first proposal is 1. A value above 1 can come from an edit in chat or from an automatic revision. Absent on proposals written before this field existed.',
           optional: true,
         },
       },
