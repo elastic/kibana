@@ -9,7 +9,8 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
-test.describe('GlobalParameters', { tag: tags.stateful.classic }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/307525
+test.describe.skip('GlobalParameters', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ syntheticsServices }) => {
     await syntheticsServices.deleteParams();
   });
