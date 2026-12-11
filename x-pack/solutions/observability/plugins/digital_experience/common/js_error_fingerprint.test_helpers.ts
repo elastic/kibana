@@ -251,7 +251,8 @@ export const JS_ERROR_CASES = {
       '    at HTMLDivElement.resetZoom (chrome-extension://lfhnabdpfnjkcfcjdfgdfpmcoccemmpi/Main.js:402:2)',
     ].join('\n')
   ),
-  // A minifier names a function anew in each build
+  // A minifier names a function anew in each build, and its names are all that tells the functions
+  // of one bundle apart
   minifiedBuildA: error(
     [
       `${TYPE_ERROR}: ${MESSAGE}`,
@@ -266,6 +267,29 @@ export const JS_ERROR_CASES = {
       '    at Zo (https://shop.example.com/static/js/main.f99137cd.chunk.js:2:5910334)',
       '    at Object.useMemo (https://shop.example.com/static/js/main.f99137cd.chunk.js:2:3024551)',
       '    at Lp (https://shop.example.com/static/js/main.f99137cd.chunk.js:2:2871008)',
+    ].join('\n')
+  ),
+  minifiedOtherBug: error(
+    [
+      `${TYPE_ERROR}: ${MESSAGE}`,
+      '    at Qr (https://shop.example.com/static/js/main.921d77df.chunk.js:2:1200)',
+      '    at Object.useMemo (https://shop.example.com/static/js/main.921d77df.chunk.js:2:3026091)',
+      '    at Ws (https://shop.example.com/static/js/main.921d77df.chunk.js:2:900)',
+    ].join('\n')
+  ),
+  // Anonymous frames of one file are not a recursion: they may be different functions
+  anonymousFrames: error(
+    [
+      `${TYPE_ERROR}: ${MESSAGE}`,
+      '    at https://shop.example.com/static/js/main.921d77df.chunk.js:2:100',
+      '    at https://shop.example.com/static/js/main.921d77df.chunk.js:2:200',
+      '    at https://shop.example.com/static/js/main.921d77df.chunk.js:2:300',
+    ].join('\n')
+  ),
+  anonymousFrame: error(
+    [
+      `${TYPE_ERROR}: ${MESSAGE}`,
+      '    at https://shop.example.com/static/js/main.921d77df.chunk.js:2:100',
     ].join('\n')
   ),
   // An inline script's frame has the page's URL, whose route varies, instead of a file
@@ -353,8 +377,11 @@ export const EXPECTED_JS_ERROR_FINGERPRINTS: Record<keyof typeof JS_ERROR_CASES,
   extensionFrame: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
   noExtensionFrame: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
   extensionOnly: 'ea433998736294916e69756c9a9c858693f8287a783295236d649f7e42a8c544',
-  minifiedBuildA: 'd3cea7d70173e5222e24384adc96e0f40d74f7aecdc68dbb013dd403e706da0f',
-  minifiedBuildB: 'd3cea7d70173e5222e24384adc96e0f40d74f7aecdc68dbb013dd403e706da0f',
+  minifiedBuildA: '1d00f597730e85e19431810eae8636ca2fe69d514897231a4d7a599582797a39',
+  minifiedBuildB: '92ef2393641327852cdc81fcdcba8120d62ca51a35bc16f22e793632ff8c9979',
+  minifiedOtherBug: '21ff72fdb4538757f850f5719c8fc2eb418442bb1b8513f9fd3c64a9f893ac75',
+  anonymousFrames: 'fb8e39b494414a6f05f28f0287c63247f1f135c1f2307d11820c08c0d8698cf5',
+  anonymousFrame: '3ade446c56aeeb3f8c2210447c544f964450b89f612bc839c8d8d175ed0702a5',
   inlineScriptPayees: 'cbff3125e28391d135e00bd2e07d366a686d2c6bc8c40be50787e12a637777cc',
   inlineScriptHome: 'cbff3125e28391d135e00bd2e07d366a686d2c6bc8c40be50787e12a637777cc',
   uuidMessage: 'da4537860ca0d88f2f874288fbafb688791a890df96813ca5bc9f383b1b829dd',

@@ -103,11 +103,20 @@ describe('JS error fingerprint rules', () => {
     );
   });
 
-  it('keeps the place of a function a minifier names, not its name', () => {
+  it("keeps a minifier's names, which tell the functions of one bundle apart", () => {
     expect(jsErrorFramesOf(JS_ERROR_CASES.minifiedBuildA)).toBe(
-      '?@main.chunk.js\nuseMemo@main.chunk.js\n?@main.chunk.js'
+      'Zo@main.chunk.js\nuseMemo@main.chunk.js\nBp@main.chunk.js'
     );
-    expect(fingerprintOf('minifiedBuildB')).toBe(fingerprintOf('minifiedBuildA'));
+    expect(fingerprintOf('minifiedOtherBug')).not.toBe(fingerprintOf('minifiedBuildA'));
+    // Until source maps bring the real names back, another build is another group.
+    expect(fingerprintOf('minifiedBuildB')).not.toBe(fingerprintOf('minifiedBuildA'));
+  });
+
+  it('reads anonymous frames of one file as different functions, not a recursion', () => {
+    expect(jsErrorFramesOf(JS_ERROR_CASES.anonymousFrames)).toBe(
+      '@main.chunk.js\n@main.chunk.js\n@main.chunk.js'
+    );
+    expect(fingerprintOf('anonymousFrame')).not.toBe(fingerprintOf('anonymousFrames'));
   });
 
   it('reads the page of an inline script as no file, whichever route it is', () => {

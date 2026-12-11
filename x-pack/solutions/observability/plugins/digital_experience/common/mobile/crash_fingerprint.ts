@@ -66,8 +66,9 @@ export const CRASH_FRAME_RULES = {
   // A browser's JavaScript stack, which Chrome writes as `Name: message` and `at fn (url:l:c)` frames
   // and Firefox and Safari as `fn@url:l:c` ones. Each frame is brought to Firefox's form and reduced to
   // what a release and an engine don't change: the function's last name and the file's, without
-  // what a build or a deploy moves (line and column, query string, bundle hash, a minifier's name,
-  // the folders of the URL). The engines write one bug differently (Chrome qualifies a method as
+  // what a build or a deploy moves (line and column, query string, bundle hash, the folders of the
+  // URL). A minifier's names are kept: they move with a build, but they are all that tells two
+  // functions of one bundle apart, until source maps bring the real ones back. The engines write one bug differently (Chrome qualifies a method as
   // `Cart.price` and keeps native frames, Firefox names an anonymous callback `total/<`, Safari
   // writes `global code`, Chrome stops at 10 frames), so the frames that aren't the app's code and
   // the callers of async code are dropped, a recursion is one frame and only the first frames count,
@@ -111,9 +112,6 @@ export const CRASH_FRAME_RULES = {
       replacement: '',
       multiline: true,
     },
-    // A name of one or two characters is a minifier's, which the next build gives another function:
-    // the frame keeps its place, not its name
-    { pattern: '^[\\w$]{1,2}(?=@)', replacement: '?', multiline: true },
     // A page's URL, which an inline script's frame has instead of a file and which names the route,
     // a blob's URL, then the folders of a script's URL
     {
@@ -122,8 +120,9 @@ export const CRASH_FRAME_RULES = {
       replacement: '',
       multiline: true,
     },
-    // A recursion is one frame: its depth is the data's, and an engine's limit stops it sooner
-    { pattern: '^([^\\n]*)(?:\\n\\1$)+', replacement: '$1', multiline: true },
+    // A recursion is one frame: its depth is the data's, and an engine's limit stops it sooner. Only
+    // a named function's: anonymous frames of one file are as likely different functions
+    { pattern: '^([^@\\n][^\\n]*)(?:\\n\\1$)+', replacement: '$1', multiline: true },
     // The first frames only, which a bug has in common wherever it was called from and however deep
     // an engine goes
     { pattern: '^((?:[^\\n]*\\n){5}[^\\n]*)\\n[\\s\\S]*$', replacement: '$1' },
