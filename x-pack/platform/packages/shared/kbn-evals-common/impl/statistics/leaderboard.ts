@@ -483,15 +483,19 @@ interface EvaluatorGroup {
   sliceIndexes: number[];
 }
 
-/** Groups ranked slices by (suite, evaluator name), so an evaluator spans its datasets. */
+/**
+ * Groups slices with shared examples by (suite, evaluator name), so an evaluator spans its
+ * datasets. Unranked measurements such as tokens or latency are kept so they can be shown.
+ */
 const groupEvaluators = (slices: LeaderboardSlice[]): EvaluatorGroup[] => {
   const groups = new Map<string, EvaluatorGroup>();
-  slices.forEach(({ suiteId, evaluatorName, direction, ranked }, index) => {
-    if (!ranked) {
+  slices.forEach(({ suiteId, evaluatorName, direction, ranked, sharedExamples }, index) => {
+    if (sharedExamples === 0) {
       return;
     }
-    const group = getOrCreate(groups, [suiteId, evaluatorName].join('|'), () => ({
-      evaluator: { suiteId, evaluatorName, direction, datasets: 0 },
+    const key = [suiteId, evaluatorName, ranked].join('|');
+    const group = getOrCreate(groups, key, () => ({
+      evaluator: { suiteId, evaluatorName, direction, datasets: 0, ranked },
       sliceIndexes: [],
     }));
     group.evaluator.datasets += 1;

@@ -9,6 +9,7 @@ import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -16,6 +17,7 @@ import {
   EuiSpacer,
   EuiSwitch,
   EuiText,
+  EuiTitle,
   EuiToolTip,
   transparentize,
   useEuiTheme,
@@ -24,16 +26,18 @@ import {
 import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
 import {
   BY_SUITE,
-  buildScorecardColumns,
+  buildScorecardSections,
   formatPercent,
+  formatScorecardValue,
   getCellIntensity,
   type ScorecardColumn,
+  type ScorecardSection,
+  type ScorecardView,
 } from './leaderboard_helpers';
 import * as i18n from './translations';
 
 const ROW_HEIGHT = 40;
 const HEADER_HEIGHT = 20;
-const GROUPED_HEADER_HEIGHT = 40;
 const MODEL_COLUMN_MIN_WIDTH = 240;
 const SCORE_CELL_MIN_WIDTH = 72;
 const MIN_CELL_ALPHA = 0.06;
@@ -74,30 +78,21 @@ const HeaderWithTip: React.FC<{ label: string; tip: string }> = ({ label, tip })
 
 const getColumnTooltip = (column: ScorecardColumn): string => {
   const lowerIsBetter = column.direction === 'minimize';
+  const neutral = column.direction === 'neutral';
   switch (column.kind) {
     case 'suite':
       return i18n.getSuiteColumnTooltip(column.suiteId);
     case 'dataset_evaluator':
-      return i18n.getDatasetEvaluatorTooltip(column.label, column.datasetName ?? '', lowerIsBetter);
+      return i18n.getDatasetEvaluatorTooltip(
+        column.label,
+        column.datasetName ?? '',
+        lowerIsBetter,
+        neutral
+      );
     case 'evaluator':
-      return i18n.getEvaluatorTooltip(column.label, column.datasets ?? 1, lowerIsBetter);
+      return i18n.getEvaluatorTooltip(column.label, column.datasets ?? 1, lowerIsBetter, neutral);
   }
 };
-
-/** With dataset grouping, a heading row names the dataset on the first column of each group. */
-const BreakdownHeader: React.FC<{ column: ScorecardColumn; showGroupRow: boolean }> = ({
-  column,
-  showGroupRow,
-}) => (
-  <div>
-    {showGroupRow && (
-      <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap', minHeight: '1.5em' }}>
-        {column.group ?? '\u00a0'}
-      </EuiText>
-    )}
-    <HeaderWithTip label={column.label} tip={getColumnTooltip(column)} />
-  </div>
-);
 
 const TierBadge: React.FC<{ model: LeaderboardModel }> = ({ model }) => {
   if (model.status === 'provisional') {
@@ -127,14 +122,15 @@ const ScoreCell: React.FC<{
   const { euiTheme } = useEuiTheme();
   const { value, examples } = column.value(model);
   const intensity = getCellIntensity(column, models, model);
+  const formatted = formatScorecardValue(column, value);
   const text = (
     <span tabIndex={examples === undefined ? undefined : 0}>
       {model.status === 'provisional' ? (
         <EuiText size="s" color="subdued" component="span">
-          {formatPercent(value)}
+          {formatted}
         </EuiText>
       ) : (
-        formatPercent(value)
+        formatted
       )}
     </span>
   );
@@ -164,6 +160,124 @@ const ScoreCell: React.FC<{
   );
 };
 
+/**
+ * Two tables sharing rows: the model columns stay put while the score columns scroll, since
+ * EuiBasicTable has no sticky columns. Every cell has a fixed height so the rows line up.
+ */
+const ScoreTable: React.FC<{
+  models: LeaderboardModel[];
+  section: ScorecardSection;
+  isLoading: boolean;
+}> = ({ models, section, isLoading }) => {
+  const fixedColumns = useMemo(
+    (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
+      {
+        name: (
+          <FixedHeight height={HEADER_HEIGHT}>
+            <HeaderWithTip label={i18n.COLUMN_TIER} tip={i18n.COLUMN_TIER_TOOLTIP} />
+          </FixedHeight>
+        ),
+        render: (model: LeaderboardModel) => (
+          <FixedHeight height={ROW_HEIGHT}>
+            <TierBadge model={model} />
+          </FixedHeight>
+        ),
+      },
+      {
+        field: 'modelId',
+        name: (
+          <FixedHeight height={HEADER_HEIGHT}>
+            <span>{i18n.COLUMN_MODEL}</span>
+          </FixedHeight>
+        ),
+        render: (modelId: string, { runs, partialRuns, coverage }: LeaderboardModel) => (
+          <FixedHeight height={ROW_HEIGHT}>
+            <div css={{ minWidth: MODEL_COLUMN_MIN_WIDTH, whiteSpace: 'nowrap' }}>
+              <div>{modelId}</div>
+              <EuiToolTip content={i18n.getModelDetailsTooltip(partialRuns)}>
+                <EuiText size="xs" color="subdued" tabIndex={0}>
+                  {i18n.getModelDetails(runs, formatPercent(coverage))}
+                </EuiText>
+              </EuiToolTip>
+            </div>
+          </FixedHeight>
+        ),
+      },
+      {
+        name: (
+          <FixedHeight height={HEADER_HEIGHT} alignEnd>
+            <HeaderWithTip label={i18n.COLUMN_OVERALL} tip={i18n.COLUMN_OVERALL_TOOLTIP} />
+          </FixedHeight>
+        ),
+        align: 'right',
+        render: ({ score }: LeaderboardModel) => (
+          <FixedHeight height={ROW_HEIGHT} alignEnd>
+            <strong>{formatPercent(score)}</strong>
+          </FixedHeight>
+        ),
+      },
+    ],
+    []
+  );
+
+  const scoreColumns = useMemo(
+    (): Array<EuiBasicTableColumn<LeaderboardModel>> =>
+      section.columns.map((column) => ({
+        name: (
+          <FixedHeight height={HEADER_HEIGHT} alignEnd>
+            <HeaderWithTip label={column.label} tip={getColumnTooltip(column)} />
+          </FixedHeight>
+        ),
+        align: 'right',
+        render: (model: LeaderboardModel) => (
+          <FixedHeight height={ROW_HEIGHT} alignEnd>
+            <ScoreCell column={column} models={models} model={model} />
+          </FixedHeight>
+        ),
+      })),
+    [section, models]
+  );
+
+  return (
+    <EuiFlexGroup gutterSize="none" responsive={false} alignItems="flexStart">
+      <EuiFlexItem grow={false}>
+        <EuiBasicTable
+          tableCaption={i18n.SCORECARD_MODELS_CAPTION}
+          items={models}
+          itemId="modelId"
+          columns={fixedColumns}
+          loading={isLoading}
+          tableLayout="auto"
+          responsiveBreakpoint={false}
+        />
+      </EuiFlexItem>
+      <EuiFlexItem css={{ minWidth: 0, overflowX: 'auto' }}>
+        <EuiBasicTable
+          tableCaption={section.title ?? i18n.SCORECARD_CAPTION}
+          items={models}
+          itemId="modelId"
+          columns={scoreColumns}
+          loading={isLoading}
+          tableLayout="auto"
+          responsiveBreakpoint={false}
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
+const VIEW_OPTIONS: Array<{ id: ScorecardView; label: string }> = [
+  { id: 'quality', label: i18n.VIEW_QUALITY },
+  { id: 'efficiency', label: i18n.VIEW_EFFICIENCY },
+];
+
+const getLegend = (breakdown: string, view: ScorecardView): string => {
+  if (breakdown === BY_SUITE) {
+    return i18n.SCORECARD_LEGEND_SUITES;
+  }
+  return view === 'quality' ? i18n.SCORECARD_LEGEND : i18n.SCORECARD_LEGEND_EFFICIENCY;
+};
+
 export const LeaderboardScorecard: React.FC<{
   models: LeaderboardModel[];
   evaluators: LeaderboardEvaluator[];
@@ -183,92 +297,38 @@ export const LeaderboardScorecard: React.FC<{
   onBreakdownChange,
   isLoading,
 }) => {
+  const [view, setView] = useState<ScorecardView>('quality');
   const [groupByDataset, setGroupByDataset] = useState(false);
-  const canGroupByDataset = breakdown !== BY_SUITE;
-  const isGrouped = canGroupByDataset && groupByDataset;
-  const headerHeight = isGrouped ? GROUPED_HEADER_HEIGHT : HEADER_HEIGHT;
-  const breakdownColumns = useMemo(
-    () => buildScorecardColumns(breakdown, evaluators, slices, isGrouped, datasetOrder),
-    [breakdown, evaluators, slices, isGrouped, datasetOrder]
-  );
-
-  const fixedColumns = useMemo(
-    (): Array<EuiBasicTableColumn<LeaderboardModel>> => [
-      {
-        name: (
-          <FixedHeight height={headerHeight}>
-            <HeaderWithTip label={i18n.COLUMN_TIER} tip={i18n.COLUMN_TIER_TOOLTIP} />
-          </FixedHeight>
-        ),
-        render: (model: LeaderboardModel) => (
-          <FixedHeight height={ROW_HEIGHT}>
-            <TierBadge model={model} />
-          </FixedHeight>
-        ),
-      },
-      {
-        field: 'modelId',
-        name: (
-          <FixedHeight height={headerHeight}>
-            <span>{i18n.COLUMN_MODEL}</span>
-          </FixedHeight>
-        ),
-        render: (modelId: string, { runs, partialRuns, coverage }: LeaderboardModel) => (
-          <FixedHeight height={ROW_HEIGHT}>
-            <div css={{ minWidth: MODEL_COLUMN_MIN_WIDTH, whiteSpace: 'nowrap' }}>
-              <div>{modelId}</div>
-              <EuiToolTip content={i18n.getModelDetailsTooltip(partialRuns)}>
-                <EuiText size="xs" color="subdued" tabIndex={0}>
-                  {i18n.getModelDetails(runs, formatPercent(coverage))}
-                </EuiText>
-              </EuiToolTip>
-            </div>
-          </FixedHeight>
-        ),
-      },
-      {
-        name: (
-          <FixedHeight height={headerHeight} alignEnd>
-            <HeaderWithTip label={i18n.COLUMN_OVERALL} tip={i18n.COLUMN_OVERALL_TOOLTIP} />
-          </FixedHeight>
-        ),
-        align: 'right',
-        render: ({ score }: LeaderboardModel) => (
-          <FixedHeight height={ROW_HEIGHT} alignEnd>
-            <strong>{formatPercent(score)}</strong>
-          </FixedHeight>
-        ),
-      },
-    ],
-    [headerHeight]
-  );
-
-  const scoreColumns = useMemo(
-    (): Array<EuiBasicTableColumn<LeaderboardModel>> =>
-      breakdownColumns.map((column) => ({
-        name: (
-          <FixedHeight height={headerHeight} alignEnd>
-            <BreakdownHeader column={column} showGroupRow={isGrouped} />
-          </FixedHeight>
-        ),
-        align: 'right',
-        render: (model: LeaderboardModel) => (
-          <FixedHeight height={ROW_HEIGHT} alignEnd>
-            <ScoreCell column={column} models={models} model={model} />
-          </FixedHeight>
-        ),
-      })),
-    [breakdownColumns, headerHeight, isGrouped, models]
+  const isSuiteBreakdown = breakdown !== BY_SUITE;
+  const isGrouped = isSuiteBreakdown && groupByDataset;
+  const sections = useMemo(
+    () =>
+      buildScorecardSections({
+        breakdown,
+        evaluators,
+        slices,
+        view: isSuiteBreakdown ? view : 'quality',
+        groupByDataset: isGrouped,
+        datasetOrder,
+      }),
+    [breakdown, evaluators, slices, isSuiteBreakdown, view, isGrouped, datasetOrder]
   );
 
   return (
     <>
-      <EuiFlexGroup gutterSize="l" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem grow>
-          <EuiText size="s" color="subdued">
-            {breakdown === BY_SUITE ? i18n.SCORECARD_LEGEND_SUITES : i18n.SCORECARD_LEGEND}
-          </EuiText>
-        </EuiFlexItem>
+      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+        {isSuiteBreakdown && (
+          <EuiFlexItem grow={false}>
+            <EuiButtonGroup
+              legend={i18n.VIEW_LEGEND}
+              buttonSize="compressed"
+              options={VIEW_OPTIONS}
+              idSelected={view}
+              onChange={(id) => setView(id as ScorecardView)}
+              data-test-subj="evalsLeaderboardView"
+            />
+          </EuiFlexItem>
+        )}
         {suites.length > 1 && (
           <EuiFlexItem grow={false}>
             <EuiSelect
@@ -288,7 +348,7 @@ export const LeaderboardScorecard: React.FC<{
             />
           </EuiFlexItem>
         )}
-        {canGroupByDataset && (
+        {isSuiteBreakdown && (
           <EuiFlexItem grow={false}>
             <EuiSwitch
               compressed
@@ -301,35 +361,29 @@ export const LeaderboardScorecard: React.FC<{
         )}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
-      {/* Two tables sharing rows: the model columns stay put while the score columns scroll,
-          since EuiBasicTable has no sticky columns. Every cell has a fixed height so the rows
-          of both tables line up. */}
-      <EuiFlexGroup gutterSize="none" responsive={false} alignItems="flexStart">
-        <EuiFlexItem grow={false}>
-          <EuiBasicTable
-            tableCaption={i18n.SCORECARD_MODELS_CAPTION}
-            items={models}
-            itemId="modelId"
-            columns={fixedColumns}
-            loading={isLoading}
-            tableLayout="auto"
-            responsiveBreakpoint={false}
-            data-test-subj="evalsLeaderboardTable"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 0, overflowX: 'auto' }}>
-          <EuiBasicTable
-            tableCaption={i18n.SCORECARD_CAPTION}
-            items={models}
-            itemId="modelId"
-            columns={scoreColumns}
-            loading={isLoading}
-            tableLayout="auto"
-            responsiveBreakpoint={false}
-            data-test-subj="evalsLeaderboardScores"
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <EuiText size="s" color="subdued">
+        <p>{getLegend(breakdown, view)}</p>
+      </EuiText>
+      <EuiSpacer size="s" />
+      {sections.length === 0 && (
+        <EuiText size="s" color="subdued" data-test-subj="evalsLeaderboardNoColumns">
+          <p>{i18n.NO_EFFICIENCY_COLUMNS}</p>
+        </EuiText>
+      )}
+      {sections.map((section, index) => (
+        <React.Fragment key={section.key}>
+          {index > 0 && <EuiSpacer size="l" />}
+          {section.title && (
+            <>
+              <EuiTitle size="xxs">
+                <h4>{i18n.getDatasetSectionTitle(section.title, section.columns.length)}</h4>
+              </EuiTitle>
+              <EuiSpacer size="xs" />
+            </>
+          )}
+          <ScoreTable models={models} section={section} isLoading={isLoading} />
+        </React.Fragment>
+      ))}
     </>
   );
 };

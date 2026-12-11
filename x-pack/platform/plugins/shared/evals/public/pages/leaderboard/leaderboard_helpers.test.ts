@@ -8,10 +8,12 @@
 import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
 import {
   BY_SUITE,
-  buildScorecardColumns,
+  buildScorecardSections,
+  formatScorecardValue,
   getCellIntensity,
   groupByTier,
   joinList,
+  type ScorecardView,
 } from './leaderboard_helpers';
 
 const makeModel = (overrides: Partial<LeaderboardModel>): LeaderboardModel => ({
@@ -35,10 +37,68 @@ const makeModel = (overrides: Partial<LeaderboardModel>): LeaderboardModel => ({
 });
 
 const evaluators: LeaderboardEvaluator[] = [
-  { suiteId: 'suite-a', evaluatorName: 'goal_pass', direction: 'maximize', datasets: 2 },
-  { suiteId: 'suite-a', evaluatorName: 'hallucination', direction: 'minimize', datasets: 1 },
-  { suiteId: 'suite-b', evaluatorName: 'goal_pass', direction: 'maximize', datasets: 1 },
+  {
+    suiteId: 'suite-a',
+    evaluatorName: 'goal_pass',
+    direction: 'maximize',
+    datasets: 2,
+    ranked: true,
+  },
+  {
+    suiteId: 'suite-a',
+    evaluatorName: 'hallucination',
+    direction: 'minimize',
+    datasets: 1,
+    ranked: true,
+  },
+  {
+    suiteId: 'suite-a',
+    evaluatorName: 'latency',
+    direction: 'minimize',
+    datasets: 1,
+    ranked: false,
+  },
+  {
+    suiteId: 'suite-b',
+    evaluatorName: 'goal_pass',
+    direction: 'maximize',
+    datasets: 1,
+    ranked: true,
+  },
 ];
+
+const slice = (datasetId: string, evaluatorName: string, ranked = true): LeaderboardSlice => ({
+  sliceId: `suite-a|${datasetId}|${evaluatorName}`,
+  suiteId: 'suite-a',
+  datasetId,
+  datasetName: datasetId,
+  evaluatorName,
+  direction: ranked ? 'maximize' : 'minimize',
+  ranked,
+  sharedExamples: 5,
+  judgeModels: [],
+});
+
+const slices = [
+  slice('orca', 'goal_pass'),
+  slice('golden', 'goal_pass'),
+  slice('golden', 'truthfulness'),
+  slice('golden', 'latency', false),
+];
+
+const sections = (
+  breakdown: string,
+  options: Partial<{ view: ScorecardView; groupByDataset: boolean; datasetOrder: string[] }> = {}
+) =>
+  buildScorecardSections({
+    breakdown,
+    evaluators,
+    slices,
+    view: 'quality',
+    groupByDataset: false,
+    datasetOrder: [],
+    ...options,
+  });
 
 const withScores = (modelId: string, goalPass: number, hallucination: number, status = 'ranked') =>
   makeModel({
@@ -69,60 +129,45 @@ describe('groupByTier', () => {
   });
 });
 
-describe('buildScorecardColumns', () => {
+describe('buildScorecardSections', () => {
+  const labels = (built: ReturnType<typeof sections>) =>
+    built.map(({ title, columns }) => [title, columns.map(({ label }) => label)]);
+
   it('builds one column per suite', () => {
-    const columns = buildScorecardColumns(BY_SUITE, evaluators);
-    expect(columns.map(({ label }) => label)).toEqual(['suite-a', 'suite-b']);
+    expect(labels(sections(BY_SUITE))).toEqual([[undefined, ['suite-a', 'suite-b']]]);
   });
 
-  it('builds one column per evaluator of the chosen suite', () => {
-    const columns = buildScorecardColumns('suite-a', evaluators);
-    expect(columns.map(({ label }) => label)).toEqual(['goal_pass', 'hallucination']);
-    expect(columns[0].value(withScores('a', 0.8, 0.1))).toEqual({ value: 0.8, examples: 10 });
+  it('splits a suite’s evaluators into quality and efficiency views', () => {
+    expect(labels(sections('suite-a'))).toEqual([[undefined, ['goal_pass', 'hallucination']]]);
+    expect(labels(sections('suite-a', { view: 'efficiency' }))).toEqual([[undefined, ['latency']]]);
+    const [goalPass] = sections('suite-a')[0].columns;
+    expect(goalPass.value(withScores('a', 0.8, 0.1))).toEqual({ value: 0.8, examples: 10 });
   });
-});
 
-describe('buildScorecardColumns with dataset grouping', () => {
-  const slice = (datasetId: string, evaluatorName: string, ranked = true): LeaderboardSlice => ({
-    sliceId: `suite-a|${datasetId}|${evaluatorName}`,
-    suiteId: 'suite-a',
-    datasetId,
-    datasetName: datasetId,
-    evaluatorName,
-    direction: 'maximize',
-    ranked,
-    sharedExamples: 5,
-    judgeModels: [],
-  });
-  const slices = [
-    slice('orca', 'goal_pass'),
-    slice('golden', 'goal_pass'),
-    slice('golden', 'truthfulness'),
-    slice('golden', 'latency', false),
-  ];
-
-  it('builds one column per ranked dataset and evaluator, headed once per dataset', () => {
-    const columns = buildScorecardColumns('suite-a', evaluators, slices, true);
-
-    expect(columns.map(({ label, group }) => [group, label])).toEqual([
-      ['golden', 'goal_pass'],
-      [undefined, 'truthfulness'],
-      ['orca', 'goal_pass'],
+  it('gives one section per dataset, picked datasets first', () => {
+    expect(labels(sections('suite-a', { groupByDataset: true }))).toEqual([
+      ['golden', ['goal_pass', 'truthfulness']],
+      ['orca', ['goal_pass']],
+    ]);
+    expect(labels(sections('suite-a', { groupByDataset: true, datasetOrder: ['orca'] }))).toEqual([
+      ['orca', ['goal_pass']],
+      ['golden', ['goal_pass', 'truthfulness']],
     ]);
     const model = makeModel({
       sliceMeans: [{ sliceId: 'suite-a|orca|goal_pass', mean: 0.4, examples: 7 }],
     });
-    expect(columns[2].value(model)).toEqual({ value: 0.4, examples: 7 });
+    const [orca] = sections('suite-a', { groupByDataset: true, datasetOrder: ['orca'] });
+    expect(orca.columns[0].value(model)).toEqual({ value: 0.4, examples: 7 });
   });
+});
 
-  it('puts the picked datasets first, in the order they were picked', () => {
-    const columns = buildScorecardColumns('suite-a', evaluators, slices, true, ['orca']);
-
-    expect(columns.map(({ label, group }) => [group, label])).toEqual([
-      ['orca', 'goal_pass'],
-      ['golden', 'goal_pass'],
-      [undefined, 'truthfulness'],
-    ]);
+describe('formatScorecardValue', () => {
+  it('shows quality scores as percentages and measurements as compact numbers', () => {
+    const [quality] = sections('suite-a')[0].columns;
+    const [efficiency] = sections('suite-a', { view: 'efficiency' })[0].columns;
+    expect(formatScorecardValue(quality, 0.634)).toBe('63%');
+    expect(formatScorecardValue(efficiency, 15353.4)).toBe('15.4K');
+    expect(formatScorecardValue(efficiency, null)).toBe('—');
   });
 });
 
@@ -132,7 +177,7 @@ describe('getCellIntensity', () => {
     withScores('b', 0.5, 0.1),
     withScores('c', 1, 0, 'provisional'),
   ];
-  const [goalPass, hallucination] = buildScorecardColumns('suite-a', evaluators);
+  const [goalPass, hallucination] = sections('suite-a')[0].columns;
 
   it('shades the best ranked model darkest, ignoring provisional models', () => {
     expect(getCellIntensity(goalPass, models, models[0])).toBe(1);
@@ -143,5 +188,11 @@ describe('getCellIntensity', () => {
   it('treats the lowest value as best when lower is better', () => {
     expect(getCellIntensity(hallucination, models, models[1])).toBe(1);
     expect(getCellIntensity(hallucination, models, models[0])).toBe(0);
+  });
+
+  it('does not shade neutral evaluators', () => {
+    expect(
+      getCellIntensity({ ...goalPass, direction: 'neutral' }, models, models[0])
+    ).toBeUndefined();
   });
 });

@@ -168,7 +168,13 @@ describe('buildLeaderboard', () => {
     const { models, evaluators } = buildLeaderboard(observations, new Map(), OPTIONS);
 
     expect(evaluators).toEqual([
-      { suiteId: 'suite-a', evaluatorName: 'correctness', direction: 'maximize', datasets: 2 },
+      {
+        suiteId: 'suite-a',
+        evaluatorName: 'correctness',
+        direction: 'maximize',
+        datasets: 2,
+        ranked: true,
+      },
     ]);
     expect(byId(models, 'a').evaluatorScores).toEqual([
       { suiteId: 'suite-a', evaluatorName: 'correctness', mean: 0.5, examples: 22 },
@@ -231,6 +237,16 @@ describe('buildLeaderboard', () => {
     ]);
     // Unranked slices still report their means.
     expect(byId(models, 'b').sliceMeans[1]).toMatchObject({ mean: 100, examples: 5 });
+    // ...and are reported per evaluator, flagged as not ranked.
+    expect(models[0].evaluatorScores.map(({ evaluatorName }) => evaluatorName)).toEqual([
+      'hallucination',
+      'latency',
+      'tool_calls',
+    ]);
+    expect(byId(models, 'b').evaluatorScores[1]).toMatchObject({
+      evaluatorName: 'latency',
+      mean: 100,
+    });
   });
 
   it('weights every suite equally in a combined leaderboard', () => {

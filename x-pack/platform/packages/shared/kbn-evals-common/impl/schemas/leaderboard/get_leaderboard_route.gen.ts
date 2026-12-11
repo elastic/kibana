@@ -71,6 +71,14 @@ export const LeaderboardEvaluator = lazySchema(() =>
      * Datasets this evaluator scored in the suite
      */
     datasets: z.number().int().describe('Datasets this evaluator scored in the suite'),
+    /**
+     * Whether the evaluator counts towards the ranking. Measurements such as tokens or latency, and neutral evaluators, are reported but not ranked.
+     */
+    ranked: z
+      .boolean()
+      .describe(
+        'Whether the evaluator counts towards the ranking. Measurements such as tokens or latency, and neutral evaluators, are reported but not ranked.'
+      ),
   })
 );
 export type LeaderboardEvaluator = z.infer<typeof LeaderboardEvaluator>;
@@ -332,11 +340,13 @@ export const GetModelLeaderboardResponse = lazySchema(() =>
     models: z.array(LeaderboardModel),
     slices: z.array(LeaderboardSlice),
     /**
-     * Evaluators that count towards the score, one per suite and evaluator name.
+     * Evaluators with values for the ranked models, one per suite and evaluator name; `ranked` tells which count towards the score.
      */
     evaluators: z
       .array(LeaderboardEvaluator)
-      .describe('Evaluators that count towards the score, one per suite and evaluator name.'),
+      .describe(
+        'Evaluators with values for the ranked models, one per suite and evaluator name; `ranked` tells which count towards the score.'
+      ),
     headToHead: z.array(LeaderboardHeadToHead),
     /**
      * Suites with scores in the time window, for the suite picker.
