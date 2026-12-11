@@ -8,15 +8,18 @@
 import type { EcsEvent } from '@kbn/core/server';
 import type { AuditEvent } from '@kbn/security-plugin/server';
 import type { ArrayElement } from '@kbn/utility-types';
+import { MCP_TOOL_CALL_METHOD } from '../tracing/attributes';
 
 export enum AUDIT_TYPE {
   CREATION = 'creation',
   CHANGE = 'change',
   DELETION = 'deletion',
+  ACCESS = 'access',
 }
 
 export enum AUDIT_CATEGORY {
   DATABASE = 'database',
+  API = 'api',
 }
 
 export enum AUDIT_OUTCOME {
@@ -36,6 +39,7 @@ export enum AgentBuilderAuditAction {
   SKILL_UPDATE = 'agent_builder_skill_update',
   SKILL_DELETE = 'agent_builder_skill_delete',
   CONVERSATION_CREATE = 'agent_builder_conversation_create',
+  MCP_TOOL_CALL = 'agent_builder_mcp_tool_call',
 }
 
 type VerbsTuple = [string, string, string];
@@ -51,6 +55,7 @@ const eventVerbs: Record<AgentBuilderAuditAction, VerbsTuple> = {
   [AgentBuilderAuditAction.SKILL_UPDATE]: ['update', 'updating', 'updated'],
   [AgentBuilderAuditAction.SKILL_DELETE]: ['delete', 'deleting', 'deleted'],
   [AgentBuilderAuditAction.CONVERSATION_CREATE]: ['create', 'creating', 'created'],
+  [AgentBuilderAuditAction.MCP_TOOL_CALL]: ['call', 'calling', 'called'],
 };
 
 const eventTypes: Record<AgentBuilderAuditAction, ArrayElement<EcsEvent['type']> | undefined> = {
@@ -64,6 +69,7 @@ const eventTypes: Record<AgentBuilderAuditAction, ArrayElement<EcsEvent['type']>
   [AgentBuilderAuditAction.SKILL_UPDATE]: AUDIT_TYPE.CHANGE,
   [AgentBuilderAuditAction.SKILL_DELETE]: AUDIT_TYPE.DELETION,
   [AgentBuilderAuditAction.CONVERSATION_CREATE]: AUDIT_TYPE.CREATION,
+  [AgentBuilderAuditAction.MCP_TOOL_CALL]: AUDIT_TYPE.ACCESS,
 };
 
 interface CommonAuditEventParams {
@@ -233,5 +239,73 @@ export function conversationAuditEvent({
       code: error.name,
       message: error.message,
     },
+  };
+}
+
+const MCP_TOOL_CALL_ERROR_CODE = 'tool_error';
+const MAX_ERROR_MESSAGE_LENGTH = 1024;
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
+export interface McpToolCallAuditEventParams {
+  /** ID of the called tool, left out when the call names a tool the server does not expose. */
+  toolId?: string;
+  /** `User-Agent` header of the MCP client. */
+  userAgent?: string;
+  durationMs: number;
+  /** `unknown` when the client closed the request before the result of the call was known. */
+  outcome: AUDIT_OUTCOME | `${AUDIT_OUTCOME}`;
+  /** Why the call failed. */
+  errorMessage?: string;
+}
+
+export interface McpToolCallAuditEvent extends AuditEvent {
+  mcp: { method: { name: string } };
+  gen_ai?: { tool: { name: string } };
+}
+
+/**
+ * Builds the audit event of one tool call made through the MCP server.
+ *
+ * The tool and the MCP method are recorded under the names their trace attributes have, so the
+ * same query finds a call in the audit log and in the Agent Builder traces.
+ */
+export function mcpToolCallAuditEvent({
+  toolId,
+  userAgent,
+  durationMs,
+  outcome,
+  errorMessage,
+}: McpToolCallAuditEventParams): McpToolCallAuditEvent {
+  const action = AgentBuilderAuditAction.MCP_TOOL_CALL;
+  const doc = toolId ? `tool [id=${toolId}]` : 'a tool';
+
+  const [present, progressive, past] = eventVerbs[action];
+  const message =
+    outcome === AUDIT_OUTCOME.FAILURE
+      ? `Failed attempt to ${present} ${doc} through the MCP server`
+      : outcome === AUDIT_OUTCOME.UNKNOWN
+        ? `User is ${progressive} ${doc} through the MCP server`
+        : `User has ${past} ${doc} through the MCP server`;
+
+  return {
+    message,
+    event: {
+      action,
+      category: [AUDIT_CATEGORY.API],
+      type: [AUDIT_TYPE.ACCESS],
+      outcome,
+      duration: Math.round(durationMs * NANOSECONDS_PER_MILLISECOND),
+    },
+    ...(outcome === AUDIT_OUTCOME.FAILURE
+      ? {
+          error: {
+            code: MCP_TOOL_CALL_ERROR_CODE,
+            message: errorMessage?.slice(0, MAX_ERROR_MESSAGE_LENGTH),
+          },
+        }
+      : {}),
+    mcp: { method: { name: MCP_TOOL_CALL_METHOD } },
+    ...(toolId ? { gen_ai: { tool: { name: toolId } } } : {}),
+    ...(userAgent ? { user_agent: { original: userAgent } } : {}),
   };
 }

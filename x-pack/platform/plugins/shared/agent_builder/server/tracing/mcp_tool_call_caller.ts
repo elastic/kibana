@@ -13,6 +13,7 @@ import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { getUserFromRequest } from '../services/utils';
+import { getUserAgent } from '../utils/user_agent';
 import { API_KEY_ID_ATTR, API_KEY_NAME_ATTR, USER_AGENT_ORIGINAL_ATTR } from './attributes';
 import type { TracingPrivacySettings } from './privacy_settings';
 import { loadTracedUserProfile } from './traced_user_profile';
@@ -56,7 +57,6 @@ export const loadMcpToolCallCaller = async ({
     });
     const { id: apiKeyId, name: apiKeyName } =
       security.authc.getCurrentUser(request)?.api_key ?? {};
-    const { 'user-agent': userAgentHeader } = request.headers;
 
     return {
       userId,
@@ -65,7 +65,7 @@ export const loadMcpToolCallCaller = async ({
       fullName,
       apiKeyId,
       apiKeyName,
-      userAgent: Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader,
+      userAgent: getUserAgent(request),
     };
   } catch (error) {
     // Tracing must never fail the call it describes.

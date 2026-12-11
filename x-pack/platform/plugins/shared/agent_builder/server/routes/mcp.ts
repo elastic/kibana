@@ -6,12 +6,14 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
+import type { JSONRPCResponse, TextContent } from '@modelcontextprotocol/sdk/types.js';
 import {
+  CallToolResultSchema,
   ErrorCode,
   isJSONRPCErrorResponse,
   isJSONRPCRequest,
 } from '@modelcontextprotocol/sdk/types.js';
+import type { IKibanaResponse } from '@kbn/core-http-server';
 import { schema } from '@kbn/config-schema';
 import path from 'node:path';
 import { createToolIdMappings } from '@kbn/agent-builder-genai-utils/langchain';
@@ -25,6 +27,9 @@ import { getHandlerWrapper } from './wrap_handler';
 import { KibanaMcpHttpTransport } from '../utils/mcp/kibana_mcp_http_transport';
 import { AGENT_SOCKET_TIMEOUT_MS } from './utils';
 import { getCurrentSpaceId } from '../utils/spaces';
+import { getUserAgent } from '../utils/user_agent';
+import { AUDIT_OUTCOME } from '../audit';
+import { asError } from '../utils/as_error';
 import {
   loadMcpToolCallCaller,
   loadTracingPrivacySettings,
@@ -83,14 +88,42 @@ const getRequestedToolName = (body: unknown): string | undefined => {
   return typeof name === 'string' ? name : undefined;
 };
 
-/** Reason a tool call was answered with an error, or undefined when it was answered normally. */
-const getToolCallFailure = (message: JSONRPCResponse): unknown => {
+/** Why a tool call failed: the reason for the audit log, and the details recorded on its trace. */
+interface ToolCallFailure {
+  message: string;
+  details: unknown;
+}
+
+/** Failure of a tool call that was answered with an error, or undefined when it was answered normally. */
+const getResponseFailure = (message: JSONRPCResponse): ToolCallFailure | undefined => {
   if (isJSONRPCErrorResponse(message)) {
-    return message.error;
+    return { message: message.error.message, details: message.error };
   }
-  const { isError, content } = message.result;
-  return isError === true ? content : undefined;
+  const result = CallToolResultSchema.safeParse(message.result);
+  if (!result.success || result.data.isError !== true) {
+    return undefined;
+  }
+  const { content } = result.data;
+  const text = content.find((part): part is TextContent => part.type === 'text')?.text;
+  return { message: text ?? 'The tool call failed', details: content };
 };
+
+/** Outcome of a tool call: `unknown` when its client closed the request before the result. */
+const getToolCallOutcome = ({
+  failed,
+  clientClosedRequest,
+}: {
+  failed: boolean;
+  clientClosedRequest: boolean;
+}): AUDIT_OUTCOME => {
+  if (failed) {
+    return AUDIT_OUTCOME.FAILURE;
+  }
+  return clientClosedRequest ? AUDIT_OUTCOME.UNKNOWN : AUDIT_OUTCOME.SUCCESS;
+};
+
+/** What the trace records for a call whose client closed the request before the result. */
+const CLIENT_CLOSED_REQUEST = { error: 'The client closed the request before the result' };
 
 export function registerMCPRoutes({
   router,
@@ -154,15 +187,23 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
         let transport: KibanaMcpHttpTransport | undefined;
         let server: McpServer | undefined;
 
+        const { tools: toolService, spaces, auditLogService } = getInternalServices();
+
+        const isToolCall = isToolCallRequest(request.body);
+        const startTime = performance.now();
+        let toolId: string | undefined;
         // Set when a tool call fails, whether the tool ran or the call was rejected before it.
-        let toolCallFailure: unknown;
+        let toolCallFailure: ToolCallFailure | undefined;
+        let clientClosedRequest = false;
 
         try {
           transport = new KibanaMcpHttpTransport({
             sessionIdGenerator: undefined,
             logger,
             onResponse: (message) => {
-              toolCallFailure ??= getToolCallFailure(message);
+              if (isToolCall) {
+                toolCallFailure ??= getResponseFailure(message);
+              }
             },
           });
 
@@ -174,8 +215,6 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             },
             { maxToolInputElements: MCP_MAX_TOOL_INPUT_ELEMENTS }
           );
-
-          const { tools: toolService, spaces } = getInternalServices();
 
           const registry = await toolService.getRegistry({ request });
           const allTools = await registry.list({});
@@ -204,10 +243,10 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
                   toolParams: args,
                   source: 'mcp',
                 });
-                // The client gets these as a regular result, so only the trace tells the call failed.
+                // The client gets these as a regular result, so the call is recorded as failed here.
                 const { results } = toolResult;
                 if (results?.length && results.every(isErrorResult)) {
-                  toolCallFailure = results;
+                  toolCallFailure = { message: results[0].data.message, details: results };
                 }
                 return {
                   content: [{ type: 'text' as const, text: JSON.stringify(toolResult) }],
@@ -232,9 +271,38 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             return await mcpTransport.handleRequest(request, response);
           };
 
-          if (!isToolCallRequest(request.body)) {
+          if (!isToolCall) {
             return await handleRequest();
           }
+
+          const requestedToolName = getRequestedToolName(request.body);
+          toolId = requestedToolName ? toolIdByMcpName.get(requestedToolName) : undefined;
+
+          const clientClosed = new Promise<void>((resolve) => {
+            request.events.aborted$.subscribe(() => {
+              clientClosedRequest = true;
+              resolve();
+            });
+          });
+
+          // The transport never answers a request that its client closed, so the call ends there:
+          // the tool may still be running, and its result is not known.
+          const handleToolCall = async (): Promise<IKibanaResponse> => {
+            const mcpResponse = await Promise.race([handleRequest(), clientClosed]);
+            if (!mcpResponse) {
+              return response.customError({
+                statusCode: 499,
+                body: { message: 'Client closed request' },
+              });
+            }
+            if (mcpResponse.status >= 400) {
+              toolCallFailure ??= {
+                message: `The MCP request was rejected with status ${mcpResponse.status}`,
+                details: { statusCode: mcpResponse.status },
+              };
+            }
+            return mcpResponse;
+          };
 
           const spaceId = getCurrentSpaceId({ request, spaces });
           const { uiSettings } = await ctx.core;
@@ -244,15 +312,12 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             spaceId,
           });
           if (!privacySettings.enabled) {
-            return await handleRequest();
+            return await handleToolCall();
           }
-
-          const requestedToolName = getRequestedToolName(request.body);
-          const toolId = requestedToolName ? toolIdByMcpName.get(requestedToolName) : undefined;
 
           return await withMcpToolCallSpan({ toolId, spaceId, privacySettings }, async (span) => {
             if (!span) {
-              return await handleRequest();
+              return await handleToolCall();
             }
 
             // Resolved while the tool runs, so that tracing does not delay the call.
@@ -267,19 +332,19 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             });
 
             try {
-              const mcpResponse = await handleRequest();
-              if (mcpResponse.status >= 400) {
-                toolCallFailure ??= { statusCode: mcpResponse.status };
-              }
-              return mcpResponse;
+              return await handleToolCall();
             } finally {
               setMcpToolCallCallerAttributes(span, await caller);
-              if (toolCallFailure !== undefined) {
-                markToolSpanAsError(span, { result: toolCallFailure });
+              const failure =
+                toolCallFailure?.details ??
+                (clientClosedRequest ? CLIENT_CLOSED_REQUEST : undefined);
+              if (failure !== undefined) {
+                markToolSpanAsError(span, { result: failure });
               }
             }
           });
         } catch (error) {
+          toolCallFailure ??= { message: asError(error).message, details: error };
           logger.error('MCP Server: Error handling request', { error });
           try {
             await transport?.close();
@@ -308,6 +373,19 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
               },
             },
           });
+        } finally {
+          if (isToolCall) {
+            auditLogService.logMcpToolCall(request, {
+              toolId,
+              userAgent: getUserAgent(request),
+              durationMs: performance.now() - startTime,
+              outcome: getToolCallOutcome({
+                failed: Boolean(toolCallFailure),
+                clientClosedRequest,
+              }),
+              errorMessage: toolCallFailure?.message,
+            });
+          }
         }
       })
     );
