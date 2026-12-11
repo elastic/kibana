@@ -124,11 +124,35 @@ const createReaperMetrics = (meter: Meter): ReaperMetrics => ({
   ),
 });
 
-// A failed member must not detach its siblings: some may already have sent a delete.
+// A failed member must not detach its siblings: some may already have sent a delete. Every real
+// error is reported, and an interrupt is reported only when nothing else failed. Members handle
+// their own I/O failures, so an error here is a bug in the reaper and is never treated as retryable.
 const finishGroup = async (operations: Array<Promise<void>>): Promise<void> => {
+  let interrupted = false;
+  const errors: unknown[] = [];
   for (const result of await Promise.allSettled(operations)) {
-    if (result.status === 'rejected') throw result.reason;
+    if (result.status === 'rejected') {
+      if (result.reason === REAPER_INTERRUPTED) interrupted = true;
+      else errors.push(result.reason);
+    }
   }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, describeGroupErrors(errors));
+  if (interrupted) throw REAPER_INTERRUPTED;
+};
+
+// Task Manager does not log the errors inside an AggregateError, so its message names each
+// distinct one, once.
+const describeGroupErrors = (errors: unknown[]): string => {
+  const counts = new Map<string, number>();
+  for (const error of errors) {
+    const message = getDetailedErrorMessage(error);
+    counts.set(message, (counts.get(message) ?? 0) + 1);
+  }
+  const messages = [...counts].map(([message, count]) =>
+    count > 1 ? `${message} (x${count})` : message
+  );
+  return `${errors.length} binding cleanup operations failed: ${messages.join(' | ')}`;
 };
 
 const toState = (afterKey: string | undefined): StaleBindingReaperState =>
@@ -265,7 +289,9 @@ export class StaleBindingReaper {
         }
       }
     } catch (e) {
-      if (e !== REAPER_INTERRUPTED && !runSignal?.signal.aborted) {
+      // A call that a stop cuts short rejects with REAPER_INTERRUPTED, so any other error is real,
+      // even when the run is stopping too.
+      if (e !== REAPER_INTERRUPTED) {
         if (!isRetryableSearchError(e)) {
           throw e;
         }

@@ -14,6 +14,17 @@ const deferredCall = () => {
   return { settle, call };
 };
 
+/** A call that rejects with its own error once its signal aborts, as a client call does. */
+const abortableCall = () =>
+  jest.fn(
+    (callSignal: AbortSignal) =>
+      new Promise<string>((_resolve, reject) => {
+        callSignal.addEventListener('abort', () => reject(new Error('Request aborted')), {
+          once: true,
+        });
+      })
+  );
+
 const listenerCount = (signal: AbortSignal) => {
   let count = 0;
   const add = signal.addEventListener.bind(signal);
@@ -83,6 +94,30 @@ describe('StaleBindingReaperWork', () => {
     expect(next.call.mock.calls[0][0]?.aborted).toBe(false);
     next.settle.resolve('next');
     await expect(waiting).resolves.toBe('next');
+  });
+
+  it.each(['the caller aborts', 'the work stops'] as const)(
+    'rejects with REAPER_INTERRUPTED, not the error of the call, when %s',
+    async (interruption) => {
+      const work = new StaleBindingReaperWork(1);
+      const controller = new AbortController();
+      const call = abortableCall();
+      const running = work.run(controller.signal, call);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(call).toHaveBeenCalledTimes(1);
+
+      if (interruption === 'the caller aborts') controller.abort();
+      else void work.stop();
+      await expect(running).rejects.toBe(REAPER_INTERRUPTED);
+    }
+  );
+
+  it('rejects with a timeout, not the error of the call, when the call runs out of time', async () => {
+    const work = new StaleBindingReaperWork(1);
+    const running = work.run(new AbortController().signal, abortableCall(), 100);
+    const timedOut = expect(running).rejects.toThrow('timed out after 100ms');
+    await jest.advanceTimersByTimeAsync(100);
+    await timedOut;
   });
 
   it('removes an aborted waiter without taking a slot or leaving a listener', async () => {

@@ -527,6 +527,9 @@ export class WorkloadBindingStore {
       searchAfter: afterKey === undefined ? undefined : [afterKey],
     });
     return found.map(({ attributes, sort }) => {
+      // Every hit has a binding key and the sort has one clause, so this can only fail for every
+      // hit at once, after a change to the query or the mapping. Skipping hits would end each pass
+      // early without a word, so the run fails instead.
       if (sort?.length !== 1 || typeof sort[0] !== 'string') {
         throw new Error(
           'A workload binding in the sweep page has no valid binding key sort value.'

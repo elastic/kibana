@@ -1289,4 +1289,107 @@ describe('StaleBindingReaper', () => {
       );
     });
   });
+
+  describe('errors from the reaper itself', () => {
+    const addStale = (...workloadIds: string[]) => {
+      for (const workloadId of workloadIds) {
+        store.add(binding(workloadId));
+        workloads.set(workloadId, { status: 'missing' });
+      }
+    };
+
+    // A group settles in binding key order. The interrupted member has to come first, or the old
+    // "first rejection wins" behavior would report the real error by luck.
+    const expectKeyedBefore = (first: string, second: string) =>
+      expect(getWorkloadBindingId(binding(first)) < getWorkloadBindingId(binding(second))).toBe(
+        true
+      );
+
+    it('reports every error of a group, each distinct message once', async () => {
+      addStale('w-1', 'w-2', 'w-3');
+      jest.mocked(audit.withoutRequest.log).mockImplementation((event) => {
+        throw new Error(event?.kibana?.workload?.id === 'w-3' ? 'audit full' : 'audit down');
+      });
+
+      const running = createReaper().run(EMPTY_STATE, new AbortController().signal);
+
+      await expect(running).rejects.toBeInstanceOf(AggregateError);
+      await expect(running).rejects.toEqual(
+        expect.objectContaining({
+          message: '3 binding cleanup operations failed: audit down (x2) | audit full',
+          errors: [expect.any(Error), expect.any(Error), expect.any(Error)],
+        })
+      );
+      // No delete was left behind when its siblings failed.
+      expect([...store.deleted].sort()).toEqual(['w-1', 'w-2', 'w-3']);
+    });
+
+    it('reports a single error as it is', async () => {
+      addStale('w-1', 'w-2');
+      const error = new Error('audit down');
+      jest.mocked(audit.withoutRequest.log).mockImplementationOnce(() => {
+        throw error;
+      });
+
+      await expect(createReaper().run(EMPTY_STATE, new AbortController().signal)).rejects.toBe(
+        error
+      );
+      expect([...store.deleted].sort()).toEqual(['w-1', 'w-2']);
+    });
+
+    it('still reports an error when the task is cancelled before its group finishes', async () => {
+      addStale('w-1', 'w-2');
+      expectKeyedBefore('w-2', 'w-1');
+      const controller = new AbortController();
+      // w-2's second read hangs, so its group is still waiting when the cancel comes.
+      store.beforeVerify = ({ workloadId }) =>
+        workloadId === 'w-2' ? new Promise<void>(() => {}) : undefined;
+      const error = new Error('audit down');
+      jest.mocked(audit.withoutRequest.log).mockImplementationOnce(() => {
+        controller.abort();
+        throw error;
+      });
+
+      await expect(createReaper().run(EMPTY_STATE, controller.signal)).rejects.toBe(error);
+      expect(store.deleted).toEqual(['w-1']);
+    });
+
+    it('still reports an error when the run reaches its time budget before its group finishes', async () => {
+      jest.useFakeTimers();
+      try {
+        addStale('w-1', 'w-2');
+        expectKeyedBefore('w-2', 'w-1');
+        store.beforeVerify = ({ workloadId }) =>
+          workloadId === 'w-2' ? new Promise<void>(() => {}) : undefined;
+        const error = new Error('audit down');
+        jest.mocked(audit.withoutRequest.log).mockImplementationOnce(() => {
+          throw error;
+        });
+
+        const settled = createReaper({ limits: { timeBudgetMs: 100, callTimeoutMs: 1000 } })
+          .run(EMPTY_STATE, new AbortController().signal)
+          .then(
+            (result) => ({ result }),
+            (thrown) => ({ thrown })
+          );
+        await jest.advanceTimersByTimeAsync(100);
+
+        expect(await settled).toEqual({ thrown: error });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('stops without an error when a page read fails as the task is cancelled', async () => {
+      const controller = new AbortController();
+      store.findPageForSweep.mockImplementationOnce(async () => {
+        controller.abort();
+        throw SavedObjectsErrorHelpers.createTooManyRequestsError('type', 'id');
+      });
+
+      await expect(createReaper().run({ afterKey: 'prev' }, controller.signal)).resolves.toEqual({
+        state: { afterKey: 'prev' },
+      });
+    });
+  });
 });
