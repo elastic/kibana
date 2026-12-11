@@ -14,12 +14,8 @@ import {
 } from '@kbn/security-solution-test-api-clients/scout';
 import { ExecutionStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { pollFor } from '../helpers';
-import {
-  expectStatus,
-  findStepOutputObject,
-  REVIEWED_TAG,
-  type RuleTuningSpaceArgs,
-} from './common';
+import { expectStatus, findStepOutputObject, type SpaceArgs } from '../review_harness';
+import { REVIEWED_TAG } from './common';
 import { FP_ALERT_COUNT } from './seed';
 
 /** What the review's backtest counted, from its `record_preview_outcome` step. */
@@ -77,7 +73,7 @@ export const readRule = async ({
   headers,
   spaceId,
   id,
-}: RuleTuningSpaceArgs & { id: string }): Promise<RuleState> => {
+}: SpaceArgs & { id: string }): Promise<RuleState> => {
   const response = await createDetectionsApi(apiClient).readRule(
     { query: { id } },
     { headers, kibanaSpace: spaceId }
@@ -96,7 +92,7 @@ export const readRuleExceptionItems = async ({
   headers,
   spaceId,
   rule,
-}: RuleTuningSpaceArgs & {
+}: SpaceArgs & {
   rule: RuleState;
 }): Promise<FindExceptionListItemsResponse['data']> => {
   const list = rule.exceptions_list.find(({ type }) => type === 'rule_default');

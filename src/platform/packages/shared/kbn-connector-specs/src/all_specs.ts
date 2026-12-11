@@ -8,6 +8,7 @@
  */
 
 export * from './specs/abuseipdb/abuseipdb';
+export * from './specs/active_directory/active_directory';
 export * from './specs/alienvault_otx/alienvault_otx';
 export * from './specs/atlassian/jira-cloud/jira';
 export * from './specs/atlassian/confluence_cloud/confluence';
@@ -109,12 +110,17 @@ export * from './specs/sentinelone/sentinelone';
 export * from './specs/microsoft_sql_server/microsoft_sql_server';
 export { GoogleWorkspaceAdmin } from './specs/google_workspace_admin/google_workspace_admin';
 export * from './specs/oracle/oracle';
+export * from './specs/postgresql/postgresql';
 export * from './specs/trend_vision_one/trend_vision_one';
 export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/zscaler/zscaler';
 export * from './specs/cisco_duo/cisco_duo';
 export * from './specs/cisco_ise/cisco_ise';
 export * from './specs/pingone/pingone';
+export * from './specs/forescout_dex/forescout_dex';
 export * from './specs/fortigate/fortigate';
 export * from './specs/onelogin/onelogin';
+export * from './specs/abnormal_security/abnormal_security';
+export * from './specs/cisco_fmc/cisco_fmc';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
+export * from './specs/cato/cato';
