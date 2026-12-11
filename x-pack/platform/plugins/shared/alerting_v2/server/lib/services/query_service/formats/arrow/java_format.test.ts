@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { formatJavaDouble, formatJavaInstant } from './java_format';
+import { formatJavaDouble, formatJavaInstant, toJavaFloatValue } from './java_format';
 
 describe('formatJavaDouble', () => {
   it.each([
@@ -25,6 +25,26 @@ describe('formatJavaDouble', () => {
     [-Infinity, '-Infinity'],
   ])('formats %p as Java Double.toString does', (value, formatted) => {
     expect(formatJavaDouble(value)).toBe(formatted);
+  });
+});
+
+describe('toJavaFloatValue', () => {
+  it.each([
+    [Math.fround(0.3), 0.3],
+    [Math.fround(0.2), 0.2],
+    [Math.fround(1e-5), 1e-5],
+    [Math.fround(-1.5), -1.5],
+    [Math.fround(3.3333333), 3.3333333],
+    [Math.fround(16777217), 16777216],
+    [Math.fround(3.4028235e38), 3.4028235e38],
+    [Math.fround(1.4e-45), 1.4e-45],
+    [0, 0],
+  ])('reads %p back as the %p Java Float.toString prints', (float, printed) => {
+    expect(toJavaFloatValue(float)).toBe(printed);
+  });
+
+  it('throws on a number that is not a 32-bit float', () => {
+    expect(() => toJavaFloatValue(0.1)).toThrow();
   });
 });
 

@@ -7,6 +7,7 @@
 
 import { Type } from 'apache-arrow/Arrow.node';
 import { toEpochMillis } from '../../row_coercion';
+import { decodeDenseVectorElement } from './decode_dense_vector';
 import { decodeGeohash, decodeGeohex, decodeGeotile } from './decode_geo_grid';
 import { decodeIp } from './decode_ip';
 import { decodeJson } from './decode_json';
@@ -30,6 +31,7 @@ const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueD
   ['date', toEpochMillis],
   ['date_nanos', toEpochMillis],
   ['date_range', decodeDateRange],
+  ['dense_vector', decodeDenseVectorElement],
   ['double_range', decodeDoubleRange],
   ['ip', decodeIp],
   ['_source', decodeJson],

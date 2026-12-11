@@ -9,6 +9,38 @@ const PLAIN_NOTATION_MIN = 1e-3;
 const PLAIN_NOTATION_MAX = 1e7;
 const MAX_PLAIN_YEAR = 9999;
 const YEAR_DIGITS = 4;
+const JAVA_MIN_DIGITS = 2;
+const FLOAT_MAX_DIGITS = 9;
+
+const toPrecisionNumber = (value: number, digits: number): number =>
+  Number(value.toPrecision(digits));
+
+/**
+ * Returns the number a JSON reader gets when Java prints a float with `Float.toString`: the
+ * shortest decimal of at least two digits that rounds back to the float, the closest one on a tie.
+ * Ported from `java.lang.Float.toString`, which Elasticsearch uses for `dense_vector` elements.
+ */
+export const toJavaFloatValue = (value: number): number => {
+  if (!Number.isFinite(value) || value === 0) {
+    return value;
+  }
+
+  for (let digits = JAVA_MIN_DIGITS; digits <= FLOAT_MAX_DIGITS; digits++) {
+    const closest = toPrecisionNumber(value, digits);
+    // Next to a power of two the float's rounding interval is lopsided, so a neighbour can fit when the closest does not.
+    const step = 10 ** (Math.floor(Math.log10(Math.abs(closest))) - digits + 1);
+    const [match] = [closest, closest - step, closest + step]
+      .map((candidate) => toPrecisionNumber(candidate, digits))
+      .filter((candidate) => Math.fround(candidate) === value)
+      .sort((left, right) => Math.abs(left - value) - Math.abs(right - value));
+
+    if (match !== undefined) {
+      return match;
+    }
+  }
+
+  throw new Error(`${value} is not a 32-bit float`);
+};
 
 /**
  * Formats a double as Java's `Double.toString` does. Both pick the shortest digits that

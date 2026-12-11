@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { EsTestCluster } from '@kbn/test';
 import { createTestEsCluster } from '@kbn/test';
@@ -43,6 +44,8 @@ const MAPPINGS = {
     floor: { type: 'shape' },
     window: { type: 'date_range' },
     band: { type: 'double_range' },
+    embedding: { type: 'dense_vector', dims: 3 },
+    score: { type: 'dense_vector', dims: 1 },
   },
 } as const;
 
@@ -72,6 +75,8 @@ const DOCUMENTS = [
     floor: 'MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))',
     window: { gte: '2026-01-01T00:00:00Z', lt: '2026-02-01T12:30:00.123Z' },
     band: { gte: 0.1, lt: 15000000 },
+    embedding: [0.3, 0.00001, 16777217],
+    score: [0.2],
   },
   {
     host: 'host-b',
@@ -97,6 +102,7 @@ const DOCUMENTS = [
     floor: 'MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))',
     window: { gte: '-0001-06-01T00:00:00Z', lte: '2026-01-01' },
     band: { gt: -1 },
+    embedding: [-1.5, 0.1, 3.3333333],
   },
   {
     host: 'host-c',
@@ -109,6 +115,9 @@ const DOCUMENTS = [
     ],
   },
 ];
+
+/** Elasticsearch excludes `dense_vector` values from `_source` by default. */
+const sourceOf = (document: (typeof DOCUMENTS)[number]) => omit(document, ['embedding', 'score']);
 
 const GRID_COLUMNS = {
   geohash_coarse: 'ST_GEOHASH(location, 1)',
@@ -230,13 +239,15 @@ describe('ES|QL response format parity (integration)', () => {
         floor: 'MULTILINESTRING ((0.0 0.0, 1.0 1.0),(2.0 2.0, 3.0 3.0))',
         window: '2026-01-01T00:00:00.000Z..2026-02-01T12:30:00.123Z',
         band: '0.1..1.5E7',
+        embedding: [0.3, 0.00001, 16777216],
+        score: 0.2,
         geohash_coarse: 's',
         geohash_fine: 'swbb5ftzdvd2',
         geotile_coarse: '0/0/0',
         geotile_fine: '29/303820468/207117153',
         geohex_coarse: '803ffffffffffff',
         geohex_fine: '8f1eda743a8cb11',
-        _source: DOCUMENTS[0],
+        _source: sourceOf(DOCUMENTS[0]),
       },
       {
         host: 'host-b',
@@ -264,13 +275,15 @@ describe('ES|QL response format parity (integration)', () => {
           'MULTIPOLYGON (((0.0 0.0, 1.0 0.0, 0.0 1.0, 0.0 0.0)),((5.0 5.0, 6.0 5.0, 5.0 6.0, 5.0 5.0)))',
         window: '-0001-06-01T00:00:00.000Z..2026-01-02T00:00:00.000Z',
         band: '-0.9999999999999999..Infinity',
+        embedding: [-1.5, 0.1, 3.3333333],
+        score: null,
         geohash_coarse: 'z',
         geohash_fine: 'zzzzzzzzzy0s',
         geotile_coarse: '0/0/0',
         geotile_fine: '29/536870897/0',
         geohex_coarse: '8001fffffffffff',
         geohex_fine: '8f0326233ab039a',
-        _source: DOCUMENTS[1],
+        _source: sourceOf(DOCUMENTS[1]),
       },
       {
         host: 'host-c',
@@ -297,13 +310,15 @@ describe('ES|QL response format parity (integration)', () => {
         floor: null,
         window: null,
         band: ['1.0..2.0', '3.0..4.0'],
+        embedding: null,
+        score: null,
         geohash_coarse: null,
         geohash_fine: null,
         geotile_coarse: null,
         geotile_fine: null,
         geohex_coarse: null,
         geohex_fine: null,
-        _source: DOCUMENTS[2],
+        _source: sourceOf(DOCUMENTS[2]),
       },
     ]);
   });
