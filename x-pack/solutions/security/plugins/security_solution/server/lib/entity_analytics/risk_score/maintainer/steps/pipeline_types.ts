@@ -11,16 +11,24 @@ import type { AssetCriticalityLevel } from '@kbn/entity-store/common';
 import type { AlertSourceCounts } from './tally_alert_sources';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 
-/** Minimal entity fields required for modifier application. */
+export interface StoredRisk {
+  calculated_level?: string;
+  calculated_score?: number;
+  calculated_score_norm?: number;
+}
+
+/** Minimal entity fields required for modifier application, and the scores the store holds. */
 export interface RiskScoreModifierEntity {
   entity?: {
     id?: string;
     attributes?: {
       watchlists?: string[];
     };
+    risk?: StoredRisk;
     relationships?: {
       resolution?: {
         resolved_to?: string;
+        risk?: StoredRisk;
       };
     };
   };
@@ -37,6 +45,12 @@ export interface RiskScoreModifierEntity {
   criticalityContributorEUID?: string;
 }
 
+export interface StoredRiskSource {
+  calculated_level?: unknown;
+  calculated_score?: unknown;
+  calculated_score_norm?: unknown;
+}
+
 /**
  * Loose entity-store `_source` boundary shape. `unknown` fields are variably
  * typed; `normalizeModifierEntity` is the single normalizer to the strict
@@ -46,7 +60,8 @@ export interface EntityStoreModifierSource {
   entity?: {
     id?: string;
     attributes?: { watchlists?: unknown };
-    relationships?: { resolution?: { resolved_to?: unknown } };
+    risk?: StoredRiskSource;
+    relationships?: { resolution?: { resolved_to?: unknown; risk?: StoredRiskSource } };
   };
   asset?: { criticality?: unknown } | null;
 }
@@ -72,4 +87,5 @@ export interface StepResult {
 export interface ResolutionStepResult extends StepResult {
   skippedReason?: 'no_alias_groups';
   scores: Record<string, number>;
+  scoresUnchangedInStore: number;
 }

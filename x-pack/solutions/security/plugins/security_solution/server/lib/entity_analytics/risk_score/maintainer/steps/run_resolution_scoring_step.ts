@@ -16,6 +16,7 @@ import { ALL_ALIASES, aliasesOf, calculateResolutionGroupScores } from './resolu
 import type { ResolutionScoring } from './resolution_scores';
 import { zeroResolutionScores } from './zero_resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
+import { scoreChanged } from './store_join';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
 import type { ResolutionStepResult } from './pipeline_types';
 import type { PageStepTimings } from '../instrumentation/page_timing_types';
@@ -72,10 +73,14 @@ export const runResolutionScoringStep = async ({
   let scoresWrittenRiskIndex = 0;
   let scoresWrittenEntityStore = 0;
   let scoresFailed = 0;
+  let scoresUnchangedInStore = 0;
   const newScores: Record<string, number> = {};
   const scoredTargetIds = new Set<string>();
 
-  const writeScores = async (scores: EntityRiskScoreRecord[]) => {
+  const writeScores = async (
+    scores: EntityRiskScoreRecord[],
+    storeScores: EntityRiskScoreRecord[]
+  ) => {
     const docsWrittenRiskIndex = await persistScoresToRiskIndex({
       writer,
       entityType,
@@ -89,11 +94,14 @@ export const runResolutionScoringStep = async ({
         crudClient,
         logger: runLogger,
         entityType,
-        scores,
+        scores: storeScores,
         refresh: entityStoreRefresh,
       })
     );
+    const unchangedCount = scores.length - storeScores.length;
     scoresWrittenRiskIndex += docsWrittenRiskIndex;
+    scoresUnchangedInStore += unchangedCount;
+    pageTimings.count('scoresUnchangedInStore', unchangedCount);
     pageTimings.count('storeDocumentsWritten', docsWritten);
     pageTimings.count('storeWriteFailures', errorsCount);
     scoresWrittenEntityStore += docsWritten;
@@ -125,7 +133,10 @@ export const runResolutionScoringStep = async ({
   };
   const aliasFilter = targetEntityIds ? aliasesOf(targetEntityIds) : ALL_ALIASES;
 
-  for await (const pageScores of calculateResolutionGroupScores(scoring, aliasFilter)) {
+  for await (const { scores: pageScores, entities } of calculateResolutionGroupScores(
+    scoring,
+    aliasFilter
+  )) {
     if (abortSignal?.aborted) {
       runLogger.info('Resolution scoring aborted between pages');
       break;
@@ -137,7 +148,10 @@ export const runResolutionScoringStep = async ({
       for (const score of pageScores) {
         scoredTargetIds.add(score.id_value);
       }
-      await writeScores(pageScores);
+      const changedScores = pageScores.filter((score) =>
+        scoreChanged(score, entities.get(score.id_value)?.entity?.relationships?.resolution?.risk)
+      );
+      await writeScores(pageScores, changedScores);
     }
   }
   const aborted = abortSignal?.aborted === true;
@@ -157,7 +171,7 @@ export const runResolutionScoringStep = async ({
         );
       }
       if (zeroScores.length > 0) {
-        await writeScores(zeroScores);
+        await writeScores(zeroScores, zeroScores);
       }
     }
   }
@@ -178,6 +192,7 @@ export const runResolutionScoringStep = async ({
       pagesProcessed,
       skippedReason: !aborted && pagesProcessed === 0 ? 'no_alias_groups' : undefined,
       scores: newScores,
+      scoresUnchangedInStore,
     };
   }
 
@@ -191,5 +206,6 @@ export const runResolutionScoringStep = async ({
     scoresFailed,
     pagesProcessed,
     scores: newScores,
+    scoresUnchangedInStore,
   };
 };

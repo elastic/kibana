@@ -167,6 +167,7 @@ describe('entity risk score V2 calculation route', () => {
           scoresCalculated: 0,
           scoresWrittenRiskIndex: 0,
           scoresWrittenEntityStore: 0,
+          scoresUnchangedInStore: 0,
           scoresFailed: 0,
           pagesProcessed: 0,
           scoresDroppedNotInStore: 0,
@@ -184,6 +185,7 @@ describe('entity risk score V2 calculation route', () => {
           scores: {},
           scoresWrittenRiskIndex: 0,
           scoresWrittenEntityStore: 0,
+          scoresUnchangedInStore: 0,
           scoresFailed: 0,
           pagesProcessed: 0,
         };

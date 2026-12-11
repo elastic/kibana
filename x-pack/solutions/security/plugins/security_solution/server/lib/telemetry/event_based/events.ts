@@ -508,12 +508,14 @@ interface Phase1BaseScoringSummary extends StageSummaryBase {
   entityCreationsSkipped?: number;
   /** Missing scores rejected by EUID/field validation or bulk creation. */
   entityCreationsFailed?: number;
+  scoresUnchangedInStore?: number;
 }
 
 interface Phase2ResolutionScoringSummary extends StageSummaryBase {
   stage: 'phase2_resolution_scoring';
   pagesProcessed?: number;
   scoresWritten?: number;
+  scoresUnchangedInStore?: number;
 }
 
 interface ResetToZeroSummary extends StageSummaryBase {
@@ -714,6 +716,14 @@ export const RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT: EventTypeOpts<RiskScoreM
           optional: true,
           description:
             'not_in_store scores that were policy-eligible but did not end up written during base scoring: the re-derived EUID did not match the score, a reserved field was supplied, or the bulk create itself failed',
+        },
+      },
+      scoresUnchangedInStore: {
+        type: 'long',
+        _meta: {
+          optional: true,
+          description:
+            'Scores left out of the entity store write because the store already held them (phase1_base_scoring and phase2_resolution_scoring only). The risk index still receives every score',
         },
       },
       entitiesIterated: {

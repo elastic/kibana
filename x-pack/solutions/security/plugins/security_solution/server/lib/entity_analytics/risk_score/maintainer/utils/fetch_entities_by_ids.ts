@@ -7,7 +7,12 @@
 
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import { CriticalityLevels } from '../../../../../../common/entity_analytics/asset_criticality/constants';
-import type { EntityStoreModifierSource, RiskScoreModifierEntity } from '../steps/pipeline_types';
+import type {
+  EntityStoreModifierSource,
+  RiskScoreModifierEntity,
+  StoredRisk,
+  StoredRiskSource,
+} from '../steps/pipeline_types';
 import type { ScopedLogger } from './with_log_context';
 import { MAX_ENTITY_SEARCH_PAGE_SIZE } from '../../constants';
 
@@ -29,6 +34,14 @@ const normalizeWatchlists = (value: unknown): string[] => {
   }
   return [];
 };
+
+const normalizeStoredRisk = (risk: StoredRiskSource | undefined): StoredRisk | undefined =>
+  risk && {
+    calculated_level: typeof risk.calculated_level === 'string' ? risk.calculated_level : undefined,
+    calculated_score: typeof risk.calculated_score === 'number' ? risk.calculated_score : undefined,
+    calculated_score_norm:
+      typeof risk.calculated_score_norm === 'number' ? risk.calculated_score_norm : undefined,
+  };
 
 export const normalizeModifierEntity = (
   entity: EntityStoreModifierSource | undefined
@@ -53,9 +66,11 @@ export const normalizeModifierEntity = (
       attributes: {
         watchlists,
       },
+      risk: normalizeStoredRisk(entity.entity?.risk),
       relationships: {
         resolution: {
           resolved_to: typeof resolvedTo === 'string' ? resolvedTo : undefined,
+          risk: normalizeStoredRisk(entity.entity?.relationships?.resolution?.risk),
         },
       },
     },

@@ -501,6 +501,72 @@ describe('score_base_entities', () => {
     });
   });
 
+  describe('scoreBaseEntities unchanged scores', () => {
+    const writer = (): RiskEngineDataWriter =>
+      ({
+        bulk: jest.fn().mockImplementation(async (params: Record<string, unknown[]>) => {
+          const [scores] = Object.values(params);
+          return { errors: [], docs_written: scores.length, took: 1 };
+        }),
+      }) as unknown as RiskEngineDataWriter;
+
+    const scorePage = (rows: unknown[][], riskWriter: RiskEngineDataWriter) => {
+      mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta', 'user:c@okta']);
+      (esClient.esql.query as jest.Mock).mockResolvedValueOnce({ values: rows });
+      const pageTimings = createPageStepTimings();
+      return scoreBaseEntities({
+        pageTimings,
+        esClient,
+        crudClient,
+        logger,
+        writer: riskWriter,
+        createMissingEntities: false,
+        ...baseParams,
+      }).then((summary) => ({ summary, pageTimings }));
+    };
+
+    const storeWrittenIds = (): string[] =>
+      jest
+        .mocked(crudClient.bulkUpdateEntity)
+        .mock.calls.flatMap(([{ objects }]) => objects.map(({ doc }) => doc.entity?.id ?? ''));
+
+    const storedScoresAfterFirstRun = async () => {
+      const firstWriter = writer();
+      await scorePage([inStoreRow('user:a@okta')], firstWriter);
+      const [first] = jest.mocked(firstWriter.bulk).mock.calls[0][0][EntityType.user] ?? [];
+      jest.mocked(crudClient.bulkUpdateEntity).mockClear();
+      return {
+        level: first.calculated_level,
+        score: Math.fround(first.calculated_score),
+        scoreNorm: Math.fround(first.calculated_score_norm),
+      };
+    };
+
+    const secondRunRows = (stored: Awaited<ReturnType<typeof storedScoresAfterFirstRun>>) => [
+      inStoreRow('user:a@okta', { stored }),
+      inStoreRow('user:b@okta', { stored: { ...stored, score: stored.score + 1 } }),
+      inStoreRow('user:c@okta'),
+    ];
+
+    it('leaves unchanged scores out of the entity store write but not the risk index, and counts them', async () => {
+      const stored = await storedScoresAfterFirstRun();
+      const secondWriter = writer();
+
+      const { summary, pageTimings } = await scorePage(secondRunRows(stored), secondWriter);
+
+      expect(storeWrittenIds()).toStrictEqual(['user:b@okta', 'user:c@okta']);
+      expect(
+        jest.mocked(secondWriter.bulk).mock.calls[0][0][EntityType.user]?.map((s) => s.id_value)
+      ).toStrictEqual(['user:a@okta', 'user:b@okta', 'user:c@okta']);
+      expect(summary.scoresUnchangedInStore).toBe(1);
+      expect(summary.scoresWrittenEntityStore).toBe(2);
+      expect(pageTimings.summary().counters).toMatchObject({
+        scoresUnchangedInStore: 1,
+        storeDocumentsWritten: 2,
+      });
+    });
+  });
+
   describe('scoreBaseEntities not_in_store filter', () => {
     const buildWriter = (): RiskEngineDataWriter =>
       ({
@@ -532,6 +598,7 @@ describe('score_base_entities', () => {
         })
       ).rejects.toBe(failure);
       expect(writer.bulk).toHaveBeenCalledTimes(1);
+      expect(crudClient.bulkUpdateEntity).toHaveBeenCalledTimes(1);
       expect(pageTimings.summary()).toMatchObject({
         counters: { riskDocumentsWritten: 1, partialResponses: 1 },
         laterPages: {

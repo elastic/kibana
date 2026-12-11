@@ -6,7 +6,7 @@
  */
 
 import type { PageStepTimingsSummary } from './page_timing_types';
-import type { StepResult } from '../steps/pipeline_types';
+import type { ResolutionStepResult, StepResult } from '../steps/pipeline_types';
 
 export interface RunMetrics {
   scoresWrittenRiskIndexBase: number;
@@ -33,6 +33,8 @@ export interface RunMetrics {
   entitiesCreateSkipped: number;
   /** Missing scores rejected by EUID/field validation or bulk creation. */
   entitiesCreateFailed: number;
+  scoresUnchangedInStoreBase: number;
+  scoresUnchangedInStoreResolution: number;
 }
 
 export const createRunMetricsTracker = () => {
@@ -69,6 +71,8 @@ export const createRunMetricsTracker = () => {
           counters.riskDocumentsWritten ?? runMetrics.scoresWrittenRiskIndexBase;
         runMetrics.scoresWrittenEntityStoreBase =
           counters.storeDocumentsWritten ?? runMetrics.scoresWrittenEntityStoreBase;
+        runMetrics.scoresUnchangedInStoreBase =
+          counters.scoresUnchangedInStore ?? runMetrics.scoresUnchangedInStoreBase;
       } else {
         runMetrics.scoresFailedResolution =
           counters.storeWriteFailures ?? runMetrics.scoresFailedResolution;
@@ -76,6 +80,8 @@ export const createRunMetricsTracker = () => {
           counters.riskDocumentsWritten ?? runMetrics.scoresWrittenRiskIndexResolution;
         runMetrics.scoresWrittenEntityStoreResolution =
           counters.storeDocumentsWritten ?? runMetrics.scoresWrittenEntityStoreResolution;
+        runMetrics.scoresUnchangedInStoreResolution =
+          counters.scoresUnchangedInStore ?? runMetrics.scoresUnchangedInStoreResolution;
       }
     },
 
@@ -92,6 +98,7 @@ export const createRunMetricsTracker = () => {
         entitiesCreated: number;
         entityCreationsSkipped: number;
         entityCreationsFailed: number;
+        scoresUnchangedInStore: number;
       }
     ) => {
       target.scoresWrittenRiskIndexBase = summary.scoresWrittenRiskIndex;
@@ -104,12 +111,14 @@ export const createRunMetricsTracker = () => {
       target.entitiesCreated = summary.entitiesCreated;
       target.entitiesCreateSkipped = summary.entityCreationsSkipped;
       target.entitiesCreateFailed = summary.entityCreationsFailed;
+      target.scoresUnchangedInStoreBase = summary.scoresUnchangedInStore;
     },
 
-    recordResolution: (target: RunMetrics, result: StepResult) => {
+    recordResolution: (target: RunMetrics, result: ResolutionStepResult) => {
       target.scoresWrittenRiskIndexResolution = result.scoresWrittenRiskIndex;
       target.scoresWrittenEntityStoreResolution = result.scoresWrittenEntityStore;
       target.scoresFailedResolution = result.scoresFailed;
+      target.scoresUnchangedInStoreResolution = result.scoresUnchangedInStore;
     },
 
     recordResetToZero: (target: RunMetrics, result: StepResult) => {
@@ -168,6 +177,8 @@ const METRIC_KEYS: ReadonlyArray<keyof RunMetrics> = [
   'entitiesCreated',
   'entitiesCreateSkipped',
   'entitiesCreateFailed',
+  'scoresUnchangedInStoreBase',
+  'scoresUnchangedInStoreResolution',
 ];
 
 const emptyMetrics = (): RunMetrics => ({
@@ -188,6 +199,8 @@ const emptyMetrics = (): RunMetrics => ({
   entitiesCreated: 0,
   entitiesCreateSkipped: 0,
   entitiesCreateFailed: 0,
+  scoresUnchangedInStoreBase: 0,
+  scoresUnchangedInStoreResolution: 0,
 });
 
 const scoresWrittenRiskIndexTotal = (metrics: RunMetrics): number =>

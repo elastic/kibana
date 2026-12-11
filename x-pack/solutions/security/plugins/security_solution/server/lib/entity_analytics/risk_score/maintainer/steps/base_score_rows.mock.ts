@@ -20,7 +20,24 @@ export const STORE_COLUMNS = [
   'entity.attributes.watchlists',
 ] as const;
 
-export const JOINED_ROW_COLUMNS = [...SCORE_COLUMNS, 'entity.id', ...STORE_COLUMNS] as const;
+export const STORED_BASE_SCORE_COLUMNS = [
+  'entity.risk.calculated_level',
+  'entity.risk.calculated_score',
+  'entity.risk.calculated_score_norm',
+] as const;
+
+export const STORED_RESOLUTION_SCORE_COLUMNS = [
+  'entity.relationships.resolution.risk.calculated_level',
+  'entity.relationships.resolution.risk.calculated_score',
+  'entity.relationships.resolution.risk.calculated_score_norm',
+] as const;
+
+export const JOINED_ROW_COLUMNS = [
+  ...SCORE_COLUMNS,
+  'entity.id',
+  ...STORE_COLUMNS,
+  ...STORED_BASE_SCORE_COLUMNS,
+] as const;
 
 export const RESOLUTION_JOINED_ROW_COLUMNS = [
   'alert_count',
@@ -29,6 +46,7 @@ export const RESOLUTION_JOINED_ROW_COLUMNS = [
   'contributing_entities_raw',
   'entity.id',
   ...STORE_COLUMNS,
+  ...STORED_RESOLUTION_SCORE_COLUMNS,
   'entity.relationships.resolution.resolved_to',
 ] as const;
 
@@ -39,10 +57,23 @@ const DEFAULT_SOURCES = '1:okta';
 
 const STORE_DOCUMENT_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
+export interface StoredScoreCells {
+  level?: unknown;
+  score?: unknown;
+  scoreNorm?: unknown;
+}
+
+const storedScoreCells = ({ level, score, scoreNorm }: StoredScoreCells = {}): unknown[] => [
+  level ?? null,
+  score ?? null,
+  scoreNorm ?? null,
+];
+
 interface RowCells {
   sources?: string | string[];
   criticality?: unknown;
   watchlists?: unknown;
+  stored?: StoredScoreCells;
 }
 
 export const joinedRow = (
@@ -57,6 +88,7 @@ export const joinedRow = (
   cells.documentTimestamp ?? null,
   cells.criticality ?? null,
   cells.watchlists ?? null,
+  ...storedScoreCells(cells.stored),
 ];
 
 export const inStoreRow = (entityId: string, cells: RowCells = {}): unknown[] =>
@@ -70,6 +102,7 @@ interface TargetCells {
   inStore?: boolean;
   criticality?: unknown;
   resolvedTo?: unknown;
+  stored?: StoredScoreCells;
 }
 
 export const targetRow = (
@@ -84,5 +117,6 @@ export const targetRow = (
   inStore ? STORE_DOCUMENT_TIMESTAMP : null,
   cells.criticality ?? null,
   null,
+  ...storedScoreCells(cells.stored),
   cells.resolvedTo ?? null,
 ];

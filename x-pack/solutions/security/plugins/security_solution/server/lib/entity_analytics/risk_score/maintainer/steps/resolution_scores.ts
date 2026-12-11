@@ -13,7 +13,6 @@ import { ENGINE_METADATA_TYPE_FIELD } from '@kbn/entity-store/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 import {
   RESOLUTION_SCORE_ROW_COLUMNS,
   getResolutionPageScoreESQL,
@@ -24,7 +23,7 @@ import type { PageStepTimings } from '../instrumentation/page_timing_types';
 import type { ScopedLogger } from '../utils/with_log_context';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
-import type { RiskScoreModifierEntity } from './pipeline_types';
+import type { RiskScoreModifierEntity, ScoredEntityPage } from './pipeline_types';
 import {
   MAX_RESOLUTION_PAGE_MEMBERS,
   getResolutionPageMemberFilter,
@@ -79,12 +78,12 @@ export function aliasesOf(targetIds: string[]): QueryDslQueryContainer {
 export async function* calculateResolutionGroupScores(
   scoring: ResolutionScoring,
   aliasFilter: QueryDslQueryContainer
-): AsyncGenerator<EntityRiskScoreRecord[]> {
+): AsyncGenerator<Pick<ScoredEntityPage, 'scores' | 'entities'>> {
   const { pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
   const limit = resolutionPageLimit(scoring.pageSize);
   for await (const page of resolutionPages(scoring, aliasFilter, limit)) {
     const scored = await scorePage(scoring, limit, page);
-    yield applyResolutionModifiers({
+    const scores = applyResolutionModifiers({
       ...scored,
       now,
       entityType,
@@ -92,6 +91,7 @@ export async function* calculateResolutionGroupScores(
       watchlistConfigs,
       pageTimings,
     });
+    yield { scores, entities: scored.memberEntities };
   }
 }
 

@@ -20,6 +20,8 @@ const emptyMetrics = (overrides: Partial<RunMetrics> = {}): RunMetrics => ({
   scoresWrittenEntityStoreBase: 0,
   scoresWrittenEntityStoreResolution: 0,
   scoresWrittenEntityStoreResetToZero: 0,
+  scoresUnchangedInStoreBase: 0,
+  scoresUnchangedInStoreResolution: 0,
   scoresCalculatedBase: 0,
   scoresDroppedNotInStore: 0,
   scoresMissingFromStoreBase: 0,
