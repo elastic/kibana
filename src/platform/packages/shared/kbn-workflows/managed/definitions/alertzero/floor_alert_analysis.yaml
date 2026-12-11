@@ -1493,6 +1493,10 @@ steps:
                 {% if gcp_user != blank -%}
                 - gcp principal: {{ gcp_user | escape }}
                 {% endif -%}
+                {% comment %}── ES|QL columns (named by the rule's query, capped) ─{% endcomment %}
+                {% for column in a.Esql limit: 25 -%}
+                - Esql.{{ column[0] | escape }}: {{ column[1] | join: ', ' | truncate: 500 | escape }}
+                {% endfor -%}
                 {% comment %}── Related alerts (per alert, from the entity graph) ─{% endcomment %}
                 {% assign related = variables.related_summaries | where: 'id', a._id | first -%}
                 {% if related.count > 0 -%}

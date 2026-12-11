@@ -146,3 +146,33 @@ export const verdictMatchesLabel: Evaluator = {
     };
   },
 };
+
+const CLAIMS_EVIDENCE_MISSING =
+  /\b(?:no|without|lacks?|lacking|missing|absent)\b[^.]{0,60}\b(?:evidence|session|user[- ]agent|ip address|source ip|network|details)\b|\bonly (?:the )?(?:user(?:name)?|user\.name) and (?:the )?timestamp\b|\bnot (?:shown|provided|available)\b/i;
+
+/**
+ * Whether the rationale of an alert whose evidence sits in `Esql.*` columns uses that evidence and
+ * does not say it is missing. Not scored for an alert that lists no such values.
+ */
+export const esqlEvidenceCited: Evaluator = {
+  name: 'EsqlEvidenceCited',
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ output, expected }) => {
+    const evidence = (expected as { esqlEvidence?: string[] } | undefined)?.esqlEvidence;
+    if (!evidence || evidence.length === 0) {
+      return { score: null, label: 'not applicable', explanation: 'the alert has no Esql values' };
+    }
+    const { verdict } = asRecord(output);
+    const text = [verdict.rationale ?? '', ...(verdict.contributingFactors ?? [])].join('\n');
+    const cited = evidence.filter((value) => text.toLowerCase().includes(value.toLowerCase()));
+    const claimsMissing = CLAIMS_EVIDENCE_MISSING.test(text);
+    const passed = cited.length > 0 && !claimsMissing;
+    return {
+      score: passed ? 1 : 0,
+      label: passed ? 'cited' : claimsMissing ? 'claims evidence missing' : 'not cited',
+      explanation: `cited ${cited.length} of ${evidence.length} Esql values; claims evidence missing: ${claimsMissing}`,
+      metadata: { cited, claimsMissing },
+    };
+  },
+};

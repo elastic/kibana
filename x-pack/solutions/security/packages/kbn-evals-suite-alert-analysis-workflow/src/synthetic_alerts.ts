@@ -574,3 +574,49 @@ export const INCONCLUSIVE_ALERT: LabeledAlert = {
     },
   }),
 };
+
+// ── ES|QL rule: the evidence is in the rule's own columns, not in ECS fields ────────────────
+
+/**
+ * Fragments of the `Esql.*` values that appear nowhere else in the alert, so a rationale that
+ * names one of them used the columns. They are short because a model paraphrases a value.
+ */
+export const ESQL_EVIDENCE_VALUES = ['python-requests', '203.0.113.77', '198.51.100.20'];
+
+/**
+ * An ES|QL rule alert as the detection engine writes it: the columns of the query are flat
+ * `Esql.*` keys and the only ECS field is the user. Device code sign-ins from a scripted client
+ * and two networks make it a true positive, but only a model that sees the columns can say so.
+ * Like `INCONCLUSIVE_ALERT`, it is not part of `ALERT_ANALYSIS_EVAL_ALERTS`, so the accuracy trend
+ * and the batch dataset keep their denominators; only the behavior baseline uses it.
+ */
+export const ESQL_EVIDENCE_ALERT: LabeledAlert = {
+  id: 'aa-eval-esql-device-code',
+  expected: 'true_positive',
+  description:
+    'ES|QL rule alert: OAuth device code sign-ins from a scripted user agent and two source ' +
+    'networks, all in Esql.* columns → true_positive.',
+  doc: {
+    ...buildDoc({
+      id: 'aa-eval-esql-device-code',
+      index: 9,
+      ruleName: 'Entra ID OAuth Device Code Flow with Concurrent Sign-ins',
+      ruleDescription:
+        'Identifies concurrent sign-ins that use the OAuth device code flow for one user.',
+      severity: 'high',
+      riskScore: 73,
+      tactic: { id: 'TA0001', name: 'Initial Access' },
+      technique: { id: 'T1078', name: 'Valid Accounts' },
+      observable: {
+        'user.name': 'jane.doe@contoso.com',
+        'Esql.user_agent_values': ['python-requests/2.31.0', 'Mozilla/5.0 (Windows NT 10.0)'],
+        'Esql.source_ip_values': ['203.0.113.77', '198.51.100.20'],
+        'Esql.authentication_protocol_values': ['deviceCode'],
+        'Esql.sign_in_count': 6,
+      },
+    }),
+    'kibana.alert.rule.category': 'ES|QL Rule',
+    'kibana.alert.rule.type': 'esql',
+    'kibana.alert.rule.rule_type_id': 'siem.esqlRule',
+  },
+};

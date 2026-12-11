@@ -39,12 +39,18 @@ import { overrideInferenceFeature } from '../src/inference_override';
 import { configureAlertAnalysisWorkflow, ensureAlertsIndex } from '../src/space_config';
 import { deleteAlertNotes, readAlertSideEffects } from '../src/behavior_readback';
 import {
+  esqlEvidenceCited,
   sideEffectsConsistent,
   verdictMatchesLabel,
   type BehaviorRecord,
   type BehaviorSettings,
 } from '../src/behavior_evaluators';
-import { ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT } from '../src/synthetic_alerts';
+import {
+  ALERT_ANALYSIS_EVAL_ALERTS,
+  ESQL_EVIDENCE_ALERT,
+  ESQL_EVIDENCE_VALUES,
+  INCONCLUSIVE_ALERT,
+} from '../src/synthetic_alerts';
 import {
   ALERTS_INDEX,
   ALERT_ANALYSIS_WORKFLOW_ID,
@@ -54,7 +60,10 @@ import {
 } from '../src/constants';
 
 const ALERT_BY_ID = new Map(
-  [...ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT].map((alert) => [alert.id, alert])
+  [...ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT, ESQL_EVIDENCE_ALERT].map((alert) => [
+    alert.id,
+    alert,
+  ])
 );
 
 const TRUE_POSITIVE_ID = 'aa-eval-tier1-ransomware';
@@ -132,6 +141,13 @@ const SCENARIOS: Scenario[] = [
     alertIds: [TRUE_POSITIVE_ID, FALSE_POSITIVE_ID],
   },
   {
+    id: 'worker-esql-evidence',
+    method: 'prompt',
+    path: 'worker',
+    settings: settingsOf(),
+    alertIds: [ESQL_EVIDENCE_ALERT.id],
+  },
+  {
     id: 'worker-custom-prefix-autoclose-on',
     method: 'prompt',
     path: 'worker',
@@ -161,7 +177,7 @@ const recordToFile = (record: BehaviorRecord): void => {
 
 interface BehaviorExample extends Example {
   input: { alertId: string };
-  output: { classification: string };
+  output: { classification: string; esqlEvidence?: string[] };
   metadata: { alertId: string; alertIndex: string; expected: string; description: string };
 }
 
@@ -216,7 +232,10 @@ const toExamples = ({ id: scenarioId, alertIds }: Scenario): BehaviorExample[] =
     return {
       id: `${scenarioId}:${alertId}`,
       input: { alertId },
-      output: { classification: alert.expected },
+      output: {
+        classification: alert.expected,
+        ...(alertId === ESQL_EVIDENCE_ALERT.id ? { esqlEvidence: ESQL_EVIDENCE_VALUES } : {}),
+      },
       metadata: {
         alertId,
         alertIndex: ALERTS_INDEX,
@@ -384,7 +403,7 @@ evaluate.describe(
                   });
                 },
               },
-              selectEvaluators([sideEffectsConsistent, verdictMatchesLabel])
+              selectEvaluators([sideEffectsConsistent, verdictMatchesLabel, esqlEvidenceCited])
             );
           } finally {
             await restoreModel();

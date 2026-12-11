@@ -60,12 +60,22 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
   });
 
   it('lists every field the Alert Triage classification workflow reads off a caller alert', () => {
-    const missing = [...read].filter(
-      (path) => !(ALERT_ANALYSIS_FIELDS as readonly string[]).includes(path)
-    );
+    const isListed = (path: string): boolean =>
+      (ALERT_ANALYSIS_FIELDS as readonly string[]).some(
+        (field) =>
+          field === path ||
+          (field.endsWith('.*') &&
+            (path === field.slice(0, -2) || path.startsWith(field.slice(0, -1))))
+      );
+    const missing = [...read].filter((path) => !isListed(path));
 
     // Add the field to ALERT_ANALYSIS_FIELDS in alert_analysis_caller_fields.ts, or the Worker
     // loads alerts without it and the prompt silently loses it.
     expect(missing).toEqual([]);
+  });
+
+  // ES|QL rules keep their evidence in columns the rule names, so they cannot be listed one by one.
+  it('loads the ES|QL columns of an alert', () => {
+    expect(ALERT_ANALYSIS_FIELDS).toContain('Esql.*');
   });
 });
