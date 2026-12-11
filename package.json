@@ -2112,7 +2112,7 @@
     "@parcel/watcher": "2.5.1",
     "@playwright/test": "1.65.2",
     "@pmmmwh/react-refresh-webpack-plugin": "0.6.3",
-    "@redocly/cli": "2.77.0",
+    "@redocly/cli": "2.84.0",
     "@rsdoctor/rspack-plugin": "1.6.5",
     "@rspack/core": "2.3.4",
     "@rspack/plugin-react-refresh": "2.0.3",
