@@ -20,6 +20,7 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
   let handler: Handler;
   let mockGetAll: jest.Mock;
   let mockListTypes: jest.Mock;
+  let mockStartListTypes: jest.Mock;
 
   const mockCtx = {
     licensing: Promise.resolve({
@@ -52,6 +53,24 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
     // since it can't actually be used as a generic agent tool.
     mockListTypes = jest.fn().mockResolvedValue([{ id: '.github' }]);
 
+    // The registry serves a spec summary for each spec-backed connector type.
+    mockStartListTypes = jest.fn().mockReturnValue([
+      {
+        id: '.github',
+        specSummary: {
+          id: '.github',
+          displayName: 'GitHub',
+          description: 'GitHub connector',
+          isTechnicalPreview: false,
+          authTypeIds: [],
+          isEarsExperimental: false,
+          actions: [
+            { name: 'searchIssues', description: 'Search issues', isTool: true, scope: 'read' },
+          ],
+        },
+      },
+    ]);
+
     const mockRouter = {
       get: jest.fn().mockImplementation((config: { path: string }, routeHandler: Handler) => {
         if (config.path === ROUTE_PATH) handler = routeHandler;
@@ -71,6 +90,7 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
               listTypes: mockListTypes,
             }),
             getUsableUserOAuthConnectorIds: jest.fn().mockResolvedValue(new Set<string>()),
+            listTypes: mockStartListTypes,
           },
         },
       ]),

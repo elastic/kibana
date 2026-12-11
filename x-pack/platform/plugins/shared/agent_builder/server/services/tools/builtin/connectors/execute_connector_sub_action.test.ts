@@ -16,7 +16,6 @@ import type {
   ToolHandlerStandardReturn,
 } from '@kbn/agent-builder-server/tools/handler';
 import {
-  getConnectorSpec,
   isSelectedActionEnabled,
   OAUTH_AUTHORIZATION_CODE_AUTH_ID,
   EARS_AUTH_ID,
@@ -29,25 +28,50 @@ import type { ConnectorToolsOptions } from './types';
 
 jest.mock('@kbn/connector-specs', () => ({
   ...jest.requireActual('@kbn/connector-specs'),
-  getConnectorSpec: jest.fn(),
   isSelectedActionEnabled: jest.fn(),
 }));
 
-const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
 const isSelectedActionEnabledMock = isSelectedActionEnabled as jest.MockedFunction<
   typeof isSelectedActionEnabled
 >;
 
 const mockExecute = jest.fn();
 const mockGet = jest.fn();
+const mockGetConnectorSpec = jest.fn();
 const mockGetActionsClientWithRequest = jest.fn(() =>
-  Promise.resolve({ execute: mockExecute, get: mockGet })
+  Promise.resolve({ execute: mockExecute, get: mockGet, getConnectorSpec: mockGetConnectorSpec })
 );
+const mockListTypes = jest.fn();
 const getActions: ConnectorToolsOptions['getActions'] = jest.fn(() =>
   Promise.resolve({
     getActionsClientWithRequest: mockGetActionsClientWithRequest,
+    listTypes: mockListTypes,
   })
 ) as unknown as ConnectorToolsOptions['getActions'];
+
+interface TestAction {
+  name: string;
+  isTool: boolean;
+  scope?: 'read' | 'write' | 'destroy';
+}
+
+/** Makes the actions registry serve a spec summary for the given connector type. */
+const setSpecSummary = (id: string, actions: TestAction[]) => {
+  mockListTypes.mockReturnValue([
+    {
+      id,
+      specSummary: {
+        id,
+        displayName: id,
+        description: `${id} connector`,
+        isTechnicalPreview: false,
+        authTypeIds: [],
+        isEarsExperimental: false,
+        actions: actions.map(({ name, isTool, scope = 'read' }) => ({ name, isTool, scope })),
+      },
+    },
+  ]);
+};
 
 const getInference: ConnectorToolsOptions['getInference'] = jest.fn(() =>
   Promise.resolve({} as unknown as ReturnType<ConnectorToolsOptions['getInference']>)
@@ -81,31 +105,11 @@ describe('createExecuteConnectorSubActionTool', () => {
     jest.clearAllMocks();
     // Default: connector resolves to .slack2, spec found, action is a tool
     mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.slack2' });
-    getConnectorSpecMock.mockReturnValue({
-      metadata: {
-        id: '.slack2',
-        displayName: 'Slack',
-        description: 'Slack connector',
-        minimumLicense: 'enterprise' as const,
-        supportedFeatureIds: [],
-      },
-      actions: {
-        searchMessages: {
-          isTool: true,
-          scope: 'read' as const,
-          input: {} as any,
-          handler: jest.fn(),
-        },
-        listChannels: {
-          isTool: true,
-          scope: 'read' as const,
-          input: {} as any,
-          handler: jest.fn(),
-        },
-        sendMessage: { isTool: true, scope: 'read' as const, input: {} as any, handler: jest.fn() },
-      },
-      test: { handler: jest.fn(), enabled: false },
-    });
+    setSpecSummary('.slack2', [
+      { name: 'searchMessages', isTool: true },
+      { name: 'listChannels', isTool: true },
+      { name: 'sendMessage', isTool: true },
+    ]);
     isSelectedActionEnabledMock.mockReturnValue(true);
     mockCheckAuthorizationStatus.mockReturnValue({ status: AuthorizationStatus.unprompted });
     mockAskForAuthorization.mockImplementation((definition) => ({
@@ -332,9 +336,35 @@ describe('createExecuteConnectorSubActionTool', () => {
     });
   });
 
+  it('executes a sub-action on a connector type that only exists in the actions plugin', async () => {
+    mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.catalog-only' });
+    setSpecSummary('.catalog-only', [
+      { name: 'listThings', isTool: true },
+      { name: 'deleteThing', isTool: false, scope: 'destroy' },
+    ]);
+    mockExecute.mockResolvedValue({ status: 'ok', data: { things: [] } });
+
+    const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
+    const allowed = await tool.handler(
+      { connectorId: 'conn-123', subAction: 'listThings', params: {} },
+      mockContext
+    );
+    const rejected = await tool.handler(
+      { connectorId: 'conn-123', subAction: 'deleteThing', params: {} },
+      mockContext
+    );
+
+    expect((allowed as ToolHandlerStandardReturn).results[0].type).toBe(ToolResultType.other);
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect((rejected as ToolHandlerStandardReturn).results[0].type).toBe(ToolResultType.error);
+    expect(
+      ((rejected as ToolHandlerStandardReturn).results[0] as ErrorResult).data.message
+    ).toContain('is not available as an agent tool');
+  });
+
   it('returns error when no connector spec is found for the type', async () => {
     mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.unknown' });
-    getConnectorSpecMock.mockReturnValue(undefined);
+    mockListTypes.mockReturnValue([{ id: '.stack' }]);
 
     const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
     const result = await tool.handler(
@@ -355,30 +385,10 @@ describe('createExecuteConnectorSubActionTool', () => {
   });
 
   it('returns error when sub-action has isTool: false (workflow-only action)', async () => {
-    getConnectorSpecMock.mockReturnValue({
-      metadata: {
-        id: '.slack2',
-        displayName: 'Slack',
-        description: 'Slack connector',
-        minimumLicense: 'enterprise' as const,
-        supportedFeatureIds: [],
-      },
-      actions: {
-        searchMessages: {
-          isTool: true,
-          scope: 'read' as const,
-          input: {} as any,
-          handler: jest.fn(),
-        },
-        archiveChannel: {
-          isTool: false,
-          scope: 'destroy' as const,
-          input: {} as any,
-          handler: jest.fn(),
-        },
-      },
-      test: { handler: jest.fn(), enabled: false },
-    });
+    setSpecSummary('.slack2', [
+      { name: 'searchMessages', isTool: true },
+      { name: 'archiveChannel', isTool: false, scope: 'destroy' },
+    ]);
 
     const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
     const result = await tool.handler(

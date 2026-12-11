@@ -18,7 +18,7 @@ type ToolCallSource = ToolHandlerContext['callContext']['callSource'];
 import { loggerMock } from '@kbn/logging-mocks';
 import { executeWorkflowTool as createExecuteWorkflowTool } from './execute_workflow';
 
-const getActions = () => ({}) as ActionsPluginStart;
+const getActions = () => ({ listTypes: () => [] }) as unknown as ActionsPluginStart;
 
 jest.mock('@kbn/agent-builder-tools-base/workflows', () => {
   const actual = jest.requireActual('@kbn/agent-builder-tools-base/workflows');
