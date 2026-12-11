@@ -78,6 +78,9 @@ export interface TableGridScrollState {
   onChange: (scrollTop: number) => void;
 }
 
+/** Fills the table's container, or grows with its rows up to `maxHeight` pixels. */
+export type TableGridViewport = { mode: 'fill' } | { mode: 'content'; maxHeight: number };
+
 export interface TableGridModel<TRow> {
   id: string;
   ariaLabel: string;
@@ -89,4 +92,5 @@ export interface TableGridModel<TRow> {
   headerVisibility?: boolean;
   rowHeight: 'auto';
   scroll: TableGridScrollState;
+  viewport: TableGridViewport;
 }
