@@ -23,6 +23,8 @@ interface SelectOptionOptions extends OptionsListInteractionOptions {
   search?: boolean;
 }
 
+const OPTION_SUBJ_PREFIX = 'optionsList-control-selection-';
+
 /**
  * Interactions with the options-list control popover. Consumed as `controls.optionsList`.
  *
@@ -106,23 +108,35 @@ export class OptionsListControl {
 
   /**
    * Returns the suggestions of an open popover with their document counts, in display order.
-   * The "Exists" option is left out. Reads the rendered rows only, so it is meant for lists short
-   * enough to fit in the popover without scrolling.
+   * The "Exists" option is left out. The list is virtualized, so the rows that are not rendered at
+   * first are brought into view by moving through the options with the arrow keys.
    */
   async getAvailableOptions(): Promise<Record<string, number>> {
-    const prefix = 'optionsList-control-selection-';
-    return this.availableOptions.locator(`[data-test-subj^="${prefix}"]`).evaluateAll(
-      (rows, subjPrefix) =>
-        rows.reduce<Record<string, number>>((options, row) => {
-          const value = (row.getAttribute('data-test-subj') ?? '').slice(subjPrefix.length);
-          if (value === 'exists') {
-            return options;
-          }
-          const badge = row.querySelector('[data-test-subj="optionsList-document-count-badge"]');
-          return { ...options, [value]: Number((badge?.textContent ?? '').replace(/\D/g, '')) };
-        }, {}),
-      prefix
-    );
+    const readRenderedOptions = () =>
+      this.availableOptions.locator(`[data-test-subj^="${OPTION_SUBJ_PREFIX}"]`).evaluateAll(
+        (rows, subjPrefix) =>
+          rows.reduce<Record<string, number>>((options, row) => {
+            const value = (row.getAttribute('data-test-subj') ?? '').slice(subjPrefix.length);
+            if (value === 'exists') {
+              return options;
+            }
+            const badge = row.querySelector('[data-test-subj="optionsList-document-count-badge"]');
+            return { ...options, [value]: Number((badge?.textContent ?? '').replace(/\D/g, '')) };
+          }, {}),
+        OPTION_SUBJ_PREFIX
+      );
+
+    let options = await readRenderedOptions();
+    // The list is not searchable, so it is focusable itself and handles the arrow keys. The search
+    // input of the popover is not part of it. The invalid selections have a list of their own.
+    await this.page.testSubj.locator('optionsList--scrollListener').getByRole('listbox').focus();
+    // One more key press than there are options, in case the count leaves out the "Exists" option
+    const keyPresses = (await this.getAvailableOptionsCount()) + 1;
+    for (let press = 0; press < keyPresses; press++) {
+      await this.page.keyboard.press('ArrowDown');
+      options = { ...options, ...(await readRenderedOptions()) };
+    }
+    return options;
   }
 
   /**
