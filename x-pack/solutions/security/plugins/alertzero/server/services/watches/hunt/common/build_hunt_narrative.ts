@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { partition } from 'lodash';
 import type { HuntForThreatResult, HuntIncompleteness, HuntIoc } from '@kbn/alertzero-common';
 import type {
   HuntCoordinatorCoreResult,
@@ -340,13 +341,22 @@ const distinctGaps = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =
 // the query behind it did run.
 const isUnlinked = ({ reason }: HuntIncompleteness): boolean => isUnlinkedMatch(reason);
 
-const unlinkedMatches = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =>
-  distinctGaps(result).filter(isUnlinked);
+/** The run's gaps, read once for each narrative or headline. */
+interface RunGaps {
+  unlinked: HuntIncompleteness[];
+  unsearched: HuntIncompleteness[];
+  /** Whether the run is final and all it left open is matches it could not tie to the report. */
+  onlyUnlinkedMatchesLeft: boolean;
+}
 
-/** Whether the only thing the run left open is matches it could not tie to the report. */
-const everySearchRan = (result: HuntCoordinatorCoreResult): boolean => {
-  const gaps = distinctGaps(result);
-  return result.completeness === 'incomplete_final' && gaps.length > 0 && gaps.every(isUnlinked);
+const readGaps = (result: HuntCoordinatorCoreResult): RunGaps => {
+  const [unlinked, unsearched] = partition(distinctGaps(result), isUnlinked);
+  return {
+    unlinked,
+    unsearched,
+    onlyUnlinkedMatchesLeft:
+      result.completeness === 'incomplete_final' && unlinked.length > 0 && unsearched.length === 0,
+  };
 };
 
 /**
@@ -354,9 +364,11 @@ const everySearchRan = (result: HuntCoordinatorCoreResult): boolean => {
  * zero-hit run is only a statement about the environment when every requested
  * search ran, so the narrative says plainly what this run could not look at.
  */
-const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
+const describeCoverage = (
+  result: HuntCoordinatorCoreResult,
+  { unlinked, unsearched, onlyUnlinkedMatchesLeft }: RunGaps
+): string[] => {
   if (result.completeness === 'complete') return [];
-  const unlinked = unlinkedMatches(result);
   const unlinkedLines =
     unlinked.length > 0
       ? [
@@ -364,8 +376,7 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
           ...unlinked.map(({ detail }) => `- ${detail}`),
         ]
       : [];
-  if (everySearchRan(result)) return unlinkedLines;
-  const distinct = distinctGaps(result).filter((gap) => !isUnlinked(gap));
+  if (onlyUnlinkedMatchesLeft) return unlinkedLines;
   // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
   // heading that calls them transient: a final reason, or a technique the run gave up on, is not
   // searched again.
@@ -375,8 +386,7 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
   const isRetried = ({ reason, technique_id: techniqueId }: HuntIncompleteness): boolean =>
     isRetryableIncompleteReason(reason) &&
     (techniqueId === undefined || carriedForward === undefined || carriedForward.has(techniqueId));
-  const retried = retryable ? distinct.filter(isRetried) : distinct;
-  const notRetried = retryable ? distinct.filter((gap) => !isRetried(gap)) : [];
+  const [retried, notRetried] = retryable ? partition(unsearched, isRetried) : [unsearched, []];
   const bullet = ({ reason, detail }: HuntIncompleteness): string =>
     `- ${reason.replace(/_/g, ' ')}: ${detail}`;
   const lines: string[] = [
@@ -452,7 +462,8 @@ const describeTier1HitMatch = (tier1: HuntForThreatResult): string =>
 
 const describeOutcome = (
   result: HuntCoordinatorCoreResult,
-  ctx: HuntNarrativeContext
+  ctx: HuntNarrativeContext,
+  gaps: RunGaps
 ): { heading: string; summary: string } => {
   const report = describeReport(result, ctx);
   const confirmedBehaviors = tier2Confirmed(result);
@@ -479,7 +490,11 @@ const describeOutcome = (
       summary: `Hunt Watch did not hunt ${report}: the report has not been enriched yet, so nothing was searched. It is not marked as hunted, so a later sweep can pick it up once enrichment finishes.`,
     };
   }
-  if (!result.completed_successfully && !result.has_confirmed_hit && !everySearchRan(result)) {
+  if (
+    !result.completed_successfully &&
+    !result.has_confirmed_hit &&
+    !gaps.onlyUnlinkedMatchesLeft
+  ) {
     return {
       heading: 'Hunt Watch did not complete the hunt',
       summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
@@ -501,7 +516,7 @@ const describeOutcome = (
   if (tier1Hit) {
     const tier2Note = result.tier2
       ? result.tier2.status === 'behaviors_proposed'
-        ? unlinkedMatches(result).length > 0
+        ? gaps.unlinked.length > 0
           ? 'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
           : 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
@@ -531,7 +546,7 @@ const describeOutcome = (
       )} derived from the report text.`,
     };
   }
-  const unlinked = unlinkedMatches(result).length;
+  const unlinked = gaps.unlinked.length;
   return {
     heading: 'Hunt Watch found no confirmed hits',
     summary: `Hunt Watch found no confirmed hits for ${report}.${
@@ -546,8 +561,8 @@ const describeOutcome = (
 };
 
 /** Whether the run recorded that nothing reached the environment, in any of the places a gap can sit. */
-const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
-  distinctGaps(result).some(({ reason }) => reason === 'nothing_searched');
+const hasNothingSearchedGap = ({ unsearched }: RunGaps): boolean =>
+  unsearched.some(({ reason }) => reason === 'nothing_searched');
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
@@ -652,11 +667,12 @@ export const buildHuntHeadline = (
     return 'hunt skipped, the report has not been enriched yet';
   }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
+  const { unlinked, onlyUnlinkedMatchesLeft } = readGaps(result);
   const coverage =
     result.completeness === 'complete'
       ? ''
-      : everySearchRan(result)
-        ? `; ${plural(unlinkedMatches(result).length, 'match', 'matches')} not tied to the report`
+      : onlyUnlinkedMatchesLeft
+        ? `; ${plural(unlinked.length, 'match', 'matches')} not tied to the report`
         : '; coverage incomplete';
   return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
     result
@@ -671,12 +687,13 @@ const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>
 /** Short "searched nothing" narrative: no environment query ran and there is no hit to report. */
 const hasNoQueryExecuted = (
   result: HuntCoordinatorCoreResult,
-  ctx: HuntNarrativeContext = {}
+  ctx: HuntNarrativeContext,
+  gaps: RunGaps
 ): boolean =>
   !isTerminalResult(result) &&
   Boolean(result.report_id) &&
   !result.has_confirmed_hit &&
-  (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true);
+  (hasNothingSearchedGap(gaps) || ctx.scopeResolutionFailed === true);
 
 /**
  * The deterministic hunt results narrative the hunt child writes to the
@@ -691,13 +708,14 @@ export const buildHuntNarrative = (
   ctx: HuntNarrativeContext = {}
 ): string => {
   const terminal = isTerminalResult(result);
-  if (hasNoQueryExecuted(result, ctx)) {
+  const gaps = readGaps(result);
+  if (hasNoQueryExecuted(result, ctx, gaps)) {
     return buildNothingSearchedNarrative(result, ctx);
   }
-  const { heading, summary } = describeOutcome(result, ctx);
+  const { heading, summary } = describeOutcome(result, ctx, gaps);
   const blocks: string[] = [`### ${heading}`, summary];
   if (!terminal) {
-    blocks.push(describeCoverage(result).join('\n'));
+    blocks.push(describeCoverage(result, gaps).join('\n'));
     blocks.push(describeSearch(result).join('\n'));
     blocks.push(describeTier1(result.tier1, result.excluded_report_iocs?.count ?? 0).join('\n'));
     blocks.push(describeTier2(result).join('\n'));

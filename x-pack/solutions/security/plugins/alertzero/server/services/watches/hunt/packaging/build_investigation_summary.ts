@@ -153,12 +153,12 @@ const packagingLine = ({
 const ASSET_CRITICALITY_NOTE =
   'Asset criticality: the identities above are involved in this attack. AlertZero does not change asset criticality. Review their ratings in Entity Analytics if they are out of date.';
 
+const rowsPhrase = (count: number): string => `${count} ${count === 1 ? 'row' : 'rows'}`;
+
 /**
  * What this hunt run did, for a run that confirmed a hit. Unlike the Investigation's closing
  * line it keeps every deduped evidence line and the full host and user names.
  */
-const rowsPhrase = (count: number): string => `${count} ${count === 1 ? 'row' : 'rows'}`;
-
 export const buildInvestigationSummary = ({
   state,
   decided,

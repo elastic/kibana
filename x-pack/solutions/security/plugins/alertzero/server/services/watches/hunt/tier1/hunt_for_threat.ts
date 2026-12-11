@@ -287,7 +287,7 @@ interface HuntAggregations {
   };
 }
 
-const indicatorFilter = (namedClauses: NamedIocClause[]) => ({
+const indicatorFilter = (namedClauses: NamedIocClause[]): Record<string, unknown> => ({
   bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 },
 });
 
@@ -707,21 +707,24 @@ export const huntForThreat = async (
   // An asset that matched an indicator but is not among the busiest is added here. Its indicator
   // matches are the only hits counted for it. A listed asset takes the higher of its two counts,
   // because its own count misses a shard that left it out of its top terms.
-  const withIndicatorCount = (assets: AffectedAsset[], name: string, count: number): boolean => {
-    const listed = assets.find((asset) => asset.name === name);
-    if (listed && count > (listed.indicator_hit_count ?? 0)) {
-      listed.indicator_hit_count = count;
-    }
-    return listed !== undefined;
-  };
+  const byName = (assets: AffectedAsset[]): Map<string, AffectedAsset> =>
+    new Map(assets.map((asset) => [asset.name, asset]));
+  const listedHosts = byName(hosts);
   for (const { key, doc_count: count } of aggs?.indicator_assets?.hosts?.buckets ?? []) {
-    if (!withIndicatorCount(hosts, key, count)) {
+    const listed = listedHosts.get(key);
+    if (listed) {
+      listed.indicator_hit_count = Math.max(listed.indicator_hit_count ?? 0, count);
+    } else {
       hosts.push({ name: key, hit_count: count, indicator_hit_count: count });
     }
   }
+  const listedIdentities = byName([...users, ...services]);
   for (const bucket of aggs?.indicator_assets?.users?.buckets ?? []) {
     const { key, doc_count: count } = bucket;
-    if (!withIndicatorCount(users, key, count) && !withIndicatorCount(services, key, count)) {
+    const listed = listedIdentities.get(key);
+    if (listed) {
+      listed.indicator_hit_count = Math.max(listed.indicator_hit_count ?? 0, count);
+    } else {
       const isService =
         classifyIdentityType(count, bucket.non_human_identity?.doc_count) === 'service';
       (isService ? services : users).push({

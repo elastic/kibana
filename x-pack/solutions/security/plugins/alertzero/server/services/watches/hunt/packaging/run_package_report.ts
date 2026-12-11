@@ -31,7 +31,7 @@ import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import {
   dedupeCoverageGaps,
   describeGapLists,
-  everySearchRan,
+  onlyUnlinkedGaps,
   gapConsequencePhrase,
   retiredPhrase,
   unlinkedConsequencePhrase,
@@ -152,6 +152,7 @@ const buildNoHitClosureSummary = ({
   // The run recorded that no search ran at all, whatever else it also could not search.
   const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
+    const unlinkedPhrase = gaps ? unlinkedConsequencePhrase(gaps) : undefined;
     const held =
       dismissHold === 'open_proposal'
         ? 'it still has a pending or executing Proposal from an earlier run.'
@@ -160,8 +161,8 @@ const buildNoHitClosureSummary = ({
       ? ', but no search ran'
       : retired
         ? `, but ${[
-            ...(gaps && everySearchRan(gaps) ? [] : ['part of the report could not be searched']),
-            ...(gaps ? [unlinkedConsequencePhrase(gaps) ?? []].flat() : []),
+            ...(gaps && onlyUnlinkedGaps(gaps) ? [] : ['part of the report could not be searched']),
+            ...(unlinkedPhrase ? [unlinkedPhrase] : []),
           ].join(' and ')}`
         : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;

@@ -365,7 +365,10 @@ const nameTerm = (field: string, value: string): QueryDslQueryContainer => ({
 const nonEmpty = (names: string[]): string[] =>
   names.map((name) => name.trim()).filter((name) => name.length > 0);
 
-/** The same rule as {@link isOnIndicatorAsset}, as a filter the query runs under. */
+/**
+ * The rule of {@link isOnIndicatorAsset} as a filter the query runs under, with one difference.
+ * A document whose `host.name` is an empty string has a host here, so its user does not tie it.
+ */
 const onIndicatorAssetFilter = ({
   iocHuntHosts,
   iocHuntUsers,
