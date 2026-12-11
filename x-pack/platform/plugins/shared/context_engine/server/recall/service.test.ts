@@ -21,9 +21,10 @@ import {
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import { estimateTextTokens } from '../utils/estimate_tokens';
 import { formatRecallResultsAsYaml } from './format';
 import type { RecallReranker } from './reranker';
-import { createRecallService, type RecallContext } from './service';
+import { createRecallService, type RecallContext, type RecallServiceResult } from './service';
 
 const USER_ID = 'user-1';
 const QUERY = 'deployment checklist';
@@ -72,16 +73,19 @@ describe('createRecallService', () => {
   function recall(
     overrides?: Omit<Partial<RecallRequest>, 'format'> & { format?: 'json' },
     spaceId?: string
-  ): Promise<RecallJsonResponse>;
+  ): Promise<RecallServiceResult<RecallJsonResponse>>;
   function recall(
     overrides: Omit<Partial<RecallRequest>, 'format'> & { format: 'yaml' },
     spaceId?: string
-  ): Promise<RecallYamlResponse>;
-  function recall(overrides: Partial<RecallRequest>, spaceId?: string): Promise<RecallResponse>;
+  ): Promise<RecallServiceResult<RecallYamlResponse>>;
+  function recall(
+    overrides: Partial<RecallRequest>,
+    spaceId?: string
+  ): Promise<RecallServiceResult<RecallResponse>>;
   function recall(
     overrides: Partial<RecallRequest> = {},
     spaceId = SPACE_ID
-  ): Promise<RecallResponse> {
+  ): Promise<RecallServiceResult<RecallResponse>> {
     return createService().recall(
       { aiIndexDataReadService: { search }, spaceId },
       { query: QUERY, user_id: USER_ID, include: ['ai_index:*'], ...overrides }
@@ -209,7 +213,9 @@ describe('createRecallService', () => {
         memory({ id: 'memory-2', sessionId: 'session-2', content: 'Rollbacks need approval' }),
       ]);
 
-      const { results } = await recall({ include: ['session_memory'] });
+      const {
+        response: { results },
+      } = await recall({ include: ['session_memory'] });
 
       expect(results).toEqual([
         {
@@ -284,7 +290,9 @@ describe('createRecallService', () => {
         }),
       ]);
 
-      const { results } = await recall({ include: ['session_events'] });
+      const {
+        response: { results },
+      } = await recall({ include: ['session_events'] });
 
       expect(results).toEqual([
         {
@@ -326,7 +334,9 @@ describe('createRecallService', () => {
       resolveEvents([sessionEvent()]);
       resolveMemories([memory()]);
       resolveAiIndices([{ id: 'ki-1', aiIndexId: 'ops', content: 'Deployments need a ticket' }]);
-      const { results } = await pending;
+      const {
+        response: { results },
+      } = await pending;
 
       expect(results).toHaveLength(3);
       expect(results.map(({ id, source }) => [id, source])).toEqual(
@@ -360,7 +370,9 @@ describe('createRecallService', () => {
       ];
       search.mockResolvedValue(searchResults);
 
-      const { results } = await recall();
+      const {
+        response: { results },
+      } = await recall();
 
       expect(results).toEqual([
         {
@@ -379,17 +391,21 @@ describe('createRecallService', () => {
     it('measures took_ms from the start of the recall', async () => {
       getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(1_250);
 
-      await expect(recall()).resolves.toEqual({ results: [], took_ms: 250 });
+      await expect(recall()).resolves.toMatchObject({
+        response: { results: [], took_ms: 250 },
+      });
     });
 
     it('clamps took_ms to zero when the clock goes backwards', async () => {
       getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(900);
 
-      await expect(recall()).resolves.toEqual({ results: [], took_ms: 0 });
+      await expect(recall()).resolves.toMatchObject({
+        response: { results: [], took_ms: 0 },
+      });
     });
 
     it('defaults to the system clock', async () => {
-      const response = await createRecallService({
+      const { response } = await createRecallService({
         sessionMemoryService: { search: searchSessionMemories },
         sessionEventsService: { search: searchSessionEvents },
         reranker: { rerank },
@@ -449,7 +465,9 @@ describe('createRecallService', () => {
         [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
       );
 
-      const { results } = await recall({ include: allStores });
+      const {
+        response: { results },
+      } = await recall({ include: allStores });
 
       expect(rerank).toHaveBeenCalledTimes(1);
       const [[{ query, candidates }]] = rerank.mock.calls;
@@ -493,7 +511,9 @@ describe('createRecallService', () => {
         return [...candidates];
       });
 
-      await expect(recall({ include: allStores })).resolves.toMatchObject({ took_ms: 350 });
+      await expect(recall({ include: allStores })).resolves.toMatchObject({
+        response: { took_ms: 350 },
+      });
     });
   });
 
@@ -520,7 +540,9 @@ describe('createRecallService', () => {
         [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
       );
 
-      const { results } = await recall();
+      const {
+        response: { results },
+      } = await recall();
 
       expect(results.map(({ id }) => id)).toEqual(['ki-3', 'ki-1', 'ki-2']);
     });
@@ -537,7 +559,9 @@ describe('createRecallService', () => {
         [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
       );
 
-      const { results } = await recall({ token_budget: 1000 });
+      const {
+        response: { results },
+      } = await recall({ token_budget: 1000 });
 
       expect(rerank).toHaveBeenCalledTimes(1);
       expect(rerank.mock.calls[0][0].candidates.map(({ id }) => id)).toEqual([
@@ -552,7 +576,9 @@ describe('createRecallService', () => {
     it('returns the top-ranked result even when it alone exceeds token_budget', async () => {
       search.mockResolvedValue([sizedAiIndexResult('ki-1', 1200), sizedAiIndexResult('ki-2', 50)]);
 
-      const { results } = await recall({ token_budget: MIN_RECALL_TOKEN_BUDGET });
+      const {
+        response: { results },
+      } = await recall({ token_budget: MIN_RECALL_TOKEN_BUDGET });
 
       expect(results.map(({ id }) => id)).toEqual(['ki-1']);
     });
@@ -570,22 +596,28 @@ describe('createRecallService', () => {
       ]);
       const service = createService();
 
-      const defaultResponse: RecallJsonResponse = await service.recall(context(), {
-        query: QUERY,
-        user_id: USER_ID,
-        include: ['ai_index:*'],
-      });
-      const explicitJsonResponse: RecallJsonResponse = await service.recall(context(), {
-        query: QUERY,
-        user_id: USER_ID,
-        include: ['ai_index:*'],
-        format: 'json',
-      });
+      const defaultResult: RecallServiceResult<RecallJsonResponse> = await service.recall(
+        context(),
+        {
+          query: QUERY,
+          user_id: USER_ID,
+          include: ['ai_index:*'],
+        }
+      );
+      const explicitJsonResult: RecallServiceResult<RecallJsonResponse> = await service.recall(
+        context(),
+        {
+          query: QUERY,
+          user_id: USER_ID,
+          include: ['ai_index:*'],
+          format: 'json',
+        }
+      );
 
-      expect(defaultResponse.results).toEqual([
+      expect(defaultResult.response.results).toEqual([
         { id: 'ki-1', source: 'ai_index:ops', content: 'Deployments require a change ticket' },
       ]);
-      expect(explicitJsonResponse).toEqual(defaultResponse);
+      expect(explicitJsonResult).toEqual(defaultResult);
     });
 
     it('renders results as YAML with took_ms when format is yaml', async () => {
@@ -602,12 +634,15 @@ describe('createRecallService', () => {
       searchSessionEvents.mockResolvedValue([sessionEvent()]);
       getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(1_175);
 
-      const response: RecallYamlResponse = await createService().recall(context(), {
-        query: QUERY,
-        user_id: USER_ID,
-        include: ['session_events', 'session_memory', 'ai_index:*'],
-        format: 'yaml',
-      });
+      const { response }: RecallServiceResult<RecallYamlResponse> = await createService().recall(
+        context(),
+        {
+          query: QUERY,
+          user_id: USER_ID,
+          include: ['session_events', 'session_memory', 'ai_index:*'],
+          format: 'yaml',
+        }
+      );
 
       const expectedResults = [
         {
@@ -645,12 +680,15 @@ describe('createRecallService', () => {
     it('returns an empty YAML results list when nothing matches and clamps took_ms to zero', async () => {
       getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(950);
 
-      const response: RecallYamlResponse = await createService().recall(context(), {
-        query: QUERY,
-        user_id: USER_ID,
-        include: ['ai_index:*'],
-        format: 'yaml',
-      });
+      const { response }: RecallServiceResult<RecallYamlResponse> = await createService().recall(
+        context(),
+        {
+          query: QUERY,
+          user_id: USER_ID,
+          include: ['ai_index:*'],
+          format: 'yaml',
+        }
+      );
 
       expect(response).toEqual({ context: 'results: []\n', took_ms: 0 });
     });
@@ -671,14 +709,14 @@ describe('createRecallService', () => {
       ]);
       const service = createService();
 
-      const jsonResponse = await service.recall(context(), {
+      const { response: jsonResponse } = await service.recall(context(), {
         query: QUERY,
         user_id: USER_ID,
         include: ['ai_index:*'],
         token_budget: 1100,
         format: 'json',
       });
-      const yamlResponse = await service.recall(context(), {
+      const { response: yamlResponse } = await service.recall(context(), {
         query: QUERY,
         user_id: USER_ID,
         include: ['ai_index:*'],
@@ -698,12 +736,15 @@ describe('createRecallService', () => {
       async (format) => {
         search.mockResolvedValue([{ id: 'ki-1', aiIndexId: 'ops', content: 'Match' }]);
 
-        const response: RecallResponse = await createService().recall(context(), {
-          query: QUERY,
-          user_id: USER_ID,
-          include: ['ai_index:*'],
-          format,
-        });
+        const { response }: RecallServiceResult<RecallResponse> = await createService().recall(
+          context(),
+          {
+            query: QUERY,
+            user_id: USER_ID,
+            include: ['ai_index:*'],
+            format,
+          }
+        );
 
         if (format === 'yaml') {
           expect('context' in response).toBe(true);
@@ -712,5 +753,138 @@ describe('createRecallService', () => {
         }
       }
     );
+  });
+
+  describe('stats', () => {
+    it('reports store counts and tokensReturned across multiple stores in json mode', async () => {
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: 'Deployments require a ticket' },
+        { id: 'ki-2', aiIndexId: 'docs', content: 'Verify canary health after rollout' },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory()]);
+      searchSessionEvents.mockResolvedValue([sessionEvent(), sessionEvent({ id: 'event-2' })]);
+
+      const { response, stats } = await recall({
+        include: ['session_events', 'session_memory', 'ai_index:*'],
+        format: 'json',
+      });
+
+      const expectedTokens = response.results.reduce(
+        (sum, item) => sum + estimateTextTokens(JSON.stringify(item)),
+        0
+      );
+      expect(stats).toEqual({
+        tokensReturned: expectedTokens,
+        candidatesReranked: { total: 5, sessionEvents: 2, sessionMemory: 1, aiIndex: 2 },
+        resultsReturned: { total: 5, sessionEvents: 2, sessionMemory: 1, aiIndex: 2 },
+      });
+    });
+
+    it.each<
+      [
+        string,
+        RecallRequest['include'],
+        () => void,
+        { total: number; sessionEvents: number; sessionMemory: number; aiIndex: number },
+      ]
+    >([
+      [
+        'session_events only',
+        ['session_events'],
+        () => {
+          searchSessionEvents.mockResolvedValue([sessionEvent()]);
+        },
+        { total: 1, sessionEvents: 1, sessionMemory: 0, aiIndex: 0 },
+      ],
+      [
+        'session_memory only',
+        ['session_memory'],
+        () => {
+          searchSessionMemories.mockResolvedValue([memory(), memory({ id: 'memory-2' })]);
+        },
+        { total: 2, sessionEvents: 0, sessionMemory: 2, aiIndex: 0 },
+      ],
+      [
+        'ai_index only',
+        ['ai_index:*'],
+        () => {
+          search.mockResolvedValue([{ id: 'ki-1', aiIndexId: 'ops', content: 'Runbook' }]);
+        },
+        { total: 1, sessionEvents: 0, sessionMemory: 0, aiIndex: 1 },
+      ],
+    ])('reports zero for omitted stores on %s recalls', async (_label, include, setup, counts) => {
+      setup();
+
+      const { stats } = await recall({ include });
+
+      expect(stats.candidatesReranked).toEqual(counts);
+      expect(stats.resultsReturned).toEqual(counts);
+      expect(stats.tokensReturned).toBeGreaterThan(0);
+    });
+
+    it.each<RecallFormat>(['json', 'yaml'])(
+      'reports 0 tokens and zero counts for an empty %s recall',
+      async (format) => {
+        const { stats } = await recall({
+          include: ['session_events', 'session_memory', 'ai_index:*'],
+          format,
+        });
+
+        expect(stats).toEqual({
+          tokensReturned: 0,
+          candidatesReranked: { total: 0, sessionEvents: 0, sessionMemory: 0, aiIndex: 0 },
+          resultsReturned: { total: 0, sessionEvents: 0, sessionMemory: 0, aiIndex: 0 },
+        });
+      }
+    );
+
+    it('separates candidatesReranked from resultsReturned when token_budget truncates results', async () => {
+      const largeContent = 'x'.repeat(2_000);
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: largeContent },
+        { id: 'ki-2', aiIndexId: 'docs', content: largeContent },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory({ content: largeContent })]);
+      searchSessionEvents.mockResolvedValue([sessionEvent({ content: largeContent })]);
+      const rankedIds = ['event-1', 'ki-1', 'memory-1', 'ki-2'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { response, stats } = await recall({
+        include: ['session_events', 'session_memory', 'ai_index:*'],
+        token_budget: 1_200,
+        format: 'json',
+      });
+
+      expect(response.results.map(({ id }) => id)).toEqual(['event-1', 'ki-1']);
+      expect(stats).toEqual({
+        tokensReturned: response.results.reduce(
+          (sum, item) => sum + estimateTextTokens(JSON.stringify(item)),
+          0
+        ),
+        candidatesReranked: { total: 4, sessionEvents: 1, sessionMemory: 1, aiIndex: 2 },
+        resultsReturned: { total: 2, sessionEvents: 1, sessionMemory: 0, aiIndex: 1 },
+      });
+    });
+
+    it('reports tokensReturned matching the rendered YAML context in yaml mode', async () => {
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: 'Deployments require a ticket' },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory()]);
+      searchSessionEvents.mockResolvedValue([sessionEvent()]);
+
+      const { response, stats } = await recall({
+        include: ['session_events', 'session_memory', 'ai_index:*'],
+        format: 'yaml',
+      });
+
+      expect(stats).toEqual({
+        tokensReturned: estimateTextTokens(response.context),
+        candidatesReranked: { total: 3, sessionEvents: 1, sessionMemory: 1, aiIndex: 1 },
+        resultsReturned: { total: 3, sessionEvents: 1, sessionMemory: 1, aiIndex: 1 },
+      });
+    });
   });
 });

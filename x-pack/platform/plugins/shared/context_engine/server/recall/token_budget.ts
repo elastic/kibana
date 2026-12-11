@@ -9,11 +9,16 @@ import type { RecallFormat, RecallResult } from '@kbn/context-engine-common';
 import { estimateTextTokens, estimateUnroundedTextTokens } from '../utils/estimate_tokens';
 import { formatRecallResultsAsYaml, YAML_RESULTS_HEADER } from './format';
 
+export interface PackedRecallResults {
+  readonly results: RecallResult[];
+  readonly tokens: number;
+}
+
 export const packResultsToTokenBudget = (
   results: readonly RecallResult[],
   tokenBudget: number,
   format: RecallFormat = 'json'
-): RecallResult[] => {
+): PackedRecallResults => {
   const packed: RecallResult[] = [];
 
   switch (format) {
@@ -27,7 +32,7 @@ export const packResultsToTokenBudget = (
         packed.push(result);
         tokens += resultTokens;
       }
-      return packed;
+      return { results: packed, tokens };
     }
     case 'yaml': {
       let tokens = estimateUnroundedTextTokens(YAML_RESULTS_HEADER);
@@ -40,7 +45,7 @@ export const packResultsToTokenBudget = (
         packed.push(result);
         tokens += resultTokens;
       }
-      return packed;
+      return { results: packed, tokens: packed.length === 0 ? 0 : Math.ceil(tokens) };
     }
     default: {
       const exhaustive: never = format;

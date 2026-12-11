@@ -27,9 +27,9 @@ const aiIndexResultWithExactTokens = (id: string, tokens: number): AiIndexRecall
 
 describe('packResultsToTokenBudget', () => {
   it.each<RecallFormat>(['json', 'yaml'])(
-    'returns an empty array for empty input in %s mode',
+    'returns empty results and 0 tokens for empty input in %s mode',
     (format) => {
-      expect(packResultsToTokenBudget([], 100, format)).toEqual([]);
+      expect(packResultsToTokenBudget([], 100, format)).toEqual({ results: [], tokens: 0 });
     }
   );
 
@@ -55,8 +55,14 @@ describe('packResultsToTokenBudget', () => {
       aiIndexResultWithExactTokens('ki-2', 60),
     ];
 
-    expect(packResultsToTokenBudget(underBudget, 100)).toEqual(underBudget);
-    expect(packResultsToTokenBudget(exactBudget, 100)).toEqual(exactBudget);
+    expect(packResultsToTokenBudget(underBudget, 100)).toEqual({
+      results: underBudget,
+      tokens: 90,
+    });
+    expect(packResultsToTokenBudget(exactBudget, 100)).toEqual({
+      results: exactBudget,
+      tokens: 100,
+    });
   });
 
   it('stops at the first result that exceeds the budget without skipping ahead to smaller results', () => {
@@ -64,7 +70,10 @@ describe('packResultsToTokenBudget', () => {
     const secondTooLarge = aiIndexResultWithExactTokens('ki-2', 70);
     const thirdSmall = aiIndexResultWithExactTokens('ki-3', 20);
 
-    expect(packResultsToTokenBudget([first, secondTooLarge, thirdSmall], 100)).toEqual([first]);
+    expect(packResultsToTokenBudget([first, secondTooLarge, thirdSmall], 100)).toEqual({
+      results: [first],
+      tokens: 40,
+    });
   });
 
   it.each<RecallFormat>(['json', 'yaml'])(
@@ -72,9 +81,17 @@ describe('packResultsToTokenBudget', () => {
     (format) => {
       const oversized = aiIndexResultWithExactTokens('ki-1', 150);
       const secondSmall = aiIndexResultWithExactTokens('ki-2', 20);
+      const expectedTokens =
+        format === 'json' ? 150 : estimateTextTokens(formatRecallResultsAsYaml([oversized]));
 
-      expect(packResultsToTokenBudget([oversized], 50, format)).toEqual([oversized]);
-      expect(packResultsToTokenBudget([oversized, secondSmall], 50, format)).toEqual([oversized]);
+      expect(packResultsToTokenBudget([oversized], 50, format)).toEqual({
+        results: [oversized],
+        tokens: expectedTokens,
+      });
+      expect(packResultsToTokenBudget([oversized, secondSmall], 50, format)).toEqual({
+        results: [oversized],
+        tokens: expectedTokens,
+      });
     }
   );
 
@@ -96,16 +113,19 @@ describe('packResultsToTokenBudget', () => {
       content: quotedContent,
     };
 
-    const jsonTwoTokens =
-      estimateTextTokens(JSON.stringify(first)) + estimateTextTokens(JSON.stringify(second));
+    const jsonFirstTokens = estimateTextTokens(JSON.stringify(first));
+    const jsonTwoTokens = jsonFirstTokens + estimateTextTokens(JSON.stringify(second));
     const yamlTwoTokens = estimateTextTokens(formatRecallResultsAsYaml([first, second]));
 
     expect(yamlTwoTokens).toBeLessThan(jsonTwoTokens);
-    expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'yaml')).toEqual([
-      first,
-      second,
-    ]);
-    expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'json')).toEqual([first]);
+    expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'yaml')).toEqual({
+      results: [first, second],
+      tokens: yamlTwoTokens,
+    });
+    expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'json')).toEqual({
+      results: [first],
+      tokens: jsonFirstTokens,
+    });
   });
 
   it('keeps the rendered YAML context within token_budget for multiline Markdown results', () => {
@@ -130,11 +150,13 @@ describe('packResultsToTokenBudget', () => {
 
     const packed = packResultsToTokenBudget(results, 1000, 'yaml');
 
-    expect(packed.length).toBeGreaterThan(1);
-    expect(packed.length).toBeLessThan(results.length);
-    expect(estimateTextTokens(formatRecallResultsAsYaml(packed))).toBeLessThanOrEqual(1000);
+    expect(packed.results.length).toBeGreaterThan(1);
+    expect(packed.results.length).toBeLessThan(results.length);
+    const renderedTokens = estimateTextTokens(formatRecallResultsAsYaml(packed.results));
+    expect(packed.tokens).toBe(renderedTokens);
+    expect(renderedTokens).toBeLessThanOrEqual(1000);
     expect(
-      estimateTextTokens(formatRecallResultsAsYaml(results.slice(0, packed.length + 1)))
+      estimateTextTokens(formatRecallResultsAsYaml(results.slice(0, packed.results.length + 1)))
     ).toBeGreaterThan(1000);
   });
 
@@ -180,11 +202,14 @@ describe('packResultsToTokenBudget', () => {
     ])('counts the full JSON-serialized %s against the budget', (_label, second, secondTokens) => {
       const exactTotal = 14 + secondTokens;
 
-      expect(packResultsToTokenBudget([first, second], exactTotal, 'json')).toEqual([
-        first,
-        second,
-      ]);
-      expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'json')).toEqual([first]);
+      expect(packResultsToTokenBudget([first, second], exactTotal, 'json')).toEqual({
+        results: [first, second],
+        tokens: exactTotal,
+      });
+      expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'json')).toEqual({
+        results: [first],
+        tokens: 14,
+      });
     });
 
     it.each<[string, RecallResult, number]>([
@@ -203,12 +228,16 @@ describe('packResultsToTokenBudget', () => {
       ['session event result with assistant role', assistantEvent, 50],
       ['session event result with user role', { ...assistantEvent, role: 'user' }, 49],
     ])('counts the full YAML-serialized %s against the budget', (_label, second, exactTotal) => {
+      const firstOnlyTokens = estimateTextTokens(formatRecallResultsAsYaml([first]));
       expect(estimateTextTokens(formatRecallResultsAsYaml([first, second]))).toBe(exactTotal);
-      expect(packResultsToTokenBudget([first, second], exactTotal, 'yaml')).toEqual([
-        first,
-        second,
-      ]);
-      expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'yaml')).toEqual([first]);
+      expect(packResultsToTokenBudget([first, second], exactTotal, 'yaml')).toEqual({
+        results: [first, second],
+        tokens: exactTotal,
+      });
+      expect(packResultsToTokenBudget([first, second], exactTotal - 1, 'yaml')).toEqual({
+        results: [first],
+        tokens: firstOnlyTokens,
+      });
     });
   });
 });

@@ -50,16 +50,37 @@ export interface CreateRecallServiceParams {
 
 export type ResolvedRecallRequest = RecallRequest & { user_id: string };
 
+export interface RecallStoreCounts {
+  readonly total: number;
+  readonly sessionEvents: number;
+  readonly sessionMemory: number;
+  readonly aiIndex: number;
+}
+
+export interface RecallStats {
+  readonly tokensReturned: number;
+  readonly candidatesReranked: RecallStoreCounts;
+  readonly resultsReturned: RecallStoreCounts;
+}
+
+export interface RecallServiceResult<TResponse extends RecallResponse = RecallResponse> {
+  readonly response: TResponse;
+  readonly stats: RecallStats;
+}
+
 export interface RecallService {
   recall(
     context: RecallContext,
     request: Omit<ResolvedRecallRequest, 'format'> & { format?: 'json' }
-  ): Promise<RecallJsonResponse>;
+  ): Promise<RecallServiceResult<RecallJsonResponse>>;
   recall(
     context: RecallContext,
     request: Omit<ResolvedRecallRequest, 'format'> & { format: 'yaml' }
-  ): Promise<RecallYamlResponse>;
-  recall(context: RecallContext, request: ResolvedRecallRequest): Promise<RecallResponse>;
+  ): Promise<RecallServiceResult<RecallYamlResponse>>;
+  recall(
+    context: RecallContext,
+    request: ResolvedRecallRequest
+  ): Promise<RecallServiceResult<RecallResponse>>;
 }
 
 const RECALL_CANDIDATE_POOL_SIZE = 100;
@@ -147,6 +168,26 @@ const toSessionEventRecallResult = ({
   content,
 });
 
+const aiIndexBucket = (_result: AiIndexRecallResult) => 'aiIndex' as const;
+
+const countRecallStores = (results: readonly RecallResult[]): RecallStoreCounts => {
+  const counts = { sessionEvents: 0, sessionMemory: 0, aiIndex: 0 };
+  for (const result of results) {
+    switch (result.source) {
+      case 'session_events':
+        counts.sessionEvents += 1;
+        break;
+      case 'session_memory':
+        counts.sessionMemory += 1;
+        break;
+      default:
+        counts[aiIndexBucket(result)] += 1;
+        break;
+    }
+  }
+  return { total: results.length, ...counts };
+};
+
 export const createRecallService = ({
   sessionMemoryService,
   sessionEventsService,
@@ -156,16 +197,19 @@ export const createRecallService = ({
   function recall(
     context: RecallContext,
     request: Omit<ResolvedRecallRequest, 'format'> & { format?: 'json' }
-  ): Promise<RecallJsonResponse>;
+  ): Promise<RecallServiceResult<RecallJsonResponse>>;
   function recall(
     context: RecallContext,
     request: Omit<ResolvedRecallRequest, 'format'> & { format: 'yaml' }
-  ): Promise<RecallYamlResponse>;
-  function recall(context: RecallContext, request: ResolvedRecallRequest): Promise<RecallResponse>;
+  ): Promise<RecallServiceResult<RecallYamlResponse>>;
+  function recall(
+    context: RecallContext,
+    request: ResolvedRecallRequest
+  ): Promise<RecallServiceResult<RecallResponse>>;
   async function recall(
     context: RecallContext,
     request: ResolvedRecallRequest
-  ): Promise<RecallResponse> {
+  ): Promise<RecallServiceResult<RecallResponse>> {
     const startedAt = getNow();
     const { user_id: userId, query } = request;
     if (context.spaceId.trim() === '') {
@@ -225,14 +269,34 @@ export const createRecallService = ({
       ...sessionEventResults.map(toSessionEventRecallResult),
     ];
     const reranked = await reranker.rerank({ query, candidates });
-    const results = packResultsToTokenBudget(reranked, tokenBudget, format);
+    const { results, tokens: tokensReturned } = packResultsToTokenBudget(
+      reranked,
+      tokenBudget,
+      format
+    );
+    const stats: RecallStats = {
+      tokensReturned,
+      candidatesReranked: {
+        total: candidates.length,
+        sessionEvents: sessionEventResults.length,
+        sessionMemory: sessionMemoryResults.length,
+        aiIndex: aiIndexResults.length,
+      },
+      resultsReturned: countRecallStores(results),
+    };
     switch (format) {
       case 'json':
-        return { results, took_ms: Math.max(0, getNow() - startedAt) };
+        return {
+          response: { results, took_ms: Math.max(0, getNow() - startedAt) },
+          stats,
+        };
       case 'yaml':
         return {
-          context: formatRecallResultsAsYaml(results),
-          took_ms: Math.max(0, getNow() - startedAt),
+          response: {
+            context: formatRecallResultsAsYaml(results),
+            took_ms: Math.max(0, getNow() - startedAt),
+          },
+          stats,
         };
       default: {
         const exhaustive: never = format;
