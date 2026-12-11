@@ -349,11 +349,78 @@ export function buildAlertRecoveredFollowUpMessage({
       : [];
   if (tags.length > 0) lines.push(`Rule tags: ${tags.map(sanitize).join(', ')}`);
 
+  return buildRecoveryRoundMessage(lines);
+}
+
+export interface ExternalAlertRecoveredMessageInput {
+  alertUuid: string;
+  instanceId?: string;
+  ruleId?: string;
+  ruleName?: string;
+  ruleTypeId?: string;
+  alertStart?: string;
+  connectorId?: string;
+  /** When the alert post arrived; a reference point, not an observation of the alert firing. */
+  postReceivedAt: string;
+  /** The last check that saw the alert firing; absent when no check did. */
+  firingSeenAt?: string;
+  /** The check that saw it recovered. */
+  recoveredBy: string;
+  /** When the alerting system says it recovered, if it said. */
+  reportedRecoveredAt?: string;
+}
+
+/**
+ * The recovery round for an alert Nightshift did not start, found by polling its source. Polling
+ * only brackets the recovery, so the brief gives the window and asks for the exact time.
+ */
+export function buildExternalAlertRecoveredFollowUpMessage({
+  alertUuid,
+  instanceId,
+  ruleId,
+  ruleName,
+  ruleTypeId,
+  alertStart,
+  connectorId,
+  postReceivedAt,
+  firingSeenAt,
+  recoveredBy,
+  reportedRecoveredAt,
+}: ExternalAlertRecoveredMessageInput): string {
+  const identifiers = [
+    `UUID ${sanitize(alertUuid)}`,
+    instanceId ? `instance "${sanitize(instanceId)}"` : undefined,
+    ruleId ? `rule ${sanitize(ruleId)}` : undefined,
+    ruleTypeId ? `type ${sanitize(ruleTypeId)}` : undefined,
+  ].filter(isString);
+  const window = firingSeenAt
+    ? `was seen firing at ${sanitize(firingSeenAt)} and recovered by ${sanitize(recoveredBy)}`
+    : `was posted about at ${sanitize(postReceivedAt)} and seen recovered by ${sanitize(
+        recoveredBy
+      )}; no check saw it firing, so it may have recovered before the post`;
+  const lines = [
+    `Alert "${sanitize(ruleName || alertUuid)}" (${identifiers.join(', ')}) ${window}${
+      alertStart ? `, first active at ${sanitize(alertStart)}` : ''
+    }.`,
+    reportedRecoveredAt
+      ? `The alerting system recorded the recovery at ${sanitize(reportedRecoveredAt)}.`
+      : undefined,
+    'Determine the actual recovery time from telemetry.',
+    connectorId
+      ? `The alert lives on a remote cluster: read its document from the ${CLASSIC_ALERT_INDICES} indices through the connector ${sanitize(
+          connectorId
+        )} (filter on kibana.alert.uuid).`
+      : undefined,
+  ].filter(isString);
+  return buildRecoveryRoundMessage(lines);
+}
+
+function buildRecoveryRoundMessage(alertLines: string[]): string {
   return [
     `${ALERT_RECOVERED_MESSAGE_PREFIX} ${ALERT_DATA_GUARD}`,
     '',
     ALERT_DATA_FENCE_OPEN,
-    lines.join('\n'),
+    alertLines.join('\n'),
     ALERT_DATA_FENCE_CLOSE,
     '',
     RECOVERY_VERIFY_HEADER,

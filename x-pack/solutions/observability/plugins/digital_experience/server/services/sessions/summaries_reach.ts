@@ -7,13 +7,21 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { sessionsLagThresholdSeconds, sessionsSummariesFrom } from '../../../common/sessions';
+import {
+  sessionsLagThresholdSeconds,
+  sessionsSummarizedFrom,
+  sessionsSummariesFrom,
+} from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
-import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_SESSIONS_PLATFORM,
+  type SessionsPlatform,
+} from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
 import type { SessionsTaskState } from './sessions_task';
 
-/** How far the browser session summaries reach, and how far behind now they may normally be. */
+/** How far a platform's session summaries reach, and how far behind now they may normally be. */
 export interface SummariesReach {
   /** Where the summaries stop, in milliseconds since the epoch. */
   until: number;
@@ -25,24 +33,30 @@ export interface SummariesReach {
    * before it is left to the events.
    */
   from: number;
+  /**
+   * Where the summaries really start, with no floor at the lookback: the later of where the task
+   * began summarizing and the oldest week kept. `null` for a task whose state doesn't say.
+   */
+  summarizedFrom: number | null;
 }
 
 /**
- * How far the browser session summaries reach. `null` when there are none, when they belong to
+ * How far a platform's session summaries reach, the browser's by default. `null` when there are none, when they belong to
  * another version, or when Task Manager can't tell, so that readers use the events instead.
  */
 export const getSummariesReach = async (
   taskManager: TaskManagerStartContract | undefined,
-  logger: Logger
+  logger: Logger,
+  platform: SessionsPlatform = BROWSER_SESSIONS_PLATFORM
 ): Promise<SummariesReach | null> => {
   if (!taskManager) {
     return null;
   }
   try {
-    const task = await getSessionsTask(taskManager, BROWSER_SESSIONS_PLATFORM);
+    const task = await getSessionsTask(taskManager, platform);
     const state: SessionsTaskState | undefined = task?.state;
     // A checkpoint of another version is for summaries that the next run rebuilds.
-    if (!state?.checkpoint || state.version !== BROWSER_SESSIONS_PLATFORM.version) {
+    if (!state?.checkpoint || state.version !== platform.version) {
       return null;
     }
     const until = Date.parse(state.checkpoint);
@@ -55,14 +69,35 @@ export const getSummariesReach = async (
     if (Number.isNaN(oldestWeek)) {
       return null;
     }
+    // A task from before the state held this has no start to go by.
+    const summarizedFrom = Date.parse(state.summarizedFrom ?? '');
     return {
       until,
       lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
       from: sessionsSummariesFrom(oldestWeek),
+      summarizedFrom: Number.isNaN(summarizedFrom)
+        ? null
+        : sessionsSummarizedFrom(oldestWeek, summarizedFrom),
     };
   } catch (error) {
     logger.warn(`Could not read how far the session summaries reach: ${describeError(error)}`);
     return null;
   }
+};
+
+/**
+ * Where the mobile summaries hold every session from, for comparing the period up to `end` with the
+ * one before it; null without them, or while they lag behind `end` by more than their threshold:
+ * the current period would then miss sessions the previous one has, and read as a drop.
+ */
+export const getMobileComparisonFrom = async (
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger,
+  end: number
+): Promise<number | null> => {
+  const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
+  return reach && end - reach.until <= reach.lagThresholdMs
+    ? (reach.summarizedFrom ?? reach.from)
+    : null;
 };

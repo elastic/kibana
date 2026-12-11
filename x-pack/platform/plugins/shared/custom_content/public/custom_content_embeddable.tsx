@@ -46,7 +46,9 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   finalize,
+  firstValueFrom,
   from,
   map,
   merge,
@@ -242,6 +244,8 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
     const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
+    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
+    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
@@ -333,7 +337,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
         getTelemetry().trackEditFlyoutOpened({
           isNewPanel,
-          hasTemplate: Boolean(template$.getValue()),
+          hasTemplate: Boolean(template$.getValue()?.trim()),
           hasEsqlQuery: esqlQueries$.getValue().length > 0,
           esqlQueryCount: esqlQueries$.getValue().length,
         });
@@ -357,13 +361,14 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               closeFlyout();
             };
 
-            const handleGenerateWithChatFromFlyout = (
+            const handleGenerateWithChatFromFlyout = async (
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
               if (!agentBuilder) return;
               hasSaved = true;
               closeFlyout();
+              await whenFetchContextReady();
               agentBuilder.openChat({
                 newConversation: true,
                 ...createChatGeneratingCallbacks(),
@@ -606,7 +611,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
-        const handleGenerateWithChat = useCallback(() => {
+        const handleGenerateWithChat = useCallback(async () => {
           if (!agentBuilder) return;
           getTelemetry().trackGenerateWithChatClicked({
             triggerSource: 'empty_panel',
@@ -614,6 +619,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
+          await whenFetchContextReady();
           agentBuilder.openChat({
             newConversation: true,
             ...createChatGeneratingCallbacks(),

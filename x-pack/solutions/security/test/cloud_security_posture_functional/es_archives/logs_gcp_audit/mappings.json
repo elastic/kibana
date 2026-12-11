@@ -817,7 +817,8 @@
                 "ignore_dynamic_beyond_limit": "true",
                 "limit": "1000"
               }
-            }
+            },
+            "mode": "logsdb"
           }
         }
       }
