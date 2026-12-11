@@ -180,6 +180,7 @@ describe('describeAiIndex', () => {
         { type: 'memory.session_fact', count: 7 },
         { type: 'document', count: 3 },
         { type: 'memory.relationship', count: 4 },
+        { type: 'memory.review_item', count: 5 },
       ],
       tagCounts: [],
     });
@@ -199,14 +200,18 @@ describe('describeAiIndex', () => {
     expect(response).toContain('\nKnowledge item types\n"document": 3\n"memory.relationship": 4\n');
     expect(response).not.toContain('"memory.session": 2');
     expect(response).not.toContain('"memory.session_fact": 7');
+    expect(response).not.toContain('"memory.review_item": 5');
     expect(response).toContain(
-      '| WHERE type IS NULL OR (type != "memory.session" AND type != "memory.session_fact")'
+      '| WHERE type IS NULL OR (type != "memory.session" AND type != "memory.session_fact" AND type != "memory.review_item")'
+    );
+    expect(response).toContain(
+      '\nmemory.review_item KIs are changes to those waiting for a person to decide, not knowledge.\n'
     );
     expect(response).toContain(
       '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs.'
     );
     expect(response).toContain(
-      '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:\n'
+      '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude these types from ordinary KI retrieval:\n'
     );
     expect(response).not.toContain('type == "memory.session_fact"');
     expect(response).not.toContain('source conversations');

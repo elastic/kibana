@@ -7,14 +7,19 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AiIndexItem, KiTypeCount } from '../../common/http_api/ai_indices';
-import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX, RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
+import {
+  ENTITY_TYPE_PREFIX,
+  FACT_TYPE_PREFIX,
+  RELATIONSHIP_KI_TYPE,
+  REVIEW_ITEM_KI_TYPE,
+} from '../../common/dreaming';
 import { MEMORY_KI_TYPES, takesMemories } from '../../common/memory';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
 import { buildExampleQueries, EXCLUDE_MEMORY_KI_TYPES_FILTER } from './example_queries';
 import type { AiIndexField, AiIndexTagCount } from './types';
 
-const MEMORY_KI_TYPE_SET: ReadonlySet<string> = new Set(MEMORY_KI_TYPES);
+const HIDDEN_KI_TYPES: ReadonlySet<string> = new Set([...MEMORY_KI_TYPES, REVIEW_ITEM_KI_TYPE]);
 
 export interface DescribeAiIndexParams {
   esClient: ElasticsearchClient;
@@ -57,9 +62,7 @@ const countsSection = (heading: string, counts: Array<[key: string, count: numbe
 const kiTypeCountsSection = (counts: KiTypeCount[]): string[] =>
   countsSection(
     'Knowledge item types',
-    counts
-      .filter(({ type }) => !MEMORY_KI_TYPE_SET.has(type))
-      .map(({ type, count }) => [type, count])
+    counts.filter(({ type }) => !HIDDEN_KI_TYPES.has(type)).map(({ type, count }) => [type, count])
   );
 
 const tagCountsSection = (counts: AiIndexTagCount[]): string[] =>
@@ -79,7 +82,8 @@ const memorySection = (aiIndex: AiIndexItem): string[] => {
     `Use platform.context_engine.remember to save a session memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
     'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
     `Dreaming stores what it learns as ${FACT_TYPE_PREFIX}<type> and ${ENTITY_TYPE_PREFIX}<type> KIs, linked by ${RELATIONSHIP_KI_TYPE} KIs. Query them like any other KI.`,
-    `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:`,
+    `${REVIEW_ITEM_KI_TYPE} KIs are changes to those waiting for a person to decide, not knowledge.`,
+    `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude these types from ordinary KI retrieval:`,
     EXCLUDE_MEMORY_KI_TYPES_FILTER,
   ];
 };

@@ -296,4 +296,29 @@ describe('createMaintenanceReader', () => {
       expect(readLatest).not.toHaveBeenCalled();
     });
   });
+
+  it('reads the newest revision of the review items of this space, by id', async () => {
+    const { esClient, reader } = setup();
+    esClient.search.mockResolvedValue(
+      searchResponse([collapsedHit({ id: 'review-2', type: 'memory.review_item' })])
+    );
+
+    const reviewItems = await reader.reviewItems('review-1', 50);
+
+    expect(reviewItems).toEqual([{ id: 'review-2', type: 'memory.review_item' }]);
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        size: 50,
+        sort: [{ id: 'asc' }],
+        search_after: ['review-1'],
+        collapse: expect.objectContaining({ field: 'id' }),
+        query: {
+          bool: {
+            filter: [{ term: { type: 'memory.review_item' } }, buildAiIndexSpaceFilter('team-a')],
+          },
+        },
+      }),
+      expect.anything()
+    );
+  });
 });

@@ -11,7 +11,7 @@ import { EDITED_AT_ATTRIBUTE, EDITED_BY_ATTRIBUTE, isDreamedKiType } from '../..
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import type { KiLifecycleStatus, KiPartialFields } from '../../common/step_types/ki';
 import { KiDeletedError, KiNotFoundError, KiValidationError } from './errors';
-import { findLinkingRelationshipIds } from './ki_relationships';
+import { findLinkingRelationshipIds, findLinkingReviewItemIds } from './ki_relationships';
 import {
   getKiRevision,
   isKiDeleted,
@@ -20,7 +20,7 @@ import {
   type StoredKi,
 } from './ki_revision';
 
-export type KiApiWriterAction = 'update' | 'delete' | 'restore';
+export type KiApiWriterAction = 'update' | 'delete' | 'restore' | 'review';
 
 export const buildKiApiWriter = (action: KiApiWriterAction, spaceId: string): KiWriter => ({
   uri: `api://context_engine.ki.${action}`,
@@ -169,7 +169,10 @@ export interface SoftDeleteKiOptions {
   dest: AiIndexDest;
   kiId: string;
   writer: KiWriter;
-  /** Whether deleting a dreamed fact or entity also deletes the relationships that link it. */
+  /**
+   * Whether deleting a dreamed fact or entity also deletes the relationships and review items
+   * that link it.
+   */
   deleteLinkedRelationships: boolean;
   backingIndex?: string;
   refresh?: boolean;
@@ -180,7 +183,7 @@ export interface SoftDeleteKiOptions {
 export const softDeleteKi = async (
   esClient: ElasticsearchClient,
   options: SoftDeleteKiOptions
-): Promise<{ id: string; deletedRelationshipIds: string[] }> => {
+): Promise<{ id: string; deletedRelationshipIds: string[]; deletedReviewItemIds: string[] }> => {
   const {
     aiIndexId,
     dest,
@@ -223,35 +226,38 @@ export const softDeleteKi = async (
     });
   }
 
-  const deletedRelationshipIds: string[] = [];
-  const { type } = revision.source;
-  if (deleteLinkedRelationships && typeof type === 'string' && isDreamedKiType(type)) {
-    for (const relationshipId of await findLinkingRelationshipIds({
-      esClient,
-      dest,
-      kiId,
-      abortSignal,
-    })) {
+  const deleteLinked = async (linkedIds: readonly string[]): Promise<string[]> => {
+    const deletedIds: string[] = [];
+    for (const linkedId of linkedIds) {
       try {
         await softDeleteKi(esClient, {
           aiIndexId,
           dest,
-          kiId: relationshipId,
+          kiId: linkedId,
           writer,
           deleteLinkedRelationships: false,
           refresh,
           abortSignal,
         });
-        deletedRelationshipIds.push(relationshipId);
+        deletedIds.push(linkedId);
       } catch (error) {
         if (!(error instanceof KiNotFoundError)) {
           throw error;
         }
       }
     }
-  }
+    return deletedIds;
+  };
 
-  return { id: kiId, deletedRelationshipIds };
+  const { type } = revision.source;
+  if (!deleteLinkedRelationships || typeof type !== 'string' || !isDreamedKiType(type)) {
+    return { id: kiId, deletedRelationshipIds: [], deletedReviewItemIds: [] };
+  }
+  const linking = { esClient, dest, kiId, abortSignal };
+  const deletedRelationshipIds = await deleteLinked(await findLinkingRelationshipIds(linking));
+  const deletedReviewItemIds = await deleteLinked(await findLinkingReviewItemIds(linking));
+
+  return { id: kiId, deletedRelationshipIds, deletedReviewItemIds };
 };
 
 export interface RestoreKiOptions {

@@ -17,6 +17,7 @@ import {
   ENTITY_TYPE_PREFIX,
   FACT_TYPE_PREFIX,
   RELATIONSHIP_KI_TYPE,
+  REVIEW_ITEM_KI_TYPE,
 } from '../../common/dreaming';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
@@ -93,6 +94,8 @@ export interface MaintenanceReader {
   citing: (uris: readonly string[], kind: 'items' | 'relationships') => Promise<DreamedKi[]>;
   /** The newest revision of up to `size` facts and entities with an id greater than `afterId`. */
   sweep: (afterId: string | undefined, size: number) => Promise<DreamedKi[]>;
+  /** The newest revision of up to `size` review items with an id greater than `afterId`. */
+  reviewItems: (afterId: string | undefined, size: number) => Promise<DreamedKi[]>;
   /** The newest revisions of the items most similar to each, by id; may include deleted ones. */
   similar: (items: readonly DreamedKi[], size: number) => Promise<Map<string, DreamedKi[]>>;
   /** The session memories of the AI index forgotten after the cursor, oldest first. */
@@ -296,6 +299,17 @@ export const createMaintenanceReader = ({
           collapse: { field: 'id', inner_hits: LATEST },
           ...(afterId && { search_after: [afterId] }),
           query: { bool: { filter: [itemTypes, spaceFilter] } },
+        })
+      ),
+
+    reviewItems: async (afterId, size) =>
+      latestOf(
+        await search({
+          size,
+          sort: [{ id: 'asc' }],
+          collapse: { field: 'id', inner_hits: LATEST },
+          ...(afterId && { search_after: [afterId] }),
+          query: { bool: { filter: [{ term: { type: REVIEW_ITEM_KI_TYPE } }, spaceFilter] } },
         })
       ),
 

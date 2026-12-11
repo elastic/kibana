@@ -12,6 +12,7 @@ import type { AiIndexService } from '../ai_indices/service';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { toMaintenanceItem } from '../maintenance/gather';
 import { createMaintenanceReader, type MaintenanceReader } from '../maintenance/reader';
+import { reviewItemId } from '../maintenance/review_items';
 import type { SessionMemoryService } from '../session_memory/types';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
@@ -28,6 +29,7 @@ jest.mock('../ai_indices/ki_write', () => ({
 }));
 jest.mock('../ai_indices/ki_relationships', () => ({
   findLinkingRelationshipIds: jest.fn(async () => []),
+  findLinkingReviewItemIds: jest.fn(async () => []),
 }));
 
 const dest = { type: 'index' as const, value: 'ai-index-idx-support' };
@@ -110,6 +112,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     jest.mocked(softDeleteKi).mockImplementation(async (_, { kiId }) => ({
       id: kiId,
       deletedRelationshipIds: [],
+      deletedReviewItemIds: [],
     }));
   });
 
@@ -200,7 +203,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     });
   });
 
-  it('routes contradictions to review_items with proposed resolutions when conflict_resolution is review_all', async () => {
+  it('routes contradictions to review_items with proposed resolutions and stores a review item when conflict_resolution is review_all', async () => {
     const context = createMockStepContext({
       input: {
         ai_index_id: 'support',
@@ -213,7 +216,19 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
 
     const { output } = await definition().handler(context);
 
-    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(jest.mocked(putKiRevision).mock.calls.map(([{ document }]) => document)).toEqual([
+      expect.objectContaining({
+        id: reviewItemId(['f-old', 'f-new']),
+        type: 'memory.review_item',
+        description:
+          'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        attributes: expect.objectContaining({
+          'review.kind': 'conflict',
+          'review.winner_id': 'f-new',
+          'review.loser_ids': ['f-old'],
+        }),
+      }),
+    ]);
     expect(softDeleteKi).not.toHaveBeenCalled();
     expect(output).toEqual({
       written: 0,
@@ -248,6 +263,26 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       ],
       rejected: [],
     });
+  });
+
+  it('stores no review item when it only plans', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        conflict_resolution: 'review_all',
+        plan_only: true,
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(output).toEqual(
+      expect.objectContaining({ review_items: [expect.objectContaining({ kind: 'conflict' })] })
+    );
   });
 
   it('applies the changes', async () => {

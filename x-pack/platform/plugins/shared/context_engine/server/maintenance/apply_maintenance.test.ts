@@ -24,6 +24,7 @@ jest.mock('../ai_indices/ki_write', () => ({
 }));
 jest.mock('../ai_indices/ki_relationships', () => ({
   findLinkingRelationshipIds: jest.fn(async () => []),
+  findLinkingReviewItemIds: jest.fn(async () => []),
 }));
 
 const writer = { uri: 'workflow://maintenance', metadata: {} };
@@ -77,6 +78,7 @@ describe('applyMaintenanceGroups', () => {
     jest.mocked(softDeleteKi).mockImplementation(async (_, { kiId }) => ({
       id: kiId,
       deletedRelationshipIds: [],
+      deletedReviewItemIds: [],
     }));
     stored.set('e-1', entity('e-1'));
     stored.set('e-2', entity('e-2'));
@@ -159,6 +161,23 @@ describe('applyMaintenanceGroups', () => {
     expect(result.rejected).toEqual([
       { item: 'merge into e-1: tombstone e-2', reason: 'a person edited it' },
     ]);
+  });
+
+  it('rewrites and tombstones person-edited items when a person decided', async () => {
+    const attributes = { 'memory.edited_by': 'api://context_engine.ki.update' };
+    stored.set('e-1', entity('e-1', { attributes }));
+    stored.set('e-2', entity('e-2', { attributes }));
+
+    const result = await applyMaintenanceGroups(context({ personDecided: true }), [mergeGroup()]);
+
+    expect(putKiRevision).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kiId: 'e-1',
+        document: expect.objectContaining({ content: 'Merged.' }),
+      })
+    );
+    expect(result.tombstoned).toEqual(['e-2']);
+    expect(result.rejected).toEqual([]);
   });
 
   it('only plans on a dry run', async () => {

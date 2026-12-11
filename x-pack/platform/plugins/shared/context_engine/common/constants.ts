@@ -30,6 +30,12 @@ export const AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH = `${INTERNAL_API_PATH}/ai
 export const SUGGEST_AUTOMATION_CONTEXT_INTERNAL_API_VERSION = '1';
 
 export const AI_INDEX_KI_RESTORE_PATH = `${AI_INDEX_KI_BY_ID_PATH}/_restore`;
+export const AI_INDEX_REVIEW_ITEMS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/review_items`;
+export const AI_INDEX_REVIEW_ITEMS_RESOLVE_PATH = `${AI_INDEX_REVIEW_ITEMS_PATH}/_resolve`;
+export const DEFAULT_REVIEW_ITEMS_PAGE_SIZE = 50;
+export const MAX_REVIEW_ITEMS_PAGE_SIZE = 100;
+/** How many review items one request can resolve. */
+export const MAX_REVIEW_ITEM_RESOLUTIONS = 100;
 export const AI_INDEX_SPEND_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/spend`;
 export const SPACE_SPEND_PATH = `${INTERNAL_API_PATH}/spend`;
 /**

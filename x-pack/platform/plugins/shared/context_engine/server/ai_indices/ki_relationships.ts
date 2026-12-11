@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
+import { RELATIONSHIP_KI_TYPE, REVIEW_ITEM_KI_TYPE } from '../../common/dreaming';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted, type StoredKi } from './ki_revision';
@@ -15,18 +15,17 @@ const PAGE_SIZE = 500;
 
 type RelationshipRevision = Pick<StoredKi, 'id' | 'governance'>;
 
-/** The ids of the relationships that link a KI and are not deleted. */
-export const findLinkingRelationshipIds = async ({
-  esClient,
-  dest,
-  kiId,
-  abortSignal,
-}: {
+interface FindLinkingParams {
   esClient: ElasticsearchClient;
   dest: AiIndexDest;
   kiId: string;
   abortSignal?: AbortSignal;
-}): Promise<string[]> => {
+}
+
+const findLinkingIds = async (
+  type: string,
+  { esClient, dest, kiId, abortSignal }: FindLinkingParams
+): Promise<string[]> => {
   const ids: string[] = [];
   let after: string | undefined;
   do {
@@ -49,10 +48,7 @@ export const findLinkingRelationshipIds = async ({
         ...(after !== undefined && { search_after: [after] }),
         query: {
           bool: {
-            filter: [
-              { term: { type: RELATIONSHIP_KI_TYPE } },
-              { term: { 'references.uri': kiUri(kiId) } },
-            ],
+            filter: [{ term: { type } }, { term: { 'references.uri': kiUri(kiId) } }],
           },
         },
       },
@@ -72,3 +68,11 @@ export const findLinkingRelationshipIds = async ({
   } while (after !== undefined);
   return ids;
 };
+
+/** The ids of the relationships that link a KI and are not deleted. */
+export const findLinkingRelationshipIds = (params: FindLinkingParams): Promise<string[]> =>
+  findLinkingIds(RELATIONSHIP_KI_TYPE, params);
+
+/** The ids of the review items that name a KI and are not deleted. */
+export const findLinkingReviewItemIds = (params: FindLinkingParams): Promise<string[]> =>
+  findLinkingIds(REVIEW_ITEM_KI_TYPE, params);

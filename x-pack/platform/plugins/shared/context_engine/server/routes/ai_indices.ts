@@ -1153,8 +1153,8 @@ export const registerAiIndexRoutes = ({
               return { output: result };
             },
           });
-          const { id, deletedRelationshipIds } = output;
-          for (const deletedKiId of [kiId, ...deletedRelationshipIds]) {
+          const { id, deletedRelationshipIds, deletedReviewItemIds } = output;
+          for (const deletedKiId of [kiId, ...deletedRelationshipIds, ...deletedReviewItemIds]) {
             auditLogger.log(
               kiAuditEvent({ action: AiIndexAuditAction.KI_DELETE, aiIndexId, kiId: deletedKiId })
             );

@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { findLinkingRelationshipIds } from './ki_relationships';
+import { findLinkingRelationshipIds, findLinkingReviewItemIds } from './ki_relationships';
 
 const dest = { type: 'index' as const, value: 'ai-index-idx-memories' };
 
@@ -71,5 +71,24 @@ describe('findLinkingRelationshipIds', () => {
     const ids = await findLinkingRelationshipIds({ esClient, dest, kiId: 'customer' });
 
     expect(ids).toEqual(['rel-1']);
+  });
+});
+
+describe('findLinkingReviewItemIds', () => {
+  it('finds the review items that name the KI', async () => {
+    const search = jest.fn().mockResolvedValue({ hits: { hits: [relationshipHit('review-1')] } });
+    const esClient = { search } as unknown as ElasticsearchClient;
+
+    const ids = await findLinkingReviewItemIds({ esClient, dest, kiId: 'customer' });
+
+    expect(ids).toEqual(['review-1']);
+    expect(search.mock.calls[0][0].query).toEqual({
+      bool: {
+        filter: [
+          { term: { type: 'memory.review_item' } },
+          { term: { 'references.uri': 'ki://customer' } },
+        ],
+      },
+    });
   });
 });

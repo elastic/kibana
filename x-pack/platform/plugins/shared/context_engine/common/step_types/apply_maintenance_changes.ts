@@ -220,8 +220,9 @@ export const applyMaintenanceChangesStepCommonDefinition: CommonStepDefinition<
           'Two contradicting facts that were true at different times are merged into the newer ' +
           'one; two that conflict keep the one seen last, and the other is tombstoned. Items a ' +
           'person edited keep their text and are never tombstoned; a change that would need ' +
-          'either is listed for review. Every item must belong to the batch and its audience. ' +
-          'With plan_only, nothing is written.',
+          'either is listed for review and stored in the AI index as a memory.review_item KI. ' +
+          'Every item must belong to the batch and its audience. With plan_only, nothing is ' +
+          'written.',
       }
     ),
   },

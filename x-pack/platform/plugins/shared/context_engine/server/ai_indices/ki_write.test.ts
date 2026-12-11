@@ -502,7 +502,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [], deletedReviewItemIds: [] });
     expect(esClient.delete).not.toHaveBeenCalled();
     expectEsRequest(esClient.update as jest.Mock, {
       index: 'ai-index-idx-my-ai-index',
@@ -566,7 +566,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [], deletedReviewItemIds: [] });
     expect(esClient.delete).not.toHaveBeenCalled();
     expectEsRequest(esClient.index as jest.Mock, {
       index: 'ai-index-ds-my-ai-index',
@@ -599,7 +599,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [], deletedReviewItemIds: [] });
     expect(esClient.update).not.toHaveBeenCalled();
     expect(esClient.index).not.toHaveBeenCalled();
   });
@@ -639,20 +639,22 @@ describe('softDeleteKi', () => {
       },
     });
     const search = jest.fn(async (request: { collapse?: object; query: object }) => {
+      const query = JSON.stringify(request.query);
       if (request.collapse) {
+        const id = query.includes('memory.review_item') ? 'review-1' : 'rel-1';
         return {
           hits: {
             hits: [
-              {
-                sort: ['rel-1'],
-                inner_hits: { latest: { hits: { hits: [{ _source: { id: 'rel-1' } }] } } },
-              },
+              { sort: [id], inner_hits: { latest: { hits: { hits: [{ _source: { id } }] } } } },
             ],
           },
         };
       }
-      return JSON.stringify(request.query).includes('rel-1')
-        ? revisionHit('rel-1', { type: 'memory.relationship' })
+      if (query.includes('rel-1')) {
+        return revisionHit('rel-1', { type: 'memory.relationship' });
+      }
+      return query.includes('review-1')
+        ? revisionHit('review-1', { type: 'memory.review_item' })
         : revisionHit('ki-1', { type: 'entity.customer', ...entitySource });
     });
     return {
@@ -661,7 +663,7 @@ describe('softDeleteKi', () => {
     } as unknown as ElasticsearchClient;
   };
 
-  it('also deletes the relationships linking a fact or entity', async () => {
+  it('also deletes the relationships and review items linking a fact or entity', async () => {
     const esClient = linkedEntityClient();
 
     const result = await softDeleteKi(esClient, {
@@ -673,17 +675,22 @@ describe('softDeleteKi', () => {
       refresh: false,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: ['rel-1'] });
+    expect(result).toEqual({
+      id: 'ki-1',
+      deletedRelationshipIds: ['rel-1'],
+      deletedReviewItemIds: ['review-1'],
+    });
     expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual([
       'doc-ki-1',
       'doc-rel-1',
+      'doc-review-1',
     ]);
     expect(esClient.update).not.toHaveBeenCalledWith(
       expect.objectContaining({ refresh: expect.anything() })
     );
   });
 
-  it('finishes deleting the linked relationships of an already-deleted fact or entity', async () => {
+  it('finishes deleting what links an already-deleted fact or entity', async () => {
     const esClient = linkedEntityClient({ governance: { lifecycle: { status: 'deleted' } } });
 
     const result = await softDeleteKi(esClient, {
@@ -694,8 +701,15 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: true,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: ['rel-1'] });
-    expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual(['doc-rel-1']);
+    expect(result).toEqual({
+      id: 'ki-1',
+      deletedRelationshipIds: ['rel-1'],
+      deletedReviewItemIds: ['review-1'],
+    });
+    expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual([
+      'doc-rel-1',
+      'doc-review-1',
+    ]);
   });
 
   it('leaves the linked relationships alone when asked to', async () => {
@@ -709,7 +723,7 @@ describe('softDeleteKi', () => {
       deleteLinkedRelationships: false,
     });
 
-    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [] });
+    expect(result).toEqual({ id: 'ki-1', deletedRelationshipIds: [], deletedReviewItemIds: [] });
     expect((esClient.update as jest.Mock).mock.calls.map(([{ id }]) => id)).toEqual(['doc-ki-1']);
   });
 

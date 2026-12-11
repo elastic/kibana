@@ -42,6 +42,8 @@ export const RELATIONSHIP_KI_TYPE = 'memory.relationship';
 export const RELATIONSHIP_RELATION_ATTRIBUTE = 'relationship.relation';
 /** `<from id>|<relationship type>|<to id>`, so queries can filter on either end. */
 export const RELATIONSHIP_KEY_ATTRIBUTE = 'memory.key';
+/** The KI type of a change maintenance left for a person to review. */
+export const REVIEW_ITEM_KI_TYPE = 'memory.review_item';
 /** The built-in relationship type from a fact to an entity it is about. Configured types link two entities. */
 export const ABOUT_RELATIONSHIP_TYPE = 'about';
 

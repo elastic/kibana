@@ -8,7 +8,10 @@
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { KiConflictError } from '../ai_indices/errors';
 import { findKiRevision, type KiRevision } from '../ai_indices/ki_revision';
-import { findLinkingRelationshipIds } from '../ai_indices/ki_relationships';
+import {
+  findLinkingRelationshipIds,
+  findLinkingReviewItemIds,
+} from '../ai_indices/ki_relationships';
 import { addReferences, applyOperations, type ApplyContext } from './apply';
 import type { DreamedKi } from './dreamed_ki';
 import type { DreamingOperation } from './resolve_change_set';
@@ -19,6 +22,7 @@ jest.mock('../ai_indices/ki_revision', () => ({
 }));
 jest.mock('../ai_indices/ki_relationships', () => ({
   findLinkingRelationshipIds: jest.fn(async () => []),
+  findLinkingReviewItemIds: jest.fn(async () => []),
 }));
 
 const writer = { uri: 'workflow://dreaming', metadata: { run_id: 'exec-1' } };
@@ -98,6 +102,7 @@ describe('applyOperations', () => {
       return bulkResult(...statuses);
     }) as never);
     jest.mocked(findLinkingRelationshipIds).mockResolvedValue([]);
+    jest.mocked(findLinkingReviewItemIds).mockResolvedValue([]);
   });
 
   it('cites turns read from session events as session://, keeping the permissions of their space', async () => {
@@ -1153,6 +1158,21 @@ describe('applyOperations', () => {
             lifecycle: { status: 'deleted' },
           },
         });
+      });
+
+      it('tombstones the review items that name it too', async () => {
+        stored.set('review-1', { ...linking('review-1'), type: 'memory.review_item' });
+        jest.mocked(findLinkingReviewItemIds).mockResolvedValue(['review-1']);
+
+        await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        const [, linked] = bulkRequests();
+        expect(
+          linked.map(({ document }) => [document.id, document.governance?.lifecycle?.status])
+        ).toEqual([
+          ['relationship-1', 'deleted'],
+          ['review-1', 'deleted'],
+        ]);
       });
 
       it('tombstones a relationship the batch wrote, as it was written', async () => {

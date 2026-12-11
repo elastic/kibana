@@ -35,7 +35,10 @@ import {
   type KiWriter,
   type StoredKi,
 } from '../ai_indices/ki_revision';
-import { findLinkingRelationshipIds } from '../ai_indices/ki_relationships';
+import {
+  findLinkingRelationshipIds,
+  findLinkingReviewItemIds,
+} from '../ai_indices/ki_relationships';
 import { isPersonEdited, softDeleteKi } from '../ai_indices/ki_write';
 import {
   accessPatternAttributes,
@@ -99,6 +102,8 @@ export interface ApplyContext {
    * Each KI keeps its own permissions. `own` accepts any KI.
    */
   audience?: { permissions?: KiPermissions } | 'own';
+  /** A person decided the writes, so they may rewrite and tombstone KIs a person edited. */
+  personDecided?: boolean;
   abortSignal?: AbortSignal;
   /** Collects the writes by KI id instead of storing them. */
   dryRun?: Map<string, PlannedWrite>;
@@ -213,13 +218,15 @@ const withDerivedPermissions =
     build: BuildDocument
   ): BuildPermittedDocument =>
   (current) => {
-    const { spaceId, memoryPermissions, audience } = context;
+    const { spaceId, memoryPermissions, audience, personDecided = false } = context;
     if (audience !== undefined) {
       if (current && !fitsAudience(audience, current.permissions)) {
         return 'rejected';
       }
       const built = build(current);
-      return built && current && isPersonEdited(current) ? keepPersonEdits(current, built) : built;
+      return built && current && isPersonEdited(current) && !personDecided
+        ? keepPersonEdits(current, built)
+        : built;
     }
     const cited = new Set(current ? citedMemoryIds(current) : []);
     const sources = sourceMemoryIds.filter((id) => memoryPermissions.has(id) || !cited.has(id));
@@ -498,10 +505,10 @@ const deletable = async (
     return 'skipped';
   }
   const source = revision.source as DreamedKi;
-  if (isPersonEdited(source)) {
+  const { audience, personDecided = false } = context;
+  if (isPersonEdited(source) && !personDecided) {
     return 'person_edited';
   }
-  const { audience } = context;
   const fits =
     audience !== undefined
       ? fitsAudience(audience, source.permissions)
@@ -751,7 +758,7 @@ interface DerivedTombstone {
   revision: KiRevision;
 }
 
-/** The tombstones of the relationships that link the KIs this batch deleted. */
+/** The tombstones of the relationships and review items that link the KIs this batch deleted. */
 const derivedTombstones = async (
   context: ApplyContext,
   owners: readonly string[]
@@ -759,12 +766,11 @@ const derivedTombstones = async (
   const { esClient, aiIndexId, dest, abortSignal } = context;
   const ownersOf = new Map<string, string[]>();
   for (const owner of owners) {
-    for (const kiId of await findLinkingRelationshipIds({
-      esClient,
-      dest,
-      kiId: owner,
-      abortSignal,
-    })) {
+    const linking = { esClient, dest, kiId: owner, abortSignal };
+    for (const kiId of [
+      ...(await findLinkingRelationshipIds(linking)),
+      ...(await findLinkingReviewItemIds(linking)),
+    ]) {
       ownersOf.set(kiId, [...(ownersOf.get(kiId) ?? []), owner]);
     }
   }

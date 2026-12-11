@@ -36,6 +36,7 @@ import type {
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { registerReviewItemRoutes } from './routes/review_items';
 import { registerAiIndexExportRoute } from './routes/ai_index_export';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
 import { registerSessionEventsRoutes } from './routes/session_events';
@@ -348,6 +349,11 @@ export class ContextEnginePlugin implements Plugin<
     const isMemoryEnabled = (request: KibanaRequest) =>
       isGlobalSettingEnabled(request, CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID);
 
+    const getSessionMemoryService = async () => {
+      const [coreStart] = await coreSetup.getStartServices();
+      return createSessionMemoryService(coreStart.elasticsearch.client.asInternalUser);
+    };
+
     const router = coreSetup.http.createRouter();
     registerAiIndexRoutes({
       router,
@@ -425,14 +431,23 @@ export class ContextEnginePlugin implements Plugin<
         isContextEngineEnabled,
         isMemoryEnabled: () => this.isGlobalMemoryEnabled(),
         checkReadPrivilege: checkContextEnginePrivilege(apiPrivileges.readContextEngine),
-        getSessionMemoryService: async () => {
-          const [coreStart] = await coreSetup.getStartServices();
-          return createSessionMemoryService(coreStart.elasticsearch.client.asInternalUser);
-        },
+        getSessionMemoryService,
         getSessionEventsService: async () => {
           const [coreStart] = await coreSetup.getStartServices();
           return createSessionEventsService(coreStart.elasticsearch.client.asInternalUser);
         },
+      },
+    });
+
+    registerReviewItemRoutes({
+      router,
+      logger: this.logger.get('routes'),
+      getAiIndexService,
+      getSessionMemoryService,
+      isMemoryEnabled,
+      getSpaces: async () => {
+        const [, startDeps] = await coreSetup.getStartServices();
+        return startDeps.spaces;
       },
     });
 

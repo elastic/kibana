@@ -370,7 +370,7 @@ const kiListStatusesQuerySchema = schema.oneOf(
   }
 );
 
-const validateInteger = (value: number): string | undefined =>
+export const validateInteger = (value: number): string | undefined =>
   Number.isInteger(value) ? undefined : 'must be an integer';
 
 const kiTypeQuerySchema = (description: string) =>
