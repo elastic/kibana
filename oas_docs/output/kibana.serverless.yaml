@@ -171062,6 +171062,13 @@ components:
     Kibana_HTTP_APIs_install_kibana_assets_response:
       additionalProperties: false
       properties:
+        installed_space_ids:
+          description: The spaces the Kibana assets were installed into.
+          items:
+            type: string
+          maxItems: 10000
+          type: array
+          x-state: Generally available
         success:
           type: boolean
       required:
