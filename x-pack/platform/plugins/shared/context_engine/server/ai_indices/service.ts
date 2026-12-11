@@ -14,6 +14,7 @@ import pRetry from 'p-retry';
 import {
   AI_INDEX_DATA_STREAM_PREFIX as DATA_STREAM_PREFIX,
   AI_INDEX_INDEX_PREFIX as INDEX_PREFIX,
+  AI_INDEX_SCAN_PAGE_SIZE,
   MAX_AI_INDEX_AUTOMATIONS,
   MAX_AI_INDICES,
 } from '../../common/constants';
@@ -182,6 +183,13 @@ export interface AiIndexSpendTarget {
   id: string;
   automations: AiIndexSpendAutomation[];
 }
+
+// `(id, space)` identifies a registry entry, so this is a total order and a valid
+// `search_after` key.
+const SPEND_TARGET_SCAN_SORT: estypes.Sort = [
+  { id: { order: 'asc', missing: '_last' } },
+  { space: { order: 'asc', missing: '_last' } },
+];
 
 const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
   // A managed AI index runs its dreaming workflows without attaching them as automations. Their
@@ -577,23 +585,36 @@ export class AiIndexService {
 
   /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
-    const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
-    });
-    return response.hits.hits.flatMap((hit) => {
-      if (!hit._source || hit._id === undefined) {
-        return [];
+    const targets: AiIndexSpendTarget[] = [];
+    let searchAfter: estypes.SortResults | undefined;
+    let hasMorePages = true;
+
+    while (hasMorePages) {
+      const response = await this.storageClient.search({
+        size: AI_INDEX_SCAN_PAGE_SIZE,
+        track_total_hits: false,
+        sort: SPEND_TARGET_SCAN_SORT,
+        ...(searchAfter !== undefined && { search_after: searchAfter }),
+        query: createSpaceDslFilter(spaceId),
+      });
+
+      const { hits } = response.hits;
+      for (const hit of hits) {
+        if (!hit._source || hit._id === undefined) {
+          continue;
+        }
+        const document = toAiIndexDocument(hit._source, hit._id);
+        targets.push({ id: document.id, automations: toSpendAutomations(document) });
       }
-      const document = toAiIndexDocument(hit._source, hit._id);
-      return [
-        {
-          id: document.id,
-          automations: toSpendAutomations(document),
-        },
-      ];
-    });
+
+      searchAfter = hits.at(-1)?.sort;
+      hasMorePages =
+        hits.length === AI_INDEX_SCAN_PAGE_SIZE &&
+        searchAfter !== undefined &&
+        searchAfter.length > 0;
+    }
+
+    return targets;
   }
 
   async get(aiIndexId: string, spaceId: string): Promise<AiIndexItem> {
