@@ -18,7 +18,12 @@ import {
 import type { FindObservablesRequest } from '@kbn/cases-plugin/common/types/api';
 import type { Case, Observable } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
-import { obsOnly, secOnlyRead, superUser } from '../../../../common/lib/authentication/users';
+import {
+  noKibanaPrivileges,
+  obsOnly,
+  secOnlyRead,
+  superUser,
+} from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import type { ObservableToSeed } from '../../../../common/lib/api';
 import {
@@ -353,6 +358,28 @@ export default ({ getService }: FtrProviderContext): void => {
           caseId: theCase.id,
           auth: { user: obsOnly, space: 'space1' },
           expectedHttpCode: 403,
+        });
+      });
+
+      it('does not let a user without Kibana privileges list the observables', async () => {
+        const theCase = await createCaseWithBothStores(TYPE_OBSERVABLES, 'space1');
+
+        await findObservables({
+          supertest: supertestWithoutAuth,
+          caseId: theCase.id,
+          auth: { user: noKibanaPrivileges, space: 'space1' },
+          expectedHttpCode: 403,
+        });
+      });
+
+      it('does not find a case of another space', async () => {
+        const theCase = await createCaseWithBothStores(TYPE_OBSERVABLES, 'space1');
+
+        await findObservables({
+          supertest: supertestWithoutAuth,
+          caseId: theCase.id,
+          auth: { user: superUser, space: 'space2' },
+          expectedHttpCode: 404,
         });
       });
 

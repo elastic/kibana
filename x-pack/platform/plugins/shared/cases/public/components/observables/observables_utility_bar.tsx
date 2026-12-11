@@ -25,7 +25,6 @@ export interface ObservablesUtilityBarProps {
   totalObservables: number;
   /** Filter controls shown before the count. */
   filters?: ReactNode;
-  isLoading: boolean;
   onExtractObservablesChanged: (isOn: boolean) => void;
   /** Currently selected observables for bulk operations. */
   selectedObservables: Observable[];
@@ -39,7 +38,6 @@ export const ObservablesUtilityBar = ({
   caseData,
   totalObservables,
   filters,
-  isLoading,
   onExtractObservablesChanged,
   selectedObservables,
   canRunWorkflow,
@@ -84,7 +82,7 @@ export const ObservablesUtilityBar = ({
                 <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
                   <EuiFlexItem grow={false}>
                     <ExtractObservablesSwitch
-                      disabled={isLoading}
+                      disabled={false}
                       isEnabled={caseData.settings.extractObservables ?? false}
                       onSwitchChange={onExtractObservablesChanged}
                     />

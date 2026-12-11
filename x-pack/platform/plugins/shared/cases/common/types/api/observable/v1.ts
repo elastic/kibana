@@ -15,6 +15,7 @@ import {
   MAX_OBSERVABLES_PER_CASE,
   MIN_BULK_DELETE_OBSERVABLE_IDS,
   OBSERVABLE_ID_MAX_LENGTH,
+  OBSERVABLE_SORT_FIELDS,
 } from '../../../constants';
 import { limitedArraySchema, limitedStringSchema } from '../../../schema';
 import { CaseObservableBaseSchema, CaseObservableSchema } from '../../domain/observable/v1';
@@ -85,9 +86,7 @@ export const BulkGetObservablesRequestSchema = lazySchema(() =>
   })
 );
 
-export const ObservableSortFieldSchema = lazySchema(() =>
-  z.enum(['createdAt', 'value', 'typeKey'])
-);
+export const ObservableSortFieldSchema = lazySchema(() => z.enum(OBSERVABLE_SORT_FIELDS));
 
 export const FindObservablesRequestSchema = lazySchema(() =>
   z.object({

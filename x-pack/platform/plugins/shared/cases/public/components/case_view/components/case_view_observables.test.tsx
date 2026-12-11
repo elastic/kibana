@@ -9,6 +9,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { OBSERVABLE_TYPE_IPV4 } from '../../../../common/constants';
 import { basicCase } from '../../../containers/mock';
 import { createObservablesListMock } from '../../observables/use_observables_list.mock';
 import { CaseViewObservables } from './case_view_observables';
@@ -89,6 +90,18 @@ describe('Case View Page observables tab', () => {
         caseData={{ ...basicCase, totalObservables: 120 }}
         list={createObservablesListMock({ total: 2 })}
         searchTerm="10.0"
+        onUpdateField={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('case-view-attachment-badge-observables')).toHaveTextContent('2');
+  });
+
+  it('counts the matches while filtering by type', () => {
+    renderWithTestingProviders(
+      <CaseViewObservables
+        caseData={{ ...basicCase, totalObservables: 120 }}
+        list={createObservablesListMock({ total: 2, selectedTypeKeys: [OBSERVABLE_TYPE_IPV4.key] })}
         onUpdateField={jest.fn()}
       />
     );

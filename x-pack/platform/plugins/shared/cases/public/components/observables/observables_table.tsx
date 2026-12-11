@@ -10,7 +10,7 @@ import type { Criteria, EuiBasicTableColumn, EuiTableSelectionType } from '@elas
 
 import { EuiBasicTable, EuiEmptyPrompt, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 
-import { OBSERVABLE_TYPES_BUILTIN } from '../../../common/constants';
+import { OBSERVABLE_SORT_FIELDS, OBSERVABLE_TYPES_BUILTIN } from '../../../common/constants';
 import type { ObservableSortField } from '../../../common/types/api';
 import type { Observable, ObservableType } from '../../../common/types/domain';
 import type { CaseUI } from '../../../common/ui';
@@ -25,11 +25,7 @@ import { useCanRunCaseWorkflow } from '../workflows/use_run_case_workflow';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { ObservableTypeFilter } from './observable_type_filter';
 
-const SORT_FIELDS: ReadonlySet<string> = new Set<ObservableSortField>([
-  'createdAt',
-  'value',
-  'typeKey',
-]);
+const SORT_FIELDS: ReadonlySet<string> = new Set<string>(OBSERVABLE_SORT_FIELDS);
 
 const isSortField = (field: string): field is ObservableSortField => SORT_FIELDS.has(field);
 
@@ -212,7 +208,6 @@ export const ObservablesTable = ({
       <ObservablesUtilityBar
         caseData={caseData}
         totalObservables={list.total}
-        isLoading={loadingCaseConfigure}
         onExtractObservablesChanged={onExtractObservablesChanged}
         selectedObservables={selected}
         canRunWorkflow={canRunWorkflow}

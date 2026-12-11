@@ -540,6 +540,9 @@ export const DEFAULT_OBSERVABLES_FIND_PER_PAGE = 20;
 
 export const MAX_OBSERVABLES_FIND_PER_PAGE = 100;
 
+/** The fields a case's observables can be sorted by. */
+export const OBSERVABLE_SORT_FIELDS = ['createdAt', 'value', 'typeKey'] as const;
+
 /** Far above the built-in types plus `MAX_CUSTOM_OBSERVABLE_TYPES`. */
 export const MAX_OBSERVABLES_FIND_TYPE_KEYS = 100;
 
