@@ -335,3 +335,32 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
       'The table loads at most {count} alerts. Narrow the time range or filters to find others.',
     values: { count },
   });
+
+/** --- Episodes grouping --- */
+export const EPISODES_GROUP_BY_OPTION_RULE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.ruleDropDownOptionLabel',
+  {
+    defaultMessage: 'Rule',
+  }
+);
+
+export const EPISODES_GROUP_BY_OPTION_GROUP = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.groupDropDownOptionLabel',
+  {
+    defaultMessage: 'Group',
+  }
+);
+
+export const EPISODES_GROUP_BY_OPTION_SOURCE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.sourceDropDownOptionLabel',
+  {
+    defaultMessage: 'Source',
+  }
+);
+
+export const EPISODES_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.ungroupedLabel',
+  {
+    defaultMessage: 'Ungrouped',
+  }
+);
