@@ -11,6 +11,7 @@ import { KibanaAssetType } from '../../../types';
 import { FleetUnauthorizedError } from '../../../errors';
 import { appContextService } from '../../app_context';
 import { traverseArchiveEntries } from '../archive';
+import { filterAssetPathForParseAndVerifyArchive, parseAndVerifyArchive } from '../archive/parse';
 
 import {
   checkUploadPackageAssetPrivileges,
@@ -239,6 +240,32 @@ describe('parsePackageAndCollectSignals — signal collection parity with collec
     expect(archiveSignals.gatedTypesFound.has('security_rule' as any)).toBe(true);
     expect(archiveSignals.incomingRuleIds).toEqual(['rule-abc']);
     expect(archiveSignals.hasMlSecurityRules).toBe(false);
+  });
+
+  it('does not retain security_rule buffers in the assets map handed to the archive parser', async () => {
+    const manifestPath = 'mypackage-1.0.0/manifest.yml';
+    const rulePath = 'mypackage-1.0.0/kibana/security_rule/my-rule.json';
+    (filterAssetPathForParseAndVerifyArchive as jest.Mock).mockImplementation(
+      (path: string) => path === manifestPath
+    );
+    mockTraverseEntries([
+      { path: manifestPath, buffer: Buffer.from('name: mypackage') },
+      { path: rulePath, buffer: makeAssetBuffer({ rule_id: 'rule-abc', type: 'query' }) },
+    ]);
+
+    const { archiveSignals } = await parsePackageAndCollectSignals(
+      mockArchiveBuffer,
+      mockContentType
+    );
+
+    // The rule is still seen for signal collection...
+    expect(archiveSignals.gatedTypesFound.has('security_rule' as any)).toBe(true);
+    // ...but only metadata is kept for the parser, so memory does not grow with the rule count.
+    const [paths, assetsMap] = (parseAndVerifyArchive as jest.Mock).mock.calls.at(-1)!;
+    expect(paths).toEqual([manifestPath, rulePath]);
+    expect(Object.keys(assetsMap)).toEqual([manifestPath]);
+
+    (filterAssetPathForParseAndVerifyArchive as jest.Mock).mockReturnValue(false);
   });
 
   it('sets hasMlSecurityRules for ML security_rule', async () => {
@@ -664,18 +691,16 @@ describe('checkUploadPackageAssetPrivileges', () => {
     }
   });
 
-  it('checks only the request space when uploading from an additional (non-primary) space', async () => {
-    const security = makeSecurity(true);
-    (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
-
+  describe('upload from an additional (non-primary) space', () => {
+    // On 8.19 the regular install path re-installs the assets in the request Space and in every
+    // additional Space, whichever Space the request comes from. The primary Space is not written.
     const installation = {
       attributes: {
         installed_kibana_space_id: 'primary-space',
         additional_spaces_installed_kibana: { 'space-x': [], 'space-y': [] },
       },
     } as any;
-
-    await checkUploadPackageAssetPrivileges({
+    const upload = () => ({
       request: mockRequest,
       archiveSignals: {
         gatedTypesFound: new Set([KibanaAssetType.securityRule]),
@@ -687,12 +712,35 @@ describe('checkUploadPackageAssetPrivileges', () => {
       savedObjectsClient: mockSavedObjectsClient,
     });
 
-    const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
-    expect(atSpaces).toHaveBeenCalledWith(['space-x'], expect.anything());
-    expect(atSpaces).not.toHaveBeenCalledWith(
-      expect.arrayContaining(['primary-space']),
-      expect.anything()
-    );
+    it('checks the request space and every additional space, but not the untouched primary space', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await checkUploadPackageAssetPrivileges(upload());
+
+      const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
+      expect(atSpaces).toHaveBeenCalledWith(['space-x'], expect.anything());
+      expect(atSpaces).toHaveBeenCalledWith(['space-y'], expect.anything());
+      expect(atSpaces).not.toHaveBeenCalledWith(
+        expect.arrayContaining(['primary-space']),
+        expect.anything()
+      );
+    });
+
+    it('rejects a caller with write access only in the request space when another additional space is written', async () => {
+      const security = makeSecurity(true);
+      security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
+        atSpaces: jest.fn().mockImplementation(async (spaces: string[]) => ({
+          hasAllRequested: spaces[0] === 'space-x',
+          privileges: { kibana: [] },
+        })),
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(checkUploadPackageAssetPrivileges(upload())).rejects.toThrow(
+        /Required in space\(s\) \[space-y\]/
+      );
+    });
   });
 
   it('returns all destination spaces for a primary-space upgrade (used to cap propagation)', async () => {
@@ -722,7 +770,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(result).toHaveLength(3);
   });
 
-  it('returns only the request space for an additional-space install (no fan-out)', async () => {
+  it('returns the request space and all additional spaces for an additional-space install', async () => {
     const security = makeSecurity(true);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
@@ -745,7 +793,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
       savedObjectsClient: mockSavedObjectsClient,
     });
 
-    expect(result).toEqual(['space-x']);
+    expect(result).toEqual(['space-x', 'space-y']);
   });
 
   it('checks privileges when archive has no gated types but existing install has security_rule refs (gated-to-benign removal)', async () => {

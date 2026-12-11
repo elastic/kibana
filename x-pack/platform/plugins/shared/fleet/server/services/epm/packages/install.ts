@@ -615,7 +615,6 @@ async function installPackageWithStateMachine(options: {
   automaticInstall?: boolean;
   installedAsDependencyOf?: { name: string; version: string };
   skipDependencyCheck?: boolean;
-  authorizedSpaces?: string[];
 }): Promise<InstallResult> {
   const packageInfo = options.packageInstallContext.packageInfo;
 
@@ -638,7 +637,6 @@ async function installPackageWithStateMachine(options: {
     useStreaming,
     installedAsDependencyOf,
     skipDependencyCheck,
-    authorizedSpaces,
   } = options;
   let { telemetryEvent } = options;
   const logger = appContextService.getLogger();
@@ -739,7 +737,6 @@ async function installPackageWithStateMachine(options: {
       useStreaming,
       installedAsDependencyOf,
       skipDependencyCheck,
-      authorizedSpaces,
     })
       .then(async (assets) => {
         logger.debug(`Removing old assets from previous versions of ${pkgName}`);

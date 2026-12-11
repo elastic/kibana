@@ -122,7 +122,12 @@ export async function parsePackageAndCollectSignals(
     contentType,
     async (entry) => {
       paths.push(entry.path);
-      if (entry.buffer) assetsMap[entry.path] = entry.buffer;
+      // Keep only the metadata buffers parseAndVerifyArchive needs. security_rule buffers are
+      // read for signal collection only and dropped right after, so memory stays bounded for
+      // packages with a very large number of rules (e.g. security_detection_engine).
+      if (entry.buffer && filterAssetPathForParseAndVerifyArchive(entry.path)) {
+        assetsMap[entry.path] = entry.buffer;
+      }
       collectSignalFromEntry(entry.path, entry.buffer, signalOut);
     },
     (path) => {
@@ -213,7 +218,6 @@ export async function checkUploadPackageAssetPrivileges({
   // and the privilege check, so the two are always consistent.
   const effectivePrimarySpace =
     installation?.attributes?.installed_kibana_space_id ?? DEFAULT_SPACE_ID;
-  const isAdditionalSpaceInstall = !!installation && effectivePrimarySpace !== spaceId;
 
   // Streaming packages persist all Kibana asset refs in installed_kibana regardless of which
   // Space triggered the install (saveKibanaAssetsRefs is called without saveAsAdditionnalSpace).
@@ -223,10 +227,13 @@ export async function checkUploadPackageAssetPrivileges({
   // skip the privilege check, and let cleanup delete gated assets via the internal client.
   const isStreamingPackage = PACKAGES_TO_INSTALL_WITH_STREAMING.includes(pkgName);
 
-  // Streaming packages write only to the request Space regardless of primary/additional logic.
-  // Mirror that here so we only check privileges for the Spaces that will actually be written.
+  // Streaming packages write only to the request Space. On 8.19, the regular install path
+  // (installKibanaAssetsAndReferencesMultispace) re-installs the assets in the request Space and
+  // in every additional Space the package was previously installed in, whichever Space the
+  // request comes from. Destinations must therefore be the request Space plus all additional
+  // Spaces, otherwise a caller with access to a single additional Space could modify the others.
   let destinationSpaces: string[];
-  if (isStreamingPackage || isAdditionalSpaceInstall) {
+  if (isStreamingPackage) {
     destinationSpaces = [spaceId];
   } else {
     destinationSpaces = [
@@ -246,11 +253,20 @@ export async function checkUploadPackageAssetPrivileges({
   const spaceData = new Map<string, { types: Set<KibanaAssetType>; hasMlRules: boolean }>();
   for (const space of destinationSpaces) {
     const types = new Set(signals.gatedTypesFound);
-    const usePrimaryRefs = isStreamingPackage || space === effectivePrimarySpace;
+    // The request Space is written (and cleaned up) through the user-scoped client, any other
+    // destination Space through an internal client scoped to that Space.
+    const isRequestSpace = isStreamingPackage || space === spaceId;
+    // Refs of existing assets that this upload could overwrite or delete in this Space.
+    // installed_kibana (primary refs) are what cleanup removes from the request Space, whichever
+    // Space was the original install's primary one; additional Spaces track their own refs.
+    const usePrimaryRefs = isRequestSpace || space === effectivePrimarySpace;
     const refs = installation
-      ? usePrimaryRefs
-        ? installation.attributes.installed_kibana
-        : installation.attributes.additional_spaces_installed_kibana?.[space]
+      ? [
+          ...(usePrimaryRefs ? (installation.attributes.installed_kibana ?? []) : []),
+          ...(!isStreamingPackage
+            ? (installation.attributes.additional_spaces_installed_kibana?.[space] ?? [])
+            : []),
+        ]
       : undefined;
     for (const ref of refs ?? []) {
       const assetType = SO_TYPE_TO_ASSET_TYPE.get(ref.type);
@@ -273,7 +289,7 @@ export async function checkUploadPackageAssetPrivileges({
       const archiveRuleIds = signals.incomingRuleIds ?? [];
       const ruleIds = [...new Set([...refRuleIds, ...archiveRuleIds])];
       if (ruleIds.length > 0) {
-        const clientForSpace = usePrimaryRefs
+        const clientForSpace = isRequestSpace
           ? savedObjectsClient
           : appContextService.getInternalUserSOClientForSpaceId(space);
         const CHUNK_SIZE = 100;
