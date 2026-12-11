@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { LeaderboardEvaluator, LeaderboardModel } from '@kbn/evals-common';
+import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
 import {
   BY_SUITE,
   buildScorecardColumns,
@@ -79,6 +79,40 @@ describe('buildScorecardColumns', () => {
     const columns = buildScorecardColumns('suite-a', evaluators);
     expect(columns.map(({ label }) => label)).toEqual(['goal_pass', 'hallucination']);
     expect(columns[0].value(withScores('a', 0.8, 0.1))).toEqual({ value: 0.8, examples: 10 });
+  });
+});
+
+describe('buildScorecardColumns with dataset grouping', () => {
+  const slice = (datasetId: string, evaluatorName: string, ranked = true): LeaderboardSlice => ({
+    sliceId: `suite-a|${datasetId}|${evaluatorName}`,
+    suiteId: 'suite-a',
+    datasetId,
+    datasetName: datasetId,
+    evaluatorName,
+    direction: 'maximize',
+    ranked,
+    sharedExamples: 5,
+    judgeModels: [],
+  });
+  const slices = [
+    slice('orca', 'goal_pass'),
+    slice('golden', 'goal_pass'),
+    slice('golden', 'truthfulness'),
+    slice('golden', 'latency', false),
+  ];
+
+  it('builds one column per ranked dataset and evaluator, headed once per dataset', () => {
+    const columns = buildScorecardColumns('suite-a', evaluators, slices, true);
+
+    expect(columns.map(({ label, group }) => [group, label])).toEqual([
+      ['golden', 'goal_pass'],
+      [undefined, 'truthfulness'],
+      ['orca', 'goal_pass'],
+    ]);
+    const model = makeModel({
+      sliceMeans: [{ sliceId: 'suite-a|orca|goal_pass', mean: 0.4, examples: 7 }],
+    });
+    expect(columns[2].value(model)).toEqual({ value: 0.4, examples: 7 });
   });
 });
 
