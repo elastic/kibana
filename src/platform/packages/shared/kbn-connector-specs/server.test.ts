@@ -19,6 +19,7 @@ const SERVER_OVERRIDE_AUTH_TYPES = [
   'KubernetesAksAuth',
   'KubernetesEksAuth',
   'KubernetesGkeAuth',
+  'TenableScApiKeysAuth',
 ] as const;
 
 describe('server auth type specs', () => {
