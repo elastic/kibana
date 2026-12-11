@@ -43,12 +43,10 @@ const metadataSchema = lazySchema(() =>
         // This plugin exists for developer agents; default to the debugging route.
         debugging: z.boolean().default(true),
       })
-      .transform(
-        (annotations): ToolAnnotations => ({
-          ...annotations,
-          consequentialHint: annotations.consequentialHint ?? !annotations.readOnlyHint,
-        })
-      ),
+      .transform((annotations): ToolAnnotations => ({
+        ...annotations,
+        consequentialHint: annotations.consequentialHint ?? !annotations.readOnlyHint,
+      })),
     limits: z
       .object({
         deadlineMs: z.number().int().positive().default(DEFAULT_TOOL_LIMITS.deadlineMs),

@@ -39,7 +39,12 @@ const prng = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-const es = async (method: string, path: string, body?: unknown, contentType = 'application/json') => {
+const es = async (
+  method: string,
+  path: string,
+  body?: unknown,
+  contentType = 'application/json'
+) => {
   const response = await fetch(`${ES_URL}${path}`, {
     method,
     headers: { Authorization: `Basic ${auth}`, 'Content-Type': contentType },
@@ -78,9 +83,11 @@ const buildDocs = () => {
   return docs;
 };
 
-const catalog = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, 'catalog.json'), 'utf8')
-) as { version: string; timeRange: { from: string; to: string }; queries: Array<{ id: string; esql: string; description: string; expectedRows?: number }> };
+const catalog = JSON.parse(readFileSync(resolve(import.meta.dirname, 'catalog.json'), 'utf8')) as {
+  version: string;
+  timeRange: { from: string; to: string };
+  queries: Array<{ id: string; esql: string; description: string; expectedRows?: number }>;
+};
 
 if (process.env.WEBMCP_FIXTURE_CHECK !== '1') {
   await es('DELETE', `/${INDEX}`);
@@ -98,7 +105,13 @@ if (process.env.WEBMCP_FIXTURE_CHECK !== '1') {
     },
   });
   const docs = buildDocs();
-  const bulk = docs.map((doc) => `${JSON.stringify({ index: { _index: INDEX, _id: String(doc.seq) } })}\n${JSON.stringify(doc)}`).join('\n') + '\n';
+  const bulk =
+    docs
+      .map(
+        (doc) =>
+          `${JSON.stringify({ index: { _index: INDEX, _id: String(doc.seq) } })}\n${JSON.stringify(doc)}`
+      )
+      .join('\n') + '\n';
   const result = await es('POST', '/_bulk?refresh=wait_for', bulk, 'application/x-ndjson');
   if (result.errors) throw new Error('bulk indexing reported errors');
   process.stdout.write(`indexed ${docs.length} docs into ${INDEX}\n`);
@@ -114,7 +127,9 @@ for (const query of catalog.queries) {
   oracle[query.id] = (result.values as unknown[]).length;
 }
 process.stdout.write(JSON.stringify({ index: INDEX, docs: DOCS, oracle }, null, 2) + '\n');
-const mismatches = catalog.queries.filter((q) => q.expectedRows !== undefined && q.expectedRows !== oracle[q.id]);
+const mismatches = catalog.queries.filter(
+  (q) => q.expectedRows !== undefined && q.expectedRows !== oracle[q.id]
+);
 if (mismatches.length) {
   process.stderr.write(`expectedRows mismatch for: ${mismatches.map((q) => q.id).join(', ')}\n`);
   process.exitCode = 2;

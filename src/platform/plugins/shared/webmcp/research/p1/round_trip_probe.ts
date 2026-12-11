@@ -35,9 +35,7 @@ const spacePath = spaceId && spaceId !== 'default' ? `/s/${spaceId}` : '';
 // Never default to a path inside the repo: the dev optimizer watches plugin
 // directories and every log append would trigger an HMR reload of the page
 // under test (see RESULTS.md, "Probe lesson").
-const outputDirectory = resolve(
-  process.env.WEBMCP_OUTPUT ?? join(tmpdir(), 'kibana-webmcp-p1')
-);
+const outputDirectory = resolve(process.env.WEBMCP_OUTPUT ?? join(tmpdir(), 'kibana-webmcp-p1'));
 mkdirSync(outputDirectory, { recursive: true });
 const logPath = resolve(outputDirectory, 'results.jsonl');
 writeFileSync(logPath, '');
@@ -100,8 +98,7 @@ const callSettled = async (
   for (let attempt = 1; ; attempt++) {
     const result = await call(name, parameters);
     const destroyed =
-      result.isError &&
-      /Execution context was destroyed|Cannot find context/.test(text(result));
+      result.isError && /Execution context was destroyed|Cannot find context/.test(text(result));
     if (!destroyed || attempt >= attempts) return result;
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -135,7 +132,8 @@ const waitForDiscoverSettled = async (pageId: number) => {
   for (let attempt = 1; attempt <= 40; attempt++) {
     const probe = await callSettled('evaluate_script', {
       pageId,
-      function: '() => ({ hash: location.hash, settled: location.hash.includes("_tab=") && location.hash.includes("_g=") })',
+      function:
+        '() => ({ hash: location.hash, settled: location.hash.includes("_tab=") && location.hash.includes("_g=") })',
     });
     if (!probe.isError && text(probe).includes('"settled":true')) return;
     await new Promise((r) => setTimeout(r, 250));
@@ -203,7 +201,11 @@ try {
   verification.listedInThirdPartyCategory = text(thirdParty).includes(TOOL);
 
   // 3. Native execution: success, then an invalid input.
-  const ok = await callSettled('execute_3p_developer_tool', { pageId, toolName: TOOL, params: '{}' });
+  const ok = await callSettled('execute_3p_developer_tool', {
+    pageId,
+    toolName: TOOL,
+    params: '{}',
+  });
   const okEnvelope = envelope(ok) as { ok?: boolean; data?: { target?: string; mode?: string } };
   verification.nativeSuccess = okEnvelope.ok === true && okEnvelope.data?.mode === 'esql';
   verification.firstTarget = okEnvelope.data?.target;
@@ -220,7 +222,9 @@ try {
   verification.invalidInputRejectedByMcp =
     Boolean(bad.isError) && /should NOT have additional properties/.test(text(bad));
   verification.invalidInputRejectedByPipeline =
-    badEnvelope.ok === false && badEnvelope.code === 'invalid_input' && badEnvelope.effect === 'none';
+    badEnvelope.ok === false &&
+    badEnvelope.code === 'invalid_input' &&
+    badEnvelope.effect === 'none';
   verification.nativeInvalidInput =
     verification.invalidInputRejectedByMcp === true ||
     verification.invalidInputRejectedByPipeline === true;
@@ -231,7 +235,11 @@ try {
   await call('wait_for', { pageId, text: ['Discover'], timeout: 60000 });
   await waitForDiscoverSettled(pageId);
   await waitForTool(pageId, true);
-  const after = await callSettled('execute_3p_developer_tool', { pageId, toolName: TOOL, params: '{}' });
+  const after = await callSettled('execute_3p_developer_tool', {
+    pageId,
+    toolName: TOOL,
+    params: '{}',
+  });
   const afterEnvelope = envelope(after) as { ok?: boolean; data?: { target?: string } };
   verification.secondTarget = afterEnvelope.data?.target;
   verification.targetChangedWithQuery =
@@ -256,6 +264,9 @@ try {
   record('probe.error', { message: error instanceof Error ? error.message : String(error) });
   process.exitCode = 1;
 } finally {
-  writeFileSync(resolve(outputDirectory, 'verification.json'), JSON.stringify(verification, null, 2));
+  writeFileSync(
+    resolve(outputDirectory, 'verification.json'),
+    JSON.stringify(verification, null, 2)
+  );
   await client.close();
 }

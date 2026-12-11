@@ -28,9 +28,8 @@ if (!address || typeof address === 'string') throw new Error('No local probe add
 const url = process.env.WEBMCP_TARGET_URL ?? `http://127.0.0.1:${address.port}/`;
 const existingKibana = process.env.WEBMCP_EXISTING_KIBANA === '1';
 const isolatedKibana = process.env.WEBMCP_LOCAL_KIBANA_LOGIN === '1';
-const initialUrl = existingKibana || isolatedKibana
-  ? new URL('/login?auth_provider_hint=basic', url).href
-  : url;
+const initialUrl =
+  existingKibana || isolatedKibana ? new URL('/login?auth_provider_hint=basic', url).href : url;
 const args = [
   mcpEntry,
   '--executablePath=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -48,7 +47,9 @@ transport.stderr?.on('data', (chunk: Buffer) => {
 });
 const client = new Client({ name: 'kibana-webmcp-p0', version: '0.0.1' });
 const call = async (name: string, parameters: CallToolRequest['params']['arguments'] = {}) => {
-  const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: parameters }, undefined, { timeout: 45000 }));
+  const result = CallToolResultSchema.parse(
+    await client.callTool({ name, arguments: parameters }, undefined, { timeout: 45000 })
+  );
   record(name, result);
   return result;
 };
@@ -57,15 +58,29 @@ try {
   await client.connect(transport);
   record('mcp.server', client.getServerVersion());
   const catalog = await client.listTools();
-  record('mcp.catalog', catalog.tools.filter(({ name }) => /webmcp|3p_developer|evaluate_script|new_page|navigate_page|list_pages/.test(name)));
+  record(
+    'mcp.catalog',
+    catalog.tools.filter(({ name }) =>
+      /webmcp|3p_developer|evaluate_script|new_page|navigate_page|list_pages/.test(name)
+    )
+  );
   await call('new_page', { url: initialUrl });
   const pages = await call('list_pages');
-  const pageText = pages.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
-  const pageId = Number(pageText.split('\n').find((line) => line.includes(new URL(url).origin))?.match(/^(\d+):/)?.[1]);
+  const pageText = pages.content
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n');
+  const pageId = Number(
+    pageText
+      .split('\n')
+      .find((line) => line.includes(new URL(url).origin))
+      ?.match(/^(\d+):/)?.[1]
+  );
   if (!Number.isFinite(pageId)) throw new Error('Could not identify the probe page');
   if (existingKibana || isolatedKibana) {
     const expectedOrigin = existingKibana ? 'http://localhost:5601' : 'http://127.0.0.1:15601';
-    if (new URL(url).origin !== expectedOrigin) throw new Error('Login setup is restricted to the verified local Kibana origin');
+    if (new URL(url).origin !== expectedOrigin)
+      throw new Error('Login setup is restricted to the verified local Kibana origin');
     const setupBody = existingKibana
       ? `const spacesResponse = await fetch('/api/spaces/space');
          if (!spacesResponse.ok) throw new Error('Could not read existing spaces: ' + spacesResponse.status);
@@ -97,8 +112,12 @@ try {
         ${setupBody}
       }`,
     });
-    if (login.isError) throw new Error('Login setup failed; do not continue on an authentication redirect');
-    const loginText = login.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
+    if (login.isError)
+      throw new Error('Login setup failed; do not continue on an authentication redirect');
+    const loginText = login.content
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n');
     const spaceId = loginText.match(/"spaceId":"([a-z0-9_-]+)"/)?.[1];
     if (!spaceId) throw new Error('Could not identify the selected space');
     const spacePath = spaceId === 'default' ? '' : `/s/${spaceId}`;
@@ -154,8 +173,16 @@ try {
   await call('list_webmcp_tools', { pageId });
   await call('list_3p_developer_tools', { pageId });
   for (const mode of ['success', 'failure', 'throw']) {
-    await call('execute_webmcp_tool', { pageId, toolName: 'webmcp_p0_read', input: JSON.stringify({ mode }) });
-    await call('execute_3p_developer_tool', { pageId, toolName: 'webmcp_p0_debug', params: JSON.stringify({ mode }) });
+    await call('execute_webmcp_tool', {
+      pageId,
+      toolName: 'webmcp_p0_read',
+      input: JSON.stringify({ mode }),
+    });
+    await call('execute_3p_developer_tool', {
+      pageId,
+      toolName: 'webmcp_p0_debug',
+      params: JSON.stringify({ mode }),
+    });
   }
   await call('evaluate_script', {
     pageId,
@@ -199,13 +226,25 @@ try {
     const timer = setTimeout(() => cancellation.abort(), 150);
     const started = Date.now();
     try {
-      const result = await client.callTool({
-        name: debugging ? 'execute_3p_developer_tool' : 'execute_webmcp_tool',
-        arguments: { pageId, toolName: debugging ? 'webmcp_p0_slow_debug' : 'webmcp_p0_slow' },
-      }, undefined, { timeout: 5000, signal: cancellation.signal });
-      record('protocol.cancellation.result', { debugging, elapsedMs: Date.now() - started, result });
+      const result = await client.callTool(
+        {
+          name: debugging ? 'execute_3p_developer_tool' : 'execute_webmcp_tool',
+          arguments: { pageId, toolName: debugging ? 'webmcp_p0_slow_debug' : 'webmcp_p0_slow' },
+        },
+        undefined,
+        { timeout: 5000, signal: cancellation.signal }
+      );
+      record('protocol.cancellation.result', {
+        debugging,
+        elapsedMs: Date.now() - started,
+        result,
+      });
     } catch (error) {
-      record('protocol.cancellation.error', { debugging, elapsedMs: Date.now() - started, message: error instanceof Error ? error.message : String(error) });
+      record('protocol.cancellation.error', {
+        debugging,
+        elapsedMs: Date.now() - started,
+        message: error instanceof Error ? error.message : String(error),
+      });
     } finally {
       clearTimeout(timer);
     }
@@ -230,9 +269,14 @@ try {
   });
   await call('evaluate_script', {
     pageId,
-    function: 'async () => { await new Promise((resolveWait) => setTimeout(resolveWait, 1200)); return { route: "browser_direct_after_settle", runs: window.__webmcpP0Fixture.runs }; }',
+    function:
+      'async () => { await new Promise((resolveWait) => setTimeout(resolveWait, 1200)); return { route: "browser_direct_after_settle", runs: window.__webmcpP0Fixture.runs }; }',
   });
-  await call('evaluate_script', { pageId, function: '() => { window.__webmcpP0Fixture?.controller.abort(); delete window.__webmcpP0Fixture; return { disposed: true }; }' });
+  await call('evaluate_script', {
+    pageId,
+    function:
+      '() => { window.__webmcpP0Fixture?.controller.abort(); delete window.__webmcpP0Fixture; return { disposed: true }; }',
+  });
   await call('list_webmcp_tools', { pageId });
   await call('list_3p_developer_tools', { pageId });
   await call('evaluate_script', {
@@ -257,9 +301,15 @@ try {
   await call('list_webmcp_tools', { pageId });
   await call('execute_webmcp_tool', { pageId, toolName: 'webmcp_p0_read' });
   await call('execute_webmcp_tool', { pageId, toolName: 'webmcp_p0_navigate' });
-  await call('evaluate_script', { pageId, function: '() => ({ origin: location.origin, afterNavigation: location.search.includes("webmcp_p0=after"), tools: Boolean(document.modelContext), fixtureGone: !window.__webmcpP0Fixture })' });
+  await call('evaluate_script', {
+    pageId,
+    function:
+      '() => ({ origin: location.origin, afterNavigation: location.search.includes("webmcp_p0=after"), tools: Boolean(document.modelContext), fixtureGone: !window.__webmcpP0Fixture })',
+  });
   await call('list_webmcp_tools', { pageId });
-  record('probe.finished', { note: 'Read recorded results; completion of the script is not an assertion that native tools passed.' });
+  record('probe.finished', {
+    note: 'Read recorded results; completion of the script is not an assertion that native tools passed.',
+  });
 } catch (error) {
   record('probe.error', { message: error instanceof Error ? error.message : String(error) });
   process.exitCode = 1;

@@ -51,7 +51,10 @@ class Registration implements RegistrationHandle {
   private state: RegistrationStatus = 'registering';
   private failure: string | undefined;
 
-  constructor(public readonly name: string, callerSignal: AbortSignal) {
+  constructor(
+    public readonly name: string,
+    callerSignal: AbortSignal
+  ) {
     this.signal = anySignal([callerSignal, this.controller.signal]);
     this.signal.addEventListener(
       'abort',

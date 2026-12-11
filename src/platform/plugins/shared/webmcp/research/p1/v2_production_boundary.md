@@ -17,6 +17,8 @@ Asserted: dev compile emits the plugin bundle plus a separate async chunk and th
 
 ## Guardrail 2: Discover lint restriction
 
+> Dec 11, 2026: main replaced ESLint with oxlint (#288625). The override now lives in `.oxlint/restricted_imports.mts` with the same scopes; the oxlint rule also matches dynamic `import()`, so the sanctioned loader `use_discover_webmcp_tools.ts` is exempt from the static-import pattern (the plugin value-import restriction still applies to it). Re-verified with `node scripts/lint`: clean on real code; two injected plugin value imports and one injected static `webmcp` import each flagged.
+
 `.eslintrc.js` override for `src/platform/plugins/shared/discover/**` (tests, mocks and `__mocks__` excluded), rule `@typescript-eslint/no-restricted-imports` with `allowTypeImports: true`:
 
 - any value import of `@kbn/webmcp-plugin` or `@kbn/webmcp-plugin/*` is an error everywhere in Discover;

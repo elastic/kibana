@@ -34,8 +34,8 @@ const text = (content: unknown): string =>
   typeof content === 'string'
     ? content
     : Array.isArray(content)
-    ? content.map((c) => (c as { text?: string }).text ?? '').join('')
-    : '';
+      ? content.map((c) => (c as { text?: string }).text ?? '').join('')
+      : '';
 
 /** The last tool result's text, parsed as the MCP tool result wrapper `{ text, isError }` when possible. */
 const lastToolText = (body: Body): string => {

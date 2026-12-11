@@ -21,7 +21,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import puppeteer from 'puppeteer';
 
-const outputDirectory = resolve(process.env.WEBMCP_OUTPUT ?? join(tmpdir(), 'kibana-webmcp-cancel'));
+const outputDirectory = resolve(
+  process.env.WEBMCP_OUTPUT ?? join(tmpdir(), 'kibana-webmcp-cancel')
+);
 mkdirSync(outputDirectory, { recursive: true });
 const executablePath =
   process.env.WEBMCP_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
