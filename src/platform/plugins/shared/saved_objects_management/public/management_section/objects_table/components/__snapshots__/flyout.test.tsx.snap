@@ -165,6 +165,7 @@ exports[`Flyout conflicts should allow conflict resolution 2`] = `
     Array [
       Object {
         "getConflictResolutions": [Function],
+        "getSkippedOverwrites": [Function],
         "http": Object {
           "addLoadingCountSource": [MockFunction],
           "anonymousPaths": Object {

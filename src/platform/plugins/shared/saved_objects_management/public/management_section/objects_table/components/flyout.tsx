@@ -46,7 +46,9 @@ import type { SavedObjectManagementTypeInfo } from '../../../../common/types';
 import type { ProcessedImportResponse } from '../../../lib';
 import { importFile, resolveImportErrors, processImportResponse } from '../../../lib';
 import type { FailedImportConflict, RetryDecision } from '../../../lib/resolve_import_errors';
+import { getSharedConflicts } from '../../../lib/get_shared_conflicts';
 import { OverwriteModal } from './overwrite_modal';
+import { SharedOverwriteModal } from './shared_overwrite_modal';
 import type { ImportMode } from './import_mode_control';
 import { ImportModeControl } from './import_mode_control';
 import { ImportSummary } from './import_summary';
@@ -72,6 +74,7 @@ export interface FlyoutState {
   failedImports?: ProcessedImportResponse['failedImports'];
   successfulImports?: ProcessedImportResponse['successfulImports'];
   conflictingRecord?: ConflictingRecord;
+  sharedOverwriteRecord?: SharedOverwriteRecord;
   importWarnings?: ProcessedImportResponse['importWarnings'];
   error?: string;
   file?: File;
@@ -85,6 +88,11 @@ export interface FlyoutState {
 interface ConflictingRecord {
   conflict: FailedImportConflict;
   done: (result: [boolean, string | undefined]) => void;
+}
+
+interface SharedOverwriteRecord {
+  conflicts: FailedImportConflict[];
+  done: (overwrite: boolean) => void;
 }
 
 const getErrorMessage = (e: any) => {
@@ -162,9 +170,10 @@ export class FlyoutClass extends Component<
     }
     this.setState({ status: 'loading', error: undefined });
 
-    // Import the file
+    // Import the file. "Automatically overwrite conflicts" first imports without overwriting, so conflicts come back
+    // and objects shared to other spaces can be confirmed before resolveImportErrors overwrites them.
     try {
-      const response = await importFile(http, file, importMode);
+      const response = await importFile(http, file, { ...importMode, overwrite: false });
       this.setState(processImportResponse(response), () => {
         // Resolve import errors right away if there's no index patterns to match
         // This will ask about overwriting each object, etc
@@ -210,6 +219,25 @@ export class FlyoutClass extends Component<
   };
 
   /**
+   * Get Skipped Overwrites
+   *
+   * Asks the user to confirm overwriting objects that are shared to other spaces, and returns the keys of the objects to skip.
+   */
+  getSkippedOverwrites = async (conflicts: FailedImportConflict[]) => {
+    const sharedConflicts = await getSharedConflicts(this.props.http, conflicts);
+    if (sharedConflicts.length === 0) {
+      return new Set<string>();
+    }
+    const overwrite = await new Promise<boolean>((done) => {
+      this.setState({ sharedOverwriteRecord: { conflicts: sharedConflicts, done } });
+    });
+    this.setState({ sharedOverwriteRecord: undefined });
+    return overwrite
+      ? new Set<string>()
+      : new Set(sharedConflicts.map(({ obj: { type, id } }) => `${type}:${id}`));
+  };
+
+  /**
    * Resolve Import Errors
    *
    * Function goes through the failedImports and tries to resolve the issues.
@@ -226,6 +254,7 @@ export class FlyoutClass extends Component<
         http: this.props.http,
         state: this.state,
         getConflictResolutions: this.getConflictResolutions,
+        getSkippedOverwrites: this.getSkippedOverwrites,
       });
       this.setState(updatedState);
     } catch (e) {
@@ -639,6 +668,15 @@ export class FlyoutClass extends Component<
       confirmOverwriteModal = <OverwriteModal {...{ conflict, onFinish, allowedTypes }} />;
     }
 
+    let sharedOverwriteModal: ReactNode;
+    const { sharedOverwriteRecord } = this.state;
+    if (sharedOverwriteRecord) {
+      const { conflicts, done } = sharedOverwriteRecord;
+      sharedOverwriteModal = (
+        <SharedOverwriteModal {...{ conflicts, onFinish: done, allowedTypes }} />
+      );
+    }
+
     return (
       <EuiFlyout
         onClose={close}
@@ -665,6 +703,7 @@ export class FlyoutClass extends Component<
 
         <EuiFlyoutFooter>{this.renderFooter()}</EuiFlyoutFooter>
         {confirmOverwriteModal}
+        {sharedOverwriteModal}
       </EuiFlyout>
     );
   }
