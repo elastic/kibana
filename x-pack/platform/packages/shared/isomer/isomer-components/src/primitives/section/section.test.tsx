@@ -59,6 +59,29 @@ describe('section', () => {
     ]);
   });
 
+  it('sets the Slack container width and initial collapsed state', () => {
+    const [container] = slack(
+      section({
+        title: 'Impact',
+        collapsible: true,
+        defaultCollapsed: true,
+        width: 'full',
+        body: [prose],
+      })
+    );
+
+    expect(container).toEqual(
+      expect.objectContaining({ is_collapsible: true, default_collapsed: true, width: 'full' })
+    );
+  });
+
+  it('starts expanded unless it is collapsible', () => {
+    const [container] = slack(section({ title: 'Impact', defaultCollapsed: true, body: [prose] }));
+
+    expect(container).not.toHaveProperty('default_collapsed');
+    expect(container).not.toHaveProperty('is_collapsible');
+  });
+
   it('falls back to a level 3 header when its children exceed a container', () => {
     const body = Array.from(
       { length: SLACK_LIMITS.containerChildBlocks + 1 },
