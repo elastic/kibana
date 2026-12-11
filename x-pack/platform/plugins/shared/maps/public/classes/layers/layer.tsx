@@ -437,26 +437,18 @@ export class AbstractLayer implements ILayer {
     });
   }
 
-  _getSourceMessage(): LayerMessage | undefined {
-    const sourceDataRequest = this.getSourceDataRequest();
-    const body = sourceDataRequest?.renderError();
-    if (!body) {
-      return undefined;
-    }
-    const error = sourceDataRequest?.getError();
-    return {
-      title: this._getSourceErrorTitle(),
-      body,
-      panelMessage: error ? resolvePanelMessage(error) : undefined,
-    };
-  }
-
   getErrors(inspectorAdapters: Adapters): LayerMessage[] {
     const errors: LayerMessage[] = [];
 
-    const sourceMessage = this._getSourceMessage();
-    if (sourceMessage) {
-      errors.push(sourceMessage);
+    const sourceDataRequest = this.getSourceDataRequest();
+    const sourceErrorBody = sourceDataRequest?.renderError();
+    if (sourceErrorBody) {
+      const error = sourceDataRequest?.getError();
+      errors.push({
+        title: this._getSourceErrorTitle(),
+        body: sourceErrorBody,
+        panelMessage: error ? resolvePanelMessage(error) : undefined,
+      });
     }
 
     if (this._descriptor.__tileErrors?.length) {
