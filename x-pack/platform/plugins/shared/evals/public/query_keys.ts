@@ -85,6 +85,7 @@ export const queryKeys = {
   leaderboard: {
     all: ['evals', 'leaderboard'] as const,
     detail: (filters: object) => ['evals', 'leaderboard', filters] as const,
+    examples: (filters: object) => ['evals', 'leaderboard', 'examples', filters] as const,
   },
   examples: {
     all: ['evals', 'examples'] as const,

@@ -49,6 +49,12 @@ export interface LeaderboardResult {
 }
 
 export const DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES = 500;
+
+/**
+ * Estimated cost in USD per example, a measurement rather than a score. Its values often stay
+ * between 0 and 1, so it is marked unbounded by name rather than by its range.
+ */
+export const LEADERBOARD_COST_EVALUATOR = 'Estimated Cost (USD)';
 const DEFAULT_SEED = 0x5eed;
 /** How often a tier's top model must beat another model for that model to drop a tier. */
 const TIER_SEPARATION_PROBABILITY = 0.95;
@@ -148,7 +154,7 @@ const reducePerExample = (
       datasetId,
       evaluatorName,
       values: new Map(),
-      bounded: true,
+      bounded: evaluatorName !== LEADERBOARD_COST_EVALUATOR,
     }));
     const latest = [...runs]
       .sort((a, b) => b.timestamp - a.timestamp)

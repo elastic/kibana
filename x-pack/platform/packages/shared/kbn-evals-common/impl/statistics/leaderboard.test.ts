@@ -12,7 +12,11 @@ import type {
   LeaderboardOptions,
   LeaderboardSliceMetadata,
 } from './leaderboard';
-import { buildLeaderboard, buildLeaderboardSliceId } from './leaderboard';
+import {
+  buildLeaderboard,
+  buildLeaderboardSliceId,
+  LEADERBOARD_COST_EVALUATOR,
+} from './leaderboard';
 
 const OPTIONS: LeaderboardOptions = {
   latestRunsPerExample: 3,
@@ -325,6 +329,40 @@ describe('buildLeaderboard', () => {
     expect(byId(models, 'b').evaluatorScores[1]).toMatchObject({
       evaluatorName: 'latency',
       mean: 100,
+    });
+  });
+
+  it('treats estimated cost as a measurement even when every value is below one dollar', () => {
+    const ids = examples(5);
+    const observations = [
+      ...observe({ modelId: 'a', exampleIds: ids, score: 0.5 }),
+      ...observe({ modelId: 'b', exampleIds: ids, score: 0.9 }),
+      ...observe({
+        modelId: 'a',
+        evaluatorName: LEADERBOARD_COST_EVALUATOR,
+        exampleIds: ids,
+        score: 0.1,
+      }),
+      ...observe({
+        modelId: 'b',
+        evaluatorName: LEADERBOARD_COST_EVALUATOR,
+        exampleIds: ids,
+        score: 0.4,
+      }),
+    ];
+    const metadata = metadataFor([
+      ['suite-a', 'dataset-1', 'correctness', 'maximize'],
+      ['suite-a', 'dataset-1', LEADERBOARD_COST_EVALUATOR, 'minimize'],
+    ]);
+
+    const { models, slices } = buildLeaderboard(observations, metadata, OPTIONS);
+
+    expect(byId(models, 'b').score).toBe(1);
+    expect(
+      slices.find(({ evaluatorName }) => evaluatorName === LEADERBOARD_COST_EVALUATOR)
+    ).toMatchObject({
+      ranked: false,
+      unrankedReason: 'unbounded',
     });
   });
 

@@ -188,6 +188,45 @@ export const buildFilterOptionsAggregation = (): Record<
   },
 });
 
+/** Upper bound on the runs and datasets the leaderboard examples link to. */
+export const MAX_LEADERBOARD_EXAMPLE_EXECUTIONS = 1000;
+const MAX_LEADERBOARD_EXAMPLE_DATASETS = 100;
+
+/** The experiment of each execution and the name of each dataset, for the leaderboard examples. */
+export const buildLeaderboardExampleLinksAggregation = (): Record<
+  string,
+  AggregationsAggregationContainer
+> => ({
+  executions: {
+    terms: { field: 'metadata.execution_id', size: MAX_LEADERBOARD_EXAMPLE_EXECUTIONS },
+    aggs: { experiment: { terms: { field: 'experiment_id', size: 1 } } },
+  },
+  datasets: {
+    terms: { field: 'example.dataset.id', size: MAX_LEADERBOARD_EXAMPLE_DATASETS },
+    aggs: { name: { terms: { field: 'example.dataset.name', size: 1 } } },
+  },
+});
+
+interface NamedTermsBuckets {
+  buckets?: Array<{ key: string } & Record<string, TermsBuckets | undefined>>;
+}
+
+export const parseLeaderboardExampleLinks = (
+  aggregations: Record<string, unknown> | undefined
+): { experiments: Map<string, string>; datasetNames: Map<string, string> } => {
+  const firstSubKey = (name: string, subAggregation: string) =>
+    new Map(
+      ((aggregations?.[name] as NamedTermsBuckets | undefined)?.buckets ?? []).flatMap((bucket) => {
+        const value = bucket[subAggregation]?.buckets?.[0]?.key;
+        return value === undefined ? [] : [[bucket.key, value] as const];
+      })
+    );
+  return {
+    experiments: firstSubKey('executions', 'experiment'),
+    datasetNames: firstSubKey('datasets', 'name'),
+  };
+};
+
 const readComposite = <TAggs>(
   aggregations: Record<string, unknown> | undefined,
   name: string

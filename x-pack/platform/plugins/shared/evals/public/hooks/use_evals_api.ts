@@ -18,6 +18,7 @@ import {
   EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL,
   EVALS_EXPERIMENTS_COMPARE_URL,
   EVALS_LEADERBOARD_URL,
+  EVALS_LEADERBOARD_EXAMPLES_URL,
   EVALS_EXAMPLE_SCORES_URL,
   EVALS_TRACE_URL,
   EVALS_TRACING_PROJECTS_URL,
@@ -56,6 +57,7 @@ import {
   type GetProjectTracesResponse,
   type CompareExperimentsResponse,
   type GetModelLeaderboardResponse,
+  type GetLeaderboardExamplesResponse,
 } from '@kbn/evals-common';
 import { queryKeys } from '../query_keys';
 
@@ -621,6 +623,27 @@ export const useModelLeaderboard = (filters: LeaderboardFilters) => {
         version: API_VERSIONS.internal.v1,
       }),
     keepPreviousData: true,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export type LeaderboardExamplesFilters = Omit<
+  LeaderboardFilters,
+  'suite_ids' | 'latest_runs_per_example' | 'min_coverage'
+> & { suite_id: string; model_id: string };
+
+/** The examples behind one model's leaderboard scores on one suite; idle while `filters` is null. */
+export const useLeaderboardExamples = (filters: LeaderboardExamplesFilters | null) => {
+  const { services } = useKibana();
+
+  return useQuery({
+    queryKey: queryKeys.leaderboard.examples(filters ?? {}),
+    queryFn: async (): Promise<GetLeaderboardExamplesResponse> =>
+      services.http!.get<GetLeaderboardExamplesResponse>(EVALS_LEADERBOARD_EXAMPLES_URL, {
+        query: { ...filters },
+        version: API_VERSIONS.internal.v1,
+      }),
+    enabled: filters !== null,
     refetchOnWindowFocus: false,
   });
 };

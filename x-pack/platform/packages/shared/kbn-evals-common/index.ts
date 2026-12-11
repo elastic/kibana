@@ -46,6 +46,9 @@ export {
   parseLeaderboardObservations,
   parseLeaderboardSlices,
   parseFilterOptions,
+  buildLeaderboardExampleLinksAggregation,
+  parseLeaderboardExampleLinks,
+  MAX_LEADERBOARD_EXAMPLE_EXECUTIONS,
   LEADERBOARD_PAGE_SIZE,
   MAX_LEADERBOARD_BUCKETS,
   MAX_LEADERBOARD_PIPELINES,
@@ -67,6 +70,8 @@ export {
   buildLeaderboardSliceId,
   DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
   LEADERBOARD_COMPLETION_EVALUATOR,
+  LEADERBOARD_COST_EVALUATOR,
+  buildLeaderboardExamples,
 } from './impl/statistics';
 export type {
   LeaderboardObservation,

@@ -19,6 +19,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
+  EuiButtonEmpty,
   EuiPanel,
   EuiSelect,
   EuiSpacer,
@@ -41,12 +42,15 @@ import {
   getColumnWinRates,
   anyMissingExamples,
   getCompletion,
+  getCostQualityPoints,
   hasMissingExamples,
   LOW_COMPLETION_RATE,
   type ScorecardColumn,
   type ScorecardSection,
   type ScorecardView,
 } from './leaderboard_helpers';
+import { CostQualityChart } from './cost_quality_chart';
+import type { ExamplesTarget } from './model_examples_flyout';
 import * as i18n from './translations';
 
 /** Per suite, the datasets to show first when grouping by dataset, in order. */
@@ -212,23 +216,36 @@ const ScoreCell: React.FC<{
   column: ScorecardColumn;
   models: LeaderboardModel[];
   model: LeaderboardModel;
-}> = ({ column, models, model }) => {
+  onShowExamples?: () => void;
+}> = ({ column, models, model, onShowExamples }) => {
   const { euiTheme } = useEuiTheme();
   const { value, examples } = column.value(model);
   const intensity = getCellIntensity(column, models, model);
   const formatted = formatScorecardValue(column, value);
   const partial = hasMissingExamples(model, column);
-  const text = (
-    <span tabIndex={examples === undefined ? undefined : 0}>
-      {model.status === 'provisional' ? (
-        <EuiText size="s" color="subdued" component="span">
-          {formatted}
-        </EuiText>
-      ) : (
-        formatted
-      )}
-    </span>
-  );
+  const label =
+    model.status === 'provisional' ? (
+      <EuiText size="s" color="subdued" component="span">
+        {formatted}
+      </EuiText>
+    ) : (
+      formatted
+    );
+  const text =
+    onShowExamples && value !== null ? (
+      <EuiButtonEmpty
+        size="xs"
+        flush="both"
+        color="text"
+        onClick={onShowExamples}
+        aria-label={i18n.getShowExamplesLabel(model.modelId)}
+      >
+        {label}
+      </EuiButtonEmpty>
+    ) : (
+      <span tabIndex={examples === undefined ? undefined : 0}>{label}</span>
+    );
+  const hint = onShowExamples ? ` ${i18n.CELL_DRILLDOWN_HINT}` : '';
   return (
     <div
       css={{
@@ -251,11 +268,11 @@ const ScoreCell: React.FC<{
         text
       ) : (
         <EuiToolTip
-          content={
+          content={`${
             partial && column.sharedExamples !== undefined
               ? i18n.getPartialCellTooltip(examples, column.sharedExamples)
               : i18n.getCellTooltip(examples)
-          }
+          }${hint}`}
         >
           {text}
         </EuiToolTip>
@@ -273,7 +290,10 @@ const ScoreTable: React.FC<{
   section: ScorecardSection;
   view: ScorecardView;
   isLoading: boolean;
-}> = ({ models: rankedModels, section, view, isLoading }) => {
+  /** The suite a model's examples open on when its name is clicked. */
+  suiteId: string;
+  onShowExamples: (target: ExamplesTarget) => void;
+}> = ({ models: rankedModels, section, view, isLoading, suiteId, onShowExamples }) => {
   const isEfficiency = view === 'efficiency';
   // In the efficiency view the score column ranks by the section's measurements, and so does the
   // row order, so lean, fast models come first; the quality tier stays for context.
@@ -319,9 +339,17 @@ const ScoreTable: React.FC<{
         render: (modelId: string, { runs, partialRuns, coverage }: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT}>
             <div css={{ minWidth: MODEL_COLUMN_MIN_WIDTH, whiteSpace: 'nowrap' }}>
-              <EuiText size="s">
+              <EuiButtonEmpty
+                size="s"
+                flush="both"
+                color="text"
+                onClick={() => onShowExamples({ modelId, suiteId, datasetId: section.datasetId })}
+                aria-label={i18n.getShowExamplesLabel(modelId)}
+                data-test-subj="evalsLeaderboardModelExamples"
+                css={{ blockSize: 'auto' }}
+              >
                 <strong>{modelId}</strong>
-              </EuiText>
+              </EuiButtonEmpty>
               <EuiToolTip content={i18n.getModelDetailsTooltip(partialRuns)}>
                 <EuiText size="xs" color="subdued" tabIndex={0}>
                   {i18n.getModelDetails(runs, formatPercent(coverage))}
@@ -371,7 +399,7 @@ const ScoreTable: React.FC<{
         ),
       },
     ],
-    [showCompletion, section.datasetId, isEfficiency, efficiencyScores]
+    [showCompletion, section.datasetId, isEfficiency, efficiencyScores, suiteId, onShowExamples]
   );
 
   const scoreColumns = useMemo(
@@ -385,11 +413,23 @@ const ScoreTable: React.FC<{
         align: 'right',
         render: (model: LeaderboardModel) => (
           <FixedHeight height={ROW_HEIGHT} alignEnd>
-            <ScoreCell column={column} models={models} model={model} />
+            <ScoreCell
+              column={column}
+              models={models}
+              model={model}
+              onShowExamples={() =>
+                onShowExamples({
+                  modelId: model.modelId,
+                  suiteId: column.suiteId,
+                  evaluatorName: column.kind === 'suite' ? undefined : column.label,
+                  datasetId: column.datasetId,
+                })
+              }
+            />
           </FixedHeight>
         ),
       })),
-    [section, models]
+    [section, models, onShowExamples]
   );
 
   return (
@@ -525,6 +565,27 @@ const CellLegend: React.FC = () => {
   );
 };
 
+/** The quality-vs-cost chart for a section, when at least two ranked models have a cost. */
+const SectionCostChart: React.FC<{
+  models: LeaderboardModel[];
+  section: ScorecardSection;
+  suiteId: string;
+}> = ({ models, section, suiteId }) => {
+  const points = useMemo(
+    () => getCostQualityPoints(models, section.columns, suiteId),
+    [models, section.columns, suiteId]
+  );
+  if (points.length < 2) {
+    return null;
+  }
+  return (
+    <>
+      <CostQualityChart points={points} />
+      <EuiSpacer size="l" />
+    </>
+  );
+};
+
 const getLegend = (breakdown: string, view: ScorecardView): string => {
   if (breakdown === BY_SUITE) {
     return i18n.SCORECARD_LEGEND_SUITES;
@@ -540,7 +601,17 @@ export const LeaderboardScorecard: React.FC<{
   breakdown: string;
   onBreakdownChange: (breakdown: string) => void;
   isLoading: boolean;
-}> = ({ models, evaluators, slices, suites, breakdown, onBreakdownChange, isLoading }) => {
+  onShowExamples: (target: ExamplesTarget) => void;
+}> = ({
+  models,
+  evaluators,
+  slices,
+  suites,
+  breakdown,
+  onBreakdownChange,
+  isLoading,
+  onShowExamples,
+}) => {
   const [view, setView] = useState<ScorecardView>('quality');
   const [groupByDataset = false, setGroupByDataset] = useLocalStorage<boolean>(
     GROUP_BY_DATASET_STORAGE_KEY,
@@ -669,11 +740,16 @@ export const LeaderboardScorecard: React.FC<{
                 <EuiSpacer size="m" />
               </>
             )}
+            {isSuiteBreakdown && view === 'efficiency' && (
+              <SectionCostChart models={models} section={section} suiteId={breakdown} />
+            )}
             <ScoreTable
               models={models}
               section={section}
               view={isSuiteBreakdown ? view : 'quality'}
               isLoading={isLoading}
+              suiteId={isSuiteBreakdown ? breakdown : (suites[0] ?? breakdown)}
+              onShowExamples={onShowExamples}
             />
           </EuiPanel>
         </React.Fragment>
