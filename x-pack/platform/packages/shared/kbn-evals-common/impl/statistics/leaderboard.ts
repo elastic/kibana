@@ -18,6 +18,7 @@ import type {
 } from '../schemas/leaderboard/get_leaderboard_route.gen';
 import { resolveDirection } from './pairing';
 import {
+  LEADERBOARD_COMPLETION_EVALUATOR,
   prepareObservations,
   type LeaderboardObservation,
   type PreparedObservations,
@@ -169,13 +170,46 @@ const getUnrankedReason = (
   return bounded ? undefined : 'unbounded';
 };
 
-const computeCoverage = (slices: Slice[], modelIds: string[]): Map<string, number> => {
-  const totalCells = slices.reduce((total, { values }) => total + values.size, 0);
+/** Per `suiteId|datasetId`, which models attempted each example, from the completion slices. */
+type Attempts = Map<string, Map<string, Set<string>>>;
+
+const datasetKey = (suiteId: string, datasetId: string) => `${suiteId}|${datasetId}`;
+
+const collectAttempts = (slices: Slice[]): Attempts =>
+  new Map(
+    slices
+      .filter(({ evaluatorName }) => evaluatorName === LEADERBOARD_COMPLETION_EVALUATOR)
+      .map(({ suiteId, datasetId, values }) => [
+        datasetKey(suiteId, datasetId),
+        new Map([...values].map(([exampleId, byModel]) => [exampleId, new Set(byModel.keys())])),
+      ])
+  );
+
+const hasAttempted = (
+  attempts: Attempts,
+  { suiteId, datasetId }: Slice,
+  exampleId: string,
+  modelId: string
+): boolean => attempts.get(datasetKey(suiteId, datasetId))?.get(exampleId)?.has(modelId) ?? false;
+
+/**
+ * Share of the ranked cells each model has. A model has a cell when it scored the example,
+ * or attempted it and failed, so failed runs do not count as missing coverage.
+ */
+const computeCoverage = (
+  slices: Slice[],
+  modelIds: string[],
+  attempts: Attempts
+): Map<string, number> => {
+  let totalCells = 0;
   const counts = new Map<string, number>();
-  for (const { values } of slices) {
-    for (const byModel of values.values()) {
-      for (const modelId of byModel.keys()) {
-        counts.set(modelId, (counts.get(modelId) ?? 0) + 1);
+  for (const slice of slices) {
+    for (const [exampleId, byModel] of slice.values) {
+      totalCells += 1;
+      for (const modelId of modelIds) {
+        if (byModel.has(modelId) || hasAttempted(attempts, slice, exampleId, modelId)) {
+          counts.set(modelId, (counts.get(modelId) ?? 0) + 1);
+        }
       }
     }
   }
@@ -187,21 +221,36 @@ const computeCoverage = (slices: Slice[], modelIds: string[]): Map<string, numbe
   );
 };
 
+/**
+ * The examples every ranked model ran, one row of per-model scores each. Where failures are
+ * recorded, "ran" means attempted: a model that failed an example still shares it, with
+ * `NaN` in its place, so one model's failures do not shrink everyone's examples.
+ */
 const sharedRows = (
-  values: Map<string, Map<string, number>>,
-  modelIds: string[]
+  slice: Slice,
+  modelIds: string[],
+  attempts: Attempts
 ): { exampleIds: string[]; rows: number[][] } => {
   const exampleIds: string[] = [];
   const rows: number[][] = [];
-  for (const exampleId of [...values.keys()].sort()) {
-    const byModel = values.get(exampleId) ?? new Map<string, number>();
-    const row = modelIds.map((modelId) => byModel.get(modelId));
-    if (modelIds.length > 0 && row.every((value): value is number => value !== undefined)) {
+  const attemptedInDataset = attempts.get(datasetKey(slice.suiteId, slice.datasetId));
+  for (const exampleId of [...slice.values.keys()].sort()) {
+    const byModel = slice.values.get(exampleId) ?? new Map<string, number>();
+    const isShared = modelIds.every((modelId) =>
+      attemptedInDataset ? hasAttempted(attempts, slice, exampleId, modelId) : byModel.has(modelId)
+    );
+    if (modelIds.length > 0 && isShared) {
       exampleIds.push(exampleId);
-      rows.push(row);
+      rows.push(modelIds.map((modelId) => byModel.get(modelId) ?? NaN));
     }
   }
   return { exampleIds, rows };
+};
+
+/** Mean of the finite values, or `NaN` when there are none. */
+const finiteMean = (values: number[]): number => {
+  const finite = values.filter(Number.isFinite);
+  return finite.length > 0 ? mean(finite) : NaN;
 };
 
 /** Points one model earns against another on a slice: 1 for a win, 0.5 for a tie. */
@@ -221,21 +270,23 @@ const weightedSliceMeans = (
   for (const { sliceId, poolKey, exampleIds, rows } of slices) {
     const weights = weightsByPool?.get(poolKey);
     const sums = new Array<number>(modelCount).fill(0);
-    let totalWeight = 0;
+    const totals = new Array<number>(modelCount).fill(0);
     exampleIds.forEach((exampleId, index) => {
       const weight = weights ? (weights.get(exampleId) ?? 0) : 1;
       if (weight === 0) {
         return;
       }
-      totalWeight += weight;
       rows[index].forEach((value, model) => {
-        sums[model] += weight * value;
+        if (Number.isFinite(value)) {
+          sums[model] += weight * value;
+          totals[model] += weight;
+        }
       });
     });
-    if (totalWeight > 0) {
+    if (totals.some((total) => total > 0)) {
       result.set(
         sliceId,
-        sums.map((sum) => sum / totalWeight)
+        sums.map((sum, model) => (totals[model] > 0 ? sum / totals[model] : NaN))
       );
     }
   }
@@ -273,10 +324,28 @@ const computeEvaluatorMeans = (
     suiteId,
     direction,
     means: Array.from({ length: modelCount }, (_, model) =>
-      mean(datasetMeans.map((means) => means[model]))
+      finiteMean(datasetMeans.map((means) => means[model]))
     ),
   }));
 };
+
+/**
+ * Share of the other models each model beats on one evaluator, ties counting half. Models
+ * without a score (every attempt failed) get `NaN` and are left out of the others' shares.
+ */
+const winRates = (means: number[], direction: Direction): number[] =>
+  means.map((own, model) => {
+    if (!Number.isFinite(own)) {
+      return NaN;
+    }
+    const opponents = means.filter(
+      (other, opponent) => opponent !== model && Number.isFinite(other)
+    );
+    return opponents.length > 0
+      ? opponents.reduce((total, other) => total + winPoints(own, other, direction), 0) /
+          opponents.length
+      : NaN;
+  });
 
 /**
  * Mean win rate per model: per evaluator, the share of the other models it beats; then the
@@ -294,32 +363,24 @@ const computeScores = (
     sliceMeans,
     modelCount
   )) {
-    const winRates = means.map(
-      (own, model) =>
-        means.reduce(
-          (total, other, opponent) =>
-            opponent === model ? total : total + winPoints(own, other, direction),
-          0
-        ) /
-        (modelCount - 1)
-    );
-    getOrCreate(winRatesBySuite, suiteId, () => []).push(winRates);
+    getOrCreate(winRatesBySuite, suiteId, () => []).push(winRates(means, direction));
   }
 
   const bySuite = new Map(
     [...winRatesBySuite].map(([suiteId, sliceRates]): [string, number[]] => [
       suiteId,
       Array.from({ length: modelCount }, (_, model) =>
-        mean(sliceRates.map((rates) => rates[model]))
+        finiteMean(sliceRates.map((rates) => rates[model]))
       ),
     ])
   );
   const suiteScores = [...bySuite.values()];
   const overall =
     suiteScores.length > 0
-      ? Array.from({ length: modelCount }, (_, model) =>
-          mean(suiteScores.map((scores) => scores[model]))
-        )
+      ? Array.from({ length: modelCount }, (_, model) => {
+          const score = finiteMean(suiteScores.map((scores) => scores[model]));
+          return Number.isFinite(score) ? score : 0;
+        })
       : undefined;
   return { overall, bySuite };
 };
@@ -427,8 +488,10 @@ const buildHeadToHead = (
       if (opponent === model) {
         return [];
       }
-      const points = evaluatorMeans.map(({ direction, means }) =>
-        winPoints(means[model], means[opponent], direction)
+      const points = evaluatorMeans.flatMap(({ direction, means }) =>
+        Number.isFinite(means[model]) && Number.isFinite(means[opponent])
+          ? [winPoints(means[model], means[opponent], direction)]
+          : []
       );
       return [
         {
@@ -577,16 +640,18 @@ export const buildLeaderboard = (
   });
 
   const modelIds = [...new Set(observations.map(({ modelId }) => modelId))].sort();
+  const attempts = collectAttempts(slices);
   const coverage = computeCoverage(
     slices.filter((_, index) => sliceInfos[index].unrankedReason === undefined),
-    modelIds
+    modelIds,
+    attempts
   );
   const rankedModelIds = modelIds.filter((modelId) => {
     const modelCoverage = coverage.get(modelId) ?? 0;
     return modelCoverage > 0 && modelCoverage >= options.minCoverage;
   });
 
-  const shared = slices.map(({ values }) => sharedRows(values, rankedModelIds));
+  const shared = slices.map((slice) => sharedRows(slice, rankedModelIds, attempts));
   const slicesOut: LeaderboardSlice[] = sliceInfos.map(({ unrankedReason, ...info }, index) => {
     const reason =
       unrankedReason ?? (shared[index].rows.length === 0 ? 'no_shared_examples' : undefined);
@@ -643,7 +708,7 @@ export const buildLeaderboard = (
       sliceId,
       ...sliceMean(
         isRanked
-          ? shared[index].rows.map((row) => row[model])
+          ? shared[index].rows.map((row) => row[model]).filter(Number.isFinite)
           : [...values.values()].flatMap((byModel) => {
               const value = byModel.get(modelId);
               return value === undefined ? [] : [value];
@@ -666,7 +731,8 @@ export const buildLeaderboard = (
       scoreCount,
       suiteScores: suiteIds.map((suiteId) => {
         const suiteScores = bySuite.get(suiteId);
-        return { suiteId, score: isRanked && suiteScores ? suiteScores[model] : null };
+        const score = isRanked && suiteScores ? suiteScores[model] : NaN;
+        return { suiteId, score: Number.isFinite(score) ? score : null };
       }),
       sliceMeans: modelSliceMeans,
       evaluatorScores: evaluatorScores(evaluatorGroups, modelSliceMeans),

@@ -204,8 +204,12 @@ describe('buildLeaderboard', () => {
         ...observe({ modelId: 'b', evaluatorName: 'goal_pass', exampleIds: ids, score: 0.6 }),
       ];
 
-      const { models, evaluators } = buildLeaderboard(observations, new Map(), OPTIONS);
+      const { models, evaluators, slices } = buildLeaderboard(observations, new Map(), OPTIONS);
 
+      // a failed ex-2, but every model attempted all three, so all three stay shared.
+      expect(
+        slices.find(({ evaluatorName }) => evaluatorName === 'goal_pass')?.sharedExamples
+      ).toBe(3);
       expect(evaluators.map(({ evaluatorName, ranked }) => [evaluatorName, ranked])).toEqual([
         ['Completed runs', true],
         ['goal_pass', true],
@@ -218,7 +222,9 @@ describe('buildLeaderboard', () => {
       const goalPass = byId(models, 'a').evaluatorScores.find(
         ({ evaluatorName }) => evaluatorName === 'goal_pass'
       );
+      expect(goalPass).toMatchObject({ examples: 2 });
       expect(goalPass?.mean).toBeCloseTo(0.8);
+      expect(byId(models, 'a').status).toBe('ranked');
       expect(byId(models, 'b').completion).toEqual({ completed: 3, total: 3 });
     });
 
