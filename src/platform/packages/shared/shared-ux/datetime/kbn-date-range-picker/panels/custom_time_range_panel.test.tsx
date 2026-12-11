@@ -9,6 +9,7 @@
 
 import React, { useState } from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import type { DateRangePickerProps } from '../date_range_picker';
@@ -228,14 +229,51 @@ describe('CustomTimeRangePanel', () => {
       expect(getText()).toBe(textBefore);
     });
 
-    it('restores the current count on blur when the typed count cannot be applied', () => {
-      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+    it('goes back to the count it had on focus when cleared with Backspace and left', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
       openCustomPanel();
 
-      fireEvent.change(getStartCount(), { target: { value: '' } });
-      fireEvent.blur(getStartCount());
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
 
-      expect(getStartCount()).toHaveValue(15);
+      expect(getStartCount()).toHaveValue(null);
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+      expect(getText()).toBe('-30m to now');
+    });
+
+    it('does not apply a decimal count', async () => {
+      const user = userEvent.setup();
+      renderCustomTimeRangePanel({ defaultValue: '-30m' });
+      openCustomPanel();
+
+      await user.clear(getStartCount());
+      await user.type(getStartCount(), '1.5');
+
+      expect(getText()).toBe('-30m to now');
+
+      await user.tab();
+
+      expect(getStartCount()).toHaveValue(30);
+    });
+
+    it('applies the count it had on focus when submitted with an empty field', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderCustomTimeRangePanel({ defaultValue: '-30m', onChange });
+      openCustomPanel();
+
+      await user.click(getStartCount());
+      await user.keyboard('{Backspace}{Backspace}');
+      fireEvent.submit(screen.getByTestId('dateRangePickerCustomRangeForm'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-30m', end: 'now' })
+      );
     });
   });
 
