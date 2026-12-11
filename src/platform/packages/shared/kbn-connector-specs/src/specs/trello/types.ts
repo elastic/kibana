@@ -10,8 +10,13 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 const MAX_SEARCH_QUERY_LENGTH = 16384;
-/** Trello ids are 24-character hex strings, which every path and id parameter requires. */
+/** Trello ids are 24-character hex strings. */
 const TRELLO_ID = /^[0-9a-fA-F]{24}$/;
+/**
+ * Boards and cards are also addressed by the 8-character `shortLink` in their URLs
+ * (trello.com/b/<shortLink>, trello.com/c/<shortLink>), which `/boards/{id}` and `/cards/{id}` accept.
+ */
+const TRELLO_ID_OR_SHORT_LINK = /^(?:[0-9a-fA-F]{24}|[A-Za-z0-9]{8})$/;
 /** The same ids as a comma-separated list, which Trello takes for its `id…` query parameters. */
 const TRELLO_ID_LIST = /^[0-9a-fA-F]{24}(,[0-9a-fA-F]{24})*$/;
 
@@ -32,6 +37,16 @@ const trelloId = (label: string) =>
       `Trello ${label} ID (24-character hex string, e.g. "5f8a1b2c3d4e5f6a7b8c9d0e"), as returned by listBoards, search, or another action.`
     );
 
+const trelloIdOrShortLink = (label: 'board' | 'card') =>
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(TRELLO_ID_OR_SHORT_LINK)
+    .describe(
+      `Trello ${label} ID (24-character hex string, e.g. "5f8a1b2c3d4e5f6a7b8c9d0e") or the 8-character shortLink from the ${label} URL (e.g. "AbCd1234" in trello.com/${label === 'board' ? 'b' : 'c'}/AbCd1234/...), as returned by listBoards, search, or another action.`
+    );
+
 const cardPosition = lazySchema(() => z.union([z.enum(['top', 'bottom']), z.number().positive()]));
 
 export const EmptyInputSchema = lazySchema(() => z.object({}));
@@ -40,7 +55,7 @@ export type EmptyInput = z.infer<typeof EmptyInputSchema>;
 // Shared by getBoard, listBoardLists, and listBoardCards — all three take only a board ID.
 export const BoardIdInputSchema = lazySchema(() =>
   z.object({
-    boardId: trelloId('board'),
+    boardId: trelloIdOrShortLink('board'),
   })
 );
 export type BoardIdInput = z.infer<typeof BoardIdInputSchema>;
@@ -55,7 +70,7 @@ export type ListListCardsInput = z.infer<typeof ListListCardsInputSchema>;
 // Shared by getCard and getCardComments — both take only a card ID.
 export const CardIdInputSchema = lazySchema(() =>
   z.object({
-    cardId: trelloId('card'),
+    cardId: trelloIdOrShortLink('card'),
   })
 );
 export type CardIdInput = z.infer<typeof CardIdInputSchema>;
@@ -150,7 +165,7 @@ export type CreateCardInput = z.infer<typeof CreateCardInputSchema>;
 export const UpdateCardInputSchema = lazySchema(() =>
   z
     .object({
-      cardId: trelloId('card'),
+      cardId: trelloIdOrShortLink('card'),
       name: z.string().min(1).max(16384).optional().describe('New title for the card.'),
       desc: z.string().max(16384).optional().describe('New description text for the card.'),
       due: z
@@ -205,7 +220,7 @@ export type UpdateCardInput = z.infer<typeof UpdateCardInputSchema>;
 
 export const AddCommentInputSchema = lazySchema(() =>
   z.object({
-    cardId: trelloId('card'),
+    cardId: trelloIdOrShortLink('card'),
     text: z.string().min(1).max(16384).describe('Comment text to post on the card.'),
   })
 );

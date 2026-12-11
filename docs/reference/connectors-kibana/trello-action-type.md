@@ -45,28 +45,28 @@ List boards
 
 Get board
 :   Returns full details for a single board by ID.
-    - **Board ID** (required): The 24-character Trello board ID, as returned by **List boards** or **Search**.
+    - **Board ID** (required): The 24-character Trello board ID or the 8-character shortLink from the board URL, as returned by **List boards** or **Search**.
 
 List board lists
 :   Returns the open lists on a board (for example, "To Do", "Doing", "Done"). Returns list IDs
     and names.
-    - **Board ID** (required): The 24-character Trello board ID.
+    - **Board ID** (required): The 24-character Trello board ID or the 8-character shortLink from the board URL.
 
 List board cards
 :   Returns all open cards on a board across all of its lists.
-    - **Board ID** (required): The 24-character Trello board ID.
+    - **Board ID** (required): The 24-character Trello board ID or the 8-character shortLink from the board URL.
 
 List board labels
 :   Returns the labels defined on a board, including their IDs, names, and colors. Call this
     before **Create card** or **Update card** to resolve label names to IDs for the Label IDs
     parameter.
-    - **Board ID** (required): The 24-character Trello board ID.
+    - **Board ID** (required): The 24-character Trello board ID or the 8-character shortLink from the board URL.
 
 List board members
 :   Returns the members (collaborators) of a board, including their IDs, usernames, and full
     names. Call this before **Create card** or **Update card** to resolve member names to IDs
     for the Member IDs parameter.
-    - **Board ID** (required): The 24-character Trello board ID.
+    - **Board ID** (required): The 24-character Trello board ID or the 8-character shortLink from the board URL.
 
 List list cards
 :   Returns the open cards within a single list.
@@ -75,11 +75,11 @@ List list cards
 Get card
 :   Returns full details for a single card by ID, including description, due date, members, and
     labels.
-    - **Card ID** (required): The 24-character Trello card ID.
+    - **Card ID** (required): The 24-character Trello card ID or the 8-character shortLink from the card URL.
 
 Get card comments
 :   Returns the comment history for a card.
-    - **Card ID** (required): The 24-character Trello card ID.
+    - **Card ID** (required): The 24-character Trello card ID or the 8-character shortLink from the card URL.
 
 Search
 :   Searches across Trello boards and cards by keyword. Supports operators such as
@@ -106,7 +106,7 @@ Create card
 Update card
 :   Edits a card's fields, moves it to another list, or archives or unarchives it. Returns the
     updated card. There is no hard-delete action — archiving is the only way to remove a card.
-    - **Card ID** (required): The 24-character Trello card ID.
+    - **Card ID** (required): The 24-character Trello card ID or the 8-character shortLink from the card URL.
     - **Name** (optional): New title for the card.
     - **Description** (optional): New description text.
     - **Due date** (optional): New due date as an ISO 8601 string, or `null` to clear it.
@@ -118,7 +118,7 @@ Update card
 
 Add comment
 :   Posts a comment on a card. Returns the created comment action.
-    - **Card ID** (required): The 24-character Trello card ID.
+    - **Card ID** (required): The 24-character Trello card ID or the 8-character shortLink from the card URL.
     - **Text** (required): The comment text (maximum 16384 characters).
 
 
