@@ -18,6 +18,7 @@ import { SLO_MODEL_VERSION, SYNTHETICS_INDEX_PATTERN } from '../../../common/con
 import type {
   APMTransactionDurationIndicator,
   APMTransactionErrorRateIndicator,
+  ESQLCustomIndicator,
   Indicator,
   KQLCustomIndicator,
   MetricCustomIndicator,
@@ -78,6 +79,19 @@ export const createKQLCustomIndicator = (
     filter: 'labels.groupId: group-3',
     good: 'latency < 300',
     total: '',
+    timestampField: 'log_timestamp',
+    ...params,
+  },
+});
+
+export const createESQLCustomIndicator = (
+  params: Partial<ESQLCustomIndicator['params']> = {}
+): Indicator => ({
+  type: 'sli.esql.custom',
+  params: {
+    query: 'FROM my-index* | WHERE labels.groupId == "group-3"',
+    good: 'COUNT(*) WHERE latency < 300',
+    total: 'COUNT(*)',
     timestampField: 'log_timestamp',
     ...params,
   },

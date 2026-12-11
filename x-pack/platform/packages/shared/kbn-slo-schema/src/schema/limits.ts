@@ -24,5 +24,9 @@ export const MAX_DATE_STRING_LENGTH = 128;
 /** Wire-form duration strings such as `30d` or `1M`. */
 export const MAX_DURATION_STRING_LENGTH = 16;
 
+/** ES|QL source queries and aggregate expressions of the `sli.esql.custom` indicator. */
+export const MAX_ESQL_QUERY_LENGTH = 10000;
+export const MAX_ESQL_EXPRESSION_LENGTH = 1024;
+
 /** Request-facing arrays, such as remote cluster lists. */
 export const MAX_ARRAY_LENGTH = 1000;

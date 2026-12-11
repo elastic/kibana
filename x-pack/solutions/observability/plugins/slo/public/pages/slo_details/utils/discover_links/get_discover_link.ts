@@ -176,15 +176,20 @@ export function createDiscoverLocator({
   const timeFieldName =
     'timestampField' in slo.indicator.params ? slo.indicator.params.timestampField : '@timestamp';
 
+  // ES|QL indicators have neither a KQL filter nor a source index param
+  const indicatorFilter =
+    'filter' in slo.indicator.params ? slo.indicator.params.filter : undefined;
+  const indicatorIndex = 'index' in slo.indicator.params ? slo.indicator.params.index : '';
+
   // Add the filters from the main query filter as discover filters
-  if (is(kqlWithFiltersSchema, slo.indicator.params.filter)) {
-    slo.indicator.params.filter.filters.forEach((f: Filter) => filters.push(f));
+  if (is(kqlWithFiltersSchema, indicatorFilter)) {
+    indicatorFilter.filters.forEach((f: Filter) => filters.push(f));
   }
 
   // Add the kql filter from the main query filter as discover kql query
-  const filterKuery = is(kqlWithFiltersSchema, slo.indicator.params.filter)
-    ? slo.indicator.params.filter.kqlQuery
-    : slo.indicator.params.filter;
+  const filterKuery = is(kqlWithFiltersSchema, indicatorFilter)
+    ? indicatorFilter.kqlQuery
+    : indicatorFilter;
 
   return {
     timeRange,
@@ -195,9 +200,7 @@ export function createDiscoverLocator({
     filters,
     dataViewSpec: {
       id: indexId,
-      title: slo.remote
-        ? `${slo.remote.remoteName}:${slo.indicator.params.index}`
-        : slo.indicator.params.index,
+      title: slo.remote ? `${slo.remote.remoteName}:${indicatorIndex}` : indicatorIndex,
       timeFieldName,
     },
   };

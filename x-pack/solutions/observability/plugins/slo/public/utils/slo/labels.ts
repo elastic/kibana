@@ -14,6 +14,10 @@ export const INDICATOR_CUSTOM_KQL = i18n.translate('xpack.slo.indicators.customK
   defaultMessage: 'Custom Query',
 });
 
+export const INDICATOR_CUSTOM_ESQL = i18n.translate('xpack.slo.indicators.customEsql', {
+  defaultMessage: 'Custom ES|QL',
+});
+
 export const INDICATOR_CUSTOM_METRIC = i18n.translate('xpack.slo.indicators.customMetric', {
   defaultMessage: 'Custom Metric',
 });
@@ -45,6 +49,9 @@ export function toIndicatorTypeLabel(
   switch (indicatorType) {
     case 'sli.kql.custom':
       return INDICATOR_CUSTOM_KQL;
+
+    case 'sli.esql.custom':
+      return INDICATOR_CUSTOM_ESQL;
 
     case 'sli.apm.transactionDuration':
       return INDICATOR_APM_LATENCY;

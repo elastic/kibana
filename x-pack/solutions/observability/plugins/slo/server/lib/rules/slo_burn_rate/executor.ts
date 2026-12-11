@@ -243,7 +243,10 @@ export const getRuleExecutor = (basePath: IBasePath, isCpsEnabled: boolean = fal
                   [SLO_ID_FIELD]: slo.id,
                   [SLO_REVISION_FIELD]: slo.revision,
                   [SLO_INSTANCE_ID_FIELD]: instanceId,
-                  [SLO_DATA_VIEW_ID_FIELD]: slo.indicator.params.dataViewId,
+                  [SLO_DATA_VIEW_ID_FIELD]:
+                    'dataViewId' in slo.indicator.params
+                      ? slo.indicator.params.dataViewId
+                      : undefined,
                   ...getEcsGroupsFromFlattenGrouping(groupingsFlattened),
                   ...apmFields,
                 },

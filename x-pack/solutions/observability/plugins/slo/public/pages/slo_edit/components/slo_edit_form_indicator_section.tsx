@@ -57,6 +57,8 @@ export function SloEditFormIndicatorSection({ formSettings }: SloEditFormIndicat
         return <HistogramIndicatorTypeForm />;
       case 'sli.metric.timeslice':
         return <TimesliceMetricIndicatorTypeForm />;
+      case 'sli.esql.custom':
+        return null;
       default:
         assertNever(indicatorType);
     }

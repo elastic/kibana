@@ -11,6 +11,7 @@ import type {
   APMTransactionErrorRateIndicator,
   SyntheticsAvailabilityIndicator,
   BudgetingMethod,
+  ESQLCustomIndicator,
   HistogramIndicator,
   IndicatorType,
   KQLCustomIndicator,
@@ -128,6 +129,16 @@ export const CUSTOM_KQL_DEFAULT_VALUES: KQLCustomIndicator = {
     good: '',
     total: '',
     timestampField: '',
+  },
+};
+
+export const ESQL_CUSTOM_DEFAULT_VALUES: ESQLCustomIndicator = {
+  type: 'sli.esql.custom' as const,
+  params: {
+    query: 'FROM logs-*',
+    good: '',
+    total: 'COUNT(*)',
+    timestampField: '@timestamp',
   },
 };
 

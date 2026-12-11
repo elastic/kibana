@@ -14,6 +14,10 @@ export async function assertExpectedIndicatorSourceIndexPrivileges(
   esClient: ElasticsearchClient,
   { signal }: { signal?: AbortSignal } = {}
 ) {
+  if (slo.indicator.type === 'sli.esql.custom') {
+    return;
+  }
+
   const privileges = await esClient.security.hasPrivileges(
     {
       index: [{ names: slo.indicator.params.index, privileges: ['read', 'view_index_metadata'] }],

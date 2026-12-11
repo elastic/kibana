@@ -98,6 +98,20 @@ const INDICATOR_SECTION_RULES: Readonly<Record<IndicatorType, IndicatorSectionRu
       'indicator.params.timestampField',
     ],
   },
+  'sli.esql.custom': {
+    validated: [
+      'indicator.params.query',
+      'indicator.params.good',
+      'indicator.params.total',
+      'indicator.params.timestampField',
+    ],
+    required: [
+      'indicator.params.query',
+      'indicator.params.good',
+      'indicator.params.total',
+      'indicator.params.timestampField',
+    ],
+  },
   'sli.metric.custom': {
     validated: [
       'indicator.params.index',
