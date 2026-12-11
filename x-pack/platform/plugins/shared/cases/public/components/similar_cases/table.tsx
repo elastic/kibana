@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiBasicTableProps, Pagination } from '@elastic/eui';
 import { EuiEmptyPrompt, EuiSkeletonText, EuiBasicTable, useEuiTheme } from '@elastic/eui';
@@ -26,8 +26,11 @@ import { useGlobalInlineFields } from '../all_cases/hooks/use_global_inline_fiel
 
 import * as i18n from './translations';
 import { useSimilarCasesColumns } from './use_similar_cases_columns';
+import { SharedObservablesFlyout } from './shared_observables_flyout';
 
 export interface SimilarCasesTableProps {
+  /** The case the similar cases are similar to. */
+  sourceCaseId: string;
   cases: SimilarCaseUI[];
   isLoading: boolean;
   onChange: EuiBasicTableProps<SimilarCaseUI>['onChange'];
@@ -37,6 +40,7 @@ export interface SimilarCasesTableProps {
 }
 
 export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
+  sourceCaseId,
   cases,
   isLoading,
   onChange,
@@ -83,11 +87,23 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
   }, [cases, checkedFields, userPickerFields]);
   const { data: userProfiles } = useBulkGetUserProfiles({ uids: profileUids });
 
-  const { columns } = useSimilarCasesColumns({
+  // The similar case whose shared observables the flyout shows, if it is open.
+  const [openedCase, setOpenedCase] = useState<SimilarCaseUI | null>(null);
+  const closeSharedObservables = useCallback(() => setOpenedCase(null), []);
+  // The cases refetch while the flyout is open, so it shows the latest data of its case, or the
+  // last data seen if the case left the results.
+  const sharedObservablesCase = useMemo(
+    () =>
+      openedCase == null ? null : (cases.find(({ id }) => id === openedCase.id) ?? openedCase),
+    [cases, openedCase]
+  );
+
+  const { columns, rowHeader } = useSimilarCasesColumns({
     selectedColumns,
     customFields,
     userProfiles,
     connectors,
+    onShowSharedObservables: setOpenedCase,
   });
 
   const tableRowProps = useCallback(
@@ -125,9 +141,17 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
             />
           }
           rowProps={tableRowProps}
+          rowHeader={rowHeader}
           tableLayout="auto"
           scrollableInline
           responsiveBreakpoint={false}
+        />
+      )}
+      {sharedObservablesCase != null && (
+        <SharedObservablesFlyout
+          sourceCaseId={sourceCaseId}
+          similarCase={sharedObservablesCase}
+          onClose={closeSharedObservables}
         />
       )}
     </>

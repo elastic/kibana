@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTestingProviders } from '../../common/mock';
 import { SimilarCasesTable, type SimilarCasesTableProps } from './table';
@@ -26,6 +26,7 @@ jest.mock('../../containers/configure/use_get_case_configuration');
 jest.mock('../../containers/user_profiles/use_bulk_get_user_profiles');
 jest.mock('../../containers/configure/use_get_supported_action_connectors');
 jest.mock('../all_cases/hooks/use_global_inline_fields');
+jest.mock('../../common/navigation/hooks');
 jest.mock('../../common/lib/kibana', () => ({
   ...jest.requireActual('../../common/lib/kibana'),
   useCasesConfig: jest.fn(),
@@ -48,6 +49,7 @@ const defaultSelectedColumns = [
 
 describe('SimilarCasesTable', () => {
   const props: SimilarCasesTableProps = {
+    sourceCaseId: 'source-case-id',
     cases: [
       {
         ...mockCase,
@@ -84,6 +86,51 @@ describe('SimilarCasesTable', () => {
     renderWithTestingProviders(<SimilarCasesTable {...props} />);
 
     expect(await screen.findByTestId('similar-cases-table-column-similarities')).toBeTruthy();
+  });
+
+  it('opens the shared observables of a case in a flyout and closes it', async () => {
+    renderWithTestingProviders(<SimilarCasesTable {...props} />);
+
+    await userEvent.click(screen.getByTestId('similar-cases-table-column-similarities-open'));
+
+    const flyout = await screen.findByTestId('similar-cases-shared-observables-flyout');
+    expect(flyout).toHaveTextContent(mockCase.title);
+    expect(
+      screen.getByTestId('similar-cases-shared-observables-flyout-row-IPv4:127.0.0.1')
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('similar-cases-shared-observables-flyout')
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it('keeps the open flyout on the latest data of its case', async () => {
+    const { rerender } = renderWithTestingProviders(<SimilarCasesTable {...props} />);
+
+    await userEvent.click(screen.getByTestId('similar-cases-table-column-similarities-open'));
+    expect(
+      await screen.findByTestId('similar-cases-shared-observables-flyout-subtitle')
+    ).toHaveTextContent('2 observables shared with');
+
+    rerender(
+      <SimilarCasesTable
+        {...props}
+        cases={[
+          {
+            ...props.cases[0],
+            similarities: { observables: mockSimilarObservables, totalObservables: 40 },
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByTestId('similar-cases-shared-observables-flyout-subtitle')
+    ).toHaveTextContent('40 observables shared with');
   });
 
   it('renders the createdAt column when selected', async () => {
