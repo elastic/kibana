@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { fetchApplicationSlos } from './slo_api';
 import { sortByStatus, type DigitalExperienceSlo } from './slo_items';
@@ -20,11 +20,13 @@ const NO_SLOS: DigitalExperienceSlo[] = [];
  */
 export const useApplicationSlos = (
   serviceName: string
-): { slos: DigitalExperienceSlo[]; isLoading: boolean } => {
+): { slos: DigitalExperienceSlo[]; isLoading: boolean; refresh: () => void } => {
   const { http } = useKibanaServices();
   const { canReadSlos, slosRevision } = useSlos();
   const [slos, setSlos] = useState<DigitalExperienceSlo[]>(NO_SLOS);
   const [isLoading, setIsLoading] = useState(canReadSlos);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const refresh = useCallback(() => setRefreshCount((count) => count + 1), []);
 
   useEffect(() => {
     if (!canReadSlos) {
@@ -51,7 +53,7 @@ export const useApplicationSlos = (
         }
       });
     return () => controller.abort();
-  }, [http, serviceName, canReadSlos, slosRevision]);
+  }, [http, serviceName, canReadSlos, slosRevision, refreshCount]);
 
-  return { slos, isLoading };
+  return { slos, isLoading, refresh };
 };

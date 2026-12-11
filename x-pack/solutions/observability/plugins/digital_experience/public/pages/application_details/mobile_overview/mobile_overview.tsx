@@ -40,6 +40,8 @@ import {
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
+import { ApplicationSloChips } from '../../slos/application_slo_chips';
+import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
 import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_starts';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
@@ -253,8 +255,10 @@ export function MobileOverview({
   const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
   const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
+  const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const refresh = () => {
     refreshKpis();
+    refreshSlos();
     refreshSummariesStatus();
     releasesState.refresh();
     crashRateState.refresh();
@@ -297,6 +301,12 @@ export function MobileOverview({
     <>
       <MobileToolbar kpis={kpis} isLoading={isLoading} onRefresh={refresh} />
       <EuiSpacer size="m" />
+      {slos.length > 0 && (
+        <>
+          <ApplicationSloChips slos={slos} />
+          <EuiSpacer size="m" />
+        </>
+      )}
       <MobileSummariesCallout
         status={summariesStatus}
         rangeStart={rangeStart}

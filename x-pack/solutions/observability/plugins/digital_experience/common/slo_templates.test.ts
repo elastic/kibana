@@ -125,7 +125,7 @@ describe('buildSlo', () => {
       pageUrl: 'https://shop.example/cart',
     });
     expect(filter).toContain(
-      '(attributes.url.template: "https://shop.example/cart" or attributes.url.full: "https://shop.example/cart" or attributes.url.full: https\\://shop.example/cart?*)'
+      '(attributes.url.template: "https://shop.example/cart" or attributes.url.full: "https://shop.example/cart" or attributes.url.full: https\\://shop.example/cart?* or attributes.url.full: https\\://shop.example/cart#*)'
     );
   });
 
@@ -139,6 +139,7 @@ describe('buildSlo', () => {
     expect(filter).toContain('attributes.url.template: "/a\\" or event_name: *"');
     // A space can't be escaped in an unquoted term, so the page matches whole.
     expect(filter).not.toContain('?*');
+    expect(filter).not.toContain('#*');
     expect(fromKueryExpression(filter)).toBeDefined();
   });
 
@@ -150,6 +151,7 @@ describe('buildSlo', () => {
       pageUrl: '/a"b*c(d)',
     });
     expect(filter).toContain('attributes.url.full: /a\\"b\\*c\\(d\\)?*');
+    expect(filter).toContain('attributes.url.full: /a\\"b\\*c\\(d\\)#*');
     expect(fromKueryExpression(filter)).toBeDefined();
   });
 
@@ -195,7 +197,7 @@ describe('buildSlo', () => {
         serviceName: 'shop-ios',
       });
       expect(params.index).toBe('digital-experience-sessions-mobile-1-*');
-      expect(params.good).toBe('crash_count: 0');
+      expect(params.good).toBe('native_crash_count: 0');
       expect(params.filter).toBe('session.id: * and service.name: "shop-ios"');
     });
 
@@ -327,6 +329,27 @@ describe('getSloBreachLink', () => {
       tab: 'sessions',
       params: { withFrustration: true },
     });
+  });
+
+  it('reads the entry page of a session SLO as a path, as the summaries hold it', () => {
+    expect(
+      getSloBreachLink({ templateId: 'error_free_sessions', pageUrl: 'https://shop/cart?x=1' })
+        .params.entryPage
+    ).toBe('/cart');
+    expect(
+      indicatorParams({
+        templateId: 'error_free_sessions',
+        serviceName: SERVICE,
+        scope: 'page',
+        pageUrl: 'https://shop/cart',
+      }).filter
+    ).toBe('session.id: * and service.name: "checkout-web" and entry_page: "/cart"');
+  });
+
+  it('keeps the errors of a page view SLO to its page', () => {
+    const { params } = getSloBreachLink({ templateId: 'error_free_page_views', pageUrl: '/cart' });
+    expect(params.kuery).toContain('attributes.url.template: "/cart"');
+    expect(() => fromKueryExpression(params.kuery ?? '')).not.toThrow();
   });
 
   it('opens the errors of a page view SLO, and the crashes of a mobile one', () => {

@@ -381,7 +381,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => ({ serviceName, environment, filters }),
     [serviceName, environment, filters]
   );
-  const { slos } = useApplicationSlos(serviceName);
+  const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const { percentile, percentileParam, setPercentile } = useOverviewPercentile();
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
@@ -443,6 +443,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     usage.refresh();
     entryPages.refresh();
     topErrors.refresh();
+    refreshSlos();
   };
 
   return (

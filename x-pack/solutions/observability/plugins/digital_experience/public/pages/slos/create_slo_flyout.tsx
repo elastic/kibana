@@ -395,7 +395,7 @@ export function CreateSloFlyout({
                       })
                     : i18n.translate('xpack.digitalExperience.slos.flyout.groupByHelp', {
                         defaultMessage:
-                          'One SLO instance for each page route. Pages without a route share one.',
+                          'One SLO instance for each page route. Page views without a route are not counted.',
                       })
                   : undefined
               }
@@ -421,10 +421,17 @@ export function CreateSloFlyout({
                   label={i18n.translate('xpack.digitalExperience.slos.flyout.pageLabel', {
                     defaultMessage: 'Page',
                   })}
-                  helpText={i18n.translate('xpack.digitalExperience.slos.flyout.pageHelp', {
-                    defaultMessage:
-                      'The route the application reports, such as /products/:id, or the URL.',
-                  })}
+                  helpText={
+                    isSession
+                      ? i18n.translate('xpack.digitalExperience.slos.flyout.sessionPageHelp', {
+                          defaultMessage:
+                            'The path of the first page of the sessions, such as /products/123. A route with parameters matches none.',
+                        })
+                      : i18n.translate('xpack.digitalExperience.slos.flyout.pageHelp', {
+                          defaultMessage:
+                            'The route the application reports, such as /products/:id, or the URL.',
+                        })
+                  }
                   isInvalid={!isPageValid}
                   error={i18n.translate('xpack.digitalExperience.slos.flyout.pageError', {
                     defaultMessage: 'Enter a page of at most {max} characters.',

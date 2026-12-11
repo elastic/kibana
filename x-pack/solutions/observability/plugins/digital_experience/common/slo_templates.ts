@@ -18,7 +18,7 @@ import {
   SOURCE_WEB_VITAL_NAME_FIELD,
   SOURCE_WEB_VITAL_VALUE_FIELD,
 } from './otel_source_fields';
-import { MOBILE_SESSIONS_READ_PATTERN, SESSIONS_INDEX_PATTERN } from './sessions';
+import { MOBILE_SESSIONS_READ_PATTERN, SESSIONS_INDEX_PATTERN, toPagePath } from './sessions';
 
 /** Tags every SLO written from a template, to find them among the SLOs of the space. */
 export const DIGITAL_EXPERIENCE_SLO_TAG = 'digital-experience-slo' as const;
@@ -120,8 +120,10 @@ const pageClause = (page: string): string => {
   const exact = [SOURCE_URL_TEMPLATE_FIELD, SOURCE_URL_FIELD].map(
     (field) => `${field}: ${kqlQuote(page)}`
   );
-  const withQuery = /\s/.test(page) ? [] : [`${SOURCE_URL_FIELD}: ${kqlEscapeTerm(page)}?*`];
-  return `(${[...exact, ...withQuery].join(' or ')})`;
+  const withSuffix = /\s/.test(page)
+    ? []
+    : ['?', '#'].map((separator) => `${SOURCE_URL_FIELD}: ${kqlEscapeTerm(page)}${separator}*`);
+  return `(${[...exact, ...withSuffix].join(' or ')})`;
 };
 
 export interface SloTemplateInput {
@@ -324,7 +326,7 @@ const getIndicatorQuery = ({
   if (isSloSessionTemplate(templateId)) {
     const sessionScope = and([
       `${SESSION_SERVICE_NAME_FIELD}: ${kqlQuote(serviceName)}`,
-      page ? `${SESSION_ENTRY_PAGE_FIELD}: ${kqlQuote(page)}` : '',
+      page ? `${SESSION_ENTRY_PAGE_FIELD}: ${kqlQuote(toPagePath(page) ?? page)}` : '',
     ]);
     // Every summary has a session id, so this selects the sessions of the application.
     const filter = and([`${SESSION_ID_FIELD}: *`, sessionScope]);
@@ -348,7 +350,7 @@ const getIndicatorQuery = ({
           index: MOBILE_SESSIONS_READ_PATTERN,
           timestampField: SESSION_TIMESTAMP_FIELD,
           filter,
-          good: 'crash_count: 0',
+          good: 'native_crash_count: 0',
         };
     }
   }
@@ -477,16 +479,22 @@ export const getSloBreachLink = ({
       };
     }
     case 'error_free_page_views':
-      return { tab: 'errors', params: {} };
+      return { tab: 'errors', params: pageUrl ? { kuery: pageClause(pageUrl) } : {} };
     case 'error_free_sessions':
       return {
         tab: 'sessions',
-        params: { withJsErrors: true, ...(pageUrl ? { entryPage: pageUrl } : {}) },
+        params: {
+          withJsErrors: true,
+          ...(pageUrl ? { entryPage: toPagePath(pageUrl) ?? pageUrl } : {}),
+        },
       };
     case 'frustration_free_sessions':
       return {
         tab: 'sessions',
-        params: { withFrustration: true, ...(pageUrl ? { entryPage: pageUrl } : {}) },
+        params: {
+          withFrustration: true,
+          ...(pageUrl ? { entryPage: toPagePath(pageUrl) ?? pageUrl } : {}),
+        },
       };
     case 'crash_free_sessions':
       return { tab: 'crashes', params: {} };
