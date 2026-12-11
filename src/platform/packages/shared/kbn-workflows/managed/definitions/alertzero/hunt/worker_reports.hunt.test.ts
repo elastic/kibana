@@ -561,6 +561,31 @@ describe('Continuous Threat Hunt outcome reports', () => {
       expect(renderReport(report, packagingContext(scenario))).toEqual(expected);
     });
 
+    it.each([
+      ['the packaged run', () => report],
+      [
+        'a packaging step that threw',
+        () => stepNamed(fallbackSteps, 'report_report_completed_package_failed'),
+      ],
+    ])('counts the matches nothing ties to the report for %s', (_scenario, step) => {
+      const context = packagingContext({ hit: false, huntStatus: 'retired_incomplete' });
+      const coverageGaps = [
+        { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+        { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
+        { reason: 'query_ungrounded', detail: 'no report value', technique_id: 'T1053.003' },
+      ];
+
+      expect(
+        renderReport(step(), { ...context, inputs: { ...Object(context.inputs), coverageGaps } })
+      ).toEqual(expect.objectContaining({ unlinked_matches: 2 }));
+    });
+
+    it('counts no unlinked match when the Worker passes no coverage gaps', () => {
+      expect(renderReport(report, packagingContext({}))).toEqual(
+        expect.objectContaining({ unlinked_matches: 0 })
+      );
+    });
+
     it('sends no report, host or proposal text', () => {
       expect(JSON.stringify(report.with)).not.toMatch(
         /reportId|closureSummary|proposalBullets|package_summary|package_reason|title|comment/
