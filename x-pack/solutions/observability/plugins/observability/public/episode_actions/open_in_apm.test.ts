@@ -97,7 +97,9 @@ describe('createOpenInApmAction', () => {
     });
 
     it('returns undefined when service.name is missing or for classic episodes', () => {
-      expect(buildApmEpisodeUrl(makeNativeEpisode({ 'host.name': 'web-01' }), prepend)).toBeUndefined();
+      expect(
+        buildApmEpisodeUrl(makeNativeEpisode({ 'host.name': 'web-01' }), prepend)
+      ).toBeUndefined();
       expect(buildApmEpisodeUrl(makeNativeEpisode(null), prepend)).toBeUndefined();
       expect(buildApmEpisodeUrl(makeClassicEpisode(), prepend)).toBeUndefined();
     });
@@ -115,7 +117,9 @@ describe('createOpenInApmAction', () => {
 
       expect(action.isCompatible({ episodes: [apmEp] })).toBe(true);
       expect(action.isCompatible({ episodes: [apmEp, apmEp] })).toBe(false);
-      expect(action.isCompatible({ episodes: [makeNativeEpisode({ 'host.name': 'h1' })] })).toBe(false);
+      expect(action.isCompatible({ episodes: [makeNativeEpisode({ 'host.name': 'h1' })] })).toBe(
+        false
+      );
       expect(action.isCompatible({ episodes: [makeClassicEpisode()] })).toBe(false);
     });
 

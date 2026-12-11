@@ -726,6 +726,11 @@ export const ALERTING_LOG_CODES = {
    * templates without `rule_count` instead of failing the whole listing.
    */
   RULE_TEMPLATE_RULE_COUNT_FAILED: 'RULE_TEMPLATE_RULE_COUNT_FAILED',
+  /**
+   * A plugin-registered rule template provider threw while resolving templates.
+   * Other providers and stored templates still return normally.
+   */
+  RULE_TEMPLATE_PROVIDER_FAILED: 'RULE_TEMPLATE_PROVIDER_FAILED',
 
   // ─────────────────────────── Agent Builder ─────────────────────────
   /** `refresh_alert` failed; tool returns an error result. */

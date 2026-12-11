@@ -7,7 +7,6 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  EuiCallOut,
   EuiEmptyPrompt,
   EuiFieldSearch,
   EuiFlexGroup,
@@ -16,6 +15,7 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useQuery } from '@kbn/react-query';
 import { useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
@@ -115,10 +115,8 @@ export const RulePresetsPanel: React.FC<RulePresetsPanelProps> = ({ onSelectPres
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : isError ? (
-        <EuiCallOut
+        <KbnDangerCallout
           announceOnMount
-          color="danger"
-          iconType="alert"
           title={
             <FormattedMessage
               id="xpack.alertingV2.rulePresetsPanel.loadErrorTitle"
