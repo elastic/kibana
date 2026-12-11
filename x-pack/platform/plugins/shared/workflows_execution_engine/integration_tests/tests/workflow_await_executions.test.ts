@@ -191,7 +191,7 @@ describe('workflow.awaitExecutions', () => {
 
     expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
     expect(joinStep()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(fixture.readOutput(joinStep())).toEqual({
+    expect(joinStep()?.output).toEqual({
       results: [
         expect.objectContaining({ executionId: 'child-exec-1', output: { enriched: 0 } }),
         expect.objectContaining({ executionId: 'child-exec-2', output: { enriched: 1 } }),
@@ -210,7 +210,7 @@ describe('workflow.awaitExecutions', () => {
     expect(joinStep()?.error?.message).toBe(
       'Awaited execution child-exec-1 of workflow "child-workflow" ended with status failed: lookup failed'
     );
-    expect(fixture.readOutput(joinStep())).toEqual({
+    expect(joinStep()?.output).toEqual({
       results: [
         expect.objectContaining({
           executionId: 'child-exec-1',
@@ -265,7 +265,7 @@ steps:
     await runWorkflow(PARALLEL_FAN_OUT_YAML);
 
     expect(joinStep()?.status).toBe(ExecutionStatus.WAITING);
-    expect(fixture.readInput(joinStep())).toEqual({ 'from-steps': ['fan_out'], mode: 'settled' });
+    expect(joinStep()?.input).toEqual({ 'from-steps': ['fan_out'], mode: 'settled' });
     expect(joinStep()?.state?.__durableStepState).toEqual(
       expect.objectContaining({
         customState: {
@@ -282,7 +282,7 @@ steps:
     await resumeAfterTaskManagerWake();
 
     expect(joinStep()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(fixture.readOutput(joinStep())).toEqual({
+    expect(joinStep()?.output).toEqual({
       results: expect.arrayContaining([
         expect.objectContaining({ executionId: 'child-exec-1', status: 'completed' }),
         expect.objectContaining({ executionId: 'child-exec-2', status: 'failed' }),
@@ -346,7 +346,7 @@ steps:
       )
       .sort((left, right) => left.globalExecutionIndex - right.globalExecutionIndex);
     expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(joins.map((step) => fixture.readOutput(step))).toEqual([
+    expect(joins.map((step) => step?.output)).toEqual([
       { results: [expect.objectContaining({ executionId: 'child-exec-1' })] },
       { results: [expect.objectContaining({ executionId: 'child-exec-2' })] },
     ]);
@@ -362,7 +362,7 @@ steps:
 
     const expectEachBranchJoinedOnlyItsChild = () => {
       const joinResults = joinSteps().map(
-        (step) => (fixture.readOutput(step) as { results: Array<{ executionId: string }> }).results
+        (step) => (step?.output as { results: Array<{ executionId: string }> }).results
       );
       expect(parent()?.status).toBe(ExecutionStatus.COMPLETED);
       expect(joinResults).toHaveLength(3);

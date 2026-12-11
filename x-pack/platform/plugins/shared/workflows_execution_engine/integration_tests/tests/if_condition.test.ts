@@ -78,9 +78,7 @@ steps:
         .filter((se) => se.stepId === 'thenStep');
       expect(thenStepExecutions.length).toBe(1);
       expect(thenStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
-      expect((workflowRunFixture.readInput(thenStepExecutions[0]) as JsonObject).message).toBe(
-        'Condition was true!'
-      );
+      expect((thenStepExecutions[0]?.input as JsonObject).message).toBe('Condition was true!');
     });
 
     it('should not execute elseStep when condition is true', async () => {
@@ -186,9 +184,7 @@ steps:
         .filter((se) => se.stepId === 'elseStep');
       expect(elseStepExecutions.length).toBe(1);
       expect(elseStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
-      expect((workflowRunFixture.readInput(elseStepExecutions[0]) as JsonObject).message).toBe(
-        'Condition was false!'
-      );
+      expect((elseStepExecutions[0]?.input as JsonObject).message).toBe('Condition was false!');
     });
 
     it('should execute finalStep after conditional branch', async () => {

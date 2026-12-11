@@ -69,7 +69,7 @@ steps:
 
       const stepB = workflowRunFixture.stepExecutions().find((step) => step.stepId === 'step_b');
       expect(stepB?.status).toBe(ExecutionStatus.COMPLETED);
-      expect(String(workflowRunFixture.readOutput(stepB))).toBe('Step A said: Hello from step A');
+      expect(String(stepB?.output)).toBe('Step A said: Hello from step A');
 
       const outputFetches = getByIdsSpy.mock.calls.filter(
         (call) => Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'))
@@ -112,7 +112,7 @@ steps:
 
       const debugStep = workflowRunFixture.stepExecutions().findLast((x) => x.stepId === 'debug');
       expect(debugStep).toBeDefined();
-      const parsed = JSON.parse(workflowRunFixture.readOutput(debugStep) as string);
+      const parsed = JSON.parse(debugStep?.output as string);
       expect(parsed.counter).toBe(42);
     });
 
@@ -151,7 +151,7 @@ steps:
 
       const resultStep = workflowRunFixture.stepExecutions().findLast((x) => x.stepId === 'result');
       expect(resultStep).toBeDefined();
-      const parsed = JSON.parse(workflowRunFixture.readOutput(resultStep) as string);
+      const parsed = JSON.parse(resultStep?.output as string);
       expect(parsed).toEqual(['a', 'b', 'c']);
     });
   });
@@ -276,7 +276,7 @@ steps:
       const stepExecs = workflowRunFixture.stepExecutions();
       const stepC = stepExecs.findLast((s) => s.stepId === 'step_c');
       expect(stepC?.status).toBe(ExecutionStatus.COMPLETED);
-      const rendered = String(workflowRunFixture.readOutput(stepC));
+      const rendered = String(stepC?.output);
       expect(rendered.startsWith('Step B said: ')).toBe(true);
       expect(rendered).not.toContain('{{');
       expect(rendered).not.toContain('undefined');
@@ -357,7 +357,7 @@ steps:
       const stepExecs = workflowRunFixture.stepExecutions();
       const consumer = stepExecs.findLast((s) => s.stepId === 'dynamic_consumer');
       expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
-      const rendered = String(workflowRunFixture.readOutput(consumer));
+      const rendered = String(consumer?.output);
       expect(rendered.startsWith('Dynamic ref: ')).toBe(true);
       // An unrendered template token or `undefined` substitution would mean
       // the dynamically-referenced predecessor was missing at render time.
@@ -406,7 +406,7 @@ steps:
     // step_a's input should be persisted in the mock repository (ES)
     const stepA = workflowRunFixture.stepExecutions().findLast((s) => s.stepId === 'step_a');
     expect(stepA?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(workflowRunFixture.readInput(stepA)).toBeDefined(); // persisted on the IO stream
+    expect(stepA?.input).toBeDefined(); // persisted on the IO stream
   });
 
   it('should complete multi-step workflow with deferred output eviction', async () => {
@@ -692,7 +692,7 @@ steps:
       .stepExecutions()
       .findLast((s) => s.stepId === 'before_wait');
     expect(beforeWait?.status).toBe(ExecutionStatus.COMPLETED);
-    expect(workflowRunFixture.readOutput(beforeWait)).toBeDefined();
+    expect(beforeWait?.output).toBeDefined();
   });
 
   describe('after resume', () => {
@@ -783,7 +783,7 @@ steps:
     const got = workflowRunFixture
       .stepExecutions()
       .filter((stepExecution) => stepExecution.stepId === 'readBack')
-      .map((stepExecution) => (workflowRunFixture.readOutput(stepExecution) as { got: string }).got)
+      .map((stepExecution) => (stepExecution?.output as { got: string }).got)
       .sort();
 
     expect(got).toEqual(items.map((item) => `owner-${item}`).sort());

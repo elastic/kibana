@@ -234,9 +234,7 @@ steps:
         .stepExecutions()
         .filter((se) => se.stepId === 'after_loop');
       expect(afterLoopExecutions.length).toBe(1);
-      expect((workflowRunFixture.readInput(afterLoopExecutions[0]) as JsonObject).message).toBe(
-        'done'
-      );
+      expect((afterLoopExecutions[0]?.input as JsonObject).message).toBe('done');
     });
   });
 

@@ -78,7 +78,7 @@ steps:
 
       const steps = fixture.stepExecutions();
       const askStep = steps.find((s) => s.stepId === 'ask');
-      expect(fixture.readOutput(askStep)).toEqual({
+      expect(askStep?.output).toEqual({
         response: { approved: true, note: 'ok' },
         respondedBy: 'test-user',
       });
@@ -183,15 +183,15 @@ steps:
         .sort((a, b) => (a.stepExecutionIndex ?? 0) - (b.stepExecutionIndex ?? 0));
 
       expect(askSteps.length).toBe(3);
-      expect(fixture.readOutput(askSteps[0])).toEqual({
+      expect(askSteps[0]?.output).toEqual({
         response: { val: 'a' },
         respondedBy: 'unknown',
       });
-      expect(fixture.readOutput(askSteps[1])).toEqual({
+      expect(askSteps[1]?.output).toEqual({
         response: { val: 'b' },
         respondedBy: 'unknown',
       });
-      expect(fixture.readOutput(askSteps[2])).toEqual({
+      expect(askSteps[2]?.output).toEqual({
         response: { val: 'c' },
         respondedBy: 'unknown',
       });
@@ -241,7 +241,7 @@ steps:
       expect(updated?.status).toBe(ExecutionStatus.COMPLETED);
 
       const step = fixture.stepExecutions().find((s) => s.stepId === 'get_info');
-      expect(fixture.readOutput(step)).toEqual({
+      expect(step?.output).toEqual({
         response: { ticket: 'T-42', priority: 'high' },
         respondedBy: 'unknown',
       });

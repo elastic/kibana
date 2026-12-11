@@ -120,7 +120,7 @@ steps:
         .filter((se) => se.stepId === 'logErrorStep');
       expect(logErrorStepExecutions.length).toBe(1);
       expect(logErrorStepExecutions[0].status).toBe(ExecutionStatus.COMPLETED);
-      expect(workflowRunFixture.readOutput(logErrorStepExecutions[0])).toBe(
+      expect(logErrorStepExecutions[0]?.output).toBe(
         `Error logged: {"type":"TimeoutError","message":"Step execution exceeded the configured timeout of 2s."}`
       );
     });

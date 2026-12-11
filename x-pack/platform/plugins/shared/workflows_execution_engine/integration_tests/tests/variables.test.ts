@@ -74,7 +74,7 @@ steps:
     });
     const debugStep = workflowRunFixture.stepExecutions().find((x) => x.stepId === 'debug');
     expect(debugStep).toBeDefined();
-    const parsedMessage = JSON.parse(workflowRunFixture.readOutput(debugStep) as string);
+    const parsedMessage = JSON.parse(debugStep?.output as string);
     expect(parsedMessage.primitive).toBe(42);
     expect(parsedMessage.array).toEqual([
       '1',

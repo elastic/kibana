@@ -105,7 +105,7 @@ steps:
       expect(failStep?.status).toBe(ExecutionStatus.COMPLETED);
       // Step type should be workflow.output (internal transformation)
       expect(failStep?.stepType).toBe('workflow.output');
-      expect(workflowRunFixture.readOutput(failStep)).toEqual({
+      expect(failStep?.output).toEqual({
         message: 'Test failure',
       });
     });

@@ -6,8 +6,9 @@
  */
 
 import type { JsonObject, JsonValue } from '@kbn/utility-types';
+import type { EsWorkflowStepExecution } from '@kbn/workflows';
 import type { ExecutionIoType } from '@kbn/workflows/server';
-import { executionIoId } from '@kbn/workflows/server';
+import { executionIoId, parseExecutionIoId } from '@kbn/workflows/server';
 import type {
   ExecutionsIoClient,
   GetExecutionsIoByIdsOptions,
@@ -22,13 +23,30 @@ import type {
 
 const IO_INDEX = 'workflows-executions-io';
 
+export interface InMemoryExecutionsIoClientOptions {
+  /**
+   * Step docs to mirror IO onto for assertion compatibility (nightshift / older suites).
+   * Mirroring is skipped when {@link shouldMirrorToStep} returns false.
+   */
+  stepExecutions?: Map<string, EsWorkflowStepExecution>;
+  /** When false, do not project IO values onto step docs (e.g. heap suites). Default true. */
+  shouldMirrorToStep?: () => boolean;
+}
+
 /**
  * In-memory executions IO client for integration tests.
  * An existing id is overwritten, matching stream upserts.
- * Values stay on IO documents only — use {@link getValue} in assertions.
+ * Optionally mirrors values onto step docs so `step.output` / `step.input` still work.
  */
 export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
   private readonly documents = new Map<string, EsExecutionIo>();
+  private readonly stepExecutions: Map<string, EsWorkflowStepExecution> | undefined;
+  private readonly shouldMirrorToStep: () => boolean;
+
+  constructor(options: InMemoryExecutionsIoClientOptions = {}) {
+    this.stepExecutions = options.stepExecutions;
+    this.shouldMirrorToStep = options.shouldMirrorToStep ?? (() => true);
+  }
 
   public clear(): void {
     this.documents.clear();
@@ -87,6 +105,7 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
       '@timestamp': document['@timestamp'] || new Date().toISOString(),
     };
     this.documents.set(id, stored);
+    this.mirrorToStep(stored);
     return {
       id,
       index: IO_INDEX,
@@ -94,6 +113,36 @@ export class InMemoryExecutionsIoClient implements ExecutionsIoClient {
       primaryTerm: 1,
       result: existed ? 'updated' : 'created',
     };
+  }
+
+  /**
+   * Re-apply stored IO onto a step doc. Call after step upserts so payloads
+   * still appear when the engine wrote IO before the step document existed.
+   */
+  public mirrorExistingForStep(executionId: string): void {
+    if (!this.stepExecutions || !this.shouldMirrorToStep()) {
+      return;
+    }
+    const step = this.stepExecutions.get(executionId);
+    if (!step) {
+      return;
+    }
+    const input = this.documents.get(executionIoId('input', executionId));
+    if (input) {
+      step.input = input.value;
+    }
+    const output = this.documents.get(executionIoId('output', executionId));
+    if (output) {
+      step.output = output.value;
+    }
+  }
+
+  private mirrorToStep(document: EsExecutionIo): void {
+    const parsed = parseExecutionIoId(document.id);
+    if (!parsed) {
+      return;
+    }
+    this.mirrorExistingForStep(parsed.executionId);
   }
 }
 

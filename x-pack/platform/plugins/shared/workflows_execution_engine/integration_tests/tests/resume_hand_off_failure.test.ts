@@ -97,7 +97,7 @@ steps:
       await fixture.resumeWorkflow();
 
       expect(execution().status).toBe(ExecutionStatus.COMPLETED);
-      expect(fixture.readOutput(gateStep())).toEqual(
+      expect(gateStep()?.output).toEqual(
         expect.objectContaining({ response: appliedResponse, respondedBy: 'analyst' })
       );
     });
@@ -131,9 +131,7 @@ steps:
       await fixture.resumeWorkflow();
 
       expect(execution().status).toBe(ExecutionStatus.COMPLETED);
-      expect(fixture.readOutput(gateStep())).toEqual(
-        expect.objectContaining({ response: appliedResponse })
-      );
+      expect(gateStep()?.output).toEqual(expect.objectContaining({ response: appliedResponse }));
     });
 
     it('cannot be taken back once a runner has taken it', async () => {

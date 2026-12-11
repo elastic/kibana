@@ -18,9 +18,16 @@ export class StepExecutionRepositoryMock implements Required<StepExecutionReposi
   /**
    * When true, drop `output` (and `input`) from stored docs after each upsert.
    * Use for heap measurement so the fake ES store does not retain every payload.
-   * Default false — with stream-only IO, payloads are not on the step doc anyway.
+   * Default false — rehydration / eviction suites assert on stored output.
+   * When true, the in-memory IO client also skips mirroring payloads onto step docs.
    */
   public discardOutputsAfterUpsert = false;
+
+  /**
+   * Optional hook to re-apply IO-stream payloads onto the step after upsert
+   * (IO may have been written before the step document existed).
+   */
+  public afterUpsert?: (stepExecutionId: string) => void;
 
   public searchStepExecutionsByExecutionId(
     executionId: string
@@ -98,10 +105,13 @@ export class StepExecutionRepositoryMock implements Required<StepExecutionReposi
         ...(stepExecution as EsWorkflowStepExecution),
       };
 
-      // Match production: payloads live on the IO stream, not the step document.
-      delete (merged as { output?: unknown }).output;
-      delete (merged as { input?: unknown }).input;
+      if (this.discardOutputsAfterUpsert) {
+        delete (merged as { output?: unknown }).output;
+        delete (merged as { input?: unknown }).input;
+      }
+
       this.stepExecutions.set(stepExecution.id, merged);
+      this.afterUpsert?.(stepExecution.id);
     }
     return Promise.resolve();
   }

@@ -62,9 +62,12 @@ export class WorkflowRunFixture {
   public readonly fakeKibanaRequest = {} as KibanaRequest;
   public readonly workflowExecutionRepositoryMock = new WorkflowExecutionRepositoryMock();
   public readonly stepExecutionRepositoryMock = new StepExecutionRepositoryMock();
-  public readonly executionsIoClient = new InMemoryExecutionsIoClient();
+  public readonly executionsIoClient = new InMemoryExecutionsIoClient({
+    stepExecutions: this.stepExecutionRepositoryMock.stepExecutions,
+    shouldMirrorToStep: () => !this.stepExecutionRepositoryMock.discardOutputsAfterUpsert,
+  });
 
-  /** Stored step documents (no input/output payloads — those live on the IO client). */
+  /** Stored step documents (IO mirrored onto input/output for assertion compatibility). */
   public stepExecutions(): EsWorkflowStepExecution[] {
     return Array.from(this.stepExecutionRepositoryMock.stepExecutions.values());
   }
@@ -147,6 +150,9 @@ export class WorkflowRunFixture {
   private bindIoClient(): void {
     this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient = this
       .executionsIoClient as typeof this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient;
+    this.stepExecutionRepositoryMock.afterUpsert = (stepExecutionId) => {
+      this.executionsIoClient.mirrorExistingForStep(stepExecutionId);
+    };
   }
 
   public runWorkflow({

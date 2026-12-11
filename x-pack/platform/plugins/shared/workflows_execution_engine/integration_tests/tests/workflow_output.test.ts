@@ -66,7 +66,7 @@ steps:
       expect(outStep).toBeDefined();
       expect(outStep?.status).toBe(ExecutionStatus.COMPLETED);
       expect(outStep?.stepType).toBe('workflow.output');
-      expect(workflowRunFixture.readOutput(outStep)).toEqual({ result: 'done' });
+      expect(outStep?.output).toEqual({ result: 'done' });
     });
   });
 

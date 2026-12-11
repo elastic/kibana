@@ -105,7 +105,7 @@ steps:
     it('step_fail output in ES is null', () => {
       const stepFail = fixture.stepExecutions().find((s) => s.stepId === 'step_fail');
       // The mock repository simulates ES: null output stored there = no output was ever produced
-      expect(fixture.readOutput(stepFail)).toBeNull();
+      expect(stepFail?.output).toBeNull();
     });
   });
 
@@ -129,7 +129,7 @@ steps:
       const stepConsumer = fixture.stepExecutions().find((s) => s.stepId === 'step_consumer');
       expect(stepConsumer?.status).toBe(ExecutionStatus.COMPLETED);
       // console step returns its rendered message as output; step_large produced 20000 bytes
-      expect(fixture.readOutput(stepConsumer) as string).toContain('20000');
+      expect(stepConsumer?.output as string).toContain('20000');
     });
 
     it('step_large was rehydrated (named by step_consumer; load() omitted outputs)', () => {
@@ -144,7 +144,7 @@ steps:
       // still has null. Null is the failed step's output.
       const stepFailExec = fixture.stepExecutions().find((s) => s.stepId === 'step_fail');
       // The repository (simulating ES) still has null output — rehydration did not corrupt it
-      expect(fixture.readOutput(stepFailExec)).toBeNull();
+      expect(stepFailExec?.output).toBeNull();
       // The workflow completed without errors despite step_fail's null output being in context
       const exec = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
         'fake_workflow_execution_id'
@@ -282,7 +282,7 @@ steps:
     it('final_step output proves setup_step payload was successfully rehydrated (non-zero size)', () => {
       const finalStep = fixture.stepExecutions().find((s) => s.stepId === 'final_step');
       // console step output = rendered message; 20000 chars → size filter returns 20000
-      expect(fixture.readOutput(finalStep) as string).toContain('20000');
+      expect(finalStep?.output as string).toContain('20000');
     });
   });
 });
@@ -393,7 +393,7 @@ steps:
     it('step_consumer renders both the large and small rehydrated outputs', () => {
       const stepConsumer = fixture.stepExecutions().find((s) => s.stepId === 'step_consumer');
       expect(stepConsumer?.status).toBe(ExecutionStatus.COMPLETED);
-      const rendered = String(fixture.readOutput(stepConsumer));
+      const rendered = String(stepConsumer?.output);
       // 20000 chars in payload → size filter returns 20000
       expect(rendered).toContain('20000');
       expect(rendered).toContain('small-unique-token');
