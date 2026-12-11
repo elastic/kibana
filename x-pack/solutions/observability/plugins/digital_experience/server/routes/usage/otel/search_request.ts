@@ -20,7 +20,6 @@ import {
   EVENT_WEB_VITAL,
   FRUSTRATION_EVENTS,
   NAVIGATION_TIMING_LOAD_EVENT_END,
-  OTEL_LOGS_INDEX,
   WEB_VITAL_VALUE,
 } from '../../../../common/otel_data';
 import {
@@ -93,10 +92,11 @@ export const usageSearch = ({
   filters = {},
   withSegments = false,
   withBreakdowns = true,
+  indices,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(indices.logs),
     runtime_mappings: filterRuntimeMappings(),
     query: {
       bool: {

@@ -32,6 +32,6 @@
       "dashboard",
       "fleet"
     ],
-    "requiredBundles": ["kibanaUtils", "alerting", "kibanaReact"]
+    "requiredBundles": ["alerting", "kibanaReact"]
   }
 }

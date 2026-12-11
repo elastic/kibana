@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiPageSection } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
@@ -21,6 +21,8 @@ import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -28,10 +30,13 @@ import {
   OPEN_IN_DISCOVER_LABEL,
   PLATFORM_LABELS,
 } from '../../../labels';
+import { AlertsTab } from '../../alerts/alerts_tab';
+import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
@@ -61,17 +66,46 @@ export function MobileApplicationPage({
 }) {
   const history = useHistory();
   const applicationsHref = useApplicationsHref();
-  const { overviewHref, overviewPath, crashesHref } = useApplicationLinks(serviceName, SOURCE);
+  const { overviewHref, overviewPath, crashesHref, alertsHref } = useApplicationLinks(
+    serviceName,
+    SOURCE
+  );
   const tabHrefs: Record<MobileApplicationTabId, string> = {
     overview: overviewHref,
     crashes: crashesHref,
+    alerts: alertsHref,
   };
   // A web application's tab isn't one of this page's: its URL is replaced by the Overview's.
   const tab: MobileApplicationTabId = isMobileTab(selectedTab) ? selectedTab : 'overview';
   const shareAction = useShareAction({ serviceName, source: SOURCE, tab });
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
+  const { readyKey } = useMobileSummariesReady();
+  const { refresh: refreshKpis } = kpisState;
+  // Summaries built since the KPIs were read: read them again, and the tabs with them.
+  const refreshedKey = useRef(readyKey);
+  useEffect(() => {
+    if (refreshedKey.current !== readyKey) {
+      refreshedKey.current = readyKey;
+      refreshKpis();
+    }
+  }, [readyKey, refreshKpis]);
   const isUnsupportedTab = !isMobileTab(selectedTab);
+  const { environment } = useEnvironment();
+  const { value: osName } = useQueryParam('osName');
+  const { value: release } = useQueryParam('release');
+  const createAlertMenuItem = useCreateAlertMenuItem(
+    tab !== 'alerts' && !isUnsupportedTab
+      ? {
+          serviceName,
+          isMobile: true,
+          templateId: 'mobile_crash_free_sessions',
+          environment,
+          osName,
+          release,
+        }
+      : undefined
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -105,6 +139,7 @@ export function MobileApplicationPage({
                   },
                 ]
               : []),
+            ...(createAlertMenuItem ? [createAlertMenuItem] : []),
           ],
         }}
         tabs={MOBILE_APPLICATION_TAB_IDS.map((id) => ({
@@ -118,9 +153,11 @@ export function MobileApplicationPage({
       {!isUnsupportedTab && (
         <EuiPageSection paddingSize="m" restrictWidth={false}>
           {tab === 'crashes' ? (
-            <MobileCrashesTab serviceName={serviceName} kpisState={kpisState} />
+            <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
+          ) : tab === 'alerts' ? (
+            <AlertsTab serviceName={serviceName} isMobile />
           ) : (
-            <MobileOverview serviceName={serviceName} kpisState={kpisState} />
+            <MobileOverview key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           )}
         </EuiPageSection>
       )}

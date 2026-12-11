@@ -7,14 +7,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
-import type { SessionsStatus } from '../../../../common/sessions';
+import type { SessionsStatusResponse } from '../../../../common/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
 
 /** How often the status is checked again while sessions rebuild in the background. */
 export const STATUS_REFRESH_MS = 30_000;
 
 export interface SessionsStatusState {
-  status: SessionsStatus | undefined;
+  status: SessionsStatusResponse | undefined;
   loading: boolean;
   error: Error | undefined;
   refresh: () => void;
@@ -30,7 +30,7 @@ export interface SessionsStatusState {
 
 /** A status, and how many changes (enables and disables) had finished when it was requested. */
 interface Versioned {
-  status: SessionsStatus;
+  status: SessionsStatusResponse;
   changes: number;
 }
 
@@ -123,7 +123,7 @@ export const useSessionsStatusState = ({
     }
   }, [autoEnable, enable]);
 
-  const rebuilding = status?.rebuilding === true;
+  const rebuilding = status?.rebuilding === true || status?.mobile?.rebuilding === true;
   // Back on a page that shows the rebuild, which may have finished while no page did
   const wasWatched = useRef(isWatched);
   useEffect(() => {

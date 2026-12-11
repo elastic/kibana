@@ -9,7 +9,7 @@ import { esql, type ComposerQuery } from '@elastic/esql';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import type { BreakdownItem, Breakdowns } from '../../../../common/types/usage';
 import { runEsql } from '../../../lib/esql';
@@ -22,7 +22,7 @@ import { summariesScopeQuery, type SummariesScope } from '../../overview/otel/su
 import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 import { USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME } from '../constants';
 
-export type SessionsBreakdownsParams = SummariesScope;
+export type SessionsBreakdownsParams = SummariesScope & { indices: DigitalExperienceIndices };
 
 /** The summary field of each breakdown, and how many rows it lists, as the events' do. */
 const BREAKDOWN_FIELDS = {
@@ -81,7 +81,8 @@ const rowCountStats = (counts: ReadonlyArray<(typeof ROW_COUNTS)[number]>) =>
 export const sessionsBreakdownsQuery = ({
   start,
   end,
-}: Pick<SessionsBreakdownsParams, 'start' | 'end'>): ComposerQuery => {
+  indices,
+}: Pick<SessionsBreakdownsParams, 'start' | 'end' | 'indices'>): ComposerQuery => {
   const totals = [
     'recorded_sessions = COUNT(*)',
     ...rowCountStats(ROW_COUNTS.slice(0, 1)),
@@ -107,7 +108,7 @@ export const sessionsBreakdownsQuery = ({
   };
   return esql(
     [
-      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `FROM ${indices.browserSessions}`,
       `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
       `| FORK (STATS ${totals.join(COLUMN_SEPARATOR)}
         | EVAL breakdown = ${escapeStringValue(TOTAL)})
