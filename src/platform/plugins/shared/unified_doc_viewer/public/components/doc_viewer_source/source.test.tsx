@@ -17,7 +17,7 @@ import { ElasticRequestState } from '@kbn/unified-doc-viewer';
 import { JSONCodeEditorCommonMemoized } from '../json_code_editor';
 import { mockUnifiedDocViewerServices } from '../../__mocks__';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { setUnifiedDocViewerServices } from '../../plugin';
 import { useEsDocSearch } from '../../hooks/use_es_doc_search';
 
@@ -41,7 +41,6 @@ const defaultProps = {
   dataView: dataViewMock,
   id: '1',
   index: 'index1',
-  onRefresh: () => {},
   width: 123,
 };
 
@@ -61,7 +60,8 @@ describe('Source Viewer component', () => {
   });
 
   it('renders error state', () => {
-    mockUseEsDocSearch.mockReturnValue([ElasticRequestState.Error, null, () => {}]);
+    const refresh = jest.fn();
+    mockUseEsDocSearch.mockReturnValue([ElasticRequestState.Error, null, refresh]);
 
     renderWithI18n(<DocViewerSource {...defaultProps} />);
 
@@ -70,6 +70,8 @@ describe('Source Viewer component', () => {
       screen.getByText('Could not fetch data at this time. Refresh the tab to try again.')
     ).toBeVisible();
     expect(screen.getByText('Refresh')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('renders json code editor', async () => {
