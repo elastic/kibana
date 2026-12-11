@@ -750,7 +750,7 @@ describe('Hunt Watch worker chain', () => {
       render(variables.result_reason, readOutput, writeEvidenceError, settledByCap);
 
     const LIMIT_REASON =
-      'Hunt coordinator did not finish before the hunt child stopped polling after about 20 minutes (108 reads, 10s apart); see hunt execution exec-1.';
+      'Hunt coordinator did not finish before the hunt child stopped polling after 108 reads, 10s apart (20 to 27 minutes); see hunt execution exec-1.';
 
     it('is success with no reason for a completed, complete run', () => {
       const completed = { data: { state: 'completed', result: { completeness: 'complete' } } };
@@ -1094,13 +1094,14 @@ describe('Hunt Watch worker chain', () => {
       });
     });
 
-    // A read plus the 10s wait took about 11s per iteration in a live run.
-    const OBSERVED_ITERATION_MS = 11_000;
+    // A read plus the 10s wait took 11s to 15s per iteration in live runs.
+    const FASTEST_ITERATION_MS = 11_000;
+    const SLOWEST_ITERATION_MS = 15_000;
     // What a workflow with no `settings.timeout` runs under: `DEFAULT_WORKFLOW_TIMEOUT` in the
     // workflows_execution_engine plugin's `server/default_workflow_settings.ts`.
     const ENGINE_DEFAULT_WORKFLOW_TIMEOUT = '6h';
 
-    it('waits about 20 minutes, ends on the read limit before its timeout, and fits every enclosing limit', () => {
+    it('waits 20 to 27 minutes, ends on the read limit before its timeout, and fits every enclosing limit', () => {
       interface Limited {
         timeout?: string;
         'branch-timeout'?: string;
@@ -1114,7 +1115,9 @@ describe('Hunt Watch worker chain', () => {
         ENGINE_DEFAULT_WORKFLOW_TIMEOUT;
       const fanOut = stepIn(worker.steps, 'report_fan_out') as unknown as Limited;
       const huntCall = stepIn(workerSteps, 'hunt') as unknown as Limited;
-      const pollBudget = poll['max-iterations'].limit * OBSERVED_ITERATION_MS;
+      const { limit: readLimit } = poll['max-iterations'];
+      const fastestBudget = readLimit * FASTEST_ITERATION_MS;
+      const slowestBudget = readLimit * SLOWEST_ITERATION_MS;
       const pollTimeout = parseDuration(poll.timeout);
       const enclosing = [
         settingsTimeout(hunt),
@@ -1124,9 +1127,8 @@ describe('Hunt Watch worker chain', () => {
         huntCall.timeout,
       ].filter((limit): limit is string => limit !== undefined);
 
-      expect(pollBudget).toBeGreaterThanOrEqual(19 * 60_000);
-      expect(pollBudget).toBeLessThanOrEqual(21 * 60_000);
-      expect(pollBudget).toBeLessThan(pollTimeout);
+      expect(fastestBudget).toBeGreaterThanOrEqual(19 * 60_000);
+      expect(slowestBudget).toBeLessThan(pollTimeout);
       for (const limit of enclosing) {
         expect(parseDuration(limit)).toBeGreaterThan(pollTimeout);
       }

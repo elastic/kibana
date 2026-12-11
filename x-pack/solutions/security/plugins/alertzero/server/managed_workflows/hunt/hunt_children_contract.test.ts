@@ -138,14 +138,14 @@ describe('system-security-hunt-execute', () => {
     const TERMINAL_CHECK =
       "${{ steps.read_hunt_result.output.data.state != 'completed' and steps.read_hunt_result.output.data.state != 'failed' }}";
 
-    it('loops for at most 108 reads, backstopped by a 22 minute timeout, and never fails the child when it gives up', () => {
+    it('loops for at most 108 reads, backstopped by a 30 minute timeout, and never fails the child when it gives up', () => {
       const poll = stepNamed(workflow, 'poll_hunt_coordinator');
 
       expect(poll.type).toBe('while');
       expect(poll.if).toBe('${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}');
       expect(poll.condition).toBe(TERMINAL_CHECK);
       expect(poll['max-iterations']).toEqual({ limit: 108, 'on-limit': 'continue' });
-      expect(poll.timeout).toBe('22m');
+      expect(poll.timeout).toBe('30m');
       expect(poll['on-failure']).toEqual({ continue: true });
     });
 
@@ -157,7 +157,7 @@ describe('system-security-hunt-execute', () => {
       const limit = stepNamed(workflow, 'poll_hunt_coordinator')['max-iterations']?.limit;
       const { duration } = stepNamed(workflow, 'poll_delay').with as { duration: string };
 
-      expect(reason).toContain(`(${limit} reads, ${duration} apart)`);
+      expect(reason).toContain(`${limit} reads, ${duration} apart`);
     });
 
     it('reads by the id the route returned, never one it rebuilt, and keeps polling through a broken read', () => {
