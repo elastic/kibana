@@ -9,7 +9,7 @@ import React from 'react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { render } from '@testing-library/react';
 import { TableId } from '@kbn/securitysolution-data-table';
-import { useFetchGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
+import { useEntityGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
 import {
   GRAPH_PREVIEW,
   uiMetricService,
@@ -56,10 +56,10 @@ const mockUseGraphTelemetry = useGraphTelemetry as jest.Mock;
 const mockUseShouldShowGraph = useShouldShowGraph as jest.Mock;
 
 jest.mock('@kbn/cloud-security-posture-graph/src/hooks', () => ({
-  useFetchGraphData: jest.fn(),
+  useEntityGraphData: jest.fn(),
 }));
 
-const mockUseFetchGraphData = useFetchGraphData as jest.Mock;
+const mockUseEntityGraphData = useEntityGraphData as jest.Mock;
 
 jest.mock('@kbn/cloud-security-posture-common/utils/ui_metrics', () => ({
   uiMetricService: {
@@ -107,7 +107,7 @@ describe('<VisualizationsSection />', () => {
     mockUseGraphTelemetry.mockClear();
     // Default mock: graph visualization available
     mockUseShouldShowGraph.mockReturnValue(true);
-    mockUseFetchGraphData.mockReturnValue({
+    mockUseEntityGraphData.mockReturnValue({
       isLoading: false,
       isError: false,
       data: {

@@ -202,6 +202,25 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
 
+  /**
+   * Asserts the origin node's toolbar offers to hide (rather than show) the entity's actor or
+   * target filter, i.e. that filter is already applied. The label is the `aria-label` of the
+   * toolbar button, which carries the item's test subject.
+   */
+  async assertEntityFilterToggleIsActive(nodeId: string, role: 'actor' | 'target'): Promise<void> {
+    const [testSubject, expectedLabel] =
+      role === 'actor'
+        ? [GRAPH_NODE_POPOVER_SHOW_ACTIONS_BY_TEST_ID, "Hide this entity's actions"]
+        : [GRAPH_NODE_POPOVER_SHOW_ACTIONS_ON_TEST_ID, 'Hide actions done to this entity'];
+
+    await this.retry.try(async () => {
+      await this.waitGraphIsLoaded();
+      const buttons = await this.findNodeToolbarButtons(nodeId, [testSubject]);
+      expect(buttons.length).to.be(1);
+      expect(await buttons[0].getAttribute('aria-label')).to.be(expectedLabel);
+    });
+  }
+
   async showEntityDetails(nodeId: string): Promise<void> {
     await this.retry.try(async () => {
       await this.waitGraphIsLoaded();

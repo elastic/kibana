@@ -2247,6 +2247,13 @@
         "source": "okta",
         "sub_type": "Okta User",
         "type": "Identity",
+        "relationships": {
+          "administers": {
+            "ids": [
+              "host:relationships-target-host-1"
+            ]
+          }
+        },
         "risk": {
           "calculated_level": "Critical",
           "calculated_score": 91.0,

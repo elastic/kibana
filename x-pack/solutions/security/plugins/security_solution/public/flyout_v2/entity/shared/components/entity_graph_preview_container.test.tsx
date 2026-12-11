@@ -8,7 +8,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { METRIC_TYPE } from '@kbn/analytics';
-import { useFetchGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
+import { useEntityGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
 import {
   GRAPH_PREVIEW,
   uiMetricService,
@@ -28,7 +28,7 @@ jest.mock('../../../../common/hooks/use_upselling');
 jest.mock('../hooks/use_should_show_graph');
 jest.mock('../../../shared/hooks/use_graph_telemetry');
 jest.mock('@kbn/cloud-security-posture-graph/src/hooks', () => ({
-  useFetchGraphData: jest.fn(),
+  useEntityGraphData: jest.fn(),
 }));
 jest.mock('@kbn/cloud-security-posture-common/utils/ui_metrics', () => ({
   uiMetricService: { trackUiMetric: jest.fn() },
@@ -39,7 +39,7 @@ jest.mock('@kbn/cloud-security-posture-graph', () => ({
 
 const mockUseUpsellingComponent = useUpsellingComponent as jest.Mock;
 const mockUseShouldShowGraph = useShouldShowGraph as jest.Mock;
-const mockUseFetchGraphData = useFetchGraphData as jest.Mock;
+const mockUseEntityGraphData = useEntityGraphData as jest.Mock;
 const uiMetricServiceMock = uiMetricService as jest.Mocked<typeof uiMetricService>;
 
 const mockUseGraphTelemetry = useGraphTelemetry as jest.Mock;
@@ -73,7 +73,7 @@ describe('<EntityGraphPreviewContainer />', () => {
       reportGraphOpened: jest.fn(),
       reportDrillThrough: jest.fn(),
     });
-    mockUseFetchGraphData.mockReturnValue({
+    mockUseEntityGraphData.mockReturnValue({
       isLoading: false,
       isError: false,
       data: { nodes: [{ id: '1', color: 'primary', kind: 'entity' }], edges: [] },
@@ -84,19 +84,22 @@ describe('<EntityGraphPreviewContainer />', () => {
     const { findByTestId } = renderContainer();
 
     expect(await findByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
-    expect(mockUseFetchGraphData).toHaveBeenCalledWith({
-      req: {
-        query: {
-          entityIds: [{ id: 'test-entity-id', isOrigin: true }],
-          start: 'now-30d',
-          end: 'now',
-        },
-      },
-      options: {
-        enabled: true,
-        refetchOnWindowFocus: false,
-      },
+    expect(mockUseEntityGraphData).toHaveBeenCalledWith({
+      entityId: 'test-entity-id',
+      start: 'now-30d',
+      end: 'now',
+      enabled: true,
     });
+  });
+
+  it("fetches the entity's events by passing its record", async () => {
+    const entityRecord = { user: { name: 'alice' } };
+    const { findByTestId } = renderContainer({ entityRecord });
+
+    expect(await findByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
+    expect(mockUseEntityGraphData).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: 'test-entity-id', entityRecord })
+    );
   });
 
   it('fetches graph data over the pinned time range when opened from the new Entity Analytics home', async () => {
@@ -112,16 +115,8 @@ describe('<EntityGraphPreviewContainer />', () => {
     );
 
     expect(await findByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
-    expect(mockUseFetchGraphData).toHaveBeenCalledWith(
-      expect.objectContaining({
-        req: {
-          query: {
-            entityIds: [{ id: 'test-entity-id', isOrigin: true }],
-            start: 'now-24h',
-            end: 'now',
-          },
-        },
-      })
+    expect(mockUseEntityGraphData).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: 'test-entity-id', start: 'now-24h', end: 'now' })
     );
   });
 

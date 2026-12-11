@@ -119,6 +119,11 @@ interface EntityGraphVisualizationProps extends GraphNodeCallbacks {
   /** Entity Store v2 entity ID (`entity.id`) to center the graph on */
   entityId: string;
   /**
+   * The entity's Entity Store record, when the caller has it. The graph then fetches the entity's
+   * events and alerts in its first request instead of after the entity has been fetched.
+   */
+  entityRecord?: object;
+  /**
    * Where the user opened the graph from, for telemetry. `undefined` is for a graph that was not
    * opened by a user action in this session (restored from the URL): no telemetry is reported.
    */
@@ -334,6 +339,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = memo((props
                 : {
                     dataView,
                     entityIds: [{ id: props.entityId, isOrigin: true }],
+                    originEntityRecord: props.entityRecord,
                     timeRange: {
                       from: entityGraphTimeRange.from,
                       to: entityGraphTimeRange.to,

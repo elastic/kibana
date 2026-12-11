@@ -6,3 +6,4 @@
  */
 
 export { useFetchGraphData } from './use_fetch_graph_data';
+export { useEntityGraphData } from './use_entity_graph_data';

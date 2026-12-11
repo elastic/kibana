@@ -428,6 +428,8 @@ const defineSuite = (
         it('expands from an entity to its events and then to the other actors on the same target', async () => {
           const ALICE = 'user:alice@example.com@okta';
           const HOST = 'host:okta-demo-host-1';
+          const RELATIONSHIP_TARGET = 'host:relationships-target-host-1';
+          const OWNER = 'user:relationships-test-user@gcp';
 
           await pageObjects.common.navigateToUrlWithBrowserHistory(
             'securitySolution',
@@ -462,24 +464,53 @@ const defineSuite = (
           );
           await expandedFlyoutGraph.waitGraphIsLoaded();
 
-          // The entity flyout graph opens on the entity alone — no events until an action is taken.
-          await expandedFlyoutGraph.assertGraphNodesNumber(1);
-          await expandedFlyoutGraph.assertNodeExists(ALICE);
+          // The entity flyout graph opens with the entity's events already loaded: the full graph
+          // seeds the same actor and target filters that "Show this entity's actions" and "Show
+          // actions done to this entity" add, so the origin's toolbar offers to hide both from the
+          // start. No click is needed (clicking "Show this entity's actions" would now hide them).
+          // Fit the view first: the graph only renders nodes inside the viewport, and alice's node
+          // sits off-screen until it is fitted, so its toolbar would not be in the DOM. Waiting for
+          // the expected node count before the toolbar assertions makes sure the graph has settled.
+          await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
-          // "Show this entity's actions" filters on the arm that resolved this entity in the store
+          // The seeded filter resolves alice through the arm that identified her in the store
           // (user.email, ranking position 0), so it finds doc A only — not doc B, which resolves to
           // the same entity through user.name. That cross-arm gap is the known limitation tracked in
           // https://github.com/elastic/kibana/issues/262882.
-          await expandedFlyoutGraph.showActionsByEntity(ALICE);
-          await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
-
-          // 3 nodes: the doc A label, alice (actor), and the host it targeted.
-          await expandedFlyoutGraph.assertGraphNodesNumber(3);
+          // The origin entity's own relationships are always part of the graph (the same way
+          // `rel(platform-admin-role-supervises)` is there on open in the test above), so alice's
+          // `administers` edge to a host none of her events touch is loaded together with her events.
+          // 5 nodes: the doc A label, alice (actor), the host doc A targeted, and the Administers
+          // relationship node with its target.
+          await expandedFlyoutGraph.assertGraphNodesNumber(3 + 2);
+          await expandedFlyoutGraph.assertEntityFilterToggleIsActive(ALICE, 'actor');
+          await expandedFlyoutGraph.assertEntityFilterToggleIsActive(ALICE, 'target');
           await expandedFlyoutGraph.assertNodeExists(ALICE);
           await expandedFlyoutGraph.assertNodeExists(HOST);
           await expandedFlyoutGraph.assertNodeExists(
             'label(device.user.add)ln(euid-okta-doc-a)oe(0)oa(0)'
           );
+          await expandedFlyoutGraph.assertNodeExists(`rel(${ALICE}-administers)`);
+          await expandedFlyoutGraph.assertNodeExists(RELATIONSHIP_TARGET);
+
+          // "Show entity relationships" still works on top of the pre-fetched events. It is disabled
+          // for alice herself (the investigation entity's relationships cannot be hidden), so use the
+          // host her relationship reaches: `relationships-test-user` owns it.
+          await expandedFlyoutGraph.showEntityRelationships(RELATIONSHIP_TARGET);
+          await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
+
+          await expandedFlyoutGraph.assertGraphNodesNumber(5 + 2);
+          await expandedFlyoutGraph.assertNodeExists(OWNER);
+          await expandedFlyoutGraph.assertNodeExists(`rel(${OWNER}-owns)`);
+
+          // The events and relationships that were already loaded are untouched.
+          await expandedFlyoutGraph.assertNodeExists(ALICE);
+          await expandedFlyoutGraph.assertNodeExists(HOST);
+          await expandedFlyoutGraph.assertNodeExists(
+            'label(device.user.add)ln(euid-okta-doc-a)oe(0)oa(0)'
+          );
+          await expandedFlyoutGraph.assertNodeExists(`rel(${ALICE}-administers)`);
+          await expandedFlyoutGraph.assertEntityFilterToggleIsActive(ALICE, 'actor');
 
           // Pivoting on the host pulls in every event that targeted it, which reaches the two docs
           // alice's own filter could not: doc B (same entity, different arm) and doc C (the
@@ -487,10 +518,13 @@ const defineSuite = (
           await expandedFlyoutGraph.showActionsOnEntity(HOST);
           await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
-          // 7 rendered nodes — react-flow renders the stacking container as a node too:
-          //   3 label nodes (docs A, B, C), 3 entity nodes (alice, bob, host), 1 group container.
-          // Docs A and B stack together because they share the same actor→target pair.
-          await expandedFlyoutGraph.assertGraphNodesNumber(7);
+          // 11 rendered nodes — react-flow renders the stacking container as a node too:
+          //   7 from the events: 3 label nodes (docs A, B, C), 3 entity nodes (alice, bob, host),
+          //     1 group container. Docs A and B stack together because they share the same
+          //     actor→target pair.
+          //   4 from the relationships that stay visible while the events are expanded: alice's
+          //     Administers node and its target host, and the Owns node and owner we showed.
+          await expandedFlyoutGraph.assertGraphNodesNumber(7 + 4);
 
           // bob is now present as his own node: doc C shares alice's `user.name` but carries
           // `user.email: bob@example.com`, so the EUID ranking resolves it to a different entity.
@@ -505,6 +539,11 @@ const defineSuite = (
           await expandedFlyoutGraph.assertNodeExists(
             'label(device.user.add)ln(euid-okta-doc-c)oe(0)oa(0)'
           );
+
+          // The relationships loaded earlier survive the pivot.
+          await expandedFlyoutGraph.assertNodeExists(`rel(${ALICE}-administers)`);
+          await expandedFlyoutGraph.assertNodeExists(RELATIONSHIP_TARGET);
+          await expandedFlyoutGraph.assertNodeExists(`rel(${OWNER}-owns)`);
         });
       });
     });

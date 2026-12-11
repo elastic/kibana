@@ -224,6 +224,36 @@ describe('getEntityGraphTool', () => {
       });
     });
 
+    it("stores the entity's identity fields so the preview can find its events", async () => {
+      mockExecuteEsql.mockResolvedValueOnce({
+        columns: [
+          { name: 'entity.id', type: 'keyword' },
+          { name: 'entity.name', type: 'keyword' },
+          { name: 'entity.EngineMetadata.Type', type: 'keyword' },
+          { name: 'user.name', type: 'keyword' },
+          { name: 'host.id', type: 'keyword' },
+          { name: 'event.dataset', type: 'keyword' },
+        ],
+        values: [['user:alice@h1@local', 'alice@h1', 'user', 'alice', 'h1', 'gcp.audit']],
+      });
+      const context = createToolHandlerContext(mockRequest, mockEsClient, mockLogger);
+      (context.attachments.getAttachmentRecord as jest.Mock).mockReturnValueOnce(undefined);
+      (context.attachments.add as jest.Mock).mockResolvedValueOnce({
+        id: 'any',
+        current_version: 1,
+      });
+
+      await tool.handler({ entityType: 'user', entityId: 'user:alice@h1@local' }, context);
+
+      const [{ data }] = (context.attachments.add as jest.Mock).mock.calls[0];
+      // The identity fields plus the namespace fields (`event.dataset`); not the entity's name.
+      expect(data.sourceFields).toEqual({
+        'user.name': 'alice',
+        'host.id': 'h1',
+        'event.dataset': 'gcp.audit',
+      });
+    });
+
     it('resolves a bare id supplied from an attachment via the RLIKE prefix match', async () => {
       mockExecuteEsql
         // 1. exact id — miss
