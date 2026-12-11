@@ -8,6 +8,13 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApplicationErrorsResponse } from '../../../../common/types/errors';
+import { EXPECTED_JS_ERROR_FINGERPRINTS } from '../../../../common/js_error_fingerprint.test_helpers';
+import {
+  EXPECTED_BUG_GROUPS,
+  JS_ERROR_APP,
+  JS_ERROR_CASES_APP,
+  JS_ERROR_TIME_RANGE,
+} from '../../common/fixtures/js_error_data';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -16,10 +23,16 @@ const {
   COMMON_HEADERS,
   DIGITAL_EXPERIENCE_ONLY_ROLE,
   OTEL_APPS,
+  ERRORS_HISTOGRAM_RANGE,
   OTEL_SHOP_ERRORS,
+  errorHistogram,
   STAGING_ENVIRONMENT,
   applicationTabPath,
 } = testData;
+
+/** The Errors tab's route over another time range than `TIME_RANGE`. */
+const jsErrorsPath = (serviceName: string, start: string, end: string): string =>
+  `internal/digital_experience/applications/${encodeURIComponent(serviceName)}/errors?${new URLSearchParams({ start, end })}`;
 
 apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   apiTest.beforeAll(async ({ apiServices }) => {
@@ -39,12 +52,13 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
     });
 
     expect(response).toHaveStatusCode(200);
-    const { serviceName, errors, hasMoreErrors, environments } =
+    const { serviceName, errors, hasMoreErrors, environments, histogramRange } =
       response.body as ApplicationErrorsResponse;
     expect(serviceName).toBe(OTEL_APPS.shop);
     expect(errors).toStrictEqual(OTEL_SHOP_ERRORS);
     expect(hasMoreErrors).toBe(false);
     expect(environments).toStrictEqual(['production']);
+    expect(histogramRange).toStrictEqual(ERRORS_HISTOGRAM_RANGE);
   });
 
   apiTest(
@@ -63,6 +77,7 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: [],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
 
       const staging = await apiClient.get(
@@ -76,6 +91,7 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: ['production'],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
     }
   );
@@ -96,12 +112,13 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: [STAGING_ENVIRONMENT],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
     }
   );
 
   apiTest(
-    'groups the missing and empty stack traces of a type together',
+    'groups the missing and empty stack traces of a type and message together',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -113,13 +130,65 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
       expect(response).toHaveStatusCode(200);
       expect((response.body as ApplicationErrorsResponse).errors).toStrictEqual([
         {
+          // SHA-256 of `TypeError|x is undefined`: no frames, so the message is the group's.
+          fingerprint: '238cecaebfb522f1cbd40fcafc357ed68bb6ca8dd0cd8bd86237ba3f36947c5c',
           type: 'TypeError',
           stacktrace: null,
           message: 'x is undefined',
           count: 3,
           lastSeen: '2021-01-18T12:23:00.000Z',
+          // 12:21 and 12:22 are in the ninth bucket, 12:23 in the tenth
+          histogram: errorHistogram({ 8: 2, 9: 1 }),
         },
       ]);
+    }
+  );
+
+  apiTest(
+    'groups one bug thrown from other builds and browsers, and falls back to the message',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(
+        jsErrorsPath(JS_ERROR_APP, JS_ERROR_TIME_RANGE.rangeFrom, JS_ERROR_TIME_RANGE.rangeTo),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      // The four Chrome and Firefox errors of one bug, from two builds, are one group, whose example is the
+      // latest error; the errors without a stack trace group by their message, numbers aside.
+      expect((response.body as ApplicationErrorsResponse).errors).toStrictEqual(
+        EXPECTED_BUG_GROUPS
+      );
+    }
+  );
+
+  apiTest(
+    'gives every error the fingerprint of the rules, as Elasticsearch computes it',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(
+        jsErrorsPath(
+          JS_ERROR_CASES_APP,
+          JS_ERROR_TIME_RANGE.rangeFrom,
+          JS_ERROR_TIME_RANGE.rangeTo
+        ),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      const expectedCounts = new Map<string, number>();
+      for (const fingerprint of Object.values(EXPECTED_JS_ERROR_FINGERPRINTS)) {
+        expectedCounts.set(fingerprint, (expectedCounts.get(fingerprint) ?? 0) + 1);
+      }
+      const counts = new Map(
+        (response.body as ApplicationErrorsResponse).errors.map(({ fingerprint, count }) => [
+          fingerprint,
+          count,
+        ])
+      );
+      expect(counts).toStrictEqual(expectedCounts);
     }
   );
 

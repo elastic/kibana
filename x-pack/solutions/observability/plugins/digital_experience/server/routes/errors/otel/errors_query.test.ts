@@ -1,0 +1,123 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { LOCAL_INDICES } from '../../../../common/indices';
+import { errorsGroupsFilter, jsErrorGroupsQuery } from './errors_query';
+
+const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+
+const RANGE = {
+  indices: LOCAL_INDICES,
+  start: Date.UTC(2021, 0, 18, 12),
+  end: Date.UTC(2021, 0, 18, 13),
+};
+
+const queryOf = (filters = {}) => jsErrorGroupsQuery(filters, RANGE).toRequest().query;
+
+describe('jsErrorGroupsQuery', () => {
+  it('groups the exception events of the local OTel logs by fingerprint, most frequent first', () => {
+    const query = queryOf();
+
+    expect(query).toContain('FROM logs-*.otel-*');
+    expect(query).toContain('WHERE event_name == "exception"');
+    expect(query).toContain('BY fingerprint');
+    expect(query).toContain('SORT events DESC, last_seen DESC, fingerprint');
+    // One more than the tab lists, to tell that less frequent groups were left out.
+    expect(query).toContain('LIMIT 101');
+  });
+
+  it('drops the message lines of every stack trace, and reads the frames once per distinct outline', () => {
+    const query = queryOf();
+
+    // The first rule runs on every error, the second once per body, the others once per outline.
+    expect(query.match(/REPLACE\(`exception\.stacktrace`/g)).toHaveLength(1);
+    expect(query).toContain('EVAL stack_body = REPLACE(`exception.stacktrace`');
+    expect(query).toContain('BY `exception.type`, stack_body, no_frames_message');
+    expect(query).toContain('EVAL stack_outline = REPLACE(stack_body,');
+    expect(query).toContain('BY `exception.type`, stack_outline, no_frames_message');
+    expect(query).toContain('EVAL stack_frames = CASE(REPLACE(REPLACE(');
+    expect(query).not.toMatch(/REPLACE\(stack_body, "\(\?m\)/);
+  });
+
+  it('fingerprints the type and the frames, or the normalized message without frames', () => {
+    expect(queryOf()).toContain(
+      'EVAL fingerprint = SHA256(CONCAT(COALESCE(`exception.type`, ""), "|", CASE(stack_frames != "", stack_frames, COALESCE(no_frames_message, ""))))'
+    );
+  });
+
+  it('gives each group its latest error as its example, and never groups on the message', () => {
+    const query = queryOf();
+
+    expect(query).toContain('`exception.stacktrace` = LAST(`exception.stacktrace`, @timestamp)');
+    expect(query).toContain('type = LAST(`exception.type`, last_seen)');
+    expect(query).toContain('message = LAST(`exception.message`, last_seen)');
+    expect(query).toContain('stacktrace = LAST(`exception.stacktrace`, last_seen)');
+    expect(query).toMatch(/BY fingerprint \| SORT/);
+  });
+
+  it('buckets both date and date_nanos timestamps in epoch milliseconds', () => {
+    expect(queryOf()).toContain(
+      `bucket = TO_INTEGER(LEAST(23::LONG, GREATEST(0::LONG, (TO_LONG(TO_DATETIME(@timestamp)) - ${RANGE.start}) * 24 / 3600000)))`
+    );
+  });
+
+  it('counts the errors per bucket of the range per group, without the bucket in a key', () => {
+    const query = queryOf();
+    expect(query).toContain('bucket_0 = COUNT(*) WHERE bucket == 0');
+    expect(query).toContain('bucket_23 = COUNT(*) WHERE bucket == 23');
+    expect(query).toContain('bucket_23 = SUM(bucket_23)');
+    expect(query).not.toMatch(/BY [^|]*bucket\b/);
+  });
+
+  it('reads an attribute an index does not map as missing', () => {
+    expect(queryOf()).toMatch(/^SET unmapped_fields = "nullify";/);
+  });
+
+  it('narrows the errors to the selected filters, the page included', () => {
+    const query = queryOf({
+      browser: [{ value: 'Chrome', exclude: false }],
+      pageUrl: [{ value: '/checkout', exclude: false }],
+    });
+
+    expect(query).toContain('EVAL filter_browser = COALESCE(');
+    expect(query).toContain('filter_browser IN ("Chrome")');
+    expect(query).toContain('filter_page_url IN ("/checkout")');
+  });
+
+  it('does not narrow the errors by the URL text, as an error carries no URL', () => {
+    const query = queryOf({ pageContains: [{ value: 'checkout', exclude: false }] });
+
+    expect(query).not.toContain('checkout');
+  });
+
+  it('is unchanged without a selection', () => {
+    expect(queryOf()).not.toContain('filter_');
+  });
+});
+
+describe('errorsGroupsFilter', () => {
+  it('keeps the browser documents of the application in the range, whatever the environment', () => {
+    const filter = errorsGroupsFilter(PARAMS).bool?.filter;
+
+    expect(filter).toContainEqual({ term: { 'telemetry.sdk.language': 'webjs' } });
+    expect(filter).toContainEqual({ term: { 'service.name': 'shop' } });
+    expect(filter).toContainEqual({ match_all: {} });
+  });
+
+  it('keeps the documents of the selected environment', () => {
+    const request = errorsGroupsFilter({ ...PARAMS, environment: 'production' });
+
+    expect(JSON.stringify(request)).toContain('production');
+  });
+
+  it('keeps the documents the KQL query matches', () => {
+    const kuery = { match: { 'browser.name': 'Chrome' } };
+    const filter = errorsGroupsFilter({ ...PARAMS, kuery }).bool?.filter;
+
+    expect(filter).toContainEqual(kuery);
+  });
+});

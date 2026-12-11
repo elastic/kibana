@@ -13,13 +13,13 @@ import {
   validateEsqlQuery,
 } from '@kbn/alerting-v2-schemas';
 import { parseAlertRuleQuery } from './alert_rule_query';
+import { CRASH_FRAME_RULES } from './mobile/crash_fingerprint';
 import {
   buildAlertGroupViewUrl,
   buildAlertRuleData,
   buildAlertSessionUrl,
   buildAlertViewUrl,
   getAlertTemplateDefaults,
-  getErrorGroupId,
 } from './alert_templates';
 import {
   ALERT_GROUP_BY_FIELDS,
@@ -227,7 +227,7 @@ describe('template-specific ES|QL queries', () => {
     expect(rule.query.breach?.segment).toContain('samples >= 25 AND value > 0.08');
   });
 
-  it('builds error_group_spike using #49 identity (type + stacktrace) with optional scoping', () => {
+  it('builds error_group_spike on the fingerprint of the Errors tab, with optional scoping', () => {
     const unscoped = buildAlertRuleData({
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
@@ -236,12 +236,9 @@ describe('template-specific ES|QL queries', () => {
     expect(unscoped.query.base).toContain(
       'exception_type = COALESCE(TO_STRING(attributes.exception.type), "")'
     );
-    expect(unscoped.query.base).toContain(
-      'exception_stacktrace = COALESCE(TO_STRING(attributes.exception.stacktrace), "")'
-    );
-    expect(unscoped.query.base).toContain(
-      'error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))'
-    );
+    expect(unscoped.query.base).toContain('| EVAL error_group = SHA256(CONCAT(COALESCE(');
+    expect(unscoped.query.base).toContain('TO_STRING(`attributes.exception.stacktrace`)');
+    expect(unscoped.query.base).toContain('TO_STRING(`attributes.exception.message`)');
     expect(unscoped.grouping?.fields).toEqual(['application', 'error_group']);
     expect(unscoped.query.breach?.segment).toContain('WHERE value > 15');
 
@@ -249,19 +246,48 @@ describe('template-specific ES|QL queries', () => {
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError',
-      errorGroupId: getErrorGroupId('TypeError', ''),
+      errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
     });
     expect(scoped.query.base).toContain('exception_type == "TypeError"');
     expect(scoped.query.base).toContain(
-      '| WHERE error_group == "3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906"'
+      '| WHERE error_group == "f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa"'
     );
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
   });
 
-  it('identifies an error group by a hash, so a long stack trace stays out of the query', () => {
-    const errorGroupId = getErrorGroupId('TypeError', 'at handler (app.js:1:1)\n'.repeat(400));
-    expect(errorGroupId).toMatch(/^[0-9a-f]{64}$/);
-    expect(errorGroupId).not.toContain('app.js');
+  it('keeps scoped error alerts with long page filters valid and editable', () => {
+    const pageUrl = Array.from({ length: 10 }, (_, index) => {
+      const path = `/products/${index}/`.padEnd(320, 'x');
+      return { value: `${path}?ref=shop`, exclude: index === 9 };
+    });
+    const input = {
+      templateId: 'error_group_spike' as const,
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      errorGroupId: 'a'.repeat(64),
+      filters: { pageUrl },
+    };
+    const rule = buildAlertRuleData(input);
+    const parsed = createRuleDataSchema.safeParse(rule);
+    expect(parsed.success ? true : parsed.error.issues).toBe(true);
+    expect(rule.query.base).toContain(
+      'SHA256(filter_page_url) IN ("19cbb59f1d71b11b4f0ea3f60260490de51d983cf526ed6e33257f6ebd4e2a72"'
+    );
+    expect(rule.query.base).toContain(
+      'filter_page_url IS NULL OR NOT SHA256(filter_page_url) IN ("ffade3e5985413464c21c6a55f1cfe468c9d102989cd9a1b04f313d0e5192aef")'
+    );
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))).toMatchObject(input);
+  });
+
+  it('applies the frame rules of the Errors tab to the stack trace in the query', () => {
+    const { base } = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      threshold: 15,
+    }).query;
+    CRASH_FRAME_RULES.browserStack.forEach(({ pattern }) => {
+      expect(base).toContain(pattern.replace(/\\/g, '\\\\'));
+    });
   });
 
   it('builds traffic_drop for sessions and page_loads with 30m lookback and keep_last no_data', () => {

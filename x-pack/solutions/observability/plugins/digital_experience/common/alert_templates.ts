@@ -5,9 +5,12 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, esql } from '@elastic/esql';
+import type { ESQLAstExpression } from '@elastic/esql/types';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
+  MAX_ESQL_QUERY_LENGTH,
   MAX_NAME_LENGTH,
   noDataStrategy,
   recoveryStrategy,
@@ -16,12 +19,18 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
-import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import {
+  jsErrorFingerprint,
+  jsErrorMessageFrames,
+  jsErrorOutlineFrames,
+  jsErrorStackBody,
+  jsErrorStackOutline,
+} from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
 import {
@@ -224,9 +233,51 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
-/** The `error_group` the ES|QL computes: the hex SHA-256 of `<type>|<stack trace>`. */
-export const getErrorGroupId = (errorType: string, errorStacktrace: string): string =>
-  new Sha256().update(`${errorType}|${errorStacktrace}`, 'utf8').digest('hex');
+/** The columns of the stages the rule reads a stack trace in, as the Errors tab does. */
+const ERROR_STACK_COLUMNS = {
+  body: 'stack_body',
+  outline: 'stack_outline',
+  frames: 'stack_frames',
+  noFramesMessage: 'no_frames_message',
+} as const;
+
+const asString = (field: string) => esql.exp`TO_STRING(${esql.col(field)})`;
+
+const printed = (expression: ESQLAstExpression): string =>
+  BasicPrettyPrinter.expression(expression);
+
+/**
+ * The `error_group` of each error, as the ES|QL lines that compute it: the fingerprint the Errors
+ * tab groups JS errors by, from the fields the rule queries by their stored names. As the Errors tab
+ * does, the rules read each distinct stack trace, then each distinct outline, not every error: the
+ * errors are counted by them and `countsBy` (`counts`), and the counts are summed (`sums`) by the
+ * outlines and `group`, the columns `countsBy` names.
+ */
+const errorGroupLines = ({
+  countsBy,
+  group,
+  counts,
+  sums,
+}: {
+  countsBy: string;
+  group: readonly string[];
+  counts: string;
+  sums: string;
+}): string[] => {
+  const { body, outline, frames, noFramesMessage } = ERROR_STACK_COLUMNS;
+  const message = printed(jsErrorMessageFrames(asString(SOURCE_EXCEPTION_MESSAGE_FIELD)));
+  return [
+    `| EVAL ${body} = ${printed(jsErrorStackBody(asString(EXCEPTION_STACKTRACE_FIELD)))}`,
+    `| EVAL ${noFramesMessage} = CASE(${body} IS NULL OR ${body} == "", ${message}, NULL)`,
+    `| STATS ${counts} BY ${[countsBy, body, noFramesMessage].join(', ')}`,
+    `| EVAL ${outline} = ${printed(jsErrorStackOutline(esql.col(body)))}`,
+    `| STATS ${sums} BY ${[...group, outline, noFramesMessage].join(', ')}`,
+    `| EVAL ${frames} = ${printed(jsErrorOutlineFrames(esql.col(outline)))}`,
+    `| EVAL error_group = ${printed(
+      jsErrorFingerprint(esql.col(frames), esql.col(noFramesMessage), esql.col('exception_type'))
+    )}`,
+  ];
+};
 
 const mobileDocumentConditions = ({
   serviceName,
@@ -650,11 +701,10 @@ export const buildAlertRuleData = (
         `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_EXCEPTION)}`,
       ].join(' AND ')}`,
     ];
-    // Matches the Errors tab identity (elastic/rum-dev#49): missing and empty stack traces share one group per type.
+    // Matches the Errors tab identity (elastic/rum-dev#51): the fingerprint of the type and the frames of the stack trace.
     const errorEvals = [
       `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       `exception_type = COALESCE(TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}), "")`,
-      `exception_stacktrace = COALESCE(TO_STRING(${EXCEPTION_STACKTRACE_FIELD}), "")`,
       ...esqlFilterEvals(filters),
     ];
     const errorConditions = [
@@ -662,23 +712,43 @@ export const buildAlertRuleData = (
         ? [`exception_type == ${escapeStringValue(input.errorType)}`]
         : []),
       ...esqlDocumentConditions(filters),
-      ...esqlLogConditions(filters),
     ];
-    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
-    lines.push(
-      `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
-      // Matching the hash keeps long stack traces out of the query, which has a length limit.
+    const group = ['application', ...groupBy, 'exception_type'];
+    const sums =
+      'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions)';
+    const aggregations = [
+      ...errorGroupLines({
+        countsBy: formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy, ['exception_type']),
+        group,
+        counts: `events = COUNT(*), last_seen = MAX(@timestamp), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id)`,
+        sums,
+      }),
+      // Matching the fingerprint keeps long stack traces out of the query, which has a length limit.
       ...(input.errorGroupId !== undefined
         ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),
-      `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
-        SOURCE_SERVICE_NAME_FIELD,
-        groupBy,
-        ['error_group', 'exception_type']
-      )}`,
-      contextEval
-    );
-    baseQuery = lines.join('\n');
+      `| STATS value = SUM(events), samples = SUM(events), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions) BY ${[
+        'application',
+        ...groupBy,
+        'error_group',
+        'exception_type',
+      ].join(', ')}`,
+      contextEval,
+    ];
+    const queryWithPages = (pageConditions: string[]) => {
+      const query = [...lines];
+      appendGroupEvalAndWhere(query, groupBy, browserGroupExpr, errorEvals, [
+        ...errorConditions,
+        ...pageConditions,
+      ]);
+      return [...query, ...aggregations].join('\n');
+    };
+    baseQuery = queryWithPages(esqlLogConditions(filters));
+    // Keep the original pages in view_url for links and editing. Hash only the duplicate WHERE
+    // values when the literal query won't fit, avoiding a per-event hash on ordinary rules.
+    if (baseQuery.length > MAX_ESQL_QUERY_LENGTH && filters.pageUrl?.length) {
+      baseQuery = queryWithPages(esqlLogConditions(filters, { hashPageUrls: true }));
+    }
     breachSegment = `WHERE value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     groupingFields = ['application', ...groupBy, 'error_group'];
     description = input.errorType

@@ -23,10 +23,18 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { LAST_SEEN_LABEL, OCCURRENCES_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../labels';
 
 const NO_STACKTRACE_TITLE = i18n.translate('xpack.digitalExperience.errors.flyout.noStacktrace', {
-  defaultMessage: 'These errors have no stack trace',
+  defaultMessage: 'These errors have no stack trace, so they are grouped by type and message',
 });
 
-/** The stack trace of an error group, or its message under a note when it has none. */
+const LATEST_STACKTRACE_TITLE = i18n.translate(
+  'xpack.digitalExperience.errors.flyout.latestStacktrace',
+  { defaultMessage: 'Latest stack trace' }
+);
+
+/**
+ * The latest stack trace of an error group, as the example of the group, or its latest message under
+ * a note when it has none.
+ */
 function ErrorStacktrace({ type, message, stacktrace }: JsErrorGroup) {
   if (stacktrace === null) {
     return (
@@ -37,17 +45,23 @@ function ErrorStacktrace({ type, message, stacktrace }: JsErrorGroup) {
   }
   // `PlaintextStacktrace` takes no `data-test-subj`.
   return (
-    <div data-test-subj="digitalExperienceErrorStacktrace">
-      <PlaintextStacktrace
-        type={type ?? undefined}
-        message={message ?? undefined}
-        stacktrace={stacktrace}
-      />
-    </div>
+    <>
+      <EuiTitle size="xs">
+        <h3>{LATEST_STACKTRACE_TITLE}</h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      <div data-test-subj="digitalExperienceErrorStacktrace">
+        <PlaintextStacktrace
+          type={type ?? undefined}
+          message={message ?? undefined}
+          stacktrace={stacktrace}
+        />
+      </div>
+    </>
   );
 }
 
-/** One error group: its counts and its stack trace. */
+/** One error group: its counts and its latest stack trace. */
 export function JsErrorFlyout({ error, onClose }: { error: JsErrorGroup; onClose: () => void }) {
   const { formatNumber, formatDate } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceJsErrorFlyoutTitle' });

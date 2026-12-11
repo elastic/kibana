@@ -28,7 +28,8 @@ export interface CreateAlertPrefill {
   metric?: TrafficDropMetric;
   freezeKind?: MobileFreezeKind;
   errorType?: string;
-  errorStacktrace?: string;
+  /** The fingerprint of the error group, as the Errors tab lists it. */
+  errorGroupId?: string;
   environment?: string;
   osName?: string;
   release?: string;
