@@ -69,6 +69,9 @@ function makeSecurity(hasAllRequested: boolean, missingPrivileges: string[] = []
         api: {
           get: (name: string) => `api:${name}`,
         },
+        ui: {
+          get: (...parts: string[]) => `ui:${parts.join('/')}`,
+        },
       },
       checkPrivilegesWithRequest: jest.fn().mockReturnValue({
         atSpaces: jest.fn().mockResolvedValue({
@@ -78,6 +81,20 @@ function makeSecurity(hasAllRequested: boolean, missingPrivileges: string[] = []
       }),
     },
   };
+}
+
+// Security whose checks succeed only when every requested action is within `granted`.
+function makeSecurityGranting(granted: string[]) {
+  const security = makeSecurity(true);
+  security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
+    atSpaces: jest
+      .fn()
+      .mockImplementation(async (_spaces: string[], req: { kibana: string[] }) => ({
+        hasAllRequested: req.kibana.every((a) => granted.includes(a)),
+        privileges: { kibana: [] },
+      })),
+  });
+  return security;
 }
 
 function makeSavedObjectsClient(
@@ -245,13 +262,15 @@ describe('parsePackageAndCollectSignals — signal collection parity with collec
 describe('buildRequiredActions', () => {
   const security = makeSecurity(true);
 
-  it('returns rules-all for security_rule type', () => {
+  it('accepts Security write access through the current or the legacy feature for security_rule', () => {
     const signals = {
       gatedTypesFound: new Set<KibanaAssetType>([KibanaAssetType.securityRule]),
       hasMlSecurityRules: false,
     };
 
-    expect(buildRequiredActions(signals, security as any)).toContain('api:rules-all');
+    const { all, anyOf } = buildRequiredActions(signals, security as any);
+    expect(anyOf).toEqual(['ui:siemV2/crud', 'ui:siem/crud']);
+    expect(all).toEqual([]);
   });
 
   it('adds ml:canCreateJob when hasMlSecurityRules is true', () => {
@@ -260,9 +279,9 @@ describe('buildRequiredActions', () => {
       hasMlSecurityRules: true,
     };
 
-    const actions = buildRequiredActions(signals, security as any);
-    expect(actions).toContain('api:rules-all');
-    expect(actions).toContain('api:ml:canCreateJob');
+    const { all, anyOf } = buildRequiredActions(signals, security as any);
+    expect(anyOf).toEqual(['ui:siemV2/crud', 'ui:siem/crud']);
+    expect(all).toContain('api:ml:canCreateJob');
   });
 
   it('does not add ml:canCreateJob for non-ML security_rule', () => {
@@ -271,18 +290,18 @@ describe('buildRequiredActions', () => {
       hasMlSecurityRules: false,
     };
 
-    const actions = buildRequiredActions(signals, security as any);
-    expect(actions).toContain('api:rules-all');
-    expect(actions).not.toContain('api:ml:canCreateJob');
+    expect(buildRequiredActions(signals, security as any).all).not.toContain('api:ml:canCreateJob');
   });
 
-  it('returns elasticAssistant for security_ai_prompt', () => {
+  it('returns elasticAssistant for security_ai_prompt without an any-of requirement', () => {
     const signals = {
       gatedTypesFound: new Set<KibanaAssetType>([KibanaAssetType.securityAIPrompt]),
       hasMlSecurityRules: false,
     };
 
-    expect(buildRequiredActions(signals, security as any)).toContain('api:elasticAssistant');
+    const { all, anyOf } = buildRequiredActions(signals, security as any);
+    expect(all).toContain('api:elasticAssistant');
+    expect(anyOf).toEqual([]);
   });
 
   it('accumulates actions for both gated types', () => {
@@ -294,10 +313,10 @@ describe('buildRequiredActions', () => {
       hasMlSecurityRules: true,
     };
 
-    const actions = buildRequiredActions(signals, security as any);
-    expect(actions).toContain('api:rules-all');
-    expect(actions).toContain('api:elasticAssistant');
-    expect(actions).toContain('api:ml:canCreateJob');
+    const { all, anyOf } = buildRequiredActions(signals, security as any);
+    expect(anyOf).toEqual(['ui:siemV2/crud', 'ui:siem/crud']);
+    expect(all).toContain('api:elasticAssistant');
+    expect(all).toContain('api:ml:canCreateJob');
   });
 });
 
@@ -325,7 +344,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
   });
 
-  it('checks rules-all for non-ML security_rule package', async () => {
+  it('checks Security write access (v2 or legacy v1) for non-ML security_rule package', async () => {
     const security = makeSecurity(true);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
@@ -344,7 +363,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
-      expect.objectContaining({ kibana: expect.arrayContaining(['api:rules-all']) })
+      expect.objectContaining({ kibana: expect.arrayContaining(['ui:siemV2/crud']) })
     );
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
@@ -352,7 +371,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     );
   });
 
-  it('checks rules-all + ml:canCreateJob for ML security_rule package', async () => {
+  it('checks Security write access (v2 or legacy v1) + ml:canCreateJob for ML security_rule package', async () => {
     const security = makeSecurity(true);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
@@ -372,7 +391,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
   });
@@ -396,8 +415,8 @@ describe('checkUploadPackageAssetPrivileges', () => {
     ).rejects.toThrow(FleetUnauthorizedError);
   });
 
-  it('throws FleetUnauthorizedError when caller lacks rules-all for security_rule package', async () => {
-    const security = makeSecurity(false, ['api:rules-all']);
+  it('throws FleetUnauthorizedError when caller lacks Security write access for security_rule package', async () => {
+    const security = makeSecurity(false, ['ui:siemV2/crud']);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
     await expect(
@@ -459,12 +478,139 @@ describe('checkUploadPackageAssetPrivileges', () => {
       [mockSpaceId],
       expect.objectContaining({
         kibana: expect.arrayContaining([
-          'api:rules-all',
+          'ui:siemV2/crud',
           'api:ml:canCreateJob',
           'api:elasticAssistant',
         ]),
       })
     );
+  });
+
+  describe('security_rule write access via the current or the legacy Security feature', () => {
+    const ruleUpload = (installation?: any) => ({
+      request: mockRequest,
+      archiveSignals: {
+        gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+        hasMlSecurityRules: false,
+      },
+      spaceId: mockSpaceId,
+      pkgName: 'mypackage',
+      installation,
+      savedObjectsClient: mockSavedObjectsClient,
+    });
+
+    it('allows a caller with write access through the current feature only', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(
+        makeSecurityGranting(['ui:siemV2/crud'])
+      );
+
+      await expect(checkUploadPackageAssetPrivileges(ruleUpload())).resolves.toBeDefined();
+    });
+
+    it('allows a caller with write access through the legacy feature only', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(
+        makeSecurityGranting(['ui:siem/crud'])
+      );
+
+      await expect(checkUploadPackageAssetPrivileges(ruleUpload())).resolves.toBeDefined();
+    });
+
+    it('rejects a caller with neither write capability (e.g. read-only or Fleet-only)', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(makeSecurityGranting([]));
+
+      await expect(checkUploadPackageAssetPrivileges(ruleUpload())).rejects.toThrow(
+        FleetUnauthorizedError
+      );
+    });
+
+    it('names the missing Security write access and the Space in the error message', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(makeSecurityGranting([]));
+
+      await expect(checkUploadPackageAssetPrivileges(ruleUpload())).rejects.toThrow(
+        /Insufficient privileges to upload this package\. Required in space\(s\) \[default\]: Security write access/
+      );
+    });
+
+    it('names ml:canCreateJob when it is the missing privilege', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(
+        makeSecurityGranting(['ui:siemV2/crud'])
+      );
+
+      await expect(
+        checkUploadPackageAssetPrivileges({
+          ...ruleUpload(),
+          archiveSignals: {
+            gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+            hasMlSecurityRules: true,
+          },
+        })
+      ).rejects.toThrow(/ml:canCreateJob/);
+    });
+
+    it('still requires ml:canCreateJob for ML rules even when write access is granted', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(
+        makeSecurityGranting(['ui:siemV2/crud'])
+      );
+
+      await expect(
+        checkUploadPackageAssetPrivileges({
+          ...ruleUpload(),
+          archiveSignals: {
+            gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+            hasMlSecurityRules: true,
+          },
+        })
+      ).rejects.toThrow(FleetUnauthorizedError);
+    });
+
+    it('evaluates the either/or requirement per Space (v2 in one Space, v1 in another)', async () => {
+      const security = makeSecurity(true);
+      // Granted through different features depending on the Space being checked.
+      security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
+        atSpaces: jest
+          .fn()
+          .mockImplementation(async (spaces: string[], req: { kibana: string[] }) => ({
+            hasAllRequested:
+              (spaces[0] === mockSpaceId && req.kibana.includes('ui:siemV2/crud')) ||
+              (spaces[0] === 'space-a' && req.kibana.includes('ui:siem/crud')),
+            privileges: { kibana: [] },
+          })),
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const installation = {
+        attributes: {
+          installed_kibana_space_id: mockSpaceId,
+          additional_spaces_installed_kibana: { 'space-a': [] },
+        },
+      } as any;
+
+      await expect(
+        checkUploadPackageAssetPrivileges(ruleUpload(installation))
+      ).resolves.toBeDefined();
+    });
+
+    it('rejects when a destination Space has no write capability even if another Space does', async () => {
+      const security = makeSecurity(true);
+      security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
+        atSpaces: jest.fn().mockImplementation(async (spaces: string[]) => ({
+          hasAllRequested: spaces[0] === mockSpaceId,
+          privileges: { kibana: [] },
+        })),
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const installation = {
+        attributes: {
+          installed_kibana_space_id: mockSpaceId,
+          additional_spaces_installed_kibana: { 'space-a': [] },
+        },
+      } as any;
+
+      await expect(checkUploadPackageAssetPrivileges(ruleUpload(installation))).rejects.toThrow(
+        FleetUnauthorizedError
+      );
+    });
   });
 
   it('throws FleetUnauthorizedError when security plugin is unavailable (fail closed)', async () => {
@@ -508,11 +654,14 @@ describe('checkUploadPackageAssetPrivileges', () => {
       savedObjectsClient: mockSavedObjectsClient,
     });
 
+    // The "v2 or legacy v1" requirement is evaluated separately for each destination Space.
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
-    expect(atSpaces).toHaveBeenCalledWith(
-      expect.arrayContaining([mockSpaceId, 'space-a', 'space-b']),
-      expect.objectContaining({ kibana: expect.arrayContaining(['api:rules-all']) })
-    );
+    for (const space of [mockSpaceId, 'space-a', 'space-b']) {
+      expect(atSpaces).toHaveBeenCalledWith(
+        [space],
+        expect.objectContaining({ kibana: expect.arrayContaining(['ui:siemV2/crud']) })
+      );
+    }
   });
 
   it('checks only the request space when uploading from an additional (non-primary) space', async () => {
@@ -624,13 +773,13 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
-      expect.objectContaining({ kibana: expect.arrayContaining(['api:rules-all']) })
+      expect.objectContaining({ kibana: expect.arrayContaining(['ui:siemV2/crud']) })
     );
     expect(result).toEqual([mockSpaceId]);
   });
 
   it('throws FleetUnauthorizedError when caller lacks privileges to remove gated types', async () => {
-    const security = makeSecurity(false, ['api:rules-all']);
+    const security = makeSecurity(false, ['ui:siemV2/crud']);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
     const installation = {
@@ -707,12 +856,12 @@ describe('checkUploadPackageAssetPrivileges', () => {
       savedObjectsClient: mockSavedObjectsClient,
     });
 
-    // Must detect the security-rule in installed_kibana and require rules-all.
+    // Must detect the security-rule in installed_kibana and require Security write access.
     expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalled();
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
     expect(atSpaces).toHaveBeenCalledWith(
       ['request-space'],
-      expect.objectContaining({ kibana: expect.arrayContaining(['api:rules-all']) })
+      expect.objectContaining({ kibana: expect.arrayContaining(['ui:siemV2/crud']) })
     );
     expect(result).toEqual(['request-space']);
   });
@@ -756,7 +905,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     // Regression: installed_kibana (primary Space) has no security_rule, but
     // additional_spaces_installed_kibana['space-a'] does. A primary-space benign
     // upload fans out to space-a and cleanUpUnusedKibanaAssetsStep would delete
-    // the security-rule SO there. Preflight must detect this and require rules-all.
+    // the security-rule SO there. Preflight must detect this and require Security write access.
     const security = makeSecurity(true);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
     (appContextService.getInternalUserSOClientForSpaceId as jest.Mock).mockReturnValue(
@@ -784,10 +933,10 @@ describe('checkUploadPackageAssetPrivileges', () => {
 
     expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalled();
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
-    // Per-space: only space-a has gated types; primary space (benign) needs no rules-all check.
+    // Per-space: only space-a has gated types; primary space (benign) needs no Security write access check.
     expect(atSpaces).toHaveBeenCalledWith(
       ['space-a'],
-      expect.objectContaining({ kibana: expect.arrayContaining(['api:rules-all']) })
+      expect.objectContaining({ kibana: expect.arrayContaining(['ui:siemV2/crud']) })
     );
     expect(atSpaces).not.toHaveBeenCalledWith(
       expect.arrayContaining([mockSpaceId]),
@@ -798,9 +947,9 @@ describe('checkUploadPackageAssetPrivileges', () => {
 
   it('checks each Space against only its own gated types, not the global union across Spaces', async () => {
     // space-a has an existing security_rule, space-b has an existing security_ai_prompt.
-    // Archive is benign. The global-union approach would require rules-all + elasticAssistant
+    // Archive is benign. The global-union approach would require Security write access + elasticAssistant
     // in both spaces, rejecting a caller who has each privilege in only its own Space.
-    // Per-space: space-a needs only rules-all, space-b needs only elasticAssistant.
+    // Per-space: space-a needs only Security write access, space-b needs only elasticAssistant.
     const security = makeSecurity(true);
     (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
     (appContextService.getInternalUserSOClientForSpaceId as jest.Mock).mockReturnValue(
@@ -832,7 +981,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledTimes(2);
     expect(atSpaces).toHaveBeenCalledWith(
       ['space-a'],
-      expect.objectContaining({ kibana: ['api:rules-all'] })
+      expect.objectContaining({ kibana: ['ui:siemV2/crud'] })
     );
     expect(atSpaces).toHaveBeenCalledWith(
       ['space-b'],
@@ -867,7 +1016,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
   });
 
-  it('checks rules-all + ml:canCreateJob when existing installed rule is ML type but archive is benign (ML-to-benign upgrade)', async () => {
+  it('checks Security write access (v2 or legacy v1) + ml:canCreateJob when existing installed rule is ML type but archive is benign (ML-to-benign upgrade)', async () => {
     // Regression: archive contains only a dashboard (hasMlSecurityRules=false) but the
     // currently installed security-rule SO has attributes.type === 'machine_learning'.
     // cleanUpUnusedKibanaAssetsStep will delete the ML rule via the internal client.
@@ -908,7 +1057,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
     expect(result).toEqual([mockSpaceId]);
@@ -942,13 +1091,13 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
     expect(result).toEqual([mockSpaceId]);
   });
 
-  it('checks rules-all + ml:canCreateJob when an additional Space has an existing ML rule but archive is benign', async () => {
+  it('checks Security write access (v2 or legacy v1) + ml:canCreateJob when an additional Space has an existing ML rule but archive is benign', async () => {
     // Regression: additional_spaces_installed_kibana['space-a'] has a security-rule SO whose
     // attributes.type === 'machine_learning'. The archive is benign (no security rules).
     // Without per-space SO reads, the ML subtype is not detected and ml:canCreateJob is omitted.
@@ -985,7 +1134,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       ['space-a'],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
     expect(result).toEqual(expect.arrayContaining([mockSpaceId, 'space-a']));
@@ -1022,7 +1171,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       ['space-a'],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
     expect(result).toEqual(expect.arrayContaining([mockSpaceId, 'space-a']));
@@ -1064,7 +1213,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
   });
@@ -1098,10 +1247,10 @@ describe('checkUploadPackageAssetPrivileges', () => {
     });
 
     const atSpaces = security.authz.checkPrivilegesWithRequest.mock.results[0].value.atSpaces;
-    // rules-all required (security_rule in archive), but NOT ml:canCreateJob (rule is new, not ML).
+    // Security write access required (security_rule in archive), but NOT ml:canCreateJob (rule is new, not ML).
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
-      expect.objectContaining({ kibana: ['api:rules-all'] })
+      expect.objectContaining({ kibana: ['ui:siemV2/crud'] })
     );
   });
 
@@ -1139,7 +1288,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       [mockSpaceId],
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
   });
@@ -1188,7 +1337,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     expect(atSpaces).toHaveBeenCalledWith(
       expect.arrayContaining(['space-a']),
       expect.objectContaining({
-        kibana: expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob']),
+        kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
   });

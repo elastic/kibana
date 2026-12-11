@@ -29,7 +29,9 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
       ...baseFleetApiConfig.get('kbnTestServer'),
       serverArgs,
     },
-    testFiles: [require.resolve('./apis/epm_upload_space_awareness/upload_preflight_authz_multi_space')],
+    testFiles: [
+      require.resolve('./apis/epm_upload_space_awareness/upload_preflight_authz_multi_space'),
+    ],
     junit: {
       reportName: 'X-Pack EPM Upload Space Awareness API Integration Tests',
     },

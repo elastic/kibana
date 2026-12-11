@@ -207,6 +207,45 @@ export const testUsers: {
     username: 'fleet_all_int_all_siem_all',
     password: 'changeme',
   },
+  // Security write access through sub-feature-aware `minimal_all` (no sub-feature privileges).
+  fleet_all_int_all_siem_minimal_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['minimal_all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_minimal_all',
+    password: 'changeme',
+  },
+  // Security write access through the deprecated legacy `siem` feature.
+  fleet_all_int_all_siem_legacy_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siem: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_legacy_all',
+    password: 'changeme',
+  },
+  // Read-only Security access: must not be allowed to upload security rules.
+  fleet_all_int_all_siem_read: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['read'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_read',
+    password: 'changeme',
+  },
   fleet_all_int_all_assistant_all: {
     permissions: {
       feature: {

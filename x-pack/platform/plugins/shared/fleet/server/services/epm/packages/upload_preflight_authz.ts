@@ -18,14 +18,28 @@ import { getPathParts, traverseArchiveEntries } from '../archive';
 import { filterAssetPathForParseAndVerifyArchive, parseAndVerifyArchive } from '../archive/parse';
 import { PACKAGES_TO_INSTALL_WITH_STREAMING } from './streaming_packages';
 
-// Single source of truth: asset type → required Kibana API privileges.
-// GATED_ASSET_TYPES is derived from the keys so the two stay in sync structurally.
+// Single source of truth: asset type → required Kibana API privileges (all of them).
+// GATED_ASSET_TYPES is derived from the keys of both maps so they stay in sync structurally.
 const GATED_TYPE_REQUIRED_PRIVILEGES: Partial<Record<KibanaAssetType, readonly string[]>> = {
-  [KibanaAssetType.securityRule]: ['rules-all'],
   [KibanaAssetType.securityAIPrompt]: ['elasticAssistant'],
 };
 
-const GATED_ASSET_TYPES = new Set(Object.keys(GATED_TYPE_REQUIRED_PRIVILEGES) as KibanaAssetType[]);
+// Security rules: 8.19 has no dedicated rules privilege, so the caller must have write access to
+// the Security feature. That write access can come from the current feature (`siemV2`) or from the
+// deprecated legacy feature (`siem`), so the requirement is satisfied by ANY of these UI
+// capabilities (`crud` is granted by `all` and `minimal_all`, never by `read`).
+const SECURITY_RULE_WRITE_UI_ALTERNATIVES: ReadonlyArray<readonly [string, string]> = [
+  ['siemV2', 'crud'],
+  ['siem', 'crud'],
+];
+
+const SECURITY_RULE_WRITE_DESCRIPTION =
+  'Security write access (the "all" or "minimal_all" privilege of the Security feature, or the "all" privilege of the legacy Security feature)';
+
+const GATED_ASSET_TYPES = new Set([
+  ...(Object.keys(GATED_TYPE_REQUIRED_PRIVILEGES) as KibanaAssetType[]),
+  KibanaAssetType.securityRule,
+]);
 
 // Maps SO types stored in installed_kibana refs back to KibanaAssetType for privilege decisions.
 const SO_TYPE_TO_ASSET_TYPE = new Map<KibanaSavedObjectType, KibanaAssetType>([
@@ -126,10 +140,19 @@ export async function parsePackageAndCollectSignals(
   };
 }
 
+export interface RequiredActions {
+  // Every action in this list must be granted.
+  all: string[];
+  // When non-empty, at least one of these actions must also be granted.
+  anyOf: string[];
+  // Human-readable list of what the caller needs, used in the 403 message.
+  descriptions: string[];
+}
+
 export function buildRequiredActions(
   signals: ArchiveSignals,
   security: SecurityPluginStart
-): string[] {
+): RequiredActions {
   const privilegeNames = new Set<string>();
 
   for (const assetType of signals.gatedTypesFound) {
@@ -143,7 +166,30 @@ export function buildRequiredActions(
     privilegeNames.add('ml:canCreateJob');
   }
 
-  return [...privilegeNames].map((name) => security.authz.actions.api.get(name));
+  const anyOf = signals.gatedTypesFound.has(KibanaAssetType.securityRule)
+    ? SECURITY_RULE_WRITE_UI_ALTERNATIVES.map(([featureId, capability]) =>
+        security.authz.actions.ui.get(featureId, capability)
+      )
+    : [];
+
+  const descriptions = [
+    ...(anyOf.length > 0 ? [SECURITY_RULE_WRITE_DESCRIPTION] : []),
+    ...privilegeNames,
+  ];
+
+  return {
+    all: [...privilegeNames].map((name) => security.authz.actions.api.get(name)),
+    anyOf,
+    descriptions,
+  };
+}
+
+function insufficientPrivilegesError(spaces: string[], required: RequiredActions) {
+  return new FleetUnauthorizedError(
+    `Insufficient privileges to upload this package. Required in space(s) [${spaces.join(
+      ', '
+    )}]: ${required.descriptions.join(', ')}`
+  );
 }
 
 export interface CheckUploadPackageAssetPrivilegesOptions {
@@ -277,28 +323,49 @@ export async function checkUploadPackageAssetPrivileges({
 
   // Group spaces with identical required action sets to minimise security API calls.
   // Spaces that need no privileged writes are pre-authorised and skipped.
-  const actionGroupMap = new Map<string, { spaces: string[]; actions: string[] }>();
+  const actionGroupMap = new Map<string, { spaces: string[]; required: RequiredActions }>();
   for (const [space, { types, hasMlRules }] of spaceData) {
-    const actions = buildRequiredActions(
+    const required = buildRequiredActions(
       { gatedTypesFound: types, hasMlSecurityRules: hasMlRules },
       security
     );
-    if (actions.length === 0) continue;
-    const key = [...actions].sort().join('\0');
+    if (required.all.length === 0 && required.anyOf.length === 0) continue;
+    const key = `${[...required.all].sort().join('\0')}\u0001${[...required.anyOf].sort().join('\0')}`;
     const group = actionGroupMap.get(key);
     if (group) {
       group.spaces.push(space);
     } else {
-      actionGroupMap.set(key, { spaces: [space], actions });
+      actionGroupMap.set(key, { spaces: [space], required });
     }
   }
 
-  for (const { spaces, actions } of actionGroupMap.values()) {
-    const checkResult = await security.authz
-      .checkPrivilegesWithRequest(request)
-      .atSpaces(spaces, { kibana: actions });
-    if (!checkResult.hasAllRequested) {
-      throw new FleetUnauthorizedError('Insufficient privileges to upload this package');
+  for (const { spaces, required } of actionGroupMap.values()) {
+    if (required.anyOf.length === 0) {
+      const checkResult = await security.authz
+        .checkPrivilegesWithRequest(request)
+        .atSpaces(spaces, { kibana: required.all });
+      if (!checkResult.hasAllRequested) {
+        throw insufficientPrivilegesError(spaces, required);
+      }
+      continue;
+    }
+
+    // "Any of" requirement: evaluated per Space, so that a caller who holds the privilege through
+    // different alternatives in different Spaces is still authorised in each of them.
+    for (const space of spaces) {
+      let authorized = false;
+      for (const alternative of required.anyOf) {
+        const checkResult = await security.authz
+          .checkPrivilegesWithRequest(request)
+          .atSpaces([space], { kibana: [...required.all, alternative] });
+        if (checkResult.hasAllRequested) {
+          authorized = true;
+          break;
+        }
+      }
+      if (!authorized) {
+        throw insufficientPrivilegesError([space], required);
+      }
     }
   }
 

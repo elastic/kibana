@@ -131,11 +131,11 @@ export default function (providerContext: FtrProviderContext) {
         });
       });
 
-      it('rejects upload when caller lacks rules-all in destination additional Space — 403', async () => {
+      it('rejects upload when caller lacks Security write access in destination additional Space — 403', async () => {
         const buf = buildPackageZipWithAssetType('security_rule', securityRuleAsset);
 
         // fleet_all_int_all_siem_default_only has siemV2:all scoped to [default] only,
-        // so it lacks rules-all in the extra Space where the existing rule ref lives.
+        // so it lacks Security write access in the extra Space where the existing rule ref lives.
         await supertestWithoutAuth
           .post('/api/fleet/epm/packages')
           .auth(
@@ -148,7 +148,7 @@ export default function (providerContext: FtrProviderContext) {
           .expect(403);
       });
 
-      it('allows upload when caller has rules-all in all destination Spaces — 200', async () => {
+      it('allows upload when caller has Security write access in all destination Spaces — 200', async () => {
         const buf = buildPackageZipWithAssetType('security_rule', securityRuleAsset);
 
         // fleet_all_int_all_siem_all has siemV2:all in spaces: ['*'] — covers the extra Space too.

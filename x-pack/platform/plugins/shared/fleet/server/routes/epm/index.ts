@@ -344,10 +344,10 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
 
 Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
 
-The following asset types require the corresponding Kibana API privilege:
+The following asset types require the corresponding Kibana privileges:
 
-- \`security_rule\`: \`rules-all\`
-- \`security_rule\` with type \`machine_learning\`: \`rules-all\` and \`ml:canCreateJob\`
+- \`security_rule\`: write access to the Security feature (the \`all\` or \`minimal_all\` privilege level, granted through the current Security feature or the deprecated legacy one)
+- \`security_rule\` with type \`machine_learning\`: the same Security write access and \`ml:canCreateJob\`
 - \`security_ai_prompt\`: \`elasticAssistant\`
 
 If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).`,

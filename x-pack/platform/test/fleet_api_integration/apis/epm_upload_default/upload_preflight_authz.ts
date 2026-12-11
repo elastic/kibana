@@ -173,6 +173,44 @@ export default function (providerContext: FtrProviderContext) {
         .expect(200);
     });
 
+    describe('security_rule upload with each flavour of Security access', () => {
+      const securityRuleAsset = {
+        id: 'test-rule-id',
+        type: 'security-rule',
+        attributes: {
+          rule_id: 'test-rule-access',
+          name: 'Test Rule',
+          type: 'query',
+          query: 'event.action: *',
+          language: 'kuery',
+          enabled: false,
+          risk_score: 50,
+          severity: 'medium',
+          version: 1,
+        },
+      };
+
+      const upload = (user: keyof typeof testUsers) =>
+        supertestWithoutAuth
+          .post(`/api/fleet/epm/packages`)
+          .auth(testUsers[user].username, testUsers[user].password)
+          .set('kbn-xsrf', 'xxxx')
+          .type('application/zip')
+          .send(buildPackageZipWithAssetType('security_rule', securityRuleAsset));
+
+      it('allows upload for user with Fleet + SIEM minimal_all — 200', async () => {
+        await upload('fleet_all_int_all_siem_minimal_all').expect(200);
+      });
+
+      it('allows upload for user with Fleet + legacy SIEM all — 200', async () => {
+        await upload('fleet_all_int_all_siem_legacy_all').expect(200);
+      });
+
+      it('rejects upload for user with Fleet + SIEM read only — 403', async () => {
+        await upload('fleet_all_int_all_siem_read').expect(403);
+      });
+    });
+
     it('allows upload of package with security_ai_prompt asset for user with Fleet + elasticAssistant — 200', async () => {
       const aiPromptAsset = {
         id: 'test-prompt-id-ok',
@@ -223,7 +261,7 @@ export default function (providerContext: FtrProviderContext) {
         .expect(200);
     });
 
-    it('rejects upload of ML security_rule for rules-only user (missing ml:canCreateJob) — 403', async () => {
+    it('rejects upload of ML security_rule for SIEM-only user (missing ml:canCreateJob) — 403', async () => {
       const mlRuleAsset = {
         id: 'test-ml-rule-id-deny',
         type: 'security-rule',
@@ -241,7 +279,7 @@ export default function (providerContext: FtrProviderContext) {
       };
       const buf = buildPackageZipWithAssetType('security_rule', mlRuleAsset);
 
-      // fleet_all_int_all_siem_all has rules-all (via siemV2:all) but not ml:canCreateJob
+      // fleet_all_int_all_siem_all has Security write access (via siemV2:all) but not ml:canCreateJob
       await supertestWithoutAuth
         .post(`/api/fleet/epm/packages`)
         .auth(
