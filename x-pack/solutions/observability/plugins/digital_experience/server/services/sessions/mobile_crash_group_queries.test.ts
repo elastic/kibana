@@ -32,7 +32,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
 
   it('keeps the crashes and the freezes, dated by when the crash happened', () => {
     expect(query).toContain(
-      'WHERE _index LIKE "*logs-*.otel-*" AND ((event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")))'
+      'WHERE (_index LIKE "logs-*.otel-*" OR _index LIKE ".ds-logs-*.otel-*") AND ((event_name IN ("app.crash", "crash")) OR (TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")))'
     );
     expect(query).toContain(
       'crash_time = CASE(event_name IN ("app.crash", "crash"), LEAST(@timestamp'
@@ -74,7 +74,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
   // As the session summaries do, so the network and country filters keep a session and its crashes alike
   it("takes the network and country of each group's session, last seen on its records before the crashes", () => {
     const sessionStats = query.indexOf('| INLINE STATS');
-    const crashesOnly = query.indexOf('| WHERE _index LIKE "*logs-*.otel-*"');
+    const crashesOnly = query.indexOf('| WHERE (_index LIKE "logs-*.otel-*"');
 
     expect(query).toContain(
       'EVAL attribute_rank = CASE(COALESCE(event_name IN ("app.crash", "crash"), FALSE), @timestamp - 100 years, @timestamp)'

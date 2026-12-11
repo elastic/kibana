@@ -8,7 +8,7 @@
 import { esql } from '@elastic/esql';
 import { pick } from 'lodash';
 import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
-import { CRASH_EVENTS, OTEL_LOGS_INDEX, resourceAttributeField } from '../../../common/otel_data';
+import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
 import {
   isIosReport,
@@ -34,6 +34,7 @@ import {
 import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
   MOBILE_SESSION_ATTRIBUTE_GROUPS,
+  isOtelLogIndex,
   mobileSessionEventsWithIndex,
   sessionIdVariants,
 } from './mobile_summary_queries';
@@ -101,10 +102,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       )} BY ${SOURCE_SERVICE_NAME_FIELD}, ${SESSION_KEY}`
     )
     .pipe(`EVAL ${SESSION_EVALS.join(', ')}`)
-    .pipe`WHERE ${esql.col('_index')} LIKE ${`*${OTEL_LOGS_INDEX}`} AND (${inValues(
-    'eventName',
-    CRASH_EVENTS
-  )} OR ${isFreeze()})`
+    .pipe`WHERE (${isOtelLogIndex()}) AND (${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()})`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(
     CRASH_TIME
   )}, @timestamp),

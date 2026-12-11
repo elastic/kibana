@@ -8,6 +8,7 @@
 import { castArray, compact, sortBy, uniq } from 'lodash';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { isMobilePlatform } from '../../../common/application_source';
+import { codePointLength } from '../../../common/filter_lengths';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePlatform } from '../../../common/types/applications';
 import { MAX_ENVIRONMENTS, MAX_ENVIRONMENT_LENGTH, MAX_RELEASE_LENGTH } from '../constants';
@@ -36,7 +37,7 @@ const accepted = (values: Array<string | null>, maxLength: number): string[] =>
 
 /** A release the routes accept as a filter, or `null`. */
 export const toRelease = (release: string | null | undefined): string | null =>
-  accepted([release ?? null], MAX_RELEASE_LENGTH)[0] ?? null;
+  release && codePointLength(release) <= MAX_RELEASE_LENGTH ? release : null;
 
 /**
  * "Not defined" as the KPI filters (`withEnvironment`, `environmentNotDefinedFilter`) apply it:

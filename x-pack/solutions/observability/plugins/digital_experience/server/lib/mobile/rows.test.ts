@@ -15,6 +15,7 @@ describe('toRelease', () => {
   it('keeps a release up to the length the KPI route accepts', () => {
     expect(toRelease('2.10.0')).toBe('2.10.0');
     expect(toRelease('x'.repeat(1024))).toBe('x'.repeat(1024));
+    expect(toRelease(`${'x'.repeat(1023)}😀`)).toBe(`${'x'.repeat(1023)}😀`);
   });
 
   it('has no release when it is missing, empty or longer than the KPI route accepts', () => {

@@ -369,26 +369,25 @@ describe('ReleaseTable', () => {
     expect(screen.getAllByTestId('digitalExperienceMobileReleaseFilterLink')).toHaveLength(3);
   });
 
-  it('has no filter on a release longer than the URL accepts, as the release picker', () => {
+  it('filters a release at the Unicode limit, but not one longer than the URL accepts', () => {
+    const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
     const longRelease = 'v'.repeat(MAX_RELEASE_LENGTH + 1);
     render(
       <SortedTable
         releases={[
           {
+            ...RELEASES[0],
+            release: boundaryRelease,
+            sessions: 2,
+          },
+          {
+            ...RELEASES[0],
             release: longRelease,
-            isOther: false,
             sessions: 1,
-            users: 1,
-            crashRate: null,
-            errorRate: null,
-            freezesReported: true,
-            freezeRate: null,
-            coldStart: null,
-            coldStarts: 0,
           },
         ]}
         colors={new Map()}
-        selectedReleases={[]}
+        selectedReleases={[boundaryRelease]}
         onToggleRelease={onToggleRelease}
         canAddRelease
       />,
@@ -401,6 +400,11 @@ describe('ReleaseTable', () => {
       }
     );
 
+    expect(
+      within(row(boundaryRelease)).getByRole('button', {
+        name: `Stop filtering by release ${boundaryRelease}`,
+      })
+    ).toBeInTheDocument();
     expect(within(row(longRelease)).getByText(longRelease)).toBeInTheDocument();
     expect(within(row(longRelease)).queryByRole('button')).toBeNull();
   });

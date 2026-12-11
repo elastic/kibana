@@ -12,7 +12,7 @@ import { EuiBadge, EuiBasicTable, EuiHealth, EuiLink, EuiPanel, EuiToolTip } fro
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import { MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { codePointLength, MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
 import { FILTER_LIMIT_TEXT } from '../../../../components/filter_limit_note';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../../../common/mobile/freezes';
 import { MIN_RELEASE_SESSIONS } from '../../../../../common/mobile/releases';
@@ -200,7 +200,7 @@ const releaseColumns = ({
         return <EuiHealth color={colors.get(release)}>{OTHER_RELEASE_LABEL}</EuiHealth>;
       }
       // Longer than the URL and the routes accept, as the release picker leaves it out
-      if (release.length > MAX_RELEASE_LENGTH) {
+      if (codePointLength(release) > MAX_RELEASE_LENGTH) {
         return <EuiHealth color={colors.get(release)}>{release}</EuiHealth>;
       }
       // A removable pill, so it's clear a click takes the filter off
