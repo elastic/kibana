@@ -59,8 +59,9 @@ complete build context. The container is configured through the environment:
 | `MOCK_LLM_MAX_CONCURRENT` | unlimited | Requests above this many in flight get a 429.                |
 | `MOCK_LLM_SEED`           | time      | Seed for repeatable answers and delays.                      |
 
-To deploy it, with the API key in a Secret Manager secret of the same project and a service
-account of its own that has no roles except reading that secret:
+Perf runs deploy and delete one of these per run (see `@kbn/alertzero-perf`). To deploy one by
+hand, with the API key in a Secret Manager secret of the same project and a service account of its
+own that has no roles except reading that secret:
 
 ```sh
 gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
@@ -68,7 +69,7 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
   --service-account <service account> \
   --allow-unauthenticated --min-instances 0 --max-instances 1 --concurrency 1000 \
   --cpu 1 --memory 512Mi --timeout 900 \
-  --set-secrets MOCK_LLM_API_KEY=<secret>:latest \
+  --set-secrets MOCK_LLM_API_KEY=<secret>:<version> \
   --labels division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf
 ```
 

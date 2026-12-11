@@ -5,21 +5,26 @@
  * 2.0.
  */
 
+import { randomBytes } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import { RunWithCommands } from '@kbn/dev-cli-runner';
+import type { FlagsReader } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
+import type { ToolingLog } from '@kbn/tooling-log';
 import { isLocalUrl, resolveTargetAuth, withAuth } from './auth';
 import { CloudProjectsClient } from './cloud_projects';
 import {
   DEFAULTS,
   ENV,
+  getDefaultMockLlmServiceAccount,
   optionalEnv,
   readExistingTarget,
   readResultsStore,
   requireEnv,
 } from './config';
+import { addSecretVersion, destroySecretVersion } from './gcp_secrets';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
@@ -28,8 +33,9 @@ import {
   parseObcLabels,
   renderGeneveSpec,
   startGeneve,
-  storeGeneveApiKey,
 } from './geneve';
+import type { MockLlmLatency } from './mock_llm_service';
+import { deleteMockLlm, deployMockLlm, getMockLlmServiceName } from './mock_llm_service';
 import {
   DEFAULT_WORKER_IDS,
   createMockLlmConnector,
@@ -71,6 +77,130 @@ const readGeneveOptions = (finishWithinFlag: string | undefined) => {
   };
 };
 
+interface MockLlmEndpoint {
+  url: string;
+  apiKey: string;
+}
+
+type MockLlmService = NonNullable<RunManifest['llm']['mockService']>;
+
+interface MockLlmServicePlan {
+  name: string;
+  gcpProject: string;
+  region: string;
+  image: string;
+  serviceAccount: string;
+  secret: string;
+  latency: MockLlmLatency;
+}
+
+/** A mock at `ALERTZERO_PERF_MOCK_LLM_URL` is used as is; without one, `up` deploys one. */
+const readMockLlmPlan = (
+  flagsReader: FlagsReader,
+  runId: string
+): MockLlmEndpoint | MockLlmServicePlan => {
+  const url = optionalEnv(ENV.mockLlmUrl);
+  if (url) return { url, apiKey: requireEnv(ENV.mockLlmApiKey) };
+
+  const p50Ms = flagsReader.number('mock-latency-p50') ?? DEFAULTS.mockLatencyP50Ms;
+  const p95Ms =
+    flagsReader.number('mock-latency-p95') ?? Math.max(p50Ms, DEFAULTS.mockLatencyP95Ms);
+  if (p50Ms < 0 || p95Ms < p50Ms) {
+    throw createFlagError(
+      'mock latencies must satisfy 0 <= --mock-latency-p50 <= --mock-latency-p95'
+    );
+  }
+  const gcpProject = optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject;
+  return {
+    name: getMockLlmServiceName(runId),
+    gcpProject,
+    region: DEFAULTS.mockLlmRegion,
+    image: requireEnv(ENV.mockLlmImage),
+    serviceAccount:
+      optionalEnv(ENV.mockLlmServiceAccount) ?? getDefaultMockLlmServiceAccount(gcpProject),
+    secret: optionalEnv(ENV.mockLlmSecret) ?? DEFAULTS.mockLlmSecret,
+    latency: { p50Ms, p95Ms },
+  };
+};
+
+/**
+ * Deploys the run's own mock with a fresh API key. The manifest records the service before the
+ * deploy starts, so `down` removes it and its key whatever fails afterwards.
+ */
+const startMockLlmService = async ({
+  plan,
+  manifest,
+  stateDir,
+  log,
+}: {
+  plan: MockLlmServicePlan;
+  manifest: RunManifest;
+  stateDir: string;
+  log: ToolingLog;
+}): Promise<{ endpoint: MockLlmEndpoint; mockService: MockLlmService }> => {
+  const { name, gcpProject, region, image, serviceAccount, secret, latency } = plan;
+  const apiKey = randomBytes(32).toString('base64url');
+  const apiKeySecretVersion = await addSecretVersion({ secret, gcpProject, value: apiKey });
+  const service: MockLlmService = {
+    name,
+    gcpProject,
+    region,
+    image,
+    apiKeySecretVersion,
+    latencyP50Ms: latency.p50Ms,
+    latencyP95Ms: latency.p95Ms,
+  };
+  await writeManifest(stateDir, { ...manifest, llm: { ...manifest.llm, mockService: service } });
+
+  const labels = {
+    ...parseObcLabels(optionalEnv(ENV.obcLabels) ?? DEFAULTS.obcLabels),
+    alertzero_perf_run: manifest.runId,
+  };
+  const url = await deployMockLlm(
+    { name, gcpProject, region, image, serviceAccount, apiKeySecretVersion, labels, latency },
+    log
+  );
+  return {
+    endpoint: { url: new URL('/v1/chat/completions', url).toString(), apiKey },
+    mockService: { ...service, url },
+  };
+};
+
+const resolveMockLlm = async ({
+  plan,
+  ...rest
+}: {
+  plan: MockLlmEndpoint | MockLlmServicePlan;
+  manifest: RunManifest;
+  stateDir: string;
+  log: ToolingLog;
+}): Promise<{ endpoint: MockLlmEndpoint; mockService?: MockLlmService }> =>
+  'image' in plan ? startMockLlmService({ plan, ...rest }) : { endpoint: plan };
+
+/** Teardown keeps going past a failed step, so one leftover does not strand the others. */
+const attempt = async (log: ToolingLog, step: string, run: () => Promise<void>): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.warning(`${step} failed: ${message}`);
+  }
+};
+
+const readTarget = (
+  flagsReader: FlagsReader,
+  { kibanaImage, withLoad }: { kibanaImage: string | undefined; withLoad: boolean }
+) => {
+  const target = readExistingTarget(flagsReader.string('kibana-url'), flagsReader.string('es-url'));
+  if (target && kibanaImage) {
+    throw createFlagError('--kibana-image only applies to projects the runner creates');
+  }
+  if (target && withLoad && isLocalUrl(target.esUrl)) {
+    throw createFlagError('Geneve cannot reach a local stack, use --skip-load');
+  }
+  return target;
+};
+
 const loadManifest = async (stateDir: string, runId: string | undefined): Promise<RunManifest> => {
   if (!runId) throw createFlagError('--run-id is required');
   return readManifest(stateDir, runId);
@@ -109,6 +239,8 @@ export const runCli = (): Promise<void> =>
           'geneve-chart',
           'kibana-url',
           'es-url',
+          'mock-latency-p50',
+          'mock-latency-p95',
         ],
         boolean: ['skip-load'],
         help: `
@@ -120,6 +252,8 @@ export const runCli = (): Promise<void> =>
           --finish-within        how long Geneve keeps generating, defaults to ${DEFAULTS.finishWithin}
           --geneve-chart         Geneve chart reference, defaults to ${DEFAULT_GENEVE_CHART}
           --skip-load            set the project up without starting Geneve
+          --mock-latency-p50     median latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP50Ms}
+          --mock-latency-p95     95th percentile latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP95Ms}
           --kibana-url, --es-url set up this existing stack instead of creating a project; it is
                                  authenticated with ${ENV.targetApiKey}, or with
                                  ${ENV.targetUsername} and ${ENV.targetPassword}
@@ -131,26 +265,14 @@ export const runCli = (): Promise<void> =>
         const workerIds = readWorkerIds(flagsReader.arrayOfStrings('workers'));
         const triggersPerSecond =
           flagsReader.number('triggers-per-second') ?? DEFAULTS.triggersPerSecond;
-        const mockLlm =
-          llm === 'mock'
-            ? { url: requireEnv(ENV.mockLlmUrl), apiKey: requireEnv(ENV.mockLlmApiKey) }
-            : undefined;
+        const runId = flagsReader.string('run-id') ?? createRunId();
+        const mockLlmPlan = llm === 'mock' ? readMockLlmPlan(flagsReader, runId) : undefined;
         const geneve = flagsReader.boolean('skip-load')
           ? undefined
           : readGeneveOptions(flagsReader.string('finish-within'));
         const kibanaImage = flagsReader.string('kibana-image');
-        const target = readExistingTarget(
-          flagsReader.string('kibana-url'),
-          flagsReader.string('es-url')
-        );
-        if (target && kibanaImage) {
-          throw createFlagError('--kibana-image only applies to projects the runner creates');
-        }
-        if (target && geneve && isLocalUrl(target.esUrl)) {
-          throw createFlagError('Geneve cannot reach a local stack, use --skip-load');
-        }
+        const target = readTarget(flagsReader, { kibanaImage, withLoad: Boolean(geneve) });
 
-        const runId = flagsReader.string('run-id') ?? createRunId();
         const createdAt = new Date().toISOString();
         let project: RunManifest['project'];
         if (target) {
@@ -170,6 +292,14 @@ export const runCli = (): Promise<void> =>
         const manifestPath = await writeManifest(stateDir, manifest);
         log.info(`Run ${runId} recorded in ${manifestPath}`);
 
+        const mock = mockLlmPlan
+          ? await resolveMockLlm({ plan: mockLlmPlan, manifest, stateDir, log })
+          : undefined;
+        if (mock?.mockService) {
+          manifest.llm.mockService = mock.mockService;
+          await writeManifest(stateDir, manifest);
+        }
+        const mockLlm = mock?.endpoint;
         if (project.kind === 'cloud') await getCloud().waitForInitialized(project.id);
         const kbnClient = new KbnClient({ log, url: project.kibanaUrl });
         await waitForKibana({ kbn: kbnClient, log });
@@ -189,10 +319,10 @@ export const runCli = (): Promise<void> =>
         if (geneve) {
           const { secret, labels, remote, finishWithin } = geneve;
           const apiKey = await createGeneveApiKey({ esUrl: project.esUrl, auth: auth.es, runId });
-          const apiKeySecret = await storeGeneveApiKey({
-            apiKey,
+          const apiKeySecret = await addSecretVersion({
             secret,
             gcpProject: optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject,
+            value: apiKey,
           });
           const spec = renderGeneveSpec({
             chart: flagsReader.string('geneve-chart') ?? DEFAULT_GENEVE_CHART,
@@ -272,7 +402,7 @@ export const runCli = (): Promise<void> =>
     .command({
       name: 'down',
       description:
-        'Cancel the Geneve execution and delete the run project, if the runner created it',
+        'Stop Geneve and the mock LLM, destroy their API keys, and delete the run project, if the runner created it',
       flags: {
         string: ['run-id'],
         help: `
@@ -281,14 +411,24 @@ export const runCli = (): Promise<void> =>
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
-        if (manifest.load) {
-          const { obcRemote: remote, executionId } = manifest.load;
-          try {
-            await cancelGeneve({ remote, executionId, log });
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            log.warning(`Cancelling Geneve execution ${executionId} failed: ${message}`);
-          }
+        const { load } = manifest;
+        if (load) {
+          const { obcRemote: remote, executionId, apiKeySecret } = load;
+          await attempt(log, `Cancelling Geneve execution ${executionId}`, () =>
+            cancelGeneve({ remote, executionId, log })
+          );
+          await attempt(log, 'Destroying the Geneve API key', () =>
+            destroySecretVersion(apiKeySecret)
+          );
+        }
+        const { mockService } = manifest.llm;
+        if (mockService) {
+          await attempt(log, `Deleting Cloud Run service ${mockService.name}`, () =>
+            deleteMockLlm(mockService, log)
+          );
+          await attempt(log, 'Destroying the mock LLM API key', () =>
+            destroySecretVersion(mockService.apiKeySecretVersion)
+          );
         }
         if (manifest.project.kind === 'cloud') {
           await getCloud().delete(manifest.project.id);
