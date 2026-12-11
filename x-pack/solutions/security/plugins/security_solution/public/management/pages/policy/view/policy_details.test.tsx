@@ -123,8 +123,23 @@ describe('Policy Details', () => {
 
   describe('when displayed with valid id', () => {
     let asyncActions: Promise<unknown> = Promise.resolve();
+    let getAgentStatus: () => Promise<unknown>;
 
     beforeEach(() => {
+      getAgentStatus = () =>
+        Promise.resolve({
+          results: {
+            events: 0,
+            active: 7,
+            online: 3,
+            error: 1,
+            uninstalled: 1,
+            offline: 1,
+            updating: 1,
+            orphaned: 0,
+          },
+          success: true,
+        });
       policyPackagePolicy = generator.generatePolicyPackagePolicy();
       policyPackagePolicy.id = '1';
       policyPackagePolicy.policy_id = policyPackagePolicy.policy_ids[0];
@@ -150,19 +165,7 @@ describe('Policy Details', () => {
           // GET Agent status for agent policy
           if (path === `${AGENT_API_ROUTES.STATUS_PATTERN}`) {
             asyncActions = asyncActions.then(async () => sleep());
-            return Promise.resolve({
-              results: {
-                events: 0,
-                active: 7,
-                online: 3,
-                error: 1,
-                uninstalled: 1,
-                offline: 1,
-                updating: 1,
-                orphaned: 0,
-              },
-              success: true,
-            });
+            return getAgentStatus();
           }
 
           // Get package data
@@ -318,6 +321,28 @@ describe('Policy Details', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent)
       ).toEqual(['Healthy3', 'Unhealthy1', 'Uninstalled1', 'Offline1', 'Updating1', 'Orphaned0']);
+    });
+
+    it('should not display the agent status summary when agent status fails to load', async () => {
+      getAgentStatus = () => Promise.reject(new Error('agent status failed'));
+      renderResult = render();
+
+      await waitFor(() => {
+        expect(http.get).toHaveBeenCalledWith(
+          AGENT_API_ROUTES.STATUS_PATTERN,
+          expect.objectContaining({ query: { policyId: policyPackagePolicy.policy_ids[0] } })
+        );
+      });
+      // Let the rejected request settle before checking the header.
+      await act(async () => {
+        await sleep();
+      });
+      expect(renderResult.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
+        policyPackagePolicy.name
+      );
+      expect(
+        renderResult.queryByTestId(APP_HEADER_TEST_SUBJECTS.statusSummary)
+      ).not.toBeInTheDocument();
     });
 
     it('should display event filters tab', async () => {

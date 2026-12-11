@@ -14,14 +14,15 @@ import type {
   AppHeaderStatusSummary,
   AppHeaderStatusSummaryItem,
 } from '@kbn/app-header';
+import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common';
 import type {
   MaybeImmutable,
   PolicyData,
   PolicyDetailsRouteState,
 } from '../../../../../common/endpoint/types';
-import type { PolicyDetailsState } from '../types';
 import { usePolicyDetailsSelector } from './policy_hooks';
-import { policyDetails, agentStatusSummary, apiError } from '../store/policy_details/selectors';
+import { policyDetails, apiError } from '../store/policy_details/selectors';
+import { useFetchAgentByAgentPolicySummary } from '../../../hooks/policy/use_fetch_endpoint_policy_agent_summary';
 import { usePolicyTabs } from './tabs';
 import { AdministrationListPage } from '../../../components/administration_list_page';
 import { getPoliciesPath } from '../../../common/routing';
@@ -45,7 +46,7 @@ const AGENT_STATUS_TITLE = i18n.translate(
   { defaultMessage: 'Agent status' }
 );
 
-type AgentStatusSummary = NonNullable<PolicyDetailsState['agentStatusSummary']>;
+type AgentStatusSummary = GetAgentStatusResponse['results'];
 
 /**
  * Agent statuses in header order: the first 3 render inline, all of them render in the Total
@@ -65,10 +66,9 @@ const AGENT_STATUSES: ReadonlyArray<
   {
     field: 'error',
     color: 'warning',
-    label: i18n.translate(
-      'xpack.securitySolution.endpoint.policyDetails.agentsSummary.unhealthy',
-      { defaultMessage: 'Unhealthy' }
-    ),
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.unhealthy', {
+      defaultMessage: 'Unhealthy',
+    }),
     'data-test-subj': 'policyAgentsSummary-unhealthy',
   },
   {
@@ -115,19 +115,24 @@ const PolicyDetailsLoaded = React.memo<{
   back: AppHeaderBack | undefined;
   docLink: string;
 }>(({ policyItem, back, docLink }) => {
-  const policyAgentStatusSummary = usePolicyDetailsSelector(agentStatusSummary);
+  // `keepPreviousData: false` so another policy's counts are never shown while this one loads.
+  const { data: agentSummary } = useFetchAgentByAgentPolicySummary(policyItem.policy_ids, {
+    keepPreviousData: false,
+  });
   const { tabs, body } = usePolicyTabs();
 
-  const statusSummary = useMemo<AppHeaderStatusSummary>(
-    () => ({
-      total: policyAgentStatusSummary?.active ?? 0,
-      popoverTitle: AGENT_STATUS_TITLE,
-      statuses: AGENT_STATUSES.map(({ field, ...status }) => ({
-        ...status,
-        count: policyAgentStatusSummary?.[field] ?? 0,
-      })),
-    }),
-    [policyAgentStatusSummary]
+  // Rendered only once the counts are loaded, so a pending or failed request never shows as zeros.
+  const statusSummary = useMemo<AppHeaderStatusSummary | undefined>(
+    () =>
+      agentSummary && {
+        total: agentSummary.active,
+        popoverTitle: AGENT_STATUS_TITLE,
+        statuses: AGENT_STATUSES.map(({ field, ...status }) => ({
+          ...status,
+          count: agentSummary[field] ?? 0,
+        })),
+      },
+    [agentSummary]
   );
 
   return (
