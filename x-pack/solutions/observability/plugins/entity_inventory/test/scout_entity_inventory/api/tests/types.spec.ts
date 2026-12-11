@@ -35,6 +35,7 @@ interface InventoryTypeResponse {
   suggestedFilters: string[];
   sources: Array<{ indexPattern: string; filter?: string }>;
   defaultColumns?: string[];
+  category?: string;
 }
 
 apiTest.describe(
@@ -121,6 +122,19 @@ apiTest.describe(
         expect(host?.defaultColumns).toStrictEqual(HOST_DEFAULT_COLUMNS);
       }
     );
+
+    apiTest('returns the category of each type', async ({ apiClient }) => {
+      const response = await apiClient.get(TYPES_PATH, {
+        headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { types }: { types: InventoryTypeResponse[] } = response.body;
+
+      expect(types.find(({ type }) => type === 'k8s.deployment')?.category).toBe('kubernetes');
+      expect(types.find(({ type }) => type === 'host')?.category).toBe('hosts');
+    });
 
     apiTest('returns every type with a dynamic block', async ({ apiClient }) => {
       const response = await apiClient.get(TYPES_PATH, {

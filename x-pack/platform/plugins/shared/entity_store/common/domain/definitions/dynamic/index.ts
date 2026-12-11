@@ -6,6 +6,7 @@
  */
 
 export {
+  DYNAMIC_CATEGORIES,
   INDEX_PATTERN_PATTERN,
   LITERAL_FIELD_PATH_PATTERN,
   MAX_ATTRIBUTE_NAME_LENGTH,
@@ -31,6 +32,7 @@ export {
 export type {
   DynamicAttribute,
   DynamicBlock,
+  DynamicCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,

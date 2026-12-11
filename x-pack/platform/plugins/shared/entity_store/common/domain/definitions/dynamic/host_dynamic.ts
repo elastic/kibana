@@ -87,4 +87,5 @@ export const hostDynamicBlock: DynamicBlock = {
   // identity order would name a host by a machine id. Last seen stands in for up time until metric
   // columns exist.
   defaultColumns: ['host.name', 'cloud.account.id', 'last_seen'],
+  category: 'hosts',
 };

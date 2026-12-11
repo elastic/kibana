@@ -7,6 +7,7 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityDefinitionsClient } from '@kbn/entity-store/server';
+import type { InventoryDefinitionFixture } from '../inventory/__fixtures__/definitions';
 import {
   hostLikeFixture,
   k8sDeploymentOtelAndAgentFixture,
@@ -169,6 +170,33 @@ describe('InventoryService.listTypes', () => {
     } = await service.listTypes();
 
     expect(type.defaultColumns).toBeUndefined();
+  });
+
+  it('returns the category a definition declares', async () => {
+    const categorised: InventoryDefinitionFixture = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        category: 'kubernetes',
+      },
+    };
+    const { service } = createService([categorised]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.category).toBe('kubernetes');
+  });
+
+  it('leaves out the category a definition does not declare', async () => {
+    const { service } = createService([k8sDeploymentOtelAndAgentFixture]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.category).toBeUndefined();
   });
 
   it('omits definitions without a dynamic block', async () => {

@@ -144,6 +144,7 @@ export {
 export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
 export type {
   DynamicAttribute,
+  DynamicCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,
@@ -151,6 +152,7 @@ export type {
   DynamicSource,
 } from './domain/definitions/dynamic';
 export {
+  DYNAMIC_CATEGORIES,
   MAX_FIELD_PATH_LENGTH,
   METRIC_AGGS,
   METRIC_UNITS,
