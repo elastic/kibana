@@ -11,7 +11,6 @@ import type {
   DatasetSettingsFile,
   DatasetFormat,
   DatasetErrorMode,
-  DatasetMode,
   DatasetPartitionDetection,
   DatasetSchemaResolution,
   DatasetBooleanString,
@@ -25,13 +24,12 @@ import {
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
+import type { FieldDefinition } from './options_step/csv_tsv/csv_tsv_field_definitions';
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
 export type DatasetErrorModeFormValue = '' | DatasetErrorMode;
-export type DatasetModeFormValue = '' | DatasetMode;
 export type DatasetPartitionDetectionFormValue = '' | DatasetPartitionDetection;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
-export type DatasetBooleanFormValue = '' | DatasetBooleanString;
 
 export const DEFAULT_FILE_EXCLUSIONS = [
   '**/_*',
@@ -67,6 +65,9 @@ export const encodeEscapeCharacterToFormValue = (value: string): string => {
   return CHARACTER_TO_ESCAPE_SEQUENCE[value] ?? value;
 };
 
+/** Form values of the settings configured by field definitions, keyed by field id; every value is held as text. */
+export type FieldFormValues = Record<string, string>;
+
 export interface CreateDatasetSettingsFormValues {
   format: DatasetFormatFormValue;
   // Universal
@@ -74,39 +75,28 @@ export interface CreateDatasetSettingsFormValues {
   partition_detection: DatasetPartitionDetectionFormValue;
   schema_resolution: DatasetSchemaResolutionFormValue;
   partition_path: string;
-  // CSV/TSV core
-  delimiter: string;
-  mode: DatasetModeFormValue;
-  header_row: DatasetBooleanFormValue;
-  skip_rows: string;
-  datetime_format: string;
-  null_value: string;
-  encoding: string;
-  // CSV/TSV advanced
-  quote: string;
-  escape: string;
-  column_prefix: string;
-  trim_spaces: DatasetBooleanFormValue;
   // CSV/TSV error handling
   error_mode: DatasetErrorModeFormValue;
   max_errors: string;
   max_error_ratio: string;
+  fieldValues: FieldFormValues;
 }
 
-const COMBO_BOX_VALIDITY_FLAGS = [
-  'modeIsValid',
-  'headerRowIsValid',
-  'trimSpacesIsValid',
-  'partitionDetectionIsValid',
-  'errorModeIsValid',
-  'schemaResolutionIsValid',
-] as const;
+/** Form field holding the value of the field definition with the given id. */
+export const getFieldValueFormName = (fieldId: string): `settings.fieldValues.${string}` =>
+  `settings.fieldValues.${fieldId}`;
 
 /** UI flags that are false while a combo box holds typed text that has not been resolved to an option. */
-export type ComboBoxValidityFlag = (typeof COMBO_BOX_VALIDITY_FLAGS)[number];
+export type ComboBoxValidityFlag =
+  | 'partitionDetectionIsValid'
+  | 'errorModeIsValid'
+  | 'schemaResolutionIsValid';
 
-export const isComboBoxValidityFlag = (value: string): value is ComboBoxValidityFlag =>
-  COMBO_BOX_VALIDITY_FLAGS.some((flag) => flag === value);
+/** Validity of a combo box configured by a field definition, keyed by field id. */
+export type FieldComboBoxValidityFlag = `comboBoxValidity.${string}`;
+
+export const getFieldComboBoxValidityFlag = (fieldId: string): FieldComboBoxValidityFlag =>
+  `comboBoxValidity.${fieldId}`;
 
 export interface CreateDatasetFormValues {
   name: string;
@@ -132,64 +122,11 @@ export interface CreateDatasetFormValues {
      * the explicit empty list in the request while the list stays empty.
      */
     fileExclusionsExplicitlyEmpty: boolean;
+    /** Combo boxes configured by field definitions, keyed by field id; see `ComboBoxValidityFlag`. */
+    comboBoxValidity: Record<string, boolean>;
   } & Record<ComboBoxValidityFlag, boolean>;
   mappings: MappingEditorValue;
 }
-
-export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
-  format: '',
-  file_exclusions: [],
-  partition_detection: '',
-  schema_resolution: '',
-  partition_path: '',
-  delimiter: '',
-  mode: '',
-  header_row: '',
-  skip_rows: '',
-  datetime_format: '',
-  null_value: '',
-  encoding: '',
-  quote: '',
-  escape: '',
-  column_prefix: '',
-  trim_spaces: '',
-  error_mode: '',
-  max_errors: '',
-  max_error_ratio: '',
-});
-
-export const isSettingsFormKey = (value: string): value is keyof CreateDatasetSettingsFormValues =>
-  Object.keys(emptyCreateDatasetSettingsFormValues()).includes(value);
-
-/** Settings whose form value is free text (`string`) rather than an array or a fixed set of options. */
-// todo review and likely remove
-export type StringSettingsFormKey = {
-  [
-    Key in keyof CreateDatasetSettingsFormValues
-  ]: string extends CreateDatasetSettingsFormValues[Key]
-    ? CreateDatasetSettingsFormValues[Key] extends string
-      ? Key
-      : never
-    : never;
-}[keyof CreateDatasetSettingsFormValues];
-
-// todo review and likely remove
-const STRING_SETTINGS_FORM_KEYS = [
-  'partition_path',
-  'delimiter',
-  'skip_rows',
-  'datetime_format',
-  'null_value',
-  'encoding',
-  'quote',
-  'escape',
-  'column_prefix',
-  'max_errors',
-  'max_error_ratio',
-] as const satisfies readonly StringSettingsFormKey[];
-
-export const isStringSettingsFormKey = (value: string): value is StringSettingsFormKey =>
-  STRING_SETTINGS_FORM_KEYS.some((key) => key === value);
 
 const parseNonNegativeInteger = (value: string): number | undefined => {
   const trimmed = value?.trim();
@@ -207,7 +144,7 @@ const parseRatio = (value: string): number | undefined => {
   return parsed;
 };
 
-const parseBooleanFormValue = (value: DatasetBooleanFormValue): boolean | undefined => {
+const parseBooleanFormValue = (value: string): boolean | undefined => {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return undefined;
@@ -268,7 +205,10 @@ export const validateQuoteCharacter = (value: string): true | string => {
 export const validateDistinctCsvCharacter =
   (name: CsvCharacterSettingName) =>
   (_value: string, { settings }: CreateDatasetFormValues): true | string => {
-    const { format, mode, delimiter, quote, escape } = settings;
+    const {
+      format,
+      fieldValues: { mode, delimiter, quote, escape },
+    } = settings;
     const conflicts = getConflictingCsvCharacterSettings({
       format,
       mode,
@@ -289,15 +229,81 @@ export const validateEscapeCharacter = (value: string): true | string => {
   return true;
 };
 
+const parseNumberFormValue = (
+  { min, max, step }: FieldDefinition,
+  value: string
+): number | undefined => {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return undefined;
+  if (min !== undefined && parsed < min) return undefined;
+  if (max !== undefined && parsed > max) return undefined;
+  if (Number.isInteger(step) && !Number.isInteger(parsed)) return undefined;
+  return parsed;
+};
+
+const fieldValueToSetting = (
+  definition: FieldDefinition,
+  value: string
+): string | number | boolean | undefined => {
+  switch (definition.valueType) {
+    case 'boolean':
+      return parseBooleanFormValue(value);
+    case 'number':
+      return parseNumberFormValue(definition, value);
+    case 'string':
+      return (
+        (definition.escapeSequences ? decodeEscapeCharacterFormValue(value) : value) || undefined
+      );
+  }
+};
+
+const settingToFieldValue = (
+  { escapeSequences }: FieldDefinition,
+  value: DatasetSettingsFile[keyof DatasetSettingsFile]
+): string => {
+  if (typeof value === 'boolean' || typeof value === 'number') return String(value);
+  if (typeof value !== 'string') return '';
+  return escapeSequences ? encodeEscapeCharacterToFormValue(value) : value;
+};
+
+/** Form values of the given field definitions, read from the settings they configure. */
+export const settingsToFieldValues = (
+  settings: DatasetSettingsFile,
+  fieldDefinitions: readonly FieldDefinition[]
+): FieldFormValues => {
+  const settingValues = new Map(Object.entries(settings));
+  return Object.fromEntries(
+    fieldDefinitions.map((definition) => [
+      definition.id,
+      settingToFieldValue(definition, settingValues.get(definition.id)),
+    ])
+  );
+};
+
+const fieldValuesToSettings = (
+  fieldValues: FieldFormValues,
+  fieldDefinitions: readonly FieldDefinition[]
+): Record<string, string | number | boolean> =>
+  Object.fromEntries(
+    fieldDefinitions.flatMap((definition) => {
+      const setting = fieldValueToSetting(definition, fieldValues[definition.id] ?? '');
+      return setting === undefined ? [] : [[definition.id, setting]];
+    })
+  );
+
 /**
- * Maps form values to settings for the API payload.
+ * Maps form values to settings for the API payload, converting the values of `fieldDefinitions`
+ * (the definitions of the chosen format) by their value type.
  *
  * The form uses empty strings for "unset"; the API uses omitted fields.
  * Fields are filtered to only the subset valid for the chosen format so that
  * leftover values from a previously-selected format don't leak into the payload.
  */
 export const buildDatasetSettingsFromFormValues = (
-  settings: CreateDatasetSettingsFormValues
+  settings: CreateDatasetSettingsFormValues,
+  fieldDefinitions: readonly FieldDefinition[]
 ): DatasetSettings | undefined => {
   const applied: DatasetSettingsFile = {};
 
@@ -321,35 +327,15 @@ export const buildDatasetSettingsFromFormValues = (
     if (maxErrorRatio !== undefined) applied.max_error_ratio = maxErrorRatio;
   }
 
-  const { format } = settings;
-  const isCsvTsv = format === 'csv' || format === 'tsv';
-  const isNdjson = format === 'ndjson';
-
-  if (isCsvTsv) {
-    if (settings.delimiter) applied.delimiter = settings.delimiter;
-    if (settings.mode) applied.mode = settings.mode;
-
-    const headerRow = parseBooleanFormValue(settings.header_row);
-    if (headerRow !== undefined) applied.header_row = headerRow;
-
-    const skipRows = parseSkipRows(settings.skip_rows);
-    if (skipRows !== undefined) applied.skip_rows = skipRows;
-
-    if (settings.null_value) applied.null_value = settings.null_value;
-    if (settings.encoding) applied.encoding = settings.encoding;
-    if (settings.quote) applied.quote = settings.quote;
-    const escape = decodeEscapeCharacterFormValue(settings.escape);
-    if (escape) applied.escape = escape;
-    if (settings.column_prefix) applied.column_prefix = settings.column_prefix;
-    const trimSpaces = parseBooleanFormValue(settings.trim_spaces);
-    if (trimSpaces !== undefined) applied.trim_spaces = trimSpaces;
+  const { format, fieldValues } = settings;
+  // NDJSON has no field definitions yet, so its datetime format is mapped here.
+  if (format === 'ndjson' && fieldValues.datetime_format) {
+    applied.datetime_format = fieldValues.datetime_format;
   }
 
-  // Parquet has no wizard-managed advanced settings.
-
-  if (isCsvTsv || isNdjson) {
-    if (settings.datetime_format) applied.datetime_format = settings.datetime_format;
-  }
-
-  return Object.keys(applied).length > 0 ? applied : undefined;
+  const result: DatasetSettingsFile = {
+    ...fieldValuesToSettings(fieldValues, fieldDefinitions),
+    ...applied,
+  };
+  return Object.keys(result).length > 0 ? result : undefined;
 };

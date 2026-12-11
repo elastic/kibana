@@ -12,7 +12,7 @@ import { useController, useFormContext } from 'react-hook-form';
 import {
   getFieldPlaceholder,
   getFieldTestSubj,
-  getStringFieldFormName,
+  getFieldFormName,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
@@ -31,7 +31,7 @@ const assertNumberField = ({ id, valueType }: FieldDefinition): void => {
 export function FieldDefinitionNumberRow({ definition }: { definition: FieldDefinition }) {
   assertNumberField(definition);
   const { defaultValue, min, max, step, validator } = definition;
-  const formName = getStringFieldFormName(definition);
+  const formName = getFieldFormName(definition);
   const { trigger } = useFormContext();
   const { field, fieldState } = useController({
     name: formName,

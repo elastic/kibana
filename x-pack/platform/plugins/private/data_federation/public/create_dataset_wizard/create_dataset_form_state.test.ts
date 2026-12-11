@@ -6,10 +6,16 @@
  */
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
-import { emptyDatasetFormValues } from './dataset_form_initial_values';
+import {
+  emptyCreateDatasetSettingsFormValues,
+  emptyDatasetFormValues,
+} from './dataset_form_initial_values';
+import {
+  getAllFieldDefinitionIds,
+  getFormatFieldDefinitions,
+} from './options_step/csv_tsv/csv_tsv_field_definitions';
 import {
   buildDatasetSettingsFromFormValues,
-  emptyCreateDatasetSettingsFormValues,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
@@ -18,9 +24,20 @@ import {
   validatePartitionPath,
   validateSkipRows,
   type CreateDatasetSettingsFormValues,
+  type DatasetFormatFormValue,
+  type FieldFormValues,
 } from './create_dataset_form_state';
 
-const empty = () => emptyCreateDatasetSettingsFormValues();
+const settingsWith = (
+  settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues'>> = {},
+  fieldValues: FieldFormValues = {}
+): CreateDatasetSettingsFormValues => {
+  const empty = emptyCreateDatasetSettingsFormValues();
+  return { ...empty, ...settings, fieldValues: { ...empty.fieldValues, ...fieldValues } };
+};
+
+const build = (settings: CreateDatasetSettingsFormValues) =>
+  buildDatasetSettingsFromFormValues(settings, getFormatFieldDefinitions(settings.format));
 
 describe('create_dataset_form_state', () => {
   describe('validatePartitionPath', () => {
@@ -180,12 +197,12 @@ describe('create_dataset_form_state', () => {
   });
 
   describe('validateDistinctCsvCharacter', () => {
-    const formValues = (settings: Partial<CreateDatasetSettingsFormValues>) => {
+    const formValues = (fieldValues: FieldFormValues, format: DatasetFormatFormValue = 'csv') => {
       const values = emptyDatasetFormValues();
-      return { ...values, settings: { ...values.settings, format: 'csv' as const, ...settings } };
+      return { ...values, settings: settingsWith({ format }, fieldValues) };
     };
-    const conflictsOf = (settings: Partial<CreateDatasetSettingsFormValues>) => {
-      const values = formValues(settings);
+    const conflictsOf = (fieldValues: FieldFormValues, format: DatasetFormatFormValue = 'csv') => {
+      const values = formValues(fieldValues, format);
       return (['delimiter', 'quote', 'escape'] as const).filter(
         (name) => validateDistinctCsvCharacter(name)('', values) !== true
       );
@@ -215,8 +232,8 @@ describe('create_dataset_form_state', () => {
     });
 
     it('ignores non-CSV formats', () => {
-      expect(conflictsOf({ format: 'parquet', delimiter: '|', quote: '|' })).toEqual([]);
-      expect(conflictsOf({ format: '', delimiter: '|', quote: '|' })).toEqual([]);
+      expect(conflictsOf({ delimiter: '|', quote: '|' }, 'parquet')).toEqual([]);
+      expect(conflictsOf({ delimiter: '|', quote: '|' }, '')).toEqual([]);
     });
 
     describe('WHEN the format is csv (quoting and escaping on by default)', () => {
@@ -243,13 +260,13 @@ describe('create_dataset_form_state', () => {
 
     describe('WHEN the format is tsv (quoting and escaping off by default)', () => {
       it('ignores the inactive default quote and escape', () => {
-        expect(conflictsOf({ format: 'tsv', delimiter: '"' })).toEqual([]);
-        expect(conflictsOf({ format: 'tsv', delimiter: '\\\\' })).toEqual([]);
+        expect(conflictsOf({ delimiter: '"' }, 'tsv')).toEqual([]);
+        expect(conflictsOf({ delimiter: '\\\\' }, 'tsv')).toEqual([]);
       });
 
       it('flags an explicit quote or escape that matches the default tab delimiter', () => {
-        expect(conflictsOf({ format: 'tsv', quote: '\\t' })).toEqual(['quote']);
-        expect(conflictsOf({ format: 'tsv', escape: '\\t' })).toEqual(['escape']);
+        expect(conflictsOf({ quote: '\\t' }, 'tsv')).toEqual(['quote']);
+        expect(conflictsOf({ escape: '\\t' }, 'tsv')).toEqual(['escape']);
       });
     });
 
@@ -265,116 +282,106 @@ describe('create_dataset_form_state', () => {
       });
 
       it('quoted turns on the default quote and escape for tsv', () => {
-        expect(conflictsOf({ format: 'tsv', mode: 'quoted', delimiter: '"' })).toEqual([
-          'delimiter',
-        ]);
+        expect(conflictsOf({ mode: 'quoted', delimiter: '"' }, 'tsv')).toEqual(['delimiter']);
       });
     });
   });
 
   describe('emptyCreateDatasetSettingsFormValues', () => {
     it('returns empty-string defaults for all fields', () => {
-      expect(empty()).toEqual({
+      expect(emptyCreateDatasetSettingsFormValues()).toEqual({
         format: '',
         file_exclusions: [],
         partition_detection: '',
         schema_resolution: '',
         partition_path: '',
-        delimiter: '',
-        mode: '',
-        header_row: '',
-        skip_rows: '',
-        datetime_format: '',
-        null_value: '',
-        encoding: '',
         error_mode: '',
         max_errors: '',
         max_error_ratio: '',
-        quote: '',
-        escape: '',
-        column_prefix: '',
-        trim_spaces: '',
+        fieldValues: Object.fromEntries(getAllFieldDefinitionIds().map((id) => [id, ''])),
       });
+    });
+
+    it('includes an empty value for every CSV/TSV field', () => {
+      expect(Object.keys(emptyCreateDatasetSettingsFormValues().fieldValues)).toEqual([
+        'delimiter',
+        'mode',
+        'header_row',
+        'skip_rows',
+        'datetime_format',
+        'null_value',
+        'encoding',
+        'quote',
+        'escape',
+        'column_prefix',
+        'trim_spaces',
+      ]);
     });
   });
 
   describe('buildDatasetSettingsFromFormValues', () => {
     it('returns undefined when all fields are unset', () => {
-      expect(buildDatasetSettingsFromFormValues(empty())).toBeUndefined();
+      expect(build(settingsWith())).toBeUndefined();
     });
 
     it('omits empty-string fields and returns only set fields', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), partition_detection: 'hive' })
-      ).toEqual({ partition_detection: 'hive' });
+      expect(build(settingsWith({ partition_detection: 'hive' }))).toEqual({
+        partition_detection: 'hive',
+      });
     });
 
     it('maps schema_resolution under any format', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), schema_resolution: 'union_by_name' })
-      ).toEqual({ schema_resolution: 'union_by_name' });
+      expect(build(settingsWith({ schema_resolution: 'union_by_name' }))).toEqual({
+        schema_resolution: 'union_by_name',
+      });
     });
 
     it('maps partition_path only when partition detection is template', () => {
       expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          partition_detection: 'template',
-          partition_path: '/year={year}/',
-        })
+        build(settingsWith({ partition_detection: 'template', partition_path: '/year={year}/' }))
       ).toEqual({ partition_detection: 'template', partition_path: '/year={year}/' });
       expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          partition_detection: 'hive',
-          partition_path: '/year={year}/',
-        })
+        build(settingsWith({ partition_detection: 'hive', partition_path: '/year={year}/' }))
       ).toEqual({ partition_detection: 'hive' });
     });
 
     it('omits file_exclusions when empty and includes custom values', () => {
-      expect(buildDatasetSettingsFromFormValues(empty())).toBeUndefined();
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          file_exclusions: ['**/tmp/**'],
-        })
-      ).toEqual({ file_exclusions: ['**/tmp/**'] });
+      expect(build(settingsWith())).toBeUndefined();
+      expect(build(settingsWith({ file_exclusions: ['**/tmp/**'] }))).toEqual({
+        file_exclusions: ['**/tmp/**'],
+      });
     });
 
     it('ignores format-specific fields when no format is selected', () => {
-      expect(buildDatasetSettingsFromFormValues({ ...empty(), error_mode: 'skip_row' })).toEqual({
+      expect(build(settingsWith({ error_mode: 'skip_row' }))).toEqual({
         error_mode: 'skip_row',
       });
-      expect(buildDatasetSettingsFromFormValues({ ...empty(), delimiter: ',' })).toBeUndefined();
+      expect(build(settingsWith({}, { delimiter: ',' }))).toBeUndefined();
     });
 
     it('includes datetime_format for ndjson', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'ndjson',
-          datetime_format: 'yyyy-MM-dd',
-        })
-      ).toEqual({ format: 'ndjson', datetime_format: 'yyyy-MM-dd' });
+      expect(build(settingsWith({ format: 'ndjson' }, { datetime_format: 'yyyy-MM-dd' }))).toEqual({
+        format: 'ndjson',
+        datetime_format: 'yyyy-MM-dd',
+      });
     });
 
     it('converts header_row boolean form values correctly', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', header_row: 'true' })
-      ).toEqual({ format: 'csv', header_row: true });
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', header_row: 'false' })
-      ).toEqual({ format: 'csv', header_row: false });
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', header_row: '' })
-      ).toEqual({ format: 'csv' });
+      expect(build(settingsWith({ format: 'csv' }, { header_row: 'true' }))).toEqual({
+        format: 'csv',
+        header_row: true,
+      });
+      expect(build(settingsWith({ format: 'csv' }, { header_row: 'false' }))).toEqual({
+        format: 'csv',
+        header_row: false,
+      });
+      expect(build(settingsWith({ format: 'csv' }, { header_row: '' }))).toEqual({ format: 'csv' });
     });
 
-    const skipRow = () => ({ ...empty(), format: 'csv' as const, error_mode: 'skip_row' as const });
+    const skipRow = { format: 'csv', error_mode: 'skip_row' } as const;
 
     it('includes max_errors of 0', () => {
-      expect(buildDatasetSettingsFromFormValues({ ...skipRow(), max_errors: '0' })).toEqual({
+      expect(build(settingsWith({ ...skipRow, max_errors: '0' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
         max_errors: 0,
@@ -382,18 +389,18 @@ describe('create_dataset_form_state', () => {
     });
 
     it('omits max_errors when it is not a whole number of 0 or more', () => {
-      expect(buildDatasetSettingsFromFormValues({ ...skipRow(), max_errors: '-1' })).toEqual({
+      expect(build(settingsWith({ ...skipRow, max_errors: '-1' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
       });
-      expect(buildDatasetSettingsFromFormValues({ ...skipRow(), max_errors: '1.5' })).toEqual({
+      expect(build(settingsWith({ ...skipRow, max_errors: '1.5' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
       });
     });
 
     it('includes max_error_ratio as a float', () => {
-      expect(buildDatasetSettingsFromFormValues({ ...skipRow(), max_error_ratio: '0.5' })).toEqual({
+      expect(build(settingsWith({ ...skipRow, max_error_ratio: '0.5' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
         max_error_ratio: 0.5,
@@ -404,175 +411,139 @@ describe('create_dataset_form_state', () => {
       'omits max_errors and max_error_ratio when the error mode is "%s"',
       (errorMode) => {
         expect(
-          buildDatasetSettingsFromFormValues({
-            ...empty(),
-            format: 'csv',
-            error_mode: errorMode,
-            max_errors: '5',
-            max_error_ratio: '0.5',
-          })
+          build(
+            settingsWith({
+              format: 'csv',
+              error_mode: errorMode,
+              max_errors: '5',
+              max_error_ratio: '0.5',
+            })
+          )
         ).toEqual(errorMode ? { format: 'csv', error_mode: errorMode } : { format: 'csv' });
       }
     );
 
     it('includes skip_rows for csv when in range', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', skip_rows: '0' })
-      ).toEqual({ format: 'csv', skip_rows: 0 });
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', skip_rows: '1000' })
-      ).toEqual({ format: 'csv', skip_rows: 1000 });
+      expect(build(settingsWith({ format: 'csv' }, { skip_rows: '0' }))).toEqual({
+        format: 'csv',
+        skip_rows: 0,
+      });
+      expect(build(settingsWith({ format: 'csv' }, { skip_rows: '1000' }))).toEqual({
+        format: 'csv',
+        skip_rows: 1000,
+      });
     });
 
     it('omits skip_rows when out of range', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', skip_rows: '1001' })
-      ).toEqual({ format: 'csv' });
+      expect(build(settingsWith({ format: 'csv' }, { skip_rows: '1001' }))).toEqual({
+        format: 'csv',
+      });
     });
 
     it('includes an explicit encoding, including the default UTF-8', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', encoding: 'UTF-8' })
-      ).toEqual({ format: 'csv', encoding: 'UTF-8' });
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', encoding: 'UTF-16' })
-      ).toEqual({ format: 'csv', encoding: 'UTF-16' });
+      expect(build(settingsWith({ format: 'csv' }, { encoding: 'UTF-8' }))).toEqual({
+        format: 'csv',
+        encoding: 'UTF-8',
+      });
+      expect(build(settingsWith({ format: 'csv' }, { encoding: 'UTF-16' }))).toEqual({
+        format: 'csv',
+        encoding: 'UTF-16',
+      });
     });
 
     it('includes a selected default datetime_format', () => {
       expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          datetime_format: 'strict_date_optional_time',
-        })
+        build(settingsWith({ format: 'csv' }, { datetime_format: 'strict_date_optional_time' }))
       ).toEqual({ format: 'csv', datetime_format: 'strict_date_optional_time' });
     });
 
     it.each(['', 'quoted', 'escaped', 'plain'] as const)(
       'includes explicit CSV quote and escape characters matching the defaults with mode %p',
       (mode) => {
-        expect(
-          buildDatasetSettingsFromFormValues({
-            ...empty(),
-            format: 'csv',
-            mode,
-            quote: '"',
-            escape: '\\',
-          })
-        ).toEqual({ format: 'csv', ...(mode ? { mode } : {}), quote: '"', escape: '\\' });
+        expect(build(settingsWith({ format: 'csv' }, { mode, quote: '"', escape: '\\' }))).toEqual({
+          format: 'csv',
+          ...(mode ? { mode } : {}),
+          quote: '"',
+          escape: '\\',
+        });
       }
     );
 
     it('includes non-default CSV quote and escape characters', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          quote: "'",
-          escape: '"',
-        })
-      ).toEqual({ format: 'csv', quote: "'", escape: '"' });
+      expect(build(settingsWith({ format: 'csv' }, { quote: "'", escape: '"' }))).toEqual({
+        format: 'csv',
+        quote: "'",
+        escape: '"',
+      });
     });
 
     it('includes a quote of none to turn off quoting', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', quote: 'none' })
-      ).toEqual({ format: 'csv', quote: 'none' });
+      expect(build(settingsWith({ format: 'csv' }, { quote: 'none' }))).toEqual({
+        format: 'csv',
+        quote: 'none',
+      });
     });
 
     it('does not decode the \\t escape sequence in the payload (API receives the literal sequence)', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'tsv',
-          escape: '\\t',
-        })
-      ).toEqual({ format: 'tsv', escape: '\\t' });
+      expect(build(settingsWith({ format: 'tsv' }, { escape: '\\t' }))).toEqual({
+        format: 'tsv',
+        escape: '\\t',
+      });
     });
 
     it('decodes a double backslash into a single backslash in the payload', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'tsv',
-          escape: '\\\\',
-        })
-      ).toEqual({ format: 'tsv', escape: '\\' });
+      expect(build(settingsWith({ format: 'tsv' }, { escape: '\\\\' }))).toEqual({
+        format: 'tsv',
+        escape: '\\',
+      });
     });
 
     it('includes an explicit column_prefix, including the default col', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({ ...empty(), format: 'csv', column_prefix: 'col' })
-      ).toEqual({ format: 'csv', column_prefix: 'col' });
+      expect(build(settingsWith({ format: 'csv' }, { column_prefix: 'col' }))).toEqual({
+        format: 'csv',
+        column_prefix: 'col',
+      });
     });
 
     it('includes a double backslash for CSV decoded into a single backslash', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          escape: '\\\\',
-        })
-      ).toEqual({ format: 'csv', escape: '\\' });
+      expect(build(settingsWith({ format: 'csv' }, { escape: '\\\\' }))).toEqual({
+        format: 'csv',
+        escape: '\\',
+      });
     });
 
     it('includes trim_spaces when explicitly set and omits it when unset', () => {
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          trim_spaces: 'true',
-        })
-      ).toEqual({ format: 'csv', trim_spaces: true });
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          trim_spaces: 'false',
-        })
-      ).toEqual({ format: 'csv', trim_spaces: false });
-      expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          trim_spaces: '',
-        })
-      ).toEqual({ format: 'csv' });
+      expect(build(settingsWith({ format: 'csv' }, { trim_spaces: 'true' }))).toEqual({
+        format: 'csv',
+        trim_spaces: true,
+      });
+      expect(build(settingsWith({ format: 'csv' }, { trim_spaces: 'false' }))).toEqual({
+        format: 'csv',
+        trim_spaces: false,
+      });
+      expect(build(settingsWith({ format: 'csv' }, { trim_spaces: '' }))).toEqual({
+        format: 'csv',
+      });
     });
 
     it('includes format and CSV fields together', () => {
       expect(
-        buildDatasetSettingsFromFormValues({
-          ...empty(),
-          format: 'csv',
-          delimiter: ',',
-          header_row: 'true',
-        })
+        build(settingsWith({ format: 'csv' }, { delimiter: ',', header_row: 'true' }))
       ).toEqual({ format: 'csv', delimiter: ',', header_row: true });
     });
 
     it('excludes CSV-only fields when format is parquet', () => {
-      const result = buildDatasetSettingsFromFormValues({
-        ...empty(),
-        format: 'parquet',
-        delimiter: ',',
-        mode: 'quoted',
-        header_row: 'true',
-        encoding: 'UTF-8',
-        error_mode: 'skip_row',
-        max_errors: '5',
-      });
+      const result = build(
+        settingsWith(
+          { format: 'parquet', error_mode: 'skip_row', max_errors: '5' },
+          { delimiter: ',', mode: 'quoted', header_row: 'true', encoding: 'UTF-8' }
+        )
+      );
       expect(result).toEqual({ format: 'parquet', error_mode: 'skip_row', max_errors: 5 });
     });
 
     it('excludes CSV-only fields when format is ndjson', () => {
-      const result = buildDatasetSettingsFromFormValues({
-        ...empty(),
-        format: 'ndjson',
-        delimiter: ',',
-        mode: 'quoted',
-      });
+      const result = build(settingsWith({ format: 'ndjson' }, { delimiter: ',', mode: 'quoted' }));
       expect(result).toEqual({ format: 'ndjson' });
     });
   });

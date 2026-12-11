@@ -10,11 +10,11 @@ import type { Meta, StoryObj } from '@storybook/react';
 
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
-import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
+import type { FieldFormValues } from '../../../create_dataset_form_state';
 import { COLUMN_PREFIX_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
 import { FieldDefinitionStringRow } from './field_definition_string_row';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'column_prefix'>;
+type StoryArgs = Pick<FieldFormValues, 'column_prefix'>;
 
 const columnPrefixDefinition = getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID);
 
@@ -23,7 +23,7 @@ const meta: Meta<StoryArgs> = {
   decorators: [fieldStoryDecorator],
   args: { column_prefix: '' },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
+    <DatasetFormStoryProvider fieldValues={args}>
       {() => <FieldDefinitionStringRow definition={columnPrefixDefinition} />}
     </DatasetFormStoryProvider>
   ),

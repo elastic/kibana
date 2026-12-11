@@ -9,13 +9,10 @@
 import { i18n } from '@kbn/i18n';
 
 import {
-  isComboBoxValidityFlag,
-  isSettingsFormKey,
-  isStringSettingsFormKey,
-  type ComboBoxValidityFlag,
-  type CreateDatasetSettingsFormValues,
+  getFieldComboBoxValidityFlag,
+  getFieldValueFormName,
   type DatasetFormatFormValue,
-  type StringSettingsFormKey,
+  type FieldComboBoxValidityFlag,
 } from '../../create_dataset_form_state';
 import { isFieldValidatorKey, type FieldValidatorKey } from './field_validation_rules';
 import csvFields from './csv_fields.json';
@@ -67,6 +64,8 @@ export interface FieldDefinition {
   readonly restrictToOptions?: boolean;
   /** Whether surrounding whitespace is removed from a custom value; defaults to true. */
   readonly trim?: boolean;
+  /** Whether the form value writes control characters and the backslash as escape sequences, e.g. `\t`. */
+  readonly escapeSequences?: boolean;
 }
 
 type FieldDefinitionJson = ReadonlyArray<
@@ -109,6 +108,7 @@ export const DELIMITER_FIELD_ID = 'delimiter';
 export const MODE_FIELD_ID = 'mode';
 export const HEADER_ROW_FIELD_ID = 'header_row';
 export const SKIP_ROWS_FIELD_ID = 'skip_rows';
+export const DATETIME_FORMAT_FIELD_ID = 'datetime_format';
 export const NULL_VALUE_FIELD_ID = 'null_value';
 export const ENCODING_FIELD_ID = 'encoding';
 export const QUOTE_FIELD_ID = 'quote';
@@ -120,6 +120,17 @@ export const TRIM_SPACES_FIELD_ID = 'trim_spaces';
 export const getCsvTsvFieldDefinitions = (
   format: DatasetFormatFormValue
 ): readonly FieldDefinition[] => (format === 'tsv' ? TSV_FIELD_DEFINITIONS : CSV_FIELD_DEFINITIONS);
+
+/** Field definitions that configure the settings of a format; only the CSV-family formats have them. */
+export const getFormatFieldDefinitions = (
+  format: DatasetFormatFormValue
+): readonly FieldDefinition[] =>
+  format === 'csv' || format === 'tsv' ? getCsvTsvFieldDefinitions(format) : [];
+
+/** Ids of the fields defined for any format. */
+export const getAllFieldDefinitionIds = (): readonly string[] => [
+  ...new Set([...CSV_FIELD_DEFINITIONS, ...TSV_FIELD_DEFINITIONS].map(({ id }) => id)),
+];
 
 /** Returns the definition with the given id for a CSV-family format. */
 export const getCsvTsvFieldDefinition = (
@@ -143,43 +154,20 @@ const toPascalCase = (id: string): string =>
 export const getFieldTestSubj = ({ id }: FieldDefinition): string =>
   `createDatasetSettings${toPascalCase(id)}`;
 
-/** Form field a definition binds to, e.g. `column_prefix` binds to `settings.column_prefix`. */
-export const getFieldFormName = ({
-  id,
-}: FieldDefinition): `settings.${keyof CreateDatasetSettingsFormValues}` => {
-  if (!isSettingsFormKey(id)) {
-    throw new Error(`CSV/TSV field definition ${id} has no form field`);
-  }
-  return `settings.${id}`;
-};
-
-/** Form field a string definition binds to; throws when the setting it names is not free text. */
-export const getStringFieldFormName = ({
-  id,
-}: FieldDefinition): `settings.${StringSettingsFormKey}` => {
-  if (!isStringSettingsFormKey(id)) {
-    throw new Error(`CSV/TSV field definition ${id} has no string form field`);
-  }
-  return `settings.${id}`;
-};
+/** Form field a definition binds to, e.g. `column_prefix` binds to `settings.fieldValues.column_prefix`. */
+export const getFieldFormName = ({ id }: FieldDefinition): `settings.fieldValues.${string}` =>
+  getFieldValueFormName(id);
 
 /**
  * Form field and combo box validity flag a definition binds to, e.g. `trim_spaces` binds to
- * `settings.trim_spaces` and `trimSpacesIsValid`.
+ * `settings.fieldValues.trim_spaces` and `comboBoxValidity.trim_spaces`.
  */
 export const getFieldFormBinding = (
   definition: FieldDefinition
 ): {
-  name: `settings.${keyof CreateDatasetSettingsFormValues}`;
-  flag: ComboBoxValidityFlag;
-} => {
-  const pascalCaseId = toPascalCase(definition.id);
-  const flag = `${pascalCaseId.charAt(0).toLowerCase()}${pascalCaseId.slice(1)}IsValid`;
-  if (!isComboBoxValidityFlag(flag)) {
-    throw new Error(`CSV/TSV field definition ${definition.id} has no combo box validity flag`);
-  }
-  return { name: getFieldFormName(definition), flag };
-};
+  name: `settings.fieldValues.${string}`;
+  flag: FieldComboBoxValidityFlag;
+} => ({ name: getFieldFormName(definition), flag: getFieldComboBoxValidityFlag(definition.id) });
 
 /** Message id for a piece of a field's content, e.g. `label` or `options.true.label`. */
 export const getFieldMessageId = (fieldId: string, contentKey: string): string =>

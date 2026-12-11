@@ -14,6 +14,7 @@ import {
   DEFAULT_SCHEMA_RESOLUTION,
   type CreateDatasetFormValues,
 } from './create_dataset_form_state';
+import { getFormatFieldDefinitions } from './options_step/csv_tsv/csv_tsv_field_definitions';
 
 const CSV_TSV_SETTING_KEYS: readonly string[] = [
   'delimiter',
@@ -83,7 +84,10 @@ export const buildDatasetPayload = (values: CreateDatasetFormValues): DataSetWit
   const keepsEmptyFileExclusions =
     values.ui.fileExclusionsExplicitlyEmpty && values.settings.file_exclusions.length === 0;
   const appliedSettings: DatasetSettingsFile = {
-    ...buildDatasetSettingsFromFormValues(values.settings),
+    ...buildDatasetSettingsFromFormValues(
+      values.settings,
+      getFormatFieldDefinitions(values.settings.format)
+    ),
     ...(keepsEmptyFileExclusions ? { file_exclusions: [] } : {}),
   };
   const unmanagedSettings = getCompatibleUnmanagedSettings(

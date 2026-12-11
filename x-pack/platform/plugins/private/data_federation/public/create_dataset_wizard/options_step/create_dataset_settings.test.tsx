@@ -21,7 +21,7 @@ import type {
   DatasetErrorModeFormValue,
   DatasetFormatFormValue,
 } from '../create_dataset_form_state';
-import { emptyCreateDatasetSettingsFormValues } from '../create_dataset_form_state';
+import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
 import {
@@ -223,7 +223,7 @@ describe('CreateDatasetSettings', () => {
         fireEvent.click(getByText(getDelimiterOptionLabel('pipe')));
       });
 
-      expect(getSettingsValue(getByTestId)).toMatchObject({ delimiter: '|' });
+      expect(getSettingsValue(getByTestId)).toMatchObject({ fieldValues: { delimiter: '|' } });
     });
   });
 

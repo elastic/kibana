@@ -189,7 +189,8 @@
     "placeholder": "Enter an escape character",
     "defaultValue": "\\",
     "maxLength": 4,
-    "validator": "escape"
+    "validator": "escape",
+    "escapeSequences": true
   },
   {
     "id": "column_prefix",

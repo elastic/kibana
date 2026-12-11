@@ -10,7 +10,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
-import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
+import type { FieldFormValues } from '../../../create_dataset_form_state';
 import {
   getCsvTsvFieldDefinition,
   HEADER_ROW_FIELD_ID,
@@ -18,7 +18,7 @@ import {
 } from '../csv_tsv_field_definitions';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'trim_spaces'>;
+type StoryArgs = Pick<FieldFormValues, 'trim_spaces'>;
 
 const trimSpacesDefinition = getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID);
 
@@ -30,7 +30,7 @@ const meta: Meta<StoryArgs> = {
     trim_spaces: { control: 'select', options: ['', 'true', 'false'] },
   },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
+    <DatasetFormStoryProvider fieldValues={args}>
       {() => <FieldDefinitionBooleanRow definition={trimSpacesDefinition} />}
     </DatasetFormStoryProvider>
   ),
@@ -49,7 +49,7 @@ const headerRowDefinition = getCsvTsvFieldDefinition('csv', HEADER_ROW_FIELD_ID)
 
 export const HeaderRowWithOptionDescriptions: Story = {
   render: () => (
-    <DatasetFormStoryProvider settings={{ header_row: 'false' }}>
+    <DatasetFormStoryProvider fieldValues={{ header_row: 'false' }}>
       {() => <FieldDefinitionBooleanRow definition={headerRowDefinition} />}
     </DatasetFormStoryProvider>
   ),

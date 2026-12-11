@@ -10,11 +10,11 @@ import type { Meta, StoryObj } from '@storybook/react';
 
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
-import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
+import type { FieldFormValues } from '../../../create_dataset_form_state';
 import { getCsvTsvFieldDefinition, SKIP_ROWS_FIELD_ID } from '../csv_tsv_field_definitions';
 import { FieldDefinitionNumberRow } from './field_definition_number_row';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'skip_rows'>;
+type StoryArgs = Pick<FieldFormValues, 'skip_rows'>;
 
 const skipRowsDefinition = getCsvTsvFieldDefinition('csv', SKIP_ROWS_FIELD_ID);
 
@@ -23,7 +23,7 @@ const meta: Meta<StoryArgs> = {
   decorators: [fieldStoryDecorator],
   args: { skip_rows: '' },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
+    <DatasetFormStoryProvider fieldValues={args}>
       {() => <FieldDefinitionNumberRow definition={skipRowsDefinition} />}
     </DatasetFormStoryProvider>
   ),

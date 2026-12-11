@@ -5,59 +5,65 @@
  * 2.0.
  */
 
-import type { UseControllerProps } from 'react-hook-form';
-
 import { isValidDelimiter } from '../../../../common';
 import {
+  getFieldValueFormName,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
   validateSkipRows,
   type CreateDatasetFormValues,
-  type StringSettingsFormKey,
 } from '../../create_dataset_form_state';
 
-/** Rules for any free-text settings field, so a rule set can be applied by name to whichever field references it. */
-type StringFieldValidationRules = UseControllerProps<
-  CreateDatasetFormValues,
-  `settings.${StringSettingsFormKey}`
->['rules'];
+/** Checks a field's form value, returning `true` when it is valid or else the error message. */
+export type FieldValueValidator = (value: string, values: CreateDatasetFormValues) => true | string;
+
+/** Rules for any field configured by a definition, so a rule set can be applied by name to whichever field references it. */
+interface FieldValidationRules {
+  readonly validate?: Readonly<Record<string, FieldValueValidator>>;
+  /** Form fields revalidated when the field changes. */
+  readonly deps?: Array<`settings.fieldValues.${string}`>;
+}
 
 /** Predefined form validation rules for CSV/TSV settings, referenced by a field definition's `validator`. */
 export const FIELD_VALIDATION_RULES: {
-  readonly quote: StringFieldValidationRules;
-  readonly escape: StringFieldValidationRules;
-  readonly skipRows: StringFieldValidationRules;
-  readonly mode: StringFieldValidationRules;
-  readonly delimiter: StringFieldValidationRules;
+  readonly quote: FieldValidationRules;
+  readonly escape: FieldValidationRules;
+  readonly skipRows: FieldValidationRules;
+  readonly mode: FieldValidationRules;
+  readonly delimiter: FieldValidationRules;
 } = {
   quote: {
     validate: {
       format: validateQuoteCharacter,
       distinct: validateDistinctCsvCharacter('quote'),
     },
-    deps: ['settings.delimiter', 'settings.escape'],
+    deps: [getFieldValueFormName('delimiter'), getFieldValueFormName('escape')],
   },
   escape: {
     validate: {
       format: validateEscapeCharacter,
       distinct: validateDistinctCsvCharacter('escape'),
     },
-    deps: ['settings.delimiter', 'settings.quote'],
+    deps: [getFieldValueFormName('delimiter'), getFieldValueFormName('quote')],
   },
   skipRows: {
     validate: { range: validateSkipRows },
   },
   mode: {
-    deps: ['settings.delimiter', 'settings.quote', 'settings.escape'],
+    deps: [
+      getFieldValueFormName('delimiter'),
+      getFieldValueFormName('quote'),
+      getFieldValueFormName('escape'),
+    ],
   },
   delimiter: {
     validate: {
       format: validateDelimiter,
       distinct: validateDistinctCsvCharacter('delimiter'),
     },
-    deps: ['settings.quote', 'settings.escape'],
+    deps: [getFieldValueFormName('quote'), getFieldValueFormName('escape')],
   },
 };
 

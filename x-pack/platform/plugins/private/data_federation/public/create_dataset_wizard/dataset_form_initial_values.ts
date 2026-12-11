@@ -17,12 +17,27 @@ import type { MappingEditorValue } from './mapping_step/mapping_editor';
 import { emptyMappingEditorValue } from './mapping_step/mapping_editor';
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from './constants';
 import {
-  emptyCreateDatasetSettingsFormValues,
-  encodeEscapeCharacterToFormValue,
+  settingsToFieldValues,
   type CreateDatasetFormValues,
   type CreateDatasetSettingsFormValues,
-  type DatasetBooleanFormValue,
 } from './create_dataset_form_state';
+import {
+  getAllFieldDefinitionIds,
+  getCsvTsvFieldDefinitions,
+} from './options_step/csv_tsv/csv_tsv_field_definitions';
+
+/** Unset settings, with an empty value for every field a definition configures. */
+export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
+  format: '',
+  file_exclusions: [],
+  partition_detection: '',
+  schema_resolution: '',
+  partition_path: '',
+  error_mode: '',
+  max_errors: '',
+  max_error_ratio: '',
+  fieldValues: Object.fromEntries(getAllFieldDefinitionIds().map((id) => [id, ''])),
+});
 
 const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEditorValue => {
   if (!mappings) return { ...emptyMappingEditorValue };
@@ -49,8 +64,11 @@ const getUnmanagedDatasetSettings = (
   if (!settings) return {};
 
   // Preserve settings keys we don't manage in the UI so edits don't drop them.
-  // Managed keys are the form's settings keys (everything in `emptyCreateDatasetSettingsFormValues()`).
-  const managedKeys = new Set(Object.keys(emptyCreateDatasetSettingsFormValues()));
+  // Managed keys are the form's settings keys and the ids of the fields definitions configure.
+  const managedKeys = new Set([
+    ...Object.keys(emptyCreateDatasetSettingsFormValues()),
+    ...getAllFieldDefinitionIds(),
+  ]);
   const unmanaged: SerializableRecord = {};
   for (const [key, value] of Object.entries(settings as unknown as SerializableRecord)) {
     if (!managedKeys.has(key) && value !== undefined) {
@@ -71,9 +89,7 @@ export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
     additionalCommonSettingsIsOpen: true,
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
-    modeIsValid: true,
-    headerRowIsValid: true,
-    trimSpacesIsValid: true,
+    comboBoxValidity: {},
     partitionDetectionIsValid: true,
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
@@ -100,12 +116,6 @@ export const dataSetFromListItem = (item: DataSetWithName): DataSetWithName => (
   description: item.description ?? '',
 });
 
-const boolToFormValue = (value: boolean | undefined): DatasetBooleanFormValue => {
-  if (value === true) return 'true';
-  if (value === false) return 'false';
-  return '';
-};
-
 const settingsToFormValues = (
   settings: DatasetSettings | undefined
 ): CreateDatasetSettingsFormValues => {
@@ -124,22 +134,15 @@ const settingsToFormValues = (
     partition_detection: s.partition_detection ?? '',
     schema_resolution: s.schema_resolution ?? '',
     partition_path: s.partition_path ?? '',
-    // CSV/TSV core
-    delimiter: s.delimiter ?? '',
-    mode: s.mode ?? '',
-    header_row: boolToFormValue(s.header_row),
-    skip_rows: s.skip_rows !== undefined ? String(s.skip_rows) : '',
-    datetime_format: s.datetime_format ?? '',
-    null_value: s.null_value ?? '',
-    encoding: s.encoding ?? defaults.encoding,
-    column_prefix: s.column_prefix ?? defaults.column_prefix,
-    quote: s.quote ?? '',
-    escape: encodeEscapeCharacterToFormValue(s.escape ?? ''),
-    trim_spaces: boolToFormValue(s.trim_spaces),
     // CSV/TSV error handling
     error_mode: s.error_mode ?? '',
     max_errors: s.max_errors !== undefined ? String(s.max_errors) : '',
     max_error_ratio: s.max_error_ratio !== undefined ? String(s.max_error_ratio) : '',
+    // Read regardless of format, which a saved dataset may leave to detection.
+    fieldValues: {
+      ...defaults.fieldValues,
+      ...settingsToFieldValues(s, getCsvTsvFieldDefinitions(s.format ?? '')),
+    },
     // API-only fields (segment_size) are not in the form.
   };
 };
@@ -155,9 +158,7 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     additionalCommonSettingsIsOpen: true,
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
-    modeIsValid: true,
-    headerRowIsValid: true,
-    trimSpacesIsValid: true,
+    comboBoxValidity: {},
     partitionDetectionIsValid: true,
     errorModeIsValid: true,
     schemaResolutionIsValid: true,

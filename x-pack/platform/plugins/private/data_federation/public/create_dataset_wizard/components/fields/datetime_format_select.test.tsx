@@ -21,7 +21,10 @@ const renderComponent = () => {
       defaultValues: emptyDatasetFormValues(),
     });
 
-    const datetimeFormat = useWatch({ control: methods.control, name: 'settings.datetime_format' });
+    const datetimeFormat = useWatch({
+      control: methods.control,
+      name: 'settings.fieldValues.datetime_format',
+    });
 
     return (
       <FormProvider {...methods}>

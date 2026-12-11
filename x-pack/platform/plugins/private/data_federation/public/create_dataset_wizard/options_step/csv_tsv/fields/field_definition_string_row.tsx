@@ -12,7 +12,7 @@ import { useController } from 'react-hook-form';
 import {
   getFieldPlaceholder,
   getFieldTestSubj,
-  getStringFieldFormName,
+  getFieldFormName,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
@@ -29,7 +29,7 @@ export function FieldDefinitionStringRow({ definition }: { definition: FieldDefi
   assertStringField(definition);
   const { defaultValue, maxLength, validator } = definition;
   const { field, fieldState } = useController({
-    name: getStringFieldFormName(definition),
+    name: getFieldFormName(definition),
     rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
   });
   const { value, onChange, name, ref } = field;

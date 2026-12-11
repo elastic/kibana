@@ -8,19 +8,19 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 
-import type { CreateDatasetSettingsFormValues } from '../../create_dataset_form_state';
+import type { FieldFormValues } from '../../create_dataset_form_state';
 import { DatasetFormStoryProvider } from '../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../__stories__/field_story_decorator';
 import { DatetimeFormatSelect } from './datetime_format_select';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'datetime_format'>;
+type StoryArgs = Pick<FieldFormValues, 'datetime_format'>;
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/DatetimeFormatSelect',
   decorators: [fieldStoryDecorator],
   args: { datetime_format: '' },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
+    <DatasetFormStoryProvider fieldValues={args}>
       {(control) => <DatetimeFormatSelect control={control} />}
     </DatasetFormStoryProvider>
   ),

@@ -17,7 +17,7 @@ import {
   DELIMITER_FIELD_ID,
   ENCODING_FIELD_ID,
   getCsvTsvFieldDefinition,
-  getStringFieldFormName,
+  getFieldFormName,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
@@ -30,7 +30,7 @@ const renderComponent = (definition: FieldDefinition) => {
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: emptyDatasetFormValues(),
     });
-    const value = useWatch({ control: methods.control, name: getStringFieldFormName(definition) });
+    const value = useWatch({ control: methods.control, name: getFieldFormName(definition) });
 
     return (
       <FormProvider {...methods}>

@@ -20,7 +20,7 @@ import {
   getFieldOptionTestSubj,
   getFieldPlaceholder,
   getFieldTestSubj,
-  getStringFieldFormName,
+  getFieldFormName,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 import { CUSTOM_VALUE_VALIDATORS, FIELD_VALIDATION_RULES } from '../field_validation_rules';
@@ -41,7 +41,7 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: F
   assertStringField(definition);
   const { defaultValue, validator, trim = true } = definition;
   const { field, fieldState } = useController({
-    name: getStringFieldFormName(definition),
+    name: getFieldFormName(definition),
     rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
   });
   const { value, onChange, onBlur } = field;

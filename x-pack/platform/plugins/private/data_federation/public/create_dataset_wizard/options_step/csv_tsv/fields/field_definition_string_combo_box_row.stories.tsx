@@ -10,11 +10,11 @@ import type { Meta, StoryObj } from '@storybook/react';
 
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
-import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
+import type { FieldFormValues } from '../../../create_dataset_form_state';
 import { ENCODING_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 
-type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'encoding'>;
+type StoryArgs = Pick<FieldFormValues, 'encoding'>;
 
 const encodingDefinition = getCsvTsvFieldDefinition('csv', ENCODING_FIELD_ID);
 
@@ -23,7 +23,7 @@ const meta: Meta<StoryArgs> = {
   decorators: [fieldStoryDecorator],
   args: { encoding: '' },
   render: (args) => (
-    <DatasetFormStoryProvider settings={args}>
+    <DatasetFormStoryProvider fieldValues={args}>
       {() => <FieldDefinitionStringComboBoxRow definition={encodingDefinition} />}
     </DatasetFormStoryProvider>
   ),

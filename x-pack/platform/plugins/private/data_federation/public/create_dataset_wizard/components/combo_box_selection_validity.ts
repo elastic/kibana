@@ -14,7 +14,11 @@ import {
   type RegisterOptions,
 } from 'react-hook-form';
 
-import type { ComboBoxValidityFlag, CreateDatasetFormValues } from '../create_dataset_form_state';
+import type {
+  ComboBoxValidityFlag,
+  CreateDatasetFormValues,
+  FieldComboBoxValidityFlag,
+} from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 
 export interface ComboBoxChange<T> {
@@ -31,26 +35,27 @@ export const useComboBoxSelectionValidity = <TName extends FieldPath<CreateDatas
   deps,
 }: {
   name: TName;
-  flag: ComboBoxValidityFlag;
+  flag: ComboBoxValidityFlag | FieldComboBoxValidityFlag;
   /** Whether unresolved typed text currently fails validation, e.g. false while the input is disabled. */
   isEnforced?: (values: CreateDatasetFormValues) => boolean;
   deps?: RegisterOptions<CreateDatasetFormValues>['deps'];
 }) => {
-  const { control, clearErrors } = useFormContext<CreateDatasetFormValues>();
+  const { control, clearErrors, getValues } = useFormContext<CreateDatasetFormValues>();
+  const flagName = `ui.${flag}` as const;
   const { field, fieldState } = useController({
     name,
     control,
     rules: {
       deps,
       validate: (_value, values) =>
-        values.ui[flag] === false && isEnforced(values)
+        getValues(flagName) === false && isEnforced(values)
           ? createDatasetWizardStrings.comboBoxSelectValidOption
           : true,
     },
   });
   const {
     field: { onChange: setIsValid },
-  } = useController({ name: `ui.${flag}`, control });
+  } = useController({ name: flagName, control });
   const { onChange: setValue } = field;
 
   const onChange = useCallback(

@@ -24,7 +24,7 @@ const renderField = () => {
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: emptyDatasetFormValues(),
     });
-    const skipRows = useWatch({ control: methods.control, name: 'settings.skip_rows' });
+    const skipRows = useWatch({ control: methods.control, name: 'settings.fieldValues.skip_rows' });
 
     return (
       <FormProvider {...methods}>
