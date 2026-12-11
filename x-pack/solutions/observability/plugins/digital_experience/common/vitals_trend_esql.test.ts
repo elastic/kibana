@@ -7,10 +7,11 @@
 
 import { Parser } from '@elastic/esql';
 import { vitalTrendQuery } from './vitals_trend_esql';
+import { LOCAL_INDICES, resolveIndices } from './indices';
 
 describe('vitalTrendQuery', () => {
   it('takes the p75 of one vital of the application per bucket of the range', () => {
-    const query = vitalTrendQuery('lcp', { serviceName: 'shop' });
+    const query = vitalTrendQuery('lcp', { serviceName: 'shop', indices: LOCAL_INDICES });
 
     expect(query).toContain('FROM logs-*.otel-*');
     expect(query).toContain('resource.attributes.service.name == "shop"');
@@ -23,28 +24,43 @@ describe('vitalTrendQuery', () => {
   });
 
   it('reads unmapped attributes as null, so a filter on one no index maps does not fail', () => {
-    expect(vitalTrendQuery('inp', { serviceName: 'shop' })).toMatch(
+    expect(vitalTrendQuery('inp', { serviceName: 'shop', indices: LOCAL_INDICES })).toMatch(
       /^SET unmapped_fields = "NULLIFY";\nFROM /
     );
   });
 
   it('keeps one environment in either field, or neither for "Not defined"', () => {
-    expect(vitalTrendQuery('cls', { serviceName: 'shop', environment: 'production' })).toContain(
+    expect(
+      vitalTrendQuery('cls', {
+        serviceName: 'shop',
+        indices: LOCAL_INDICES,
+        environment: 'production',
+      })
+    ).toContain(
       '(service.environment == "production" OR resource.attributes.deployment.environment.name == "production")'
     );
     expect(
-      vitalTrendQuery('cls', { serviceName: 'shop', environment: 'ENVIRONMENT_NOT_DEFINED' })
+      vitalTrendQuery('cls', {
+        serviceName: 'shop',
+        indices: LOCAL_INDICES,
+        environment: 'ENVIRONMENT_NOT_DEFINED',
+      })
     ).toContain(
       '(service.environment == "ENVIRONMENT_NOT_DEFINED" OR (service.environment IS NULL AND resource.attributes.deployment.environment.name IS NULL))'
     );
     expect(
-      vitalTrendQuery('cls', { serviceName: 'shop', environment: 'ENVIRONMENT_ALL' })
+      vitalTrendQuery('cls', {
+        serviceName: 'shop',
+        indices: LOCAL_INDICES,
+        environment: 'ENVIRONMENT_ALL',
+      })
     ).not.toContain('service.environment ==');
   });
 
   it('narrows the vitals with the filters and the page, but not the URL text, which vitals lack', () => {
     const query = vitalTrendQuery('lcp', {
       serviceName: 'shop',
+      indices: LOCAL_INDICES,
       filters: {
         browser: [{ value: 'Chrome', exclude: false }],
         pageUrl: [{ value: '/products/{slug}', exclude: false }],
@@ -62,7 +78,7 @@ describe('vitalTrendQuery', () => {
   });
 
   it('escapes the service name', () => {
-    expect(vitalTrendQuery('lcp', { serviceName: 'a"b' })).toContain(
+    expect(vitalTrendQuery('lcp', { serviceName: 'a"b', indices: LOCAL_INDICES })).toContain(
       'resource.attributes.service.name == "a\\"b"'
     );
   });
@@ -71,6 +87,7 @@ describe('vitalTrendQuery', () => {
     const { errors } = Parser.parse(
       vitalTrendQuery(vital, {
         serviceName: 'shop',
+        indices: LOCAL_INDICES,
         environment: 'production',
         filters: {
           device: [{ value: 'Mobile', exclude: false }],
@@ -79,5 +96,14 @@ describe('vitalTrendQuery', () => {
       })
     );
     expect(errors).toEqual([]);
+  });
+
+  it('reads the logs of the remote clusters too', () => {
+    const query = vitalTrendQuery('lcp', {
+      serviceName: 'shop',
+      indices: resolveIndices(['eu-west']),
+    });
+
+    expect(query).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*');
   });
 });

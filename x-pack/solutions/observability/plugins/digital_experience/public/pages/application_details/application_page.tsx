@@ -42,6 +42,8 @@ import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import {
   useSessionsAlertFilters,
   type SessionsAlertFilters,
@@ -235,6 +237,7 @@ function WebApplicationPage({
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const sessionsSettings = useSessionsSettingsMenu({
     enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
   });
@@ -328,6 +331,10 @@ function WebApplicationPage({
   };
 
   const getMenu = (): AppHeaderMenu | undefined => {
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    const settingsItems = [remoteClustersSettings.menuItem, sessionsSettings.menuItem].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
     if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
       return {
         items: [
@@ -342,11 +349,11 @@ function WebApplicationPage({
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
           ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+          ...settingsItems,
         ],
       };
     }
-    // The settings serve every application, so they're in the menu rather than on the tab.
-    const items = [createAlertMenuItem, sessionsSettings.menuItem].filter(
+    const items = [createAlertMenuItem, ...settingsItems].filter(
       (item): item is NonNullable<typeof item> => item !== undefined
     );
     return items.length > 0 ? { items } : undefined;
@@ -367,8 +374,10 @@ function WebApplicationPage({
           'data-test-subj': `digitalExperienceTab-${id}`,
         }))}
       />
+      {!isUnsupportedTab && <RemoteClustersCallout inPageSection />}
       {renderTab()}
       {sessionsSettings.flyout}
+      {remoteClustersSettings.flyout}
     </>
   );
 }
