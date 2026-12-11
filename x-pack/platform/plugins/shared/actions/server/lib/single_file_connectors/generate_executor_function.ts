@@ -34,6 +34,7 @@ import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_i
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
+import { createSessionCache } from './create_session_cache';
 
 type RecordUnknown = Record<string, unknown>;
 interface FetchOptions {
@@ -318,7 +319,12 @@ export const generateExecutorFunction = ({
       }
     };
 
-    const actionContext = {
+    const sessionCache =
+      connectorId && connectorTokenClient && authMode !== 'per-user'
+        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        : undefined;
+
+    const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
@@ -326,6 +332,7 @@ export const generateExecutorFunction = ({
       getClient: getClient as ActionContext['getClient'],
       relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
       signJwt: getJwtSigner?.(connectorId),
+      sessionCache,
     };
 
     try {
