@@ -468,7 +468,7 @@ export const TeamFlyout = ({
                   ? () => {
                       // The wiki graph narrowed to the team, and the agent started on onboarding it.
                       void application.navigateToApp(NIGHTSHIFT_APP_ID, {
-                        path: wikiFilterPath({ team: team.slug }, undefined, undefined, {
+                        path: wikiFilterPath({ team: team.slug }, undefined, 'service', {
                           graph: true,
                           open: true,
                         }),

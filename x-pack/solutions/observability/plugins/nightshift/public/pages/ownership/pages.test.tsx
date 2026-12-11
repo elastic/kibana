@@ -1390,7 +1390,7 @@ describe('ServiceFlyout', () => {
     expect(link).toHaveTextContent('3');
     expect(link).toHaveAttribute(
       'href',
-      '/app/nightshift/knowledge/wiki?svc=payments-api&view=explore'
+      '/app/nightshift/knowledge/wiki?svc=payments-api&view=explore&service=payments-api&node=service%3Apayments-api'
     );
     expect(link).toHaveAttribute(
       'aria-label',
@@ -2962,7 +2962,7 @@ describe('Help me update, in the footer', () => {
     fireEvent.click(within(footer).getByTestId('nightshiftObjectOnboard'));
     fireEvent.click(await screen.findByTestId('nightshiftAgentAction-talk'));
     expect(mockNavigateToApp).toHaveBeenCalledWith('nightshift', {
-      path: '/knowledge/wiki?teamFilter=checkout&view=explore&team=checkout&node=team%3Acheckout',
+      path: '/knowledge/wiki?teamFilter=checkout&group=service&view=explore&team=checkout&node=team%3Acheckout',
     });
     expect(mockOpenChat).toHaveBeenCalledWith(
       expect.objectContaining({

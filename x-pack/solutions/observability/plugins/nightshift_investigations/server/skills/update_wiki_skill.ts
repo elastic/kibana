@@ -63,6 +63,8 @@ export const updateWikiSkill = defineSkillType({
          with \`evidence_source\` (required: the system you read, never your name), \`url\` (the page
          or file you read) and \`evidence\`. Team fields are \`slack_channel\`, \`email\`,
          \`pagerduty\` and \`fallback_team\`; a service's owner is field \`owner\` with the team as value.
+         When you find several services a team owns, report every one (entity \`service\`, field
+         \`owner\`) before writing the wiki page, never only the page.
        - Say a fact is suggested only when \`${OWNERSHIP_REPORT_TOOL_ID}\` returned \`suggested\` or
          \`unchanged\`. An error means nothing was stored: fix the call and try once more, and if it
          still fails say so with the error. Never say you applied something that was not stored.

@@ -57,8 +57,14 @@ describe('registerNightshiftSkills', () => {
       expect.arrayContaining(['platform.core.search', 'platform.nightshift.wiki.write'])
     );
     expect(onboard.content).toContain(
-      '/app/nightshift/knowledge/wiki?teamFilter=<slug>&view=explore'
+      '/app/nightshift/knowledge/wiki?teamFilter=<slug>&view=explore&group=service'
     );
     expect(onboard.content).toContain('/app/nightshift/teams?team=<slug>');
+  });
+
+  it('makes the agent suggest every service a team owns, not only write them to the wiki', () => {
+    expect(onboardTeamSkill.content).toContain('MUST be suggested against the team');
+    expect(onboardTeamSkill.content).toContain('field: owner');
+    expect(onboardTeamSkill.getRegistryTools?.()).toContain('platform.nightshift.ownership.report');
   });
 });

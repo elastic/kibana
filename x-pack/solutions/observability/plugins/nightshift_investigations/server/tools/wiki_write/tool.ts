@@ -18,6 +18,8 @@ import {
   type WikiEvidence,
 } from '../../../common/wiki';
 import { agentFromRunContext, conversationLearnedIn } from '../../lib/conversation_learned_in';
+import { teamSlug } from '../../../common/ownership';
+import type { OwnershipClient } from '../../ownership/ownership_client';
 import { toWikiPageId, type WikiPageStore } from '../../wiki/page_store';
 
 export const WIKI_WRITE_TOOL_ID = 'platform.nightshift.wiki.write';
@@ -65,13 +67,24 @@ const wikiWriteSchema = lazySchema(() =>
             .min(1)
             .max(100)
             .describe('Connector id or system name, same rules as sources.'),
-          label: z.string().max(200).optional().describe('What was read (e.g. "PagerDuty service").'),
+          label: z
+            .string()
+            .max(200)
+            .optional()
+            .describe('What was read (e.g. "PagerDuty service").'),
           url: z.string().max(2000).optional().describe('https link to the exact page or file.'),
         })
       )
       .max(MAX_WIKI_EVIDENCE)
       .optional()
       .describe('What you read to write the page; kept on the page for Evidence.'),
+    owned_services: z
+      .array(z.string().min(1).max(200))
+      .max(500)
+      .optional()
+      .describe(
+        'Team pages only, required: every service the page says the team owns (an empty list if it names none). Each must already be reported with ownership.report (entity service, field owner, value this team) or the page is refused.'
+      ),
   })
 );
 
@@ -82,13 +95,16 @@ const wikiWriteSchema = lazySchema(() =>
 export const createWikiWriteTool = ({
   getWikiPageStore,
   isWikiEnabled,
+  getOwnership,
 }: {
   getWikiPageStore: (request: KibanaRequest) => WikiPageStore | undefined;
   isWikiEnabled: () => boolean;
+  /** Checks a team page's owned services were reported; without it nothing is checked. */
+  getOwnership?: () => OwnershipClient | undefined;
 }): BuiltinToolDefinition<typeof wikiWriteSchema> => ({
   id: WIKI_WRITE_TOOL_ID,
   type: ToolType.builtin,
-  description: `Create or update a Nightshift wiki page from what you read in a source. Use it after you find ownership, incident or process facts the wiki should keep. Always pass sources (connector / system) and evidence with a link when the system has one. For team or service ownership fields (owner, slack, email), also call ownership.report so they show as suggestions on Teams / Services — this tool writes the wiki page itself. Do not invent facts; quote what you read.`,
+  description: `Create or update a Nightshift wiki page from what you read in a source. Use it after you find ownership, incident or process facts the wiki should keep. Always pass sources (connector / system) and evidence with a link when the system has one. For team or service ownership fields (owner, slack, email), also call ownership.report so they show as suggestions on Teams / Services — this tool writes the wiki page itself. Team pages must list owned_services, and each must already be reported with ownership.report or the page is refused. Do not invent facts; quote what you read.`,
   tags: ['investigation', 'wiki'],
   schema: wikiWriteSchema,
   annotations: {
@@ -100,7 +116,16 @@ export const createWikiWriteTool = ({
   },
   excludeFromMcp: true,
   handler: async (
-    { entity_type: entityType, slug, title, description, content, sources, evidence },
+    {
+      entity_type: entityType,
+      slug,
+      title,
+      description,
+      content,
+      sources,
+      evidence,
+      owned_services: ownedServices,
+    },
     context
   ) => {
     if (!isWikiEnabled()) {
@@ -109,6 +134,42 @@ export const createWikiWriteTool = ({
           createErrorResult({ message: 'The wiki is not enabled in this space.', metadata: {} }),
         ],
       };
+    }
+    // A team page may only say a team owns a service once that is a suggestion a person can
+    // accept: otherwise the findings sit in the wiki and never reach the team's Suggestions.
+    const ownership = entityType === 'team' ? getOwnership?.() : undefined;
+    if (ownership) {
+      if (ownedServices === undefined) {
+        return {
+          results: [
+            createErrorResult({
+              message:
+                'A team page needs owned_services: every service the page says the team owns (an empty list if none). Report each with ownership.report (entity service, field owner, value the team) first. Nothing was written.',
+              metadata: { slug },
+            }),
+          ],
+        };
+      }
+      const team = teamSlug(slug);
+      const unreported: string[] = [];
+      for (const name of [...new Set(ownedServices.map((n) => n.trim()).filter(Boolean))]) {
+        const { owners } = await ownership.ownersOf(context.request, name);
+        if (!owners.some((owner) => teamSlug(owner.team) === team)) {
+          unreported.push(name);
+        }
+      }
+      if (unreported.length > 0) {
+        return {
+          results: [
+            createErrorResult({
+              message: `These services are not yet suggested against the team: ${unreported.join(
+                ', '
+              )}. Call ownership.report for each (entity service, field owner, value this team, with evidence_source, url and evidence), then write the page again. Nothing was written.`,
+              metadata: { slug, unreported },
+            }),
+          ],
+        };
+      }
     }
     const store = getWikiPageStore(context.request);
     if (!store) {

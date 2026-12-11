@@ -1366,17 +1366,20 @@ export function WikiTab() {
         min-block-size: 0;
       `}
     >
+      {/* Wraps: in a narrow page (a flyout is open) the search keeps a usable width and the
+          filters drop to the next line, instead of the search shrinking to an empty box. */}
       <EuiFlexGroup
         gutterSize="s"
         alignItems="center"
         responsive={false}
+        wrap
         className={css`
           flex: none;
         `}
       >
         <EuiFlexItem
           className={css`
-            min-width: 0;
+            min-inline-size: 240px;
           `}
         >
           <SearchPills

@@ -114,6 +114,7 @@ export const HeaderSources = ({
           ? application.getUrlForApp(NIGHTSHIFT_APP_ID, {
               path: wikiFilterPath(about.filter, undefined, undefined, {
                 graph: true,
+                open: true,
                 source: id,
               }),
             })
@@ -199,7 +200,7 @@ export const HeaderWikiLink = ({
   const inAppClick = useInAppClick();
   if (count === 0) return null;
   const href = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: wikiFilterPath(filter, undefined, undefined, { graph: true }),
+    path: wikiFilterPath(filter, undefined, undefined, { graph: true, open: true }),
   });
   const label = i18n.translate('xpack.nightshift.objectFlyout.wikiLink', {
     defaultMessage: '{count} wiki entries about {name}. Shows them in the wiki graph.',

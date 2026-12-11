@@ -102,3 +102,64 @@ describe('createWikiWriteTool', () => {
     expect(result.results[0]).toMatchObject({ type: 'error' });
   });
 });
+
+describe('createWikiWriteTool team pages', () => {
+  const page = { id: 'wiki_team_opex', title: 'Opex', entity_type: 'team', status: 'tentative' };
+  const setup = (reported: string[]) => {
+    const store = {
+      pruneDuplicates: jest.fn(async () => 0),
+      get: jest.fn(async () => undefined),
+      create: jest.fn(async () => page),
+      upsert: jest.fn(),
+    };
+    const ownership = {
+      ownersOf: jest.fn(async (_request: unknown, service: string) => ({
+        service,
+        owners: reported.includes(service)
+          ? [{ team: 'opex', name: 'Opex', status: 'suggested' }]
+          : [],
+      })),
+    };
+    const tool = createWikiWriteTool({
+      getWikiPageStore: () => store as never,
+      isWikiEnabled: () => true,
+      getOwnership: () => ownership as never,
+    });
+    const run = (ownedServices?: string[]) =>
+      tool.handler(
+        {
+          entity_type: 'team',
+          slug: 'opex',
+          title: 'Opex',
+          content: 'They own autops.',
+          ...(ownedServices ? { owned_services: ownedServices } : {}),
+        },
+        { request: {} as never, runContext: { stack: [] } } as never
+      );
+    return { store, run };
+  };
+
+  it('refuses a team page that lists services nobody reported', async () => {
+    const { store, run } = setup(['autops-api']);
+    const result = await run(['autops-api', 'autops-chart']);
+
+    expect(store.create).not.toHaveBeenCalled();
+    expect(JSON.stringify(result.results[0])).toContain('autops-chart');
+    expect(JSON.stringify(result.results[0])).not.toContain('autops-api,');
+  });
+
+  it('refuses a team page that does not say which services it lists', async () => {
+    const { store, run } = setup([]);
+    await run(undefined);
+
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('writes the page once every listed service is reported against the team', async () => {
+    const { store, run } = setup(['autops-api', 'autops-chart']);
+    const result = await run(['autops-api', 'autops-chart']);
+
+    expect(store.create).toHaveBeenCalled();
+    expect(result.results[0]).toMatchObject({ data: { change: 'created' } });
+  });
+});

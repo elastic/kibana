@@ -575,6 +575,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       plugins.agentBuilder.tools.register(
         createWikiWriteTool({
           isWikiEnabled: () => this.wikiEnabled,
+          getOwnership: () => this.ownershipClient,
           getWikiPageStore: (request) => {
             if (!this.wikiEnabled || !this.elasticsearch) {
               return undefined;

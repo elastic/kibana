@@ -112,7 +112,7 @@ export const AboutSection = ({
   const missing = !about || (content.length === 0 && !shown?.description);
   const lines = content.split('\n').length;
   const href = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: wikiFilterPath(filter, undefined, undefined, { graph: true }),
+    path: wikiFilterPath(filter, undefined, undefined, { graph: true, open: true }),
   });
 
   return (
