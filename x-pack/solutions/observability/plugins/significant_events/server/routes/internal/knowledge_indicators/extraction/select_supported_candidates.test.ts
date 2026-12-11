@@ -85,7 +85,12 @@ describe('selectSupportedCandidates', () => {
     expect(ids(toSchedule)).toEqual(['a', 'b']);
     expect(ids(skipped)).toEqual(['c']);
     expect(unsupported).toEqual([
-      { sourceId: 'invalid', sourceSlug: 'invalid-slug', reason: MISSING_TIMESTAMP_REASON },
+      {
+        sourceId: 'invalid',
+        sourceSlug: 'invalid-slug',
+        code: 'invalid_timestamp',
+        reason: MISSING_TIMESTAMP_REASON,
+      },
     ]);
     expect(getEsqlColumnSchemaMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ index: 'view-c' })

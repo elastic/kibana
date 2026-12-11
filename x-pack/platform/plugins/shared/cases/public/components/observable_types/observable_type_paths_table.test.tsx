@@ -13,10 +13,15 @@ import {
   MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES,
   MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH,
   MAX_OBSERVABLE_TYPE_PATHS,
+  MAX_OBSERVABLE_TYPE_PATH_LENGTH,
 } from '../../../common/constants';
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservableTypePathsTableProps } from './observable_type_paths_table';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
+
+jest.mock('@elastic/ecs', () => ({
+  EcsFlat: { 'client.ip': {}, 'destination.ip': {}, 'source.ip': {} },
+}));
 
 describe('ObservableTypePathsTable', () => {
   const props: ObservableTypePathsTableProps = {
@@ -117,8 +122,164 @@ describe('ObservableTypePathsTable', () => {
   });
 
   describe('add a field', () => {
-    const getInput = () => screen.getByTestId('observable-type-path-input-observable-type-ipv4');
+    const getInput = () =>
+      within(screen.getByTestId('observable-type-path-input-observable-type-ipv4')).getByRole(
+        'combobox'
+      );
     const getAddButton = () => screen.getByTestId('observable-type-add-path-observable-type-ipv4');
+    const findSuggestion = (name: string) => screen.findByRole('option', { name });
+
+    it('suggests an ECS field and adds the selected suggestion', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await userEvent.click(await findSuggestion('client.ip'));
+
+      expect(getInput()).toHaveValue('client.ip');
+
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: 'client.ip', enabled: true },
+      ]);
+    });
+
+    it('adds a selected suggestion when the user presses Enter again', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await findSuggestion('client.ip');
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(getInput()).toHaveValue('client.ip');
+
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: 'client.ip', enabled: true },
+      ]);
+    });
+
+    it('adds a custom field that is not in ECS', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'my_team.custom_field{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: 'my_team.custom_field', enabled: true },
+      ]);
+    });
+
+    it('does not suggest a field that the type already has', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), '.ip');
+
+      expect(await findSuggestion('client.ip')).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'source.ip' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'destination.ip' })).not.toBeInTheDocument();
+    });
+
+    it('does not add a field name that is too long and says why', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(getInput());
+      await userEvent.paste('a'.repeat(MAX_OBSERVABLE_TYPE_PATH_LENGTH + 1));
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(getAddButton()).toBeDisabled();
+      expect(
+        screen.getByText(
+          `A field name can have at most ${MAX_OBSERVABLE_TYPE_PATH_LENGTH} characters.`
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('adds a name of the maximum length that has a trailing space', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const name = 'a'.repeat(MAX_OBSERVABLE_TYPE_PATH_LENGTH);
+
+      await userEvent.click(getInput());
+      await userEvent.paste(`${name} `);
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: name, enabled: true },
+      ]);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: name, enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
+
+    it('keeps a suggestion that the user picks from the list without typing', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.click(getInput());
+      await userEvent.click(await findSuggestion('client.ip'));
+
+      expect(getInput()).toHaveValue('client.ip');
+      expect(getAddButton()).toBeEnabled();
+    });
+
+    it('clears the selected field when the user deletes its text', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await userEvent.click(await findSuggestion('client.ip'));
+      expect(getInput()).toHaveValue('client.ip');
+
+      await userEvent.clear(getInput());
+
+      expect(getInput()).toHaveValue('');
+      expect(getAddButton()).toBeDisabled();
+    });
+
+    it('only clears the selected field when Enter is pressed on the clear button', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await userEvent.click(await findSuggestion('client.ip'));
+      screen.getByTestId('comboBoxClearButton').focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(props.onChange).not.toHaveBeenCalled();
+      expect(getInput()).toHaveValue('');
+    });
+
+    it('saves the typed text and clears the input when Add is clicked while a suggestion is highlighted', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client');
+      await findSuggestion('client.ip');
+      await userEvent.keyboard('{ArrowDown}');
+      await userEvent.click(getAddButton());
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        ...props.paths,
+        { path: 'client', enabled: true },
+      ]);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client', enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
 
     it('adds a field that is on and has no excluded values', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
@@ -139,6 +300,23 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.click(getAddButton());
 
       expect(getInput()).toHaveValue('client.ip');
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client.ip', enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
+
+    it('clears the input after Enter saves an exact ECS name', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client.ip{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledTimes(1);
 
       rerender(
         <ObservableTypePathsTable

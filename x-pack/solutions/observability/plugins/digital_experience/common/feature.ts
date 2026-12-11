@@ -25,6 +25,17 @@ export const CREATE_SHORT_URL_SUB_FEATURE_PRIVILEGE_ID = 'url_create';
 /** APM's API privilege, which the routes also require as the app reads its data through APM. */
 export const APM_API_PRIVILEGE = 'apm';
 
+/** Universal Alerting API privileges mirrored from `alerting_v2/common/feature_privileges.ts`. */
+export const ALERTING_V2_API_PRIVILEGES = {
+  rules: {
+    read: 'read_alerting-v2-rules',
+    write: 'manage_alerting-v2-rules',
+  },
+  alerts: {
+    read: 'read_alerting-v2-alerts',
+  },
+} as const;
+
 export const DIGITAL_EXPERIENCE_UI_PRIVILEGES = {
   show: 'show',
   save: 'save',

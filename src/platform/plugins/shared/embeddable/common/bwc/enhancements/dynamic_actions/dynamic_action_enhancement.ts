@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { DynamicActionsState, SerializedEvent } from './types';
 import { dashboardDrilldownPersistableState } from './dashboard_drilldown_persistable_state';
 
 export const dynamicActionsPersistableState = {
   extract: (state: DynamicActionsState) => {
-    const references: Reference[] = [];
+    const references: SavedObjectReference[] = [];
     const newState: DynamicActionsState = {
       events: (state as DynamicActionsState).events.map((eventState: SerializedEvent) => {
         const result =
@@ -29,7 +29,7 @@ export const dynamicActionsPersistableState = {
     };
     return { state: newState, references };
   },
-  inject: (state: DynamicActionsState, references: Reference[]) => {
+  inject: (state: DynamicActionsState, references: SavedObjectReference[]) => {
     return {
       events: state.events.map((eventState: SerializedEvent) => {
         return eventState.action.factoryId === 'DASHBOARD_TO_DASHBOARD_DRILLDOWN'
