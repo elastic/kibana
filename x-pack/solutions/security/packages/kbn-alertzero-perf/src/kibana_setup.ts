@@ -31,6 +31,7 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING,
+  SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED,
 } from '@kbn/management-settings-ids';
 import type { KibanaRequester } from './auth';
 
@@ -135,14 +136,18 @@ const updateSettings = async (
   await kbn.request({ method: 'POST', path: SETTINGS_PATH, body: { changes: writable } });
 };
 
-/** Rule Coverage records its decisions through Context Engine, so it is enabled too. */
+/**
+ * Rule Coverage records its decisions through Context Engine, and Alert Triage refuses to run
+ * unless alert analysis is on in the space, so both are enabled too.
+ */
 export const enableAlertZeroSettings = async (
   kbn: KibanaRequester,
   log: ToolingLog
 ): Promise<void> => {
-  log.info('Enabling AlertZero, Context Engine and token usage tracking');
+  log.info('Enabling AlertZero, alert analysis, Context Engine and token usage tracking');
   await updateSettings(kbn, log, {
     [ALERTZERO_ENABLED_SETTING_ID]: true,
+    [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: true,
     [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true,
     [GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING]: true,
   });
