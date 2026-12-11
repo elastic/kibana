@@ -95,16 +95,16 @@ describe('cloneDescriptor', () => {
         style: styleDescriptor,
         joins: [
           {
-            leftField: 'iso2',
+            left_field: 'iso2',
             right: {
               id: '557d0f15',
-              indexPatternId: 'myIndexPattern',
+              index_pattern_id: 'myIndexPattern',
               metrics: [{ type: AGG_TYPE.COUNT }],
               term: 'myTermField',
               type: SOURCE_TYPES.ES_TERM_SOURCE,
-              applyGlobalQuery: true,
-              applyGlobalTime: true,
-              applyForceRefresh: true,
+              apply_global_query: true,
+              apply_global_time: true,
+              apply_force_refresh: true,
             },
           },
         ],
@@ -138,10 +138,10 @@ describe('cloneDescriptor', () => {
         style: styleDescriptor,
         joins: [
           {
-            leftField: 'iso2',
+            left_field: 'iso2',
             right: {
               id: '557d0f15',
-              indexPatternId: 'myIndexPattern',
+              index_pattern_id: 'myIndexPattern',
               term: 'myTermField',
               type: 'joinSource',
             } as unknown as ESTermSourceDescriptor,

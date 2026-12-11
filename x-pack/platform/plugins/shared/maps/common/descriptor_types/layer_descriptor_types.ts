@@ -23,7 +23,7 @@ import type { JoinSourceDescriptor } from '.';
 export type { Attribution } from '../../server';
 
 export type JoinDescriptor = {
-  leftField?: string;
+  left_field?: string;
   right: Partial<JoinSourceDescriptor>;
   error?: string;
 };

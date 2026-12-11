@@ -99,7 +99,7 @@ export function createRegionMapLayerDescriptor({
     label,
     joins: [
       {
-        leftField: leftFieldName,
+        left_field: leftFieldName,
         right: termSourceDescriptor,
       },
     ],

@@ -79,7 +79,7 @@ describe('visiblity', () => {
     expect(layer.getMaxZoom()).toEqual(24);
   });
   it('should get maxzoom from layer options', async () => {
-    const layer: MvtVectorLayer = createLayer({ maxZoom: 10 }, {});
+    const layer: MvtVectorLayer = createLayer({ max_zoom: 10 }, {});
     expect(layer.getMaxZoom()).toEqual(10);
   });
 });
