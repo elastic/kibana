@@ -170,6 +170,7 @@ dependsOn:
   - '@kbn/palettes-components'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-plugin'
 tags:
   - plugin
   - prod
