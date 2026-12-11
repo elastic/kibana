@@ -29,6 +29,10 @@ const sharingData = {
   getSearchSource: jest.fn(() => ({ query: { query: '', language: 'kuery' } })),
 };
 
+// The server validates the job params with a strict schema, so there can not be other keys than the ones it
+// allows, such as the report type
+const expectedCommonParams = { objectType: 'search', title: 'test' };
+
 describe('getReportParams for Discover CSV', () => {
   const getParams = (reportTypeId: 'csv_searchsource' | 'csv_v2') =>
     rison.decode(
@@ -42,13 +46,11 @@ describe('getReportParams for Discover CSV', () => {
   it('keeps describing csv_searchsource schedules with a search source, such as when editing an existing one', () => {
     const params = getParams('csv_searchsource');
 
-    expect(params).toEqual(
-      expect.objectContaining({
-        columns: ['message'],
-        searchSource: { query: { query: '', language: 'kuery' } },
-      })
-    );
-    expect(params).not.toHaveProperty('locatorParams');
+    expect(params).toEqual({
+      ...expectedCommonParams,
+      columns: ['message'],
+      searchSource: { query: { query: '', language: 'kuery' } },
+    });
     expect(sharingData.getSearchSource).toHaveBeenCalledWith(
       expect.objectContaining({ absoluteTime: false })
     );
@@ -57,8 +59,7 @@ describe('getReportParams for Discover CSV', () => {
   it('describes csv_v2 schedules with locator params and a relative time range', () => {
     const params = getParams('csv_v2');
 
-    expect(params).toEqual(expect.objectContaining({ locatorParams }));
-    expect(params).not.toHaveProperty('searchSource');
+    expect(params).toEqual({ ...expectedCommonParams, locatorParams });
     expect(sharingData.getSearchSource).not.toHaveBeenCalled();
   });
 });

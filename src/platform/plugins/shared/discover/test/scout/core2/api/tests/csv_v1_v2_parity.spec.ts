@@ -18,7 +18,6 @@ import { BASE_HEADERS } from '../fixtures/constants';
 const REPORT_GENERATION_TIMEOUT = 120_000;
 const AD_HOC_DATA_VIEW_ID = 'csv-parity-ad-hoc';
 const RUNTIME_DATA_VIEW_ID = 'csv-parity-runtime';
-const SAVED_DATA_VIEW_ID = 'csv-parity-saved';
 
 const day = (n: number) => `2024-01-0${n}T00:00:00.000Z`;
 const absoluteTimeRange = { from: day(2), to: day(5) };
@@ -37,8 +36,12 @@ apiTest.describe(
   () => {
     apiTest.setTimeout(REPORT_GENERATION_TIMEOUT * 2 + 30_000);
 
-    const indexName = `logstash-scout-csv-parity-${randomUUID()}`;
+    const suiteId = randomUUID();
+    const indexName = `logstash-scout-csv-parity-${suiteId}`;
+    // a saved object of the shared space, so it can not be shared with other runs of the suite
+    const SAVED_DATA_VIEW_ID = `csv-parity-saved-${suiteId}`;
     const reportIds: string[] = [];
+    let esqlSessionId: string | undefined;
     let credentials: RoleApiCredentials;
     let headers: Record<string, string>;
     let kibanaVersion: string;
@@ -120,6 +123,9 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {
+      if (esqlSessionId) {
+        await kbnClient.savedObjects.delete({ type: 'search', id: esqlSessionId });
+      }
       await kbnClient.savedObjects.delete({ type: 'index-pattern', id: SAVED_DATA_VIEW_ID });
       await esClient.indices.delete({ index: indexName, ignore_unavailable: true });
       for (const id of reportIds) {
@@ -387,6 +393,50 @@ apiTest.describe(
           'd',
           'c',
           'b',
+        ]);
+      }
+    );
+
+    apiTest(
+      'exports a saved ES|QL tab that was switched to Classic in Discover without saving',
+      async ({ apiClient, apiServices }) => {
+        esqlSessionId = await apiServices.discover.create({
+          title: 'CSV parity ES|QL session',
+          tabs: [
+            {
+              id: 'esql-tab',
+              label: 'ES|QL',
+              data_source: { type: 'esql', query: `FROM ${indexName}` },
+            },
+          ],
+        });
+
+        // Discover sends the state of the tab as it is on screen, which is a Classic search now, together with
+        // the reference to the tab that was saved
+        const csv = await exportCsv(apiClient, 'csv_v2', {
+          locatorParams: [
+            {
+              id: DISCOVER_APP_LOCATOR,
+              version: kibanaVersion,
+              params: {
+                savedSearchId: esqlSessionId,
+                tab: { id: 'esql-tab' },
+                dataViewSpec,
+                columns: ['service', 'message'],
+                sort: [['@timestamp', 'asc']],
+                query: { language: 'kuery', query: '' },
+                timeRange: absoluteTimeRange,
+              },
+            },
+          ],
+        });
+
+        expect(parse(csv)).toStrictEqual([
+          ['@timestamp', 'service', 'message'],
+          ['Jan 2, 2024 @ 00:00:00.000', 'search', 'b'],
+          ['Jan 3, 2024 @ 00:00:00.000', 'checkout', 'c'],
+          ['Jan 4, 2024 @ 00:00:00.000', 'checkout', 'd'],
+          ['Jan 5, 2024 @ 00:00:00.000', 'search', 'e'],
         ]);
       }
     );
