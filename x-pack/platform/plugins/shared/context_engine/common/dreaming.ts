@@ -100,6 +100,12 @@ export const DEFAULT_MAINTENANCE_NEIGHBORS = 5;
 export const MAX_MAINTENANCE_NEIGHBORS = 20;
 export const DEFAULT_MAINTENANCE_SWEEP_SIZE = 200;
 export const MAX_MAINTENANCE_SWEEP_SIZE = 1000;
+export const DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT = 50;
+export const DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT = 30;
+/** The stale items one run may remove, at least, whatever the size of the AI index. */
+export const MIN_MAINTENANCE_STALE_REMOVALS = 10;
+/** The removals the model may make in one batch or run, at least, whatever its size. */
+export const MIN_MAINTENANCE_BATCH_REMOVALS = 3;
 
 export const MAINTENANCE_MODES = ['report', 'apply'] as const;
 /** `report` lists the changes maintenance would make; `apply` makes them. */
@@ -154,10 +160,22 @@ export interface DreamingMaintenanceConfig {
   sweep_size?: number;
   /** Slider preset. Defaults to {@link DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}. */
   conflict_resolution?: MaintenanceConflictResolution;
+  /** The percent of the AI index's facts and entities one run may remove for losing all their memories. */
+  max_stale_removals_percent?: number;
+  /** The percent of the reviewed items the model may remove in one run. Over it, the run makes none of the model's changes. */
+  max_model_removals_percent?: number;
 }
 
 export type ResolvedMaintenanceConfig = Required<
-  Pick<DreamingMaintenanceConfig, 'enabled' | 'mode' | 'neighbors' | 'sweep_size'>
+  Pick<
+    DreamingMaintenanceConfig,
+    | 'enabled'
+    | 'mode'
+    | 'neighbors'
+    | 'sweep_size'
+    | 'max_stale_removals_percent'
+    | 'max_model_removals_percent'
+  >
 > & {
   schedule: { interval: string };
 } & Pick<DreamingMaintenanceConfig, 'conflict_resolution'>;
@@ -174,6 +192,10 @@ export const maintenanceConfigOf = (
   ...(maintenance?.conflict_resolution !== undefined && {
     conflict_resolution: maintenance.conflict_resolution,
   }),
+  max_stale_removals_percent:
+    maintenance?.max_stale_removals_percent ?? DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
+  max_model_removals_percent:
+    maintenance?.max_model_removals_percent ?? DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT,
 });
 
 export interface ResolvedMaintenanceConflictSettings {
