@@ -53,6 +53,7 @@ const MAPPINGS = {
     },
     latency: { type: 'histogram' },
     digest: { type: 'tdigest' },
+    spread: { type: 'exponential_histogram' },
   },
 } as const;
 
@@ -87,6 +88,15 @@ const DOCUMENTS = [
     rollup: { min: 1, max: 15000000, sum: 0.00001, value_count: 3 },
     latency: { values: [0.1, 0.25, 1], counts: [3, 7, 9] },
     digest: { centroids: [0.5, 2.5], counts: [2, 9007199254740991] },
+    spread: {
+      scale: 3,
+      sum: 10.5,
+      min: 0.5,
+      max: 4,
+      zero: { count: 2, threshold: 0.001 },
+      positive: { indices: [1, 2], counts: [3, 4] },
+      negative: { indices: [-1], counts: [5] },
+    },
   },
   {
     host: 'host-b',
@@ -116,6 +126,7 @@ const DOCUMENTS = [
     rollup: { min: -2, max: 2, sum: 0, value_count: 1 },
     latency: { values: [], counts: [] },
     digest: { centroids: [], counts: [] },
+    spread: { scale: -2, positive: { indices: [0], counts: [1] } },
   },
   {
     host: 'host-c',
@@ -263,6 +274,7 @@ describe('ES|QL response format parity (integration)', () => {
         latency: '{"values":[0.1,0.25,1.0],"counts":[3,7,9]}',
         digest:
           '{"min":0.5,"max":2.5,"sum":2.2517998136852476E16,"centroids":[0.5,2.5],"counts":[2,9007199254740991]}',
+        spread: DOCUMENTS[0].spread,
         geohash_coarse: 's',
         geohash_fine: 'swbb5ftzdvd2',
         geotile_coarse: '0/0/0',
@@ -302,6 +314,13 @@ describe('ES|QL response format parity (integration)', () => {
         rollup: '{"min":-2.0,"max":2.0,"sum":0.0,"value_count":1}',
         latency: '{"values":[],"counts":[]}',
         digest: '{"centroids":[],"counts":[]}',
+        spread: {
+          scale: -2,
+          sum: 1.8823529411764703,
+          min: 1,
+          max: 15.999999999999998,
+          positive: { indices: [0], counts: [1] },
+        },
         geohash_coarse: 'z',
         geohash_fine: 'zzzzzzzzzy0s',
         geotile_coarse: '0/0/0',
@@ -340,6 +359,7 @@ describe('ES|QL response format parity (integration)', () => {
         rollup: null,
         latency: null,
         digest: null,
+        spread: null,
         geohash_coarse: null,
         geohash_fine: null,
         geotile_coarse: null,

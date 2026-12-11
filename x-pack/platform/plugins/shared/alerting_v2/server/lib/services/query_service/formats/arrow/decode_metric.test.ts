@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import { decodeAggregateMetricDouble, decodeHistogram, decodeTDigest } from './decode_metric';
+import {
+  decodeAggregateMetricDouble,
+  decodeExponentialHistogram,
+  decodeHistogram,
+  decodeTDigest,
+} from './decode_metric';
+
+const emptyBuckets = { indices: [], counts: [] };
 
 describe('decodeAggregateMetricDouble', () => {
   it('formats the metrics as JSON text with Java double notation', () => {
@@ -38,6 +45,82 @@ describe('decodeHistogram', () => {
 
   it('throws on counts that are not integers', () => {
     expect(() => decodeHistogram({ values: [1], counts: [1.5] })).toThrow();
+  });
+});
+
+describe('decodeExponentialHistogram', () => {
+  it('decodes a full histogram into numbers', () => {
+    expect(
+      decodeExponentialHistogram({
+        scale: 3,
+        sum: 10.5,
+        min: 0.5,
+        max: 4,
+        zero: { count: 2n, threshold: 0.001 },
+        positive: { indices: [1n, 2n], counts: [3n, 4n] },
+        negative: { indices: [-1n], counts: [5n] },
+      })
+    ).toStrictEqual({
+      scale: 3,
+      sum: 10.5,
+      min: 0.5,
+      max: 4,
+      zero: { count: 2, threshold: 0.001 },
+      positive: { indices: [1, 2], counts: [3, 4] },
+      negative: { indices: [-1], counts: [5] },
+    });
+  });
+
+  it('leaves out an empty zero bucket and empty buckets', () => {
+    expect(
+      decodeExponentialHistogram({
+        scale: -2,
+        sum: 1.5,
+        min: 1,
+        max: 2,
+        zero: { count: 0n, threshold: 0 },
+        positive: { indices: [0n], counts: [1n] },
+        negative: emptyBuckets,
+      })
+    ).toStrictEqual({
+      scale: -2,
+      sum: 1.5,
+      min: 1,
+      max: 2,
+      positive: { indices: [0], counts: [1] },
+    });
+  });
+
+  it('keeps only the non-zero field of the zero bucket', () => {
+    expect(
+      decodeExponentialHistogram({
+        scale: 0,
+        sum: 0,
+        min: 0,
+        max: 0,
+        zero: { count: 3n, threshold: 0 },
+        positive: emptyBuckets,
+        negative: emptyBuckets,
+      })
+    ).toStrictEqual({ scale: 0, sum: 0, min: 0, max: 0, zero: { count: 3 } });
+  });
+
+  it('reduces an empty histogram to its scale', () => {
+    expect(
+      decodeExponentialHistogram({
+        scale: 0,
+        sum: null,
+        min: null,
+        max: null,
+        zero: { count: 0n, threshold: 0 },
+        positive: emptyBuckets,
+        negative: emptyBuckets,
+      })
+    ).toStrictEqual({ scale: 0 });
+  });
+
+  it('throws on a struct with a missing field', () => {
+    expect(() => decodeExponentialHistogram({ scale: 0 })).toThrow();
   });
 });
 

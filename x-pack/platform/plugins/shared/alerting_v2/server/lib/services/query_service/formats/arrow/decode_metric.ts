@@ -50,13 +50,53 @@ const writeLong = (value: unknown): string => {
   return String(value);
 };
 
-const writeArray = (value: unknown, writeItem: (item: unknown) => string): string => {
+const readList = <TItem>(value: unknown, readItem: (item: unknown) => TItem): TItem[] => {
   if (typeof value !== 'object' || value === null || !(Symbol.iterator in value)) {
     throw new Error(`expected a list, got ${typeof value}`);
   }
 
-  return `[${Array.from(value as Iterable<unknown>, writeItem).join(',')}]`;
+  return Array.from(value as Iterable<unknown>, readItem);
 };
+
+const writeArray = (value: unknown, writeItem: (item: unknown) => string): string =>
+  `[${readList(value, writeItem).join(',')}]`;
+
+const readNumber = (value: unknown): number => {
+  if (typeof value === 'bigint') {
+    return Number(value);
+  }
+  if (typeof value !== 'number') {
+    throw new Error(`expected a number, got ${typeof value}`);
+  }
+
+  return value;
+};
+
+const isPresentDouble = (value: unknown): value is number =>
+  typeof value === 'number' && !Number.isNaN(value);
+
+interface ExponentialHistogramBuckets {
+  indices: number[];
+  counts: number[];
+}
+
+const readBuckets = (value: unknown): ExponentialHistogramBuckets | undefined => {
+  const { indices, counts } = readStruct(value, ['indices', 'counts']);
+  const buckets = { indices: readList(indices, readNumber), counts: readList(counts, readNumber) };
+
+  return buckets.indices.length === 0 ? undefined : buckets;
+};
+
+/** The object the ES|QL JSON format returns for an `exponential_histogram`. */
+export interface ExponentialHistogram {
+  scale: number;
+  sum?: number;
+  min?: number;
+  max?: number;
+  zero?: { count?: number; threshold?: number };
+  positive?: ExponentialHistogramBuckets;
+  negative?: ExponentialHistogramBuckets;
+}
 
 /**
  * Formats an Arrow `aggregate_metric_double` struct as the ES|QL JSON format does (JSON text).
@@ -91,6 +131,50 @@ export const decodeHistogram = (value: unknown): string => {
     ['values', writeArray(values, writeDouble)],
     ['counts', writeArray(counts, writeLong)],
   ]);
+};
+
+/**
+ * Decodes an Arrow `exponential_histogram` struct into the object the ES|QL JSON format returns,
+ * which leaves out a zero sum of an empty histogram, NaN bounds, zero zero-bucket fields and empty
+ * buckets. Ported from `ExponentialHistogramXContent.serialize` in Elasticsearch's
+ * `libs/exponential-histogram/src/main/java/org/elasticsearch/exponentialhistogram/ExponentialHistogramXContent.java`.
+ */
+export const decodeExponentialHistogram = (value: unknown): ExponentialHistogram => {
+  const { scale, sum, min, max, zero, positive, negative } = readStruct(value, [
+    'scale',
+    'sum',
+    'min',
+    'max',
+    'zero',
+    'positive',
+    'negative',
+  ]);
+  const zeroBucket = readStruct(zero, ['count', 'threshold']);
+  const zeroCount = readNumber(zeroBucket.count);
+  const zeroThreshold = readNumber(zeroBucket.threshold);
+  const positiveBuckets = readBuckets(positive);
+  const negativeBuckets = readBuckets(negative);
+  const valueCount = [positiveBuckets, negativeBuckets].reduce(
+    (total, buckets) => total + (buckets?.counts.reduce((left, right) => left + right, 0) ?? 0),
+    zeroCount
+  );
+
+  return {
+    scale: readNumber(scale),
+    ...(isPresentDouble(sum) && (sum !== 0 || valueCount > 0) ? { sum } : {}),
+    ...(isPresentDouble(min) ? { min } : {}),
+    ...(isPresentDouble(max) ? { max } : {}),
+    ...(zeroCount !== 0 || zeroThreshold !== 0
+      ? {
+          zero: {
+            ...(zeroCount !== 0 ? { count: zeroCount } : {}),
+            ...(zeroThreshold !== 0 ? { threshold: zeroThreshold } : {}),
+          },
+        }
+      : {}),
+    ...(positiveBuckets ? { positive: positiveBuckets } : {}),
+    ...(negativeBuckets ? { negative: negativeBuckets } : {}),
+  };
 };
 
 /**
