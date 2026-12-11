@@ -35,7 +35,7 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.10';
+export const PROTOTYPE_VERSION = '1.12';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
@@ -154,6 +154,18 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   summary: string;
   details?: string;
 }> = [
+  {
+    date: '2026-12-11',
+    summary: 'Open on Footer on change, Tabs, Empty, and Use AI. Bump to v1.12.',
+    details:
+      'A fresh page and Reset prototype state start with no policies, Footer on change, monitoring in Tabs, and Use AI on.',
+  },
+  {
+    date: '2026-12-11',
+    summary: 'The AI agent can apply sampling and edit every policy type. Bump to v1.11.',
+    details:
+      'Manage sampling with AI can turn sampling on or off, apply changes, and create every policy type. A status policy can combine OK, ERROR, and UNSET. The page button is renamed from Manage policies with AI.',
+  },
   {
     date: '2026-12-09',
     summary: 'Manage policies with the AI Agent, and add monitoring. Bump to v1.10.',
@@ -384,7 +396,7 @@ export function PrototypeSwitcher({
   const hasNonDefault =
     scenario !== 'empty' ||
     variant !== 'footerOnChange' ||
-    monitoringLayout !== 'showMore' ||
+    monitoringLayout !== 'tabs' ||
     !aiEnabled;
 
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
@@ -632,7 +644,7 @@ export function PrototypeSwitcher({
                         'xpack.apm.settings.tailBasedSampling.prototype.enableAiHelp',
                         {
                           defaultMessage:
-                            'Shows Manage policies with AI next to the page title. The page button and the global AI Agent button can both change these policies.',
+                            'Shows Manage sampling with AI next to the page title. The page button and the global AI Agent button can change policies, apply them, and turn sampling on or off.',
                         }
                       )}
                     </p>

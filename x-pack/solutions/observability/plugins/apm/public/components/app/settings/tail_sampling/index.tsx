@@ -76,7 +76,7 @@ import {
   type SamplingScenario,
   type SamplingVariant,
 } from './prototype_switcher';
-import { useTailSamplingAiAgent } from './use_tail_sampling_ai_agent';
+import { useTailSamplingAiAgent, type AiSamplingChange } from './use_tail_sampling_ai_agent';
 
 type Step = 'intro' | 'setup';
 type PolicyView = 'list' | 'yaml';
@@ -268,7 +268,7 @@ export function TailSamplingPolicies() {
   );
   const [variant, setVariant] = useState<SamplingVariant>(() => initialVariant(restored));
   const [monitoringLayout, setMonitoringLayout] = useState<MonitoringLayout>(
-    restored?.monitoring === 'tabs' ? 'tabs' : 'showMore'
+    restored?.monitoring === 'showMore' ? 'showMore' : 'tabs'
   );
   const [monitoringTab, setMonitoringTab] = useState<'policies' | 'monitoring'>('policies');
   const [monitoringFrom, setMonitoringFrom] = useState('now-30m');
@@ -524,7 +524,7 @@ export function TailSamplingPolicies() {
       setDraftSamplingEnabled(false);
       setAppliedImpact(null);
       setVariant('footerOnChange');
-      setMonitoringLayout('showMore');
+      setMonitoringLayout('tabs');
       setUseAi(true);
       setAiOpen(false);
       setEditing(false);
@@ -765,17 +765,197 @@ export function TailSamplingPolicies() {
     }
   };
 
-  const applyAiPolicies = (nextPolicies: SamplingPolicy[]) => {
-    const next = clonePolicies(nextPolicies);
-    setPolicies(next);
+  const applyAiChange = (change: AiSamplingChange) => {
+    const nextPolicies = clonePolicies(change.policies ?? policies);
     if (variant === 'current') {
-      noteCurrentLivePolicyChange(next);
+      applyAiOnCurrent(nextPolicies, change);
       return;
     }
-    if (policyEditVariant) {
-      setDraftSamplingEnabled(samplingEnabled);
+    if (!change.apply) {
+      applyAiDraft(nextPolicies, change);
+      return;
+    }
+    applyAiCommit(nextPolicies, change.samplingEnabled);
+  };
+
+  const applyAiOnCurrent = (nextPolicies: SamplingPolicy[], change: AiSamplingChange) => {
+    if (change.policies) {
+      setPolicies(nextPolicies);
+    }
+    if (change.samplingEnabled === true) {
+      if (nextPolicies.length === 0) {
+        return;
+      }
+      if (samplingEnabled) {
+        if (change.policies) {
+          noteCurrentLivePolicyChange(nextPolicies);
+        }
+        return;
+      }
+      setAppliedPolicies(nextPolicies);
+      setPolicyFlyout(null);
+      setPolicyPendingDelete(null);
+      pendingEnableRef.current = {
+        signature: policiesSignature(nextPolicies),
+        policyCount: enabledPolicyCount(nextPolicies),
+      };
+      setSamplingTransition('enabling');
+      return;
+    }
+    if (change.samplingEnabled === false) {
+      if (change.policies) {
+        setAppliedPolicies(nextPolicies);
+      }
+      if (!samplingEnabled) {
+        return;
+      }
+      pendingEnableRef.current = null;
+      setSamplingTransition('disabling');
+      return;
+    }
+    if (change.policies) {
+      noteCurrentLivePolicyChange(nextPolicies);
+    }
+  };
+
+  const applyAiDraft = (nextPolicies: SamplingPolicy[], change: AiSamplingChange) => {
+    if (toggleVariant && change.samplingEnabled !== undefined) {
+      const toCommit = clonePolicies(change.policies ?? policies);
+      if (change.policies || policiesSignature(policies) !== policiesSignature(appliedPolicies)) {
+        setPolicies(toCommit);
+        setAppliedPolicies(toCommit);
+        setPolicyFlyout(null);
+        setPolicyPendingDelete(null);
+        setEditing(toCommit.length === 0);
+      }
+      if (change.samplingEnabled) {
+        if (toCommit.length === 0) {
+          return;
+        }
+        const signature = policiesSignature(toCommit);
+        if (samplingEnabled) {
+          if (appliedImpact?.signature === signature) {
+            return;
+          }
+          if (samplingTransition !== 'updating') {
+            policiesBeforeUpdateRef.current = clonePolicies(appliedPolicies);
+          }
+          pendingEnableRef.current = {
+            signature,
+            policyCount: enabledPolicyCount(toCommit),
+          };
+          setSamplingTransition('updating');
+          return;
+        }
+        pendingEnableRef.current = {
+          signature,
+          policyCount: enabledPolicyCount(toCommit),
+        };
+        setSamplingTransition('enabling');
+        return;
+      }
+      if (!samplingEnabled) {
+        return;
+      }
+      pendingEnableRef.current = null;
+      setSamplingTransition('disabling');
+      return;
+    }
+
+    if (change.policies) {
+      setPolicies(nextPolicies);
+    }
+    if (change.samplingEnabled !== undefined) {
+      setDraftSamplingEnabled(change.samplingEnabled);
+    }
+    if (policyEditVariant && (change.policies || change.samplingEnabled !== undefined)) {
+      if (change.samplingEnabled === undefined) {
+        setDraftSamplingEnabled(samplingEnabled);
+      }
       setEditing(true);
     }
+  };
+
+  const applyAiCommit = (nextPolicies: SamplingPolicy[], samplingChoice: boolean | undefined) => {
+    const switchDraft = (editVariant && editing) || footerOnChange;
+    const intendedOn = samplingChoice ?? (switchDraft ? draftSamplingEnabled : samplingEnabled);
+
+    if (
+      samplingChoice === undefined &&
+      nextPolicies.length > 0 &&
+      !samplingEnabled &&
+      !intendedOn
+    ) {
+      setPolicies(nextPolicies);
+      if (policyEditVariant) {
+        setEditing(true);
+      }
+      setSuggestEnable(true);
+      return;
+    }
+
+    if (samplingChoice === false && !samplingEnabled) {
+      const saved = clonePolicies(nextPolicies);
+      setPolicies(saved);
+      setAppliedPolicies(saved);
+      setPolicyFlyout(null);
+      setPolicyPendingDelete(null);
+      setDraftSamplingEnabled(false);
+      setSuggestEnable(false);
+      setEditing(policyEditVariant && saved.length === 0);
+      if (saved.length === 0) {
+        setAppliedImpact(null);
+      }
+      return;
+    }
+
+    const saved = clonePolicies(nextPolicies);
+    const turnOn = intendedOn && saved.length > 0;
+    setPolicies(saved);
+    setAppliedPolicies(saved);
+    setPolicyFlyout(null);
+    setPolicyPendingDelete(null);
+    setSuggestEnable(false);
+    setConfirmAction(null);
+    setDraftSamplingEnabled(turnOn);
+    setEditing(policyEditVariant && saved.length === 0);
+
+    if (!turnOn) {
+      if (samplingEnabled) {
+        pendingEnableRef.current = null;
+        policiesBeforeUpdateRef.current = null;
+        setSamplingTransition('disabling');
+        return;
+      }
+      setSamplingEnabled(false);
+      setAppliedImpact(null);
+      setSamplingTransition(null);
+      pendingEnableRef.current = null;
+      return;
+    }
+
+    const signature = policiesSignature(saved);
+    if (samplingEnabled && appliedImpact?.signature === signature) {
+      setSamplingTransition(null);
+      pendingEnableRef.current = null;
+      return;
+    }
+    if (samplingEnabled) {
+      if (samplingTransition !== 'updating') {
+        policiesBeforeUpdateRef.current = clonePolicies(appliedPolicies);
+      }
+      pendingEnableRef.current = {
+        signature,
+        policyCount: enabledPolicyCount(saved),
+      };
+      setSamplingTransition('updating');
+      return;
+    }
+    pendingEnableRef.current = {
+      signature,
+      policyCount: enabledPolicyCount(saved),
+    };
+    setSamplingTransition('enabling');
   };
 
   useTailSamplingAiAgent({
@@ -783,9 +963,12 @@ export function TailSamplingPolicies() {
     open: aiOpen,
     policies,
     samplingOn,
+    samplingSwitchOn:
+      footerOnChange || (editVariant && inEditMode) ? draftSamplingEnabled : samplingEnabled,
+    hasUnsavedChanges: variant === 'current' ? false : draftChanged,
     waitsToApply: variant !== 'current',
     onOpenChange: setAiOpen,
-    onApply: applyAiPolicies,
+    onChange: applyAiChange,
   });
 
   const setPolicyEnabled = (policy: SamplingPolicy, enabled: boolean) => {
@@ -1043,7 +1226,7 @@ export function TailSamplingPolicies() {
                       onClick={() => setAiOpen((open) => !open)}
                     >
                       {i18n.translate('xpack.apm.settings.tailBasedSampling.aiAgent.button', {
-                        defaultMessage: 'Manage policies with AI',
+                        defaultMessage: 'Manage sampling with AI',
                       })}
                     </EuiButton>
                   </EuiFlexItem>

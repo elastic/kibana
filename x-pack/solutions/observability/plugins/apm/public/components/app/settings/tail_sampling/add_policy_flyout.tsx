@@ -91,6 +91,81 @@ export function createPolicyDraft(overrides: Partial<PolicyDraft> = {}): PolicyD
   };
 }
 
+/** Builds a policy the same way the add-policy form does, including its suggested name. */
+export function buildSamplingPolicy(input: {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  type: 'status' | 'slow' | 'attribute' | 'share';
+  statuses?: Array<'ok' | 'error' | 'unset'>;
+  durationAtLeast?: string;
+  durationAtMost?: string;
+  attribute?: string;
+  value?: string;
+  useRegex?: boolean;
+  matchAction?: SamplingAction;
+  sharePercent?: string;
+  warning?: PolicyWarning;
+}): NewSamplingPolicy {
+  const durationAtLeast = input.durationAtLeast?.trim() || '1000';
+  const durationAtMost = input.durationAtMost?.trim() ?? '';
+  const attribute = input.attribute?.trim() ?? '';
+  const value = input.value?.trim() ?? '';
+  const useRegex = input.useRegex === true;
+  const matchAction: SamplingAction = input.matchAction === 'drop' ? 'drop' : 'keep';
+  const sharePercent = input.sharePercent?.trim() || '10';
+  const selectedStatuses =
+    input.type === 'status'
+      ? STATUS_OPTIONS.filter((status) => input.statuses?.includes(status))
+      : [];
+  const statusSelection: TraceStatus[] =
+    input.type === 'status' && selectedStatuses.length === 0 ? ['error'] : selectedStatuses;
+  const draft = createPolicyDraft({
+    type: input.type,
+    statuses: {
+      ok: statusSelection.includes('ok'),
+      error: statusSelection.includes('error'),
+      unset: statusSelection.includes('unset'),
+    },
+    durationAtLeast,
+    durationAtMost,
+    attribute,
+    value,
+    useRegex,
+    matchAction,
+    sharePercent,
+  });
+  return {
+    id: input.id,
+    name:
+      input.name?.trim() ||
+      suggestedPolicyName({
+        type: input.type,
+        selectedStatuses: statusSelection,
+        durationAtLeast,
+        durationAtMost,
+        attribute,
+        value,
+        matchAction,
+        sharePercent,
+      }),
+    detail: policyDetail({
+      type: input.type,
+      selectedStatuses: statusSelection,
+      durationAtLeast,
+      durationAtMost,
+      attribute,
+      value,
+      useRegex,
+      sharePercent,
+    }),
+    action: input.type === 'attribute' ? matchAction : 'keep',
+    enabled: input.enabled !== false,
+    draft,
+    warning: input.warning,
+  };
+}
+
 export function AddPolicyFlyout({
   policy,
   estimatedKeptPercent,

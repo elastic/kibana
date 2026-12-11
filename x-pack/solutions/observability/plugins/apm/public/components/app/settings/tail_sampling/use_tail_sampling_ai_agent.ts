@@ -13,26 +13,86 @@ import { i18n } from '@kbn/i18n';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { useEffect, useRef } from 'react';
 import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
-import { createPolicyDraft, type NewSamplingPolicy } from './add_policy_flyout';
+import { buildSamplingPolicy, type NewSamplingPolicy } from './add_policy_flyout';
 
 type SamplingPolicy = NewSamplingPolicy;
 
 interface AgentPolicy {
-  kind: 'status' | 'share' | 'slow';
-  sharePercent?: number;
+  kind: 'status' | 'slow' | 'attribute' | 'share';
+  statuses?: Array<'ok' | 'error' | 'unset'>;
   durationMs?: number;
+  durationAtMostMs?: number;
+  attribute?: string;
+  value?: string;
+  useRegex?: boolean;
+  match?: 'keep' | 'drop';
+  sharePercent?: number;
   enabled?: boolean;
+  name?: string;
 }
 
-const setPoliciesSchema = lazySchema(() =>
+export interface AiSamplingChange {
+  policies?: SamplingPolicy[];
+  samplingEnabled?: boolean;
+  apply: boolean;
+}
+
+const samplingChangeSchema = lazySchema(() =>
   z.object({
     policies: z
       .array(
         z.object({
           kind: z
-            .enum(['status', 'share', 'slow'])
+            .enum(['status', 'slow', 'attribute', 'share'])
             .describe(
-              'status keeps traces with errors. share keeps a random percent. slow keeps traces at least durationMs long.'
+              'status keeps traces by span status. slow keeps traces by duration. attribute keeps or drops traces by an attribute value. share keeps a random percent.'
+            ),
+          statuses: z
+            .array(z.enum(['ok', 'error', 'unset']))
+            .max(3)
+            .optional()
+            .describe(
+              'Span statuses to keep. Required when kind is status. Combine every status the user names in this one policy. ERROR or UNSET is ["error", "unset"].'
+            ),
+          durationMs: z
+            .number()
+            .int()
+            .min(0)
+            .max(86_400_000)
+            .optional()
+            .describe(
+              'Minimum duration in milliseconds. Required when kind is slow. Use 1000 when the user says slow without a number.'
+            ),
+          durationAtMostMs: z
+            .number()
+            .int()
+            .min(0)
+            .max(86_400_000)
+            .optional()
+            .describe(
+              'Maximum duration in milliseconds. Only for slow, and only when the user gives a maximum.'
+            ),
+          attribute: z
+            .string()
+            .min(1)
+            .max(256)
+            .optional()
+            .describe('Attribute name. Required when kind is attribute.'),
+          value: z
+            .string()
+            .min(1)
+            .max(512)
+            .optional()
+            .describe('Attribute value or regular expression. Required when kind is attribute.'),
+          useRegex: z
+            .boolean()
+            .optional()
+            .describe('Set true when the attribute value is a regular expression.'),
+          match: z
+            .enum(['keep', 'drop'])
+            .optional()
+            .describe(
+              'Whether a matching attribute policy keeps or drops the trace. Defaults to keep.'
             ),
           sharePercent: z
             .number()
@@ -41,55 +101,77 @@ const setPoliciesSchema = lazySchema(() =>
             .max(100)
             .optional()
             .describe('Percent of traces to keep at random. Required when kind is share.'),
-          durationMs: z
-            .number()
-            .int()
-            .min(1)
-            .max(3_600_000)
-            .optional()
-            .describe(
-              'Minimum duration in milliseconds. Required when kind is slow. Use 1000 when the user says slow without a number.'
-            ),
           enabled: z
             .boolean()
             .optional()
-            .describe('Set false to leave the policy in the list without applying it.'),
+            .describe(
+              'Set false to leave the policy in the list without applying it. Omit to keep the current enabled state.'
+            ),
+          name: z
+            .string()
+            .min(1)
+            .max(128)
+            .optional()
+            .describe('Keep the current policy name unless the user asks to rename it.'),
         })
       )
       .max(20)
-      .describe('The full policy list that should be on the page after this change.'),
+      .optional()
+      .describe(
+        'The full policy list that should be on the page. Omit this when the user is only enabling, disabling, or applying sampling.'
+      ),
+    sampling: z
+      .enum(['on', 'off'])
+      .optional()
+      .describe(
+        'Turn sampling on or off. Set this when the user asks to enable or disable sampling. Omit it to leave the switch unchanged. Enabling needs at least one policy.'
+      ),
+    apply: z
+      .boolean()
+      .optional()
+      .describe(
+        'Save the page the way Apply changes does. Set true when the user asks to apply, save, enable, or disable sampling. Leave false when they are only choosing policies.'
+      ),
   })
 );
 
 /**
- * While Use AI is on, the global AI Agent button and the page button share this page's policies
- * and the tool that writes a new set back.
+ * While Use AI is on, the global AI Agent button and the page button share this page's sampling
+ * controls: policies, the sampling switch, and Apply.
  */
 export function useTailSamplingAiAgent({
   active,
   open,
   policies,
   samplingOn,
+  samplingSwitchOn,
+  hasUnsavedChanges,
   waitsToApply,
   onOpenChange,
-  onApply,
+  onChange,
 }: {
   active: boolean;
   open: boolean;
   policies: SamplingPolicy[];
   samplingOn: boolean;
+  samplingSwitchOn: boolean;
+  hasUnsavedChanges: boolean;
   waitsToApply: boolean;
   onOpenChange: (open: boolean) => void;
-  onApply: (policies: SamplingPolicy[]) => void;
+  onChange: (change: AiSamplingChange) => void;
 }) {
   const { agentBuilder, core } = useApmPluginContext();
   const policiesRef = useRef(policies);
-  const onApplyRef = useRef(onApply);
+  const onChangeRef = useRef(onChange);
   const samplingOnRef = useRef(samplingOn);
+  const samplingSwitchOnRef = useRef(samplingSwitchOn);
+  const hasUnsavedChangesRef = useRef(hasUnsavedChanges);
   const waitsToApplyRef = useRef(waitsToApply);
   policiesRef.current = policies;
-  onApplyRef.current = onApply;
+  onChangeRef.current = onChange;
   samplingOnRef.current = samplingOn;
+  samplingSwitchOnRef.current = samplingSwitchOn;
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
   waitsToApplyRef.current = waitsToApply;
 
   useEffect(() => {
@@ -110,7 +192,15 @@ export function useTailSamplingAiAgent({
     }
     const apply = () => {
       agentBuilder.setChatConfig(
-        agentChatConfig(policies, samplingOn, waitsToApply, (next) => onApplyRef.current(next))
+        agentChatConfig(
+          policies,
+          samplingOn,
+          samplingSwitchOn,
+          hasUnsavedChanges,
+          waitsToApply,
+          () => policiesRef.current,
+          (change) => onChangeRef.current(change)
+        )
       );
     };
     apply();
@@ -137,8 +227,10 @@ export function useTailSamplingAiAgent({
     agentBuilder,
     core.chrome.sidebar,
     core.notifications.toasts,
+    hasUnsavedChanges,
     policies,
     samplingOn,
+    samplingSwitchOn,
     waitsToApply,
   ]);
 
@@ -152,8 +244,11 @@ export function useTailSamplingAiAgent({
       ...agentChatConfig(
         policiesRef.current,
         samplingOnRef.current,
+        samplingSwitchOnRef.current,
+        hasUnsavedChangesRef.current,
         waitsToApplyRef.current,
-        (next) => onApplyRef.current(next)
+        () => policiesRef.current,
+        (change) => onChangeRef.current(change)
       ),
       newConversation: true,
       onClose: () => {
@@ -173,15 +268,32 @@ export function useTailSamplingAiAgent({
 function agentChatConfig(
   policies: SamplingPolicy[],
   samplingOn: boolean,
+  samplingSwitchOn: boolean,
+  hasUnsavedChanges: boolean,
   waitsToApply: boolean,
-  onApply: (policies: SamplingPolicy[]) => void
+  getPolicies: () => SamplingPolicy[],
+  onChange: (change: AiSamplingChange) => void
 ): EmbeddableConversationProps {
-  const tool: BrowserApiToolDefinition<{ policies: AgentPolicy[] }> = {
+  const tool: BrowserApiToolDefinition<{
+    policies?: AgentPolicy[];
+    sampling?: 'on' | 'off';
+    apply?: boolean;
+  }> = {
     id: 'set_tail_sampling_policies',
-    description: toolDescription(policies, samplingOn, waitsToApply),
-    schema: setPoliciesSchema,
-    handler: ({ policies: next }) => {
-      onApply(toSamplingPolicies(next, policies));
+    description: toolDescription(
+      policies,
+      samplingOn,
+      samplingSwitchOn,
+      hasUnsavedChanges,
+      waitsToApply
+    ),
+    schema: samplingChangeSchema,
+    handler: ({ policies: next, sampling, apply }) => {
+      onChange({
+        policies: next ? toSamplingPolicies(next, getPolicies()) : undefined,
+        samplingEnabled: sampling === 'on' ? true : sampling === 'off' ? false : undefined,
+        apply: apply === true,
+      });
     },
   };
 
@@ -218,7 +330,13 @@ function agentChatConfig(
           { defaultMessage: 'Tail-based sampling policies' }
         ),
         data: {
-          content: policiesContext(policies, samplingOn, waitsToApply),
+          content: policiesContext(
+            policies,
+            samplingOn,
+            samplingSwitchOn,
+            hasUnsavedChanges,
+            waitsToApply
+          ),
         },
       },
     ],
@@ -229,105 +347,138 @@ function agentChatConfig(
 function toolDescription(
   policies: SamplingPolicy[],
   samplingOn: boolean,
+  samplingSwitchOn: boolean,
+  hasUnsavedChanges: boolean,
   waitsToApply: boolean
 ): string {
-  const current =
-    policies.length === 0
-      ? 'The page has no policies yet.'
-      : `Current policies: ${policies
-          .map(
-            (policy) =>
-              `${policy.name} (${policy.draft.type}, ${
-                policy.enabled === false ? 'disabled' : 'enabled'
-              })`
-          )
-          .join('; ')}.`;
-  const save = waitsToApply
-    ? 'After this tool runs, the user still clicks Apply changes.'
-    : 'This tool updates the page immediately.';
   return [
-    'Write the tail-based sampling policies onto the Kibana page the user is looking at.',
-    'This tool is how those policies are created and changed. There is no public Kibana or Elasticsearch API for them.',
-    'When the user says which traces to keep, call this tool with the full resulting list. Do not answer that you cannot change the policies.',
+    'Update tail-based sampling on the Kibana page the user is looking at.',
+    'You can replace the policies, turn sampling on or off, and apply the change. Do that when the user asks. Do not say you cannot apply, save, enable, or disable sampling.',
+    'status keeps traces by span status. Put every status they name on that one policy. ERROR or UNSET is statuses error and unset, not two policies.',
+    'slow keeps traces at least durationMs long. Add durationAtMostMs only when they give a maximum. Use 1000 when they say slow without a number.',
+    'attribute keeps or drops traces where an attribute matches a value. Set match to drop when those traces should be dropped, and useRegex when the value is a regular expression.',
+    'share keeps sharePercent of traces at random.',
+    'Send the full policy list when policies change, and keep each current name unless the user renames it. Omit policies when the user is only enabling, disabling, or applying.',
+    'Set sampling to on or off when they ask to enable or disable sampling, and set apply to true. Enabling needs at least one policy.',
+    'Set apply to true when they ask to apply or save. Leave apply false when they only describe which traces to keep, so the change stays unsaved until they click Apply changes.',
     'Ask whether to replace the current set or add to it when the user does not say.',
-    current,
-    samplingOn ? 'Sampling is on.' : 'Sampling is off.',
-    save,
+    policiesSummary(policies),
+    samplingSummary(samplingOn, samplingSwitchOn),
+    saveSummary(hasUnsavedChanges, waitsToApply),
   ].join(' ');
 }
 
 function policiesContext(
   policies: SamplingPolicy[],
   samplingOn: boolean,
+  samplingSwitchOn: boolean,
+  hasUnsavedChanges: boolean,
   waitsToApply: boolean
 ): string {
-  const sampling = samplingOn ? 'Sampling is on.' : 'Sampling is off.';
-  const save = waitsToApply
-    ? 'Changes stay unsaved until the user clicks Apply changes.'
-    : 'Changes appear on the page immediately.';
+  const intro = `Tail-based sampling settings. ${samplingSummary(samplingOn, samplingSwitchOn)} ${saveSummary(
+    hasUnsavedChanges,
+    waitsToApply
+  )}`;
   if (policies.length === 0) {
-    return `Tail-based sampling settings. ${sampling} No policies yet. status keeps traces with errors. share keeps a random percent. slow keeps traces at least durationMs long. ${save}`;
+    return `${intro} No policies yet. status keeps traces by span status (ok, error, unset, and combinations). slow keeps traces by duration. attribute keeps or drops traces by an attribute value. share keeps a random percent.`;
   }
-  const list = policies
-    .map((policy) => {
-      const state = policy.enabled === false ? 'disabled' : 'enabled';
-      return `- ${policy.name} (${policy.draft.type}, ${state}): ${policy.detail}`;
-    })
-    .join('\n');
-  return `Tail-based sampling settings. ${sampling}\n${list}\nstatus keeps traces with errors. share keeps a random percent. slow keeps traces at least durationMs long. ${save}`;
+  return `${intro}\n${policies.map(describePolicy).join('\n')}`;
+}
+
+function policiesSummary(policies: SamplingPolicy[]): string {
+  if (policies.length === 0) {
+    return 'The page has no policies yet.';
+  }
+  return `Current policies: ${policies
+    .map(
+      (policy) =>
+        `${policy.name} (${policy.draft.type}, ${policy.enabled === false ? 'disabled' : 'enabled'})`
+    )
+    .join('; ')}.`;
+}
+
+function samplingSummary(samplingOn: boolean, samplingSwitchOn: boolean): string {
+  if (samplingOn) {
+    return 'Sampling is on.';
+  }
+  if (samplingSwitchOn) {
+    return 'Sampling is off. The enable switch is on and still needs to be applied.';
+  }
+  return 'Sampling is off.';
+}
+
+function saveSummary(hasUnsavedChanges: boolean, waitsToApply: boolean): string {
+  if (hasUnsavedChanges) {
+    return 'There are unsaved changes on the page.';
+  }
+  if (waitsToApply) {
+    return 'Nothing is waiting to be applied.';
+  }
+  return 'Policy edits go live immediately while sampling is on. Enabling and disabling still use this tool.';
+}
+
+function describePolicy(policy: SamplingPolicy): string {
+  const state = policy.enabled === false ? 'disabled' : 'enabled';
+  const { draft } = policy;
+  if (draft.type === 'status') {
+    const selected = (['ok', 'error', 'unset'] as const).filter((status) => draft.statuses[status]);
+    return `- ${policy.name} (status, ${state}): statuses ${selected.join(', ')}`;
+  }
+  if (draft.type === 'slow') {
+    const max = draft.durationAtMost.trim();
+    const range = max
+      ? `durationMs ${draft.durationAtLeast}, durationAtMostMs ${max}`
+      : `durationMs ${draft.durationAtLeast}`;
+    return `- ${policy.name} (slow, ${state}): ${range}`;
+  }
+  if (draft.type === 'attribute') {
+    return `- ${policy.name} (attribute, ${state}): match ${draft.matchAction}, attribute ${draft.attribute}, value ${draft.value}, useRegex ${draft.useRegex}`;
+  }
+  return `- ${policy.name} (share, ${state}): sharePercent ${draft.sharePercent}`;
 }
 
 function toSamplingPolicies(items: AgentPolicy[], existing: SamplingPolicy[]): SamplingPolicy[] {
   const usedIds = new Set<string>();
-  return items.map((item) => {
-    const match = existing.find(
-      (policy) => policy.draft.type === item.kind && !usedIds.has(policy.id)
-    );
+  return items.map((item, index) => {
+    const preview = policyFromAgent(item, 'preview');
+    const named = item.name?.trim();
+    const match = existing.find((policy) => {
+      if (usedIds.has(policy.id) || policy.draft.type !== item.kind) {
+        return false;
+      }
+      return policy.name === (named || preview.name);
+    });
     if (match) {
       usedIds.add(match.id);
     }
-    return policyFromAgent(item, match?.id ?? `ai-${item.kind}-${Date.now()}`);
+    return policyFromAgent(
+      item,
+      match?.id ?? `ai-${item.kind}-${index}-${Date.now()}`,
+      match && item.enabled === undefined ? match.enabled !== false : undefined,
+      match?.warning
+    );
   });
 }
 
-function policyFromAgent(item: AgentPolicy, id: string): SamplingPolicy {
-  const enabled = item.enabled !== false;
-  if (item.kind === 'status') {
-    return {
-      id,
-      name: 'keep-errors',
-      detail: i18n.translate('xpack.apm.settings.tailBasedSampling.aiAgent.detailErrors', {
-        defaultMessage: 'Status is ERROR',
-      }),
-      action: 'keep',
-      enabled,
-      draft: createPolicyDraft({ type: 'status' }),
-    };
-  }
-  if (item.kind === 'slow') {
-    const min = String(item.durationMs ?? 1000);
-    return {
-      id,
-      name: min === '1000' ? 'keep-slow' : `keep-over-${min}ms`,
-      detail: i18n.translate('xpack.apm.settings.tailBasedSampling.aiAgent.detailSlow', {
-        defaultMessage: 'Duration is at least {min}ms',
-        values: { min },
-      }),
-      action: 'keep',
-      enabled,
-      draft: createPolicyDraft({ type: 'slow', durationAtLeast: min }),
-    };
-  }
-  const percent = String(item.sharePercent ?? 10);
-  return {
+function policyFromAgent(
+  item: AgentPolicy,
+  id: string,
+  enabled?: boolean,
+  warning?: SamplingPolicy['warning']
+): SamplingPolicy {
+  return buildSamplingPolicy({
     id,
-    name: `random-sample-${percent}-percent`,
-    detail: i18n.translate('xpack.apm.settings.tailBasedSampling.aiAgent.detailRandom', {
-      defaultMessage: 'Random {percent}% traces',
-      values: { percent },
-    }),
-    action: 'keep',
-    enabled,
-    draft: createPolicyDraft({ type: 'share', sharePercent: percent }),
-  };
+    name: item.name,
+    enabled: enabled ?? item.enabled,
+    type: item.kind,
+    statuses: item.statuses,
+    durationAtLeast: item.durationMs === undefined ? undefined : String(item.durationMs),
+    durationAtMost: item.durationAtMostMs === undefined ? undefined : String(item.durationAtMostMs),
+    attribute: item.attribute,
+    value: item.value,
+    useRegex: item.useRegex,
+    matchAction: item.match,
+    sharePercent: item.sharePercent === undefined ? undefined : String(item.sharePercent),
+    warning,
+  });
 }
