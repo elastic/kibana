@@ -13,13 +13,14 @@ import { z, lazySchema } from '@kbn/zod/v4';
 const GITHUB_TITLE_MAX_LENGTH = 256;
 // https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
 const GITHUB_MAX_ASSIGNEES = 10;
-// GitHub raised the per-PR requested reviewer limit from 15 to 100 (not in the REST reference).
-const GITHUB_MAX_REQUESTED_REVIEWERS = 100;
+// GitHub documents no limit on requested reviewers per call.
+const GITHUB_MAX_REQUESTED_REVIEWERS = 25;
 // GitHub documents no limit on commit titles or messages.
 const COMMIT_TITLE_MAX_LENGTH = 1024;
 const COMMIT_MESSAGE_MAX_LENGTH = 65536;
-// https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents accepts files up to 100 MB.
-const GITHUB_CONTENTS_MAX_FILE_BYTES = 100 * 1024 * 1024;
+// GitHub documents no size limit for writing a file through the contents API, and returns
+// files of at most 1 MB as JSON: https://docs.github.com/en/rest/repos/contents#get-repository-content
+const GITHUB_CONTENTS_MAX_FILE_BYTES = 1024 * 1024;
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
 const WORKFLOW_DISPATCH_MAX_INPUTS = 25;
 const WORKFLOW_DISPATCH_MAX_INPUTS_PAYLOAD = 65535;
@@ -602,12 +603,9 @@ export const CreateOrUpdateFileInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(Math.ceil(GITHUB_CONTENTS_MAX_FILE_BYTES / 3) * 4)
-      .refine(
-        (value) => Buffer.from(value, 'base64').byteLength <= GITHUB_CONTENTS_MAX_FILE_BYTES,
-        {
-          message: `File must not exceed ${GITHUB_CONTENTS_MAX_FILE_BYTES} bytes once decoded`,
-        }
-      )
+      .refine((value) => Buffer.byteLength(value, 'base64') <= GITHUB_CONTENTS_MAX_FILE_BYTES, {
+        message: `File must not exceed ${GITHUB_CONTENTS_MAX_FILE_BYTES} bytes once decoded`,
+      })
       .describe('New file contents, Base64-encoded (required by the GitHub API)'),
     sha: z
       .string()
@@ -686,14 +684,6 @@ export const RequestReviewersInputSchema = lazySchema(() =>
         (v.reviewers !== undefined && v.reviewers.length > 0) ||
         (v.teamReviewers !== undefined && v.teamReviewers.length > 0),
       { message: 'At least one of reviewers or teamReviewers must be provided and non-empty' }
-    )
-    .refine(
-      ({ reviewers = [], teamReviewers = [] }) =>
-        reviewers.length + teamReviewers.length <= GITHUB_MAX_REQUESTED_REVIEWERS,
-      {
-        message: `reviewers and teamReviewers must total at most ${GITHUB_MAX_REQUESTED_REVIEWERS}`,
-        path: ['reviewers'],
-      }
     )
 );
 export type RequestReviewersInput = z.infer<typeof RequestReviewersInputSchema>;

@@ -20,6 +20,8 @@ const MAX_STATEMENT_MIB = 16;
 const MAX_STATEMENT_BYTES = MAX_STATEMENT_MIB * 1024 * 1024;
 // https://docs.databricks.com/aws/en/jobs/#limitations
 const MAX_JOB_TASKS = 1000;
+// Job parameters are limited to 10,000 characters when tasks use dynamic values; Databricks
+// documents no limit otherwise: https://docs.databricks.com/aws/en/jobs/job-parameters
 const MAX_JOB_PARAMETER_VALUE_LENGTH = 10_000;
 // Databricks documents no limit on the number of job parameters.
 const MAX_JOB_PARAMETERS = 1000;

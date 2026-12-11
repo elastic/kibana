@@ -14,8 +14,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 // opaque tokens. Page tokens are opaque cursor strings from the API; kept generous.
 // Addresses follow RFC 5321 (max 320 chars). Header values follow RFC 5322's
 // 998-octet line limit. Body cap maps to ~137 KB base64-encoded, well within
-// Gmail's 25 MB message limit. The Gmail API accepts at most 500 To + Cc + Bcc
-// addresses per message.
+// Gmail's 25 MB message limit. Google Workspace accepts 2,000 To + Cc + Bcc
+// addresses per message, at most 500 of them external; 500 in total fits both.
 export const GMAIL_MAX_ID_LENGTH = 200;
 export const GMAIL_MAX_QUERY_LENGTH = 2000;
 export const GMAIL_MAX_PAGE_TOKEN_LENGTH = 2048;

@@ -512,12 +512,12 @@ describe('GithubConnector', () => {
           ...repo,
           path: 'big.txt',
           message: 'add',
-          content: 'A'.repeat(1_500_000),
+          content: 'A'.repeat(1_000_000),
         })
       ).not.toThrow();
     });
 
-    it('bounds file contents at 100 MB once Base64-decoded', () => {
+    it('bounds file contents at 1 MB once Base64-decoded', () => {
       const write = (bytes: number) =>
         GithubConnector.actions.createOrUpdateFile.input.safeParse({
           ...repo,
@@ -525,7 +525,7 @@ describe('GithubConnector', () => {
           message: 'add',
           content: Buffer.alloc(bytes).toString('base64'),
         }).success;
-      const maxBytes = 100 * 1024 * 1024;
+      const maxBytes = 1024 * 1024;
       expect(write(maxBytes)).toBe(true);
       expect(write(maxBytes + 1)).toBe(false);
     });
@@ -1134,7 +1134,7 @@ describe('GithubConnector', () => {
       ).toThrow();
     });
 
-    it('bounds users and teams together by the 100 requested reviewers allowed per pull request', () => {
+    it('takes up to 25 users and 25 teams', () => {
       const request = (users: number, teams: number) =>
         GithubConnector.actions.requestReviewers.input.safeParse({
           owner: 'elastic',
@@ -1143,8 +1143,9 @@ describe('GithubConnector', () => {
           reviewers: Array.from({ length: users }, (_, i) => `user-${i}`),
           teamReviewers: Array.from({ length: teams }, (_, i) => `team-${i}`),
         }).success;
-      expect(request(50, 50)).toBe(true);
-      expect(request(60, 60)).toBe(false);
+      expect(request(25, 25)).toBe(true);
+      expect(request(26, 0)).toBe(false);
+      expect(request(0, 26)).toBe(false);
     });
   });
 
