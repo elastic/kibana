@@ -22,6 +22,7 @@ export const AI_INDEX_DREAMING_RUN_PATH = `${AI_INDEX_DREAMING_PATH}/run`;
 export const AI_INDEX_KI_SUMMARY_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/ki_summary`;
 export const AI_INDEX_FEEDBACK_ANALYSIS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/feedback_analysis`;
 export const AI_INDEX_KI_LIST_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/kis`;
+export const AI_INDEX_EXPORT_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/_export`;
 export const AI_INDEX_KI_BY_ID_PATH = `${AI_INDEX_KI_LIST_PATH}/{kiId}`;
 export const AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/_suggest_automation_context`;
 
@@ -46,6 +47,8 @@ export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
 export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
 export const AI_INDEX_SESSION_MEMORY_EXISTS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/session_memory/_exists`;
 export const RECALL_PATH = `${PUBLIC_API_PATH}/_recall`;
+/** Lists a user's live session memories. */
+export const SESSION_MEMORY_LIST_PATH = `${PUBLIC_API_PATH}/memory`;
 
 /** Shared bounds for session memory and session events HTTP routes. */
 export const MAX_MEMORY_USER_ID_LENGTH = 1024;
@@ -61,6 +64,12 @@ export const MAX_SESSION_EVENT_TIMESTAMP_LENGTH = 64;
 export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
 export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
+
+/**
+ * The most memories a list returns. The list is not paged: one shorter than this is complete, and
+ * one of this many may have left older memories out.
+ */
+export const MAX_SESSION_MEMORY_LIST_SIZE = 1000;
 
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */
 export const DEFAULT_KI_PAGE_SIZE = 25;
@@ -159,6 +168,8 @@ export const MAX_AI_INDEX_USER_ID_LENGTH = 256;
 export const DEFAULT_AI_INDEX_QUERY_LIMIT = 100;
 export const MAX_AI_INDEX_QUERY_LIMIT = 1000;
 export const MAX_AI_INDEX_QUERY_RESPONSE_BYTES = 20 * 1024 * 1024;
+export const AI_INDEX_EXPORT_PAGE_SIZE = 1000;
+export const AI_INDEX_EXPORT_AS_OF_MARGIN_MS = 60 * 1000;
 
 /** AI-index describe API bounds. */
 export const MAX_AI_INDEX_DESCRIBE_FIELDS = 500;
@@ -168,6 +179,7 @@ export const MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS = 20;
 export const MAX_AI_INDEX_DESCRIBE_TAG_COUNTS = 20;
 
 export const MAX_RECALL_SESSION_IDS = 100;
+export const MAX_RECALL_RESULTS = 100;
 export const MAX_RECALL_INCLUDE_ITEMS = MAX_MEMORY_AI_INDEX_IDS + 2;
 export const MAX_RECALL_INCLUDE_ENTRY_LENGTH =
   RECALL_AI_INDEX_PREFIX.length + MAX_AI_INDEX_ID_LENGTH;

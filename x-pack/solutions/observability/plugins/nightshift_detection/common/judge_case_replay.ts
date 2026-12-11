@@ -9,6 +9,7 @@ import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_read
 import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
 import type { BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
+import type { IdentityResult } from './identity';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -32,8 +33,34 @@ export interface EvidenceStatusCounts {
   skipped: number;
 }
 
+/** What `resolveIdentity` returns for the signal against one synthetic event setup. Temporary. */
+export interface IdentityScenarioResult {
+  /** The heading the scenario is listed under. */
+  group: string;
+  scenario: string;
+  /** The synthetic events of the scenario, one line each. */
+  given: string[];
+  result: IdentityResult;
+}
+
+/** The signal's identity fields and what `resolveIdentity` returns for each scenario. Temporary. */
+export interface IdentityReplay {
+  series: {
+    group_hash: string;
+    strategy: string;
+    source_id?: string;
+    fingerprint: string;
+    status: string;
+    role: string;
+    value?: number;
+  };
+  scenarios: IdentityScenarioResult[];
+}
+
 /** What names a replayed signal, so it can be found again in Discover. */
 interface JudgeCaseReplaySignalRef {
+  /** Identity outcomes for synthetic events holding the signal's series; temporary, for the inspector. */
+  identity?: IdentityReplay;
   group_hash: string;
   bucket_start: number;
   '@timestamp'?: string;

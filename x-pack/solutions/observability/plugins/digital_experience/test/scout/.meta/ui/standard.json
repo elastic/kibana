@@ -1,5 +1,5 @@
 {
-  "sha1": "50913a77f247c05f0f525aaff02f33266f2dd2e5",
+  "sha1": "28452e14ad1c38179360452b7b7c54b59ad2ddff",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -176,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 19,
-        "column": 5
+        "line": 28,
+        "column": 8
       }
     },
     {
@@ -190,7 +190,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 105,
+        "line": 127,
         "column": 13
       }
     },
@@ -204,8 +204,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 178,
-        "column": 8
+        "line": 201,
+        "column": 9
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-eaa891486beedc0",
+      "title": "Digital Experience mobile applications explains a mobile page whose summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 249,
+        "column": 22
       }
     },
     {
@@ -218,8 +232,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 226,
-        "column": 21
+        "line": 278,
+        "column": 38
       }
     },
     {
@@ -232,7 +246,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 20,
+        "line": 24,
         "column": 28
       }
     },
@@ -246,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 75,
-        "column": 13
+        "line": 76,
+        "column": 7
       }
     },
     {
@@ -260,8 +274,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 97,
-        "column": 20
+        "line": 106,
+        "column": 13
       }
     },
     {
@@ -635,8 +649,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 42,
-        "column": 19
+        "line": 45,
+        "column": 10
       }
     }
   ]

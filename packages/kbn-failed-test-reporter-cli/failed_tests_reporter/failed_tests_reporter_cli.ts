@@ -17,6 +17,7 @@ import {
   SCOUT_REPORTER_ES_API_KEY,
   SCOUT_REPORTER_ES_URL,
   SCOUT_REPORTER_ES_VERIFY_CERTS,
+  SCOUT_TEST_RUN_SCOPE,
 } from '@kbn/scout-info';
 import { getValidatedESClient } from '@kbn/scout-reporting';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -37,13 +38,15 @@ const DISABLE_MISSING_TEST_REPORT_ERRORS =
   process.env.DISABLE_MISSING_TEST_REPORT_ERRORS === 'true';
 /** `owner/name`, as GitHub spells a repository. */
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
+/** What `SCOUT_TEST_RUN_SCOPE` reads as when the build declared no run scope. */
+const UNDECLARED_RUN_SCOPE = 'unknown';
 /** The clone URL of `elastic/kibana`, over HTTPS or SSH, as `BUILDKITE_REPO` gives it. */
 const KIBANA_REPO_URL = /[/:]elastic\/kibana(\.git)?$/;
 
 /**
- * Checks the job's failures for tests that fail every attempt build after build, by the Scout
- * test events, and files a suite issue in `repo` for each file that does. Skipped, with a
- * warning, outside Buildkite or without the test events cluster.
+ * Checks the job's failures for tests that broke, by the Scout test events, and files a suite
+ * issue in `repo` for each file that has one. Skipped, with a warning, outside Buildkite or
+ * without the test events cluster.
  */
 async function checkConsistentFailures({
   log,
@@ -88,7 +91,13 @@ async function checkConsistentFailures({
       es,
       github: new GithubApi({ log, token: process.env.GITHUB_TOKEN, dryRun, repo }),
       repo,
-      build: { pipeline, branch },
+      build: {
+        pipeline,
+        branch,
+        ...(SCOUT_TEST_RUN_SCOPE !== UNDECLARED_RUN_SCOPE
+          ? { runScope: SCOUT_TEST_RUN_SCOPE }
+          : {}),
+      },
       replacePerTestIssues,
       jobRetries,
       kibanaCommits: KIBANA_REPO_URL.test(buildRepo),
@@ -278,13 +287,13 @@ export function runFailedTestsReporterCli() {
 
         Failing suite issues, filed in addition to the per-test issues above. Off unless
         process.env.REPORT_FAILING_SUITES is 'true'; writes follow --github-update.
-        --report-failing-suites  Also file one issue per test file whose tests failed every attempt of
-                                 the latest builds of this pipeline and branch after passing before,
-                                 by the Scout test events
+        --report-failing-suites  Also file one issue per test file whose tests broke on this
+                                 pipeline and branch: after passing, they failed every attempt of
+                                 one build and failed in another close by, by the Scout test events
         --failing-suites-repo    owner/name of the repository those issues go to, defaults to
                                  process.env.FAILING_SUITES_REPO, then elastic/kibana
         --failing-suites-job-retries  Times this pipeline's jobs retry a test failure, which a build
-                                 waits for before it counts, defaults to
+                                 waits for before it has failed every attempt, defaults to
                                  process.env.FAILING_SUITES_JOB_RETRIES, then 1
       `,
       },

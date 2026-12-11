@@ -70,6 +70,7 @@ dependsOn:
   - '@kbn/core-lifecycle-browser-mocks'
   - '@kbn/chart-icons'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/discover-utils'
 tags:
   - shared-common
   - package

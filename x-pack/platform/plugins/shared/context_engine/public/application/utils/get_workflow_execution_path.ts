@@ -9,3 +9,6 @@ export const getWorkflowExecutionPath = (workflowId: string, executionId: string
   `/${encodeURIComponent(workflowId)}?tab=executions&executionId=${encodeURIComponent(
     executionId
   )}`;
+
+export const getWorkflowExecutionsPath = (workflowId: string): string =>
+  `/${encodeURIComponent(workflowId)}?tab=executions`;
