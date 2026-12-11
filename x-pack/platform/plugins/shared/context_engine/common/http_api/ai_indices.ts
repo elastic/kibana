@@ -110,8 +110,18 @@ export interface AiIndexItem extends AiIndexHttpItem {
 
 export type GetAiIndexResponse = AiIndexHttpItem;
 
+export interface ListAiIndexRequestQuery {
+  /** 1-based. */
+  page?: number;
+  per_page?: number;
+  /** Matched against the id, the dest value and the description. */
+  search?: string;
+}
+
 export interface ListAiIndexResponse {
   ai_indices: AiIndexHttpItem[];
+  /** AI Indices in the space matching `search`, counted before unreadable ones are left out. */
+  total: number;
 }
 
 export interface CreateAiIndexRequest extends AiIndexProperties {

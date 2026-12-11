@@ -21,7 +21,7 @@ import { AiIndexNotReadableError } from './errors';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
 import { searchAiIndices, type AiIndexSearchResult, type SearchAiIndicesRequest } from './search';
-import type { AiIndexService } from './service';
+import type { AiIndexListOptions, AiIndexService } from './service';
 
 export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
 
@@ -43,8 +43,18 @@ export interface AiIndexDataReadServiceApi {
    * failed. `ids` limits which entries are checked.
    */
   list(ids?: string[]): Promise<AiIndexItem[]>;
+  /**
+   * One page of `list`, optionally narrowed by a search. `total` counts the registry entries the
+   * space and the search match, before the unreadable ones are left out.
+   */
+  listPage(options?: AiIndexListOptions): Promise<AiIndexReadPage>;
   /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
   search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
+}
+
+export interface AiIndexReadPage {
+  aiIndices: AiIndexItem[];
+  total: number;
 }
 
 export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
@@ -53,7 +63,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listPage'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -150,6 +160,19 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
       return readable;
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
+      throw error;
+    }
+  }
+
+  async listPage(options: AiIndexListOptions = {}): Promise<AiIndexReadPage> {
+    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
+    try {
+      const { items, total } = await aiIndexService.listPage(spaceId, options);
+      const aiIndices = await filterReadableAiIndices({ esClient, aiIndices: items, logger });
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
+      return { aiIndices, total };
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
       throw error;

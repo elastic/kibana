@@ -239,6 +239,41 @@ export interface AiIndexManagedBootstrap {
   ensure: (id: string, spaceId: string) => Promise<boolean>;
 }
 
+export interface AiIndexListOptions {
+  /** 1-based. */
+  page?: number;
+  perPage?: number;
+  /** Matched against the id, the dest value and the description. */
+  search?: string;
+}
+
+export interface AiIndexListPage {
+  items: AiIndexItem[];
+  /** Registry entries in the space that match the search, however many of them the page holds. */
+  total: number;
+}
+
+/** `*` and `?` are wildcard syntax, and a backslash escapes them, so all three need escaping. */
+const escapeWildcard = (value: string): string => value.replace(/[*?\\]/g, '\\$&');
+
+const createSearchDslFilter = (search: string): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { wildcard: { id: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } } },
+      {
+        wildcard: {
+          'dest.value': { value: `*${escapeWildcard(search)}*`, case_insensitive: true },
+        },
+      },
+      { match_phrase: { description: search } },
+    ],
+    minimum_should_match: 1,
+  },
+});
+
+const toTotal = (total: estypes.SearchTotalHits | number | undefined): number =>
+  typeof total === 'number' ? total : (total?.value ?? 0);
+
 type AiIndexAutomationTarget = Pick<AiIndexDocument, 'managed' | 'automations'>;
 
 const assertAiIndexAcceptsAutomation = (
@@ -714,22 +749,34 @@ export class AiIndexService {
     );
   }
 
+  /** Every AI index in the space, up to `MAX_AI_INDICES`. */
   async list(spaceId: string): Promise<AiIndexItem[]> {
-    const items = await this.searchSpace(spaceId);
+    const { items } = await this.listPage(spaceId);
+    return items;
+  }
+
+  /**
+   * One page of the space's AI indices. Managed entries that are absent get bootstrapped only on
+   * an unfiltered first page, which every reader loads before any other.
+   */
+  async listPage(spaceId: string, options: AiIndexListOptions = {}): Promise<AiIndexListPage> {
+    const { page = 1, perPage = MAX_AI_INDICES, search } = options;
+    const first = await this.searchSpace(spaceId, { page, perPage, search });
     const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
-    if (managedIds.length === 0) {
-      return items;
+    if (managedIds.length === 0 || page > 1 || search !== undefined) {
+      return first;
     }
+    const { items } = first;
 
     // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
     // their absence from it says nothing about whether they exist.
     const presentIds =
-      items.length < MAX_AI_INDICES
+      items.length < perPage
         ? new Set(items.map(({ id }) => id))
         : await this.findExistingManagedIds(managedIds, spaceId);
     const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
-      return items;
+      return first;
     }
 
     // Bootstrap failures (e.g. an invalid managed dest) are isolated per id so
@@ -747,7 +794,7 @@ export class AiIndexService {
         }
       })
     );
-    return this.searchSpace(spaceId);
+    return this.searchSpace(spaceId, { page, perPage, search });
   }
 
   /**
@@ -772,21 +819,36 @@ export class AiIndexService {
     }
   }
 
-  private async searchSpace(spaceId: string): Promise<AiIndexItem[]> {
+  private async searchSpace(
+    spaceId: string,
+    {
+      page,
+      perPage,
+      search,
+    }: Required<Pick<AiIndexListOptions, 'page' | 'perPage'>> & Pick<AiIndexListOptions, 'search'>
+  ): Promise<AiIndexListPage> {
+    const spaceFilter = createSpaceDslFilter(spaceId);
     const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
+      from: (page - 1) * perPage,
+      size: perPage,
+      track_total_hits: true,
+      query:
+        search === undefined
+          ? spaceFilter
+          : { bool: { filter: [spaceFilter, createSearchDslFilter(search)] } },
       // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
       // their order stable rather than leaving it undefined under the `size` cap.
       sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
     });
-    return response.hits.hits.flatMap((hit) => {
-      if (!hit._source || hit._id === undefined) {
-        return [];
-      }
-      return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
-    });
+    return {
+      items: response.hits.hits.flatMap((hit) => {
+        if (!hit._source || hit._id === undefined) {
+          return [];
+        }
+        return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
+      }),
+      total: toTotal(response.hits.total),
+    };
   }
 
   /**
