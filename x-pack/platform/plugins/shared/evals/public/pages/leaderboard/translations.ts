@@ -472,7 +472,7 @@ export const getSuiteColumnTooltip = (suiteId: string) =>
 export const getCellTooltip = (examples: number) =>
   i18n.translate('xpack.evals.leaderboard.cellTooltip', {
     defaultMessage:
-      'Average over this model’s {examples} completed {examples, plural, one {example} other {examples}}',
+      'Average over this model’s {examples} completed {examples, plural, one {example} other {examples}}.',
     values: { examples },
   });
 
