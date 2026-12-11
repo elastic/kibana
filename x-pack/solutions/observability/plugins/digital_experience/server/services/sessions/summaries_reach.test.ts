@@ -8,11 +8,24 @@
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { SESSIONS_TASK_ID, SESSIONS_VERSION } from '../../../common/sessions';
-import { getSummariesReach } from './summaries_reach';
+import {
+  MOBILE_SESSIONS_TASK_ID,
+  MOBILE_SESSIONS_VERSION,
+  SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_MAX_SESSION_MS,
+  SESSIONS_TASK_ID,
+  SESSIONS_VERSION,
+} from '../../../common/sessions';
+import { getMobileComparisonFrom, getSummariesReach } from './summaries_reach';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
 const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const NOW = Date.UTC(2026, 10, 20, 16);
+/** Where the summaries start with every week the lookback covers, slack included. */
+const LOOKBACK_FROM = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE;
+/** Older than the lookback, so the weeks the task has cover all of it. */
+const OLDEST_WEEK = new Date(Date.UTC(2026, 9, 5)).toISOString();
 
 describe('getSummariesReach', () => {
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
@@ -24,28 +37,162 @@ describe('getSummariesReach', () => {
     );
 
   beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
     taskManager = taskManagerMock.createStart();
     logger = loggingSystemMock.createLogger();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT });
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK });
 
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 5 * MINUTE,
+      from: LOOKBACK_FROM,
+      summarizedFrom: null,
     });
     expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
   });
 
+  it('reads where the mobile summaries start from the mobile task, null for another version', async () => {
+    withTask({
+      version: MOBILE_SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: OLDEST_WEEK,
+    });
+    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBe(
+      LOOKBACK_FROM
+    );
+    expect(taskManager.get).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
+
+    withTask({ version: MOBILE_SESSIONS_VERSION - 1, checkpoint: CHECKPOINT });
+    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBeNull();
+  });
+
+  it('compares the mobile periods only while the summaries reach the end within their lag threshold', async () => {
+    withTask({
+      version: MOBILE_SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: OLDEST_WEEK,
+    });
+    const checkpoint = Date.parse(CHECKPOINT);
+
+    // A minute and the full 5 minute threshold behind: their usual lag
+    expect(await getMobileComparisonFrom(taskManager, logger, checkpoint + MINUTE)).toBe(
+      LOOKBACK_FROM
+    );
+    expect(await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE)).toBe(
+      LOOKBACK_FROM
+    );
+    // A stalled task: the current period would miss sessions the previous one has
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE + 1)
+    ).toBeNull();
+  });
+
+  describe('where the mobile summaries really start', () => {
+    const checkpoint = Date.parse(CHECKPOINT);
+    const mobileTask = (summarizedFrom: number | undefined, oldestWeek: number) =>
+      withTask({
+        version: MOBILE_SESSIONS_VERSION,
+        checkpoint: CHECKPOINT,
+        summariesFrom: new Date(oldestWeek).toISOString(),
+        ...(summarizedFrom === undefined
+          ? {}
+          : { summarizedFrom: new Date(summarizedFrom).toISOString() }),
+      });
+
+    it('reaches back past the lookback for a task that has run for longer', async () => {
+      mobileTask(NOW - 40 * DAY, NOW - 42 * DAY);
+
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint)).toBe(NOW - 40 * DAY);
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint)).toBeLessThan(
+        LOOKBACK_FROM
+      );
+    });
+
+    it('starts at the oldest week plus a session when it is later than the task start', async () => {
+      const week = NOW - 10 * DAY;
+      mobileTask(NOW - 40 * DAY, week);
+
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint)).toBe(
+        week + SESSIONS_MAX_SESSION_MS
+      );
+    });
+
+    it('is null while the summaries lag past their threshold', async () => {
+      mobileTask(NOW - 40 * DAY, NOW - 42 * DAY);
+
+      expect(
+        await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE + 1)
+      ).toBeNull();
+    });
+
+    it('falls back to the lookback for a task without a start, and leaves the browser reach alone', async () => {
+      mobileTask(undefined, NOW - 42 * DAY);
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint)).toBe(LOOKBACK_FROM);
+
+      withTask({
+        version: SESSIONS_VERSION,
+        checkpoint: CHECKPOINT,
+        summariesFrom: new Date(NOW - 42 * DAY).toISOString(),
+        summarizedFrom: new Date(NOW - 40 * DAY).toISOString(),
+      });
+      expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
+    });
+  });
+
   it('allows a task that runs less often to lag further', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT }, '5m');
+    withTask(
+      { version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK },
+      '5m'
+    );
 
     // Three missed runs plus the sync delay.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 16 * MINUTE,
+      from: LOOKBACK_FROM,
+      summarizedFrom: null,
     });
+  });
+
+  // Retention drops the weeks behind it, so a range starting before the oldest one left, which
+  // holds no summaries any more, goes to the events. A session's length after it starts, as a
+  // session that long could have started in the week that has gone and ended in this one.
+  it('reaches back to the oldest week the task still has', async () => {
+    const week = Date.UTC(2026, 10, 9);
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(week).toISOString(),
+    });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({
+      from: week + SESSIONS_MAX_SESSION_MS,
+    });
+  });
+
+  it('reaches the lookback when its weeks go further back, as the task builds no more', async () => {
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(Date.UTC(2024, 0, 1)).toISOString(),
+    });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
+  });
+
+  // None written yet, or retention took the last one: either way there is nothing to read, and
+  // naming the lookback would send readers to an index that answers with no sessions at all.
+  it('is null for a task with no week of this version', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: null });
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
   });
 
   it('is null for summaries of another version, which the next run rebuilds', async () => {

@@ -273,9 +273,8 @@ or stale baseline, too few examples, or an infra failure counts as inconclusive 
 Other evaluators stay advisory. The check isn't required yet, so a failing verdict doesn't stop a
 merge on its own.
 
-A passing verdict carries over to later pushes that don't touch the suite's paths, unless the PR asks
-for models beyond the suite's defaults. `models:*` labels add to the default model rather than
-replace it.
+A gated suite runs on every push, and the check only accepts a verdict measured on the head commit.
+`models:*` labels add to the default model rather than replace it.
 
 ##### Pinned-baseline regression report
 
@@ -702,6 +701,8 @@ const result = await replaySnapshot({
 ```
 
 Set `GCS_CREDENTIALS` (full JSON service account string) before starting Scout so Elasticsearch can access GCS repositories.
+
+To read a single file from GCS in the eval itself, such as judge reference material that is not a dataset of examples, use `readGcsObject('gs://<bucket>/<object>')`. It reads with the same `GCS_CREDENTIALS` service account (read-only scope) and returns the object as text; pin and validate what you read, as the Nightshift ORCA rubrics do (`orca/rubrics.ts` in `kbn-evals-suite-nightshift-investigations`).
 
 ### Dataplex (optional)
 

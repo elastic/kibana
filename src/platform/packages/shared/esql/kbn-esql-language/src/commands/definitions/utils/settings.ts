@@ -9,7 +9,7 @@
 
 import type { ESQLAstHeaderCommand, ESQLAstSetHeaderCommand } from '@elastic/esql/types';
 import { isBinaryExpression, isIdentifier, isMap, isStringLiteral } from '@elastic/esql';
-import { withAutoSuggest } from '../../../..';
+import { withAutoSuggest } from './autocomplete/helpers';
 import {
   isUnmappedFieldsStrategy,
   UnmappedFieldsStrategy,

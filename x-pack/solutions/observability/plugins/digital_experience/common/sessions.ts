@@ -22,8 +22,8 @@ const SESSIONS_INDEX_PREFIX = 'digital-experience-sessions-';
 /** Matches the session summaries of every platform; the documented index privileges name it. */
 export const ALL_SESSIONS_INDEX_PATTERN = `${SESSIONS_INDEX_PREFIX}*`;
 const BROWSER_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}browser`;
-/** The browser session summaries. */
-export const SESSIONS_INDEX = `${BROWSER_SESSIONS_BASE_NAME}-${SESSIONS_VERSION}`;
+/** The browser session summaries of this version: one index per week, named from its base. */
+export const SESSIONS_INDEX_BASE = `${BROWSER_SESSIONS_BASE_NAME}-${SESSIONS_VERSION}`;
 /** The browser session summaries of every version: what the readers and the template cover. */
 export const SESSIONS_INDEX_PATTERN = `${BROWSER_SESSIONS_BASE_NAME}-*`;
 /** The browser session summaries index template. */
@@ -32,16 +32,46 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
 export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
-export const MOBILE_SESSIONS_INDEX = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
 export const MOBILE_SESSIONS_INDEX_PATTERN = `${MOBILE_SESSIONS_BASE_NAME}-*`;
+/** The mobile session summaries of this version only, so a rebuild never shows a session twice. */
+export const MOBILE_SESSIONS_READ_PATTERN = `${MOBILE_SESSIONS_INDEX_BASE}-*`;
 export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
+
+const MOBILE_CRASH_GROUPS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}crashes-mobile`;
+/**
+ * The crash and freeze groups of each mobile session, one index per week as the sessions'. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`, so session readers
+ * never read them.
+ */
+export const MOBILE_CRASH_GROUPS_INDEX_BASE = `${MOBILE_CRASH_GROUPS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_CRASH_GROUPS_INDEX_PATTERN = `${MOBILE_CRASH_GROUPS_BASE_NAME}-*`;
+/** The crash groups of this version only, as `MOBILE_SESSIONS_READ_PATTERN`. */
+export const MOBILE_CRASH_GROUPS_READ_PATTERN = `${MOBILE_CRASH_GROUPS_INDEX_BASE}-*`;
+export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_NAME;
 
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
+
+/** One task deletes what every platform has kept long enough, apart from the ones building it. */
+export const SESSIONS_RETENTION_TASK_TYPE = 'digital_experience:sessions-retention';
+export const SESSIONS_RETENTION_TASK_ID = 'digital_experience:sessions-retention';
+/** Dropping a week is cheap and never urgent, and a week expires at the same hour for hours. */
+export const SESSIONS_RETENTION_INTERVAL = '1h';
+
+/**
+ * Whether two retention settings behave the same, so neither the task nor Save reads a change
+ * between them: with it off, how long sessions are kept has no say and the field is not shown.
+ */
+export const sameSessionsRetention = (one: SessionsRetention, other: SessionsRetention): boolean =>
+  one.enabled === other.enabled && (!one.enabled || one.periodDays === other.periodDays);
 
 /**
  * How often the mobile summaries are rebuilt for the last `MOBILE_SESSIONS_RECONCILE_HOURS`: the
@@ -68,9 +98,53 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 /** Events this recent are left for the next run, as they may still be arriving. */
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
+/**
+ * Searching for exactly this term also lists the sessions without a user, which the table labels
+ * "Anonymous". The label is translated; the term is not, so the search behaves the same in every
+ * locale.
+ */
+export const ANONYMOUS_SEARCH_TERM = 'anonymous';
+
 export const SESSIONS_LOOKBACK_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * A week of summaries shares an index, so retention drops whole indices instead of deleting
+ * documents. Wider buckets mean fewer indices and fewer sessions straddling a boundary; narrower
+ * ones let retention drop data sooner, as a bucket only goes once all of its week is expired.
+ */
+export const SESSIONS_BUCKET_DAYS = 7;
+
+/** Retention is off until someone turns it on, so no summary is deleted by surprise. */
+export const SESSIONS_DEFAULT_RETENTION_ENABLED = false;
+export const SESSIONS_DEFAULT_RETENTION_DAYS = SESSIONS_LOOKBACK_DAYS;
+export const SESSIONS_MIN_RETENTION_DAYS = 1;
+/** A year: longer than the events any deployment keeps, so summaries can always outlast them. */
+export const SESSIONS_MAX_RETENTION_DAYS = 365;
+
+/** Midnight UTC on the Monday of the week holding `time`. */
+export const sessionsBucketStart = (time: number): number => {
+  const date = new Date(time);
+  const midnight = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  // getUTCDay() is 0 on Sunday, which is the last day of the week here, not the first.
+  return midnight - ((date.getUTCDay() + 6) % 7) * DAY_MS;
+};
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+/**
+ * The index a summary belongs in, from the session's start: `<base>-<bucket>`, such as
+ * `digital-experience-sessions-browser-1-2026.11.30`. A session's start does not change as the
+ * summaries task rewrites it, so every rewrite lands on the same document in the same index.
+ */
+export const sessionsIndexFor = (indexBase: string, startTime: string | number): string => {
+  const start = new Date(sessionsBucketStart(new Date(startTime).getTime()));
+  const bucket = `${start.getUTCFullYear()}.${pad(start.getUTCMonth() + 1)}.${pad(
+    start.getUTCDate()
+  )}`;
+  return `${indexBase}-${bucket}`;
+};
+
 // A range as long as the retention, e.g. `now-30d`, is resolved a moment before `now` is read.
 const RETENTION_SLACK_MS = 60 * 1000;
 
@@ -80,6 +154,64 @@ export const isWithinSessionsRetention = (
   retentionDays: number,
   now: number = Date.now()
 ): boolean => rangeStart >= now - retentionDays * DAY_MS - RETENTION_SLACK_MS;
+
+/**
+ * The earliest a time range may start for the summaries to hold all of it: the lookback the task
+ * builds them from, or the start of the oldest week still kept, once retention has dropped the
+ * ones before it. Taken from the weeks that exist rather than from the period that should have
+ * left them, so raising the period or turning retention off reaches no further than the summaries
+ * do, and the weeks come back a day at a time as they are written.
+ */
+export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Date.now()): number =>
+  Math.max(
+    // A range counts every session that ends in it, which can have started a session's length
+    // before it, in the week behind this one. That week is gone, so the oldest one kept answers
+    // for a range only once a session that long could no longer reach back past it.
+    oldestWeekStart + SESSIONS_MAX_SESSION_MS,
+    now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
+  );
+
+/**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
+
+/**
+ * How many days of sessions are kept, for readers to compare a range against. Taken from the
+ * oldest week that is there rather than from the period that should have left it, so a period
+ * raised, or retention turned off, reaches no further than the weeks already dropped and grows
+ * back as new ones are written. Rounded down, so it never claims a day the summaries lack.
+ */
+export const sessionsRetentionDays = (
+  oldestWeekStart: number | null,
+  now: number = Date.now()
+): number =>
+  oldestWeekStart === null
+    ? SESSIONS_LOOKBACK_DAYS
+    : Math.min(
+        SESSIONS_LOOKBACK_DAYS,
+        // Never below none: the only week a deployment has is the one running, and the summaries
+        // answer for nothing until a session that long could no longer have started before it.
+        Math.max(0, Math.floor((now - sessionsSummariesFrom(oldestWeekStart, now)) / DAY_MS))
+      );
+
+/**
+ * The earliest event worth summarizing, on top of the lookback, or `null` while nothing is
+ * deleted. Retention drops a week once the whole of it has expired, so summarizing stops at the
+ * start of the oldest week it still keeps: every week left out is one that would be dropped as
+ * soon as it was written, and no week that is kept is left half summarized.
+ */
+export const sessionsSummariesEarliest = (
+  retention: SessionsRetention,
+  marginMs: number,
+  now: number = Date.now()
+): number | null =>
+  retention.enabled ? sessionsBucketStart(now - retention.periodDays * DAY_MS - marginMs) : null;
 
 /**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one
@@ -153,11 +285,23 @@ export type SessionWebVitals = Record<CoreWebVital, number | null>;
 export type SessionsHealth = 'missing' | 'disabled' | 'healthy' | 'lagging' | 'degraded';
 
 /** The settings the summaries task runs with. */
+/**
+ * How long the summaries are kept. Off by default, so nothing is deleted until someone turns it
+ * on: a deployment that wants the summaries to outlive the events keeps them for as long as it
+ * likes, and one that wants the index bounded says so.
+ */
+export interface SessionsRetention {
+  enabled: boolean;
+  /** Summaries of sessions that ended more than this many days ago are deleted, once enabled. */
+  periodDays: number;
+}
+
 export interface SessionsSettings {
   /** How often the summaries task runs, as a time value such as `1m`. */
   frequency: string;
   /** How many summary queries of up to 5,000 sessions a run sends at once. */
   concurrency: number;
+  retention: SessionsRetention;
 }
 
 /** The summaries task's settings, as the settings routes answer them. */
@@ -206,9 +350,17 @@ export interface SessionsStatus {
   lastSuccessAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
+  /**
+   * Why the expired summaries were last left undeleted, until a deletion works. Apart from
+   * `lastError`, as the summaries are built and read as usual; only retention is not being met.
+   */
+  retentionError: SessionsRunError | null;
   /** Who last enabled sessions: the task runs with an API key granted on their behalf. */
   enabledBy: string | null;
-  /** Sessions are kept for this many days, so older time ranges have none. */
+  /**
+   * Sessions are kept for this many days, so older time ranges have none. From the weeks the task
+   * found, not from the retention period, so it never promises summaries that have been dropped.
+   */
   retentionDays: number;
   /**
    * True when sessions aren't set up, or their API key no longer works, and the current user has
@@ -238,6 +390,11 @@ export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /**
+   * Whether the user can read mobile events to build summaries from, only while the mobile
+   * summaries aren't ready: the applications list then opens on Mobile for an app without web data.
+   */
+  mobileHasEvents?: boolean;
 }
 
 const TIME_VALUE = /^([1-9][0-9]*)(s|m|h)$/;
@@ -259,6 +416,13 @@ export const validateSessionsFrequency = (value: string): string | undefined => 
 };
 
 /** Why a summary query concurrency is invalid, or `undefined`: a whole number of queries. */
+export const validateSessionsRetentionDays = (value: number): string | undefined =>
+  Number.isInteger(value) &&
+  value >= SESSIONS_MIN_RETENTION_DAYS &&
+  value <= SESSIONS_MAX_RETENTION_DAYS
+    ? undefined
+    : `must be a whole number of days between ${SESSIONS_MIN_RETENTION_DAYS} and ${SESSIONS_MAX_RETENTION_DAYS}`;
+
 export const validateSessionsConcurrency = (value: number): string | undefined =>
   Number.isInteger(value) && value >= 1 && value <= SESSIONS_MAX_CONCURRENCY
     ? undefined
@@ -332,6 +496,8 @@ export interface SessionListKpis {
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
+  sessionsWithReplay: number;
+  sessionsWithoutUser: number;
   webVitals: SessionWebVitals;
 }
 
@@ -340,8 +506,6 @@ export interface SessionListResponse {
   total: number;
   page: number;
   perPage: number;
-  /** Sessions are kept for this many days, so older time ranges have none. */
-  retentionDays: number;
   facets: SessionListFacets;
   kpis: SessionListKpis;
 }
@@ -431,6 +595,23 @@ export interface SessionRequest {
   protocol: string | null;
   traceId: string | null;
   spanId: string | null;
+  /**
+   * The spans of other services in the request's trace, counted for the requests of the visits
+   * loaded: `0` when no backend service reported one, for example because it is not instrumented,
+   * did not get the trace context, or its spans were sampled out or have expired. Unset when they
+   * were not counted: the request has no trace, or the count could not be made.
+   */
+  backendSpanCount?: number;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
+   */
+  openableInApm?: boolean;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or when no service wrote a span.
+   */
+  traceIndices?: string | null;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }
@@ -492,6 +673,12 @@ export interface SessionDetailResponse {
   /** The errors and frustration signals of the session, in time order. */
   markers: SessionTimelineEvent[];
   markersTruncated: boolean;
+  /**
+   * The clicks of a session with a replay, in time order, for the markers of its timeline; empty
+   * for a session without one. Apart from `markers`, which the waterfall draws.
+   */
+  clickMarkers: SessionTimelineEvent[];
+  clickMarkersTruncated: boolean;
   counts: SessionActivityCounts;
 }
 
