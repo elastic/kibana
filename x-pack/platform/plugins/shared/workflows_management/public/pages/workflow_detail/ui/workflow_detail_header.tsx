@@ -175,6 +175,10 @@ export const WorkflowDetailHeader = React.memo(
     const isSyntaxValid = useSelector(selectIsYamlSyntaxValid);
     const hasYamlSchemaValidationErrors = useSelector(selectHasYamlSchemaValidationErrors);
     const hasUnsavedChanges = useSelector(selectHasChanges);
+    // A workflow that was never saved has nothing to be unchanged from, even when it was seeded (a
+    // remix): only a saved one has no reason to save without a change. This is Save's rule; the
+    // "Unsaved changes" badge keeps `hasUnsavedChanges`, so a seeded page still shows none.
+    const hasSomethingToSave = !workflowId || hasUnsavedChanges;
     const isYamlSynced = useSelector(selectIsYamlSynced);
 
     const { name, isEnabled, lastUpdatedAt } = useMemo(
@@ -260,7 +264,7 @@ export const WorkflowDetailHeader = React.memo(
         isExecutionsTab: isViewingExecution,
         canSaveWorkflow: isCreate ? canCreateWorkflow : canUpdateWorkflow,
         isCreate,
-        hasUnsavedChanges,
+        hasUnsavedChanges: hasSomethingToSave,
         isManagedWorkflow,
       });
     }, [
@@ -268,7 +272,7 @@ export const WorkflowDetailHeader = React.memo(
       workflowId,
       canCreateWorkflow,
       canUpdateWorkflow,
-      hasUnsavedChanges,
+      hasSomethingToSave,
       isManagedWorkflow,
     ]);
 
@@ -550,9 +554,7 @@ export const WorkflowDetailHeader = React.memo(
             isSaving ||
             isManagedWorkflow ||
             !isYamlSynced ||
-            // A workflow that was never saved has nothing to be unchanged from, even when it was
-            // seeded (a remix): only a saved one has no reason to save without a change.
-            (Boolean(workflowId) && !hasUnsavedChanges),
+            !hasSomethingToSave,
           isLoading: isSaving,
           tooltipContent: saveWorkflowTooltipContent ?? undefined,
           testId: 'saveWorkflowHeaderButton',
@@ -574,7 +576,7 @@ export const WorkflowDetailHeader = React.memo(
       isSaving,
       isManagedWorkflow,
       isYamlSynced,
-      hasUnsavedChanges,
+      hasSomethingToSave,
       saveWorkflowTooltipContent,
     ]);
 
