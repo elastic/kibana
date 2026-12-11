@@ -2683,6 +2683,7 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/none.* @elastic/
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authorization_code.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/pfx.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/string_default.* @elastic/response-ops
 
 ## Workchat auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query* @elastic/workchat-eng
