@@ -28108,7 +28108,6 @@
     "xpack.elasticAssistant.assistant.settings.evaluationSettings.showTraceOptionsLabel": "Trace-Optionen anzeigen (nur für den internen Gebrauch)",
     "xpack.elasticAssistant.assistant.settings.flyout.cancelButtonTitle": "Abbrechen",
     "xpack.elasticAssistant.assistant.settings.flyout.saveButtonTitle": "Speichern",
-    "xpack.elasticAssistant.assistant.settings.genAiSettingsButton": "GenAI-Einstellungen",
     "xpack.elasticAssistant.assistant.settings.installingText": "Wird installiert...",
     "xpack.elasticAssistant.assistant.settings.installProductDocButtonLabel": "Installieren",
     "xpack.elasticAssistant.assistant.settings.knowledgeBase": "Wissensdatenbanken",
