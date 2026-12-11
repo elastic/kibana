@@ -842,9 +842,10 @@ export const openDescriptorAsChild = (
  * The initial URL stack is opened at most once; same-app opens
  * may fire whenever the URL changes to a different descriptor chain.
  *
- * Mount this hook in the Security Solution app shell, analogous to `useUrlState()` in
- * `app/home/index.tsx`. The `useFlyoutApi()` contract requires the Redux store, router, and
- * Kibana services that the app shell provides.
+ * Mounted by `FlyoutV2UrlStateSync` in the Security Solution app shell. The `useFlyoutApi()`
+ * contract requires the Redux store, router, and Kibana services that the app shell provides, and
+ * the flyouts it opens take their history key from the ambient `FlyoutSessionContext`: mount it
+ * under the context whose history key maps to `urlParamKey` (see `urlParamKeyForHistoryKey`).
  */
 export const useFlyoutV2RestoreFromUrl = (urlParamKey: string): void => {
   const history = useHistory();
