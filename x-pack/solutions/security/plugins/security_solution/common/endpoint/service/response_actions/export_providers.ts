@@ -6,6 +6,7 @@
  */
 
 import type { ExportProvider } from '../../types';
+import { RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS } from './constants';
 
 /** Maximum length of an export provider `id`, the value sent in a response action's `parameters.export` */
 export const EXPORT_PROVIDER_ID_MAX_LENGTH = 64;
@@ -193,4 +194,79 @@ export const getExportProviderFieldErrors = (
   }
 
   return errors;
+};
+
+/** Upper bound for the `account_key` the key route accepts; real keys are 88 characters. */
+export const EXPORT_PROVIDER_ACCOUNT_KEY_MAX_LENGTH = 256;
+
+/** 64 bytes, base64-encoded with padding: 86 base64 characters followed by `==`. */
+const AZURE_STORAGE_ACCOUNT_KEY_PATTERN = /^[A-Za-z0-9+/]{86}==$/;
+
+/** Azure storage account keys are 64 random bytes, base64-encoded (88 characters). */
+export const getExportProviderAccountKeyError = (
+  key: unknown
+): 'required' | 'invalid_format' | undefined => {
+  if (key === undefined || key === null || key === '') {
+    return 'required';
+  }
+  if (typeof key !== 'string' || !AZURE_STORAGE_ACCOUNT_KEY_PATTERN.test(key)) {
+    return 'invalid_format';
+  }
+  return undefined;
+};
+
+/** Maximum length of `parameters.export_path` (contract, elastic/security-team#19465) */
+export const EXPORT_PATH_MAX_LENGTH = 1024;
+
+const EXPORT_PATH_CHARACTERS_PATTERN = /^[A-Za-z0-9._~/-]+$/;
+
+/** The blob path Kibana chooses for an export: one blob per action */
+export const getExportPath = (actionId: string): string => `${actionId}/upload.zip`;
+
+/** Contract format: 1–1024 chars of [A-Za-z0-9._~/-], no leading or trailing '/', no '.' or '..' segment */
+export const isValidExportPath = (path: string): boolean => {
+  if (path.length === 0 || path.length > EXPORT_PATH_MAX_LENGTH) {
+    return false;
+  }
+  if (!EXPORT_PATH_CHARACTERS_PATTERN.test(path) || path.startsWith('/') || path.endsWith('/')) {
+    return false;
+  }
+  return !path.split('/').some((segment) => segment === '.' || segment === '..');
+};
+
+/** Days an export SAS stays valid for uploading after its response action expires */
+export const EXPORT_SAS_UPLOAD_WINDOW_DAYS = 1;
+
+/**
+ * Days an export SAS can stay valid: each SAS is signed until its response action expires, plus the
+ * upload window.
+ */
+export const EXPORT_SAS_MAX_LIFETIME_DAYS =
+  RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS + EXPORT_SAS_UPLOAD_WINDOW_DAYS;
+
+/** The provider fields a key object is bound to */
+export type ExportProviderKeyDestinationField = 'account_name' | 'container' | 'service_url';
+
+/**
+ * The first destination field where `provider` differs from what `key` was saved for, or
+ * `undefined` when they match. An absent `service_url` only matches an absent one, and a non-string
+ * value (from an unvalidated policy) counts as different.
+ */
+export const getExportProviderKeyDestinationMismatch = (
+  key: { account_name: string; container: string; service_url?: string },
+  provider: { account_name?: unknown; container?: unknown; service_url?: unknown }
+): ExportProviderKeyDestinationField | undefined => {
+  if (provider.account_name !== key.account_name) {
+    return 'account_name';
+  }
+
+  if (provider.container !== key.container) {
+    return 'container';
+  }
+
+  if ((provider.service_url ?? null) !== (key.service_url ?? null)) {
+    return 'service_url';
+  }
+
+  return undefined;
 };
