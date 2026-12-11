@@ -210,5 +210,90 @@ describe('ResourceManager', () => {
         'broken failure'
       );
     });
+
+    describe('with an abort signal', () => {
+      it('resolves once the requested resources are ready', async () => {
+        const manager = createManager();
+        manager.registerResource(
+          'r1',
+          createInitializer(async () => {})
+        );
+        manager.startInitialization();
+
+        await expect(
+          manager.waitForResources(['r1'], { signal: new AbortController().signal })
+        ).resolves.toBeUndefined();
+      });
+
+      it('rejects with the abort reason when aborted while a resource is pending', async () => {
+        const manager = createManager();
+        let finishInitialization = () => {};
+        manager.registerResource(
+          'slow',
+          createInitializer(
+            () =>
+              new Promise<void>((resolve) => {
+                finishInitialization = resolve;
+              })
+          )
+        );
+        manager.startInitialization();
+        const controller = new AbortController();
+        const reason = new Error('task cancelled');
+
+        const wait = manager.waitForResources(['slow'], { signal: controller.signal });
+        controller.abort(reason);
+
+        await expect(wait).rejects.toBe(reason);
+
+        finishInitialization();
+        await expect(manager.waitForResources(['slow'])).resolves.toBeUndefined();
+        expect(manager.isReady('slow')).toBe(true);
+      });
+
+      it('rejects without starting initialization when the signal is already aborted', async () => {
+        const manager = createManager();
+        const init = createInitializer(async () => {});
+        manager.registerResource('r1', init);
+        const controller = new AbortController();
+        const reason = new Error('already cancelled');
+        controller.abort(reason);
+
+        await expect(manager.waitForResources(['r1'], { signal: controller.signal })).rejects.toBe(
+          reason
+        );
+        expect(init.initialize).not.toHaveBeenCalled();
+      });
+
+      it('rejects with the stored error when a requested resource fails before the abort', async () => {
+        const manager = createManager();
+        manager.registerResource(
+          'broken',
+          createInitializer(async () => {
+            throw new Error('broken failure');
+          })
+        );
+        manager.startInitialization();
+
+        await expect(
+          manager.waitForResources(['broken'], { signal: new AbortController().signal })
+        ).rejects.toThrow('broken failure');
+      });
+
+      it('stops listening to the signal once the wait settles', async () => {
+        const manager = createManager();
+        manager.registerResource(
+          'r1',
+          createInitializer(async () => {})
+        );
+        manager.startInitialization();
+        const { signal } = new AbortController();
+        const removeEventListener = jest.spyOn(signal, 'removeEventListener');
+
+        await manager.waitForResources(['r1'], { signal });
+
+        expect(removeEventListener).toHaveBeenCalledWith('abort', expect.any(Function));
+      });
+    });
   });
 });

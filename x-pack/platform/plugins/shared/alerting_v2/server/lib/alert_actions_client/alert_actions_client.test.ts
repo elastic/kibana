@@ -26,6 +26,7 @@ import {
 } from './fixtures/query_responses';
 import { ALERT_ACTIONS_RESOURCE_KEY } from '../../resources/datastreams/alert_actions';
 import { ALERT_EVENTS_RESOURCE_KEY } from '../../resources/datastreams/alert_events';
+import { ALERTING_ERROR_CODES } from '../errors/error_codes';
 
 const GROUP_HASH = 'a'.repeat(64);
 const OTHER_GROUP_HASH = 'b'.repeat(64);
@@ -701,7 +702,7 @@ describe('AlertActionsClient', () => {
       expect(emitEpisodeActionsSpy).not.toHaveBeenCalled();
     });
 
-    it('waits for both data streams to be ready before writing', async () => {
+    it('checks that both data streams are ready without waiting for them', async () => {
       queryServiceEsClient.esql.query
         .mockResolvedValueOnce(getAlertEventESQLResponse([{ episode_id: 'episode-3' }]))
         .mockResolvedValueOnce(getAlertActionStateESQLResponse());
@@ -711,28 +712,10 @@ describe('AlertActionsClient', () => {
         action: { action_type: ALERT_EPISODE_ACTION_TYPE.ACK },
       });
 
-      expect(resourceManager.ensureResourceReady).toHaveBeenCalledWith(ALERT_ACTIONS_RESOURCE_KEY);
-      expect(resourceManager.ensureResourceReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
-      expect(
-        Math.max(...resourceManager.ensureResourceReady.mock.invocationCallOrder)
-      ).toBeLessThan(storageServiceEsClient.bulk.mock.invocationCallOrder[0]);
-    });
-
-    it('does not write or emit when a data stream fails to initialize', async () => {
-      queryServiceEsClient.esql.query
-        .mockResolvedValueOnce(getAlertEventESQLResponse([{ episode_id: 'episode-3' }]))
-        .mockResolvedValueOnce(getAlertActionStateESQLResponse());
-      resourceManager.ensureResourceReady.mockRejectedValueOnce(new Error('init failed'));
-
-      await expect(
-        client.createEpisodeAction({
-          episodeId: 'episode-3',
-          action: { action_type: ALERT_EPISODE_ACTION_TYPE.ACK },
-        })
-      ).rejects.toThrow('init failed');
-
-      expect(storageServiceEsClient.bulk).not.toHaveBeenCalled();
-      expect(emitEpisodeActionsSpy).not.toHaveBeenCalled();
+      expect(resourceManager.isReady).toHaveBeenCalledWith(ALERT_ACTIONS_RESOURCE_KEY);
+      expect(resourceManager.isReady).toHaveBeenCalledWith(ALERT_EVENTS_RESOURCE_KEY);
+      expect(resourceManager.ensureResourceReady).not.toHaveBeenCalled();
+      expect(storageServiceEsClient.bulk).toHaveBeenCalledTimes(1);
     });
 
     it('persists source and a null rule_id from the resolved alert event for external episodes', async () => {
@@ -1273,5 +1256,57 @@ describe('AlertActionsClient', () => {
       expect(docs[0]).toMatchObject({ alert_id: 'episode-2' });
       expect(emitEpisodeActionsSpy.mock.calls[0][1]).toHaveLength(1);
     });
+  });
+
+  describe('when a data stream is not ready', () => {
+    const calls: Array<[string, (alertActionsClient: AlertActionsClient) => Promise<unknown>]> = [
+      [
+        'createSeriesAction',
+        (alertActionsClient) =>
+          alertActionsClient.createSeriesAction({
+            seriesId: toSeriesId(),
+            action: { action_type: ALERT_EPISODE_ACTION_TYPE.UNSNOOZE },
+          }),
+      ],
+      [
+        'createEpisodeAction',
+        (alertActionsClient) =>
+          alertActionsClient.createEpisodeAction({
+            episodeId: 'episode-1',
+            action: { action_type: ALERT_EPISODE_ACTION_TYPE.ACK },
+          }),
+      ],
+      [
+        'createBulkSeriesActions',
+        (alertActionsClient) =>
+          alertActionsClient.createBulkSeriesActions([
+            { series_id: toSeriesId(), action_type: ALERT_EPISODE_ACTION_TYPE.UNSNOOZE },
+          ]),
+      ],
+      [
+        'createBulkEpisodeActions',
+        (alertActionsClient) =>
+          alertActionsClient.createBulkEpisodeActions([
+            { alert_id: 'episode-1', action_type: ALERT_EPISODE_ACTION_TYPE.ACK },
+          ]),
+      ],
+    ];
+
+    it.each(calls)(
+      '%s fails at once with a retryable 503 before querying or writing',
+      async (_, call) => {
+        resourceManager.isReady.mockImplementation((key) => key !== ALERT_ACTIONS_RESOURCE_KEY);
+
+        await expect(call(client)).rejects.toMatchObject({
+          output: { statusCode: 503 },
+          data: { code: ALERTING_ERROR_CODES.ALERTING_NOT_READY },
+        });
+
+        expect(resourceManager.ensureResourceReady).not.toHaveBeenCalled();
+        expect(queryServiceEsClient.esql.query).not.toHaveBeenCalled();
+        expect(storageServiceEsClient.bulk).not.toHaveBeenCalled();
+        expect(emitEpisodeActionsSpy).not.toHaveBeenCalled();
+      }
+    );
   });
 });

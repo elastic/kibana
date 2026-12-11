@@ -7,9 +7,15 @@
 
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { createMockResourceManager } from '../../services/resource_service/resource_manager.mock';
+import { ResourceManager } from '../../services/resource_service/resource_manager';
+import type { IRetryService } from '../../services/retry_service/types';
 import { ALERT_ACTIONS_RESOURCE_KEY } from '../../../resources/datastreams/alert_actions';
 import { ALERT_EVENTS_RESOURCE_KEY } from '../../../resources/datastreams/alert_events';
-import { createDispatcherPipelineState } from '../fixtures/test_utils';
+import { DispatcherPipeline } from '../execution_pipeline';
+import {
+  createDispatcherPipelineInput,
+  createDispatcherPipelineState,
+} from '../fixtures/test_utils';
 import { WaitForResourcesStep } from './wait_for_resources_step';
 
 describe('WaitForResourcesStep', () => {
@@ -21,7 +27,7 @@ describe('WaitForResourcesStep', () => {
     step = new WaitForResourcesStep(resourceManager);
   });
 
-  it('waits only for the dispatcher resources and continues execution', async () => {
+  it('waits only for the dispatcher resources, honouring the tick signal, and continues execution', async () => {
     const { loggerService } = createLoggerService();
     resourceManager.waitForResources.mockResolvedValue(undefined);
 
@@ -30,10 +36,10 @@ describe('WaitForResourcesStep', () => {
 
     expect(result).toEqual({ type: 'continue' });
     expect(resourceManager.waitForResources).toHaveBeenCalledTimes(1);
-    expect(resourceManager.waitForResources).toHaveBeenCalledWith([
-      ALERT_EVENTS_RESOURCE_KEY,
-      ALERT_ACTIONS_RESOURCE_KEY,
-    ]);
+    expect(resourceManager.waitForResources).toHaveBeenCalledWith(
+      [ALERT_EVENTS_RESOURCE_KEY, ALERT_ACTIONS_RESOURCE_KEY],
+      { signal: state.input.signal }
+    );
   });
 
   it('propagates errors from resource manager', async () => {
@@ -46,5 +52,26 @@ describe('WaitForResourcesStep', () => {
     await expect(step.execute(state, loggerService)).rejects.toThrow(
       'Resource initialization failed'
     );
+  });
+
+  it('ends the tick as aborted when the tick signal fires while waiting', async () => {
+    const { loggerService } = createLoggerService();
+    const passthroughRetryService: IRetryService = { retry: (callback) => callback() };
+    const manager = new ResourceManager(loggerService, passthroughRetryService);
+    const neverReady = { initialize: () => new Promise<void>(() => {}) };
+    manager.registerResource(ALERT_EVENTS_RESOURCE_KEY, neverReady);
+    manager.registerResource(ALERT_ACTIONS_RESOURCE_KEY, neverReady);
+    manager.startInitialization();
+
+    const controller = new AbortController();
+    const pipeline = new DispatcherPipeline([new WaitForResourcesStep(manager)]);
+
+    const run = pipeline.execute(
+      createDispatcherPipelineInput({ signal: controller.signal }),
+      loggerService
+    );
+    controller.abort();
+
+    await expect(run).resolves.toMatchObject({ completed: false, haltReason: 'aborted' });
   });
 });

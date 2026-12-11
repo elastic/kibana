@@ -39,6 +39,7 @@ import {
   ResourceManager,
   type ResourceManagerContract,
 } from '../services/resource_service/resource_manager';
+import { assertResourcesReady } from '../services/resource_service/assert_resources_ready';
 import type { QueryServiceContract } from '../services/query_service/query_service';
 import { QueryServiceInternalToken } from '../services/query_service/tokens';
 import type { StorageServiceContract } from '../services/storage_service/storage_service';
@@ -127,6 +128,8 @@ export class AlertEventsClient {
     event: CreateAlertEventData,
     { abortSignal }: { abortSignal?: AbortSignal } = {}
   ): Promise<CreateAlertEventResponse> {
+    this.assertResourcesReady();
+
     const { source } = event;
     const groupHash = getGroupHash(event, this.spaceId);
 
@@ -171,9 +174,6 @@ export class AlertEventsClient {
         : {}),
     };
 
-    // The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing.
-    await this.resourceManager.ensureResourceReady(ALERT_EVENTS_RESOURCE_KEY);
-
     // `refresh: 'wait_for'` ensures the written doc is visible to the next
     // resolveEpisode query when events for the same series arrive back-to-back.
     const { errors } = await this.storageService.bulkIndexDocs({
@@ -216,6 +216,8 @@ export class AlertEventsClient {
    * the dispatcher.
    */
   public async createSignalEvent(event: CreateSignalEventData): Promise<CreateSignalEventResponse> {
+    this.assertResourcesReady();
+
     // Validate here as well as in the workflow step, so direct callers of the client
     // cannot store a lifecycle status or a rule id. Any source is accepted, because only the
     // workflow step, the external surface, reserves the `elastic` prefix.
@@ -238,9 +240,6 @@ export class AlertEventsClient {
       ...(event.severity != null ? { severity: event.severity } : {}),
     };
 
-    // The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing.
-    await this.resourceManager.ensureResourceReady(ALERT_EVENTS_RESOURCE_KEY);
-
     // No `refresh: 'wait_for'` as in Create Alert: that is there so the next episode lookup
     // sees the write, and a signal has no lookup.
     const { errors } = await this.storageService.bulkIndexDocs({
@@ -257,6 +256,11 @@ export class AlertEventsClient {
     }
 
     return { group_hash: groupHash };
+  }
+
+  /** The doc may omit `@timestamp`, so the ingest pipeline must be in place before writing. */
+  private assertResourcesReady(): void {
+    assertResourcesReady(this.resourceManager, [ALERT_EVENTS_RESOURCE_KEY]);
   }
 
   /**
