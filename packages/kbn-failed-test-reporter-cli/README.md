@@ -143,10 +143,13 @@ one, and issues that mention the same file as possibly related.
 
 ### High impact suites
 
-A suite is high impact when, on one branch within the report window, one of its tests failed 40
-builds or more, or 20% or more of at least 50 builds; pull requests are left out. The count is
-there for busy branches, where a low rate is still many failed builds: 9% of a week of `main` is
-about 40.
+A suite is high impact when, within the report window:
+
+- one of its tests failed 40 builds or more of one branch, or 20% or more of at least 50 builds,
+  pull requests left out. The count is there for busy branches, where a low rate is still many
+  failed builds: 9% of a week of `main` is about 40. Or
+- its tests failed in 100 pull requests or more, on any pipeline. One pull request can break a
+  test itself, a hundred that fail on it don't.
 
 Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
 other `failed-test` issues: when the issue is filed, or by the first daily report that finds the

@@ -44,16 +44,39 @@ describe('isHighImpact', () => {
     expect(isHighImpact({ tests })).toBe(true);
   });
 
-  it('leaves pull requests out', () => {
+  it('leaves the builds of a pull request out', () => {
     expect(isHighImpact(suiteWith(branch(45, 60, 'someone:fix-it')))).toBe(false);
+  });
+
+  it('is high impact once its tests failed in 100 pull requests, whatever its branches say', () => {
+    const [error] = flakyTest().errors;
+    const failingIn = (from: number, to: number) =>
+      flakyTest({
+        byBranch: [branch(2, 400)],
+        errors: [
+          {
+            ...error,
+            branches: [
+              'main',
+              ...Array.from({ length: to - from }, (_, i) => `dev:pr-${from + i}`),
+            ],
+          },
+        ],
+      });
+
+    expect(isHighImpact({ tests: [failingIn(0, 99)] })).toBe(false);
+    expect(isHighImpact({ tests: [failingIn(0, 100)] })).toBe(true);
+    // a pull request two tests of the suite failed in counts once
+    expect(isHighImpact({ tests: [failingIn(0, 60), failingIn(30, 99)] })).toBe(false);
+    expect(isHighImpact({ tests: [failingIn(0, 60), failingIn(30, 100)] })).toBe(true);
   });
 });
 
 describe('highImpactNote', () => {
   it('says what got the issue its label', () => {
     expect(highImpactNote(flakyReport([]))).toBe(
-      'Labelled `impact:high`: on one branch, a test failed 40 or more builds, or 20% or more of ' +
-        'at least 50, in the past 7 days.'
+      'Labelled `impact:high`: in the past 7 days, a test failed 40 or more builds of one branch, ' +
+        'or 20% or more of at least 50, or the suite failed in 100 or more pull requests.'
     );
   });
 });
