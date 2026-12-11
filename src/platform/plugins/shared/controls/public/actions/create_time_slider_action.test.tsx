@@ -76,7 +76,6 @@ describe('createTimeSliderAction', () => {
 
   test('adds the time slider as a pinned panel', async () => {
     const embeddable = buildDashboardApi();
-
     await action.execute({ embeddable });
 
     expect(embeddable.addPinnedPanel).toHaveBeenCalledWith({

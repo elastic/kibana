@@ -480,7 +480,7 @@ export function LensEditConfigurationFlyout({
       <EuiFlexItem grow={false} data-test-subj="lnsVisualizationToolbar">
         <VisualizationToolbarWrapper framePublicAPI={framePublicAPI} isInlineEditing={true} />
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem>
+      {addLayerButton ? <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem> : null}
       {showConvertToEsqlButton ? (
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={convertToEsqlButtonTooltip}>

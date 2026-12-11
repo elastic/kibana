@@ -7,6 +7,7 @@
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { ExecutionError } from '@kbn/workflows/server';
+import { conflictSettingsOf } from '../../common/dreaming';
 import {
   applyMaintenanceChangesStepCommonDefinition,
   type ApplyMaintenanceChangesOutput,
@@ -78,6 +79,10 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         fixes = [],
         plan_only: planOnly = false,
         planned_ids: plannedIdList = [],
+        conflict_resolution: conflictResolution,
+        conflict_policy: conflictPolicy,
+        min_confidence: minConfidence,
+        on_tie: onTie,
       } = context.input;
       const plannedIds = new Set(plannedIdList);
       if (batch && context.input.changes === undefined) {
@@ -137,16 +142,32 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         kis.set(endId, ki);
       }
 
+      const conflictSettings = conflictSettingsOf(
+        aiIndex.dreaming.maintenance?.conflict_resolution,
+        {
+          conflict_resolution: conflictResolution,
+          conflict_policy: conflictPolicy,
+          min_confidence: minConfidence,
+          on_tie: onTie,
+        }
+      );
       const audienceKi = batch?.items
         .map(({ id }) => kis.get(id))
         .find(
           (ki): ki is DreamedKi =>
             ki !== undefined && !isKiDeleted(ki) && audienceOf(ki) === batch.audience
         );
-      const resolveContext = batch && { batch, kis, links, spaceId, plannedIds };
+      const resolveContext = batch && {
+        batch,
+        kis,
+        links,
+        spaceId,
+        plannedIds,
+        conflictSettings,
+      };
       const resolved = resolveContext
         ? resolveMaintenanceChanges(unplanned, resolveContext)
-        : { groups: [], needsReview: [], rejected: [] };
+        : { groups: [], needsReview: [], reviewItems: [], rejected: [] };
       const unreplayed = [
         ...(batch ? parsed.rejected : []),
         ...(resolveContext ? resolveMaintenanceChanges(overlapping, resolveContext).rejected : []),
@@ -202,6 +223,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         written: result.written,
         changes: result.changes,
         needs_review: resolved.needsReview,
+        review_items: resolved.reviewItems,
         rejected,
         ...(planOnly &&
           batch &&

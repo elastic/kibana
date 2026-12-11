@@ -10,7 +10,7 @@ import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import type { ApplicationsResponse } from '../../../common/types/applications';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
-import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { getApplications } from './get_applications';
 import { hasPartialReadAccess } from './get_partial_access';
 import type { ApmIndices } from './classic/create_apm_event_client';
@@ -18,6 +18,8 @@ import { createApmEventClient } from './classic/create_apm_event_client';
 import { getClassicApplications } from './classic/get_classic_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
+import { getIndices } from '../../lib/helpers/get_indices';
+import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
@@ -47,6 +49,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     isServerless,
     isUxEnabled,
     logger,
+    getSessionsServices,
   }): Promise<ApplicationsResponse> => {
     const { environment, timeZone } = params.query;
     const start = Date.parse(params.query.start);
@@ -55,6 +58,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     const histogram = { interval: getHistogramInterval(start, end), timeZone };
 
     const { elasticsearch, savedObjects, uiSettings } = await context.core;
+    const indices = await getIndices(context.core, logger);
     const esClient = elasticsearch.client.asCurrentUser;
     const internalEsClient = elasticsearch.client.asInternalUser;
     // APMEventClient cancels its own searches; the sessions one and the access checks get this signal.
@@ -98,7 +102,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
               const { transaction, error, span } = await getApmIndices();
               return [transaction, error, span];
             },
-            // The default APM indices include the EDOT ones, which hold no Classic RUM data.
+            // The default APM indices include the local EDOT ones, which hold no Classic RUM data.
             ignoredPatterns: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
             signal,
             logger,
@@ -118,24 +122,31 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           end,
           environment,
           histogram,
+          indices,
         }),
       getClassicApplications: getClassic,
-      getMobileApplications: () =>
+      getMobileApplications: async () =>
         getMobileApplications({
           esClient: createDigitalExperienceTracedEsClient({
             client: esClient,
             logger,
             abortSignal: signal,
           }),
+          indices,
           start,
           end,
           environment,
+          summariesFrom: await getSessionsServices().then(({ taskManager }) =>
+            getMobileComparisonFrom(taskManager, logger, end, indices)
+          ),
         }),
       hasPartialOtelAccess: () =>
         hasPartialReadAccess({
           esClient,
           internalEsClient,
-          getIndices: async () => [SESSIONS_INDEX_PATTERN],
+          // Remote clusters' expressions are dropped by the check: the internal user can't resolve
+          // them, so it covers this cluster's summaries.
+          getIndices: async () => [indices.browserSessions],
           signal,
           logger,
         }),
@@ -143,7 +154,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
         hasPartialReadAccess({
           esClient,
           internalEsClient,
-          getIndices: async () => [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+          getIndices: async () => [MOBILE_SESSIONS_READ_PATTERN],
           signal,
           logger,
         }),

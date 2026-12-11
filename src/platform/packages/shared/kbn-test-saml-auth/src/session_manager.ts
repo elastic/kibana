@@ -41,6 +41,7 @@ export interface SamlSessionManagerOptions {
   serverless?: SamlSessionManagerServerlessOptions;
   customSamlRealm?: CustomSamlRealmOptions;
   log: ToolingLog;
+  cloudLoginRetryBudgetMs?: number;
 }
 
 /**
@@ -64,6 +65,11 @@ export interface SupportedRoles {
 }
 
 export interface GetCookieOptions {
+  /**
+   * Runs a new SAML handshake instead of returning the Kibana session cookie cached in memory. On
+   * Cloud the cached Cloud session token is still reused: it only buys a SAML assertion, and each
+   * handshake mints an independent Kibana session from it, so this costs no Elastic Cloud login.
+   */
   forceNewSession?: boolean;
   spaceId?: string;
   /**
@@ -96,6 +102,7 @@ export class SamlSessionManager {
   private readonly cloudHostName?: string;
   private readonly cloudUsersFilePath: string;
   private readonly cloudSessionCache?: CloudSessionCache;
+  private readonly cloudLoginRetryBudgetMs?: number;
   private readonly serverless?: SamlSessionManagerServerlessOptions;
   private readonly customSamlRealm?: CustomSamlRealmOptions;
 
@@ -120,6 +127,7 @@ export class SamlSessionManager {
     this.cloudSessionCache = options.isCloud
       ? createCloudSessionCache({ log: options.log })
       : undefined;
+    this.cloudLoginRetryBudgetMs = options.cloudLoginRetryBudgetMs;
     this.sessionCache = new Map<Role, Session>();
     this.roleToUserMap = new Map<Role, User>();
     this.supportedRoles = options.supportedRoles;
@@ -261,6 +269,7 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
         kbnVersion,
         log: this.log,
         sessionCache: this.cloudSessionCache,
+        cloudLoginRetryBudgetMs: this.cloudLoginRetryBudgetMs,
       });
     }
 
