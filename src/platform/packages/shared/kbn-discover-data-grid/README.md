@@ -12,6 +12,7 @@ The package currently provides:
 - bounded row virtualization with dynamic measurement support;
 - declarative column sizing and pointer column resizing;
 - density and appearance options;
+- semantic cell actions and cell details, declared per column;
 - grid markup styled with EUI design tokens;
 - stable logical cell focus, a single composite tab stop, and baseline grid keyboard navigation;
 - semantic focus and scroll commands addressed by row and column ID.
@@ -93,7 +94,8 @@ inspected or converted back into text.
 
 Cells take their accessible name from their rendered content, so links, images, and other semantics
 in `renderCell` output stay exposed to assistive technology. Content without visible text, such as an
-icon, must provide its own accessible name.
+icon, must provide its own accessible name. In a column with actions or details, a cell is named from
+its rendered content alone, so its actions never add to its name.
 
 ## Column sizing and resizing
 
@@ -151,6 +153,39 @@ underlined header:
 headers still name their cells, and the row count and row indexes do not change. A hidden header has
 no resize handles.
 
+## Cell actions and details
+
+A column can declare operations on its cells with `getActions`, and a fuller view of a cell with
+`renderDetails`:
+
+```tsx
+columnHelper.accessor({
+  id: 'value',
+  header: 'Value',
+  getValue: (row) => row.value,
+  getTextValue: ({ value }) => value,
+  renderCell: ({ value }) => value,
+  getActions: ({ value }) => [
+    { id: 'copy', label: 'Copy value', icon: 'copy', onExecute: () => copyToClipboard(value) },
+  ],
+  renderDetails: ({ value }) => <EuiText size="s">{value}</EuiText>,
+});
+```
+
+- `getActions` returns a cell's actions in display order, or an empty array. The grid calls it only
+  for the cells that show their actions: the hovered cell, the cell with focus, and the cell whose
+  details are open.
+- A `DataGridCellAction`'s `id` is unique among its cell's actions, and keeps focus on the action
+  when its `label` or `icon` changes. The `label` is plain text: the button's accessible name and
+  tooltip, and its text in the details. The `icon` is an EUI `IconType`.
+  `onExecute` runs synchronously. With Enter or Space, focus stays on the action; a
+  click in the toolbar collapses it, and focus left on the action returns to the cell.
+- A column with `renderDetails` gives its cells an Expand cell action, last among their actions. The
+  details show the rendered content and every action with its label. Keyboard users open them with
+  Enter and use the cell's actions there, as in EuiDataGrid, so the details should also render any
+  focusable content of the cell, such as its links. F2 moves into the cell instead, to its content
+  and then its toolbar.
+
 ## Keyboard and focus behavior
 
 The first body cell is the initial tab stop. The last surviving logical cell is restored on later
@@ -165,19 +200,30 @@ viewport does not move.
 - Arrow keys move one cell without wrapping.
 - Home and End move to the first and last cell in the current row.
 - Ctrl/Cmd+Home and Ctrl/Cmd+End move to the first and last body cell.
-- Enter moves focus to the first focusable element in the active cell's content.
-  Cells without focusable content ignore Enter. Cells with focusable content tell screen readers
-  to press Enter, and entering announces that Escape returns to the cell.
+- In a column with details, Enter opens the active cell's details. F2, and Enter in a column without
+  details, move focus to the cell's first focusable element, taking its content first, then its
+  actions and Expand cell. Cells without focusable content, actions, or details ignore Enter and F2.
+  Cells with any of them tell screen readers what Enter does, and entering a cell announces that
+  Escape returns to it.
 - While focus is inside a cell's content, Tab and Shift+Tab wrap among that cell's focusable
-  elements, and Escape returns focus to the cell. The grid looks these elements up when the cell
-  receives focus or a key needs them, and never rewrites their `tabindex`.
+  elements, including its actions and Expand cell, and Escape or F2 returns focus to the cell. The
+  grid looks these elements up when the cell receives focus or a key needs them, and never rewrites
+  their `tabindex`.
+- Enter on the cell, or a click on the trigger or Expand cell, opens the cell's details and moves
+  focus into them. Tab and Shift+Tab wrap inside them, through their content, then the actions.
+  Arrow keys, Home, End, Page Up, and Page Down stay in them, and never move the grid or reach its
+  host.
+- Escape is layered. In the details it closes them and returns focus to the cell. Inside the cell it
+  returns focus to the cell. On the cell itself the grid does not handle it, so a host such as an
+  overlay flyout may. A host only sees an Escape pressed on the cell itself.
 - The browser's copy command copies the column-provided text value unless the user has an explicit
   text selection. Multi-cell text selections are copied as tab-separated columns and
   newline-separated rows, matching EUIDataGrid.
 
 The grid stays a single Tab stop even when read-only cell content contains incidental focusables,
 such as links rendered by a field formatter. Those elements are never Tab stops: keyboard users reach
-them with Enter, and they stay clickable and reachable through screen-reader link navigation.
+them with F2, or with Enter, which opens the cell's details in a column with them, and they stay
+clickable and reachable through screen-reader link navigation.
 
 - Visually hidden focus guards before and after the grid catch Tab and Shift+Tab entry and move focus
   to the logical active cell, scrolling to it if it is out of view.
@@ -212,9 +258,13 @@ afterEach(() => restoreLayout());
 Use it instead of mocking the grid's virtualizer or focus libraries, or stubbing DOM measurements
 yourself.
 
+EUI's Jest build replaces `EuiFocusTrap` with a plain element, so open cell details neither take
+focus nor close on a pointer down outside them in Jest. To press keys in the details, focus their
+dialog first.
+
 ## Intentional initial limits
 
 This foundation slice does not yet expose sorting, pagination, keyboard column resizing, reported,
-controlled or restored column widths, a width reset, a density selector, cell actions, cell details,
-editing, arbitrary pinning, horizontal virtualization, external scroll ownership, or low-level body,
-row, cell, table, and virtualizer escape hatches.
+controlled or restored column widths, a width reset, a density selector, editing, arbitrary pinning,
+horizontal virtualization, external scroll ownership, or low-level body, row, cell, table, and
+virtualizer escape hatches.
