@@ -15,6 +15,7 @@ import {
   EuiSkeletonTitle,
   EuiText,
   EuiTitle,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 
@@ -27,6 +28,8 @@ import {
 export function KpiPanel({
   label,
   hint,
+  discoverAction,
+  alertAction,
   value,
   isEmpty = false,
   isLoading,
@@ -37,6 +40,10 @@ export function KpiPanel({
   label: string;
   /** How the value is calculated. */
   hint?: string;
+  /** A button that opens the events behind the value in Discover; none without it. */
+  discoverAction?: ReactNode;
+  /** A button that creates an alert rule from this KPI; none without it. */
+  alertAction?: ReactNode;
   value: ReactNode;
   /** The value says there is none, e.g. not enough data: shown as a note, not as a number. */
   isEmpty?: boolean;
@@ -48,6 +55,9 @@ export function KpiPanel({
   'data-test-subj': string;
 }) {
   const { euiTheme } = useEuiTheme();
+  // One line of the label: the Discover button (24px) and the hint (16px) center on it, so they
+  // line up with each other and with the label's first line, however many lines it takes.
+  const iconCellCss = { blockSize: useEuiFontSize('s').lineHeight, justifyContent: 'center' };
 
   return (
     <EuiFlexItem css={{ minInlineSize: euiTheme.base * 9 }}>
@@ -62,13 +72,24 @@ export function KpiPanel({
           }}
         >
           <EuiFlexGroup alignItems="flexStart" gutterSize="xs" responsive={false}>
-            <EuiFlexItem>
+            {/* Shrinks below its longest word, so a narrow tile wraps the label, not the icons out. */}
+            <EuiFlexItem css={{ minInlineSize: 0, overflowWrap: 'break-word' }}>
               <EuiText size="s" color="subdued">
                 {label}
               </EuiText>
             </EuiFlexItem>
+            {alertAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {alertAction}
+              </EuiFlexItem>
+            )}
+            {discoverAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {discoverAction}
+              </EuiFlexItem>
+            )}
             {hint && (
-              <EuiFlexItem grow={false}>
+              <EuiFlexItem grow={false} css={iconCellCss}>
                 <EuiIconTip
                   content={hint}
                   type="info"

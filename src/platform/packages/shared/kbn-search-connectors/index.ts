@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { connectorSchema } from './lib/connector_telemetry';
+
 export const CONNECTORS_INDEX = '.elastic-connectors';
 export const CURRENT_CONNECTORS_INDEX = '.elastic-connectors-v1';
 export const CONNECTORS_JOBS_INDEX = '.elastic-connectors-sync-jobs';
@@ -19,3 +21,6 @@ export * from './constants';
 export * from './lib';
 export * from './types';
 export * from './utils';
+
+// The telemetry extractor resolves this object literal directly from the package entry point.
+export const connectorTelemetrySchema = { ...connectorSchema };

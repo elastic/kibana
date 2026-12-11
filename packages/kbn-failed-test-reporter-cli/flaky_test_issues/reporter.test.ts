@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { getOwningTeamsForPath } from '@kbn/code-owners';
 import { ToolingLog } from '@kbn/tooling-log';
 import type {
   GithubApi,
@@ -35,6 +36,20 @@ import {
   SUITE_PATH,
 } from './test_fixtures';
 
+// The team registry stays the real one; only the CODEOWNERS lookup is controlled
+jest.mock('@kbn/code-owners', () => ({
+  ...jest.requireActual('@kbn/code-owners'),
+  getOwningTeamsForPath: jest.fn(),
+}));
+
+const getOwningTeamsForPathMock = getOwningTeamsForPath as jest.MockedFunction<
+  typeof getOwningTeamsForPath
+>;
+
+beforeEach(() => {
+  getOwningTeamsForPathMock.mockReset().mockReturnValue([]);
+});
+
 const log = new ToolingLog();
 const CLOSED_SINCE = new Date('2025-09-09T09:04:41.000Z');
 const TARGET_REPO = 'elastic/appex-qa-ai';
@@ -60,6 +75,7 @@ const createGithubApi = (issues: GithubIssue[] = []) => {
       async (_number: number, _changes: { body: string; state?: GithubIssue['state'] }) => {}
     ),
     editIssueBodyAndEnsureOpen: jest.fn(async (_number: number, _body: string) => {}),
+    addIssueLabels: jest.fn(async (_number: number, _labels: string[]) => {}),
     closeAsDuplicate: jest.fn(async (_number: number, _duplicateOf: number) => {}),
   };
   return api as typeof api & GithubApi;
@@ -140,6 +156,7 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
   expect(github.addIssueComment).not.toHaveBeenCalled();
   expect(github.editIssue).not.toHaveBeenCalled();
   expect(github.editIssueBodyAndEnsureOpen).not.toHaveBeenCalled();
+  expect(github.addIssueLabels).not.toHaveBeenCalled();
   expect(github.closeAsDuplicate).not.toHaveBeenCalled();
 };
 
@@ -186,7 +203,8 @@ describe('reportFlakySuiteIssues', () => {
       expect(title).toBe('Flaky Scout UI suite: Default status alert');
       expect(body).toContain('Possibly related: #7.');
       expect(readFlakySuiteIssueMetadata(body)?.['suite.filePath']).toBe(SUITE_PATH);
-      expect(labels).toEqual(['failed-test']);
+      // 49 failed builds on `main`
+      expect(labels).toEqual(['failed-test', 'impact:high']);
       expect(summary.counts.created).toBe(1);
       expect(summary.actions).toEqual([
         {
@@ -687,6 +705,46 @@ describe('reportFlakySuiteIssues', () => {
       expect(next.closeAsDuplicate).toHaveBeenCalledWith(43, 1042);
     });
 
+    it('closes the Cypress per-test issue of a flaky test, whose name repeats the test title', async () => {
+      const filePath =
+        'x-pack/solutions/security/test/security_solution_cypress/e2e/timeline.cy.ts';
+      const cypressTestIssue = (number: number, name: string) => {
+        const className = `Security Solution Cypress.${filePath.replace(/\./g, '·')}`;
+        return githubIssue({
+          number,
+          title: `Failing test: ${className} - ${name}`,
+          body: updateIssueMetadata('A test failed on a tracked branch', {
+            'test.class': className,
+            'test.name': name,
+          }),
+        });
+      };
+      const hook = '"before each" hook for "opens"';
+      const github = createGithubApi([
+        cypressTestIssue(43, 'Timeline opens opens'),
+        cypressTestIssue(44, `Timeline ${hook} ${hook}`),
+      ]);
+
+      const summary = await run(github, {
+        report: flakyReport([
+          flakyTest({ framework: 'cypress', filePath, suiteTitle: 'Timeline', title: 'opens' }),
+        ]),
+        ...replacing,
+      });
+
+      const [title, body] = github.createIssue.mock.calls[0];
+      expect(title).toBe('Flaky Cypress suite: Timeline');
+      expect(body).toContain('| #43 |');
+      // the hook's issue is about another failure: it stays open
+      expect(body).toContain('Possibly related: #44.');
+      expect(github.closeAsDuplicate.mock.calls).toEqual([[43, 1900]]);
+      expect(github.addIssueComment.mock.calls).toEqual([[43, replacedIssueComment(900)]]);
+      expect(summary.actions[0]).toMatchObject({
+        action: 'created',
+        replaced: [{ number: 43, state: 'closed' }],
+      });
+    });
+
     it('leaves per-test issues alone without the option', async () => {
       const github = createGithubApi([suiteIssue(42), scoutTestIssue(43, 'pw-1')]);
 
@@ -979,7 +1037,8 @@ describe('reportFlakySuiteIssues', () => {
         new RegExp(
           '^2 tests now flaky on `main`:\\n\\n' +
             '- `Default status alert creates default alert, triggers on down status, and recovers`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n' +
-            '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)$'
+            '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n\\n' +
+            'Adding the `impact:high` label because, .*$'
         )
       );
       expect(
@@ -1022,6 +1081,84 @@ describe('reportFlakySuiteIssues', () => {
         error: '422 Validation Failed',
         issue: { number: 42 },
       });
+    });
+  });
+
+  describe('high impact suites', () => {
+    /** Fails too few builds of `main` to be high impact, unlike the fixture's 49. */
+    const calmTest = () =>
+      flakyTest({
+        byBranch: [{ ...flakyTest().byBranch[0], failedBuilds: 12, buildFailRate: 12 / 509 }],
+      });
+    // two days before the report: no comment is due yet
+    const filedAt = new Date('2026-09-07T10:00:00.000Z');
+    /** A suite issue filed while the suite was not high impact. */
+    const calmIssue = () => {
+      const report = flakyReport([calmTest()]);
+      const [suite] = groupIntoSuites(report.flaky);
+      return githubIssue({
+        number: 42,
+        title: 'Flaky Scout UI suite: Default status alert',
+        body: renderFlakySuiteIssueBody(suite, { report: { ...report, generatedAt: filedAt } }),
+      });
+    };
+
+    it('files the issue of a suite that is not high impact without the label', async () => {
+      const github = createGithubApi();
+
+      await run(github, { report: flakyReport([calmTest()]) });
+
+      const [, body, labels] = github.createIssue.mock.calls[0];
+      expect(labels).toEqual(['failed-test']);
+      expect(readFlakySuiteIssueMetadata(body)?.['report.highImpactAt']).toBeUndefined();
+    });
+
+    it('labels the issue of a suite that became high impact, and says why in a comment even when none is due', async () => {
+      const github = createGithubApi([calmIssue()]);
+
+      const summary = await run(github, { report: flakyReport([flakyTest()]) });
+
+      expect(github.addIssueLabels).toHaveBeenCalledWith(42, ['impact:high']);
+      expect(github.addIssueComment).toHaveBeenCalledWith(
+        42,
+        expect.stringMatching(
+          /^Still flaky on `main`:\n\n- .*\n\nAdding the `impact:high` label because, in the past 7 days, a test failed 49 builds on `main` \(threshold: 40\)\.$/
+        )
+      );
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+        'report.highImpactAt': GENERATED_AT.toISOString(),
+        'report.commentedAt': GENERATED_AT.toISOString(),
+      });
+      // a failed edit leaves the label unrecorded, and the next run adds it again
+      expect(github.addIssueLabels.mock.invocationCallOrder[0]).toBeLessThan(
+        github.editIssue.mock.invocationCallOrder[0]
+      );
+      expect(summary.actions[0]).toMatchObject({ action: 'updated', commented: true });
+    });
+
+    it('adds the label once, so it stays off an issue it was removed from', async () => {
+      // filed as high impact: the report that labelled it is on record
+      const github = createGithubApi([suiteIssue(42, {}, filedAt)]);
+
+      await run(github, { report: flakyReport([flakyTest()]) });
+
+      expect(github.addIssueLabels).not.toHaveBeenCalled();
+      expect(github.addIssueComment).not.toHaveBeenCalled();
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(readFlakySuiteIssueMetadata(body)?.['report.highImpactAt']).toBe(
+        filedAt.toISOString()
+      );
+    });
+
+    it('leaves the issue of a suite that is not high impact unlabelled', async () => {
+      const github = createGithubApi([calmIssue()]);
+
+      await run(github, { report: flakyReport([calmTest()]) });
+
+      expect(github.editIssue).toHaveBeenCalledTimes(1);
+      expect(github.addIssueLabels).not.toHaveBeenCalled();
+      expect(github.addIssueComment).not.toHaveBeenCalled();
     });
   });
 
@@ -1214,11 +1351,34 @@ describe('reportFlakySuiteIssues', () => {
 });
 
 describe('issueLabels', () => {
-  const report = flakyReport([flakyTest({ owners: ['elastic/kibana-core', 'elastic/nobody'] })]);
+  // As recorded on a release branch, where the file belonged to another team
+  const report = flakyReport([
+    flakyTest({ owners: ['elastic/kibana-presentation', 'elastic/nobody'] }),
+  ]);
   const [suite] = groupIntoSuites(report.flaky);
 
-  it('adds the owning teams labels in the Kibana repository only', () => {
-    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Core']);
+  it('adds the labels of the teams that own the file in this checkout', () => {
+    getOwningTeamsForPathMock.mockReturnValue(['elastic/kibana-dashboards', 'elastic/nobody']);
+
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Dashboards']);
+    expect(getOwningTeamsForPathMock).toHaveBeenCalledWith(SUITE_PATH);
+  });
+
+  it('falls back to the recorded owners for a file without an owner in this checkout', () => {
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+  });
+
+  it('falls back to the recorded owners when the path cannot be resolved', () => {
+    getOwningTeamsForPathMock.mockImplementation(() => {
+      throw new Error('Path ../outside.ts is not part of this repository.');
+    });
+
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+  });
+
+  it('adds no team label outside the Kibana repository', () => {
+    getOwningTeamsForPathMock.mockReturnValue(['elastic/kibana-dashboards']);
+
     expect(issueLabels(suite, TARGET_REPO)).toEqual(['failed-test']);
   });
 });

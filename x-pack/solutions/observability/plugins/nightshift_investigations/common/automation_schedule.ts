@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { ScheduledTriggerSchema } from '@kbn/workflows';
 import { lazySchema, z } from '@kbn/zod/v4';
 
@@ -77,5 +78,13 @@ export const parsePresetSchedule = (row: object): PresetScheduleResult => {
   });
   return result.success
     ? { success: true, schedule, trigger: result.data }
-    : { success: false, error: 'Invalid schedule timezone.' };
+    : {
+        success: false,
+        error: i18n.translate(
+          'xpack.nightshiftInvestigations.automations.invalidScheduleTimezone',
+          {
+            defaultMessage: 'Invalid schedule timezone.',
+          }
+        ),
+      };
 };

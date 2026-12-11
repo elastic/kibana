@@ -64,6 +64,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
       ? (layoutConfig.applicationBottomBarHeight ?? 0)
       : 0,
     applicationMarginTop: layoutConfig.applicationMarginTop ?? 0,
+    applicationMarginLeft: layoutConfig.applicationMarginLeft ?? 0,
     applicationMarginRight: layoutConfig.applicationMarginRight ?? 0,
     applicationMarginBottom: layoutConfig.applicationMarginBottom ?? 0,
   };

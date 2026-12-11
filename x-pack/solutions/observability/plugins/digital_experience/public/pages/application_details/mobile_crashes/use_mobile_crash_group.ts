@@ -6,6 +6,7 @@
  */
 
 import { useAbortableAsync } from '@kbn/react-hooks';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type { MobileCrashGroupDetailResponse } from '../../../../common/types/mobile';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
@@ -18,15 +19,16 @@ export interface MobileCrashGroupState {
   refresh: () => void;
 }
 
-/** A crash group's detail, over the URL's filters and range. */
+/** A crash or freeze group's detail, over the URL's filters and range. */
 export const useMobileCrashGroup = (
   serviceName: string,
-  fingerprint: string
+  fingerprint: string,
+  kind: CrashGroupKind = 'crashes'
 ): MobileCrashGroupState => {
   const apiClient = useApiClient();
   const { toQuery, key } = useMobileFiltersQuery();
   // The group and the URL's params, so another group never shows the last one's detail.
-  const paramsKey = JSON.stringify([serviceName, fingerprint, key]);
+  const paramsKey = JSON.stringify([serviceName, fingerprint, kind, key]);
 
   const {
     value: fetched,
@@ -40,14 +42,11 @@ export const useMobileCrashGroup = (
         'GET /internal/digital_experience/mobile_applications/{serviceName}/crash_groups/{fingerprint}',
         {
           signal,
-          params: {
-            path: { serviceName, fingerprint },
-            query: toQuery(),
-          },
+          params: { path: { serviceName, fingerprint }, query: { ...toQuery(), kind } },
         }
       ),
     }),
-    [apiClient, serviceName, fingerprint, toQuery, paramsKey],
+    [apiClient, serviceName, fingerprint, kind, toQuery, paramsKey],
     { unsetValueOnError: true }
   );
   // Loading from the render the group or params change in, so no frame shows the last detail.

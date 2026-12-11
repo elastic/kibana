@@ -15,6 +15,7 @@ import {
   type Distribution,
   type HealthProfile,
 } from './health_profiles';
+import type { EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpanDocument } from './edot_browser_span';
 import { createSeededRandom } from '../utils/seeded_random';
 import {
@@ -658,6 +659,52 @@ describe('edotBrowser', () => {
         )
       );
     });
+
+    it('stamps the location of the visitor on logs and spans, like the GeoIP processor', () => {
+      const geo = {
+        countryIsoCode: 'DE',
+        countryName: 'Germany',
+        continentCode: 'EU',
+        continentName: 'Europe',
+        regionName: 'Bavaria',
+        regionIsoCode: 'DE-BY',
+        cityName: 'Munich',
+        timezone: 'Europe/Berlin',
+        location: { lat: 48.2, lon: 11.5 },
+      };
+      const signals = (geoClient: ReturnType<typeof createClient>) => [
+        ...geoClient.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize(),
+        ...geoClient
+          .httpRequest({ method: 'GET', url: 'https://api.example.com/', statusCode: 200 })
+          .serialize(),
+      ];
+      const located = edotBrowser
+        .app({ serviceName: 'storefront-web' })
+        .client(BROWSER_PROFILES.chromeMacos, { sessionId: 'session-1', geo });
+
+      signals(located).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({
+          'client.geo.country_iso_code': 'DE',
+          'client.geo.country_name': 'Germany',
+          'client.geo.continent_code': 'EU',
+          'client.geo.continent_name': 'Europe',
+          'client.geo.region_iso_code': 'DE-BY',
+          'client.geo.region_name': 'Bavaria',
+          'client.geo.city_name': 'Munich',
+          'client.geo.timezone': 'Europe/Berlin',
+          'client.geo.location': { lat: 48.2, lon: 11.5 },
+        })
+      );
+      // The location isn't tied to the user
+      signals(located.withUser({ id: 'usr_1' })).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({ 'client.geo.country_iso_code': 'DE' })
+      );
+      signals(createClient('session-1')).forEach(({ attributes }) =>
+        expect(Object.keys(attributes ?? {}).filter((key) => key.startsWith('client.geo'))).toEqual(
+          []
+        )
+      );
+    });
   });
 
   describe('planDocuments', () => {
@@ -677,9 +724,11 @@ describe('edotBrowser', () => {
           health,
           random: seededRandom(seed),
           slowdown: 1,
+          networkSlowdowns: [],
           reportExceptions: true,
           reportResourceTimings: true,
           reportPageRoutes: true,
+          backendSpans: false,
           impatience: 1,
           persistentHits: new Map(),
         },
@@ -756,6 +805,7 @@ describe('edotBrowser', () => {
       reportExceptions,
       reportResourceTimings,
       reportPageRoutes,
+      backendSpans,
       frustrationRandom,
     }: {
       seed?: number;
@@ -770,6 +820,7 @@ describe('edotBrowser', () => {
       reportExceptions?: boolean;
       reportResourceTimings?: boolean;
       reportPageRoutes?: boolean;
+      backendSpans?: boolean;
       frustrationRandom?: () => number;
     } = {}) =>
       edotBrowser
@@ -783,6 +834,7 @@ describe('edotBrowser', () => {
           reportExceptions,
           reportResourceTimings,
           reportPageRoutes,
+          backendSpans,
           frustrationRandom,
           random: seededRandom(seed),
         })
@@ -2058,6 +2110,103 @@ describe('edotBrowser', () => {
       });
     });
 
+    describe('backend spans', () => {
+      const SPAN_SESSIONS = 150;
+      const sessions = (backendSpans: boolean, site: EdotBrowserSite = SITE) =>
+        Array.from({ length: SPAN_SESSIONS }, (_, seed) =>
+          createSession({ seed, site, backendSpans, health: HEALTH_PROFILES.healthy })
+        ).flat();
+      const isBackend = (doc: EdotBrowserDocument): doc is EdotBackendSpanDocument =>
+        'kind' in doc && doc.kind === 'Server';
+      const isClient = (doc: EdotBrowserDocument): doc is EdotBrowserSpanDocument =>
+        'kind' in doc && doc.kind === 'Client';
+      const hasResponse = (doc: EdotBrowserSpanDocument) =>
+        doc.attributes['http.response.status_code'] !== undefined;
+      const siteWith = (request: EdotBrowserRequest): EdotBrowserSite => ({
+        ...SITE,
+        pages: [{ path: '/', requests: [request] }],
+      });
+
+      it('writes none unless asked to', () => {
+        expect(sessions(false).filter(isBackend)).toEqual([]);
+        expect(sessions(true).filter(isBackend).length).toBeGreaterThan(0);
+      });
+
+      it('continues a request in a server span of the API of the app, in the trace of the request', () => {
+        const docs = sessions(true);
+        const clients = new Map(docs.filter(isClient).map((doc) => [doc.span_id, doc]));
+        const backend = docs.filter(isBackend);
+
+        expect(backend.length).toBeGreaterThan(100);
+        for (const span of backend) {
+          const parent = span.parent_span_id ? clients.get(span.parent_span_id) : undefined;
+          if (!parent) {
+            throw new Error(`The backend span ${span.span_id} has no request as its parent`);
+          }
+          expect(span.trace_id).toBe(parent.trace_id);
+          expect(span._index).toBe('traces-generic.otel-default');
+          expect(span.resource.attributes['service.name']).toBe(
+            `${String(parent.resource.attributes['service.name'])}-api`
+          );
+          // Not a browser SDK, which the Network tab tells the backend by
+          expect(span.resource.attributes['telemetry.sdk.language']).toBe('nodejs');
+          expect(span.resource.attributes['deployment.environment.name']).toBe(
+            parent.resource.attributes['deployment.environment.name']
+          );
+          expect(span.attributes['http.response.status_code']).toBe(
+            parent.attributes['http.response.status_code']
+          );
+          expect(span.name).toBe(
+            `${String(parent.attributes['http.request.method'])} ${String(
+              span.attributes['http.route']
+            )}`
+          );
+          // Inside the request: after it started, and over before it ended
+          const start = Number(span['@timestamp']);
+          const parentStart = Number(parent['@timestamp']);
+          expect(start).toBeGreaterThan(parentStart);
+          expect(start + Number(span.duration) / 1e6).toBeLessThan(
+            parentStart + Number(parent.duration) / 1e6
+          );
+        }
+      });
+
+      it('leaves about one request in five without a backend span, as when the trace context was not sent', () => {
+        const docs = sessions(true, siteWith({ method: 'GET', url: '/api/a' }));
+        const answered = docs.filter(isClient).filter(hasResponse).length;
+        const continued = docs.filter(isBackend).length;
+
+        expect(answered).toBeGreaterThan(300);
+        expect(continued / answered).toBeGreaterThan(0.7);
+        expect(continued / answered).toBeLessThan(0.9);
+      });
+
+      it('gives none to requests to other origins, or to those that got no response', () => {
+        const crossOrigin = sessions(
+          true,
+          siteWith({ method: 'GET', url: 'https://api.third-party.example/v1' })
+        );
+        expect(crossOrigin.filter(isBackend)).toEqual([]);
+        expect(crossOrigin.filter(isClient).length).toBeGreaterThan(0);
+
+        const docs = sessions(true);
+        const withBackend = new Set(docs.filter(isBackend).map((doc) => doc.parent_span_id));
+        const unanswered = docs.filter(isClient).filter((doc) => !hasResponse(doc));
+        expect(unanswered.length).toBeGreaterThan(0);
+        for (const doc of unanswered) {
+          expect(withBackend.has(doc.span_id)).toBe(false);
+        }
+      });
+
+      it('leaves the browser data as it is, whether or not the app has a backend', () => {
+        for (let seed = 0; seed < 20; seed++) {
+          expect(
+            createSession({ seed, backendSpans: true }).filter((doc) => !isBackend(doc))
+          ).toEqual(createSession({ seed }));
+        }
+      });
+    });
+
     it('produces more failures and exceptions for unhealthy apps', () => {
       const countErrors = (health: (typeof HEALTH_PROFILES)[keyof typeof HEALTH_PROFILES]) => {
         const docs = Array.from({ length: 100 }, (_, seed) =>
@@ -2074,6 +2223,96 @@ describe('edotBrowser', () => {
 
       expect(erroring.failedRequests).toBeGreaterThan(healthy.failedRequests * 3);
       expect(erroring.exceptions).toBeGreaterThan(healthy.exceptions * 3);
+    });
+  });
+  describe('network slowdowns', () => {
+    const END = TIMESTAMP + 3_600_000;
+    const run = (
+      networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>,
+      random = seededRandom(7)
+    ) =>
+      edotBrowser
+        .session({
+          end: END,
+          client: createClient('session-1'),
+          site: SITE,
+          health: HEALTH_PROFILES.healthy,
+          pageViews: 4,
+          hardNavigationRate: 1,
+          networkSlowdowns,
+          random,
+        })
+        .flatMap((event) => event.serialize());
+    const vitals = (docs: EdotBrowserDocument[], name: string) =>
+      docs
+        .filter(
+          (doc) =>
+            'event_name' in doc &&
+            doc.event_name === 'browser.web_vital' &&
+            doc.attributes?.['browser.web_vital.name'] === name
+        )
+        .map((doc) => Number(doc.attributes?.['browser.web_vital.value']));
+
+    it('leaves a session as it is when no slowdown reaches it', () => {
+      const plain = run([]);
+
+      expect(run([{ start: END + 60_000, end: END + 120_000, networkFactor: 3 }])).toEqual(plain);
+      expect(run([{ start: END - 7_200_000, end: END - 3_600_000, networkFactor: 3 }])).toEqual(
+        plain
+      );
+    });
+
+    it('slows the page loads and the requests of a session inside a slowdown', () => {
+      const plain = run([]);
+      const slow = run([{ start: END - 3_600_000, end: END + 60_000, networkFactor: 3 }]);
+
+      expect(slow).toHaveLength(plain.length);
+      vitals(plain, 'lcp').forEach((value, index) =>
+        expect(vitals(slow, 'lcp')[index]).toBeGreaterThan(value * 2)
+      );
+      const durations = (docs: EdotBrowserDocument[]) =>
+        docs
+          .filter((doc): doc is EdotBrowserSpanDocument => 'duration' in doc)
+          .map(({ duration }) => Number(duration));
+      expect(durations(plain).length).toBeGreaterThan(0);
+      expect(durations(slow).reduce((a, b) => a + b, 0)).toBeGreaterThan(
+        durations(plain).reduce((a, b) => a + b, 0) * 1.5
+      );
+    });
+
+    it('only slows what happens during the slowdown: the page loads of a long session one by one', () => {
+      // A window over the second half of a long session slows its later page loads only
+      const long = (
+        networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>
+      ) =>
+        edotBrowser
+          .session({
+            end: END,
+            client: createClient('session-1'),
+            site: SITE,
+            health: HEALTH_PROFILES.healthy,
+            pageViews: 12,
+            hardNavigationRate: 1,
+            dwell: { median: 120_000, sigma: 0.1 },
+            networkSlowdowns,
+            random: seededRandom(11),
+          })
+          .flatMap((event) => event.serialize());
+      const plain = long([]);
+      const starts = plain
+        .filter((doc) => 'event_name' in doc && doc.event_name === 'browser.navigation')
+        .map((doc) => Number(doc['@timestamp']));
+      const lcp = (docs: EdotBrowserDocument[]) => vitals(docs, 'lcp');
+      const middle = starts[Math.floor(starts.length / 2)];
+      const slow = long([{ start: middle - 1, end: END + 60_000, networkFactor: 4 }]);
+
+      const before = lcp(plain).slice(0, 3);
+      expect(lcp(slow).slice(0, 3)).toEqual(before);
+      expect(
+        lcp(slow)
+          .slice(-3)
+          .every((value, index) => value > lcp(plain).slice(-3)[index] * 2)
+      ).toBe(true);
     });
   });
 });

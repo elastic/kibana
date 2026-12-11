@@ -87,6 +87,10 @@ export interface ISpacesClient {
   /**
    * Returns a {@link ISavedObjectsPointInTimeFinder} to help page through
    * saved objects within the specified space.
+   *
+   * It reads through the Spaces client's repository, which applies no object-level security
+   * (OLS), so it also returns objects the caller cannot view. Use it only for system work, such
+   * as deleting a space.
    * @param id the id of the space to search.
    */
   createSavedObjectFinder(id: string): ISavedObjectsPointInTimeFinder<unknown, unknown>;

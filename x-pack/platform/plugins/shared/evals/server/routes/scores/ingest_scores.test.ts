@@ -13,7 +13,9 @@ import {
   API_VERSIONS,
   EVALS_SCORES_URL,
   IngestScoresRequestBody,
+  IngestScoresRequestQuery,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
 } from '@kbn/evals-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
@@ -106,11 +108,15 @@ describe('POST /internal/evals/scores', () => {
     return { handler, context, evaluationScoreService, route };
   };
 
-  const makeRequest = (body: IngestScoresRequestBodyInput) =>
+  const makeRequest = (
+    body: IngestScoresRequestBodyInput,
+    query: IngestScoresRequestQueryInput = {}
+  ) =>
     httpServerMock.createKibanaRequest({
       method: 'post',
       path: EVALS_SCORES_URL,
       body,
+      query,
     });
 
   const mockWriteResult = (
@@ -127,9 +133,50 @@ describe('POST /internal/evals/scores', () => {
 
     const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({ ingested: 1, conflicted: 0, failed: [] });
+  });
+
+  it('writes without waiting for a refresh when refresh=false', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    const response = await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'false' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: false,
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('waits for a refresh when refresh=wait_for', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'wait_for' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
+  });
+
+  it('defaults the refresh query parameter to wait_for', () => {
+    expect(IngestScoresRequestQuery.parse({})).toEqual({ refresh: 'wait_for' });
+  });
+
+  it('rejects refresh values other than wait_for and false', () => {
+    expect(IngestScoresRequestQuery.safeParse({ refresh: 'true' }).success).toBe(false);
   });
 
   it('stamps scores with the active space when no space_ids are provided', async () => {
@@ -139,7 +186,9 @@ describe('POST /internal/evals/scores', () => {
 
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('honors explicit space_ids over the active space when the caller is authorized', async () => {
@@ -155,7 +204,9 @@ describe('POST /internal/evals/scores', () => {
 
     // Only spaces other than the active one need an explicit cross-space privilege check.
     expect(checkManageEvalsPrivileges).toHaveBeenCalledWith(expect.anything(), ['sales', 'ops']);
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops'], {
+      waitForRefresh: true,
+    });
   });
 
   it('does not run a cross-space privilege check when the only target is the active space', async () => {
@@ -170,7 +221,9 @@ describe('POST /internal/evals/scores', () => {
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
     expect(checkManageEvalsPrivileges).not.toHaveBeenCalled();
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('returns 403 and does not write when the caller lacks privileges in a target space', async () => {

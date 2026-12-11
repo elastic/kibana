@@ -9,17 +9,22 @@ import React from 'react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { OverviewPercentile } from '../../../../../common/overview_filters';
+import type { OverviewFilters, OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
+import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import {
   ComparedKpiPanel,
   type ComparedKpiPanelProps,
 } from '../../../../components/compared_kpi_panel';
+import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
+import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { loadTimeLabel, PAGE_LOADS_LABEL, SESSIONS_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import type { CreateAlertPrefill } from '../../../alerts/create_alert_context';
+import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 
-type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts'>;
+type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
 
 type KpiCounts = ApplicationOverviewKpisResponse['counts'];
 
@@ -29,6 +34,12 @@ const NO_COUNTS: KpiCounts = {
   httpRequests: 0,
   failedHttpRequests: 0,
 };
+
+/** The sessions without an error have no events of their own to open, so it opens the errors. */
+const ERROR_FREE_DISCOVER_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.errorFreeSessionsDiscover',
+  { defaultMessage: 'Open the errors that lower this share in Discover' }
+);
 
 const loadTimeHint = (sampleCount: number) =>
   i18n.translate('xpack.digitalExperience.overview.kpis.loadTimeTooltip', {
@@ -74,7 +85,7 @@ const kpiPanels = ({
     title: SESSIONS_LABEL,
     tooltip: i18n.translate('xpack.digitalExperience.overview.kpis.sessionsTooltip', {
       defaultMessage:
-        'Distinct session.id values of the events in the time range. Counts above a few thousand are approximate.',
+        'Sessions with activity in the time range. Counts read from single events, as with a query or a page filter, are approximate above a few thousand.',
     }),
     formatValue: formatNumber,
     changeUnit: 'relative',
@@ -164,10 +175,27 @@ const kpiGridCss = (gap: string) =>
       gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
       '> :last-child:nth-child(odd)': { gridColumn: 'auto' },
     },
-    '@container (min-width: 1050px)': {
+    // Wide enough for a label word beside the alert, Discover and info icons in each of 7 tiles.
+    '@container (min-width: 1340px)': {
       gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     },
   });
+
+const kpiAlertPrefill = (
+  kpi: Kpi,
+  context: { serviceName: string; environment?: string; filters?: OverviewFilters }
+): CreateAlertPrefill | undefined => {
+  switch (kpi) {
+    case 'sessions':
+      return { ...context, templateId: 'traffic_drop', metric: 'sessions' };
+    case 'pageLoads':
+      return { ...context, templateId: 'traffic_drop', metric: 'page_loads' };
+    case 'jsErrors':
+      return { ...context, templateId: 'js_error_rate' };
+    default:
+      return undefined;
+  }
+};
 
 /**
  * The Overview's headline metrics. With Compare on, each shows its change against the period of
@@ -176,15 +204,21 @@ const kpiGridCss = (gap: string) =>
 export function OverviewKpis({
   kpis,
   percentile,
+  discoverHrefs,
   isComparing,
   isLoading,
+  alertContext,
 }: {
   /** `undefined` while loading. */
   kpis: ApplicationOverviewKpisResponse | undefined;
   /** The percentile the load time is at, named in its label before its response arrives. */
   percentile: OverviewPercentile;
+  /** Where each tile opens its events in Discover. */
+  discoverHrefs: OverviewDiscoverHrefs;
   isComparing: boolean;
   isLoading: boolean;
+  /** Current application/filter context for creating alerts directly from KPI tiles. */
+  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { euiTheme } = useEuiTheme();
   const { formatNumber, formatKpiPercent } = useFormatters();
@@ -198,15 +232,37 @@ export function OverviewKpis({
   return (
     <div css={{ containerType: 'inline-size' }}>
       <div css={kpiGridCss(euiTheme.size.m)} data-test-subj="digitalExperienceOverviewKpis">
-        {panels.map(({ kpi, ...panel }) => (
-          <ComparedKpiPanel
-            key={kpi}
-            {...panel}
-            value={kpis?.[kpi]}
-            isComparing={isComparing}
-            isLoading={isLoading}
-          />
-        ))}
+        {panels.map(({ kpi, ...panel }) => {
+          const alertPrefill = alertContext ? kpiAlertPrefill(kpi, alertContext) : undefined;
+          return (
+            <ComparedKpiPanel
+              key={kpi}
+              {...panel}
+              value={kpis?.[kpi]}
+              alertAction={
+                alertPrefill && (
+                  <CreateAlertIconButton
+                    prefill={alertPrefill}
+                    data-test-subj={`${panel['data-test-subj']}CreateAlert`}
+                  />
+                )
+              }
+              discoverAction={
+                discoverHrefs[kpi] && (
+                  <OpenInDiscoverButton
+                    href={discoverHrefs[kpi]}
+                    tileLabel={panel.title}
+                    tooltip={kpi === 'errorFreeSessions' ? ERROR_FREE_DISCOVER_LABEL : undefined}
+                    ebtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.DISCOVER_LINK}
+                    data-test-subj={`${panel['data-test-subj']}Discover`}
+                  />
+                )
+              }
+              isComparing={isComparing}
+              isLoading={isLoading}
+            />
+          );
+        })}
       </div>
     </div>
   );

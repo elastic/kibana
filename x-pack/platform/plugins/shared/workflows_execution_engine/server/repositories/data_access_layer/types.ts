@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
 
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import type { ExecutionsIoClient } from './implementations/executions_io/executions_io_data_client';
 
 /** Backing store for execution documents. */
 export type ExecutionStorageSource = 'plain_index' | 'data_stream';
@@ -110,13 +111,22 @@ export type DataClient<TExecution extends { id: string }> = ReadonlyDataClient<T
 export type WorkflowExecutionsDataClient = DataClient<EsWorkflowExecution>;
 export type StepExecutionsDataClient = DataClient<EsWorkflowStepExecution>;
 
-/** Pair of workflow/step data access instances plus lifecycle hooks from `createDataClientBundle`. */
+/** Lifecycle and factory for one execution entity (workflow, step, or IO). */
+export interface EntityLifecycle<TClient> {
+  initSetup: (coreSetup: CoreSetup) => Promise<void>;
+  initStart: (coreStart: CoreStart) => Promise<void>;
+  stop: () => Promise<void>;
+  createClient: () => TClient;
+}
+
+/** Assembled workflow, step, and IO access. Implemented by `DeferredDataClientBundle`. */
 export interface DataClientBundle {
   initSetup: (coreSetup: CoreSetup) => Promise<void>;
   initStart: (coreStart: CoreStart) => Promise<void>;
   stop: () => Promise<void>;
   createWorkflowDataClient: () => WorkflowExecutionsDataClient;
   createStepDataClient: () => StepExecutionsDataClient;
+  createIoDataClient: () => ExecutionsIoClient;
 }
 
 export type WorkflowExecutionsSearchRequest = ExecutionsSearchRequest;
