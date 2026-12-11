@@ -32,6 +32,7 @@ import { huntCoordinator } from '../../services/watches/hunt/hunt_coordinator';
 import type { HuntModels } from '../../services/watches/hunt/types';
 import { buildSseData } from '../../services/watches/hunt/common/sse_mapper';
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
+import { describeErrorKind } from '../../step_types/report_worker_outcome/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
 import { envelopeBase, writeRunning, writeTerminal } from './lib/hunt_coordinator_result_store';
 import { huntEsClient } from './hunt_es_client';
@@ -41,8 +42,10 @@ import type { RouteDependencies } from '../register_routes';
 
 export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinator` as const;
 
-/** Safe message for failed envelopes; the real error is logged only. */
+/** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
+
+const failedMessage = (err: unknown): string => `${FAILED_MESSAGE}: ${describeErrorKind(err)}`;
 
 /** Detached Tier 1 + Tier 2 run; writes only the hidden result attachment. */
 const runHuntCoordinatorJob = async ({
@@ -82,8 +85,8 @@ const runHuntCoordinatorJob = async ({
     }
     envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
   } catch (err) {
-    // InvalidHuntWindowError is safe to surface; everything else uses FAILED_MESSAGE.
-    const message = err instanceof InvalidHuntWindowError ? err.message : FAILED_MESSAGE;
+    // InvalidHuntWindowError is safe to surface; everything else names its kind only.
+    const message = err instanceof InvalidHuntWindowError ? err.message : failedMessage(err);
     logger.error(
       `hunt_coordinator: pipeline failed (${logMeta('failed')}): ${(err as Error).message}`
     );
@@ -133,7 +136,9 @@ const runHuntCoordinatorJob = async ({
         envelope: {
           ...envelopeBase(runId, reportId),
           state: 'failed',
-          error: { message: FAILED_MESSAGE },
+          error: {
+            message: `${FAILED_MESSAGE}: the result could not be stored (${describeErrorKind(err)})`,
+          },
         },
       });
     } catch (fallbackErr) {
@@ -299,7 +304,7 @@ export const registerHuntCoordinatorRoute = ({
           logger.error(`hunt_coordinator route failed: ${(err as Error).message}`);
           return response.customError({
             statusCode: 500,
-            body: { message: FAILED_MESSAGE },
+            body: { message: failedMessage(err) },
           });
         }
       })

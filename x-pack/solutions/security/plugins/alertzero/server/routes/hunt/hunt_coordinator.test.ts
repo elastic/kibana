@@ -510,22 +510,17 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it('writes a failed envelope naming the kind of error, never its message, and logs the real error', async () => {
-      huntCoordinatorMock.mockRejectedValue(
-        new errors.ResponseError({
-          statusCode: 403,
-          body: {
-            error: {
-              type: 'security_exception',
-              reason:
-                'action [indices:data/read/search] is unauthorized for user [analyst_1] on indices [logs-app]',
-            },
-            status: 403,
-          },
-          headers: {},
-          warnings: null,
-          meta: {} as never,
-        })
-      );
+      const reason =
+        'action [indices:data/read/search] is unauthorized for user [analyst_1] on indices [logs-app]';
+      const rejection = new errors.ResponseError({
+        statusCode: 403,
+        body: { error: { type: 'security_exception', reason }, status: 403 },
+        headers: {},
+        warnings: null,
+        meta: {} as never,
+      });
+      rejection.message = reason;
+      huntCoordinatorMock.mockRejectedValue(rejection);
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
