@@ -24,7 +24,7 @@ jest.mock('../../../../hooks/use_discover_services');
 
 const useDiscoverServicesMock = jest.mocked(useDiscoverServices);
 const http = httpServiceMock.createStartContract();
-const listingLimit = 1000;
+const listingLimit = 5000;
 
 const mockUseDiscoverServicesMock = (capabilitiesOptions: object) => {
   const services = {
@@ -62,7 +62,7 @@ describe('OpenSearchPanel', () => {
 
     expect(http.get).toHaveBeenCalledWith(DISCOVER_SESSION_API_BASE_PATH, {
       version: DISCOVER_SESSION_API_VERSION,
-      query: expect.objectContaining({ per_page: listingLimit }),
+      query: expect.objectContaining({ per_page: 1000 }),
     });
     expect(onOpenSavedSearch).toHaveBeenCalledWith('session-id');
     expect(onClose).toHaveBeenCalled();

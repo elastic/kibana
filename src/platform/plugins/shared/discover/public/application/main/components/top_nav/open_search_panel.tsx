@@ -23,7 +23,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { PAGINATION_DEFAULT_PER_PAGE } from '@kbn/as-code-shared-schemas';
+import { PAGINATION_DEFAULT_PER_PAGE, PAGINATION_MAX_SIZE } from '@kbn/as-code-shared-schemas';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import { SavedSearchType, SavedSearchTypeDisplayName } from '@kbn/saved-search-plugin/common';
 import {
@@ -169,7 +169,7 @@ const toFinderSavedObject =
     const { data } = await client.search({
       query: search,
       tags: tags?.included,
-      perPage: limit,
+      perPage: Math.min(limit, PAGINATION_MAX_SIZE),
     });
     return {
       hits: data.map(
