@@ -26,7 +26,27 @@ const DIRECT_SOURCE_TYPES = new Set<SourceTypeSlug>(DIRECT_SOURCE_TYPE_SLUGS);
 export const isDirectSourceTypeSlug = (sourceTypeSlug: SourceTypeSlug): boolean =>
   DIRECT_SOURCE_TYPES.has(sourceTypeSlug);
 
-export const createSourceResource = (sourceId: string): string => `source:${sourceId}`;
+export const MANAGED_SOURCE_PROTOCOLS = {
+  otlp: 'otlp',
+  'async-bulk': 'bulk',
+  'prometheus-remote-write': 'prw',
+} as const satisfies Record<ManagedSourceTypeSlug, string>;
+
+const isManagedSourceTypeSlug = (
+  sourceTypeSlug: SourceTypeSlug
+): sourceTypeSlug is ManagedSourceTypeSlug =>
+  Object.hasOwn(MANAGED_SOURCE_PROTOCOLS, sourceTypeSlug);
+
+export const createSourceResource = ({
+  sourceTypeSlug,
+  sourceId,
+}: {
+  sourceTypeSlug: SourceTypeSlug;
+  sourceId: string;
+}): string | undefined =>
+  isManagedSourceTypeSlug(sourceTypeSlug)
+    ? `source:${MANAGED_SOURCE_PROTOCOLS[sourceTypeSlug]}:${sourceId}:*`
+    : undefined;
 
 export interface SourceApiKeyWriterPrivileges {
   applications?: Array<{
@@ -42,12 +62,13 @@ export interface SourceApiKeyWriterPrivileges {
 
 export const createSourceApiKeyRoleDescriptors = ({
   sourceTypeSlug,
-  sourceResource,
+  sourceId,
 }: {
   sourceTypeSlug: SourceTypeSlug;
-  sourceResource: string;
+  sourceId: string;
 }): { streams_source_writer: SourceApiKeyWriterPrivileges } => {
-  if (isDirectSourceTypeSlug(sourceTypeSlug)) {
+  const sourceResource = createSourceResource({ sourceTypeSlug, sourceId });
+  if (!sourceResource) {
     return {
       streams_source_writer: {
         indices: [
@@ -76,14 +97,14 @@ export const createSourceApiKeyRoleDescriptors = ({
 
 export const createSourceApiKeyPrivilegeCheck = ({
   sourceTypeSlug,
-  sourceResource,
+  sourceId,
 }: {
   sourceTypeSlug: SourceTypeSlug;
-  sourceResource: string;
+  sourceId: string;
 }) => {
   const { streams_source_writer: writer } = createSourceApiKeyRoleDescriptors({
     sourceTypeSlug,
-    sourceResource,
+    sourceId,
   });
 
   return {
@@ -94,7 +115,7 @@ export const createSourceApiKeyPrivilegeCheck = ({
 };
 
 /**
- * `source`: a managed source type, missing the `streams` application `write` privilege on `source:<id>`.
+ * `source`: a managed source type, missing the `streams` application `write` privilege on `source:<protocol>:<id>:*`.
  * `index`: a direct source type, missing the index privileges its key writes with.
  */
 export type SourceApiKeyPrivilegeFailure = 'none' | 'cluster' | 'source' | 'index';
@@ -102,6 +123,7 @@ export type SourceApiKeyPrivilegeFailure = 'none' | 'cluster' | 'source' | 'inde
 export interface SourceApiKeyPrivilegeResult {
   canCreate: boolean;
   failure: SourceApiKeyPrivilegeFailure;
+  sourceResource?: string;
 }
 
 export const interpretSourceApiKeyPrivileges = ({

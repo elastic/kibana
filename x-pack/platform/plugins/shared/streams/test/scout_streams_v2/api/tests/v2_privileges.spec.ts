@@ -13,6 +13,7 @@ import { COMMON_API_HEADERS, PUBLIC_API_HEADERS } from '../../../scout/api/fixtu
 
 const UNIT_ID = 'default';
 const SOURCE_ID = 'scout-v2-privileges';
+const SOURCE_RESOURCE = `source:otlp:${SOURCE_ID}:*`;
 const DESTINATION_ID = 'scout-v2-privileges-destination';
 const SPACE_ID = 'streams-v2-privileges';
 
@@ -48,7 +49,7 @@ const V2_ALL_APPLICATION_PRIVILEGE = {
   resources: ['*'],
 };
 
-/** The privilege Managed Inputs checks on `source:<id>` with the shipper's key. */
+/** The privilege Managed Inputs checks on `source:<protocol>:<id>:*` with the shipper's key. */
 const SOURCE_WRITE_APPLICATION_PRIVILEGE = {
   application: 'streams',
   privileges: ['write'],
@@ -209,7 +210,11 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         cookieHeader
       );
       expect(privileges).toHaveStatusCode(200);
-      expect(privileges.body).toStrictEqual({ canCreate: false, failure: 'cluster' });
+      expect(privileges.body).toStrictEqual({
+        canCreate: false,
+        failure: 'cluster',
+        sourceResource: SOURCE_RESOURCE,
+      });
 
       expect(
         await request(apiClient, 'post', SOURCE_API_KEY_PATH, cookieHeader, {
@@ -235,7 +240,11 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         cookieHeader
       );
       expect(privileges).toHaveStatusCode(200);
-      expect(privileges.body).toStrictEqual({ canCreate: false, failure: 'source' });
+      expect(privileges.body).toStrictEqual({
+        canCreate: false,
+        failure: 'source',
+        sourceResource: SOURCE_RESOURCE,
+      });
 
       expect(
         await request(apiClient, 'post', SOURCE_API_KEY_PATH, cookieHeader, {
@@ -261,7 +270,12 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
             {
               application: SOURCE_WRITE_APPLICATION_PRIVILEGE.application,
               privileges: SOURCE_WRITE_APPLICATION_PRIVILEGE.privileges,
-              resources: [`source:${SOURCE_ID}`, 'source:another-source'],
+              resources: [
+                SOURCE_RESOURCE,
+                'source:otlp:another-source:*',
+                `source:bulk:${SOURCE_ID}:*`,
+                `source:${SOURCE_ID}`,
+              ],
             },
           ],
           index: [{ names: ['logs*'], privileges: ['create_doc'] }],
@@ -269,10 +283,14 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         { headers: { authorization: `ApiKey ${encodedApiKey}` } }
       );
       expect(keyPrivileges.application.streams).toStrictEqual({
-        [`source:${SOURCE_ID}`]: { write: true },
-        'source:another-source': { write: false },
+        [SOURCE_RESOURCE]: { write: true },
+        'source:otlp:another-source:*': { write: false },
+        [`source:bulk:${SOURCE_ID}:*`]: { write: false },
+        [`source:${SOURCE_ID}`]: { write: false },
       });
       expect(keyPrivileges.index).toStrictEqual({ 'logs*': { create_doc: false } });
+
+      const replacementKeyId = await createSourceApiKey(apiClient, cookieHeader);
 
       const revoke = await request(apiClient, 'delete', SOURCE_API_KEY_PATH, cookieHeader, {
         sourceId: SOURCE_ID,
@@ -283,7 +301,11 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
 
       const { api_keys: apiKeys } = await esClient.security.getApiKey({ id: keyId });
       expect(apiKeys[0].invalidated).toBe(true);
-      expect(await listSourceApiKeyIds(apiClient, cookieHeader)).toStrictEqual([]);
+      const { api_keys: replacementApiKeys } = await esClient.security.getApiKey({
+        id: replacementKeyId,
+      });
+      expect(replacementApiKeys[0].invalidated).toBe(false);
+      expect(await listSourceApiKeyIds(apiClient, cookieHeader)).toStrictEqual([replacementKeyId]);
     }
   );
 

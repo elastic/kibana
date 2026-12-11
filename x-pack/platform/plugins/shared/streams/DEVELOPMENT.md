@@ -113,7 +113,7 @@ Kibana mints keys as the user. Elasticsearch caps a key at its creator's privile
 
 | Key | Kibana passes as `role_descriptors` | The minting user needs | `failure` when missing |
 | --- | --- | --- | --- |
-| Managed source (`otlp`, `async-bulk`, `prometheus-remote-write`) | `streams` / `write` on `source:<id>` | `manage_own_api_key`, and `streams` / `write` on `source:<id>` | `cluster`, then `source` |
+| Managed source (`otlp`, `async-bulk`, `prometheus-remote-write`) | `streams` / `write` on `source:<protocol>:<id>:*`, where `<protocol>` is `otlp`, `bulk` or `prw` for those types | `manage_own_api_key`, and `streams` / `write` on `source:<protocol>:<id>:*` | `cluster`, then `source` |
 | Direct source (`es-otlp`, `bulk`, `es-prometheus-remote-write`), not in technical preview | `write` and `auto_configure` on `*` | `manage_own_api_key`, and `write` and `auto_configure` on `*` | `cluster`, then `index` |
 | Local Elasticsearch destination | `create_doc` and `auto_configure` on the destination's targets (see "Destination targets") | `manage_own_api_key`, and `create_doc` and `auto_configure` on each target | `cluster`, then `index` with `missingPatterns` |
 
@@ -123,7 +123,7 @@ For a managed source `my-otlp`:
 POST /_security/user/_has_privileges
 {
   "cluster": ["manage_own_api_key"],
-  "application": [{ "application": "streams", "privileges": ["write"], "resources": ["source:my-otlp"] }]
+  "application": [{ "application": "streams", "privileges": ["write"], "resources": ["source:otlp:my-otlp:*"] }]
 }
 
 POST /_security/api_key
@@ -131,14 +131,14 @@ POST /_security/api_key
   "name": "stream-source-my-otlp",
   "role_descriptors": {
     "streams_source_writer": {
-      "applications": [{ "application": "streams", "privileges": ["write"], "resources": ["source:my-otlp"] }]
+      "applications": [{ "application": "streams", "privileges": ["write"], "resources": ["source:otlp:my-otlp:*"] }]
     }
   },
   "metadata": {
     "managed_by": "streams-sources",
     "source_id": "my-otlp",
     "source_type": "otlp",
-    "source_resource": "source:my-otlp",
+    "source_resource": "source:otlp:my-otlp:*",
     "streams_unit_id": "default"
   }
 }
@@ -165,7 +165,7 @@ POST /_security/api_key
 }
 ```
 
-- **Managed source key:** no Elasticsearch access. Managed Inputs checks it with `_has_privileges` for `streams` / `write` on its own source.
+- **Managed source key:** no Elasticsearch access. Managed Inputs checks it with `_has_privileges` for `streams` / `write` on its own source. Keys minted before the protocol-scoped format carry `source:<id>`. Ingest still accepts them for now. Replace one by generating a new key in the source flyout and deleting the old one.
 - **Direct source key:** not in technical preview. Broad on purpose until Sources can configure target indices.
 - **Destination key:** writes only to its targets. Remote Elasticsearch and S3 use credentials the user enters, so there is no key.
 - **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination fails and names the missing patterns.
@@ -203,7 +203,7 @@ The create form enforces those shapes. The unit `PUT` rejects (400) a new or cha
 | --- | --- | --- |
 | Kibana Streams V2 `all` | Editing the map, and every V2 route | The map is read-only |
 | Cluster `manage_own_api_key` | Minting any key | No source or destination key (`failure: 'cluster'`) |
-| `streams` / `write` on `source:*` | Managed source keys. Use `source:<id>` to limit the user to specific sources. | No managed source key (`failure: 'source'`) |
+| `streams` / `write` on `source:*` | Managed source keys. Use `source:<protocol>:<id>:*` to limit the user to specific sources. A role that grants only the old `source:<id>` can no longer mint keys for that source. | No managed source key (`failure: 'source'`) |
 | `create_doc`, `auto_configure` on the destination targets | Destination keys | Creating a local Elasticsearch destination fails (`failure: 'index'`) |
 | `view_index_metadata` on the destination targets | The destination indices table and the index page | The indices the user can't see are missing |
 | `read` on the destination targets | Document counts and ingest rate charts | Empty counts and charts |

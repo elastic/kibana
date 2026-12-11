@@ -151,26 +151,22 @@ const createSourceApiKeyRoute = createServerRoute({
 
     await assertStreamsCanvasEnabled(clients.uiSettingsClient);
 
-    const sourceResource = createSourceResource(sourceId);
-    const privileges = await getSourceApiKeyPrivileges({
+    const { canCreate, failure, sourceResource } = await getSourceApiKeyPrivileges({
       scopedClusterClient,
       isSecurityEnabled,
       sourceId,
       sourceTypeSlug,
     });
 
-    if (!privileges.canCreate) {
-      throw new StatusError(
-        getSourceApiKeyPrivilegeErrorMessage(privileges.failure, sourceId),
-        403
-      );
+    if (!canCreate) {
+      throw new StatusError(getSourceApiKeyPrivilegeErrorMessage(failure, sourceResource), 403);
     }
 
     const name = sourceApiKeyName(sourceId);
     const createdAt = new Date().toISOString();
     const roleDescriptors = createSourceApiKeyRoleDescriptors({
       sourceTypeSlug,
-      sourceResource,
+      sourceId,
     });
     const { id, encoded } = await scopedClusterClient.asCurrentUser.security.createApiKey({
       name,
@@ -179,7 +175,7 @@ const createSourceApiKeyRoute = createServerRoute({
         managed_by: STREAMS_SOURCES_MANAGED_BY,
         source_id: sourceId,
         source_type: sourceTypeSlug,
-        source_resource: sourceResource,
+        ...(sourceResource ? { source_resource: sourceResource } : {}),
         streams_unit_id: unitId,
       },
     });
@@ -269,24 +265,29 @@ const getSourceApiKeyPrivileges = async ({
   sourceId: string;
   sourceTypeSlug: SourceTypeSlug;
 }): Promise<SourceApiKeyPrivilegeResult> => {
+  const sourceResource = createSourceResource({ sourceTypeSlug, sourceId });
+  const resourceResult = sourceResource ? { sourceResource } : {};
+
   if (!isSecurityEnabled) {
-    return { canCreate: true, failure: 'none' };
+    return { canCreate: true, failure: 'none', ...resourceResult };
   }
 
-  const sourceResource = createSourceResource(sourceId);
-  const privilegeCheck = createSourceApiKeyPrivilegeCheck({ sourceTypeSlug, sourceResource });
+  const privilegeCheck = createSourceApiKeyPrivilegeCheck({ sourceTypeSlug, sourceId });
   const response = await scopedClusterClient.asCurrentUser.security.hasPrivileges(privilegeCheck);
 
-  return interpretSourceApiKeyPrivileges({
-    sourceTypeSlug,
-    hasAllRequested: response.has_all_requested,
-    canManageApiKeys: response.cluster[SOURCE_API_KEY_CLUSTER_PRIVILEGE] === true,
-  });
+  return {
+    ...interpretSourceApiKeyPrivileges({
+      sourceTypeSlug,
+      hasAllRequested: response.has_all_requested,
+      canManageApiKeys: response.cluster[SOURCE_API_KEY_CLUSTER_PRIVILEGE] === true,
+    }),
+    ...resourceResult,
+  };
 };
 
 const getSourceApiKeyPrivilegeErrorMessage = (
   failure: SourceApiKeyPrivilegeResult['failure'],
-  sourceId: string
+  sourceResource: string | undefined
 ): string => {
   if (failure === 'cluster') {
     return i18n.translate('xpack.streams.sources.missingApiKeyClusterPrivilegeErrorMessage', {
@@ -304,7 +305,7 @@ const getSourceApiKeyPrivilegeErrorMessage = (
 
   return i18n.translate('xpack.streams.sources.missingSourceWritePrivilegeErrorMessage', {
     defaultMessage:
-      "Your account can't create keys for this source. It needs the write privilege of the streams application on source:{sourceId}, or on source:* for every source.",
-    values: { sourceId },
+      "Your account can't create keys for this source. It needs the write privilege of the streams application on {sourceResource}, or on source:* for every source.",
+    values: { sourceResource },
   });
 };
