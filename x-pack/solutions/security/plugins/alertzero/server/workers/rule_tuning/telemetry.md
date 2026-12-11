@@ -43,13 +43,7 @@ The review sends `applied` only when the change landed, and `approved_not_applie
 
 ## Proposal id
 
-The review sends the id the proposal gate returned for the proposal to update the rule. The Proposals plugin reports each decision as `proposals_proposal_decided`, so the two join on `proposal_id`.
-
-- After an approval or a dismissal, the gate has recorded the decision on the latest revision and returns that revision's id. So a proposal edited in chat still matches its decision.
-- The id never names the entry gate's proposal to allow analysis.
-- When nobody decided, the gate returns the id it created, which a chat edit may have replaced. No decision event exists for it.
-- After an approved change fails and is re-offered, the gate returns the re-offered proposal's id. The decision on that proposal matches. The first approval keeps the earlier id and matches nothing.
-- The review never revises a proposal on its own, so a matched decision's `revision` above 1 means an edit in chat. `no_automatic_revision.test.ts` next to the review workflow guards this.
+The review sends the id the proposal gate returned for the proposal to update the rule. [Proposal id on review events](../../telemetry/README.md#proposal-id-on-review-events) explains how it matches the Proposals plugin's `proposals_proposal_decided`.
 
 ## Events
 

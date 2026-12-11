@@ -153,3 +153,12 @@ Counts a Worker cannot observe stay `0`. A run that fails or is cancelled before
 
 Each Worker that reports its runs says what each count means for it, and how it derives `run_outcome`, in its `server/workers/<worker>/telemetry.md`.
 
+## Proposal id on review events
+
+The Rule Tuning and Rule Coverage reviews send `proposal_id`, the id the proposal gate returned for the proposal that offers a change. The Proposals plugin reports each decision as `proposals_proposal_decided`, so the two join on `proposal_id`.
+
+- After an approval or a dismissal, the gate has recorded the decision on the latest revision and returns that revision's id. So a proposal edited in chat still matches its decision.
+- The id never names the entry gate's proposal to allow analysis.
+- When nobody decided, the gate returns the id it created, which a chat edit may have replaced. No decision event exists for it.
+- After an approved change fails and is re-offered, the gate returns the re-offered proposal's id. The decision on that proposal matches. The first approval keeps the earlier id and matches nothing.
+- A review never revises a proposal on its own, so a matched decision's `revision` above 1 means an edit in chat.

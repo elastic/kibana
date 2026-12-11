@@ -117,12 +117,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           fetch_rule: { output: { enabled: true, type: 'a_type_added_later' } },
           propose_manual: { output: { decision: 'dismissed', status: 'no_action' } },
           record_proposal_action_decision: {
-            output: {
-              applied: false,
-              approved: false,
-              dismissed: true,
-              proposal_id: '7e2a4c6d-1f3b-4a5c-9e8d-2b4c6d8e0f1a',
-            },
+            output: { applied: false, approved: false, dismissed: true },
           },
         },
       },

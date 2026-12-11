@@ -90,14 +90,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           close_investigation_dismissed: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
           find_or_create_investigation: FOUND_INVESTIGATION,
-          record_decision: {
-            output: {
-              applied: false,
-              approved: false,
-              dismissed: true,
-              proposal_id: '9a1b3c5d-7e9f-4a2b-8c4d-6e8f0a2b4c6d',
-            },
-          },
+          record_decision: { output: { applied: false, approved: false, dismissed: true } },
           run_rule_creation: {
             output: { created: false, decision: 'dismissed', skip_reason: '' },
           },
