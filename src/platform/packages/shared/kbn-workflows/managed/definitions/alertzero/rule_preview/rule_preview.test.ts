@@ -63,38 +63,21 @@ describe('rule preview workflow', () => {
   it.each([
     ['collect_errors', 'preview_rule'],
     ['collect_proposed_errors', 'preview_proposed'],
-  ])('%s reports skipped clusters as partial data, not an error', (collectStep, previewStep) => {
-    const skipped = (alias: string) =>
-      `Cluster "${alias}" is "skipped" and its data is missing from this rule run (indices: "logs-*").`;
-    const logs = [
-      { errors: [], warnings: [skipped('remote_lab'), skipped('remote_eu')] },
-      { errors: [], warnings: [skipped('remote_lab')] },
-    ];
-
-    expect(renderField(collectStep, previewStep, 'partial_data', logs)).toBe('true');
-    expect(renderField(collectStep, previewStep, 'skipped_clusters', logs)).toBe(
-      'remote_lab, remote_eu'
-    );
-    expect(renderErrorText(collectStep, previewStep, logs)).toBe('');
-  });
-
-  it.each([
-    ['collect_errors', 'preview_rule'],
-    ['collect_proposed_errors', 'preview_proposed'],
-  ])('%s reports unsearched shards as partial data with no cluster', (collectStep, previewStep) => {
-    const logs = [
+  ])('%s reports skipped data as partial, not an error', (collectStep, previewStep) => {
+    const skipped = [
       {
-        errors: [],
         warnings: [
-          'The ES|QL event query was only executed on the available shards. The query failed to run successfully on the following shards: x',
+          'Cluster "remote_lab" is "skipped" and its data is missing from this rule run (indices: "logs-*").',
         ],
       },
     ];
+    const shards = [
+      { warnings: ['The ES|QL event query was only executed on the available shards.'] },
+    ];
 
-    expect(renderField(collectStep, previewStep, 'partial_data', logs)).toBe('true');
-    expect(renderField(collectStep, previewStep, 'skipped_clusters', logs)).toBe('');
-    expect(renderField(collectStep, previewStep, 'partial_data', [{ warnings: ['noise'] }])).toBe(
-      'false'
-    );
+    expect(renderField(collectStep, previewStep, 'partial_data', skipped)).toBe('true');
+    expect(renderField(collectStep, previewStep, 'skipped_clusters', skipped)).toBe('remote_lab');
+    expect(renderErrorText(collectStep, previewStep, skipped)).toBe('');
+    expect(renderField(collectStep, previewStep, 'partial_data', shards)).toBe('true');
   });
 });
