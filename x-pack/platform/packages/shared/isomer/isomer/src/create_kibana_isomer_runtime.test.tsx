@@ -78,9 +78,10 @@ const notice = definePrimitive({
   },
 });
 
-const styledRuntime = createKibanaIsomerRuntime({
-  packs: [definePrimitivePack({ id: 'styled', primitives: [notice] })],
-});
+const styledPack = (id: string) =>
+  definePrimitivePack({ id, primitives: [notice], distillery: isomerPackDistillery });
+
+const styledRuntime = createKibanaIsomerRuntime({ packs: [styledPack('styled')] });
 
 const noticeComposition: Composition<NoticeNode> = {
   type: 'view',
@@ -158,7 +159,7 @@ describe('createKibanaIsomerRuntime', () => {
         const { createKibanaIsomerRuntime: createRuntime } =
           jest.requireActual<typeof import('..')>('..');
         const isolatedRuntime = createRuntime({
-          packs: [definePrimitivePack({ id: 'host-styled', primitives: [notice] })],
+          packs: [styledPack('host-styled')],
         });
         isolatedRuntime.surfaces.react.render(noticeComposition, {
           wrapper: false,
@@ -187,13 +188,7 @@ describe('createKibanaIsomerRuntime', () => {
       const host = document.createElement('div');
       const root = host.attachShadow({ mode: 'open' });
       const { createLiveRenderContext } = createKibanaIsomerRuntime({
-        packs: [
-          definePrimitivePack({
-            id: 'distilled',
-            primitives: [notice],
-            distillery: isomerPackDistillery,
-          }),
-        ],
+        packs: [styledPack('distilled')],
       }).surfaces.react;
 
       const className = createLiveRenderContext?.(root).resolveClassName?.(

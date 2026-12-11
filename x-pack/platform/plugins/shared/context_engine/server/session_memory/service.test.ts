@@ -267,6 +267,137 @@ describe('createSessionMemoryService', () => {
     });
   });
 
+  describe('list', () => {
+    const esqlResponse = (revisions: StoredSessionMemory[]) =>
+      ({
+        columns: [{ name: '_source', type: '_source' }],
+        values: revisions.map((revision) => [revision]),
+      }) as unknown as Awaited<ReturnType<typeof esClient.esql.query>>;
+
+    const esqlError = (statusCode: number, type: string, reason: string) =>
+      new errors.ResponseError(
+        elasticsearchClientMock.createApiResponse({ statusCode, body: { error: { type, reason } } })
+      );
+
+    it("lists the latest revision of the caller's live memories in one query", async () => {
+      const revised = { ...storedMemory, '@timestamp': '2026-11-09T09:45:00.000Z' };
+      const older = { ...storedMemory, id: 'memory-3', attributes: undefined };
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([revised, older]));
+
+      const memories = await service.list(scope, { sessionId: 'session-1', size: 50 });
+
+      // The newest revision of each id is found before the tombstone and session checks, so a
+      // forgotten memory, or one revised into another session, never reaches the result.
+      expect(esClient.esql.query).toHaveBeenCalledTimes(1);
+      expect(esClient.esql.query).toHaveBeenCalledWith({
+        query: [
+          `FROM ${SESSION_MEMORY_DATA_STREAM} METADATA _source`,
+          '| WHERE space == ?space AND user_id == ?user_id',
+          '| INLINE STATS latest = MAX(@timestamp) BY id',
+          '| WHERE @timestamp == latest AND deleted_at IS NULL AND session_id == ?session_id',
+          '| SORT @timestamp DESC, id ASC',
+          '| LIMIT ?size',
+          '| KEEP _source',
+        ].join('\n'),
+        params: [
+          { space: 'default' },
+          { user_id: 'jdoe' },
+          { session_id: 'session-1' },
+          { size: 50 },
+        ],
+        allow_partial_results: false,
+      });
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(memories).toEqual([
+        {
+          id: 'memory-1',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'checkout-service latency comes from the connection pool limit',
+          attributes: { incident: 'INC-4211' },
+          revisedAt: '2026-11-09T09:45:00.000Z',
+        },
+        {
+          id: 'memory-3',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'checkout-service latency comes from the connection pool limit',
+          attributes: {},
+          revisedAt: '2026-11-09T09:00:00.000Z',
+        },
+      ]);
+    });
+
+    it('lists across sessions when no session is named', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([storedMemory]));
+
+      await service.list(scope, { size: 1000 });
+
+      const [{ query, params }] = esClient.esql.query.mock.calls[0];
+      expect(query).toContain('| WHERE @timestamp == latest AND deleted_at IS NULL\n');
+      expect(query).not.toContain('session_id');
+      expect(params).toEqual([{ space: 'default' }, { user_id: 'jdoe' }, { size: 1000 }]);
+    });
+
+    it('puts the space, user and session into the query only as parameters', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([]));
+      const hostile = '" OR true | DROP x';
+
+      await service.list({ space: hostile, userId: hostile }, { sessionId: hostile, size: 10 });
+
+      const [{ query, params }] = esClient.esql.query.mock.calls[0];
+      expect(query).not.toContain(hostile);
+      expect(params).toEqual([
+        { space: hostile },
+        { user_id: hostile },
+        { session_id: hostile },
+        { size: 10 },
+      ]);
+    });
+
+    it('returns nothing when no memory matches', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([]));
+
+      await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
+    });
+
+    it('lists a memory once when two of its revisions share the newest timestamp', async () => {
+      const twin = { ...storedMemory, content: 'written in the same millisecond' };
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([storedMemory, twin]));
+
+      const memories = await service.list(scope, { size: 10 });
+
+      expect(memories).toHaveLength(1);
+      expect(memories[0].content).toBe(storedMemory.content);
+    });
+
+    it('returns nothing before the data stream exists', async () => {
+      esClient.esql.query.mockRejectedValueOnce(
+        esqlError(400, 'verification_exception', `Unknown index [${SESSION_MEMORY_DATA_STREAM}]`)
+      );
+
+      await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
+    });
+
+    it('rethrows any other Elasticsearch error', async () => {
+      const overloaded = esqlError(429, 'es_rejected_execution_exception', 'too many requests');
+      const invalid = esqlError(400, 'verification_exception', 'Unknown column [latest]');
+      esClient.esql.query.mockRejectedValueOnce(overloaded).mockRejectedValueOnce(invalid);
+
+      await expect(service.list(scope, { size: 10 })).rejects.toBe(overloaded);
+      await expect(service.list(scope, { size: 10 })).rejects.toBe(invalid);
+    });
+
+    it('rejects a scope without a user', async () => {
+      await expect(service.list({ space: 'default', userId: ' ' }, { size: 10 })).rejects.toThrow(
+        'Session memory scope requires a non-empty userId'
+      );
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+    });
+  });
+
   describe('hasAny', () => {
     const countResponse = (total: number): SearchResponse<StoredSessionMemory> => ({
       took: 1,
