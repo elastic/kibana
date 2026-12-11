@@ -18,7 +18,18 @@ import type { CoreTheme } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
 import type { SerializedVis } from '../vis';
-import { setTheme } from '../services';
+import type { VisTypePanelEditorContext } from '../vis_types/types';
+import {
+  setAnalytics,
+  setDataViews,
+  setI18n,
+  setOverlays,
+  setSavedObjectTagging,
+  setSearch,
+  setTheme,
+  setUserProfile,
+} from '../services';
+import { getSavedVisualization } from '../utils/saved_visualize_utils';
 
 jest.mock('./get_expression_renderer_props', () => ({
   getExpressionRendererProps: jest.fn(async () => ({
@@ -29,11 +40,20 @@ jest.mock('./get_expression_renderer_props', () => ({
 
 const mockGetExpressionRendererProps = jest.mocked(getExpressionRendererProps);
 
+jest.mock('../utils/saved_visualize_utils', () => ({
+  getSavedVisualization: jest.fn(),
+}));
+
+const mockGetSavedVisualization = jest.mocked(getSavedVisualization);
+
+const mockPanelEditorContexts: VisTypePanelEditorContext[] = [];
+
 const mockVisTypeRegistry: Record<
   string,
   {
     name: string;
     getEsqlQuery?: (visParams?: { spec?: string }) => { esql: string } | undefined;
+    openPanelEditor?: (context: VisTypePanelEditorContext) => Promise<boolean>;
   }
 > = {
   metric: { name: 'metric' },
@@ -44,6 +64,13 @@ const mockVisTypeRegistry: Record<
     }),
   },
   'vega-no-esql': { name: 'vega' },
+  'with-panel-editor': {
+    name: 'with-panel-editor',
+    openPanelEditor: async (context) => {
+      mockPanelEditorContexts.push(context);
+      return true;
+    },
+  },
 };
 
 jest.mock('./create_vis_instance', () => {
@@ -62,7 +89,17 @@ jest.mock('./create_vis_instance', () => {
   };
 });
 
-setTheme(coreMock.createStart().theme);
+const coreStart = coreMock.createStart();
+setTheme(coreStart.theme);
+setAnalytics(coreStart.analytics);
+setI18n(coreStart.i18n);
+setOverlays(coreStart.overlays);
+setUserProfile(coreStart.userProfile);
+setDataViews({} as Parameters<typeof setDataViews>[0]);
+setSearch({} as Parameters<typeof setSearch>[0]);
+setSavedObjectTagging({ getTaggingApi: () => undefined } as unknown as Parameters<
+  typeof setSavedObjectTagging
+>[0]);
 
 describe('visualizeEmbeddable', () => {
   let embeddableApi: VisualizeApi;
@@ -296,6 +333,47 @@ describe('visualizeEmbeddable', () => {
       await waitFor(() =>
         expect(mockGetExpressionRendererProps).toHaveBeenCalledTimes(initialCalls + 1)
       );
+    });
+  });
+
+  describe('reloading the saved object from a vis type panel editor', () => {
+    const mockSavedVisualization = (title: string, spec: string) =>
+      mockGetSavedVisualization.mockResolvedValue({
+        title,
+        description: '',
+        visState: { type: 'with-panel-editor', params: { spec }, aggs: [] },
+        searchSourceFields: {},
+      } as unknown as Awaited<ReturnType<typeof getSavedVisualization>>);
+
+    test('re-reads the saved object of a by-reference panel', async () => {
+      mockSavedVisualization('saved title', 'FROM logs-*');
+      const uuid = 'by-reference-panel';
+      const parentApi = { getAppContext: () => ({ currentAppId: 'dashboards' }) };
+      const { api } = await visualizeEmbeddableFactory.buildEmbeddable({
+        initializeDrilldownsManager,
+        initialState: { savedObjectId: 'vis-1', title: 'panel title' },
+        finalizeApi: (finalApi: any) => ({
+          ...finalApi,
+          uuid,
+          parentApi,
+          type: VISUALIZE_EMBEDDABLE_TYPE,
+          phase$: new BehaviorSubject(undefined),
+        }),
+        uuid,
+        parentApi,
+      });
+      await api.onEdit?.();
+      const [{ reloadSavedObject }] = mockPanelEditorContexts.splice(0);
+
+      mockSavedVisualization('edited title', 'FROM metrics-*');
+      await reloadSavedObject();
+
+      await waitFor(() => {
+        expect(api.getVis().params).toEqual({ spec: 'FROM metrics-*' });
+      });
+      expect(mockGetSavedVisualization).toHaveBeenLastCalledWith(expect.anything(), 'vis-1');
+      expect(api.defaultTitle$?.getValue()).toBe('edited title');
+      expect(api.title$.getValue()).toBe('panel title');
     });
   });
 });

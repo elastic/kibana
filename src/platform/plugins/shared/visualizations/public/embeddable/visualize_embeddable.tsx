@@ -218,6 +218,16 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       });
     };
 
+    const reloadSavedObject = async () => {
+      const savedObjectId = savedObjectId$.getValue();
+      if (!linkedToLibrary || !savedObjectId) return;
+      const { serializedVis } = await deserializeState(
+        serializeVisualizeEmbeddable(savedObjectId, true)
+      );
+      defaultTitle$.next(serializedVis.title);
+      serializedVis$.next(serializedVis);
+    };
+
     const stateApi = initializeStateApi<VisualizeEmbeddableState>({
       uuid,
       parentApi,
@@ -308,7 +318,14 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ...initializeEditApi({
         customTimeRange$: timeRangeManager.api.timeRange$,
         description$: titleManager.api.description$,
+        linkedToLibrary,
+        getPanelSettings: () => ({
+          ...titleManager.getLatestState(),
+          ...timeRangeManager.getLatestState(),
+          ...drilldownsManager.getLatestState(),
+        }),
         parentApi,
+        reloadSavedObject,
         savedObjectId$,
         searchSessionId$,
         title$: titleManager.api.title$,

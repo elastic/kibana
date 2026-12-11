@@ -18,7 +18,9 @@ import type {
 } from '@kbn/data-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
+import type { HasAppContext } from '@kbn/presentation-publishing';
 import type { NavigateToLensContext } from '@kbn/lens-common';
+import type { VisualizeEmbeddableBaseState } from '../../common/embeddable/types';
 import type { Vis, VisEditorOptionsProps, VisParams, VisToExpressionAst } from '../types';
 import type { VisGroups } from './vis_groups_enum';
 
@@ -78,6 +80,24 @@ interface CustomEditorConfig {
 }
 
 /**
+ * What a vis type's own panel editor receives when Edit is chosen on a legacy visualization panel.
+ */
+export interface VisTypePanelEditorContext<TVisParams extends VisParams = VisParams> {
+  /** The panel's visualization. */
+  vis: Vis<TVisParams>;
+  /** The visualization saved object id for a by-reference panel, or undefined for a by-value panel. */
+  savedObjectId?: string;
+  /** The panel's uuid in its parent. */
+  uuid: string;
+  /** The panel's parent API, for example a dashboard. */
+  parentApi: HasAppContext;
+  /** The panel's own titles, custom time range and drilldowns, which a replacement panel should keep. */
+  panelSettings: VisualizeEmbeddableBaseState;
+  /** Re-reads the panel's visualization saved object, for example after the editor saved it. */
+  reloadSavedObject: () => Promise<void>;
+}
+
+/**
  * A visualization type definition representing a spec of one specific type of "classical"
  * visualizations (i.e. not Lens visualizations).
  */
@@ -112,6 +132,12 @@ export interface VisTypeDefinition<TVisParams extends VisParams> {
     vis?: Vis<TVisParams>,
     timeFilter?: TimefilterContract
   ) => Promise<NavigateToLensContext | null> | undefined;
+
+  /**
+   * If given, Edit on a legacy visualization panel calls it first; resolve `true` when it opened the
+   * vis type's own editor, or `false` to open the Visualize app instead.
+   */
+  readonly openPanelEditor?: (context: VisTypePanelEditorContext<TVisParams>) => Promise<boolean>;
 
   /**
    * If given, it will provide variables for expression params.

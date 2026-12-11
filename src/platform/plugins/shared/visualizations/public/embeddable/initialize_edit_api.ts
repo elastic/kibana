@@ -12,13 +12,17 @@ import type { PublishingSubject } from '@kbn/presentation-publishing';
 import { apiHasAppContext, apiPublishesTimeRange } from '@kbn/presentation-publishing';
 import type { TimeRange } from '@kbn/es-query';
 import type { Vis } from '../vis';
+import type { VisualizeEmbeddableBaseState } from '../../common/embeddable/types';
 import { urlFor } from '..';
 import { getCapabilities, getEmbeddable } from '../services';
 
 export function initializeEditApi({
   customTimeRange$,
   description$,
+  getPanelSettings,
+  linkedToLibrary,
   parentApi,
+  reloadSavedObject,
   savedObjectId$,
   searchSessionId$,
   title$,
@@ -27,7 +31,10 @@ export function initializeEditApi({
 }: {
   customTimeRange$: PublishingSubject<TimeRange | undefined>;
   description$: PublishingSubject<string | undefined>;
+  getPanelSettings: () => VisualizeEmbeddableBaseState;
+  linkedToLibrary: boolean;
   parentApi?: unknown;
+  reloadSavedObject: () => Promise<void>;
   savedObjectId$: PublishingSubject<string | undefined>;
   searchSessionId$: PublishingSubject<string | undefined>;
   title$: PublishingSubject<string | undefined>;
@@ -42,8 +49,19 @@ export function initializeEditApi({
             defaultMessage: 'visualization',
           }),
         onEdit: async () => {
-          const stateTransferService = getEmbeddable().getStateTransfer();
+          const vis = vis$.getValue();
           const visId = savedObjectId$.getValue();
+          const openedPanelEditor = await vis.type.openPanelEditor?.({
+            vis,
+            savedObjectId: linkedToLibrary ? visId : undefined,
+            uuid,
+            parentApi,
+            panelSettings: getPanelSettings(),
+            reloadSavedObject,
+          });
+          if (openedPanelEditor) return;
+
+          const stateTransferService = getEmbeddable().getStateTransfer();
           const editPath = visId ? urlFor(visId) : '#/edit_by_value';
           const parentTimeRange = apiPublishesTimeRange(parentApi)
             ? parentApi.timeRange$.getValue()

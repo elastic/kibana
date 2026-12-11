@@ -31,6 +31,7 @@ export type {
   BaseVisType,
   VisTypeAlias,
   VisTypeDefinition,
+  VisTypePanelEditorContext,
   Schema,
   ISchemas,
   VisualizationClient,

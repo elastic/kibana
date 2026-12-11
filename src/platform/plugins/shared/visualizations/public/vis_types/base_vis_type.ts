@@ -30,6 +30,7 @@ export class BaseVisType<TVisParams extends VisParams = VisParams> {
   public readonly note;
   public readonly getSupportedTriggers;
   public readonly navigateToLens;
+  public readonly openPanelEditor;
   public readonly getExpressionVariables;
   public readonly icon;
   public readonly image;
@@ -66,6 +67,7 @@ export class BaseVisType<TVisParams extends VisParams = VisParams> {
     this.note = opts.note ?? '';
     this.getSupportedTriggers = opts.getSupportedTriggers;
     this.navigateToLens = opts.navigateToLens;
+    this.openPanelEditor = opts.openPanelEditor;
     this.getExpressionVariables = opts.getExpressionVariables;
     this.title = opts.title;
     this.icon = opts.icon;
