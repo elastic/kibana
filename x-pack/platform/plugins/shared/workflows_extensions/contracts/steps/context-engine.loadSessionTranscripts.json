@@ -1,0 +1,182 @@
+{
+  "exposure": "managed_only",
+  "id": "context-engine.loadSessionTranscripts",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "properties": {
+          "parts": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema1"
+              }
+            ],
+            "description": "Set when the turn is too long for one batch: the parts of it this batch holds, from inclusive, to exclusive"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "turn_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "turn_id"
+        ],
+        "type": "object"
+      },
+      "__schema1": {
+        "properties": {
+          "from": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "to": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "__schema2": {
+        "maximum": 1000000,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "properties": {
+      "ai_index_id": {
+        "description": "The id of the AI index the knowledge indicator belongs to",
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "batch_tokens": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema2"
+          }
+        ],
+        "description": "The batch_tokens the batches were made with. Defaults to 50000."
+      },
+      "turns": {
+        "description": "The turns of one batch, as readSessionTranscripts returned them",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "ai_index_id",
+      "turns"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "permissions": {
+            "additionalProperties": false,
+            "properties": {
+              "kibana": {
+                "additionalProperties": false,
+                "properties": {
+                  "privileges": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "space": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "space"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "privileges"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kibana"
+            ],
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "permissions",
+          "title",
+          "type",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "memories": {
+        "description": "One transcript per turn of the batch, or per part of a long turn, in the order given, shaped as the memories applyDreamChanges takes",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "memories"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}

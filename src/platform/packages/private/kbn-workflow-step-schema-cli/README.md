@@ -57,8 +57,8 @@ definitions it has registered
 (`GET /internal/workflows_extensions/{step,trigger}_definitions`) and asserts
 every registered id is present in the produced schema (`endpoint ⊆ schema`).
 This is a self-consistency check — it catches the schema dropping a registered
-definition, not registry ↔ approved-fixture parity (owned by the Scout approval
-tests).
+definition, not changes to what a step accepts or returns (see
+[Step contracts](#step-contracts)).
 
 The direction is deliberately one-way: the schema legitimately contains extra
 `type`s the definition endpoints do not list (built-in steps like `if`/`foreach`,
@@ -178,10 +178,31 @@ regular Jest integration lane via `.buildkite/disabled_jest_configs.json` to
 avoid a redundant double boot. Set `WORKFLOW_SCHEMA_OUTPUT_DIR` to write
 elsewhere (e.g. under the gitignored `target/`) when experimenting locally.
 
-The same boot also checks the per-step `definitionHash` approvals (see
-`workflows_extensions/dev_docs/STEPS.md`). Unapproved steps are written to
-`WORKFLOW_STEP_APPROVAL_REPORT` (when set) rather than failing the test, and the
-codegen script fails PR and merge queue builds on a non-empty report.
+### Step contracts
+
+The same boot also writes the contract of every registered custom step, one
+file per step, to
+`x-pack/platform/plugins/shared/workflows_extensions/contracts/steps/<step.id>.json`
+(from `GET /internal/workflows_extensions/step_definitions?include_contracts=true`).
+Feature PRs compare them with their merge base:
+
+```bash
+node scripts/check_workflow_step_contracts --base <merge base> [--report <file>]
+```
+
+The check wraps the contracts of the changed steps in OpenAPI documents (the
+`with` block and the config as the request, the output as the response) and
+runs oasdiff through `@kbn/api-contracts`, then adds its own rules for removed
+steps and narrowed exposure. CI downloads the oasdiff release the check was built
+with (`OASDIFF_RELEASE` in the codegen script) when a contract changed, since the
+agent image's older release reports changes differently. It fails on breaking changes, unless an entry the
+PR adds to `contracts/breaking_changes_allowlist.json` accepts them, and on
+registered steps missing from `contracts/approved_steps.json`. See
+`workflows_extensions/dev_docs/STEPS.md#step-contract-check`.
+
+The boot uses the default configuration, so only the steps that ship by default
+have a contract. A step behind a flag that is off by default gets one in the PR
+that turns the flag on by default.
 
 ### Who commits the artifact
 
@@ -189,10 +210,10 @@ The codegen script behaves differently per build type:
 
 | Build | Behavior |
 | --- | --- |
-| Feature PR | Generates (guards and approvals still run), annotates the PR when the schema changed, and resets `generated/` to the PR's merge-base (one auto-commit if the PR carried an old copy). The schema is never committed by feature PRs. |
-| Merge queue | Generates for the guards and approvals, then discards the output. |
-| On-merge | Generates; on drift it triggers the sync pipeline (async) and discards the output. |
-| Sync PR (`workflow_step_schema_sync_*` branch) | Generates and auto-commits as before. |
+| Feature PR | Generates (guards still run), annotates the PR when the schema changed, and resets `generated/` to the PR's merge-base (one auto-commit if the PR carried an old copy). The schema is never committed by feature PRs. Step contract changes are committed in the same auto-commit, and breaking ones fail the build. |
+| Merge queue | Generates for the guards, fails when the committed step contracts are out of date, then discards the output. |
+| On-merge | Generates; on drift of the schema or the step contracts it triggers the sync pipeline (async) and discards the output. Step contract drift is also annotated as a warning, since the merge queue should have prevented it. |
+| Sync PR (`workflow_step_schema_sync_*` branch) | Generates and auto-commits as before. Lists the step contract changes it carries, without failing: they're already on the target branch. |
 
 The `kibana-workflow-step-schema-sync` pipeline
 (`.buildkite/scripts/steps/workflow_step_schema/sync_pr.sh`) runs on on-merge drift
@@ -201,6 +222,10 @@ single `[One Workflow] Update workflow step schema` PR, which is auto-approved
 (`auto-approve-machine-prs.yml`), has no code owner, and is auto-merged through the
 merge queue. The committed copy therefore lags `main` by roughly the time of one
 sync (around 1–3 hours after a schema-changing merge).
+
+The same PR updates the step contracts when they don't match the code on the target
+branch, which only happens when a merge skips the merge queue. Left as is, every feature
+PR would commit that drift, and its check would report the changes as the PR's own.
 
 Because the committed copy can lag, publishing warns when a sync is pending (see
 below). To publish the schema of a specific commit (for example the sync PR's merge

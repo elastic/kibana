@@ -1,0 +1,1424 @@
+{
+  "exposure": "open",
+  "id": "context-engine.applyMaintenanceChanges",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "properties": {
+          "about_facts": {
+            "description": "Facts about the reviewed entities",
+            "items": {
+              "$ref": "#/definitions/__schema22"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "audience": {
+            "description": "Who can see every item of the batch",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/definitions/__schema1"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "neighbors": {
+            "description": "Similar items the reviewed ones may duplicate or contradict",
+            "items": {
+              "$ref": "#/definitions/__schema22"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "relationships": {
+            "description": "Relationships touching the reviewed items or their neighbors",
+            "items": {
+              "$ref": "#/definitions/__schema23"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "about_facts",
+          "audience",
+          "items",
+          "neighbors",
+          "relationships"
+        ],
+        "type": "object"
+      },
+      "__schema1": {
+        "properties": {
+          "about_fact_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema18"
+              }
+            ],
+            "description": "For an entity, the facts about it, newest first"
+          },
+          "access_patterns": {
+            "$ref": "#/definitions/__schema8"
+          },
+          "content": {
+            "$ref": "#/definitions/__schema7"
+          },
+          "description": {
+            "$ref": "#/definitions/__schema6"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "kind": {
+            "$ref": "#/definitions/__schema3"
+          },
+          "last_seen_at": {
+            "$ref": "#/definitions/__schema12"
+          },
+          "lost_source_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema19"
+              }
+            ],
+            "description": "The memories it came from that were deleted"
+          },
+          "neighbor_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema17"
+              }
+            ],
+            "description": "The most similar items of its kind"
+          },
+          "occurrences": {
+            "$ref": "#/definitions/__schema11"
+          },
+          "person_edited": {
+            "$ref": "#/definitions/__schema14"
+          },
+          "reasons": {
+            "description": "Why it is reviewed",
+            "items": {
+              "$ref": "#/definitions/__schema16"
+            },
+            "type": "array"
+          },
+          "remaining_memories": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema20"
+              }
+            ],
+            "description": "The memories it came from that remain, to rewrite it from"
+          },
+          "title": {
+            "$ref": "#/definitions/__schema5"
+          },
+          "type": {
+            "$ref": "#/definitions/__schema4"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "occurrences",
+          "reasons",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "__schema10": {
+        "properties": {
+          "esql_example": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "esql_template": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "question_type": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "returns": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "esql_example",
+          "esql_template",
+          "question_type",
+          "returns"
+        ],
+        "type": "object"
+      },
+      "__schema11": {
+        "description": "How many memories it was seen in",
+        "type": "number"
+      },
+      "__schema12": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema13"
+          }
+        ],
+        "description": "When the latest memory it was seen in was saved"
+      },
+      "__schema13": {
+        "type": "string"
+      },
+      "__schema14": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema15"
+          }
+        ],
+        "description": "A person edited it: its text is kept and it is never removed"
+      },
+      "__schema15": {
+        "type": "boolean"
+      },
+      "__schema16": {
+        "enum": [
+          "changed",
+          "lost_sources",
+          "about_facts_changed",
+          "sweep"
+        ],
+        "type": "string"
+      },
+      "__schema17": {
+        "items": {
+          "$ref": "#/definitions/__schema2"
+        },
+        "type": "array"
+      },
+      "__schema18": {
+        "items": {
+          "$ref": "#/definitions/__schema2"
+        },
+        "type": "array"
+      },
+      "__schema19": {
+        "items": {
+          "$ref": "#/definitions/__schema2"
+        },
+        "type": "array"
+      },
+      "__schema2": {
+        "maxLength": 512,
+        "type": "string"
+      },
+      "__schema20": {
+        "items": {
+          "$ref": "#/definitions/__schema21"
+        },
+        "maxItems": 10,
+        "type": "array"
+      },
+      "__schema21": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "id"
+        ],
+        "type": "object"
+      },
+      "__schema22": {
+        "properties": {
+          "access_patterns": {
+            "$ref": "#/definitions/__schema8"
+          },
+          "content": {
+            "$ref": "#/definitions/__schema7"
+          },
+          "description": {
+            "$ref": "#/definitions/__schema6"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "kind": {
+            "$ref": "#/definitions/__schema3"
+          },
+          "last_seen_at": {
+            "$ref": "#/definitions/__schema12"
+          },
+          "occurrences": {
+            "$ref": "#/definitions/__schema11"
+          },
+          "person_edited": {
+            "$ref": "#/definitions/__schema14"
+          },
+          "title": {
+            "$ref": "#/definitions/__schema5"
+          },
+          "type": {
+            "$ref": "#/definitions/__schema4"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "occurrences",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "__schema23": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/definitions/__schema2"
+          }
+        },
+        "required": [
+          "from",
+          "id",
+          "relation",
+          "to"
+        ],
+        "type": "object"
+      },
+      "__schema24": {
+        "properties": {
+          "contradictions": {
+            "default": [],
+            "items": {
+              "$ref": "#/definitions/__schema32"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "merges": {
+            "default": [],
+            "items": {
+              "$ref": "#/definitions/__schema25"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "relationships": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema36"
+              }
+            ],
+            "default": [],
+            "description": "Relationships to remove: duplicates, and inverses of another one"
+          },
+          "rewrites": {
+            "default": [],
+            "items": {
+              "$ref": "#/definitions/__schema33"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "summaries": {
+            "default": [],
+            "items": {
+              "$ref": "#/definitions/__schema35"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "__schema25": {
+        "properties": {
+          "absorbed": {
+            "items": {
+              "$ref": "#/definitions/__schema26"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema29"
+              }
+            ]
+          },
+          "description": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema28"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema31"
+          },
+          "survivor": {
+            "$ref": "#/definitions/__schema26"
+          },
+          "title": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema27"
+              }
+            ]
+          }
+        },
+        "required": [
+          "absorbed",
+          "reason",
+          "survivor"
+        ],
+        "type": "object"
+      },
+      "__schema26": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema27": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema28": {
+        "maxLength": 2048,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema29": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema30"
+          }
+        ],
+        "maxLength": 65536
+      },
+      "__schema3": {
+        "enum": [
+          "fact",
+          "entity"
+        ],
+        "type": "string"
+      },
+      "__schema30": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema31": {
+        "maxLength": 1024,
+        "type": "string"
+      },
+      "__schema32": {
+        "properties": {
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema29"
+              }
+            ],
+            "description": "With changed: what the newer fact says, now that it replaces the older"
+          },
+          "ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/__schema26"
+                },
+                {
+                  "$ref": "#/definitions/__schema26"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "label": {
+            "enum": [
+              "changed",
+              "conflict"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema31"
+          }
+        },
+        "required": [
+          "ids",
+          "label",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema33": {
+        "properties": {
+          "content": {
+            "$ref": "#/definitions/__schema34"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema26"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema31"
+          },
+          "title": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema27"
+              }
+            ]
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema34": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema30"
+          }
+        ],
+        "maxLength": 65536
+      },
+      "__schema35": {
+        "properties": {
+          "content": {
+            "$ref": "#/definitions/__schema34"
+          },
+          "description": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema28"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/definitions/__schema26"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema31"
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema36": {
+        "items": {
+          "$ref": "#/definitions/__schema37"
+        },
+        "maxItems": 500,
+        "type": "array"
+      },
+      "__schema37": {
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/__schema26"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema31"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema38": {
+        "items": {
+          "$ref": "#/definitions/__schema39"
+        },
+        "maxItems": 1000,
+        "type": "array"
+      },
+      "__schema39": {
+        "properties": {
+          "change": {
+            "enum": [
+              "merged",
+              "superseded",
+              "rewritten",
+              "summarized",
+              "tombstoned",
+              "needs_review"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "change",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema4": {
+        "type": "string"
+      },
+      "__schema40": {
+        "type": "boolean"
+      },
+      "__schema41": {
+        "items": {
+          "$ref": "#/definitions/__schema26"
+        },
+        "maxItems": 100000,
+        "type": "array"
+      },
+      "__schema5": {
+        "type": "string"
+      },
+      "__schema6": {
+        "type": "string"
+      },
+      "__schema7": {
+        "type": "string"
+      },
+      "__schema8": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema9"
+          }
+        ],
+        "description": "How to query it; kept by maintenance, shown to tell items apart"
+      },
+      "__schema9": {
+        "items": {
+          "$ref": "#/definitions/__schema10"
+        },
+        "maxItems": 5,
+        "type": "array"
+      }
+    },
+    "properties": {
+      "ai_index_id": {
+        "description": "The id of the AI index the knowledge indicator belongs to",
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "batch": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema0"
+          }
+        ],
+        "description": "The batch the model reviewed, as gathered. Changes may only touch its items"
+      },
+      "changes": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema24"
+          }
+        ],
+        "description": "The changes the maintenance model returned for the batch"
+      },
+      "fixes": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema38"
+          }
+        ],
+        "description": "The fixes the gather step listed: items and relationships to tombstone"
+      },
+      "plan_only": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema40"
+          }
+        ],
+        "description": "Check and resolve the changes and report what they would do, without writing"
+      },
+      "planned_ids": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema41"
+          }
+        ],
+        "description": "Items earlier batches of the run already change. A change that names only these repeats one and is left out"
+      }
+    },
+    "required": [
+      "ai_index_id"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "merged",
+              "superseded",
+              "rewritten",
+              "summarized",
+              "tombstoned",
+              "needs_review"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "change",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema1": {
+        "maxLength": 512,
+        "type": "string"
+      },
+      "__schema10": {
+        "type": "string"
+      },
+      "__schema11": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "description": "How to query it; kept by maintenance, shown to tell items apart"
+      },
+      "__schema12": {
+        "items": {
+          "$ref": "#/definitions/__schema13"
+        },
+        "maxItems": 5,
+        "type": "array"
+      },
+      "__schema13": {
+        "additionalProperties": false,
+        "properties": {
+          "esql_example": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "esql_template": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "question_type": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "returns": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "esql_example",
+          "esql_template",
+          "question_type",
+          "returns"
+        ],
+        "type": "object"
+      },
+      "__schema14": {
+        "description": "How many memories it was seen in",
+        "type": "number"
+      },
+      "__schema15": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema16"
+          }
+        ],
+        "description": "When the latest memory it was seen in was saved"
+      },
+      "__schema16": {
+        "type": "string"
+      },
+      "__schema17": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema18"
+          }
+        ],
+        "description": "A person edited it: its text is kept and it is never removed"
+      },
+      "__schema18": {
+        "type": "boolean"
+      },
+      "__schema19": {
+        "enum": [
+          "changed",
+          "lost_sources",
+          "about_facts_changed",
+          "sweep"
+        ],
+        "type": "string"
+      },
+      "__schema2": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "description": "Which item of the change set, such as `fact new:1`",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was not applied",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema20": {
+        "items": {
+          "$ref": "#/definitions/__schema1"
+        },
+        "type": "array"
+      },
+      "__schema21": {
+        "items": {
+          "$ref": "#/definitions/__schema1"
+        },
+        "type": "array"
+      },
+      "__schema22": {
+        "items": {
+          "$ref": "#/definitions/__schema1"
+        },
+        "type": "array"
+      },
+      "__schema23": {
+        "items": {
+          "$ref": "#/definitions/__schema24"
+        },
+        "maxItems": 10,
+        "type": "array"
+      },
+      "__schema24": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "id"
+        ],
+        "type": "object"
+      },
+      "__schema25": {
+        "additionalProperties": false,
+        "properties": {
+          "access_patterns": {
+            "$ref": "#/definitions/__schema11"
+          },
+          "content": {
+            "$ref": "#/definitions/__schema10"
+          },
+          "description": {
+            "$ref": "#/definitions/__schema9"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "kind": {
+            "$ref": "#/definitions/__schema6"
+          },
+          "last_seen_at": {
+            "$ref": "#/definitions/__schema15"
+          },
+          "occurrences": {
+            "$ref": "#/definitions/__schema14"
+          },
+          "person_edited": {
+            "$ref": "#/definitions/__schema17"
+          },
+          "title": {
+            "$ref": "#/definitions/__schema8"
+          },
+          "type": {
+            "$ref": "#/definitions/__schema7"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "occurrences",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "__schema26": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/definitions/__schema1"
+          }
+        },
+        "required": [
+          "from",
+          "id",
+          "relation",
+          "to"
+        ],
+        "type": "object"
+      },
+      "__schema27": {
+        "additionalProperties": false,
+        "properties": {
+          "absorbed": {
+            "items": {
+              "$ref": "#/definitions/__schema28"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema31"
+              }
+            ]
+          },
+          "description": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema30"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema33"
+          },
+          "survivor": {
+            "$ref": "#/definitions/__schema28"
+          },
+          "title": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema29"
+              }
+            ]
+          }
+        },
+        "required": [
+          "absorbed",
+          "reason",
+          "survivor"
+        ],
+        "type": "object"
+      },
+      "__schema28": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema29": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema3": {
+        "items": {
+          "$ref": "#/definitions/__schema4"
+        },
+        "maxItems": 1,
+        "type": "array"
+      },
+      "__schema30": {
+        "maxLength": 2048,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema31": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema32"
+          }
+        ],
+        "maxLength": 65536
+      },
+      "__schema32": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema33": {
+        "maxLength": 1024,
+        "type": "string"
+      },
+      "__schema34": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema31"
+              }
+            ],
+            "description": "With changed: what the newer fact says, now that it replaces the older"
+          },
+          "ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/__schema28"
+                },
+                {
+                  "$ref": "#/definitions/__schema28"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "label": {
+            "enum": [
+              "changed",
+              "conflict"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema33"
+          }
+        },
+        "required": [
+          "ids",
+          "label",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema35": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/definitions/__schema36"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema28"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema33"
+          },
+          "title": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema29"
+              }
+            ]
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema36": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema32"
+          }
+        ],
+        "maxLength": 65536
+      },
+      "__schema37": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/definitions/__schema36"
+          },
+          "description": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema30"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/definitions/__schema28"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema33"
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema38": {
+        "items": {
+          "$ref": "#/definitions/__schema39"
+        },
+        "maxItems": 500,
+        "type": "array"
+      },
+      "__schema39": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/__schema28"
+          },
+          "reason": {
+            "$ref": "#/definitions/__schema33"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "__schema4": {
+        "additionalProperties": false,
+        "properties": {
+          "batch": {
+            "additionalProperties": false,
+            "properties": {
+              "about_facts": {
+                "description": "Facts about the reviewed entities",
+                "items": {
+                  "$ref": "#/definitions/__schema25"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              "audience": {
+                "description": "Who can see every item of the batch",
+                "type": "string"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/definitions/__schema5"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              "neighbors": {
+                "description": "Similar items the reviewed ones may duplicate or contradict",
+                "items": {
+                  "$ref": "#/definitions/__schema25"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              "relationships": {
+                "description": "Relationships touching the reviewed items or their neighbors",
+                "items": {
+                  "$ref": "#/definitions/__schema26"
+                },
+                "maxItems": 500,
+                "type": "array"
+              }
+            },
+            "required": [
+              "about_facts",
+              "audience",
+              "items",
+              "neighbors",
+              "relationships"
+            ],
+            "type": "object"
+          },
+          "changes": {
+            "additionalProperties": false,
+            "properties": {
+              "contradictions": {
+                "default": [],
+                "items": {
+                  "$ref": "#/definitions/__schema34"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "merges": {
+                "default": [],
+                "items": {
+                  "$ref": "#/definitions/__schema27"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "relationships": {
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/__schema38"
+                  }
+                ],
+                "default": [],
+                "description": "Relationships to remove: duplicates, and inverses of another one"
+              },
+              "rewrites": {
+                "default": [],
+                "items": {
+                  "$ref": "#/definitions/__schema35"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "summaries": {
+                "default": [],
+                "items": {
+                  "$ref": "#/definitions/__schema37"
+                },
+                "maxItems": 100,
+                "type": "array"
+              }
+            },
+            "required": [
+              "contradictions",
+              "merges",
+              "relationships",
+              "rewrites",
+              "summaries"
+            ],
+            "type": "object"
+          },
+          "rejected": {
+            "description": "Changes the plan rejected that applying it will not see again",
+            "items": {
+              "$ref": "#/definitions/__schema2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch",
+          "changes",
+          "rejected"
+        ],
+        "type": "object"
+      },
+      "__schema5": {
+        "additionalProperties": false,
+        "properties": {
+          "about_fact_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema21"
+              }
+            ],
+            "description": "For an entity, the facts about it, newest first"
+          },
+          "access_patterns": {
+            "$ref": "#/definitions/__schema11"
+          },
+          "content": {
+            "$ref": "#/definitions/__schema10"
+          },
+          "description": {
+            "$ref": "#/definitions/__schema9"
+          },
+          "id": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "kind": {
+            "$ref": "#/definitions/__schema6"
+          },
+          "last_seen_at": {
+            "$ref": "#/definitions/__schema15"
+          },
+          "lost_source_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema22"
+              }
+            ],
+            "description": "The memories it came from that were deleted"
+          },
+          "neighbor_ids": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema20"
+              }
+            ],
+            "description": "The most similar items of its kind"
+          },
+          "occurrences": {
+            "$ref": "#/definitions/__schema14"
+          },
+          "person_edited": {
+            "$ref": "#/definitions/__schema17"
+          },
+          "reasons": {
+            "description": "Why it is reviewed",
+            "items": {
+              "$ref": "#/definitions/__schema19"
+            },
+            "type": "array"
+          },
+          "remaining_memories": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema23"
+              }
+            ],
+            "description": "The memories it came from that remain, to rewrite it from"
+          },
+          "title": {
+            "$ref": "#/definitions/__schema8"
+          },
+          "type": {
+            "$ref": "#/definitions/__schema7"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "occurrences",
+          "reasons",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "__schema6": {
+        "enum": [
+          "fact",
+          "entity"
+        ],
+        "type": "string"
+      },
+      "__schema7": {
+        "type": "string"
+      },
+      "__schema8": {
+        "type": "string"
+      },
+      "__schema9": {
+        "type": "string"
+      }
+    },
+    "properties": {
+      "changes": {
+        "description": "What changed, each with why",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "type": "array"
+      },
+      "needs_review": {
+        "description": "Changes not made because a person must decide, each with why",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "type": "array"
+      },
+      "plans": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema3"
+          }
+        ],
+        "description": "With plan_only and a batch: the batch and its changes, to pass back to apply them"
+      },
+      "rejected": {
+        "description": "Changes that broke a rule, each with why",
+        "items": {
+          "$ref": "#/definitions/__schema2"
+        },
+        "type": "array"
+      },
+      "written": {
+        "description": "Facts, entities and relationships written",
+        "type": "number"
+      }
+    },
+    "required": [
+      "changes",
+      "needs_review",
+      "rejected",
+      "written"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}

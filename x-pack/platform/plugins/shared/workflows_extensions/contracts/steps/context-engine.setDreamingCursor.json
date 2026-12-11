@@ -1,0 +1,76 @@
+{
+  "exposure": "managed_only",
+  "id": "context-engine.setDreamingCursor",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "description": "The id of the AI index the knowledge indicator belongs to",
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema1": {
+        "description": "Whether the cursor is for memory or transcript dreaming",
+        "enum": [
+          "memories",
+          "transcripts"
+        ],
+        "type": "string"
+      },
+      "__schema2": {
+        "description": "ISO 8601 time to read from next",
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema3": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema4"
+          }
+        ],
+        "description": "Tie-breaker within `from`: the id of the last item read. At most as long as the reader of the source takes back"
+      },
+      "__schema4": {
+        "maxLength": 2048,
+        "type": "string"
+      }
+    },
+    "properties": {
+      "after": {
+        "$ref": "#/definitions/__schema3"
+      },
+      "ai_index_id": {
+        "$ref": "#/definitions/__schema0"
+      },
+      "from": {
+        "$ref": "#/definitions/__schema2"
+      },
+      "source": {
+        "$ref": "#/definitions/__schema1"
+      }
+    },
+    "required": [
+      "ai_index_id",
+      "from",
+      "source"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "properties": {
+      "after": {
+        "type": "string"
+      },
+      "from": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "from"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}

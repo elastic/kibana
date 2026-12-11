@@ -1,0 +1,528 @@
+{
+  "exposure": "internal",
+  "id": "digital-experience.getScorecardReport",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema1": {
+        "maxLength": 8192,
+        "type": "string"
+      },
+      "__schema2": {
+        "maxLength": 2048,
+        "type": "string"
+      },
+      "__schema3": {
+        "maximum": 90,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "__schema4": {
+        "type": "boolean"
+      },
+      "__schema5": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "properties": {
+      "environment": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema0"
+          }
+        ],
+        "description": "Only this environment; all of them when left out or set to ENVIRONMENT_ALL."
+      },
+      "filters": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema1"
+          }
+        ],
+        "description": "Encoded Digital Experience Overview filters (rison Filter[]), or empty for none."
+      },
+      "kuery": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema2"
+          }
+        ],
+        "description": "KQL query narrowing the report to matching OTel documents."
+      },
+      "lookback_days": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema3"
+          }
+        ],
+        "default": 7,
+        "description": "How many full days ending yesterday to report on, compared with the same number before."
+      },
+      "only_on_regression": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema4"
+          }
+        ],
+        "default": false,
+        "description": "When true, `should_send` is true only if something got worse than in the previous period, or the run was started by hand."
+      },
+      "service_name": {
+        "description": "The name of the EDOT Browser application.",
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "time_zone": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema5"
+          }
+        ],
+        "default": "UTC",
+        "description": "IANA time zone used to snap the report to full-day boundaries."
+      }
+    },
+    "required": [
+      "service_name"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "__schema1": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "start": {
+            "$ref": "#/definitions/__schema2"
+          }
+        },
+        "required": [
+          "end",
+          "start"
+        ],
+        "type": "object"
+      },
+      "__schema10": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema11"
+          }
+        ],
+        "description": "The live scorecard, with the report scope."
+      },
+      "__schema11": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
+      },
+      "__schema12": {
+        "maxLength": 4096,
+        "type": "string"
+      },
+      "__schema13": {
+        "additionalProperties": {
+          "$ref": "#/definitions/__schema14"
+        },
+        "description": "The scorecard filtered to a page, by the page of the worst pages.",
+        "type": "object"
+      },
+      "__schema14": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
+      },
+      "__schema2": {
+        "maximum": 4102444800000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "__schema3": {
+        "additionalProperties": false,
+        "properties": {
+          "failing": {
+            "items": {
+              "$ref": "#/definitions/__schema4"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "notAssessed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "failing",
+          "status"
+        ],
+        "type": "object"
+      },
+      "__schema4": {
+        "enum": [
+          "lcp",
+          "inp",
+          "cls"
+        ],
+        "type": "string"
+      },
+      "__schema5": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "traffic",
+              "webVitals"
+            ],
+            "type": "string"
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/definitions/__schema6"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "measures",
+          "title"
+        ],
+        "type": "object"
+      },
+      "__schema6": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "nullable": true,
+            "type": "number"
+          },
+          "baselineChange": {
+            "nullable": true,
+            "type": "number"
+          },
+          "change": {
+            "nullable": true,
+            "type": "number"
+          },
+          "changeUnit": {
+            "enum": [
+              "relative",
+              "percentagePoints"
+            ],
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "better",
+              "worse",
+              "unchanged",
+              "neutral",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "previous": {
+            "nullable": true,
+            "type": "number"
+          },
+          "rating": {
+            "enum": [
+              "good",
+              "needsImprovement",
+              "poor"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "ratings": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "good": {
+                "$ref": "#/definitions/__schema7"
+              },
+              "needsImprovement": {
+                "$ref": "#/definitions/__schema7"
+              },
+              "poor": {
+                "$ref": "#/definitions/__schema7"
+              }
+            },
+            "required": [
+              "good",
+              "needsImprovement",
+              "poor"
+            ],
+            "type": "object"
+          },
+          "sampleCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "unit": {
+            "enum": [
+              "count",
+              "ms",
+              "score",
+              "rate",
+              "ratio"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "baseline",
+          "baselineChange",
+          "change",
+          "changeUnit",
+          "direction",
+          "id",
+          "label",
+          "previous",
+          "rating",
+          "ratings",
+          "sampleCount",
+          "unit",
+          "value"
+        ],
+        "type": "object"
+      },
+      "__schema7": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "__schema8": {
+        "additionalProperties": false,
+        "properties": {
+          "clsP75": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "failing": {
+            "items": {
+              "$ref": "#/definitions/__schema9"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "inpP75Ms": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "jsErrors": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "lcpP75Ms": {
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "page": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pageLoads": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clsP75",
+          "failing",
+          "inpP75Ms",
+          "jsErrors",
+          "lcpP75Ms",
+          "page",
+          "pageLoads"
+        ],
+        "type": "object"
+      },
+      "__schema9": {
+        "enum": [
+          "lcp",
+          "inp",
+          "cls"
+        ],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "has_regression": {
+        "description": "Whether a measure got worse than in the previous period, or the Core Web Vitals assessment starts to fail.",
+        "type": "boolean"
+      },
+      "links": {
+        "additionalProperties": false,
+        "description": "Links back to Kibana: the live scorecard and the scorecard of each worst page. Pass it to the PDF step.",
+        "properties": {
+          "pages": {
+            "$ref": "#/definitions/__schema13"
+          },
+          "report": {
+            "$ref": "#/definitions/__schema10"
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "type": "object"
+      },
+      "report": {
+        "additionalProperties": false,
+        "properties": {
+          "baselinePeriod": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "coreWebVitals": {
+            "additionalProperties": false,
+            "properties": {
+              "current": {
+                "$ref": "#/definitions/__schema3"
+              },
+              "previous": {
+                "$ref": "#/definitions/__schema3"
+              }
+            },
+            "required": [
+              "current",
+              "previous"
+            ],
+            "type": "object"
+          },
+          "environment": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/definitions/__schema0"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "generatedAt": {
+            "$ref": "#/definitions/__schema2"
+          },
+          "period": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "previousPeriod": {
+            "$ref": "#/definitions/__schema1"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/definitions/__schema5"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "serviceName": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "worstPages": {
+            "items": {
+              "$ref": "#/definitions/__schema8"
+            },
+            "maxItems": 5,
+            "type": "array"
+          }
+        },
+        "required": [
+          "baselinePeriod",
+          "coreWebVitals",
+          "environments",
+          "generatedAt",
+          "period",
+          "previousPeriod",
+          "sections",
+          "serviceName",
+          "worstPages"
+        ],
+        "type": "object"
+      },
+      "should_send": {
+        "description": "Whether to deliver the report: always, unless `only_on_regression` is set and nothing got worse. A run started by hand always delivers. Use it as the `if` of the steps that deliver.",
+        "type": "boolean"
+      },
+      "slack_summary": {
+        "description": "The key numbers and their change, as a short Slack message (mrkdwn).",
+        "type": "string"
+      },
+      "summary": {
+        "description": "The key numbers and their change, as email Markdown.",
+        "type": "string"
+      },
+      "teams_summary": {
+        "description": "The key numbers and their change, as a short Microsoft Teams message (Markdown).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "has_regression",
+      "links",
+      "report",
+      "should_send",
+      "slack_summary",
+      "summary",
+      "teams_summary"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}
