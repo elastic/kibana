@@ -14,6 +14,9 @@ export const ENV = {
   cloudApiKey: 'ALERTZERO_PERF_CLOUD_API_KEY',
   mockLlmUrl: 'ALERTZERO_PERF_MOCK_LLM_URL',
   mockLlmApiKey: 'ALERTZERO_PERF_MOCK_LLM_API_KEY',
+  mockLlmImage: 'ALERTZERO_PERF_MOCK_LLM_IMAGE',
+  mockLlmSecret: 'ALERTZERO_PERF_MOCK_LLM_SECRET',
+  mockLlmServiceAccount: 'ALERTZERO_PERF_MOCK_LLM_SERVICE_ACCOUNT',
   geneveSecret: 'ALERTZERO_PERF_GENEVE_SECRET',
   obcRemote: 'ALERTZERO_PERF_OBC_REMOTE',
   obcLabels: 'ALERTZERO_PERF_OBC_LABELS',
@@ -38,7 +41,15 @@ export const DEFAULTS = {
   stateDir: 'target/alertzero_perf',
   triggersPerSecond: 1,
   finishWithin: '24h',
+  mockLlmRegion: 'us-central1',
+  mockLlmSecret: 'alertzero-perf-mock-llm-api-key',
+  mockLatencyP50Ms: 2000,
+  mockLatencyP95Ms: 8000,
 } as const;
+
+/** The mock's runtime service account, which has no project roles, lives next to its secret. */
+export const getDefaultMockLlmServiceAccount = (gcpProject: string): string =>
+  `alertzero-mock-llm@${gcpProject}.iam.gserviceaccount.com`;
 
 export const optionalEnv = (
   name: EnvName,

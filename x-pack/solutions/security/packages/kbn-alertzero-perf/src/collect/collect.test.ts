@@ -45,10 +45,37 @@ describe('buildRunLabels', () => {
       region: 'gcp-us-central1',
       kibana_image: null,
       llm_mode: 'eis',
+      mock_image: null,
+      mock_latency_p50_ms: null,
+      mock_latency_p95_ms: null,
       triggers_per_second: 1,
       workers: ['triage'],
       window_from: window.from,
       window_to: window.to,
+    });
+  });
+
+  it('labels mock runs with the mock image and latencies', () => {
+    const mockManifest: RunManifest = {
+      ...manifest,
+      llm: {
+        mode: 'mock',
+        mockService: {
+          name: 'az-perf-20261210-153000-mock-llm',
+          gcpProject: 'sec-eng-prod',
+          region: 'us-central1',
+          image: 'us-central1-docker.pkg.dev/p/r/mock:1',
+          apiKeySecretVersion: 'projects/123/secrets/mock-key/versions/4',
+          latencyP50Ms: 2000,
+          latencyP95Ms: 8000,
+        },
+      },
+    };
+    expect(buildRunLabels(mockManifest, window, '2026-12-11T16:05:00.000Z')).toMatchObject({
+      llm_mode: 'mock',
+      mock_image: 'us-central1-docker.pkg.dev/p/r/mock:1',
+      mock_latency_p50_ms: 2000,
+      mock_latency_p95_ms: 8000,
     });
   });
 });
@@ -108,16 +135,14 @@ describe('collectMetrics with a missing index', () => {
   });
 
   it('counts an index that does not exist yet as no rows rather than an error', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            error: { type: 'verification_exception', reason: 'Unknown index [x]' },
-          }),
-          { status: 400 }
-        )
-      );
+    global.fetch = jest.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: { type: 'verification_exception', reason: 'Unknown index [x]' },
+        }),
+        { status: 400 }
+      )
+    );
 
     const docs = await collectMetrics({
       esUrl: manifest.project.esUrl,

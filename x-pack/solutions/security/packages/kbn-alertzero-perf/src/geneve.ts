@@ -114,36 +114,6 @@ export const createGeneveApiKey = async ({
   return encoded;
 };
 
-/**
- * Adds the API key as a new version of a Secret Manager secret and returns the secret's resource
- * name without a version, which obc resolves to the latest version when the execution starts.
- * The obc principal of whoever runs `up` must already be able to read the secret, and one secret
- * serves one run with load at a time.
- */
-export const storeGeneveApiKey = async ({
-  apiKey,
-  secret,
-  gcpProject,
-}: {
-  apiKey: string;
-  secret: string;
-  gcpProject: string;
-}): Promise<string> => {
-  await execa(
-    'gcloud',
-    ['secrets', 'versions', 'add', secret, `--project=${gcpProject}`, '--data-file=-'],
-    { input: apiKey }
-  );
-  const { stdout } = await execa('gcloud', [
-    'secrets',
-    'describe',
-    secret,
-    `--project=${gcpProject}`,
-    '--format=value(name)',
-  ]);
-  return stdout.trim();
-};
-
 /** Starts the Geneve execution and returns its obc execution id. */
 export const startGeneve = async ({
   remote,

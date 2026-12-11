@@ -42,6 +42,19 @@ export const runManifestSchema = lazySchema(() =>
     llm: z.object({
       mode: z.enum(LLM_MODES),
       connectorId: z.string().optional(),
+      /** The Cloud Run mock `up` deploys for this run; recorded before the deploy starts. */
+      mockService: z
+        .object({
+          name: z.string().min(1),
+          gcpProject: z.string().min(1),
+          region: z.string().min(1),
+          image: z.string().min(1),
+          apiKeySecretVersion: z.string().min(1),
+          latencyP50Ms: z.number().nonnegative(),
+          latencyP95Ms: z.number().nonnegative(),
+          url: z.string().url().optional(),
+        })
+        .optional(),
     }),
     load: z
       .object({

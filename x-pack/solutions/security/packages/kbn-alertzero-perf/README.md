@@ -79,14 +79,45 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
    PR build) and waits for it to initialize.
 2. Enables AlertZero, Context Engine (Rule Coverage records its decisions there) and token usage
    tracking.
-3. For mock runs, creates an OpenAI compatible connector for the mock LLM and pins the efficient,
-   balanced, frontier and template tiers to it.
+3. For mock runs, deploys the run's own mock LLM (see below) unless `ALERTZERO_PERF_MOCK_LLM_URL`
+   names one, creates an OpenAI compatible connector for it, and pins the efficient, balanced,
+   frontier and template tiers to it.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
 5. Creates each Worker's service account and enables the Worker. Continuous Threat Hunt is left
    out because serverless refuses to enable it.
 6. Creates an Elasticsearch API key, stores it as a new version of the Geneve Secret Manager secret,
    and starts Geneve through obvious-controller with `obc execute`. The execution id goes into the
    manifest so `down` can cancel Geneve before deleting the project.
+
+`down` cancels Geneve, deletes the mock LLM service, destroys both API key versions so the keys
+die with the run, and deletes the project if the runner created it. A failed step is logged and
+the rest still run.
+
+### The mock LLM
+
+Each mock run gets its own Cloud Run service, `<run id>-mock-llm` in `us-central1`, so its
+latency settings and `/_mock/stats` belong to that run alone, and nothing is exposed to the
+internet between runs. `up` generates a fresh API key, adds it as a version of
+`ALERTZERO_PERF_MOCK_LLM_SECRET`, and deploys with the key pinned to that version, so concurrent
+runs never read each other's keys. The service:
+
+- runs the image in `ALERTZERO_PERF_MOCK_LLM_IMAGE` as `alertzero-mock-llm@<gcp project>`, a
+  service account with no project roles that can only read the mock's secret;
+- allows unauthenticated calls, because Kibana connectors cannot authenticate to Google; the API
+  key, required on every route but `/health`, is the access control;
+- runs on at most one instance and scales to zero, and carries the obc cost labels plus
+  `alertzero_perf_run=<run id>`.
+
+`--mock-latency-p50` and `--mock-latency-p95` set its response times, defaulting to 2 and 8
+seconds. Result rows record them along with the image, so capacity runs stay comparable. The image
+is built and pushed once per mock change:
+
+```sh
+node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/build_container.cjs
+docker build --platform linux/amd64 -t <image> \
+  x-pack/solutions/security/packages/kbn-security-mock-llm-server/target/container
+docker push <image>
+```
 
 ## Configuration
 
@@ -96,9 +127,12 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
 | `ALERTZERO_PERF_TARGET_API_KEY` | optional; authenticates Kibana and Elasticsearch, see Authentication |
 | `ALERTZERO_PERF_TARGET_USERNAME`, `ALERTZERO_PERF_TARGET_PASSWORD` | existing targets without an API key |
 | `ALERTZERO_PERF_CLOUD_API_URL` | defaults to `https://console.qa.cld.elstc.co` |
-| `ALERTZERO_PERF_MOCK_LLM_URL`, `ALERTZERO_PERF_MOCK_LLM_API_KEY` | mock runs; a mock LLM the project can reach |
+| `ALERTZERO_PERF_MOCK_LLM_URL`, `ALERTZERO_PERF_MOCK_LLM_API_KEY` | optional; an already running mock LLM, such as a local one, instead of deploying one |
+| `ALERTZERO_PERF_MOCK_LLM_IMAGE` | mock runs that deploy the mock; the pushed mock LLM image |
+| `ALERTZERO_PERF_MOCK_LLM_SECRET` | defaults to `alertzero-perf-mock-llm-api-key`; the secret that holds each run's mock API key |
+| `ALERTZERO_PERF_MOCK_LLM_SERVICE_ACCOUNT` | defaults to `alertzero-mock-llm@<gcp project>.iam.gserviceaccount.com` |
 | `ALERTZERO_PERF_GENEVE_SECRET` | runs with load; a Secret Manager secret your obc principal can read |
-| `ALERTZERO_PERF_GCP_PROJECT` | the GCP project that holds that secret; defaults to `sec-eng-prod`, but any project works |
+| `ALERTZERO_PERF_GCP_PROJECT` | the GCP project that holds the secrets and the mock service; defaults to `sec-eng-prod` |
 | `ALERTZERO_PERF_OBC_LABELS` | the cost labels obc requires on every execution; defaults to `division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf` |
 | `ALERTZERO_PERF_OBC_REMOTE` | defaults to `obc`, the built-in `https://obc.estc.dev` remote |
 | `ALERTZERO_PERF_RESULTS_ES_URL`, `ALERTZERO_PERF_RESULTS_API_KEY` | optional; the long-lived results project |
@@ -107,9 +141,8 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
 Starting Geneve also needs `gcloud` and `obc` installed and logged in
 (`go install github.com/elastic/obvious-controller/cmd/obc@latest`). Each obc user has its own
 principal (`obc -r obc auth status -o json` reports it as `actor_gcp_identity.principal`), and that
-principal needs `roles/secretmanager.secretAccessor` on the secret once. The run references the
-secret without a version, so obc reads whichever version `up` added last; one secret therefore
-supports one run with load at a time.
+principal needs `roles/secretmanager.secretAccessor` on the secret once. Each run references the
+exact version `up` added, so runs with load can share the secret.
 
 `--finish-within` takes a Go duration (`45m`, `24h`, `2d`) or `never`. A run with `never` keeps
 generating until `down` cancels it.
@@ -136,8 +169,8 @@ secret.
   runtime config, rule tuning's rule read) answer 404, while the same routes answer the superuser.
   Attack discovery and forensics complete. The local UIAM setup is the likely cause, since the
   runner is out of the loop once a Worker runs; this needs checking on QA.
-- The mock LLM is to be hosted permanently on Cloud Run, so any test can point a connector at it;
-  until then `ALERTZERO_PERF_MOCK_LLM_URL` can point at any host the project can reach.
+- The mock's service account and Artifact Registry repository do not exist yet, so the Cloud Run
+  deploy is untested end to end.
 - CPU and memory: serverless does not expose them to the project. Security Engineering
   Productivity is building a metrics source that will cover them; until it lands, runs record
   only the in-project metrics above.
