@@ -78,9 +78,7 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         connector,
       };
 
-      // generateEsql discovers its target in `*`, which leaves out remote clusters, so the
-      // target is discovered here across local and remote clusters. A rule can read the same
-      // data from several clusters, so up to three sources are kept.
+      // Pass target indices to generateEsql, so it skips its own search, which only finds local indices.
       const { resources } = await indexExplorer({
         nlQuery: state.userQuery,
         indexPattern: '*,*:*',
