@@ -19,7 +19,13 @@ type Source = Parameters<typeof toDigitalExperienceSlo>[0];
 
 const sourceOf = (
   input: SloTemplateInput,
-  overrides: { status?: string; sliValue?: number; groupings?: Record<string, string> } = {}
+  overrides: {
+    status?: string;
+    sliValue?: number;
+    groupings?: Record<string, string>;
+    groupBy?: string | string[];
+    remote?: { kibanaUrl: string; remoteName: string };
+  } = {}
 ): Source => {
   const { slo, tags } = buildSlo(input);
   return {
@@ -39,6 +45,8 @@ const sourceOf = (
       oneDayBurnRate: 0,
     },
     groupings: overrides.groupings ?? {},
+    groupBy: overrides.groupBy ?? '*',
+    ...(overrides.remote ? { remote: overrides.remote } : {}),
   } as Source;
 };
 
@@ -160,5 +168,38 @@ describe('the lists of SLOs', () => {
     expect(applicationSlos([wide, cart])).toEqual([wide]);
     expect(pageSlos([wide, cart], '/cart')).toEqual([cart]);
     expect(pageSlos([wide, cart], '/other')).toEqual([]);
+  });
+});
+
+describe('toDigitalExperienceSlo of an SLO grouped by page', () => {
+  const grouped = { templateId: 'lcp', serviceName: 'shop', scope: 'groupByPage' } as const;
+
+  it('is the instance of the page it is for', () => {
+    const item = toDigitalExperienceSlo(
+      sourceOf(grouped, {
+        groupBy: ['attributes.url.template'],
+        groupings: { 'attributes.url.template': '/cart' },
+      })
+    );
+    expect(item?.pageUrl).toBe('/cart');
+  });
+
+  it('is none before it has an instance, rather than an SLO of the whole application', () => {
+    expect(
+      toDigitalExperienceSlo(sourceOf(grouped, { groupBy: ['attributes.url.template'] }))
+    ).toBeNull();
+  });
+});
+
+describe('toDigitalExperienceSlo of an SLO of another cluster', () => {
+  it('is none, as the links of a chip only reach this cluster', () => {
+    expect(
+      toDigitalExperienceSlo(
+        sourceOf(
+          { templateId: 'lcp', serviceName: 'shop' },
+          { remote: { kibanaUrl: 'https://remote.example', remoteName: 'remote' } }
+        )
+      )
+    ).toBeNull();
   });
 });

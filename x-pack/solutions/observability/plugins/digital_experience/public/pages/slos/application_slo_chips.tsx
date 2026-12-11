@@ -9,7 +9,6 @@ import React from 'react';
 import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { isSloVitalTemplate } from '../../../common/slo_templates';
-import { CREATE_SLO_LABEL } from '../../labels';
 import { SloStatusChip } from './slo_status_chip';
 import { applicationSlos, pageSlos, type DigitalExperienceSlo } from './slo_items';
 import { useSlos, type CreateSloPrefill } from './slo_context';
@@ -72,6 +71,10 @@ export function PageSloCell({
   const forPage = pageSlos(slos, pageUrl);
   const shown = forPage.slice(0, MAX_CHIPS_PER_PAGE);
   const hidden = forPage.length - shown.length;
+  const createForPageLabel = i18n.translate('xpack.digitalExperience.slos.topPages.createForPage', {
+    defaultMessage: 'Create SLO for {page}',
+    values: { page: pageUrl },
+  });
 
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
@@ -91,17 +94,12 @@ export function PageSloCell({
       )}
       {canWriteSlos && (
         <EuiFlexItem grow={false}>
-          <EuiToolTip
-            content={i18n.translate('xpack.digitalExperience.slos.topPages.createForPage', {
-              defaultMessage: 'Create SLO for {page}',
-              values: { page: pageUrl },
-            })}
-          >
+          <EuiToolTip content={createForPageLabel} disableScreenReaderOutput>
             <EuiButtonIcon
               iconType="visGauge"
               size="xs"
               color="text"
-              aria-label={`${CREATE_SLO_LABEL}: ${pageUrl}`}
+              aria-label={createForPageLabel}
               onClick={() => openCreateSlo({ ...prefill, scope: 'page', pageUrl })}
               data-test-subj="digitalExperienceTopPageCreateSlo"
             />

@@ -84,7 +84,7 @@ export const SLO_GROUP_BY_PAGE_WARNING_COUNT = 25;
 /** Tags are plain strings, so a page is only tagged when its tag stays short. */
 export const SLO_MAX_PAGE_TAG_LENGTH = 200;
 /** The SLO API bounds a name at 256 characters. */
-const SLO_MAX_NAME_LENGTH = 256;
+export const SLO_MAX_NAME_LENGTH = 256;
 
 /**
  * The session summaries are rewritten as a session goes on, and their `start_time` stays put. The
@@ -305,7 +305,10 @@ interface SloIndicatorQuery {
 const vitalSampleFilter = (vital: SloVitalTemplateId): string =>
   and([
     `${SOURCE_EVENT_NAME_FIELD}: ${kqlQuote(EVENT_WEB_VITAL)}`,
-    `${SOURCE_WEB_VITAL_NAME_FIELD}: ${kqlQuote(vital)}`,
+    // EDOT Browser sends the names in upper case, and other sources in lower case.
+    `(${[vital, vital.toUpperCase()]
+      .map((name) => `${SOURCE_WEB_VITAL_NAME_FIELD}: ${kqlQuote(name)}`)
+      .join(' or ')})`,
   ]);
 
 const getIndicatorQuery = ({
@@ -343,14 +346,14 @@ const getIndicatorQuery = ({
           index: SESSIONS_INDEX_PATTERN,
           timestampField: SESSION_TIMESTAMP_FIELD,
           filter,
-          good: 'frustration_count: 0',
+          good: 'not frustration_count > 0',
         };
       case 'crash_free_sessions':
         return {
           index: MOBILE_SESSIONS_READ_PATTERN,
           timestampField: SESSION_TIMESTAMP_FIELD,
           filter,
-          good: 'native_crash_count: 0',
+          good: 'not native_crash_count > 0',
         };
     }
   }

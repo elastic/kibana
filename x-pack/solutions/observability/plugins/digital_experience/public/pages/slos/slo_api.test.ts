@@ -68,7 +68,12 @@ describe('createSlo', () => {
     });
     await expect(
       createSlo(http, { templateId: 'lcp', serviceName: 'shop' }, { withBurnRateRule: true })
-    ).resolves.toEqual({ id: 'slo-1', name: 'Good LCP (shop)', ruleCreated: false });
+    ).resolves.toEqual({
+      id: 'slo-1',
+      name: 'Good LCP (shop)',
+      ruleCreated: false,
+      ruleError: 'Forbidden',
+    });
   });
 
   it('does not create a rule for an SLO that failed', async () => {

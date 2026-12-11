@@ -33,6 +33,8 @@ import { i18n } from '@kbn/i18n';
 import {
   DEFAULT_SLO_TARGET,
   SLO_GROUP_BY_PAGE_WARNING_COUNT,
+  SLO_MAX_NAME_LENGTH,
+  SLO_MAX_PAGE_TAG_LENGTH,
   SLO_SESSION_TEMPLATE_IDS,
   SLO_TARGETS,
   SLO_VITAL_TEMPLATE_IDS,
@@ -164,7 +166,10 @@ export function CreateSloFlyout({
     !isVital || (threshold !== undefined && Number.isFinite(threshold) && threshold > 0);
   const isPageValid = scope !== 'page' || canScopeSloToPage(pageUrl.trim());
   const isValid = isThresholdValid && isPageValid;
-  const showSessionsNotice = isSession && sessionsStatus !== undefined && !sessionsStatus.installed;
+  // The mobile sessions are summarized apart from the browser's, and set up apart.
+  const summariesStatus = isMobile ? sessionsStatus?.mobile : sessionsStatus;
+  const showSessionsNotice =
+    isSession && summariesStatus !== undefined && !summariesStatus.installed;
   const groupedPageCount = prefill.pageCount ?? pageCounts[prefill.serviceName] ?? 0;
 
   const input = useMemo(
@@ -220,7 +225,14 @@ export function CreateSloFlyout({
           }),
           text: i18n.translate('xpack.digitalExperience.slos.create.ruleFailedText', {
             defaultMessage:
-              'The SLO exists. Add a burn rate rule to it from the SLO details, or ask for the privilege to create rules.',
+              'The SLO exists. Add a burn rate rule to it from the SLO details. {reason}',
+            values: {
+              reason:
+                created.ruleError ??
+                i18n.translate('xpack.digitalExperience.slos.create.ruleFailedUnknown', {
+                  defaultMessage: 'You may need the privilege to create rules.',
+                }),
+            },
           }),
         });
       }
@@ -435,7 +447,7 @@ export function CreateSloFlyout({
                   isInvalid={!isPageValid}
                   error={i18n.translate('xpack.digitalExperience.slos.flyout.pageError', {
                     defaultMessage: 'Enter a page of at most {max} characters.',
-                    values: { max: 200 },
+                    values: { max: SLO_MAX_PAGE_TAG_LENGTH },
                   })}
                   fullWidth
                 >
@@ -488,7 +500,7 @@ export function CreateSloFlyout({
             data-test-subj="digitalExperienceCreateSloName"
             placeholder={defaultName}
             value={name}
-            maxLength={256}
+            maxLength={SLO_MAX_NAME_LENGTH}
             onChange={(event) => setName(event.target.value)}
           />
         </EuiFormRow>

@@ -74,7 +74,7 @@ describe('buildSlo', () => {
       index: 'logs-*.otel-*',
       timestampField: '@timestamp',
       filter:
-        'event_name: "browser.web_vital" and attributes.browser.web_vital.name: "lcp" and resource.attributes.service.name: "checkout-web"',
+        'event_name: "browser.web_vital" and (attributes.browser.web_vital.name: "lcp" or attributes.browser.web_vital.name: "LCP") and resource.attributes.service.name: "checkout-web"',
       good: 'attributes.browser.web_vital.value <= 2500',
       total: '',
     });
@@ -188,7 +188,7 @@ describe('buildSlo', () => {
         serviceName: SERVICE,
       });
       expect(params.index).toBe('digital-experience-sessions-browser-*');
-      expect(params.good).toBe('frustration_count: 0');
+      expect(params.good).toBe('not frustration_count > 0');
     });
 
     it('counts the sessions of a mobile application with no crash', () => {
@@ -197,7 +197,7 @@ describe('buildSlo', () => {
         serviceName: 'shop-ios',
       });
       expect(params.index).toBe('digital-experience-sessions-mobile-1-*');
-      expect(params.good).toBe('native_crash_count: 0');
+      expect(params.good).toBe('not native_crash_count > 0');
       expect(params.filter).toBe('session.id: * and service.name: "shop-ios"');
     });
 
@@ -309,7 +309,7 @@ describe('getSloBreachLink', () => {
     const link = getSloBreachLink({ templateId: 'lcp', threshold: 4000 });
     expect(link.tab).toBe('overview');
     expect(link.params.kuery).toBe(
-      'event_name: "browser.web_vital" and attributes.browser.web_vital.name: "lcp" and attributes.browser.web_vital.value > 4000'
+      'event_name: "browser.web_vital" and (attributes.browser.web_vital.name: "lcp" or attributes.browser.web_vital.name: "LCP") and attributes.browser.web_vital.value > 4000'
     );
     expect(() => fromKueryExpression(link.params.kuery ?? '')).not.toThrow();
   });

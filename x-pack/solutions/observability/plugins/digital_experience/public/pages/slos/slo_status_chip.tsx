@@ -18,7 +18,7 @@ import {
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { getSloTemplateLabel } from '../../../common/slo_templates';
+import { getSloBreachLink, getSloTemplateLabel } from '../../../common/slo_templates';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SLOS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
@@ -72,6 +72,12 @@ export function SloStatusChip({
   const hasData = slo.status !== 'NO_DATA' && slo.sliValue >= 0;
   const isBreaching = slo.status === 'VIOLATED' || slo.status === 'DEGRADING';
   const title = label ?? getSloTemplateLabel(slo.templateId);
+  const { tab: breachTab } = getSloBreachLink({ templateId: slo.templateId });
+  // The sessions list is what the session SLOs open; the rest open the list behind a summary.
+  const breachAction =
+    breachTab === 'sessions'
+      ? DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS
+      : DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ALL;
   const breachHref = application.getUrlForApp(SLO_BREACH_APP_ID, {
     path: getSloBreachPath(slo, timeRange),
   });
@@ -158,7 +164,7 @@ export function SloStatusChip({
                 iconType="sortRight"
                 href={breachHref}
                 {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                  action: breachAction,
                   element: SLOS_EBT_ELEMENTS.CHIP_BREACH_LINK,
                 })}
                 data-test-subj="digitalExperienceSloChipBreach"

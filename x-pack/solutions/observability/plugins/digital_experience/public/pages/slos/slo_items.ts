@@ -59,9 +59,21 @@ const groupedPage = (groupings: Record<string, unknown> | undefined): string | n
   return typeof value === 'string' && value !== '' && value !== '*' ? value : null;
 };
 
+const isGrouped = (groupBy: SloSource['groupBy']): boolean =>
+  [groupBy ?? []].flat().some((field) => field !== '' && field !== '*');
+
 type SloSource = Pick<
   SLOWithSummaryResponse,
-  'id' | 'instanceId' | 'name' | 'tags' | 'indicator' | 'objective' | 'summary' | 'groupings'
+  | 'id'
+  | 'instanceId'
+  | 'name'
+  | 'tags'
+  | 'indicator'
+  | 'objective'
+  | 'summary'
+  | 'groupings'
+  | 'groupBy'
+  | 'remote'
 >;
 
 /**
@@ -74,13 +86,23 @@ export const toDigitalExperienceSlo = (slo: SloSource): DigitalExperienceSlo | n
   if (templateId === null || serviceName === null) {
     return null;
   }
+  // An SLO of another cluster opens details and data of that cluster, which these links don't.
+  if (slo.remote) {
+    return null;
+  }
+  const pageUrl = parseSloPage(slo.tags) ?? groupedPage(slo.groupings);
+  // A grouped SLO has one instance per page and none before it has seen data; the one `*` left
+  // stands for them all, and is not an SLO of the whole application.
+  if (pageUrl === null && isGrouped(slo.groupBy)) {
+    return null;
+  }
   return {
     id: slo.id,
     instanceId: slo.instanceId ?? '*',
     name: slo.name,
     templateId,
     serviceName,
-    pageUrl: parseSloPage(slo.tags) ?? groupedPage(slo.groupings),
+    pageUrl,
     status: asStatus(slo.summary.status),
     sliValue: slo.summary.sliValue,
     target: slo.objective.target,

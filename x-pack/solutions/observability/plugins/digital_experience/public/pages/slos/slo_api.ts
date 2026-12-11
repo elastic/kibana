@@ -46,6 +46,8 @@ export interface CreatedSlo {
   name: string;
   /** Whether the burn-rate rule was created; the SLO is whether or not. */
   ruleCreated: boolean;
+  /** Why the rule was not created, when it was asked for. */
+  ruleError?: string;
 }
 
 /**
@@ -71,7 +73,12 @@ export const createSlo = async (
       body: JSON.stringify(buildBurnRateRuleBody({ sloId: id, name: slo.name, tags })),
     });
     return { id, name: slo.name, ruleCreated: true };
-  } catch {
-    return { id, name: slo.name, ruleCreated: false };
+  } catch (error: unknown) {
+    return {
+      id,
+      name: slo.name,
+      ruleCreated: false,
+      ruleError: error instanceof Error ? error.message : undefined,
+    };
   }
 };
