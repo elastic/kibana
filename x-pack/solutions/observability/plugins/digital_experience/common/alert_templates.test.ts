@@ -1,0 +1,543 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
+import {
+  createRuleDataSchema,
+  getBreachEsqlQuery,
+  getRecoverEsqlQuery,
+  validateEsqlQuery,
+} from '@kbn/alerting-v2-schemas';
+import { parseAlertRuleQuery } from './alert_rule_query';
+import {
+  buildAlertGroupViewUrl,
+  buildAlertRuleData,
+  buildAlertSessionUrl,
+  buildAlertViewUrl,
+  getAlertTemplateDefaults,
+  getErrorGroupId,
+} from './alert_templates';
+import {
+  ALERT_GROUP_BY_FIELDS,
+  ALERT_TEMPLATE_IDS,
+  ALERT_WEB_VITALS,
+  DEFAULT_ALERT_EVERY,
+  DEFAULT_ALERT_LOOKBACK,
+  DEFAULT_ALERT_MAX_GROUPS,
+  DIGITAL_EXPERIENCE_ALERT_TAG,
+  MAX_ALERT_GROUPS,
+  TRAFFIC_DROP_DEFAULT_LOOKBACK,
+  type AlertGroupByField,
+  type CreateAlertRuleInput,
+} from './types/alerts';
+
+const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[]]> = [
+  [[]],
+  [['page']],
+  [['version']],
+  [['environment']],
+  [['page', 'version']],
+  [['page', 'environment']],
+  [['version', 'environment']],
+  [['page', 'version', 'environment']],
+];
+
+const sampleInputFor = (
+  templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+  groupBy: readonly AlertGroupByField[] = []
+): CreateAlertRuleInput => {
+  const mutableGroupBy = [...groupBy];
+  switch (templateId) {
+    case 'web_vital':
+      return { templateId, serviceName: 'otel-shop', vital: 'lcp', groupBy: mutableGroupBy };
+    case 'js_error_rate':
+      return { templateId, serviceName: 'otel-shop', groupBy: mutableGroupBy };
+    case 'error_group_spike':
+      return {
+        templateId,
+        serviceName: 'otel-shop',
+        errorType: 'TypeError',
+        groupBy: mutableGroupBy,
+      };
+    case 'traffic_drop':
+      return { templateId, serviceName: 'otel-shop', metric: 'sessions', groupBy: mutableGroupBy };
+    case 'mobile_crash_free_sessions':
+      return { templateId, serviceName: 'shop-mobile', groupBy: mutableGroupBy };
+    case 'mobile_freeze_rate':
+      return { templateId, serviceName: 'shop-mobile', freezeKind: 'anr', groupBy: mutableGroupBy };
+  }
+};
+
+describe('getAlertTemplateDefaults', () => {
+  it('uses Core Web Vitals needs-improvement boundaries for LCP, INP, and CLS', () => {
+    expect(getAlertTemplateDefaults('web_vital', { vital: 'lcp' })).toMatchObject({
+      threshold: 4000,
+      every: DEFAULT_ALERT_EVERY,
+      lookback: DEFAULT_ALERT_LOOKBACK,
+    });
+    expect(getAlertTemplateDefaults('web_vital', { vital: 'inp' })).toMatchObject({
+      threshold: 500,
+      every: DEFAULT_ALERT_EVERY,
+      lookback: DEFAULT_ALERT_LOOKBACK,
+    });
+    expect(getAlertTemplateDefaults('web_vital', { vital: 'cls' })).toMatchObject({
+      threshold: 0.25,
+      every: DEFAULT_ALERT_EVERY,
+      lookback: DEFAULT_ALERT_LOOKBACK,
+    });
+  });
+
+  it('defaults traffic_drop to a 30m lookback and others to 15m', () => {
+    expect(getAlertTemplateDefaults('traffic_drop')).toMatchObject({
+      every: DEFAULT_ALERT_EVERY,
+      lookback: TRAFFIC_DROP_DEFAULT_LOOKBACK,
+    });
+    for (const id of ALERT_TEMPLATE_IDS.filter((templateId) => templateId !== 'traffic_drop')) {
+      expect(getAlertTemplateDefaults(id)).toMatchObject({
+        every: DEFAULT_ALERT_EVERY,
+        lookback: DEFAULT_ALERT_LOOKBACK,
+      });
+    }
+  });
+
+  it('uses Google Play 0.47% ANR threshold for mobile ANR freeze rate', () => {
+    expect(getAlertTemplateDefaults('mobile_freeze_rate', { freezeKind: 'anr' }).threshold).toBe(
+      0.0047
+    );
+    expect(getAlertTemplateDefaults('mobile_freeze_rate', { freezeKind: 'hang' }).threshold).toBe(
+      0.01
+    );
+  });
+});
+
+describe('buildAlertRuleData schema and ES|QL validation', () => {
+  describe.each(ALERT_TEMPLATE_IDS)('template %s', (templateId) => {
+    it.each(GROUPING_COMBINATIONS)(
+      'produces a valid CreateRuleData and ES|QL for grouping %j',
+      (groupBy) => {
+        const rule = buildAlertRuleData(sampleInputFor(templateId, groupBy));
+        const parsed = createRuleDataSchema.safeParse(rule);
+        expect(parsed.success ? true : parsed.error.issues).toBe(true);
+
+        const breachQuery = getBreachEsqlQuery(rule.query);
+        expect(validateEsqlQuery(breachQuery)).toBeUndefined();
+
+        expect(rule.metadata.tags).toEqual([DIGITAL_EXPERIENCE_ALERT_TAG]);
+        expect(rule.metadata).not.toHaveProperty('builder');
+
+        const reparsed = parseAlertRuleQuery(breachQuery);
+        expect(reparsed && getBreachEsqlQuery(buildAlertRuleData(reparsed).query)).toBe(
+          breachQuery
+        );
+
+        const expectedGrouping =
+          templateId === 'error_group_spike'
+            ? ['application', ...groupBy, 'error_group']
+            : ['application', ...groupBy];
+        expect(rule.grouping).toEqual({ fields: expectedGrouping });
+
+        // Alert context columns: application, group values, current value, threshold, sample count, view link
+        expect(rule.query.base).toContain('application = ');
+        expect(rule.query.base).toContain('value = ');
+        expect(rule.query.base).toContain('samples = ');
+        expect(rule.query.base).toContain('threshold = ');
+        expect(rule.query.base).toContain('view_url = ');
+        for (const field of groupBy) {
+          expect(rule.query.base).toContain(`${field} = `);
+          expect(rule.query.base).toContain(`${field} IS NOT NULL`);
+          expect(rule.reason?.template).toContain(`{{data.${field}}}`);
+        }
+        expect(rule.reason?.template).toContain('{{data.application}}');
+        expect(rule.reason?.template).toContain('{{data.value}}');
+        expect(rule.reason?.template).toContain('{{data.threshold}}');
+        expect(rule.reason?.template).toContain('{{data.samples}}');
+        expect(rule.reason?.template).toContain('{{data.view_url}}');
+
+        expect(rule.query.breach?.segment).toContain(`LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`);
+      }
+    );
+  });
+});
+
+describe('buildAlertRuleData recovery', () => {
+  it('recovers once a group stops breaching without a recovery threshold', () => {
+    expect(buildAlertRuleData(sampleInputFor('web_vital')).recovery).toEqual({
+      strategy: 'no_breach',
+    });
+  });
+
+  it.each([
+    ['web_vital' as const, 3000, 'WHERE value <= 3000'],
+    ['traffic_drop' as const, 150, 'WHERE value >= 150'],
+  ])('recovers a %s rule at its recovery threshold', (templateId, recoveryThreshold, where) => {
+    const rule = buildAlertRuleData({ ...sampleInputFor(templateId), recoveryThreshold });
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+    expect(rule.recovery).toEqual({
+      strategy: 'condition',
+      segment: where,
+    });
+    const recoveryQuery = getRecoverEsqlQuery(rule.query, rule.recovery) ?? '';
+    expect(recoveryQuery).not.toBe('');
+    expect(validateEsqlQuery(recoveryQuery)).toBeUndefined();
+  });
+});
+
+describe('template-specific ES|QL queries', () => {
+  it.each(ALERT_WEB_VITALS)('builds web_vital query for %s with current plugin fields', (vital) => {
+    const rule = buildAlertRuleData({
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      environment: 'production',
+      vital,
+      minSamples: 12,
+      groupBy: ['page'],
+    });
+    expect(rule.query.base).toContain('FROM logs-*.otel-*,-logs-rum.replay.otel-*');
+    expect(rule.query.base).toContain('telemetry.sdk.language == "webjs"');
+    expect(rule.query.base).toContain('resource.attributes.service.name == "otel-shop"');
+    expect(rule.query.base).toContain('event_name == "browser.web_vital"');
+    expect(rule.query.base).toContain(
+      `TO_LOWER(TO_STRING(attributes.browser.web_vital.name)) == "${vital}"`
+    );
+    expect(rule.query.base).toContain(
+      'PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75)'
+    );
+    expect(rule.query.breach?.segment).toContain('samples >= 12');
+    expect(rule.query.breach?.segment).toContain(
+      `value > ${getAlertTemplateDefaults('web_vital', { vital }).threshold}`
+    );
+    expect(rule.query.breach?.segment).toContain('SORT value DESC');
+  });
+
+  it('builds js_error_rate query counting exceptions per page view', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'js_error_rate',
+      serviceName: 'otel-shop',
+      threshold: 0.08,
+      minSamples: 25,
+    });
+    expect(rule.query.base).toContain('event_name == "exception"');
+    expect(rule.query.base).toContain('event_name == "browser.navigation"');
+    expect(rule.query.base).toContain('event_name == "browser.navigation_timing"');
+    expect(rule.query.base).toContain('TO_DOUBLE(errors) / samples');
+    expect(rule.query.breach?.segment).toContain('samples >= 25 AND value > 0.08');
+  });
+
+  it('builds error_group_spike using #49 identity (type + stacktrace) with optional scoping', () => {
+    const unscoped = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      threshold: 15,
+    });
+    expect(unscoped.query.base).toContain(
+      'exception_type = COALESCE(TO_STRING(attributes.exception.type), "")'
+    );
+    expect(unscoped.query.base).toContain(
+      'exception_stacktrace = COALESCE(TO_STRING(attributes.exception.stacktrace), "")'
+    );
+    expect(unscoped.query.base).toContain(
+      'error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))'
+    );
+    expect(unscoped.grouping?.fields).toEqual(['application', 'error_group']);
+    expect(unscoped.query.breach?.segment).toContain('WHERE value > 15');
+
+    const scoped = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      errorGroupId: getErrorGroupId('TypeError', ''),
+    });
+    expect(scoped.query.base).toContain('exception_type == "TypeError"');
+    expect(scoped.query.base).toContain(
+      '| WHERE error_group == "3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906"'
+    );
+    expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
+  });
+
+  it('identifies an error group by a hash, so a long stack trace stays out of the query', () => {
+    const errorGroupId = getErrorGroupId('TypeError', 'at handler (app.js:1:1)\n'.repeat(400));
+    expect(errorGroupId).toMatch(/^[0-9a-f]{64}$/);
+    expect(errorGroupId).not.toContain('app.js');
+  });
+
+  it('builds traffic_drop for sessions and page_loads with 30m lookback and keep_last no_data', () => {
+    const sessionsRule = buildAlertRuleData({
+      templateId: 'traffic_drop',
+      serviceName: 'otel-shop',
+      metric: 'sessions',
+      threshold: 10,
+      minSamples: 5,
+    });
+    expect(sessionsRule.schedule).toEqual({ every: '5m', lookback: '30m' });
+    expect(sessionsRule.no_data).toEqual({ strategy: 'keep_last' });
+    expect(sessionsRule.query.base).toContain(
+      'FROM logs-*.otel-*,-logs-rum.replay.otel-*, traces-*.otel-*'
+    );
+    expect(sessionsRule.query.base).toContain('COUNT_DISTINCT(session_id) WHERE is_current_half');
+    expect(sessionsRule.query.base).toContain(
+      'COUNT_DISTINCT(session_id) WHERE NOT is_current_half'
+    );
+    expect(sessionsRule.query.base).toContain('WHERE samples >= 5 OR value >= 10');
+    expect(sessionsRule.query.breach?.segment).toContain('WHERE value < 10');
+    expect(sessionsRule.query.breach?.segment).toContain('SORT value ASC');
+    expect(createRuleDataSchema.safeParse(sessionsRule).success).toBe(true);
+
+    const pageGroupedSessions = buildAlertRuleData({
+      templateId: 'traffic_drop',
+      serviceName: 'otel-shop',
+      metric: 'sessions',
+      groupBy: ['page'],
+    });
+    expect(pageGroupedSessions.query.base).not.toContain('traces-*.otel-*');
+    expect(pageGroupedSessions.query.base).toContain('browser.resource_timing');
+    expect(createRuleDataSchema.safeParse(pageGroupedSessions).success).toBe(true);
+
+    const pageLoadsRule = buildAlertRuleData({
+      templateId: 'traffic_drop',
+      serviceName: 'otel-shop',
+      metric: 'page_loads',
+      threshold: 20,
+      minSamples: 3,
+    });
+    expect(pageLoadsRule.query.base).toContain('FROM logs-*.otel-*,-logs-rum.replay.otel-*');
+    expect(pageLoadsRule.query.base).toContain('event_name == "browser.navigation_timing"');
+    expect(pageLoadsRule.query.base).toContain('WHERE samples >= 3 OR value >= 20');
+    expect(pageLoadsRule.query.breach?.segment).toContain('WHERE value < 20');
+    expect(createRuleDataSchema.safeParse(pageLoadsRule).success).toBe(true);
+
+    const pageContains = { pageContains: [{ value: 'checkout', exclude: false }] };
+    expect(
+      buildAlertRuleData({
+        templateId: 'traffic_drop',
+        serviceName: 'otel-shop',
+        metric: 'page_loads',
+        filters: pageContains,
+      }).query.base
+    ).toContain('TO_LOWER(attributes.url.full) LIKE "*checkout*"');
+    expect(
+      buildAlertRuleData({
+        templateId: 'traffic_drop',
+        serviceName: 'otel-shop',
+        metric: 'sessions',
+        filters: pageContains,
+      }).query.base
+    ).not.toContain('LIKE "*checkout*"');
+  });
+
+  it('builds mobile_crash_free_sessions excluding JS crashes per #64', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      environment: 'production',
+      osName: 'Android',
+      threshold: 0.995,
+      minSamples: 50,
+      groupBy: ['version'],
+    });
+    expect(rule.query.base).toContain('FROM traces-*.otel-*, logs-*.otel-*');
+    expect(rule.query.base).toContain('event_name IN ("app.crash", "crash")');
+    expect(rule.query.base).toContain('JavascriptException');
+    expect(rule.query.base).toContain('attributes.elastic.exception.source == "javascript"');
+    expect(rule.query.base).toContain('resource.attributes.os.name == "Android"');
+    expect(rule.query.base).toContain('1.0 - TO_DOUBLE(crashed_sessions) / samples');
+    expect(rule.query.breach?.segment).toContain('samples >= 50 AND value < 0.995');
+    expect(rule.query.breach?.segment).toContain('SORT value ASC');
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+  });
+
+  it('scopes mobile rules and their view to the selected release', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      release: '8.4.0',
+    });
+    expect(rule.query.base).toContain('service.version == "8.4.0"');
+    expect(rule.query.base).toContain('release=8.4.0');
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+  });
+
+  it('makes the view link absolute with the public base URL, for links in notifications', () => {
+    const rule = buildAlertRuleData(
+      { templateId: 'js_error_rate', serviceName: 'otel-shop' },
+      { spaceId: 'obs', publicBaseUrl: 'https://kibana.example.com/kbn' }
+    );
+    expect(rule.query.base).toContain(
+      '"https://kibana.example.com/kbn/s/obs/app/digital_experience/otel-shop?'
+    );
+    expect(rule.query.base).not.toContain('"/s/obs/app/digital_experience');
+  });
+
+  it('does not repeat the release or environment in the view link when also grouped by them', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      release: '8.4.0',
+      environment: 'production',
+      groupBy: ['version', 'environment'],
+    });
+    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain('environment=production');
+    expect(rule.query.base).not.toContain('"&release="');
+    expect(rule.query.base).not.toContain('"&environment="');
+
+    const unscoped = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      groupBy: ['version', 'environment'],
+    });
+    expect(unscoped.query.base).toContain('"&release=", REPLACE(');
+    expect(unscoped.query.base).toContain('"&environment=", REPLACE(');
+  });
+
+  it('builds mobile_freeze_rate for Android ANRs and iOS hangs per #67', () => {
+    const anrRule = buildAlertRuleData({
+      templateId: 'mobile_freeze_rate',
+      serviceName: 'shop-mobile',
+      freezeKind: 'anr',
+      groupBy: ['version'],
+    });
+    expect(anrRule.query.base).toContain('TO_STRING(attributes.elastic.error.kind) == "anr"');
+    expect(anrRule.query.base).toContain('attributes.elastic.error.user_perceived');
+    expect(anrRule.query.base).toContain('resource.attributes.os.name IN ("Android")');
+    expect(anrRule.query.breach?.segment).toContain('value > 0.0047');
+    expect(createRuleDataSchema.safeParse(anrRule).success).toBe(true);
+
+    const hangRule = buildAlertRuleData({
+      templateId: 'mobile_freeze_rate',
+      serviceName: 'shop-mobile',
+      freezeKind: 'hang',
+      threshold: 0.02,
+      minSamples: 30,
+      groupBy: ['page'],
+    });
+    expect(hangRule.query.base).toContain('TO_STRING(attributes.elastic.error.kind) == "hang"');
+    expect(hangRule.query.base).toContain('NOT (resource.attributes.os.name IN ("Android")');
+    expect(hangRule.query.base).toContain('attributes.app.screen.name');
+    expect(hangRule.query.breach?.segment).toContain('samples >= 30 AND value > 0.02');
+    expect(createRuleDataSchema.safeParse(hangRule).success).toBe(true);
+  });
+});
+
+describe('grouping cap, view links, tags, and escaping', () => {
+  it('caps maxGroups to [1, MAX_ALERT_GROUPS] and deduplicates groupBy in canonical order', () => {
+    const cappedHigh = buildAlertRuleData({
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      groupBy: ['environment', 'page', 'page', 'version'],
+      maxGroups: 999,
+    });
+    expect(cappedHigh.grouping?.fields).toEqual(['application', ...ALERT_GROUP_BY_FIELDS]);
+    expect(cappedHigh.query.breach?.segment).toContain(`LIMIT ${MAX_ALERT_GROUPS}`);
+
+    const cappedLow = buildAlertRuleData({
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      maxGroups: 0,
+    });
+    expect(cappedLow.query.breach?.segment).toContain('LIMIT 1');
+  });
+
+  it('builds space-aware Digital Experience view URLs for web, error, and mobile templates', () => {
+    expect(
+      buildAlertViewUrl(
+        { templateId: 'web_vital', serviceName: 'otel-shop', environment: 'production' },
+        { spaceId: 'obs' }
+      )
+    ).toBe('/s/obs/app/digital_experience/otel-shop?environment=production&source=otel');
+
+    expect(buildAlertViewUrl({ templateId: 'error_group_spike', serviceName: 'otel-shop' })).toBe(
+      '/app/digital_experience/otel-shop/errors?source=otel'
+    );
+
+    expect(
+      buildAlertViewUrl({
+        templateId: 'mobile_crash_free_sessions',
+        serviceName: 'shop-mobile',
+        osName: 'Android',
+      })
+    ).toBe('/app/digital_experience/shop-mobile?applicationType=mobile&osName=Android&source=otel');
+  });
+
+  it('keeps service names longer than a tag', () => {
+    const longService = 'a'.repeat(MAX_TAG_LENGTH + 1);
+    const rule = buildAlertRuleData({ templateId: 'web_vital', serviceName: longService });
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))?.serviceName).toBe(longService);
+  });
+
+  it('escapes quotes and backslashes in service names and error types', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'shop "v2" \\ prod',
+      errorType: 'Err"1',
+    });
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))).toMatchObject({
+      serviceName: 'shop "v2" \\ prod',
+      errorType: 'Err"1',
+    });
+  });
+
+  it('URL-encodes the environment and release group values it adds to the view link', () => {
+    const encoded = (column: string) =>
+      `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${column}, "%", "%25"), "&", "%26"), "#", "%23"), "\\\\+", "%2B"), "\\\\?", "%3F"), "=", "%3D"), " ", "%20")`;
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      groupBy: ['version', 'environment'],
+    });
+
+    expect(rule.query.base).toContain(`"&environment=", ${encoded('environment')}`);
+    expect(rule.query.base).toContain(`"&release=", ${encoded('version')}`);
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
+  });
+
+  it('includes up to 5 sample_sessions and time range params in every template query', () => {
+    for (const templateId of ALERT_TEMPLATE_IDS) {
+      const rule = buildAlertRuleData(sampleInputFor(templateId));
+      expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
+      expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 4)');
+      expect(rule.query.base).toContain('range_from = TO_STRING(?_tstart)');
+      expect(rule.query.base).toContain('range_to = TO_STRING(?_tend)');
+    }
+  });
+
+  it('builds group-scoped locator URLs and sample session/replay URLs', () => {
+    const baseViewUrl = buildAlertViewUrl(
+      {
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+        filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      },
+      { spaceId: 'obs' }
+    );
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'otel-shop',
+      templateId: 'web_vital',
+      baseViewUrl,
+      groupValues: { page: '/checkout', version: '2.1.0', environment: 'production' },
+      rangeFrom: '2026-12-07T12:00:00.000Z',
+      rangeTo: '2026-12-07T12:15:00.000Z',
+      spaceId: 'obs',
+    });
+    expect(groupUrl).toContain('/s/obs/app/digital_experience/otel-shop?');
+    expect(groupUrl).toContain('environment=production');
+    expect(groupUrl).toContain('rangeFrom=2026-12-07T12%3A00%3A00.000Z');
+    expect(groupUrl).toContain('rangeTo=2026-12-07T12%3A15%3A00.000Z');
+    expect(groupUrl).toContain('pageUrl');
+    expect(groupUrl).toContain('Chrome');
+
+    expect(
+      buildAlertSessionUrl({
+        serviceName: 'otel-shop',
+        sessionId: 'sess-123',
+        focusReplay: true,
+        spaceId: 'obs',
+      })
+    ).toBe('/s/obs/app/digital_experience/otel-shop/sessions/sess-123?focus=replay&source=otel');
+  });
+});
