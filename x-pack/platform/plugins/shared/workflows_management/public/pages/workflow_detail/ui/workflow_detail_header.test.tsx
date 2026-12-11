@@ -409,6 +409,16 @@ describe('WorkflowDetailHeader', () => {
     expect(getByTestId('saveWorkflowHeaderButton')).toBeDisabled();
   });
 
+  it('says there is nothing to save for a saved workflow without changes', async () => {
+    const { getByTestId, findByText } = renderWithProviders(
+      <WorkflowDetailHeader {...defaultProps} />
+    );
+
+    fireEvent.mouseOver(getByTestId('saveWorkflowHeaderButton'));
+
+    expect(await findByText('No changes to save')).toBeInTheDocument();
+  });
+
   it('shows unsaved changes when there are changes', () => {
     const { getByTestId } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />, {
       isValid: true,
@@ -707,6 +717,28 @@ describe('WorkflowDetailHeader', () => {
       expect(selectHasChanges(store.getState())).toBe(false);
       // ...but there is nothing saved to compare it with, so Save stays available.
       expect(await findByTestId('saveWorkflowHeaderButton')).not.toBeDisabled();
+    });
+
+    it('does not say there is nothing to save on the Save button it enabled', async () => {
+      mockUseParams.mockReturnValue({});
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canCreateWorkflow: true,
+      });
+      const { store, findByTestId, queryByText } = renderWithProviders(
+        <WorkflowDetailHeader {...defaultProps} />
+      );
+      act(() => {
+        store.dispatch(seedCreateYaml(remix));
+      });
+
+      fireEvent.mouseOver(await findByTestId('saveWorkflowHeaderButton'));
+      // The same hover shows "No changes to save" for a saved workflow without changes (above).
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+
+      expect(queryByText('No changes to save')).not.toBeInTheDocument();
     });
   });
 
