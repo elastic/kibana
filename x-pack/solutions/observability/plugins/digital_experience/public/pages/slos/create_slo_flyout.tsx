@@ -581,7 +581,7 @@ export function CreateSloFlyout({
                   <EuiToolTip
                     content={i18n.translate('xpack.digitalExperience.slos.flyout.editInEditorTip', {
                       defaultMessage:
-                        'Change the index, filter, time window and other settings in the SLO editor. It creates the SLO only, with no burn rate alert.',
+                        'Change the index, filter, time window and other settings in the SLO editor. Saving there also creates a burn rate alert with the default windows, whatever the switch here says.',
                     })}
                   >
                     <EuiButtonEmpty
