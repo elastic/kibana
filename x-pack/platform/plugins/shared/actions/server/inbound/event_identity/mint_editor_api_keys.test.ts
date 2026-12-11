@@ -197,6 +197,25 @@ describe('mintConnectorEventIdentity', () => {
     });
   });
 
+  test('rethrows the UIAM error when copying a Cloud API key fails on serverless', async () => {
+    const securityService = createSecurityService({ withUiam: true });
+    const cloudRequest = httpServerMock.createKibanaRequest({
+      headers: { authorization: 'ApiKey essu_cloud' },
+    });
+    const refusal = new Error('API key has been revoked');
+    securityService.authc.apiKeys.uiam!.grantOrClone.mockRejectedValue(refusal);
+
+    await expect(
+      mintConnectorEventIdentity({
+        request: cloudRequest,
+        securityService,
+        logger,
+        connectorId,
+      })
+    ).rejects.toBe(refusal);
+    expect(securityService.authc.apiKeys.cloneAsInternalUser).not.toHaveBeenCalled();
+  });
+
   test('rejects a Cloud API key outside serverless', async () => {
     const securityService = createSecurityService({ withUiam: false });
     securityService.authc.getCurrentUser.mockReturnValue({
