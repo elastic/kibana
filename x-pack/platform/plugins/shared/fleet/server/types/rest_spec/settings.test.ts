@@ -32,17 +32,17 @@ describe('PutSpaceSettingsRequestSchema', () => {
   );
 
   it.each([
-    ['test+Test', 'Namespace must be lowercase'],
-    ['Test', 'Namespace must be lowercase'],
-    ['test*', 'Namespace contains invalid characters'],
-    ['te st', 'Namespace contains invalid characters'],
-    ['test/', 'Namespace contains invalid characters'],
-    ['test,other', 'Namespace contains invalid characters'],
-    ['test:', 'Namespace contains invalid characters'],
-    ['test#', 'Namespace contains invalid characters'],
-    ['', 'Namespace is required'],
-    [' ', 'Namespace is required'],
-    ['a'.repeat(101), 'Namespace cannot be more than 100 bytes'],
+    ['test+Test', 'Invalid prefix: Namespace must be lowercase'],
+    ['Test', 'Invalid prefix: Namespace must be lowercase'],
+    ['test*', 'Invalid prefix: Namespace contains invalid characters'],
+    ['te st', 'Invalid prefix: Namespace contains invalid characters'],
+    ['test/', 'Invalid prefix: Namespace contains invalid characters'],
+    ['test,other', 'Invalid prefix: Namespace contains invalid characters'],
+    ['test:', 'Invalid prefix: Namespace contains invalid characters'],
+    ['test#', 'Invalid prefix: Namespace contains invalid characters'],
+    ['', 'Invalid prefix: Namespace is required'],
+    [' ', 'Invalid prefix: Namespace is required'],
+    ['a'.repeat(101), 'Invalid prefix: Namespace cannot be more than 100 bytes'],
   ])('should not accept the invalid prefix "%s"', (prefix, message) => {
     expect(() =>
       PutSpaceSettingsRequestSchema.body.validate({ allowed_namespace_prefixes: ['ok', prefix] })

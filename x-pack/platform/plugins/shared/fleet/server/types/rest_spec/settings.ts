@@ -233,7 +233,7 @@ export const PutSpaceSettingsRequestSchema = {
             // A prefix is the start of a namespace, so it must only contain characters allowed in one.
             const { valid, error } = isValidNamespace(v);
             if (!valid) {
-              return error;
+              return `Invalid prefix: ${error}`;
             }
           },
         }),
