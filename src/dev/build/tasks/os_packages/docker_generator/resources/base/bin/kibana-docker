@@ -511,6 +511,11 @@ kibana_vars=(
     serverless
 )
 
+# Set on pull request images only, so they load static assets from the PR CDN instead of the one the deployment provides
+if [[ -n "${KBN_CDN_URL_OVERRIDE:-}" ]]; then
+  export SERVER_CDN_URL="$KBN_CDN_URL_OVERRIDE"
+fi
+
 longopts=''
 for kibana_var in ${kibana_vars[*]}; do
     # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'
