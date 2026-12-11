@@ -7,6 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import { getOtelOverview } from './get_otel_overview';
 
 // A vital whose first `good` samples are good and the rest poor, none between the thresholds.
@@ -337,7 +338,12 @@ describe('getOtelOverview', () => {
     const NOW = Date.UTC(2026, 10, 20, 12);
     // A day that ended before the summaries' checkpoint.
     const PERIOD = { ...PARAMS, start: NOW - 2 * DAY, end: NOW - DAY };
-    const summaries = { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE };
+    const summaries = {
+      until: NOW - 2 * MINUTE,
+      lagThresholdMs: 5 * MINUTE,
+      from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+      summarizedFrom: null,
+    };
 
     // A summed vital whose `good` samples are good and the rest poor, `crossing` of its samples
     // from the sessions crossing the period's edges.

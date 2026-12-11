@@ -26,12 +26,15 @@ import { makeVisualizeEmbeddableFactory } from './embeddable/make_visualize_embe
 import { getVisualizationSavedObjectType, registerReadOnlyVisType } from './saved_objects';
 import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
+import { getLegacyPanelReplacementRegistry } from './legacy_panel_replacements/registry';
+import { getLegacyVisReplacementPanel } from './legacy_panel_replacements/get_replacement_panel';
 
 export class VisualizationsPlugin implements Plugin<
   VisualizationsServerSetup,
   VisualizationsServerStart
 > {
   private readonly logger: Logger;
+  private readonly legacyPanelReplacementRegistry = getLegacyPanelReplacementRegistry();
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -60,6 +63,9 @@ export class VisualizationsPlugin implements Plugin<
     plugins.embeddable.registerEmbeddableServerDefinition(VISUALIZE_EMBEDDABLE_TYPE, {
       title: 'Legacy visualization',
       getTransforms,
+      getReplacementPanel: getLegacyVisReplacementPanel(
+        this.legacyPanelReplacementRegistry.getLegacyPanelReplacement
+      ),
     });
 
     plugins.contentManagement.register({
@@ -73,7 +79,11 @@ export class VisualizationsPlugin implements Plugin<
       },
     });
 
-    return { registerReadOnlyVisType };
+    return {
+      registerReadOnlyVisType,
+      registerLegacyPanelReplacement:
+        this.legacyPanelReplacementRegistry.registerLegacyPanelReplacement,
+    };
   }
 
   public start(core: CoreStart) {

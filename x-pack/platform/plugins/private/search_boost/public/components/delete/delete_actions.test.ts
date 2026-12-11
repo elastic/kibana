@@ -55,7 +55,7 @@ describe('delete actions', () => {
   });
 
   describe('deleteRuleWithToasts', () => {
-    it('deletes the rule, shows a toast, and loads the lists again', async () => {
+    it('deletes the rule, shows a toast, and loads the lists and simulations again', async () => {
       const context = createContext();
 
       await deleteRuleWithToasts(context, 'catalog');
@@ -68,6 +68,9 @@ describe('delete actions', () => {
       );
       expect(context.queryClient.invalidateQueries).toHaveBeenCalledWith({
         queryKey: BOOST_QUERY_KEYS.lists,
+      });
+      expect(context.queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: BOOST_QUERY_KEYS.simulations,
       });
     });
 

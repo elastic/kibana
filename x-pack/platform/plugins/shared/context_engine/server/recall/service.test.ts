@@ -6,11 +6,22 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import { parse } from 'yaml';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import type { RecallRequest } from '@kbn/context-engine-common';
+import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
+  type RecallFormat,
+  type RecallJsonResponse,
+  type RecallRequest,
+  type RecallResponse,
+  type RecallYamlResponse,
+} from '@kbn/context-engine-common';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import { formatRecallResultsAsYaml } from './format';
 import type { RecallReranker } from './reranker';
 import { createRecallService, type RecallContext } from './service';
 
@@ -50,16 +61,32 @@ describe('createRecallService', () => {
   let rerank: jest.MockedFunction<RecallReranker['rerank']>;
   let getNow: jest.Mock<number, []>;
 
-  const recall = (overrides: Partial<RecallRequest> = {}, spaceId = SPACE_ID) =>
+  const createService = () =>
     createRecallService({
       sessionMemoryService: { search: searchSessionMemories },
       sessionEventsService: { search: searchSessionEvents },
       reranker: { rerank },
       getNow,
-    }).recall(
+    });
+
+  function recall(
+    overrides?: Omit<Partial<RecallRequest>, 'format'> & { format?: 'json' },
+    spaceId?: string
+  ): Promise<RecallJsonResponse>;
+  function recall(
+    overrides: Omit<Partial<RecallRequest>, 'format'> & { format: 'yaml' },
+    spaceId?: string
+  ): Promise<RecallYamlResponse>;
+  function recall(overrides: Partial<RecallRequest>, spaceId?: string): Promise<RecallResponse>;
+  function recall(
+    overrides: Partial<RecallRequest> = {},
+    spaceId = SPACE_ID
+  ): Promise<RecallResponse> {
+    return createService().recall(
       { aiIndexDataReadService: { search }, spaceId },
       { query: QUERY, user_id: USER_ID, include: ['ai_index:*'], ...overrides }
     );
+  }
 
   beforeEach(() => {
     search = jest.fn();
@@ -79,11 +106,25 @@ describe('createRecallService', () => {
       ['a blank query', { query: '   ' }, /query/],
       ['an empty include', { include: [] }, /include/],
       ['an invalid include entry', { include: ['ai_index:Bad'] }, /Bad/],
+      [
+        'a token_budget below the minimum',
+        { token_budget: MIN_RECALL_TOKEN_BUDGET - 1 },
+        /token_budget/,
+      ],
+      [
+        'a token_budget above the maximum',
+        { token_budget: MAX_RECALL_TOKEN_BUDGET + 1 },
+        /token_budget/,
+      ],
+      ['a fractional token_budget', { token_budget: 1500.5 }, /token_budget/],
+      ['a NaN token_budget', { token_budget: Number.NaN }, /token_budget/],
+      ['an infinite token_budget', { token_budget: Infinity }, /token_budget/],
     ])('rejects %s without searching', async (_label, overrides, pattern) => {
       await expect(recall(overrides)).rejects.toThrow(pattern);
       expect(search).not.toHaveBeenCalled();
       expect(searchSessionMemories).not.toHaveBeenCalled();
       expect(searchSessionEvents).not.toHaveBeenCalled();
+      expect(rerank).not.toHaveBeenCalled();
     });
 
     it('rejects a blank spaceId without searching', async () => {
@@ -93,6 +134,7 @@ describe('createRecallService', () => {
       expect(search).not.toHaveBeenCalled();
       expect(searchSessionMemories).not.toHaveBeenCalled();
       expect(searchSessionEvents).not.toHaveBeenCalled();
+      expect(rerank).not.toHaveBeenCalled();
     });
   });
 
@@ -453,5 +495,222 @@ describe('createRecallService', () => {
 
       await expect(recall({ include: allStores })).resolves.toMatchObject({ took_ms: 350 });
     });
+  });
+
+  describe('token budget', () => {
+    const sizedAiIndexResult = (id: string, tokens: number): AiIndexSearchResult => {
+      const shellLength = JSON.stringify({ id, source: 'ai_index:ops', content: '' }).length;
+      return {
+        id,
+        aiIndexId: 'ops',
+        content: 'x'.repeat(tokens * 4 - shellLength),
+      };
+    };
+
+    it('defaults to DEFAULT_RECALL_TOKEN_BUDGET when token_budget is omitted', async () => {
+      expect(DEFAULT_RECALL_TOKEN_BUDGET).toBe(6000);
+      search.mockResolvedValue([
+        sizedAiIndexResult('ki-1', 2000),
+        sizedAiIndexResult('ki-2', 2000),
+        sizedAiIndexResult('ki-3', 2000),
+        sizedAiIndexResult('ki-4', 20),
+      ]);
+      const rankedIds = ['ki-3', 'ki-1', 'ki-2', 'ki-4'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { results } = await recall();
+
+      expect(results.map(({ id }) => id)).toEqual(['ki-3', 'ki-1', 'ki-2']);
+    });
+
+    it('applies an explicit token_budget after reranking the full candidate pool', async () => {
+      search.mockResolvedValue([
+        sizedAiIndexResult('ki-1', 400),
+        sizedAiIndexResult('ki-2', 400),
+        sizedAiIndexResult('ki-3', 400),
+        sizedAiIndexResult('ki-4', 400),
+      ]);
+      const rankedIds = ['ki-4', 'ki-2', 'ki-1', 'ki-3'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { results } = await recall({ token_budget: 1000 });
+
+      expect(rerank).toHaveBeenCalledTimes(1);
+      expect(rerank.mock.calls[0][0].candidates.map(({ id }) => id)).toEqual([
+        'ki-1',
+        'ki-2',
+        'ki-3',
+        'ki-4',
+      ]);
+      expect(results.map(({ id }) => id)).toEqual(['ki-4', 'ki-2']);
+    });
+
+    it('returns the top-ranked result even when it alone exceeds token_budget', async () => {
+      search.mockResolvedValue([sizedAiIndexResult('ki-1', 1200), sizedAiIndexResult('ki-2', 50)]);
+
+      const { results } = await recall({ token_budget: MIN_RECALL_TOKEN_BUDGET });
+
+      expect(results.map(({ id }) => id)).toEqual(['ki-1']);
+    });
+  });
+
+  describe('response format', () => {
+    const context = (): RecallContext => ({
+      aiIndexDataReadService: { search },
+      spaceId: SPACE_ID,
+    });
+
+    it('defaults to json and accepts explicit json format', async () => {
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: 'Deployments require a change ticket' },
+      ]);
+      const service = createService();
+
+      const defaultResponse: RecallJsonResponse = await service.recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['ai_index:*'],
+      });
+      const explicitJsonResponse: RecallJsonResponse = await service.recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['ai_index:*'],
+        format: 'json',
+      });
+
+      expect(defaultResponse.results).toEqual([
+        { id: 'ki-1', source: 'ai_index:ops', content: 'Deployments require a change ticket' },
+      ]);
+      expect(explicitJsonResponse).toEqual(defaultResponse);
+    });
+
+    it('renders results as YAML with took_ms when format is yaml', async () => {
+      search.mockResolvedValue([
+        {
+          id: 'ki-1',
+          aiIndexId: 'ops',
+          date: '2026-11-20T10:00:00.000Z',
+          content: 'Deployments require a change ticket',
+          attributes: { service: 'checkout' },
+        },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory({ attributes: { incident: 'INC-4211' } })]);
+      searchSessionEvents.mockResolvedValue([sessionEvent()]);
+      getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(1_175);
+
+      const response: RecallYamlResponse = await createService().recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['session_events', 'session_memory', 'ai_index:*'],
+        format: 'yaml',
+      });
+
+      const expectedResults = [
+        {
+          id: 'ki-1',
+          source: 'ai_index:ops',
+          date: '2026-11-20T10:00:00.000Z',
+          content: 'Deployments require a change ticket',
+          attributes: { service: 'checkout' },
+        },
+        {
+          id: 'memory-1',
+          session_id: 'session-1',
+          source: 'session_memory',
+          date: '2026-11-21T10:00:00.000Z',
+          content: 'The checklist lives in the runbook',
+          attributes: { incident: 'INC-4211' },
+        },
+        {
+          id: 'event-1',
+          session_id: 'session-1',
+          source: 'session_events',
+          date: '2026-11-21T09:55:00.000Z',
+          role: 'user',
+          content: 'Where is the deployment checklist?',
+        },
+      ] as const;
+
+      expect(response).toEqual({
+        context: formatRecallResultsAsYaml(expectedResults),
+        took_ms: 175,
+      });
+      expect(parse(response.context)).toEqual({ results: expectedResults });
+    });
+
+    it('returns an empty YAML results list when nothing matches and clamps took_ms to zero', async () => {
+      getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(950);
+
+      const response: RecallYamlResponse = await createService().recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['ai_index:*'],
+        format: 'yaml',
+      });
+
+      expect(response).toEqual({ context: 'results: []\n', took_ms: 0 });
+    });
+
+    it('packs token_budget against the requested format', async () => {
+      const escapedBlock = [
+        '```json',
+        ...Array.from(
+          { length: 24 },
+          (_, index) =>
+            `{"idx":${index},"path":"C:\\\\app\\\\svc\\\\config","note":"check \\"pool\\" limit"}`
+        ),
+        '```',
+      ].join('\n');
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: escapedBlock },
+        { id: 'ki-2', aiIndexId: 'ops', content: escapedBlock },
+      ]);
+      const service = createService();
+
+      const jsonResponse = await service.recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['ai_index:*'],
+        token_budget: 1100,
+        format: 'json',
+      });
+      const yamlResponse = await service.recall(context(), {
+        query: QUERY,
+        user_id: USER_ID,
+        include: ['ai_index:*'],
+        token_budget: 1100,
+        format: 'yaml',
+      });
+
+      expect(jsonResponse.results.map(({ id }) => id)).toEqual(['ki-1']);
+      expect(parse(yamlResponse.context).results.map(({ id }: { id: string }) => id)).toEqual([
+        'ki-1',
+        'ki-2',
+      ]);
+    });
+
+    it.each<RecallFormat>(['json', 'yaml'])(
+      'supports dynamic RecallFormat overload for %s',
+      async (format) => {
+        search.mockResolvedValue([{ id: 'ki-1', aiIndexId: 'ops', content: 'Match' }]);
+
+        const response: RecallResponse = await createService().recall(context(), {
+          query: QUERY,
+          user_id: USER_ID,
+          include: ['ai_index:*'],
+          format,
+        });
+
+        if (format === 'yaml') {
+          expect('context' in response).toBe(true);
+        } else {
+          expect('results' in response).toBe(true);
+        }
+      }
+    );
   });
 });

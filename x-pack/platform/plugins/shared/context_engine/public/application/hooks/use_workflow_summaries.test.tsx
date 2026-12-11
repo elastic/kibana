@@ -52,7 +52,7 @@ describe('useWorkflowSummaries', () => {
 
     expect(mockMgetWorkflows).toHaveBeenCalledWith({
       ids: ['wf-1'],
-      source: ['id', 'name', 'enabled', 'definition'],
+      source: ['id', 'name', 'enabled', 'managed', 'definition'],
     });
     expect(result.current.summaries.get('wf-1')).toEqual({
       id: 'wf-1',
@@ -71,7 +71,7 @@ describe('useWorkflowSummaries', () => {
     expect(mockMgetWorkflows).toHaveBeenCalledTimes(1);
     expect(mockMgetWorkflows).toHaveBeenCalledWith({
       ids: ['wf-1', 'wf-2'],
-      source: ['id', 'name', 'enabled', 'definition'],
+      source: ['id', 'name', 'enabled', 'managed', 'definition'],
     });
   });
 

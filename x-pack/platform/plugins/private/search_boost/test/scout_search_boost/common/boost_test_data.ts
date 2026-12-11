@@ -7,6 +7,25 @@
 
 import type { EsClient } from '@kbn/scout';
 
+/** Deletes the rules, then the profiles, since Elasticsearch keeps a profile that rules use. */
+export const deleteBoostItems = async (
+  esClient: EsClient,
+  { rules = [], profiles = [] }: { rules?: string[]; profiles?: string[] }
+) => {
+  for (const name of rules) {
+    await esClient.transport.request(
+      { method: 'DELETE', path: `/_boost/rule/${encodeURIComponent(name)}` },
+      { ignore: [404] }
+    );
+  }
+  for (const name of profiles) {
+    await esClient.transport.request(
+      { method: 'DELETE', path: `/_boost/profile/${encodeURIComponent(name)}` },
+      { ignore: [404] }
+    );
+  }
+};
+
 /**
  * The profiles, rules, indices, and data stream a suite tests with. Every name starts with the
  * suite's namespace, so suites sharing a server don't delete each other's data.
@@ -37,7 +56,6 @@ export const getBoostTestData = (namespace: string) => {
       type: 'indices',
       min_boost: 1,
       max_boost: 2,
-      availability: 'base',
       prewarm: true,
       pinned: false,
     },
@@ -77,19 +95,10 @@ export const getBoostTestData = (namespace: string) => {
   const indices = [productsIndex, reviewsIndex, hiddenIndex, priorityIndex];
 
   const remove = async (esClient: EsClient) => {
-    // Elasticsearch rejects deleting a profile that rules still use.
-    for (const name of Object.keys(rules)) {
-      await esClient.transport.request(
-        { method: 'DELETE', path: `/_boost/rule/${name}` },
-        { ignore: [404] }
-      );
-    }
-    for (const name of Object.keys(profiles)) {
-      await esClient.transport.request(
-        { method: 'DELETE', path: `/_boost/profile/${name}` },
-        { ignore: [404] }
-      );
-    }
+    await deleteBoostItems(esClient, {
+      rules: Object.keys(rules),
+      profiles: Object.keys(profiles),
+    });
     for (const name of [dataStream, deletableDataStream]) {
       await esClient.indices.deleteDataStream({ name }, { ignore: [404] });
     }
