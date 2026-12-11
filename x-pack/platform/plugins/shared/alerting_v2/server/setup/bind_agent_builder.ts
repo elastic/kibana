@@ -6,7 +6,7 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { OnSetup, OnStart, PluginSetup } from '@kbn/core-di';
+import { OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
 import { ALERTING_V2_ENABLED_SETTING_ID } from '@kbn/alerting-v2-constants';
 import type { Container, ContainerModuleLoadOptions } from 'inversify';
@@ -30,9 +30,18 @@ import {
   type LoggerServiceContract,
 } from '../lib/services/logger_service/logger_service';
 import { UiSettingsClientToken } from '../lib/services/settings_service/tokens';
-import type { AlertingServerSetupDependencies } from '../types';
+import type { AlertingServerSetupDependencies, AlertingServerStartDependencies } from '../types';
 
 type AgentBuilderSetup = NonNullable<AlertingServerSetupDependencies['agentBuilder']>;
+type ChangeHistoryInsightsStart = NonNullable<
+  AlertingServerStartDependencies['changeHistoryInsights']
+>;
+
+/** The optional `changeHistoryInsights` plugin start contract is unbound when the plugin is disabled. */
+const optionalChangeHistoryInsights = {
+  serviceIdentifier: PluginStart<ChangeHistoryInsightsStart>('changeHistoryInsights'),
+  optional: true,
+} as const;
 
 /**
  * Returns the Agent Builder setup contract, or `undefined` when the optional
@@ -58,12 +67,17 @@ function getAgentBuilder(container: Container): AgentBuilderSetup | undefined {
  */
 export function bindAgentBuilder({ bind }: ContainerModuleLoadOptions) {
   bind(AttachmentTypeToken).toResolvedValue(
-    (loggerService: LoggerServiceContract, injection) =>
+    (
+      loggerService: LoggerServiceContract,
+      injection,
+      changeHistoryInsights: ChangeHistoryInsightsStart | undefined
+    ) =>
       createRuleAttachmentType({
         logger: loggerService.forSubsystem('agentBuilder'),
         getRulesClient: (context) => resolveRequestScoped(injection, context.request, RulesClient),
+        changeHistoryInsights,
       }) as AttachmentTypeDefinition,
-    [LoggerServiceToken, CoreStart('injection')]
+    [LoggerServiceToken, CoreStart('injection'), optionalChangeHistoryInsights]
   );
   bind(AttachmentTypeToken).toResolvedValue(
     (loggerService: LoggerServiceContract, injection) =>
@@ -75,7 +89,11 @@ export function bindAgentBuilder({ bind }: ContainerModuleLoadOptions) {
     [LoggerServiceToken, CoreStart('injection')]
   );
   bind(AttachmentTypeToken).toResolvedValue(
-    (loggerService: LoggerServiceContract, injection) =>
+    (
+      loggerService: LoggerServiceContract,
+      injection,
+      changeHistoryInsights: ChangeHistoryInsightsStart | undefined
+    ) =>
       createAlertAttachmentType({
         logger: loggerService.forSubsystem('agentBuilder'),
         getEpisodesClient: (context) =>
@@ -83,8 +101,9 @@ export function bindAgentBuilder({ bind }: ContainerModuleLoadOptions) {
         getRulesClient: (context) => resolveRequestScoped(injection, context.request, RulesClient),
         getPrivilegeChecker: (context) =>
           resolveRequestScoped(injection, context.request, PrivilegeChecker),
+        changeHistoryInsights,
       }) as AttachmentTypeDefinition,
-    [LoggerServiceToken, CoreStart('injection')]
+    [LoggerServiceToken, CoreStart('injection'), optionalChangeHistoryInsights]
   );
 
   bind(OnSetup).toConstantValue((container) => {

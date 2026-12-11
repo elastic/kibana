@@ -19,11 +19,16 @@ import {
   type AlertEpisode,
   type AlertAttachmentData,
 } from '@kbn/alerting-v2-schemas';
+import { ToolType } from '@kbn/agent-builder-common';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import type { ObjectInsightsResponse } from '@kbn/change-history-insights-plugin/server';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import { ALERTING_V2_INSIGHTS_PROVIDER_ID } from '../../../common/rule_changes_history_constants';
 import type { EpisodesClient } from '../../lib/episodes_client';
 import type { RulesClient } from '../../lib/rules_client';
 import type { PrivilegeChecker } from '../../lib/services/privilege_checker/privilege_checker';
 import { getRuleToolId } from '../tools/get_rule';
+import { getRuleChangeHistoryInsightsToolId } from '../tools/get_rule_change_history_insights';
 import { getRuleEventsToolId } from '../tools/get_rule_events';
 import { refreshAlertToolId } from '../tools/refresh_alert';
 import { createAlertAttachmentType } from './alert_attachment_type';
@@ -486,6 +491,54 @@ describe('createAlertAttachmentType', () => {
           id: getRuleEventsToolId('attach-1'),
           description: expect.stringContaining('ep-1'),
         })
+      );
+    });
+
+    it('does not mention change history insights without the plugin', async () => {
+      const value = await formatValue(baseEpisodeData);
+      expect(value).not.toContain(getRuleChangeHistoryInsightsToolId('attach-1'));
+    });
+
+    it('exposes a rule change history insights tool bound to the alert rule when the plugin is available', async () => {
+      const insightsResponse = { versions: [] } as unknown as ObjectInsightsResponse;
+      const getObjectInsights = jest.fn().mockResolvedValue(insightsResponse);
+      definition = createAlertAttachmentType({
+        logger: loggerService,
+        getEpisodesClient: () => ({ get: getEpisode }) as unknown as EpisodesClient,
+        getRulesClient: () => ({ getRule }) as unknown as RulesClient,
+        getPrivilegeChecker: () => createPrivilegeCheckerMock(true),
+        changeHistoryInsights: { getObjectInsights },
+      });
+
+      const formatted = await definition.format(buildAttachment(baseEpisodeData), {
+        request: {} as KibanaRequest,
+        spaceId: 'default',
+      });
+      const tools = await formatted.getBoundedTools!();
+      expect(tools.map(({ id }) => id)).toEqual([
+        refreshAlertToolId('attach-1'),
+        getRuleToolId('attach-1'),
+        getRuleEventsToolId('attach-1'),
+        getRuleChangeHistoryInsightsToolId('attach-1'),
+      ]);
+
+      const insightsTool = tools[3];
+      if (insightsTool.type !== ToolType.builtin) {
+        throw new Error('expected a builtin tool');
+      }
+      const context = agentBuilderMocks.tools.createHandlerContext();
+      const result = await insightsTool.handler({}, context);
+      expect(getObjectInsights).toHaveBeenCalledWith(context.request, {
+        providerId: ALERTING_V2_INSIGHTS_PROVIDER_ID,
+        objectId: 'rule-1',
+        limit: undefined,
+      });
+      expect(result).toEqual({
+        results: [{ type: ToolResultType.other, data: insightsResponse }],
+      });
+
+      expect(await formatValue(baseEpisodeData)).toContain(
+        `Use the ${getRuleChangeHistoryInsightsToolId('attach-1')} tool`
       );
     });
   });

@@ -736,6 +736,9 @@ export const ALERTING_LOG_CODES = {
   AGENT_BUILDER_EPISODE_GET_RULE_EVENTS_FAILED: 'AGENT_BUILDER_EPISODE_GET_RULE_EVENTS_FAILED',
   /** `get_rule_events` existence lookup (`get`) failed; tool returns an error result. */
   AGENT_BUILDER_EPISODE_LOOKUP_FAILED: 'AGENT_BUILDER_EPISODE_LOOKUP_FAILED',
+  /** `get_rule_change_history_insights` failed; tool returns an error result. */
+  AGENT_BUILDER_GET_RULE_CHANGE_HISTORY_INSIGHTS_FAILED:
+    'AGENT_BUILDER_GET_RULE_CHANGE_HISTORY_INSIGHTS_FAILED',
   /** Alert attachment resolve failed; returns undefined. */
   AGENT_BUILDER_EPISODE_RESOLVE_FAILED: 'AGENT_BUILDER_EPISODE_RESOLVE_FAILED',
   /** Alert attachment isStale check failed; returns false. */

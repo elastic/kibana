@@ -221,6 +221,40 @@ describe('bindAgentBuilder', () => {
       );
     });
 
+    it('omits change history insights from rule and alert attachments when the plugin is unavailable', () => {
+      bindAgentBuilderPlugin();
+
+      runOnStart();
+
+      expect(createRuleAttachmentTypeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ changeHistoryInsights: undefined })
+      );
+      expect(createAlertAttachmentTypeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ changeHistoryInsights: undefined })
+      );
+    });
+
+    it('passes the change history insights start contract to rule and alert attachments', () => {
+      bindAgentBuilderPlugin();
+      const changeHistoryInsights = { getObjectInsights: jest.fn() };
+      container
+        .bind(
+          PluginStart<NonNullable<AlertingServerStartDependencies['changeHistoryInsights']>>(
+            'changeHistoryInsights'
+          )
+        )
+        .toConstantValue(changeHistoryInsights);
+
+      runOnStart();
+
+      expect(createRuleAttachmentTypeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ changeHistoryInsights })
+      );
+      expect(createAlertAttachmentTypeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ changeHistoryInsights })
+      );
+    });
+
     it('wires skill workflow helpers to the workflows management API', async () => {
       bindAgentBuilderPlugin();
       runOnStart();
