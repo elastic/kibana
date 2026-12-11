@@ -19,7 +19,8 @@ import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEY_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
-import { JourneySankey } from './journey_sankey';
+import { FlowChart } from '../../components/flow_charts';
+import { toFlowChart } from './journey_flow';
 import { JourneyTransitionsTable } from './journey_transitions_table';
 import { useJourney } from './use_journey';
 
@@ -159,7 +160,29 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             </>
           )}
           <EuiSpacer size="m" />
-          {journey && <JourneySankey journey={journey} />}
+          {journey && (
+            <FlowChart
+              {...toFlowChart(journey)}
+              columnLabels={Array.from({ length: journey.depth + 1 }, (_, step) =>
+                step === 0
+                  ? i18n.translate('xpack.digitalExperience.journeys.startColumn', {
+                      defaultMessage: 'Start',
+                    })
+                  : i18n.translate('xpack.digitalExperience.journeys.stepColumn', {
+                      defaultMessage: 'Step {step}',
+                      values: { step },
+                    })
+              )}
+              formatValue={formatNumber}
+              formatPercent={formatPercent}
+              showMiniMap
+              aria-label={i18n.translate('xpack.digitalExperience.journeys.sankeyLabel', {
+                defaultMessage: 'Pages users view after {page}',
+                values: { page: journey.startPage },
+              })}
+              data-test-subj="digitalExperienceJourneySankey"
+            />
+          )}
           <EuiSpacer size="m" />
           {journey && <JourneyTransitionsTable journey={journey} />}
         </EuiPanel>

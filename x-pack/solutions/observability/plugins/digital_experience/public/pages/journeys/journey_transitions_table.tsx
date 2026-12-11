@@ -10,7 +10,7 @@ import { EuiBasicTable, EuiCode, type EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { JourneyNode, JourneyResult } from '../../../common/journey';
 import { useFormatters } from '../../hooks/use_formatters';
-import { journeyNodeLabel } from './journey_sankey';
+import { journeyNodeLabel } from './journey_flow';
 
 interface Transition {
   id: string;
