@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
+import { BasicPrettyPrinter, esql, type ESQLAstExpression } from '@elastic/esql';
 import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
@@ -17,6 +17,7 @@ import {
   MOBILE_SDK_NAMES,
   OS_NAME,
   OTEL_SCOPE_NAME,
+  OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
@@ -132,10 +133,14 @@ const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
 
 export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
-/** `mobileSessionEvents` with its source index, so a companion can keep only log signals. */
+/** `mobileSessionEvents` with its source index, so only log signals count as reports. */
 export const mobileSessionEventsWithIndex = sessionEventsOf(MOBILE_SESSION_CONDITION, undefined, [
   '_index',
 ]);
+
+/** A row from the OTel logs data stream or one of its concrete backing indices. */
+export const isOtelLogIndex = (): ESQLAstExpression =>
+  esql.exp`_index LIKE ${OTEL_LOGS_INDEX} OR _index LIKE ${`.ds-${OTEL_LOGS_INDEX}`}`;
 
 const {
   errorKind: ERROR_KIND,
@@ -228,7 +233,7 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
   maxRows = ESQL_MAX_ROWS
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${mobileSessionEvents('rebuild_from', 'changed_to')}
+${mobileSessionEventsWithIndex('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
 | EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
@@ -243,8 +248,12 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
        ${SEEN_EVALS.join(',\n       ')}
-| EVAL is_anr = error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
-       is_hang = error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
+| EVAL is_anr = (${BasicPrettyPrinter.expression(isOtelLogIndex())}) AND error_kind == ${escapeStringValue(
+    FREEZE_KINDS.anr
+  )},
+       is_hang = (${BasicPrettyPrinter.expression(isOtelLogIndex())}) AND error_kind == ${escapeStringValue(
+         FREEZE_KINDS.hang
+       )}
 | EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
        hang_duration_ms = TO_DOUBLE(${ERROR_DURATION}),
        hang_threshold_ms = TO_LONG(${ERROR_THRESHOLD}),

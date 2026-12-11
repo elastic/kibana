@@ -337,9 +337,10 @@ apiTest.describe(
     const getFreezes = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
-      query: Record<string, string>
+      query: Record<string, string>,
+      serviceName = SUMMARIES_APP
     ) => {
-      const response = await apiClient.get(mobileFreezesPath(SUMMARIES_APP, query), {
+      const response = await apiClient.get(mobileFreezesPath(serviceName, query), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         responseType: 'json',
       });
@@ -801,6 +802,14 @@ apiTest.describe(
           SUMMARIES_FILTERS_APP
         );
         expect(freezes.crashGroups).toStrictEqual([]);
+
+        const overviewFreezes = await getFreezes(
+          apiClient,
+          cookieHeader,
+          query,
+          SUMMARIES_FILTERS_APP
+        );
+        expect(overviewFreezes.totals).toStrictEqual({ anr: 0, hang: 0 });
       }
     );
 
