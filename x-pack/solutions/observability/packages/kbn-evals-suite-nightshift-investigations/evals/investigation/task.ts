@@ -357,8 +357,11 @@ export const runInvestigation = async (
     if (!conversation) throw new Error('Investigation conversation has no persisted rounds');
     // The timeout's missing-conversation error stood only until a round could be read: the rounds
     // now say whether the agent failed, ended without a conclusion, or finished. The snapshot that
-    // error came from predates the deadline, and the round's verdict can land after it, so they are
-    // read against a fresh one. An investigation running again is still past its deadline.
+    // error came from predates the deadline, so recovery re-reads it. Nightshift investigations stay
+    // in progress while their workflow runs (#308851), and with findings_recorder off the conclusion
+    // comes from the round's final reply that recovery already read. The useful catch is when
+    // InProgressResolver swallows a failed workflow lookup and reports finished while the run is
+    // still going: seeing in_progress again keeps the run a timeout past its deadline.
     if (output.execution_error?.startsWith(MISSING_CONVERSATION_ERROR_PREFIX)) {
       investigation = await rereadInvestigation(fetch, investigation);
       output.structured_report = toInvestigationReport(investigation);

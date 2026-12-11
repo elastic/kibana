@@ -503,7 +503,7 @@ describe('recovery after a timeout on a finished investigation whose conversatio
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(0)
       .mockReturnValue(INVESTIGATION_TIMEOUT_MS + 60_000);
-  /** A pending proposal ends `in_progress` before the round records its verdict. */
+  /** A snapshot that reads as finished before any verdict is recorded on it. */
   const noVerdictYet = investigation({
     id: 'recovered',
     metadata: { status: 'open', summary: 'Timeouts rose.' },
