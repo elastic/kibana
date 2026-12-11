@@ -73,6 +73,34 @@ apiTest.describe('Public feature settings validation', { tag: [...INFERENCE_LOCA
     expect(response.body.attributes.errors[0]).toContain('not_a_feature');
   });
 
+  apiTest('rejects a feature with no endpoints', async ({ apiClient }) => {
+    const response = await apiClient.put(spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH), {
+      headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
+      body: JSON.stringify({ features: [{ feature_id: 'agent_builder', endpoints: [] }] }),
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body).toMatchObject({ message: 'Invalid inference settings' });
+    expect(response.body.attributes.errors).toStrictEqual([
+      'Feature "agent_builder" must have at least one endpoint',
+    ]);
+  });
+
+  apiTest('rejects an empty endpoint list on the single feature route', async ({ apiClient }) => {
+    const response = await apiClient.put(
+      spacePath(SPACE_ID, publicFeatureSettingPath('agent_builder')),
+      {
+        headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
+        body: JSON.stringify({ endpoints: [] }),
+      }
+    );
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.attributes.errors).toStrictEqual([
+      'Feature "agent_builder" must have at least one endpoint',
+    ]);
+  });
+
   apiTest('rejects a document that lists the same saved feature twice', async ({ apiClient }) => {
     const seedResponse = await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
       headers: { ...COMMON_HEADERS, ...cookieHeader },
