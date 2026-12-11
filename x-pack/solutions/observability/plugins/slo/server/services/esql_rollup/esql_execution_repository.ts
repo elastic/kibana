@@ -188,7 +188,8 @@ export class EsqlExecutionRepository {
       await this.deps.soClient.update<EsqlExecutionProgress>(
         SO_SLO_ESQL_EXECUTION_TYPE,
         getEsqlExecutionId(sloId, revision),
-        pickProgress(progress)
+        pickProgress(progress),
+        { refresh: false }
       );
     } catch (err) {
       if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
@@ -235,7 +236,7 @@ export const createEsqlExecutionRepository = ({
   coreStart: CoreStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
   logger: Logger;
-  granting?: { request: KibanaRequest; canEncrypt: boolean };
+  granting?: Dependencies['granting'];
 }): EsqlExecutionRepository =>
   new EsqlExecutionRepository({
     apiKeys: coreStart.security.authc.apiKeys,

@@ -105,12 +105,17 @@ describe('EsqlExecutionRepository', () => {
 
       await repository.updateProgress('slo-id', 1, progress);
 
-      expect(soClient.update).toHaveBeenCalledWith(TYPE, 'slo-id-1', {
-        checkpoint: '2026-12-11T00:01:00.000Z',
-        lastAttemptAt: '2026-12-11T00:02:00.000Z',
-        lastSuccessAt: '2026-12-11T00:02:00.000Z',
-        lastError: null,
-      });
+      expect(soClient.update).toHaveBeenCalledWith(
+        TYPE,
+        'slo-id-1',
+        {
+          checkpoint: '2026-12-11T00:01:00.000Z',
+          lastAttemptAt: '2026-12-11T00:02:00.000Z',
+          lastSuccessAt: '2026-12-11T00:02:00.000Z',
+          lastError: null,
+        },
+        { refresh: false }
+      );
     });
 
     it('truncates an error longer than the schema limit', async () => {
@@ -118,9 +123,12 @@ describe('EsqlExecutionRepository', () => {
 
       await repository.updateProgress('slo-id', 1, { lastError: 'x'.repeat(10001) });
 
-      expect(soClient.update).toHaveBeenCalledWith(TYPE, 'slo-id-1', {
-        lastError: 'x'.repeat(10000),
-      });
+      expect(soClient.update).toHaveBeenCalledWith(
+        TYPE,
+        'slo-id-1',
+        { lastError: 'x'.repeat(10000) },
+        { refresh: false }
+      );
     });
 
     it('ignores a document deleted meanwhile', async () => {

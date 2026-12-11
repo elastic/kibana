@@ -25,7 +25,7 @@ export const isTimeSeriesQuery = (query: string): boolean =>
 // field names such as `labels.app-name` are not valid unquoted ES|QL identifiers
 const quoteIdentifier = (name: string): string => `\`${name.replaceAll('`', '``')}\``;
 
-const getGroupByFields = (groupBy: SLODefinition['groupBy']): string[] =>
+export const getGroupByFields = (groupBy: SLODefinition['groupBy']): string[] =>
   [groupBy].flat().filter((field) => !!field && field !== ALL_VALUE);
 
 /** Builds the ES|QL query producing one row per (bucket, instance) with the SLI numerator and denominator. */

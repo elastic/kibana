@@ -199,7 +199,6 @@ describe('EsqlRollupTask', () => {
       for (const sloId of ['slo-aaaa', 'slo-bbbb', 'slo-cccc']) {
         const [progress] = progressOf(sloId);
         expect(progress).toEqual({
-          checkpoint: '2026-12-11T11:59:00.000Z',
           lastAttemptAt: expect.any(String),
           lastSuccessAt: progress.lastAttemptAt,
           lastError: null,
@@ -289,7 +288,6 @@ describe('EsqlRollupTask', () => {
         expect.objectContaining({ lastSuccessAt: expect.any(String), lastError: null }),
       ]);
       expect(loggingSystemMock.collect(loggingSystem).warn).toEqual([
-        ['ES|QL rollup of SLO [slo-aaaa] failed: conflict'],
         ['Failed to record the ES|QL rollup attempt of SLO [slo-aaaa]: conflict'],
       ]);
     });

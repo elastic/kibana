@@ -15,6 +15,7 @@ import {
   buildEsqlRollupQuery,
   ESQL_ROLLUP_ROW_LIMIT,
   getEsqlRollupBucketSizeInSeconds,
+  getGroupByFields,
   isTimeSeriesQuery,
 } from './build_esql_rollup_query';
 import type { EsqlExecutionRepository } from './esql_execution_repository';
@@ -49,9 +50,6 @@ export interface EsqlRollupResult {
 }
 
 const floorTo = (value: number, step: number): number => Math.floor(value / step) * step;
-
-const getGroupByFields = (slo: EsqlSLODefinition): string[] =>
-  [slo.groupBy].flat().filter((field) => !!field && field !== ALL_VALUE);
 
 /** Computes the time range to roll up: from the checkpoint (or the start of the backfill) to the last final bucket. */
 export const computeEsqlRollupWindow = (
@@ -98,7 +96,7 @@ export const toEsqlRollupDocs = (
   persistBefore: number
 ): Array<{ id: string; doc: EsqlRollupDoc }> => {
   const columnIndex = new Map(result.columns.map(({ name }, index) => [name, index]));
-  const groupFields = getGroupByFields(slo);
+  const groupFields = getGroupByFields(slo.groupBy);
   const timesliceTarget =
     slo.budgetingMethod === 'timeslices' ? slo.objective.timesliceTarget : undefined;
 
