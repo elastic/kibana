@@ -2668,24 +2668,47 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /x-pack/platform/packages/shared/response-ops/rule_params/metric_threshold                               @elastic/nightshift-sre-agent-team
 /x-pack/platform/packages/shared/response-ops/rule_params/slo_burn_rate                                  @elastic/nightshift-sre-agent-team
 
-# Connectors auth
-## Client credentials with jwt
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_client_credentials_private_key_jwt.ts @elastic/response-ops @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_client_credentials_private_key_jwt.test.ts @elastic/response-ops @elastic/workchat-eng
-x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_client_credentials_private_key_jwt_strategy.ts @elastic/response-ops @elastic/workchat-eng
-x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_client_credentials_private_key_jwt_strategy.test.ts @elastic/response-ops @elastic/workchat-eng
-x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion.ts @elastic/response-ops @elastic/workchat-eng
-x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion.test.ts @elastic/response-ops @elastic/workchat-eng
+# Spec-based connector auth
+# Shared export lists and new auth types need no default reviewer. Add a team rule for each new type.
+src/platform/packages/shared/kbn-connector-specs/src/all_auth_types.ts
+src/platform/packages/shared/kbn-connector-specs/server.ts
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/**
 
-## API key query
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query.ts @elastic/response-ops @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query.test.ts @elastic/response-ops @elastic/workchat-eng
+## Built-in platform auth
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_header.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/bearer.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/crt.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/none.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authorization_code.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/pfx.* @elastic/response-ops
+
+## Workchat auth
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credential_helpers* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_crypto_helpers* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/azure_shared_key* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_client_credentials_private_key_jwt* @elastic/workchat-eng
+x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_client_credentials_private_key_jwt_strategy* @elastic/workchat-eng
+x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion* @elastic/workchat-eng
+
+## Workflows auth
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_header_with_tls* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credentials* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_header_token* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_token* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_with_tls* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_password* @elastic/workflows-eng
 
 ## EARS
 x-pack/platform/plugins/shared/actions/server/lib/ears @elastic/workchat-eng
-x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/ears_strategy.ts @elastic/workchat-eng @elastic/response-ops
-x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/ears_strategy.test.ts @elastic/workchat-eng @elastic/response-ops
-src/platform/packages/shared/kbn-connector-specs/src/auth_types/ears.ts @elastic/workchat-eng
+x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/ears_strategy* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/ears.* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authz_code_and_ears_helpers* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/ears_experimental_utils.ts @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/ears_experimental_utils.test.ts @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/generate_secrets_schema_from_spec.ts @elastic/workchat-eng @elastic/response-ops
@@ -2701,6 +2724,7 @@ x-pack/platform/plugins/shared/actions/server/inbound/ @elastic/workflows-eng @e
 x-pack/platform/plugins/shared/connector_events_bridge/ @elastic/workflows-eng
 
 ## Relay
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/relay.* @elastic/nightshift
 x-pack/platform/plugins/shared/actions/server/lib/relay @elastic/nightshift
 
 
