@@ -208,6 +208,18 @@ describe('CustomTimeRangePanel', () => {
         })
       );
     });
+
+    it('keeps Apply as the only submit button, so Enter in a field applies the range', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m' });
+      openCustomPanel();
+
+      const form = screen.getByTestId<HTMLFormElement>('dateRangePickerCustomRangeForm');
+      const submitButtons = Array.from(form.elements).filter(
+        (element) => element instanceof HTMLButtonElement && element.type === 'submit'
+      );
+
+      expect(submitButtons).toEqual([screen.getByTestId('dateRangePickerCustomRangeApplyButton')]);
+    });
   });
 
   describe('validation', () => {
