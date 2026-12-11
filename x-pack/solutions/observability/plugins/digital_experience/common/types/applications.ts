@@ -31,6 +31,7 @@ export const APPLICATION_TAB_IDS = [
   'errors',
   'network',
   'click_map',
+  'funnels',
   'reports',
   'crashes',
 ] as const;
@@ -44,6 +45,7 @@ export const WEB_APPLICATION_TAB_IDS = [
   'errors',
   'network',
   'click_map',
+  'funnels',
   'reports',
 ] as const satisfies readonly ApplicationTabId[];
 

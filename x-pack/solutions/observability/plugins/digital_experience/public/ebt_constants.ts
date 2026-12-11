@@ -216,6 +216,14 @@ export const CLICK_MAP_EBT_ELEMENTS = {
   GROUP_BY_PICKER: 'clickMapGroupByPicker',
 } as const;
 
+export const FUNNEL_EBT_ELEMENTS = {
+  RETRY: 'funnelRetry',
+  ADD_STEP: 'funnelAddStep',
+  REMOVE_STEP: 'funnelRemoveStep',
+  RESET_STEPS: 'funnelResetSteps',
+  DROPPED_SESSION: 'funnelDroppedSession',
+} as const;
+
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',

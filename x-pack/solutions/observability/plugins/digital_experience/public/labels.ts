@@ -155,6 +155,9 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
   click_map: i18n.translate('xpack.digitalExperience.application.tabs.clickMap', {
     defaultMessage: 'Click map',
   }),
+  funnels: i18n.translate('xpack.digitalExperience.application.tabs.funnels', {
+    defaultMessage: 'Funnels',
+  }),
   reports: i18n.translate('xpack.digitalExperience.application.tabs.reports', {
     defaultMessage: 'Reports',
   }),
