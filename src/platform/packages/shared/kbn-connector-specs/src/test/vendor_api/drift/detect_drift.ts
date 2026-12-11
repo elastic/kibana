@@ -1014,6 +1014,7 @@ const mergeFieldUse = (
       aliased: Set<string>;
       values: Set<string>;
       occurrences: Set<string>;
+      conditions: Set<string>;
     }
   > = {};
   for (const byOperation of uses) {
@@ -1027,6 +1028,7 @@ const mergeFieldUse = (
         aliased: new Set(),
         values: new Set(),
         occurrences: new Set(),
+        conditions: new Set(),
       });
       use.read.forEach((field) => entry.read.add(field));
       use.copied.forEach((field) => entry.copied.add(field));
@@ -1036,11 +1038,12 @@ const mergeFieldUse = (
       use.aliased?.forEach((field) => entry.aliased.add(field));
       use.values?.forEach((field) => entry.values.add(field));
       use.occurrences?.forEach((field) => entry.occurrences.add(field));
+      use.conditions?.forEach((field) => entry.conditions.add(field));
     }
   }
   return Object.fromEntries(
     Object.entries(merged).map(
-      ([key, { read, copied, returned, sent, selected, aliased, values, occurrences }]) => [
+      ([key, { read, copied, returned, sent, selected, aliased, values, occurrences, conditions }]) => [
         key,
         {
           read: [...read].sort(),
@@ -1051,6 +1054,7 @@ const mergeFieldUse = (
           ...(aliased.size > 0 ? { aliased: [...aliased].sort() } : {}),
           ...(values.size > 0 ? { values: [...values].sort() } : {}),
           ...(occurrences.size > 0 ? { occurrences: [...occurrences].sort() } : {}),
+          ...(conditions.size > 0 ? { conditions: [...conditions].sort() } : {}),
         },
       ]
     )
@@ -1123,7 +1127,8 @@ const describeAction = ({
             current,
             { method, path: opPath },
             fields,
-            fieldUse[`${source} ${operation}`]?.aliased
+            fieldUse[`${source} ${operation}`]?.aliased,
+            fieldUse[`${source} ${operation}`]?.conditions
           ).map(({ field, changes }) => ({ operation, field, changes }))
         : [];
     }

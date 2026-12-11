@@ -570,6 +570,8 @@ describe('recordActions with a GraphQL spec', () => {
       selected: ['items', 'items/id', 'name'],
       values: ['ids/items=1'],
       occurrences: ['(ids)', 'items()', 'items/id()', 'name()'],
+      // No fragments, so no field is under a type condition
+      conditions: ['items/id=', 'items=', 'name='],
     });
     expect(recording.fieldUse?.archiveItem['api MUTATION archiveItem']).toEqual({
       read: [],
@@ -578,6 +580,7 @@ describe('recordActions with a GraphQL spec', () => {
       sent: ['itemId', 'options', 'options/reason'],
       selected: ['id', 'name'],
       occurrences: ['(itemId,options)', 'id()', 'name()'],
+      conditions: ['id=', 'name='],
     });
   });
 });

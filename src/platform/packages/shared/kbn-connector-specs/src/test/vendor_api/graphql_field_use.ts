@@ -92,26 +92,48 @@ const recordArgument = (
   }
 };
 
+interface SelectedField {
+  readonly field: FieldNode;
+  /** The type condition of the innermost fragment the field is under, if any. */
+  readonly condition?: string;
+}
+
 // The fields a selection set selects, through inline fragments and fragment spreads, at the
-// root of the operation as anywhere below it.
-const fieldsOf = (
+// root of the operation as anywhere below it, with the type condition each is under.
+const selectedFieldsOf = (
   selectionSet: SelectionSetNode | undefined,
   fragments: ReadonlyMap<string, FragmentDefinitionNode>,
+  condition?: string,
   visited: ReadonlySet<string> = new Set()
-): FieldNode[] =>
-  (selectionSet?.selections ?? []).flatMap((selection) => {
+): SelectedField[] =>
+  (selectionSet?.selections ?? []).flatMap((selection): SelectedField[] => {
     if (selection.kind === Kind.FIELD) {
-      return [selection];
+      return [{ field: selection, ...(condition === undefined ? {} : { condition }) }];
     }
     if (selection.kind === Kind.INLINE_FRAGMENT) {
-      return fieldsOf(selection.selectionSet, fragments, visited);
+      return selectedFieldsOf(
+        selection.selectionSet,
+        fragments,
+        selection.typeCondition?.name.value ?? condition,
+        visited
+      );
     }
     const name = selection.name.value;
     const fragment = fragments.get(name);
     return fragment && !visited.has(name)
-      ? fieldsOf(fragment.selectionSet, fragments, new Set([...visited, name]))
+      ? selectedFieldsOf(
+          fragment.selectionSet,
+          fragments,
+          fragment.typeCondition.name.value,
+          new Set([...visited, name])
+        )
       : [];
   });
+
+const fieldsOf = (
+  selectionSet: SelectionSetNode | undefined,
+  fragments: ReadonlyMap<string, FragmentDefinitionNode>
+): FieldNode[] => selectedFieldsOf(selectionSet, fragments).map(({ field }) => field);
 
 const argumentNamesOf = (selection: FieldNode): string =>
   [...new Set((selection.arguments ?? []).map(({ name }) => name.value))].sort().join(',');
@@ -135,7 +157,7 @@ const recordSelection = (
   responsePath: string
 ): void => {
   const { fragments, variables, use } = context;
-  for (const selection of fieldsOf(selectionSet, fragments)) {
+  for (const { field: selection, condition } of selectedFieldsOf(selectionSet, fragments)) {
     const name = selection.name.value;
     if (name.startsWith('__')) {
       continue;
@@ -144,6 +166,7 @@ const recordSelection = (
     const fieldPath = path ? `${path}/${name}` : name;
     const keyPath = responsePath ? `${responsePath}/${key}` : key;
     use.selected.add(fieldPath);
+    use.conditions.add(`${fieldPath}=${condition ?? ''}`);
     if (key !== name) {
       use.aliased.add(`${keyPath}=${name}`);
     }
