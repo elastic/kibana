@@ -596,7 +596,7 @@ export class ActionsPlugin implements Plugin<
         actionsConfigUtils,
         plugins.cloud
       ),
-      getCredential: this.getCredentialHelper(actionsConfigUtils),
+      getCredential: this.getCredentialHelper(actionsConfigUtils, plugins.cloud),
       getConnectorJwtSigner: (connectorId: string, { jwtType }: ConnectorSigningKey) =>
         createConnectorJwtSigner({
           getEncryptedSavedObjectsClient: async () => {
@@ -1364,9 +1364,13 @@ export class ActionsPlugin implements Plugin<
     };
   };
 
-  private getCredentialHelper = (actionsConfigUtils: ActionsConfigurationUtilities) => {
+  private getCredentialHelper = (
+    actionsConfigUtils: ActionsConfigurationUtilities,
+    cloud?: CloudSetup
+  ) => {
     return getCredentialWithAuth({
       authTypeRegistry: this.authTypeRegistry!,
+      cloud,
       configurationUtilities: actionsConfigUtils,
       logger: this.logger,
     });

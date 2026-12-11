@@ -123,7 +123,7 @@ export const AwsLambdaConnector: ConnectorSpec = {
   },
 
   auth: {
-    types: ['aws_credentials'],
+    types: ['aws_credentials', 'aws_identity_federation'],
   },
 
   schema: lazySchema(() =>

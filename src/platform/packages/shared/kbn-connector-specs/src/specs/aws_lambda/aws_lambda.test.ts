@@ -41,7 +41,10 @@ describe('AwsLambdaConnector', () => {
       expect(AwsLambdaConnector.metadata.id).toBe('.aws_lambda');
       expect(AwsLambdaConnector.metadata.displayName).toBe('AWS Lambda');
       expect(AwsLambdaConnector.metadata.supportedFeatureIds).toContain('workflows');
-      expect(AwsLambdaConnector.auth?.types).toEqual(['aws_credentials']);
+      expect(AwsLambdaConnector.auth?.types).toEqual([
+        'aws_credentials',
+        'aws_identity_federation',
+      ]);
     });
   });
 

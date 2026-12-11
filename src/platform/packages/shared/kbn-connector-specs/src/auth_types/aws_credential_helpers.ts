@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { calculateAWSA4Signature, sha256Hash } from './aws_crypto_helpers';
 
 const EMPTY_BODY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -204,4 +205,141 @@ export async function signRequest(
   }
 
   return result;
+}
+
+/** Request config accepted by the SigV4 interceptor. */
+export interface AwsSigningRequestConfig {
+  /** Overrides the signing name parsed from the hostname (e.g. bedrock-runtime signs as bedrock). */
+  awsSigningName?: string;
+}
+
+/** Credentials the SigV4 interceptor signs with. `sessionToken` is set for temporary (STS) credentials. */
+export interface AwsSigningCredentials {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+}
+
+const SECURITY_TOKEN_HEADER = 'x-amz-security-token';
+
+/**
+ * Adds a request interceptor that signs every outgoing request to *.amazonaws.com with
+ * AWS Signature V4. Non-AWS URLs pass through unsigned. `getCredentials` runs on every
+ * signed request so callers backed by short-lived credentials can refresh them.
+ */
+export function installAwsSigV4Interceptor(
+  axiosInstance: AxiosInstance,
+  getCredentials: () => Promise<AwsSigningCredentials>
+): void {
+  axiosInstance.interceptors.request.use(
+    async (
+      config: InternalAxiosRequestConfig & AwsSigningRequestConfig
+    ): Promise<InternalAxiosRequestConfig> => {
+      const requestUrl = config.url;
+      if (!requestUrl) {
+        return config;
+      }
+
+      // Resolve full URL (handles relative URLs with baseURL)
+      const fullUrl =
+        config.baseURL && !requestUrl.startsWith('http')
+          ? new URL(requestUrl, config.baseURL)
+          : new URL(requestUrl);
+
+      const awsInfo = parseAwsHost(fullUrl.hostname);
+      if (!awsInfo) {
+        return config;
+      }
+
+      const method = (config.method || 'GET').toUpperCase();
+      // `fullUrl.pathname` may already contain `%XX` escapes from the
+      // action's own `encodeURIComponent` calls, but never escapes
+      // `! ' ( ) *` (e.g. a "logs-*" index pattern) — fix those up here so
+      // the same rule applies to the path as to the query string below.
+      const path = escapeSigV4ReservedChars(fullUrl.pathname);
+      const queryParams: Record<string, string> = {};
+      fullUrl.searchParams.forEach((value, key) => {
+        queryParams[key] = value;
+      });
+
+      // `config.params` is merged into `config.url` by axios's own
+      // dispatchRequest/buildURL step, which runs *after* request
+      // interceptors — so at this point it's still a separate, unserialized
+      // object rather than part of `fullUrl.searchParams` above. Fold it in
+      // here (dropping null/undefined the same way axios's own params
+      // serializer does) so it gets included in the signature.
+      if (config.params && typeof config.params === 'object') {
+        for (const [key, value] of Object.entries(config.params as Record<string, unknown>)) {
+          if (value === undefined || value === null) {
+            continue;
+          }
+          queryParams[key] = String(value);
+        }
+      }
+
+      const body =
+        typeof config.data === 'string'
+          ? config.data
+          : config.data != null
+            ? JSON.stringify(config.data)
+            : undefined;
+
+      // Collect existing headers for signing
+      const existingHeaders: Record<string, string> = {};
+      if (config.headers) {
+        for (const [key, value] of Object.entries(config.headers.toJSON())) {
+          if (typeof value === 'string') {
+            existingHeaders[key] = value;
+          }
+        }
+      }
+
+      const { accessKeyId, secretAccessKey, sessionToken } = await getCredentials();
+      if (sessionToken) {
+        // Temporary credentials carry a session token that AWS requires both sent and signed.
+        existingHeaders[SECURITY_TOKEN_HEADER] = sessionToken;
+        config.headers.set(SECURITY_TOKEN_HEADER, sessionToken);
+      }
+
+      const sigV4Headers = await signRequest(
+        method,
+        fullUrl.hostname,
+        path,
+        queryParams,
+        accessKeyId,
+        secretAccessKey,
+        awsInfo.region,
+        config.awsSigningName ?? awsInfo.service,
+        existingHeaders,
+        body
+      );
+
+      // Apply signed headers to the request
+      for (const [key, value] of Object.entries(sigV4Headers)) {
+        config.headers.set(key, value);
+      }
+
+      // Bake the exact query string we just signed into `config.url` (by
+      // plain string concatenation, not the `URL.search` setter, which
+      // would re-run its own percent-encoding pass) and drop
+      // `config.params`. Axios's default params serializer un-escapes
+      // `:`, `$`, `,`, and turns spaces into `+` after encodeURIComponent —
+      // if left in place, it would send a *differently*-encoded query
+      // string than the one covered by the signature above, and AWS
+      // rejects any mismatch with a generic access-denied error.
+      const canonicalQuerystring = buildCanonicalQueryString(queryParams);
+      config.url = `${fullUrl.origin}${path}${
+        canonicalQuerystring ? `?${canonicalQuerystring}` : ''
+      }`;
+      config.params = undefined;
+
+      // Send the exact body we just signed. Axios's default
+      // transformRequest also runs after interceptors and, under a JSON
+      // Content-Type, trims a JSON string and JSON-quotes any other string.
+      config.data = body;
+      config.transformRequest = [];
+
+      return config;
+    }
+  );
 }

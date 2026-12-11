@@ -145,12 +145,23 @@ export interface EarsGetTokenOpts {
   scope?: string;
 }
 
+/**
+ * Temporary AWS credentials for an IAM role, obtained by exchanging the Elastic workload
+ * identity token at AWS STS. The token string returned is the JSON-serialized credential set.
+ */
+export interface AwsIdentityFederationGetTokenOpts {
+  authType: 'aws_identity_federation';
+  roleArn: string;
+  externalId?: string;
+}
+
 export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
   | BasicLoginHeaderTokenGetTokenOpts
-  | EarsGetTokenOpts;
+  | EarsGetTokenOpts
+  | AwsIdentityFederationGetTokenOpts;
 
 export interface AuthContext {
   getCustomHostSettings: (url: string) => CustomHostSettings | undefined;
