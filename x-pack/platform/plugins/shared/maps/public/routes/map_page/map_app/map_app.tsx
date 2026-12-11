@@ -40,6 +40,7 @@ import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
 import { getManagedContentBadge } from '@kbn/managed-content-badge';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import {
   getData,
   getExecutionContextService,
@@ -70,7 +71,6 @@ import {
   unsavedChangesWarning,
 } from '../saved_map';
 import { waitUntilTimeLayersLoad$ } from './wait_until_time_layers_load';
-import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { MapAttributes } from '../../../../server';
 
 const styles = {
