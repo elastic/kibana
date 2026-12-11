@@ -17,12 +17,12 @@ import { isOutdatedKibanaVersion } from '../../packages/kibana_version_check';
 
 import type { ArchiveAsset } from './install';
 import {
-  KibanaSavedObjectTypeMapping,
   createSavedObjectKibanaAsset,
   installManagedIndexPattern,
   isKibanaAssetType,
   toAssetReference,
 } from './install';
+import { KibanaSavedObjectTypeMapping } from './saved_object_type_mapping';
 import { getSpaceAwareSaveobjectsClients } from './saved_objects';
 
 interface InstallKibanaAssetsWithStreamingArgs {
