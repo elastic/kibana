@@ -163,6 +163,31 @@ describe('hero session', () => {
     expect(logs('exception').length).toBeGreaterThanOrEqual(2);
   });
 
+  it('annotates its replay at the rage click burst, the failed payment and the successful one', () => {
+    const annotations = hero
+      .filter(
+        (doc) =>
+          eventName(doc) === 'elastic.replay.event' &&
+          attribute(doc, 'elastic.replay.event.type') === 8
+      )
+      .sort(byTime)
+      .map((doc) => {
+        const body = 'body' in doc ? doc.body?.text : undefined;
+        return { time: Number(doc['@timestamp']), data: JSON.parse(String(body)).data };
+      });
+    expect(annotations.map(({ data }) => data)).toEqual([
+      { type: 'timelineMarker', text: 'Rage click on Pay now' },
+      { type: 'caption', text: expect.stringMatching(/^Payment API returned 5\d\d$/) },
+      { type: 'caption', text: null },
+      { type: 'timelineMarker', text: 'Payment succeeded' },
+    ]);
+    const [burst, failure, , success] = annotations.map(({ time }) => time);
+    const rageClick = logs('elastic.frustration.rage_click')[0];
+    expect(burst).toBeLessThanOrEqual(Number(rageClick['@timestamp']));
+    expect(failure).toBeGreaterThanOrEqual(burst);
+    expect(success).toBeGreaterThan(failure);
+  });
+
   it('keeps the other sessions as they were', () => {
     const others = (documents: EdotBrowserDocument[]) =>
       documents.filter((doc) => attribute(doc, 'session.id') !== HERO_SESSION_ID);

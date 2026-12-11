@@ -454,6 +454,48 @@ describe('edotBrowser.replaySession', () => {
     });
   });
 
+  describe('annotations', () => {
+    it('writes the annotations of the recorder as rrweb annotation events in the segment recording at their time', () => {
+      const session = simulate(3, { pageViews: 3, health: 'healthy' });
+      const [document] = session.documents;
+      const time = Math.floor((document.start + document.end) / 2);
+      const segments = reassemble(
+        replay(session, {
+          annotations: [
+            { time, data: { type: 'timelineMarker', text: 'Rage click on Pay now' } },
+            { time: time + 1, data: { type: 'caption', text: 'Payment API returned 502' } },
+          ],
+        })
+      );
+
+      const annotated = segments.flatMap(({ events }) =>
+        events.filter(({ eventType }) => eventType === RRWEB_EVENT_TYPE.Annotation)
+      );
+
+      expect(annotated.map(({ event }) => event?.data)).toEqual([
+        { type: 'timelineMarker', text: 'Rage click on Pay now' },
+        { type: 'caption', text: 'Payment API returned 502' },
+      ]);
+      expect(annotated.map(({ event }) => event?.type)).toEqual([8, 8]);
+      expect(annotated[0].event?.timestamp).toBe(time);
+    });
+
+    it('leaves out an annotation that falls outside every recorded segment', () => {
+      const session = simulate(3, { pageViews: 2, health: 'healthy' });
+      const segments = reassemble(
+        replay(session, {
+          annotations: [{ time: 1, data: { type: 'timelineMarker', text: 'too early' } }],
+        })
+      );
+
+      expect(
+        segments.flatMap(({ events }) =>
+          events.filter(({ eventType }) => eventType === RRWEB_EVENT_TYPE.Annotation)
+        )
+      ).toEqual([]);
+    });
+  });
+
   describe('edge cases', () => {
     it('loses a chunk of the first FullSnapshot of one segment, which has a later one to carry on from', () => {
       const session = simulate(6, { pageViews: 5 });

@@ -52,6 +52,7 @@ export type {
 export type {
   EdotBrowserReplayOptions,
   EdotBrowserReplayVisit,
+  ReplayAnnotation,
   ReplaySize,
 } from './replay/edot_browser_replay';
 

@@ -13,6 +13,8 @@ import {
   type EdotBrowserDocument,
   type EdotBrowserEvent,
   type EdotBrowserPage,
+  type EdotBrowserSessionDocument,
+  type ReplayAnnotation,
   type EdotBrowserScriptedPage,
   type EdotBrowserSite,
   type EdotBrowserUser,
@@ -162,6 +164,79 @@ export const HERO_SCRIPT: readonly EdotBrowserScriptedPage[] = [
   },
 ];
 
+const PAYMENT_PATH = '/checkout/payment';
+const PAYMENT_ENDPOINT_SUFFIX = '/api/payment';
+/** How long the caption about the failed payment stays over the recording. */
+const PAYMENT_CAPTION_DURATION_MS = 5_000;
+
+/**
+ * What the recorder flags in the hero's replay, for the demo of in-session annotations: a timeline
+ * marker on the rage click burst on Pay now, a caption at the failed payment request and a marker
+ * on the payment that goes through. The times come from what the session did, so they stay on the
+ * story whatever the run's date: the burst is the first click of the repeated ones, the failed
+ * request is the first payment answered with a 5xx, the success the last click on the page.
+ */
+export const getHeroAnnotations = (
+  documents: readonly EdotBrowserSessionDocument[],
+  events: readonly EdotBrowserEvent[]
+): ReplayAnnotation[] => {
+  const payment = documents.find(({ path }) => path === PAYMENT_PATH);
+  if (!payment) {
+    return [];
+  }
+  const clickTimes = [...payment.clickTimes].sort((a, b) => a - b);
+  const repeated = new Set(payment.repeatedClickTimes ?? []);
+  const firstRepeated = clickTimes.findIndex((time) => repeated.has(time));
+  const burstStart = firstRepeated > 0 ? clickTimes[firstRepeated - 1] : undefined;
+  const succeededAt = clickTimes[clickTimes.length - 1];
+  const failedRequest = events
+    .flatMap((event) => event.serialize())
+    .flatMap((doc) =>
+      'name' in doc &&
+      String(doc.attributes?.['url.full']).endsWith(PAYMENT_ENDPOINT_SUFFIX) &&
+      Number(doc.attributes?.['http.response.status_code']) >= 500
+        ? [
+            {
+              time: Number(doc['@timestamp']),
+              status: Number(doc.attributes?.['http.response.status_code']),
+            },
+          ]
+        : []
+    )
+    .sort((a, b) => a.time - b.time)[0];
+
+  return [
+    ...(burstStart === undefined
+      ? []
+      : [
+          {
+            time: burstStart,
+            data: { type: 'timelineMarker', text: 'Rage click on Pay now' },
+          } satisfies ReplayAnnotation,
+        ]),
+    ...(failedRequest === undefined
+      ? []
+      : [
+          {
+            time: failedRequest.time,
+            data: { type: 'caption', text: `Payment API returned ${failedRequest.status}` },
+          } satisfies ReplayAnnotation,
+          {
+            time: failedRequest.time + PAYMENT_CAPTION_DURATION_MS,
+            data: { type: 'caption', text: null },
+          } satisfies ReplayAnnotation,
+        ]),
+    ...(succeededAt === undefined || succeededAt === burstStart
+      ? []
+      : [
+          {
+            time: succeededAt,
+            data: { type: 'timelineMarker', text: 'Payment succeeded' },
+          } satisfies ReplayAnnotation,
+        ]),
+  ];
+};
+
 export const getHeroApp = (apps: readonly DigitalExperienceApp[]): DigitalExperienceApp => {
   const app = apps.find(({ serviceName }) => serviceName === HERO_SERVICE_NAME);
   if (!app) {
@@ -225,6 +300,7 @@ export const buildHeroEvents = (
     trigger: 'sampled',
     size: opts.replaySize,
     random: createSeededRandom(`hero-session:${HERO_SESSION_ID}:replay`),
+    annotations: getHeroAnnotations(documents, events),
   });
   return [...events, ...replay];
 };

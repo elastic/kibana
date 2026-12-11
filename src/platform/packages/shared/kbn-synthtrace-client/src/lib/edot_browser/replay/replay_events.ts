@@ -21,6 +21,7 @@ export const RRWEB_EVENT_TYPE = {
   IncrementalSnapshot: 3,
   Meta: 4,
   Plugin: 6,
+  Annotation: 8,
 } as const;
 
 // rrweb's `IncrementalSource` and `MouseInteractions`
@@ -229,6 +230,20 @@ const getPageSnapshot = (page: ReplayPageName, targetBytes: number): PageSnapsho
   return snapshot;
 };
 
+/**
+ * What the recorder's `addAnnotation` writes: a `timelineMarker` flags a moment on the replay's
+ * timeline, a `caption` shows its text over the recording until a caption with no text clears it.
+ */
+export type ReplayAnnotationData =
+  | { type: 'timelineMarker'; text: string }
+  | { type: 'caption'; text: string | null };
+
+/** An annotation at a point of the session, in epoch milliseconds. */
+export interface ReplayAnnotation {
+  time: number;
+  data: ReplayAnnotationData;
+}
+
 export interface ReplaySegmentPlan {
   page: ReplayPageName;
   /** Address of the page, which the Meta event carries. */
@@ -251,6 +266,8 @@ export interface ReplaySegmentPlan {
   /** Where the clicks of `clickTimes` landed, for the ones that the session knows it for. */
   clickPoints?: ReadonlyArray<{ time: number; x: number; y: number }>;
   exceptionTimes?: readonly number[];
+  /** Annotations the recorder adds, which fall within the segment. */
+  annotations?: readonly ReplayAnnotation[];
 }
 
 // The recorder's default `checkoutIntervalMs`
@@ -289,7 +306,8 @@ type Slot =
       point?: { x: number; y: number };
     }
   | { time: number; kind: 'checkout' }
-  | { time: number; kind: 'exception' };
+  | { time: number; kind: 'exception' }
+  | { time: number; kind: 'annotation'; data: ReplayAnnotationData };
 
 const INCREMENTAL_WEIGHTS: ReadonlyArray<readonly [Slot['kind'], number]> = [
   ['mousemove', 50],
@@ -320,6 +338,7 @@ export const buildSegmentEvents = ({
   repeatedClickTimes = [],
   clickPoints = [],
   exceptionTimes = [],
+  annotations = [],
 }: ReplaySegmentPlan): ReplayRrwebEvent[] => {
   const profile = SIZE_PROFILES[size];
   const [minBytes, maxBytes] = profile.snapshotBytes;
@@ -357,6 +376,9 @@ export const buildSegmentEvents = ({
       point: clickPoints.find((point) => point.time === time),
     })),
     ...exceptionTimes.map((time): Slot => ({ time: inRange(time), kind: 'exception' })),
+    ...annotations.map(
+      ({ time, data }): Slot => ({ time: inRange(time), kind: 'annotation', data })
+    ),
   ];
   for (let time = start + checkoutIntervalMs; time < end; time += checkoutIntervalMs) {
     slots.push({ time, kind: 'checkout' });
@@ -487,6 +509,17 @@ export const buildSegmentEvents = ({
             height: Math.max(viewport.height - Math.floor(between(random, 0, 120)), 200),
           })
         );
+        break;
+      case 'annotation':
+        events.push({
+          type: RRWEB_EVENT_TYPE.Annotation,
+          timestamp: time,
+          json: JSON.stringify({
+            type: RRWEB_EVENT_TYPE.Annotation,
+            data: slot.data,
+            timestamp: time,
+          }),
+        });
         break;
       case 'exception':
         // The console recording plugin of rrweb

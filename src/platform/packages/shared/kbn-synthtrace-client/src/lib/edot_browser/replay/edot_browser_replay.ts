@@ -12,6 +12,7 @@ import type { EdotBrowserClient } from '../edot_browser_client';
 import type { EdotBrowserEvent, EdotBrowserSessionDocument } from '../edot_browser_session';
 import {
   buildSegmentEvents,
+  type ReplayAnnotation,
   packEventJson,
   REPLAY_SIZES,
   RRWEB_EVENT_TYPE,
@@ -20,7 +21,7 @@ import {
 } from './replay_events';
 import type { ReplayPageName } from './replay_page_snapshots';
 
-export { REPLAY_SIZES, type ReplaySize };
+export { REPLAY_SIZES, type ReplayAnnotation, type ReplaySize };
 
 /** `replay.maxChunkBytes` of EDOT Browser: the largest body of a record, in bytes. */
 export const DEFAULT_MAX_CHUNK_BYTES = 262_144;
@@ -75,6 +76,11 @@ export interface EdotBrowserReplayOptions {
    * would have no FullSnapshot to play from, as when a window opens in the middle of a session.
    */
   notBefore?: number;
+  /**
+   * Annotations the recorder adds with `addAnnotation`. Each is written into the segment that was
+   * recording at its time, and left out when none was.
+   */
+  annotations?: readonly ReplayAnnotation[];
 }
 
 /** A shape of page for each path, so pages of the same kind look the same in every session. */
@@ -195,6 +201,7 @@ export const replaySession = ({
   missingChunk = false,
   startsAfterFirstPage = false,
   notBefore = -Infinity,
+  annotations = [],
 }: EdotBrowserReplayOptions): EdotBrowserEvent[] => {
   const segments = planSegments(visits, trigger, startsAfterFirstPage).filter(
     ({ start }) => start >= notBefore
@@ -227,6 +234,7 @@ export const replaySession = ({
       repeatedClickTimes: document.repeatedClickTimes?.filter((time) => time > start),
       clickPoints: document.clickPoints?.filter(({ time }) => time > start),
       exceptionTimes: document.exceptionTimes.filter((time) => time >= start),
+      annotations: annotations.filter(({ time }) => time > start && time <= end),
       // A chunk can only go missing from an event that was split
       minSnapshotBytes: isBroken ? maxChunkBytes * 2.5 : 0,
       checkoutAt: isBroken ? start + Math.floor((end - start) / 2) : undefined,
