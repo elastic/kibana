@@ -15,6 +15,8 @@ The Gmail connector connects to the Gmail API. It can search and read mail.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call the write actions *Send message* and *Reply message*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions). Both actions require OAuth 2.0 authorization code authentication. They aren't available with Quick Connect OAuth 2.0.
+
 ## Create connectors in {{kib}} [define-gmail-ui]
 
 You can create a Gmail connector in **{{stack-manage-app}} > {{connectors-ui}}** or when adding a Gmail data source.
@@ -190,7 +192,7 @@ stack: preview 9.6+
 
 #### Send message
 
-Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Available in Workflows only. Requires **OAuth 2.0 Authorization Code**.
+Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Requires **OAuth 2.0 Authorization Code**.
 
 `to`
 :   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`). `to`, `cc`, and `bcc` together can hold up to 500 addresses, the Gmail API limit per message.
@@ -212,7 +214,7 @@ Send an email from the authenticated user's Gmail account. Irreversible once acc
 
 #### Reply message
 
-Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Available in Workflows only. Requires **OAuth 2.0 Authorization Code**.
+Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Requires **OAuth 2.0 Authorization Code**.
 
 `messageId`
 :   (Required) Gmail message ID to reply to.
