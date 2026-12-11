@@ -17,6 +17,7 @@ import type {
   ObservabilitySharedPluginStart,
 } from '@kbn/observability-shared-plugin/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
+import type { SLOPublicStart } from '@kbn/slo-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { UxPluginStart } from '@kbn/ux-plugin/public';
@@ -53,6 +54,8 @@ export interface DigitalExperienceStartDeps {
   triggersActionsUi?: TriggersAndActionsUIPublicPluginStart;
   /** Optional: links alerts to their rules and hands rules off to the full Universal Alerting form. */
   alertingVTwo?: AlertingV2PublicStart;
+  /** Optional: writes the SLOs of the templates and shows them, with their details. */
+  slo?: SLOPublicStart;
 }
 
 export type DigitalExperienceServices = CoreStart &
