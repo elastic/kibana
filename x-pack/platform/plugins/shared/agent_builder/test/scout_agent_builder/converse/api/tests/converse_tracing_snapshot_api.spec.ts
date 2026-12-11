@@ -61,6 +61,8 @@ const PLACEHOLDER_ATTRIBUTES: Record<string, string> = {
   'user.hash': '[USER_HASH]',
   'user.id': '[USER_ID]',
   'user.name': '[USER_NAME]',
+  'user.email': '[USER_EMAIL]',
+  'user.full_name': '[USER_FULL_NAME]',
   'elastic.cache_control.session_id': '[CONVERSATION_ID]',
 };
 

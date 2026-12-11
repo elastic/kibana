@@ -7,18 +7,16 @@
 
 import { useMemo, useRef } from 'react';
 import { useQuery } from '@kbn/react-query';
-import {
-  extractAgentIdsWithData,
-  type AgentPolicy,
-  type PackagePolicy,
-} from '../../../../../common';
+import { extractAgentIdsWithData } from '../../../../../common/services/agent_utils';
+import type { AgentPolicy } from '../../../../../common/types/models/agent_policy';
+import type { PackagePolicy } from '../../../../../common/types/models/package_policy';
 import {
   getComponentAlertLevel,
   getPackagePolicyUnitSummary,
-  sendGetAgentIncomingData,
-  useAgentsForPolicyIds,
-  useBulkGetAgentPoliciesQuery,
-} from '../../../..';
+} from '../../../../components/agentless_status_details_flyout/component_alert_level';
+import { sendGetAgentIncomingData } from '../../../../hooks/use_request/agents';
+import { useAgentsForPolicyIds } from '../../../../hooks/use_agents_for_policy_ids';
+import { useBulkGetAgentPoliciesQuery } from '../../../../hooks/use_request/agent_policy';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import {
   applyNotRunningGrace,

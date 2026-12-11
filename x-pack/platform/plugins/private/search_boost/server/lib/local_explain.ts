@@ -9,7 +9,7 @@
  * Temporary. Elasticsearch plans to let `GET _boost/explain` run without an index, returning every
  * index and data stream that isn't a system one, with the rules that match it by rank. Until then,
  * this file works that out in Kibana, following the same matching and ranking as Elasticsearch.
- * Once it's available, the rules route calls it in place of `resolveIndices`, `getBoostTargets`
+ * Once it's available, `loadCoverage` calls it in place of `resolveIndices`, `getBoostTargets`
  * and `explainTargets`, mapping its response to `BoostExplanation`, and this file goes away.
  */
 

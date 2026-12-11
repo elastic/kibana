@@ -9,6 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { parse } from 'yaml';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { SignificantEventsWorkflowStatus } from '@kbn/significant-events-schema';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   getManagedWorkflowDefinition,
@@ -68,14 +69,15 @@ const createClient = (
     },
   }));
   const getSourcesClient = jest.fn().mockResolvedValue({ get: sourcesClientGet });
+  const logger = loggerMock.create();
   const client = new SignificantEventsKIsOnboardingClient({
     managementApi: managementApi as never,
     telemetry: telemetry as never,
-    logger: loggerMock.create(),
+    logger,
     getSourcesClient,
     releaseExtractionQuota,
   });
-  return { client, managementApi, telemetry };
+  return { client, managementApi, telemetry, logger };
 };
 
 describe('SignificantEventsKIsOnboardingClient', () => {
@@ -459,10 +461,37 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       });
     });
 
-    it('returns Canceled for a cancelled execution', async () => {
+    it.each([
+      { state: 'missing', read: jest.fn().mockResolvedValue(null) },
+      { state: 'unavailable', read: jest.fn().mockRejectedValue(new Error('unavailable')) },
+    ])('keeps the canceled status when details are $state', async ({ read }) => {
+      const finishedAt = '2026-12-01T10:00:00Z';
+      const { client, logger } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED, finishedAt }],
+        }),
+        getWorkflowExecution: read,
+      });
+
+      const result = await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' });
+
+      expect(result).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        finishedAt,
+      });
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('exec-1'));
+    });
+
+    it('returns the code and reason of a run that cancelled itself', async () => {
       const { client } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
           results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({
+          context: {
+            output: { reason: 'invalid_timestamp', detail: 'no @timestamp' },
+          },
         }),
       });
 
@@ -471,6 +500,28 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       expect(result).toEqual({
         status: SignificantEventsWorkflowStatus.Canceled,
         executionId: 'exec-1',
+        cancellation: { code: 'invalid_timestamp', reason: 'no @timestamp' },
+      });
+    });
+
+    it.each([
+      { output: { reason: 'unrecognized', detail: 'some detail' }, cancellation: undefined },
+      {
+        output: { reason: 'invalid_query', detail: 42 },
+        cancellation: { code: 'invalid_query' },
+      },
+    ])('omits invalid cancellation fields from $output', async ({ output, cancellation }) => {
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({ context: { output } }),
+      });
+
+      expect(await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' })).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        cancellation,
       });
     });
 
@@ -693,6 +744,62 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       expect(getWorkflowExecution).not.toHaveBeenCalled();
     });
 
+    it('fetches details only for requested blocker runs', async () => {
+      const cancelled = (id: string, sourceId: string, cancellationReason?: string) => ({
+        id,
+        status: ExecutionStatus.CANCELLED,
+        concurrencyGroupKey: onboardingKeyOf(sourceId),
+        cancellationReason,
+      });
+      const { client, managementApi, logger } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [
+            cancelled('exec-1', 'logs.nginx', 'invalid_query'),
+            cancelled('exec-2', 'logs.apache', 'invalid_timestamp'),
+            cancelled('exec-3', 'logs.envoy'),
+            cancelled('exec-4', 'unrequested', 'invalid_query'),
+            cancelled('exec-5', 'logs.other', 'unrecognized'),
+          ],
+        }),
+        getWorkflowExecution: jest.fn(async (id: string) => {
+          if (id === 'exec-2') {
+            throw new Error('unavailable');
+          }
+          return {
+            context: {
+              output: { reason: 'invalid_query', detail: 'bad query' },
+            },
+          };
+        }),
+      });
+
+      const result = await client.getStatuses({
+        request: statusRequest,
+        sources: [
+          source('logs.nginx'),
+          source('logs.apache'),
+          source('logs.envoy'),
+          source('logs.other'),
+        ],
+      });
+
+      expect(result).toEqual({
+        'logs.nginx': {
+          status: SignificantEventsWorkflowStatus.Canceled,
+          executionId: 'exec-1',
+          cancellation: { code: 'invalid_query', reason: 'bad query' },
+        },
+        'logs.apache': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-2' },
+        'logs.envoy': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-3' },
+        'logs.other': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-5' },
+      });
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringMatching(/exec-2.*unavailable/));
+      expect(managementApi.getWorkflowExecution.mock.calls.map(([id]) => id).sort()).toEqual([
+        'exec-1',
+        'exec-2',
+      ]);
+    });
+
     it('ignores executions whose concurrency group key is unknown or unrequested', async () => {
       const { client } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
@@ -839,6 +946,62 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         'features-exec',
         'queries-exec',
       ]);
+    });
+
+    it('rethrows a single cancel failure as it is', async () => {
+      const failure = new TaskAlreadyRunningError('workflow-wake-1');
+      const getWorkflowExecutions = jest.fn(async ({ workflowId }: { workflowId: string }) =>
+        runningExecutionOf(workflowId, 'key')
+      );
+      const cancelWorkflowExecution = jest
+        .fn()
+        .mockRejectedValueOnce(failure)
+        .mockResolvedValue(undefined);
+      const { client } = createClient({ getWorkflowExecutions, cancelWorkflowExecution });
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        client.cancelBySource({ sourceId: 'nginx-id', sourceSlug: 'nginx', request })
+      ).rejects.toBe(failure);
+    });
+
+    it('keeps every cancel failure together when several runs fail to cancel', async () => {
+      const alreadyRunning = new TaskAlreadyRunningError('workflow-wake-1');
+      const rejected = new Error('cancel rejected');
+      const getWorkflowExecutions = jest.fn(async ({ workflowId }: { workflowId: string }) =>
+        workflowId === SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID
+          ? {
+              results: [
+                {
+                  id: 'run-1',
+                  status: ExecutionStatus.RUNNING,
+                  concurrencyGroupKey: 'key',
+                },
+                {
+                  id: 'run-2',
+                  status: ExecutionStatus.RUNNING,
+                  concurrencyGroupKey: 'key',
+                },
+              ],
+            }
+          : { results: [] }
+      );
+      const cancelWorkflowExecution = jest
+        .fn()
+        .mockRejectedValueOnce(alreadyRunning)
+        .mockRejectedValueOnce(rejected);
+      const { client } = createClient({ getWorkflowExecutions, cancelWorkflowExecution });
+      const request = httpServerMock.createKibanaRequest();
+
+      const error = await client
+        .cancelBySource({ sourceId: 'nginx-id', sourceSlug: 'nginx', request })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(AggregateError);
+      expect((error as AggregateError).errors).toEqual([alreadyRunning, rejected]);
+      expect((error as AggregateError).message).toBe(
+        `Failed to cancel several executions: ${alreadyRunning.message}; cancel rejected`
+      );
     });
   });
 

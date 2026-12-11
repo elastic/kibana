@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { sendCreatePackagePolicy, sendGetPackageInfoByKeyForRq } from '../../../../..';
+import { sendCreatePackagePolicyForRq as sendCreatePackagePolicy } from '../../../../../hooks/use_request/package_policy';
+import { sendGetPackageInfoByKeyForRq } from '../../../../../hooks/use_request/epm';
 
 import type { DeployGroup } from '../deploy_groups';
 import { collectDeployResults } from '../deploy_group_helpers';

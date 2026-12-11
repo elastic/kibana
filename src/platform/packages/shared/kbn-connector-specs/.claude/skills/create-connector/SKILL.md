@@ -46,7 +46,7 @@ Choose from the questions a user is likely to ask an agent about $0, not from th
 These are the "Tool Design" checks in `review-connector`, applied before the code exists. A given list
 is only extended where it fails them, and each addition is reported as such.
 
-Record the result in the PR description's `## Actions` section (see
+Record the result in the PR description's `## Connector actions` section (see
 [reference/pr-validation-table.md](reference/pr-validation-table.md)), and start your report with it,
 so the user can change the set before the connector is tested.
 
