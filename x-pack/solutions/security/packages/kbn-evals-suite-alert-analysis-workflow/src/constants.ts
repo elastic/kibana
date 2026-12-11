@@ -24,11 +24,31 @@ export const ALERTS_INDEX = '.alerts-security.alerts-default';
 export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
 
 /**
+ * Path of the workflow library template, in `ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE`. When it
+ * is set, each run installs that template with the scenario's settings as install values, instead
+ * of writing the space's Alert Analysis settings, and runs the workflow that the install creates.
+ */
+export const ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE =
+  process.env.ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE || undefined;
+
+/**
+ * The eval installs the template under its own name, so that it only ever deletes the workflow it
+ * installed and never one that a user installed from the library under the template's own name.
+ */
+export const LIBRARY_EVAL_WORKFLOW_NAME = 'Alert Analysis Eval';
+
+/** The id that installing the library template gives its workflow (it comes from the name). */
+export const LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID = 'alert-analysis-eval';
+
+/**
  * Workflow the suite runs. Set `ALERT_ANALYSIS_EVAL_WORKFLOW_ID` to run the same suite against a
  * copy of the workflow, so that its results compare with the baseline of the original.
  */
 export const ALERT_ANALYSIS_WORKFLOW_ID =
-  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID || DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID;
+  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID ||
+  (ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE
+    ? LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID
+    : DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID);
 
 /**
  * Extra workflow inputs for each run, as a JSON object in `ALERT_ANALYSIS_EVAL_WORKFLOW_INPUTS`.
@@ -55,6 +75,9 @@ export const WORKFLOWS_API_VERSION = '2023-10-31';
 /** Internal security_solution alert-analysis-workflow settings route. */
 export const ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE =
   '/internal/security_solution/alert_analysis_workflow/settings';
+
+/** Internal route that installs a workflow library template from its YAML. */
+export const WORKFLOW_LIBRARY_INSTALL_ROUTE = '/internal/workflows/library/templates/install';
 
 /** Internal security_solution API version (`Elastic-Api-Version` header). */
 export const SECURITY_SOLUTION_INTERNAL_API_VERSION = '1';
