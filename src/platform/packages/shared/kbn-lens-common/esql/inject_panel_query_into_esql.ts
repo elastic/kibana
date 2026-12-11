@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Filter, Query } from '@kbn/es-query';
+import { getFilterField, isCombinedFilter, type Filter, type Query } from '@kbn/es-query';
 import {
   convertFiltersToESQLExpression,
   convertQueryToESQLExpression,
@@ -15,16 +15,32 @@ import {
 } from '@kbn/esql-utils';
 
 import type { IndexPattern } from '../types';
-import { queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
+import { isDataViewOnlyField, queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
 
 export type PanelQueryInjectionFailureReason =
   | 'query_not_convertible'
   | 'filters_not_convertible'
+  | 'filters_data_view_only_field_not_supported'
   | 'data_view_only_field_not_supported';
 
 export type InjectPanelQueryIntoEsqlResult =
   | { success: true; esql: string }
   | { success: false; reason: PanelQueryInjectionFailureReason };
+
+const getFilterFields = (filter: Filter): string[] => {
+  if (isCombinedFilter(filter)) {
+    return filter.meta.params.flatMap(getFilterFields);
+  }
+  const field = getFilterField(filter);
+  return field ? [field] : [];
+};
+
+const filtersUseDataViewOnlyField = (filters: Filter[], indexPattern: IndexPattern): boolean =>
+  filters.some(
+    (filter) =>
+      !filter.meta?.disabled &&
+      getFilterFields(filter).some((fieldName) => isDataViewOnlyField(indexPattern, fieldName))
+  );
 
 /** True when the chart-scoped query has a non-empty body to inline. */
 export const hasNonEmptyPanelQuery = (panelQuery: Query | undefined): boolean => {
@@ -83,6 +99,9 @@ export const injectPanelQueryIntoEsql = ({
     convertFiltersToESQLExpression(filters);
   if (untranslatableFilters.length > 0) {
     return { success: false, reason: 'filters_not_convertible' };
+  }
+  if (filtersUseDataViewOnlyField(filters, indexPattern)) {
+    return { success: false, reason: 'filters_data_view_only_field_not_supported' };
   }
   if (filtersExpression) {
     expressions.push(filtersExpression);
