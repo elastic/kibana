@@ -12,11 +12,12 @@ import {
   exchangeUiamServiceAccountToken,
   MOCK_IDP_GATEWAY_SHARED_SECRET,
 } from '@kbn/mock-idp-utils';
-import type { ApiClientFixture, KbnClient } from '@kbn/scout';
+import type { ApiClientFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
 import { apiTest, HEADERS, ORG_ADMIN_HEADERS, serviceAccountPath } from '../fixtures';
+import { RULE_RUN_TEST_TIMEOUT_MS, runRule } from '../fixtures/rule_runs';
 import { workloadPath } from '../fixtures/service_account_workloads';
 import {
   createSystemIndicesEsClient,
@@ -24,20 +25,13 @@ import {
 } from '../fixtures/system_indices_es_client';
 
 const TASKS_PATH = 'internal/service_accounts_test/_tasks';
-// How long to wait for a rule run, and for Task Manager's index to show a new task.
-const RULE_RUN_TIMEOUT_MS = 120_000;
+// How long to wait for Task Manager's index to show a new task.
 const STORED_TASK_TIMEOUT_MS = 10_000;
-// A rule test waits for up to two runs.
-const RULE_TEST_TIMEOUT_MS = 300_000;
 const uniqueName = () => `sa-uiam-workloads-${randomUUID()}`;
 
 interface RuleResponse {
   id: string;
   api_key_owner: string | null;
-}
-
-interface ExecutionLog {
-  data: Array<{ status: string }>;
 }
 
 /** The credentials a workload's saved object holds. Both values are encrypted at rest. */
@@ -57,6 +51,9 @@ apiTest.describe(
     const indexName = uniqueName();
     let systemEsClient: Client;
 
+    // A rule here holds no Elasticsearch key, so a run only succeeds when its UIAM key
+    // authenticates. Tests don't check a run's alert count: the local serverless stack can't
+    // resolve linked projects, so the rule finds nothing whoever created it.
     const ruleBody = (name: string) => ({
       name,
       rule_type_id: '.es-query',
@@ -124,38 +121,6 @@ apiTest.describe(
       expect(typeof uiamApiKey).toBe('string');
     };
 
-    /**
-     * Runs the rule now and waits for a successful run. The rule holds no Elasticsearch key, so a
-     * run only succeeds when its UIAM key authenticates. It doesn't check the alert count: the
-     * local serverless stack can't resolve linked projects, so the rule finds nothing whoever
-     * created it.
-     */
-    const runRule = async (
-      kbnClient: KbnClient,
-      runSoon: (ruleId: string) => Promise<void>,
-      ruleId: string
-    ) => {
-      const dateStart = new Date().toISOString();
-      await runSoon(ruleId);
-      await expect
-        .poll(
-          async () => {
-            const { data } = await kbnClient.request<ExecutionLog>({
-              method: 'GET',
-              path: `/internal/alerting/rule/${ruleId}/_execution_log`,
-              query: { date_start: dateStart, per_page: 10 },
-            });
-            return data.data.map(({ status }) => status);
-          },
-          {
-            timeout: RULE_RUN_TIMEOUT_MS,
-            intervals: [2_000],
-            message: `Rule ${ruleId} did not run`,
-          }
-        )
-        .toContain('success');
-    };
-
     apiTest.beforeAll(async ({ esClient, config }) => {
       systemEsClient = await createSystemIndicesEsClient(esClient, config);
       await esClient.index({
@@ -198,8 +163,9 @@ apiTest.describe(
 
     apiTest(
       'a direct caller creates a rule that holds only a UIAM API key and outlives the account',
-      async ({ apiClient, apiServices, kbnClient, uiamServiceAccounts }) => {
-        apiTest.setTimeout(RULE_TEST_TIMEOUT_MS);
+      async ({ apiClient, kbnClient, uiamServiceAccounts }) => {
+        // Waits for two runs.
+        apiTest.setTimeout(2 * RULE_RUN_TEST_TIMEOUT_MS);
         const { id: accountId } = await uiamServiceAccounts.create({
           name: uniqueName(),
           roles: ['admin'],
@@ -217,7 +183,7 @@ apiTest.describe(
         expect(rule.api_key_owner).toBe(accountId);
         expectUiamKeyOnly(await getStoredCredentials('alert', rule.id));
 
-        await runRule(kbnClient, apiServices.alerting.rules.runSoon, rule.id);
+        await runRule(kbnClient, rule.id);
 
         // The rule keeps its own key after the account that created it is gone.
         const deleted = await apiClient.delete(`${serviceAccountPath(accountId)}?force=true`, {
@@ -225,7 +191,7 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(deleted).toHaveStatusCode(200);
-        await runRule(kbnClient, apiServices.alerting.rules.runSoon, rule.id);
+        await runRule(kbnClient, rule.id);
       }
     );
 
@@ -251,8 +217,8 @@ apiTest.describe(
 
     apiTest(
       'a workload running as the account creates a rule through the self client',
-      async ({ apiClient, apiServices, kbnClient, uiamServiceAccounts }) => {
-        apiTest.setTimeout(RULE_TEST_TIMEOUT_MS);
+      async ({ apiClient, kbnClient, uiamServiceAccounts }) => {
+        apiTest.setTimeout(RULE_RUN_TEST_TIMEOUT_MS);
         const workloadId = uniqueName();
         const { id: accountId } = await uiamServiceAccounts.create({
           name: workloadId,
@@ -272,7 +238,7 @@ apiTest.describe(
         expect(body.api_key_owner).toBe(accountId);
         expectUiamKeyOnly(await getStoredCredentials('alert', body.id));
 
-        await runRule(kbnClient, apiServices.alerting.rules.runSoon, body.id);
+        await runRule(kbnClient, body.id);
       }
     );
 
