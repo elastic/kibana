@@ -707,7 +707,13 @@ export const assertEsqlGroundedInReport = (
     (operator: string, literal: string): boolean => {
       const standalone = !PATTERN_OPERATORS.has(operator);
       const qualifies = qualifiesIn(text, scrubbed);
-      return groundingRequirements(operator, literal).every((alternatives) =>
+      // A phrase's words all have to match, in order, so the words beside a whole indicator only
+      // narrow the rows. Read word by word, `curl <url>` would fail on `curl`.
+      const requirements =
+        wholeIocsOnly && operator === 'match_phrase'
+          ? [[literal]]
+          : groundingRequirements(operator, literal);
+      return requirements.every((alternatives) =>
         alternatives.some((candidate) => qualifies(candidate, standalone))
       );
     };
