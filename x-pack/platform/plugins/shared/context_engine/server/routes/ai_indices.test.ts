@@ -309,6 +309,7 @@ describe('ai indices routes', () => {
       describe: jest.fn(),
       export: jest.fn(),
       list: jest.fn(),
+      listWithTotal: jest.fn(),
       search: jest.fn(),
     };
     readServiceParams = [];
@@ -430,6 +431,7 @@ describe('ai indices routes', () => {
     expect(readService.query).not.toHaveBeenCalled();
     expect(readService.describe).not.toHaveBeenCalled();
     expect(readService.list).not.toHaveBeenCalled();
+    expect(readService.listWithTotal).not.toHaveBeenCalled();
   });
 
   it('registers routes with the expected access and privileges', () => {
@@ -2419,7 +2421,7 @@ describe('ai indices routes', () => {
   describe('GET /api/context_engine/ai_index', () => {
     it('lists the AI Indices readable by the current user through the read service', async () => {
       const readable = [{ id: 'a' }];
-      readService.list.mockResolvedValue(readable as never);
+      readService.listWithTotal.mockResolvedValue({ items: readable, total: 1 } as never);
       const request = httpServerMock.createKibanaRequest();
 
       await getRoute('GET', AI_INDEX_PATH).handler(createContext(), request, response);
@@ -2428,11 +2430,24 @@ describe('ai indices routes', () => {
       expect(readServiceParams[0].request).toBe(request);
       expect(readServiceParams[0].esClient).toMatchObject({ search: esSearch, get: esGet });
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(response.ok).toHaveBeenCalledWith({ body: { ai_indices: readable } });
+      expect(response.ok).toHaveBeenCalledWith({ body: { ai_indices: readable, total: 1 } });
+    });
+
+    it('reports how many AI Indices the space holds beside the ones it returns', async () => {
+      readService.listWithTotal.mockResolvedValue({
+        items: [{ id: 'a' }, { id: 'b' }],
+        total: 303,
+      } as never);
+
+      await callRoute('GET', AI_INDEX_PATH, {});
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { ai_indices: [{ id: 'a' }, { id: 'b' }], total: 303 },
+      });
     });
 
     it('passes Elasticsearch 4xx errors through with their status', async () => {
-      readService.list.mockRejectedValue(createEsError(403, 'security_exception'));
+      readService.listWithTotal.mockRejectedValue(createEsError(403, 'security_exception'));
 
       await callRoute('GET', AI_INDEX_PATH, {});
 
@@ -3317,14 +3332,17 @@ describe('ai indices routes', () => {
 
     it('leaves the config out of the public AI index', async () => {
       aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
+      readService.listWithTotal.mockResolvedValue({
+        items: [{ ...aiIndexItem, dreaming }],
+        total: 1,
+      });
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});
 
       expect(response.ok.mock.calls).toEqual([
         [{ body: aiIndexItem }],
-        [{ body: { ai_indices: [aiIndexItem] } }],
+        [{ body: { ai_indices: [aiIndexItem], total: 1 } }],
       ]);
     });
 

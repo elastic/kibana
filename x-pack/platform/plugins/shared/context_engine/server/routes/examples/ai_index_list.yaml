@@ -5,8 +5,9 @@ responses:
         examples:
           listAiIndicesResponseExample:
             summary: "AI Indices the caller can read"
-            description: "Example response listing the AI Indices the caller can read"
+            description: "Example response listing the AI Indices the caller can read, with how many the space registers"
             value:
+              total: 1
               ai_indices:
                 - id: customer_support
                   description: Knowledge about customer support cases.

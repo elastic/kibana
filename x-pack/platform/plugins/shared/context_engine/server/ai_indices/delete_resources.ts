@@ -23,13 +23,14 @@ import { aiIndicesIndexName, type StoredAiIndexDocument } from './storage';
 
 /**
  * Other registry entries pointing at the same backing store, labelled `space/id` when they live in
- * another space.
+ * another space. `complete` is false when the search filled its window, leaving entries it did
+ * not read.
  */
 const findOtherUsersOfDest = async (
   esClient: ElasticsearchClient,
   destValue: string,
   exclude: { aiIndexId: string; spaceId: string }
-): Promise<string[]> => {
+): Promise<{ ids: string[]; complete: boolean }> => {
   const response = await esClient.search<StoredAiIndexDocument>({
     index: aiIndicesIndexName,
     size: MAX_AI_INDICES,
@@ -41,7 +42,7 @@ const findOtherUsersOfDest = async (
       },
     },
   });
-  return response.hits.hits.flatMap((hit) => {
+  const ids = response.hits.hits.flatMap((hit) => {
     const id = hit._source?.id ?? hit._id;
     if (id === undefined) {
       return [];
@@ -50,6 +51,7 @@ const findOtherUsersOfDest = async (
     const space = hit._source?.space ?? DEFAULT_SPACE_ID;
     return [space === exclude.spaceId ? id : `${space}/${id}`];
   });
+  return { ids, complete: response.hits.hits.length < MAX_AI_INDICES };
 };
 
 /** Best-effort backing-store delete. Returns an error string on failure, null on success or 404. */
@@ -73,10 +75,16 @@ export const deleteBackingStoreResource = async ({
     return `Cannot delete the backing store '${dest.value}': it is an index pattern`;
   }
 
-  const otherIds = await findOtherUsersOfDest(esClient.asInternalUser, dest.value, {
-    aiIndexId,
-    spaceId,
-  });
+  const { ids: otherIds, complete } = await findOtherUsersOfDest(
+    esClient.asInternalUser,
+    dest.value,
+    { aiIndexId, spaceId }
+  );
+  if (!complete) {
+    const message = `Did not delete the backing store '${dest.value}': it is still used by at least ${MAX_AI_INDICES} other AI indices, which is as many as this search reads`;
+    logger.warn(`Deleted AI index '${aiIndexId}', but ${message}`);
+    return message;
+  }
   if (otherIds.length > 0) {
     const message = `Did not delete the backing store '${
       dest.value

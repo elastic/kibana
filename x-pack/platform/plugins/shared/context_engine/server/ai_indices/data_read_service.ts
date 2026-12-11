@@ -21,7 +21,7 @@ import { AiIndexNotReadableError } from './errors';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
 import { searchAiIndices, type AiIndexSearchResult, type SearchAiIndicesRequest } from './search';
-import type { AiIndexService } from './service';
+import type { AiIndexPage, AiIndexService } from './service';
 
 export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
 
@@ -43,6 +43,8 @@ export interface AiIndexDataReadServiceApi {
    * failed. `ids` limits which entries are checked.
    */
   list(ids?: string[]): Promise<AiIndexItem[]>;
+  /** As `list`, with how many AI Indices the space registers before the cap and the read check. */
+  listWithTotal(ids?: string[]): Promise<AiIndexPage>;
   /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
   search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
 }
@@ -53,7 +55,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listWithTotal'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -142,14 +144,19 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   }
 
   async list(ids?: string[]): Promise<AiIndexItem[]> {
+    const { items } = await this.listWithTotal(ids);
+    return items;
+  }
+
+  async listWithTotal(ids?: string[]): Promise<AiIndexPage> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const registry = await aiIndexService.list(spaceId);
+      const { items: registry, total } = await aiIndexService.listWithTotal(spaceId);
       const requested = ids && new Set(ids);
       const aiIndices = requested ? registry.filter(({ id }) => requested.has(id)) : registry;
       const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
-      return readable;
+      return { items: readable, total };
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
       throw error;

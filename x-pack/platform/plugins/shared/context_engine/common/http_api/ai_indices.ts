@@ -112,6 +112,8 @@ export type GetAiIndexResponse = AiIndexHttpItem;
 
 export interface ListAiIndexResponse {
   ai_indices: AiIndexHttpItem[];
+  /** How many AI Indices are registered in the space, counted before the cap and before readability filtering. */
+  total: number;
 }
 
 export interface CreateAiIndexRequest extends AiIndexProperties {

@@ -45,7 +45,7 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), list: jest.fn() };
+  const aiIndexService = { get: jest.fn(), list: jest.fn(), listWithTotal: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -62,6 +62,7 @@ describe('AiIndexDataReadService', () => {
     auditLogger.log.mockReset();
     aiIndexService.get.mockReset();
     aiIndexService.list.mockReset();
+    aiIndexService.listWithTotal.mockReset();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
     exportAiIndexMock.mockReset();
@@ -351,12 +352,12 @@ describe('AiIndexDataReadService', () => {
     const registry = ['readable', 'forbidden'].map(withId);
 
     it('lists the space registry filtered to readable entries and audit-logs success', async () => {
-      aiIndexService.list.mockResolvedValue(registry);
+      aiIndexService.listWithTotal.mockResolvedValue({ items: registry, total: registry.length });
       filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
 
       const result = await service.list();
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('marketing');
+      expect(aiIndexService.listWithTotal).toHaveBeenCalledWith('marketing');
       expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
         esClient,
         aiIndices: registry,
@@ -376,7 +377,7 @@ describe('AiIndexDataReadService', () => {
     });
 
     it('narrows the registry to the requested ids before probing', async () => {
-      aiIndexService.list.mockResolvedValue(registry);
+      aiIndexService.listWithTotal.mockResolvedValue({ items: registry, total: registry.length });
       filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
 
       const result = await service.list(['readable', 'not-registered']);
@@ -387,8 +388,18 @@ describe('AiIndexDataReadService', () => {
       expect(result.map(({ id }) => id)).toEqual(['readable']);
     });
 
+    it('reports the registry total of the space beside the readable entries', async () => {
+      aiIndexService.listWithTotal.mockResolvedValue({ items: registry, total: 303 });
+      filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
+
+      await expect(service.listWithTotal()).resolves.toEqual({
+        items: [registry[0]],
+        total: 303,
+      });
+    });
+
     it('audit-logs failure and rethrows', async () => {
-      aiIndexService.list.mockRejectedValue(new Error('boom'));
+      aiIndexService.listWithTotal.mockRejectedValue(new Error('boom'));
 
       await expect(service.list()).rejects.toThrow('boom');
 

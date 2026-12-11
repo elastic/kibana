@@ -14,6 +14,7 @@ import { CONTEXT_ENGINE_UI_EBT } from '../../common/telemetry';
 import {
   AiIndexCardGrid,
   AiIndexListError,
+  AiIndexListLimitCallout,
   AiIndexManagedRowList,
   AiIndexOnboardingPanel,
   CreateAiIndexModal,
@@ -54,10 +55,14 @@ const ContextLandingPageContent = ({
   hasCustomAiIndices,
   isLoading,
   onOpenCreateModal,
+  shown,
+  total,
 }: {
   hasCustomAiIndices: boolean;
   isLoading: boolean;
   onOpenCreateModal: () => void;
+  shown: number;
+  total: number;
 }) => {
   const { services } = useKibana();
   const contextEngineLinks = services.docLinks.links.contextEngine;
@@ -120,6 +125,7 @@ const ContextLandingPageContent = ({
                     <AiIndexOwnerFilter />
                   </ContentListToolbar.Filters>
                 </ContentListToolbar>
+                {total > shown && <AiIndexListLimitCallout shown={shown} total={total} />}
                 <AiIndexCardGrid />
                 <ContentListFooter data-test-subj="contextAiIndexListFooter" />
               </>
@@ -134,7 +140,7 @@ const ContextLandingPageContent = ({
 export const ContextLandingPage = () => {
   const { services } = useKibana();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const { findItems, hasCustomAiIndices, isLoading } = useListAiIndices();
+  const { findItems, hasCustomAiIndices, isLoading, shown, total } = useListAiIndices();
 
   return (
     <>
@@ -159,6 +165,8 @@ export const ContextLandingPage = () => {
           hasCustomAiIndices={hasCustomAiIndices}
           isLoading={isLoading}
           onOpenCreateModal={() => setIsCreateModalOpen(true)}
+          shown={shown}
+          total={total}
         />
       </ContentListClientProvider>
       {isCreateModalOpen && <CreateAiIndexModal onClose={() => setIsCreateModalOpen(false)} />}

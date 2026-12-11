@@ -36,11 +36,14 @@ const usage = (
 
 const createService = ({
   targets = [],
+  beyondTargets = [],
   records = [],
   pricesUnavailable = false,
   extraSources = [],
 }: {
   targets?: AiIndexSpendTarget[];
+  /** Registered in the space, but past the cap `listSpendTargets` reads. */
+  beyondTargets?: AiIndexSpendTarget[];
   records?: UsageRecord[];
   pricesUnavailable?: boolean;
   extraSources?: SpendSource[];
@@ -49,15 +52,22 @@ const createService = ({
     id: 'workflow_executions',
     getUsage: jest.fn().mockResolvedValue(records),
   };
+  const getSpendTarget = jest.fn().mockImplementation(async (aiIndexId: string) => {
+    const found = [...targets, ...beyondTargets].find(({ id }) => id === aiIndexId);
+    if (!found) {
+      throw new AiIndexNotFoundError(aiIndexId);
+    }
+    return found;
+  });
   const service = new SpendService({
-    aiIndexService: { listSpendTargets: jest.fn().mockResolvedValue(targets) },
+    aiIndexService: { listSpendTargets: jest.fn().mockResolvedValue(targets), getSpendTarget },
     priceCatalog: {
       getPrices: jest.fn().mockResolvedValue(pricesUnavailable ? undefined : prices),
     },
     sources: [source, ...extraSources],
     getNow: () => NOW,
   });
-  return { service, source };
+  return { service, source, getSpendTarget };
 };
 
 const target = (id: string): AiIndexSpendTarget => ({
@@ -135,6 +145,34 @@ describe('SpendService', () => {
       await expect(service.getAiIndexSpend('default', 'missing')).rejects.toBeInstanceOf(
         AiIndexNotFoundError
       );
+    });
+
+    it('reports an AI index the space-wide read did not reach', async () => {
+      const { service, source } = createService({
+        targets: [target('tickets')],
+        beyondTargets: [target('zulu')],
+        records: [usage('zulu', 7)],
+      });
+
+      const spend = await service.getAiIndexSpend('default', 'zulu');
+
+      expect(spend.ai_index.cost_usd).toBe(7);
+      expect(spend.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-zulu']);
+      expect(source.getUsage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          aiIndices: [{ id: 'zulu', automations: [{ workflowId: 'wf-zulu' }] }],
+        })
+      );
+    });
+
+    it('reuses the space-wide read when it already covers the AI index', async () => {
+      const { service, getSpendTarget } = createService({
+        targets: [target('tickets')],
+      });
+
+      await service.getAiIndexSpend('default', 'tickets');
+
+      expect(getSpendTarget).not.toHaveBeenCalled();
     });
 
     it('reports zero spend for an AI index without usage', async () => {

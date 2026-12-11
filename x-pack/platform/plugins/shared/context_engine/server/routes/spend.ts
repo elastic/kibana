@@ -13,6 +13,7 @@ import type { AiIndexSpendResponse, SpaceSpendResponse } from '../../common/spen
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_SPEND_PATH,
+  MAX_AI_INDICES,
   SPACE_SPEND_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
@@ -84,8 +85,7 @@ export const registerSpendRoutes = ({
       security: READ_SECURITY,
       access: 'internal',
       summary: 'Get Context Engine AI spend for the space',
-      description:
-        'Returns month-to-date AI spend of automation runs, for the space and each AI index.',
+      description: `Returns month-to-date AI spend of automation runs, for the space and each AI index. The first ${MAX_AI_INDICES} AI indices of the space by id are attributed; the spend of any that follow them is in neither the per-index list nor the space total. The per-AI-index route reports an AI index whatever its position.`,
     })
     .addVersion(
       { version: AI_INDEX_INTERNAL_API_VERSION, validate: false },

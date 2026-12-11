@@ -588,7 +588,8 @@ export const registerAiIndexRoutes = ({
       access: 'public',
       summary: 'List AI Indices',
       description: [
-        `Lists up to ${MAX_AI_INDICES} AI Indices in the current space that the caller can read. The response omits an AI Index when the caller cannot read its backing index. Empty AI Indices are still included. A caller with no read privilege on any index gets a 403 response.`,
+        `Lists the AI Indices of the current space that the caller can read, ordered by id. The response carries at most ${MAX_AI_INDICES} of them, plus any AI Index that Elastic registers in every space and that sorts past those. Empty AI Indices are included; an AI Index whose backing index the caller cannot read is left out. A caller with no read privilege on any index gets a 403 response.`,
+        `\`total\` is how many AI Indices the space registers, counted before both the cap and the read check. A \`total\` above the number of returned entries means the list is cut short: the AI Indices that follow the last returned id are not in the response.`,
         'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. It cannot be specified in any other way.',
         CONTEXT_ENGINE_DISABLED_NOTE,
         CONTEXT_ENGINE_DOCS_NOTE,
@@ -605,7 +606,8 @@ export const registerAiIndexRoutes = ({
           response: {
             200: {
               body: listAiIndexResponseSchema,
-              description: 'The AI Indices available to the caller in the current space.',
+              description:
+                'The AI Indices available to the caller in the current space, and how many the space registers.',
             },
             403: {
               body: errorResponseSchema,
@@ -625,10 +627,13 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
         try {
+          const { items, total } = await getAiIndexDataReadService({
+            esClient,
+            request,
+          }).listWithTotal();
           const body: ListAiIndexResponse = {
-            ai_indices: (await getAiIndexDataReadService({ esClient, request }).list()).map(
-              toPublicAiIndex
-            ),
+            ai_indices: items.map(toPublicAiIndex),
+            total,
           };
           return response.ok({ body });
         } catch (error) {
