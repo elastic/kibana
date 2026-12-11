@@ -90,6 +90,7 @@ dependsOn:
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/context-engine-plugin'
   - '@kbn/task-manager-plugin'
+  - '@kbn/workflows-execution-engine'
   - '@kbn/unsaved-changes-prompt'
   - '@kbn/telemetry-plugin'
   - '@kbn/core-elasticsearch-server'
@@ -109,6 +110,7 @@ tags:
 fileGroups:
   src:
     - common/**/*
+    - integration_tests/**/*
     - public/**/*
     - server/**/*
     - '!target/**/*'
