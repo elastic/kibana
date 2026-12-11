@@ -76,18 +76,19 @@ const runKey = ({
 const hasScore = ({ meanScore }: LeaderboardObservation) => meanScore !== null;
 
 /**
- * Whether a run completed. Suites recording `execution_success` say so explicitly; otherwise
- * a run in which no evaluator could score anything is taken to have failed.
+ * Whether a run completed, from the observations of one example in one repetition of one run.
+ * Suites recording `execution_success` say so explicitly; otherwise a run in which no evaluator
+ * could score anything is taken to have failed.
  */
-const isCompleted = (run: Run): boolean => {
-  const executionSuccess = run.observations.find(
+export const isRunCompleted = (observations: readonly LeaderboardObservation[]): boolean => {
+  const executionSuccess = observations.find(
     ({ evaluatorName, meanScore }) =>
       evaluatorName === EXECUTION_SUCCESS_EVALUATOR && meanScore !== null
   )?.meanScore;
   if (executionSuccess !== undefined && executionSuccess !== null) {
     return executionSuccess > 0;
   }
-  return run.observations.some(hasScore);
+  return observations.some(hasScore);
 };
 
 const count = (map: Map<string, CompletionCount>, key: string, completed: boolean) => {
@@ -116,7 +117,7 @@ export const prepareObservations = (raw: LeaderboardObservation[]): PreparedObse
   const completedRuns = new Map<Run, boolean>();
   const suitesWithFailures = new Set<string>();
   for (const run of runs.values()) {
-    const completed = isCompleted(run);
+    const completed = isRunCompleted(run.observations);
     completedRuns.set(run, completed);
     if (
       !completed ||

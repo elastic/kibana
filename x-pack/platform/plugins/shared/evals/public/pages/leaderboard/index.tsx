@@ -22,6 +22,7 @@ import { DEFAULT_FILTERS, LeaderboardFilterBar, type LeaderboardFilters } from '
 import { LeaderboardDataDetails } from './data_details';
 import { BY_SUITE } from './leaderboard_helpers';
 import { LeaderboardMethodology } from './methodology';
+import { ModelExamplesFlyout, type ExamplesTarget } from './model_examples_flyout';
 import { LeaderboardScorecard } from './scorecard';
 import { LeaderboardStats, LeaderboardVerdict } from './verdict';
 import * as i18n from './translations';
@@ -74,15 +75,19 @@ export const LeaderboardPage: React.FC = () => {
     useUrlState();
   const [filters, setFilters] = useState<LeaderboardFilters>(DEFAULT_FILTERS);
   const [breakdownChoice, setBreakdownChoice] = useState<string>(BY_SUITE);
+  const [examplesTarget, setExamplesTarget] = useState<ExamplesTarget | null>(null);
 
-  const { data, isFetching, error } = useModelLeaderboard({
-    suite_ids: selectedSuites,
+  const sharedFilters = {
     from: `now-${filters.days}d`,
     to: 'now',
     ...(filters.branch.length > 0 && { branch: filters.branch }),
     ...(filters.pipelines.length > 0 && { pipelines: filters.pipelines }),
     ...(filters.datasets.length > 0 && { dataset_ids: filters.datasets }),
     include_local_runs: filters.includeLocalRuns,
+  };
+  const { data, isFetching, error } = useModelLeaderboard({
+    ...sharedFilters,
+    suite_ids: selectedSuites,
     ...(filters.latestRuns !== undefined && { latest_runs_per_example: filters.latestRuns }),
     min_coverage: filters.minCoverage,
   });
@@ -175,9 +180,20 @@ export const LeaderboardPage: React.FC = () => {
           breakdown={breakdown}
           onBreakdownChange={setBreakdownChoice}
           isLoading={isFetching}
+          onShowExamples={setExamplesTarget}
         />
         <EuiSpacer size="l" />
         <LeaderboardDataDetails slices={data?.slices ?? []} />
+        {examplesTarget && (
+          <ModelExamplesFlyout
+            target={examplesTarget}
+            suites={rankedSuites}
+            evaluators={evaluators}
+            datasets={data?.availableDatasets ?? []}
+            filters={sharedFilters}
+            onClose={() => setExamplesTarget(null)}
+          />
+        )}
       </>
     );
   };

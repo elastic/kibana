@@ -59,7 +59,8 @@ const listDatasets = (
   );
 };
 
-const fetchObservations = async (
+/** Every per-run observation matching `query`, paged up to `MAX_LEADERBOARD_BUCKETS` buckets. */
+export const fetchObservations = async (
   scoreService: EvaluationScoreService,
   query: Query
 ): Promise<{ observations: LeaderboardObservation[]; truncated: boolean }> => {

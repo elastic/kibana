@@ -5,11 +5,18 @@
  * 2.0.
  */
 
-import type { LeaderboardEvaluator, LeaderboardModel, LeaderboardSlice } from '@kbn/evals-common';
+import {
+  LEADERBOARD_COST_EVALUATOR,
+  type LeaderboardEvaluator,
+  type LeaderboardModel,
+  type LeaderboardSlice,
+} from '@kbn/evals-common';
 import {
   BY_SUITE,
   buildScorecardSections,
   formatScorecardValue,
+  getCostFrontier,
+  getCostQualityPoints,
   getCellIntensity,
   getColumnWinRates,
   groupByTier,
@@ -199,6 +206,74 @@ describe('getColumnWinRates', () => {
     expect(rates.get('middle')).toBe(0.5);
     expect(rates.get('slow')).toBe(0);
     expect(rates.get('unranked')).toBeNull();
+  });
+});
+
+describe('cost', () => {
+  const costEvaluator: LeaderboardEvaluator = {
+    suiteId: 'suite-a',
+    evaluatorName: LEADERBOARD_COST_EVALUATOR,
+    direction: 'minimize',
+    datasets: 1,
+    ranked: false,
+  };
+  const costSections = () =>
+    buildScorecardSections({
+      breakdown: 'suite-a',
+      evaluators: [...evaluators, costEvaluator],
+      slices,
+      view: 'efficiency',
+      groupByDataset: false,
+      datasetOrder: [],
+    });
+  const withCost = (
+    modelId: string,
+    cost: number | null,
+    quality: number,
+    status: LeaderboardModel['status'] = 'ranked'
+  ) =>
+    makeModel({
+      modelId,
+      status,
+      suiteScores: [{ suiteId: 'suite-a', score: quality }],
+      evaluatorScores: [
+        { suiteId: 'suite-a', evaluatorName: LEADERBOARD_COST_EVALUATOR, mean: cost, examples: 5 },
+      ],
+    });
+
+  it('shows the cost column in dollars', () => {
+    const costColumn = costSections()[0].columns.find(
+      ({ label }) => label === LEADERBOARD_COST_EVALUATOR
+    );
+    expect(costColumn?.format).toBe('usd');
+    expect(costColumn && formatScorecardValue(costColumn, 0.0423)).toBe('$0.0423');
+    expect(costColumn && formatScorecardValue(costColumn, 1.5)).toBe('$1.50');
+  });
+
+  it('plots ranked models with a cost against their suite quality', () => {
+    const models = [
+      withCost('cheap', 0.1, 0.6),
+      withCost('unpriced', null, 0.9),
+      withCost('provisional', 0.05, 0.99, 'provisional'),
+    ];
+    expect(getCostQualityPoints(models, costSections()[0].columns, 'suite-a')).toEqual([
+      { modelId: 'cheap', cost: 0.1, quality: 0.6 },
+    ]);
+    expect(getCostQualityPoints(models, sections('suite-a')[0].columns, 'suite-a')).toEqual([]);
+  });
+
+  it('keeps on the frontier only the models nothing beats on both quality and cost', () => {
+    const points = [
+      { modelId: 'premium', cost: 1, quality: 0.9 },
+      { modelId: 'budget', cost: 0.1, quality: 0.5 },
+      { modelId: 'dominated', cost: 0.8, quality: 0.4 },
+      { modelId: 'balanced', cost: 0.3, quality: 0.8 },
+    ];
+    expect(getCostFrontier(points).map(({ modelId }) => modelId)).toEqual([
+      'budget',
+      'balanced',
+      'premium',
+    ]);
   });
 });
 

@@ -1,0 +1,265 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiInMemoryTable,
+  EuiLink,
+  EuiSelect,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useGeneratedHtmlId,
+  type EuiBasicTableColumn,
+} from '@elastic/eui';
+import {
+  LEADERBOARD_COMPLETION_EVALUATOR,
+  type LeaderboardDataset,
+  type LeaderboardEvaluator,
+  type LeaderboardExample,
+} from '@kbn/evals-common';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { useHistory } from 'react-router-dom';
+import { useLeaderboardExamples, type LeaderboardExamplesFilters } from '../../hooks/use_evals_api';
+import { getErrorMessage } from '../../utils/get_error_message';
+import { formatValue, getEvaluatorFormat } from './leaderboard_helpers';
+import * as i18n from './translations';
+
+/** What was clicked: a model, and optionally the suite, evaluator and dataset of a cell. */
+export interface ExamplesTarget {
+  modelId: string;
+  suiteId: string;
+  evaluatorName?: string;
+  datasetId?: string;
+}
+
+const ALL_DATASETS = '';
+
+const suiteEvaluators = (evaluators: LeaderboardEvaluator[], suiteId: string) =>
+  evaluators
+    .filter(
+      (evaluator) =>
+        evaluator.suiteId === suiteId &&
+        evaluator.evaluatorName !== LEADERBOARD_COMPLETION_EVALUATOR
+    )
+    .sort((a, b) => Number(b.ranked) - Number(a.ranked));
+
+const getScore = ({ scores }: LeaderboardExample, evaluatorName: string | undefined) =>
+  scores.find((score) => score.evaluatorName === evaluatorName)?.mean ?? null;
+
+const ExampleLink: React.FC<{ example: LeaderboardExample }> = ({ example }) => {
+  const history = useHistory();
+  const { latestExperimentId, latestExecutionId, datasetId, exampleId } = example;
+  const location = {
+    pathname: `/experiments/${encodeURIComponent(latestExperimentId)}`,
+    search: new URLSearchParams({
+      execution_id: latestExecutionId,
+      dataset_id: datasetId,
+      example_id: exampleId,
+    }).toString(),
+  };
+  return (
+    <EuiLink
+      href={history.createHref(location)}
+      onClick={(event: React.MouseEvent) => {
+        if (event.metaKey || event.ctrlKey) {
+          return;
+        }
+        event.preventDefault();
+        history.push(location);
+      }}
+    >
+      {i18n.EXAMPLES_OPEN}
+    </EuiLink>
+  );
+};
+
+/** The examples behind one model's leaderboard scores on one suite. */
+export const ModelExamplesFlyout: React.FC<{
+  target: ExamplesTarget;
+  suites: string[];
+  evaluators: LeaderboardEvaluator[];
+  datasets: LeaderboardDataset[];
+  filters: Omit<LeaderboardExamplesFilters, 'suite_id' | 'model_id'>;
+  onClose: () => void;
+}> = ({ target, suites, evaluators, datasets, filters, onClose }) => {
+  const titleId = useGeneratedHtmlId();
+  const [suiteId, setSuiteId] = useState(target.suiteId);
+  const [datasetId, setDatasetId] = useState(target.datasetId ?? ALL_DATASETS);
+  const evaluatorOptions = useMemo(
+    () => suiteEvaluators(evaluators, suiteId),
+    [evaluators, suiteId]
+  );
+  const [evaluatorChoice, setEvaluatorChoice] = useState(target.evaluatorName);
+  const evaluator =
+    evaluatorOptions.find(({ evaluatorName }) => evaluatorName === evaluatorChoice) ??
+    evaluatorOptions[0];
+  const suiteDatasets = datasets.filter((dataset) => dataset.suiteId === suiteId);
+
+  const { data, isFetching, error } = useLeaderboardExamples({
+    ...filters,
+    ...(datasetId !== ALL_DATASETS && { dataset_ids: [datasetId] }),
+    suite_id: suiteId,
+    model_id: target.modelId,
+  });
+  const examples = useMemo(() => data?.examples ?? [], [data?.examples]);
+  const failing = examples.filter(({ failedRuns }) => failedRuns > 0).length;
+
+  const columns: Array<EuiBasicTableColumn<LeaderboardExample>> = [
+    {
+      field: 'datasetName',
+      name: i18n.EXAMPLES_DATASET_LABEL,
+      sortable: true,
+      truncateText: true,
+    },
+    {
+      field: 'exampleId',
+      name: i18n.EXAMPLES_COLUMN_EXAMPLE,
+      sortable: true,
+      truncateText: true,
+    },
+    {
+      name: evaluator?.evaluatorName ?? i18n.EXAMPLES_EVALUATOR_LABEL,
+      align: 'right',
+      sortable: (example) => getScore(example, evaluator?.evaluatorName) ?? -Infinity,
+      render: (example: LeaderboardExample) =>
+        evaluator
+          ? formatValue(getEvaluatorFormat(evaluator), getScore(example, evaluator.evaluatorName))
+          : '—',
+    },
+    {
+      name: i18n.EXAMPLES_COLUMN_RUNS,
+      align: 'right',
+      sortable: ({ failedRuns, runs }) => failedRuns / runs,
+      render: ({ runs, failedRuns }: LeaderboardExample) => (
+        <div css={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+          <div>{i18n.getExamplesRuns(runs - failedRuns, runs)}</div>
+          {failedRuns > 0 && (
+            <EuiText size="xs" color="danger">
+              {i18n.getFailedRunsLabel(failedRuns)}
+            </EuiText>
+          )}
+        </div>
+      ),
+    },
+    {
+      name: '',
+      align: 'right',
+      render: (example: LeaderboardExample) => <ExampleLink example={example} />,
+    },
+  ];
+
+  return (
+    <EuiFlyout
+      onClose={onClose}
+      size="l"
+      aria-labelledby={titleId}
+      data-test-subj="evalsLeaderboardExamplesFlyout"
+    >
+      <EuiFlyoutHeader hasBorder>
+        <EuiTitle size="m">
+          <h2 id={titleId}>{i18n.getExamplesFlyoutTitle(target.modelId)}</h2>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiText size="s" color="subdued">
+          <p>{i18n.EXAMPLES_FLYOUT_DESCRIPTION}</p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+          {suites.length > 1 && (
+            <EuiFlexItem grow={false}>
+              <EuiSelect
+                compressed
+                prepend={i18n.EXAMPLES_SUITE_LABEL}
+                aria-label={i18n.EXAMPLES_SUITE_LABEL}
+                options={suites.map((suite) => ({ value: suite, text: suite }))}
+                value={suiteId}
+                onChange={(event) => {
+                  setSuiteId(event.target.value);
+                  setDatasetId(ALL_DATASETS);
+                  setEvaluatorChoice(undefined);
+                }}
+              />
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false}>
+            <EuiSelect
+              compressed
+              prepend={i18n.EXAMPLES_DATASET_LABEL}
+              aria-label={i18n.EXAMPLES_DATASET_LABEL}
+              options={[
+                { value: ALL_DATASETS, text: i18n.EXAMPLES_ALL_DATASETS },
+                ...suiteDatasets.map((dataset) => ({
+                  value: dataset.datasetId,
+                  text: dataset.datasetName,
+                })),
+              ]}
+              value={datasetId}
+              onChange={(event) => setDatasetId(event.target.value)}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiSelect
+              compressed
+              prepend={i18n.EXAMPLES_EVALUATOR_LABEL}
+              aria-label={i18n.EXAMPLES_EVALUATOR_LABEL}
+              options={evaluatorOptions.map(({ evaluatorName }) => ({
+                value: evaluatorName,
+                text: evaluatorName,
+              }))}
+              value={evaluator?.evaluatorName}
+              onChange={(event) => setEvaluatorChoice(event.target.value)}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        {error ? (
+          <KbnDangerCallout
+            announceOnMount
+            size="s"
+            title={i18n.EXAMPLES_LOAD_ERROR}
+            text={<p>{getErrorMessage(error)}</p>}
+          />
+        ) : (
+          <>
+            {data?.truncated && (
+              <>
+                <KbnWarningCallout size="s" title={i18n.EXAMPLES_TRUNCATED} />
+                <EuiSpacer size="s" />
+              </>
+            )}
+            {data && (
+              <>
+                <EuiText size="s" color="subdued">
+                  {i18n.getExamplesSummary(examples.length, failing)}
+                </EuiText>
+                <EuiSpacer size="s" />
+              </>
+            )}
+            <EuiInMemoryTable
+              tableCaption={i18n.getExamplesFlyoutTitle(target.modelId)}
+              items={examples}
+              itemId={({ datasetId: dataset, exampleId }) => `${dataset}|${exampleId}`}
+              columns={columns}
+              loading={isFetching}
+              noItemsMessage={isFetching ? undefined : i18n.EXAMPLES_EMPTY}
+              pagination={{ pageSizeOptions: [25, 50, 100], initialPageSize: 25 }}
+              sorting
+              data-test-subj="evalsLeaderboardExamplesTable"
+            />
+          </>
+        )}
+      </EuiFlyoutBody>
+    </EuiFlyout>
+  );
+};

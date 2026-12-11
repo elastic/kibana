@@ -7,6 +7,7 @@
 
 import {
   LEADERBOARD_COMPLETION_EVALUATOR,
+  LEADERBOARD_COST_EVALUATOR,
   type Direction,
   type LeaderboardEvaluator,
   type LeaderboardModel,
@@ -53,9 +54,19 @@ export interface ScorecardColumn {
   datasetName?: string;
   /** Examples every ranked model attempted, which a model with no failures has a score for. */
   sharedExamples?: number;
-  format: 'percent' | 'number';
+  format: ScorecardFormat;
   value: (model: LeaderboardModel) => { value: number | null; examples?: number };
 }
+
+export type ScorecardFormat = 'percent' | 'number' | 'usd';
+
+/** Quality scores as percentages, cost in dollars, other measurements as plain numbers. */
+const getFormat = (evaluatorName: string, view: ScorecardView): ScorecardFormat => {
+  if (evaluatorName === LEADERBOARD_COST_EVALUATOR) {
+    return 'usd';
+  }
+  return view === 'quality' ? 'percent' : 'number';
+};
 
 /** A block of scorecard columns; dataset grouping gives one titled section per dataset. */
 export interface ScorecardSection {
@@ -111,15 +122,40 @@ const compactNumber = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
-export const formatScorecardValue = (
-  column: ScorecardColumn,
-  value: number | null | undefined
-): string => {
+const usdCents = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+// Per-example costs are often fractions of a cent, which cents alone would round to $0.00.
+const usdSmall = new Intl.NumberFormat(undefined, {
+  style: 'currency',
+  currency: 'USD',
+  maximumSignificantDigits: 3,
+});
+const usd = {
+  format: (value: number) => (Math.abs(value) >= 0.1 ? usdCents : usdSmall).format(value),
+};
+
+/** Formats a value as a quality percentage, a dollar cost or a compact measurement. */
+export const formatValue = (format: ScorecardFormat, value: number | null | undefined): string => {
   if (value === null || value === undefined) {
     return '—';
   }
-  return column.format === 'percent' ? formatPercent(value) : compactNumber.format(value);
+  switch (format) {
+    case 'percent':
+      return formatPercent(value);
+    case 'usd':
+      return usd.format(value);
+    case 'number':
+      return compactNumber.format(value);
+  }
 };
+
+export const formatScorecardValue = (
+  column: ScorecardColumn,
+  value: number | null | undefined
+): string => formatValue(column.format, value);
+
+/** The format of an evaluator's values, wherever they are shown. */
+export const getEvaluatorFormat = ({ evaluatorName, ranked }: LeaderboardEvaluator) =>
+  getFormat(evaluatorName, ranked ? 'quality' : 'efficiency');
 
 /** Datasets in `datasetOrder` first, in that order, then the rest by name. */
 const compareDatasets = (datasetOrder: string[]) => {
@@ -144,7 +180,7 @@ const sliceColumn = (slice: LeaderboardSlice, view: ScorecardView): ScorecardCol
   datasetId: slice.datasetId,
   datasetName: slice.datasetName,
   sharedExamples: slice.sharedExamples,
-  format: view === 'quality' ? 'percent' : 'number',
+  format: getFormat(slice.evaluatorName, view),
   value: ({ sliceMeans }) => {
     const sliceMean = sliceMeans.find(({ sliceId }) => sliceId === slice.sliceId);
     return { value: sliceMean?.mean ?? null, examples: sliceMean?.examples };
@@ -220,7 +256,7 @@ const evaluatorColumns = (
             slice.ranked === evaluator.ranked
         )
         .reduce((total, { sharedExamples }) => total + sharedExamples, 0),
-      format: view === 'quality' ? 'percent' : 'number',
+      format: getFormat(evaluator.evaluatorName, view),
       value: ({ evaluatorScores }) => {
         const score = evaluatorScores.find(
           ({ suiteId: scoreSuiteId, evaluatorName }) =>
@@ -333,3 +369,48 @@ export const getCellIntensity = (
   const worst = lowerIsBetter ? Math.max(...values) : Math.min(...values);
   return best === worst ? 1 : Math.abs(own - worst) / Math.abs(best - worst);
 };
+
+export interface CostQualityPoint {
+  modelId: string;
+  cost: number;
+  quality: number;
+}
+
+/**
+ * One point per ranked model with both a cost in `columns` and a quality score on `suiteId`
+ * (its Overall when that suite has no score of its own). Empty when `columns` has no cost.
+ */
+export const getCostQualityPoints = (
+  models: LeaderboardModel[],
+  columns: ScorecardColumn[],
+  suiteId: string
+): CostQualityPoint[] => {
+  const costColumn = columns.find(({ format }) => format === 'usd');
+  if (!costColumn) {
+    return [];
+  }
+  return models.flatMap((model) => {
+    const { modelId, status, suiteScores, score } = model;
+    const cost = costColumn.value(model).value;
+    const quality =
+      suiteScores.find((suiteScore) => suiteScore.suiteId === suiteId)?.score ?? score;
+    return status !== 'ranked' || cost === null || quality === null
+      ? []
+      : [{ modelId, cost, quality }];
+  });
+};
+
+/** The points no other point beats on both quality and cost, cheapest first. */
+export const getCostFrontier = (points: CostQualityPoint[]): CostQualityPoint[] =>
+  points
+    .filter(
+      (point) =>
+        !points.some(
+          (other) =>
+            other !== point &&
+            other.cost <= point.cost &&
+            other.quality >= point.quality &&
+            (other.cost < point.cost || other.quality > point.quality)
+        )
+    )
+    .sort((a, b) => a.cost - b.cost);

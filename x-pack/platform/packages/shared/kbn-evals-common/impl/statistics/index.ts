@@ -19,7 +19,10 @@ export {
   buildLeaderboard,
   buildLeaderboardSliceId,
   DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
+  LEADERBOARD_COST_EVALUATOR,
 } from './leaderboard';
+export { buildLeaderboardExamples } from './leaderboard_examples';
+export type { ExperimentByExecution } from './leaderboard_examples';
 export type {
   LeaderboardObservation,
   LeaderboardSliceMetadata,

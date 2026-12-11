@@ -528,7 +528,7 @@ const UNRANKED_REASONS: Record<LeaderboardUnrankedReason, string> = {
     defaultMessage: 'No: neither higher nor lower is better',
   }),
   unbounded: i18n.translate('xpack.evals.leaderboard.unranked.unbounded', {
-    defaultMessage: 'No: a measurement such as tokens or latency',
+    defaultMessage: 'No: a measurement such as tokens, latency or cost',
   }),
   no_shared_examples: i18n.translate('xpack.evals.leaderboard.unranked.noSharedExamples', {
     defaultMessage: 'No: not every ranked model ran it',
@@ -536,3 +536,123 @@ const UNRANKED_REASONS: Record<LeaderboardUnrankedReason, string> = {
 };
 
 export const getUnrankedReason = (reason: LeaderboardUnrankedReason) => UNRANKED_REASONS[reason];
+
+// Quality vs cost
+
+export const COST_QUALITY_TITLE = i18n.translate('xpack.evals.leaderboard.costQualityTitle', {
+  defaultMessage: 'Quality vs cost',
+});
+
+export const getCostQualityDescription = (frontier: string[]) =>
+  i18n.translate('xpack.evals.leaderboard.costQualityDescription', {
+    defaultMessage:
+      'Each point is a ranked model: its quality score on the suite against its average estimated cost per example. The dashed line joins the models no other model beats on both: {frontier}.',
+    values: { frontier: frontier.join(', ') },
+  });
+
+export const COST_AXIS_TITLE = i18n.translate('xpack.evals.leaderboard.costAxisTitle', {
+  defaultMessage: 'Average estimated cost per example (USD)',
+});
+
+export const QUALITY_AXIS_TITLE = i18n.translate('xpack.evals.leaderboard.qualityAxisTitle', {
+  defaultMessage: 'Quality score',
+});
+
+export const FRONTIER_SERIES_NAME = i18n.translate('xpack.evals.leaderboard.frontierSeriesName', {
+  defaultMessage: 'Best quality for the cost',
+});
+
+// Examples flyout
+
+export const getExamplesFlyoutTitle = (modelId: string) =>
+  i18n.translate('xpack.evals.leaderboard.examples.title', {
+    defaultMessage: '{modelId}: examples',
+    values: { modelId },
+  });
+
+export const EXAMPLES_FLYOUT_DESCRIPTION = i18n.translate(
+  'xpack.evals.leaderboard.examples.description',
+  {
+    defaultMessage:
+      'The examples behind this model’s scores, with the leaderboard’s filters. Examples with failed runs come first; open one to see it in its latest run.',
+  }
+);
+
+export const EXAMPLES_SUITE_LABEL = i18n.translate('xpack.evals.leaderboard.examples.suiteLabel', {
+  defaultMessage: 'Suite',
+});
+
+export const EXAMPLES_EVALUATOR_LABEL = i18n.translate(
+  'xpack.evals.leaderboard.examples.evaluatorLabel',
+  {
+    defaultMessage: 'Score',
+  }
+);
+
+export const EXAMPLES_ALL_DATASETS = i18n.translate(
+  'xpack.evals.leaderboard.examples.allDatasets',
+  {
+    defaultMessage: 'All datasets',
+  }
+);
+
+export const EXAMPLES_DATASET_LABEL = i18n.translate(
+  'xpack.evals.leaderboard.examples.datasetLabel',
+  {
+    defaultMessage: 'Dataset',
+  }
+);
+
+export const EXAMPLES_COLUMN_EXAMPLE = i18n.translate(
+  'xpack.evals.leaderboard.examples.columns.example',
+  {
+    defaultMessage: 'Example',
+  }
+);
+
+export const EXAMPLES_COLUMN_RUNS = i18n.translate(
+  'xpack.evals.leaderboard.examples.columns.runs',
+  {
+    defaultMessage: 'Runs',
+  }
+);
+
+export const getExamplesRuns = (completed: number, total: number) =>
+  i18n.translate('xpack.evals.leaderboard.examples.runsValue', {
+    defaultMessage: '{completed}/{total} completed',
+    values: { completed, total },
+  });
+
+export const EXAMPLES_OPEN = i18n.translate('xpack.evals.leaderboard.examples.open', {
+  defaultMessage: 'Open latest run',
+});
+
+export const getExamplesSummary = (examples: number, failing: number) =>
+  i18n.translate('xpack.evals.leaderboard.examples.summary', {
+    defaultMessage:
+      '{examples, plural, one {# example} other {# examples}}, {failing} with failed runs',
+    values: { examples, failing },
+  });
+
+export const EXAMPLES_EMPTY = i18n.translate('xpack.evals.leaderboard.examples.empty', {
+  defaultMessage: 'No examples match these filters.',
+});
+
+export const EXAMPLES_LOAD_ERROR = i18n.translate('xpack.evals.leaderboard.examples.loadError', {
+  defaultMessage: 'Could not load the examples',
+});
+
+export const EXAMPLES_TRUNCATED = i18n.translate('xpack.evals.leaderboard.examples.truncated', {
+  defaultMessage:
+    'This model has more runs than one request reads, so some examples may be missing.',
+});
+
+export const getShowExamplesLabel = (modelId: string) =>
+  i18n.translate('xpack.evals.leaderboard.examples.showLabel', {
+    defaultMessage: 'Show the examples behind {modelId}’s scores',
+    values: { modelId },
+  });
+
+export const CELL_DRILLDOWN_HINT = i18n.translate('xpack.evals.leaderboard.cellDrilldownHint', {
+  defaultMessage: 'Click to see the examples.',
+});
