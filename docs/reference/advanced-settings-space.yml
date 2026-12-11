@@ -45,7 +45,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: unavailable
+          serverless: ga
 
       - setting: "dateFormat:tz"
         id: dateformat-tz
@@ -671,10 +671,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:bashSupport"
         id: agent-builder-bash-support
@@ -688,10 +685,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:experimentalFeatures"
         id: agent-builder-experimental-features
@@ -705,10 +699,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:includeFrozenByDefault"
         id: agent-builder-include-frozen-by-default
@@ -945,7 +936,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless: ga
+          serverless:
+            security: ga
         note: "This setting does not apply to [Attack Discovery](docs-content://solutions/security/ai/attack-discovery/index.md), which uses its own case-creation limit."
 
   - group: Discover
@@ -1530,6 +1522,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
+          serverless:
+            observability: preview
 
       - setting: "observability:enableAwsLambdaMetrics"
         id: observability-enable-aws-lambda-metrics
@@ -1948,7 +1942,9 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          elasticsearch: ga
+          serverless:
+            elasticsearch: ga
+            vectordb: ga
 
       - setting: "courier:setRequestPreference"
         id: courier-setrequestpreference
@@ -2701,7 +2697,9 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          elasticsearch: ga
+          serverless:
+            elasticsearch: ga
+            vectordb: ga
 
   - group: Workflows
     id: kibana-workflows-settings
