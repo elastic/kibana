@@ -166,6 +166,8 @@ export const useInTableSearchControl = ({
   const searchButton =
     enabled && !isInputVisible ? (
       <EuiToolTip
+        // The tooltip repeats the button's aria-label, so skip the description.
+        disableScreenReaderOutput
         content={i18n.translate('dataGridInTableSearch.inputPlaceholder', {
           defaultMessage: 'Find in table',
         })}

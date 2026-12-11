@@ -78,6 +78,7 @@ const caughtUpState: SessionsTaskState = {
 };
 
 const summarized = {
+  from: minutesAgo(2),
   checkpoint: minutesAgo(1),
   windowMs: 4 * INITIAL_WINDOW_MS,
   caughtUp: true,
@@ -245,6 +246,7 @@ describe('runSessionsTask', () => {
           failedApiKeyId: null,
           lastWriteAt: AT,
           summariesFrom: WEEK_START,
+          summarizedFrom: null,
         },
       });
     });
@@ -435,6 +437,75 @@ describe('runSessionsTask', () => {
       const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
       expect(state.summariesFrom).toBe(WEEK_START);
+    });
+  });
+
+  describe('where the summaries were first written', () => {
+    const lookback = '2026-10-11T00:00:00.000Z';
+    const rebuilt = { ...summarized, from: lookback };
+    const earlier = '2026-10-01T00:00:00.000Z';
+
+    it('records the start of the first run', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
+
+      const { state } = await run({});
+
+      expect(state.summarizedFrom).toBe(lookback);
+    });
+
+    it('keeps it on a later run', async () => {
+      const { state } = await run({ ...caughtUpState, summarizedFrom: earlier });
+
+      expect(state.summarizedFrom).toBe(earlier);
+    });
+
+    it('resets it when the run skipped ahead of a checkpoint older than the lookback', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
+
+      const { state } = await run({
+        ...caughtUpState,
+        checkpoint: '2026-10-05T00:00:00.000Z',
+        summarizedFrom: earlier,
+      });
+
+      expect(state.summarizedFrom).toBe(lookback);
+    });
+
+    it('resets it on a version rebuild', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
+
+      const { state } = await run({
+        ...caughtUpState,
+        version: SESSIONS_VERSION - 1,
+        summarizedFrom: earlier,
+      });
+
+      expect(state.summarizedFrom).toBe(lookback);
+    });
+
+    it('resets it when every week was deleted', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
+      jest.mocked(oldestSessionsWeek).mockReturnValueOnce(null);
+
+      const { state } = await run({
+        ...caughtUpState,
+        summariesFrom: WEEK_START,
+        summarizedFrom: earlier,
+      });
+
+      expect(state.summarizedFrom).toBe(lookback);
+    });
+
+    it('clears it when a rebuild failed', async () => {
+      jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
+
+      const { state } = await run({
+        ...caughtUpState,
+        version: SESSIONS_VERSION - 1,
+        summarizedFrom: earlier,
+      });
+
+      expect(state.summarizedFrom).toBeNull();
     });
   });
 
@@ -637,6 +708,7 @@ describe('runSessionsTask', () => {
         .mocked(summarizeSessions)
         .mockResolvedValueOnce(summarized)
         .mockResolvedValueOnce({
+          from: minutesAgo(600),
           checkpoint: minutesAgo(300),
           windowMs: 6 * INITIAL_WINDOW_MS,
           caughtUp: false,
