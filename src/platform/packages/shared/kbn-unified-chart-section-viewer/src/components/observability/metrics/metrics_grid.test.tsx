@@ -12,7 +12,7 @@ import { fireEvent, render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MetricsGridProps } from './metrics_grid';
 import { MetricsGrid } from './metrics_grid';
-import { ACTION_INSPECT_PANEL } from '@kbn/embeddable-plugin/public';
+import { ACTION_INSPECT_PANEL, ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { DEFAULT_QUICK_ACTIONS } from '@kbn/embeddable-plugin/public/react_embeddable_system/embeddable_renderer_context';
 import { Chart, type ChartProps } from '../../chart';
 import { DEFAULT_DISABLED_ACTIONS } from '../../chart/lens_wrapper';
@@ -1576,6 +1576,7 @@ describe('MetricsGrid', () => {
         ACTION_INSPECT_PANEL,
         ACTION_VIEW_DETAILS,
         ACTION_COPY_TO_DASHBOARD,
+        ADD_TO_CHAT_ACTION_ID,
       ]);
       expect(chartProps.extraDisabledActions).toEqual([ACTION_OPEN_IN_DISCOVER]);
 

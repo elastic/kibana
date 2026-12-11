@@ -839,7 +839,55 @@ capacity. Failures are kept in the task's state, not thrown, so the next run
 retries from the same checkpoint, and status shows the error. A summary Elasticsearch refuses
 outright, such as one with a value longer than its mapping takes, is left out with a warning
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
-delay after their `@timestamp` are only summarized when another event of their session arrives.
+delay after their `@timestamp` are summarized when another event of their session arrives. Browser
+sessions also catch the ones that don't. The task counts the events of each 5-minute bucket of the
+last 3 hours as it summarizes them; a bucket that later holds more events had some arrive late, so
+the task rebuilds its sessions whose summary is missing or has fewer events than their raw events,
+or that gained a replay. Two probes count the buckets again, one per run, once caught up:
+
+- **Hourly**, over the 3 hours, oldest bucket first: any bucket that gained events. It logs how many
+  buckets and sessions it found. Events more than about two hours late are not caught.
+- **Every 10 minutes**, over the newest half hour, newest bucket first: only buckets that gained at
+  least 1% over their count, or any events when they had none, so a whole session that arrived late
+  is there in minutes while stragglers wait for the hourly probe. Every bucket it takes rebuilds from
+  the oldest one's start, so a session is diffed once. It has 20 seconds of its own, runs only when
+  the run has that much left, skips a bucket with more sessions than it could diff in that time, and
+  waits its 10 minutes even when cut short or failed: what it leaves stays for the hourly probe.
+
+Elasticsearch shows a write to searches only once it refreshes, about a second later, so in a run
+that may probe, the regular pass writes the summaries inside the 3 hours with `refresh=wait_for`
+(about half a second each) and the probe's diff sees them rather than rewriting them.
+
+The regular pass always comes first: the probes only use what is left of a run's 45 seconds, and
+the 10-minute one needs 20 of them. Once a run takes 30 seconds or more, the next ones also skip the
+10-minute probe and the refresh waits until a run takes 15 seconds or less (`slowRuns` in the
+task's state, logged when it changes); the hourly probe still runs with what they have left, so late
+events are reflected within the hour.
+
+The bucket counts span every application, so a small late application can stay under the 1% of a
+busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes. The 10-minute probe
+diffs about 1,000 sessions a second for each query it runs at once, so a bucket of a very busy
+application can always be too much for it, and its late events wait for the hourly probe. Late
+events that arrived before the counting began (sessions just enabled, or a rebuild) are part of the
+first counts and are not caught.
+
+A lagging ingest pipeline delivers events minutes late all at once. The regular pass then summarizes
+no further than just past the newest event Elasticsearch has, up to 3 minutes back, so it doesn't
+pass those minutes by as empty and leave every session to the probes. Every event that has arrived
+is still summarized right away; only the checkpoint waits, and the lag threshold of status and
+readers allows those 3 minutes. Most runs only check that an event arrived within the sync delay,
+one query that stops at the first; only without one do they read the newest event's time. A lag of
+more than 3 minutes leaves its events to the 10-minute probe, and so does a lag that one other
+source hides: the newest event decides, so a browser with a fast clock, or an application whose
+events don't go through the lagging pipeline, keeps the sync delay for all of them.
+
+Until a probe reflects late events, a session can look short or missing:
+
+- A session with no summary yet returns 404 on its detail, visits and visit matches, so the player
+  can't open it.
+- A session whose late events aren't summarized yet shows its old event count, start and replay
+  flag, while its pages and timeline already read the raw events. Late events from before its start
+  fall outside its timeline until the rebuild moves the start back.
 
 ### Where summaries are stored, and how they are deleted
 
@@ -1253,8 +1301,10 @@ before the crash, each read for one session located through the summaries.
   `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
   `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
-  `MV_EXPAND times`, filtered, and summed back per summary), so a range that ends between two
-  crashes of a session counts, dates and breaks down only the one in it. The latest crash record
+  `FORK`: the summaries inside the range keep their stored `count` and dates, and only those the
+  range cuts through are expanded with `MV_EXPAND times`, filtered, and summed back per summary),
+  so a range that ends between two crashes of a session counts, dates and breaks down only the one
+  in it. The latest crash record
   is the newest at or before the group's last crash in the range, never a newer one no summary
   has yet.
 - **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
@@ -1283,8 +1333,8 @@ before the crash, each read for one session located through the summaries.
 - **Freeze reports:** `getMobileFreezeReports` tells whether any session running in the
   `FREEZE_REPORTS_LOOKBACK_MS` before the range's end had an ANR or a hang.
 - **What's missing:** a previous period starting before the summaries hold every session
-  (`SummariesReach.from` of the mobile task: at most 30 days back, less while fewer weeks exist)
-  has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
+  (`SummariesReach.summarizedFrom` of the mobile task: where the task started summarizing (again after a
+  checkpoint older than the lookback, which leaves a gap) or the oldest week kept, whichever is later, no longer capped at 30 days) has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
   summaries lag behind its end by more than their threshold (`getMobileComparisonFrom`), which
   would read as a drop. The page's note
   shows when the KPIs come back without one. A crash without `session.id` has no summary and
