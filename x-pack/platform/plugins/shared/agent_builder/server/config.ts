@@ -35,16 +35,15 @@ export const configSchema = schema.object({
   }),
   /**
    * Decision models used for quick decisions, such as whether `trigger_mode: 'auto'` runs the agent.
-   * Providers are tried in order: the cluster's `decision` endpoint (`inferenceId`, else the first
-   * one listed), then Agent Builder's fast model.
+   * Providers are tried in order: the model picked in the Decision models section of the model
+   * settings, then Agent Builder's fast model.
    */
   decisionModel: schema.object({
-    inferenceId: schema.maybe(schema.string({ minLength: 1, maxLength: 512 })),
     /** How long the Elasticsearch `decision` task gets before the next provider is tried. */
     decisionModelTimeoutMs: schema.number({ defaultValue: 1000, min: 100, max: 30000 }),
     /** How long the fast model gets: an LLM call is slower than a decision model. */
     fastModelTimeoutMs: schema.number({ defaultValue: 2000, min: 100, max: 30000 }),
-    /** How long a provider that reported it cannot answer, e.g. no decision endpoint, is skipped. */
+    /** How long the fast model is skipped after it reports it cannot answer, e.g. none is configured. */
     unavailableTtlMs: schema.number({
       defaultValue: 60 * 60 * 1000,
       min: 60 * 1000,

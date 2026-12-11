@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { DecideResult } from '@kbn/agent-builder-server';
 import type { DecisionChoiceQuestion, DecisionPredicateQuestion } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { createDecisionProviders, DecisionService } from './decision_service';
 import { BaseDecisionProvider } from './providers/base_decision_provider';
 import { DecisionModelProvider } from './providers/decision_model';
@@ -58,7 +59,11 @@ type Ask = (params: DecisionProviderParams) => Promise<DecisionProviderResult>;
 class FakeProvider extends BaseDecisionProvider {
   readonly handler: jest.Mock<Promise<DecisionProviderResult>, [DecisionProviderParams]>;
 
-  constructor(public readonly id: DecisionProviderId, ask: Ask, timeoutMs: number) {
+  constructor(
+    public readonly id: DecisionProviderId,
+    ask: Ask,
+    timeoutMs: number
+  ) {
     super({ timeoutMs, unavailableTtlMs: 60 * 60 * 1000 });
     this.handler = jest.fn(ask);
   }
@@ -350,13 +355,16 @@ describe('DecisionService', () => {
 
 describe('createDecisionProviders', () => {
   const inference = { getClient: jest.fn() } as unknown as InferenceServerStart;
-  const elasticsearch = elasticsearchServiceMock.createStart();
+  const getForFeature = jest.fn().mockResolvedValue({ endpoints: [] });
+  const searchInferenceEndpoints = {
+    endpoints: { getForFeature },
+  } as unknown as SearchInferenceEndpointsPluginStart;
   const createModelProvider = jest.fn();
 
-  it('orders EIS, then the fast model', () => {
-    const providers = createDecisionProviders({
+  const create = () =>
+    createDecisionProviders({
       inference,
-      elasticsearch,
+      searchInferenceEndpoints,
       createModelProvider,
       config: {
         decisionModelTimeoutMs: 1000,
@@ -365,23 +373,22 @@ describe('createDecisionProviders', () => {
       },
     });
 
-    expect(providers.map(({ id }) => id)).toEqual(['decision_model', 'fast_model']);
-  });
-
-  it('creates EIS and fast model provider instances', () => {
-    const [decisionModel, fastModel] = createDecisionProviders({
-      inference,
-      elasticsearch,
-      createModelProvider,
-      config: {
-        decisionModelTimeoutMs: 1000,
-        fastModelTimeoutMs: 2000,
-        unavailableTtlMs: 3600000,
-      },
-    });
+  it('orders the decision model, then the fast model', () => {
+    const [decisionModel, fastModel] = create();
 
     expect(decisionModel).toBeInstanceOf(DecisionModelProvider);
     expect(fastModel).toBeInstanceOf(FastModelDecisionProvider);
-    expect([decisionModel, fastModel].every((provider) => provider.isAvailable())).toBe(true);
+    expect([decisionModel.id, fastModel.id]).toEqual(['decision_model', 'fast_model']);
+  });
+
+  it('keeps asking the decision model after it reports no model is picked', async () => {
+    const [decisionModel] = create();
+    const request = httpServerMock.createKibanaRequest();
+
+    await expect(
+      decisionModel.decide({ request, input, questions: [shouldRespond] })
+    ).rejects.toBeInstanceOf(DecisionProviderUnavailableError);
+
+    expect(decisionModel.isAvailable()).toBe(true);
   });
 });

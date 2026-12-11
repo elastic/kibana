@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { AGENT_BUILDER_DECISION_INFERENCE_FEATURE_ID } from '@kbn/agent-builder-common/constants';
 import type { DecisionQuestion } from '@kbn/inference-common';
 import { createInferenceProviderError, createInferenceRequestError } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { DecisionModelProvider } from './decision_model';
 import { DecisionProviderUnavailableError, isDecisionProviderUnavailableError } from './types';
 
@@ -26,48 +27,49 @@ const topic: DecisionQuestion = {
 
 const input = 'hello';
 
-const setup = ({ inferenceId }: { inferenceId?: string } = {}) => {
+const setup = ({ picked = ['my-decision'] }: { picked?: string[] } = {}) => {
   const decide = jest.fn();
   const request = httpServerMock.createKibanaRequest();
   const getClient = jest.fn().mockReturnValue({ decide });
   const inference = { getClient } as unknown as InferenceServerStart;
-  const elasticsearch = elasticsearchServiceMock.createStart();
-  const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
 
-  elasticsearch.client.asScoped.mockReturnValue(scopedClient);
+  const getForFeature = jest.fn().mockResolvedValue({
+    endpoints: picked.map((connectorId) => ({ connectorId })),
+    warnings: [],
+    soEntryFound: picked.length > 0,
+  });
+  const searchInferenceEndpoints = {
+    endpoints: { getForFeature },
+  } as unknown as SearchInferenceEndpointsPluginStart;
 
   const provider = new DecisionModelProvider({
     inference,
-    elasticsearch,
-    inferenceId,
+    searchInferenceEndpoints,
     timeoutMs: 1000,
-    unavailableTtlMs: 1000,
+    unavailableTtlMs: 0,
   });
 
   const run = (questions: DecisionQuestion[] = [shouldRespond]) =>
     provider.decide({ request, input, questions });
 
-  return {
-    run,
-    provider,
-    decide,
-    getClient,
-    request,
-    listEndpoints: scopedClient.asCurrentUser.transport.request,
-  };
+  return { run, provider, decide, getClient, request, getForFeature };
 };
 
 describe('DecisionModelProvider', () => {
-  it('asks with the configured inference id, as the requesting user, without listing endpoints', async () => {
-    const { run, decide, getClient, request, listEndpoints } = setup({
-      inferenceId: 'my-decision',
-    });
+  it('asks the model picked in the Decision models section, as the requesting user', async () => {
+    const { run, decide, getClient, request, getForFeature } = setup();
 
     decide.mockResolvedValue({ answers: [{ type: 'predicate', probability: 0.94 }] });
 
     const result = await run();
 
-    expect(listEndpoints).not.toHaveBeenCalled();
+    expect(getForFeature).toHaveBeenCalledWith(
+      AGENT_BUILDER_DECISION_INFERENCE_FEATURE_ID,
+      request,
+      {
+        onlyReturnConfigured: true,
+      }
+    );
     expect(getClient).toHaveBeenCalledWith({ request });
     expect(decide).toHaveBeenCalledWith({
       input,
@@ -81,28 +83,21 @@ describe('DecisionModelProvider', () => {
     });
   });
 
-  it('uses the first decision endpoint the cluster lists when none is configured', async () => {
-    const { run, decide, listEndpoints } = setup();
+  it('uses the first model when several are picked', async () => {
+    const { run, decide } = setup({ picked: ['.jev-1.13-decision', '.other-decision'] });
 
-    listEndpoints.mockResolvedValue({
-      endpoints: [{ inference_id: '.jev-1.13-decision' }, { inference_id: '.other-decision' }],
-    });
     decide.mockResolvedValue({ answers: [{ type: 'predicate', probability: 0.6 }] });
 
     const result = await run();
 
-    expect(listEndpoints.mock.calls[0][0]).toEqual({
-      method: 'GET',
-      path: '/_inference/decision/_all',
-    });
-    expect(decide.mock.calls[0][0]).toEqual(
+    expect(decide).toHaveBeenCalledWith(
       expect.objectContaining({ inferenceId: '.jev-1.13-decision' })
     );
     expect(result.inferenceId).toBe('.jev-1.13-decision');
   });
 
   it('asks several questions in one call and keeps their order', async () => {
-    const { run, decide } = setup({ inferenceId: 'my-decision' });
+    const { run, decide } = setup();
     const answers = [
       { type: 'predicate', probability: 0.6 },
       { type: 'choice', choice: 'a', confidence: 0.8, probabilities: { a: 0.8, b: 0.2 } },
@@ -118,27 +113,33 @@ describe('DecisionModelProvider', () => {
     expect(result).toEqual({ inferenceId: 'my-decision', answers });
   });
 
-  it('is unavailable when the cluster lists no decision endpoint', async () => {
-    const { run, provider, decide, listEndpoints } = setup();
-
-    listEndpoints.mockResolvedValue({ endpoints: [] });
+  it('is unavailable when no model is picked, and looks again on the next call', async () => {
+    const { run, provider, decide, getForFeature } = setup({ picked: [] });
 
     await expect(run()).rejects.toBeInstanceOf(DecisionProviderUnavailableError);
     expect(decide).not.toHaveBeenCalled();
-    expect(provider.isAvailable()).toBe(false);
+    expect(provider.isAvailable()).toBe(true);
+
+    getForFeature.mockResolvedValue({
+      endpoints: [{ connectorId: 'my-decision' }],
+      warnings: [],
+      soEntryFound: true,
+    });
+    decide.mockResolvedValue({ answers: [{ type: 'predicate', probability: 0.7 }] });
+
+    await expect(run()).resolves.toEqual(expect.objectContaining({ inferenceId: 'my-decision' }));
   });
 
   it('is unavailable when decide() reports the endpoint does not exist', async () => {
-    const { run, provider, decide } = setup({ inferenceId: 'missing' });
+    const { run, decide } = setup({ picked: ['missing'] });
 
     decide.mockRejectedValue(createInferenceRequestError('Inference endpoint not found', 404));
 
     await expect(run()).rejects.toBeInstanceOf(DecisionProviderUnavailableError);
-    expect(provider.isAvailable()).toBe(false);
   });
 
   it('rethrows other errors as retryable failures', async () => {
-    const { run, provider, decide } = setup({ inferenceId: 'my-decision' });
+    const { run, provider, decide } = setup();
 
     decide.mockRejectedValue(createInferenceProviderError('overloaded', { status: 503 }));
 

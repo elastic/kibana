@@ -104,6 +104,11 @@ describe('ToolsService', () => {
         scheduledDelay: 1000,
         opik_distributed_tracing: false,
       },
+      decisionModel: {
+        decisionModelTimeoutMs: 1000,
+        fastModelTimeoutMs: 2000,
+        unavailableTtlMs: 3600000,
+      },
     };
 
     it('reuses availability results across the registries it creates', async () => {

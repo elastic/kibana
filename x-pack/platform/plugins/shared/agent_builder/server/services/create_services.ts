@@ -320,7 +320,7 @@ export class ServiceManager {
       providers: createDecisionProviders({
         config: this.config.decisionModel,
         inference,
-        elasticsearch,
+        searchInferenceEndpoints,
         createModelProvider: createModelProviderFactory({
           inference,
           trackingService,

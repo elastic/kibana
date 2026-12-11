@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type { ElasticsearchServiceStart, Logger } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
 import type { DecideParams, DecideResult, DecisionsStart } from '@kbn/agent-builder-server';
 import type { DecisionAnswersFor, DecisionQuestion } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { ElasticGenAIAttributes, withActiveInferenceSpan } from '@kbn/inference-tracing';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { AgentBuilderConfig } from '../../config';
 import type { ModelProviderFactoryFn } from '../execution/runner/model_provider';
 import { DecisionModelProvider } from './providers/decision_model';
@@ -25,25 +26,25 @@ import {
  * client's `decide()`, then Agent Builder's fast model as the fallback.
  */
 export const createDecisionProviders = ({
-  config: { inferenceId, decisionModelTimeoutMs, fastModelTimeoutMs, unavailableTtlMs },
+  config: { decisionModelTimeoutMs, fastModelTimeoutMs, unavailableTtlMs },
   inference,
-  elasticsearch,
+  searchInferenceEndpoints,
   createModelProvider,
 }: {
   config: Pick<
     AgentBuilderConfig['decisionModel'],
-    'inferenceId' | 'decisionModelTimeoutMs' | 'fastModelTimeoutMs' | 'unavailableTtlMs'
+    'decisionModelTimeoutMs' | 'fastModelTimeoutMs' | 'unavailableTtlMs'
   >;
   inference: InferenceServerStart;
-  elasticsearch: ElasticsearchServiceStart;
+  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
   createModelProvider: ModelProviderFactoryFn;
 }): DecisionProvider[] => [
   new DecisionModelProvider({
     inference,
-    elasticsearch,
-    inferenceId,
+    searchInferenceEndpoints,
     timeoutMs: decisionModelTimeoutMs,
-    unavailableTtlMs,
+    // The model settings are read on every call, so a newly picked model is used right away.
+    unavailableTtlMs: 0,
   }),
   new FastModelDecisionProvider({
     createModelProvider,
@@ -135,10 +136,12 @@ export class DecisionService implements DecisionsStart {
         };
       } catch (error) {
         if (isDecisionProviderUnavailableError(error)) {
+          const until = provider.unavailableUntil?.toISOString();
+
           this.logger.debug(
-            `Decision provider [${
-              provider.id
-            }] is unavailable until ${provider.unavailableUntil?.toISOString()}: ${error.message}`
+            `Decision provider [${provider.id}] is unavailable${until ? ` until ${until}` : ''}: ${
+              error.message
+            }`
           );
           continue;
         }

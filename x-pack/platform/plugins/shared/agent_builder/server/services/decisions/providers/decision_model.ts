@@ -5,43 +5,37 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, ElasticsearchServiceStart } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
+import { AGENT_BUILDER_DECISION_INFERENCE_FEATURE_ID } from '@kbn/agent-builder-common/constants';
 import { isInferenceRequestError } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { BaseDecisionProviderOptions } from './base_decision_provider';
 import { BaseDecisionProvider } from './base_decision_provider';
 import type { DecisionProviderParams, DecisionProviderResult } from './types';
 import { DecisionProviderUnavailableError } from './types';
 
-interface DecisionEndpointsResponse {
-  endpoints?: Array<{ inference_id: string }>;
-}
-
 /**
- * Answers through the inference client's `decide()`, as the requesting user. Uses `inferenceId`
- * when configured, else the first `decision` endpoint the cluster lists.
+ * Answers through the inference client's `decide()`, as the requesting user, with the model picked
+ * in the Decision models section of the model settings.
  */
 export class DecisionModelProvider extends BaseDecisionProvider {
   readonly id = 'decision_model';
 
   private readonly inference: InferenceServerStart;
-  private readonly elasticsearch: ElasticsearchServiceStart;
-  private readonly inferenceId?: string;
+  private readonly searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
 
   constructor({
     inference,
-    elasticsearch,
-    inferenceId,
+    searchInferenceEndpoints,
     ...options
   }: BaseDecisionProviderOptions & {
     inference: InferenceServerStart;
-    elasticsearch: ElasticsearchServiceStart;
-    inferenceId?: string;
+    searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
   }) {
     super(options);
     this.inference = inference;
-    this.elasticsearch = elasticsearch;
-    this.inferenceId = inferenceId;
+    this.searchInferenceEndpoints = searchInferenceEndpoints;
   }
 
   protected async ask({
@@ -50,8 +44,7 @@ export class DecisionModelProvider extends BaseDecisionProvider {
     questions,
     signal,
   }: DecisionProviderParams): Promise<DecisionProviderResult> {
-    const esClient = this.elasticsearch.client.asScoped(request).asCurrentUser;
-    const inferenceId = await this.resolveInferenceId(esClient, signal);
+    const inferenceId = await this.resolveInferenceId(request);
 
     try {
       const { answers } = await this.inference
@@ -60,7 +53,7 @@ export class DecisionModelProvider extends BaseDecisionProvider {
 
       return { inferenceId, answers };
     } catch (error) {
-      // `decide()` reports a missing endpoint as a 404: it won't answer until the cluster changes.
+      // `decide()` reports a missing endpoint as a 404.
       if (isInferenceRequestError(error) && error.meta.status === 404) {
         throw new DecisionProviderUnavailableError(error.message);
       }
@@ -69,25 +62,19 @@ export class DecisionModelProvider extends BaseDecisionProvider {
     }
   }
 
-  /** The configured inference id, else the first `decision` endpoint the cluster lists. */
-  private async resolveInferenceId(
-    esClient: ElasticsearchClient,
-    signal: AbortSignal
-  ): Promise<string> {
-    if (this.inferenceId) {
-      return this.inferenceId;
-    }
-
-    const { endpoints = [] } = await esClient.transport.request<DecisionEndpointsResponse>(
-      { method: 'GET', path: '/_inference/decision/_all' },
-      { signal }
+  /** The first model picked in the Decision models section. */
+  private async resolveInferenceId(request: KibanaRequest): Promise<string> {
+    const { endpoints } = await this.searchInferenceEndpoints.endpoints.getForFeature(
+      AGENT_BUILDER_DECISION_INFERENCE_FEATURE_ID,
+      request,
+      { onlyReturnConfigured: true }
     );
     const [first] = endpoints;
 
     if (!first) {
-      throw new DecisionProviderUnavailableError('No decision inference endpoint on the cluster');
+      throw new DecisionProviderUnavailableError('No decision model picked in the model settings');
     }
 
-    return first.inference_id;
+    return first.connectorId;
   }
 }
