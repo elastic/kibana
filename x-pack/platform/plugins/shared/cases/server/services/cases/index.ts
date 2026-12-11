@@ -1007,6 +1007,44 @@ export class CasesService {
     }
   }
 
+  /**
+   * One page of the cases matching a raw query, sorted and paged like a find, with the exact total.
+   * Responses hold the case field's observables only; callers add the observables preview.
+   */
+  public async searchCasesPage({
+    namespaces,
+    query,
+    caseOptions,
+  }: {
+    namespaces: string[];
+    query: estypes.QueryDslQueryContainer;
+    caseOptions: Pick<
+      SavedObjectFindOptionsKueryNode,
+      'sortField' | 'sortOrder' | 'page' | 'perPage'
+    >;
+  }): Promise<{ cases: Case[]; total: number }> {
+    const response = await this.searchCases({
+      type: [CASE_SAVED_OBJECT],
+      namespaces,
+      query,
+      track_total_hits: true,
+      ...convertFindQueryParams(caseOptions),
+    });
+
+    const cases = (response.hits?.hits ?? []).flatMap((hit) => {
+      const caseData = hit._source?.[CASE_SAVED_OBJECT];
+      if (!hit._id?.startsWith(`${CASE_SAVED_OBJECT}:`) || !caseData) {
+        return [];
+      }
+
+      return [transformESModelToCase(hit._id.slice(CASE_SAVED_OBJECT.length + 1), caseData, hit)];
+    });
+
+    const { total } = response.hits;
+
+    return { cases, total: typeof total === 'object' ? total.value : (total ?? 0) };
+  }
+
   private asArray(id: string | string[] | undefined): string[] {
     if (id === undefined) {
       return [];

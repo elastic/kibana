@@ -95,6 +95,9 @@ const withFieldObservables = (id: string, count: number): CaseWithFieldObservabl
   })),
 });
 
+const IPV4_KEY = { typeKey: 'observable-type-ipv4', value: '10.0.0.8' };
+const HOST_KEY = { typeKey: 'observable-type-hostname', value: 'host-1' };
+
 const keyClause = (typeKey: string, values: string[]) => ({
   bool: {
     filter: [
@@ -145,6 +148,26 @@ describe('ObservableGetter', () => {
       'findCaseIdsByValuePrefix without an owner',
       () => getter.findCaseIdsByValuePrefix({ prefix: '10.0', owners: [], size: 1_000 }),
       [],
+    ],
+    [
+      'findCasesByKeys without keys',
+      () => getter.findCasesByKeys({ keys: [], size: 10 }),
+      { cases: [], capped: false },
+    ],
+    [
+      'findCasesByKeys without an owner',
+      () => getter.findCasesByKeys({ keys: [IPV4_KEY], owners: [], size: 10 }),
+      { cases: [], capped: false },
+    ],
+    [
+      'getMatchesForCases without cases',
+      () => getter.getMatchesForCases({ caseIds: [], keys: [IPV4_KEY], size: 50 }),
+      new Map(),
+    ],
+    [
+      'getMatchesForCases without keys',
+      () => getter.getMatchesForCases({ caseIds: [CASE_ID], keys: [], size: 50 }),
+      new Map(),
     ],
   ])('%s does not call Elasticsearch with nothing to look up', async (_method, run, expected) => {
     await expect(run()).resolves.toEqual(expected);
@@ -635,6 +658,281 @@ describe('ObservableGetter', () => {
         'Failed to find up to 1000 cases by the start of an observable value: Error: search failed',
         { error }
       );
+    });
+  });
+
+  describe('getKeysForCase', () => {
+    const keyHit = (
+      typeKey: string,
+      value: string,
+      sort: estypes.SortResults
+    ): estypes.SearchHit<SavedObjectsRawDocSource> => ({
+      _index: '.kibana_alerting_cases',
+      _id: `${CASE_OBSERVABLE_SAVED_OBJECT}:${value}`,
+      _source: {
+        [CASE_OBSERVABLE_SAVED_OBJECT]: { type_key: typeKey, value },
+      } as unknown as SavedObjectsRawDocSource,
+      sort,
+    });
+
+    it("reads only the type key and value of the case's objects, oldest first", async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          hits: [
+            keyHit(IPV4_KEY.typeKey, IPV4_KEY.value, [1]),
+            keyHit(HOST_KEY.typeKey, HOST_KEY.value, [2]),
+          ],
+        })
+      );
+
+      await expect(getter.getKeysForCase(CASE_ID)).resolves.toEqual([IPV4_KEY, HOST_KEY]);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: 5_000,
+        sort: OLDEST_FIRST,
+        _source: ['cases-observables.type_key', 'cases-observables.value'],
+        query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
+      });
+      expect(savedObjectsSerializer.rawToSavedObject).not.toHaveBeenCalled();
+    });
+
+    it('pages with search_after while a page is full', async () => {
+      const fullPage = Array.from({ length: 5_000 }, (_, index) =>
+        keyHit(IPV4_KEY.typeKey, `10.0.${Math.floor(index / 256)}.${index % 256}`, [index])
+      );
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(searchResponse({ hits: fullPage }))
+        .mockResolvedValueOnce(
+          searchResponse({ hits: [keyHit(HOST_KEY.typeKey, HOST_KEY.value, [5_000])] })
+        );
+
+      const keys = await getter.getKeysForCase(CASE_ID);
+
+      expect(keys).toHaveLength(5_001);
+      expect(keys[5_000]).toEqual(HOST_KEY);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(2);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search_after: [4_999] })
+      );
+    });
+
+    it('skips a hit without a type key or value', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          hits: [
+            {
+              _index: '.kibana_alerting_cases',
+              _id: `${CASE_OBSERVABLE_SAVED_OBJECT}:partial`,
+              _source: {
+                [CASE_OBSERVABLE_SAVED_OBJECT]: { value: '10.0.0.8' },
+              } as unknown as SavedObjectsRawDocSource,
+            },
+          ],
+        })
+      );
+
+      await expect(getter.getKeysForCase(CASE_ID)).resolves.toEqual([]);
+    });
+  });
+
+  describe('findCasesByKeys', () => {
+    it('keeps the cases holding the most keys, then the newest match, and says when it cut cases', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          aggregations: {
+            refs: {
+              cases: {
+                caseIds: {
+                  buckets: [
+                    { key: 'case-2', doc_count: 2 },
+                    { key: 'case-3', doc_count: 1 },
+                  ],
+                  sum_other_doc_count: 4,
+                },
+              },
+            },
+          },
+        })
+      );
+
+      await expect(
+        getter.findCasesByKeys({
+          keys: [IPV4_KEY, HOST_KEY],
+          owners: ['securitySolution'],
+          excludeCaseId: CASE_ID,
+          size: 2,
+        })
+      ).resolves.toEqual({
+        cases: [
+          { caseId: 'case-2', sharedCount: 2 },
+          { caseId: 'case-3', sharedCount: 1 },
+        ],
+        capped: true,
+      });
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: 0,
+        query: {
+          bool: {
+            filter: [
+              {
+                bool: {
+                  should: [
+                    keyClause(IPV4_KEY.typeKey, [IPV4_KEY.value]),
+                    keyClause(HOST_KEY.typeKey, [HOST_KEY.value]),
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+              { terms: { 'cases-observables.owner': ['securitySolution'] } },
+            ],
+            must_not: [caseReferenceQuery([CASE_ID])],
+          },
+        },
+        aggs: {
+          refs: {
+            nested: { path: 'references' },
+            aggs: {
+              cases: {
+                filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+                aggs: {
+                  caseIds: {
+                    terms: {
+                      field: 'references.id',
+                      size: 2,
+                      order: [{ _count: 'desc' }, { 'reverse>newest': 'desc' }],
+                    },
+                    aggs: {
+                      reverse: {
+                        reverse_nested: {},
+                        aggs: { newest: { max: { field: 'cases-observables.created_at' } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it('is not capped when every holding case was kept', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          aggregations: {
+            refs: {
+              cases: {
+                caseIds: { buckets: [{ key: 'case-2', doc_count: 1 }], sum_other_doc_count: 0 },
+              },
+            },
+          },
+        })
+      );
+
+      await expect(getter.findCasesByKeys({ keys: [IPV4_KEY], size: 10 })).resolves.toEqual({
+        cases: [{ caseId: 'case-2', sharedCount: 1 }],
+        capped: false,
+      });
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                {
+                  bool: {
+                    should: [keyClause(IPV4_KEY.typeKey, [IPV4_KEY.value])],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+  });
+
+  describe('getMatchesForCases', () => {
+    it("returns each case's matching object count and oldest matches from one search", async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          aggregations: {
+            refs: {
+              cases: {
+                caseIds: {
+                  buckets: [
+                    {
+                      key: 'case-2',
+                      doc_count: 3,
+                      reverse: {
+                        doc_count: 3,
+                        oldest: { hits: { hits: [rawHit('obs-1'), rawHit('obs-2')] } },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        })
+      );
+
+      const matches = await getter.getMatchesForCases({
+        caseIds: ['case-2', 'case-3', 'case-2'],
+        keys: [IPV4_KEY],
+        size: 2,
+      });
+
+      expect(matches.get('case-2')).toEqual({
+        total: 3,
+        observables: [
+          expect.objectContaining({ id: 'obs-1', value: '10.0.0.8' }),
+          expect.objectContaining({ id: 'obs-2', value: '10.0.0.8' }),
+        ],
+      });
+      expect(matches.has('case-3')).toBe(false);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: 0,
+        query: {
+          bool: {
+            filter: [
+              caseReferenceQuery(['case-2', 'case-3']),
+              {
+                bool: {
+                  should: [keyClause(IPV4_KEY.typeKey, [IPV4_KEY.value])],
+                  minimum_should_match: 1,
+                },
+              },
+            ],
+          },
+        },
+        aggs: {
+          refs: {
+            nested: { path: 'references' },
+            aggs: {
+              cases: {
+                filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+                aggs: {
+                  caseIds: {
+                    terms: { field: 'references.id', size: 2, include: ['case-2', 'case-3'] },
+                    aggs: {
+                      reverse: {
+                        reverse_nested: {},
+                        aggs: { oldest: { top_hits: { size: 2, sort: OLDEST_FIRST } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
     });
   });
 

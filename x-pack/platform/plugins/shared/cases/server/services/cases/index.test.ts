@@ -4452,4 +4452,44 @@ describe('CasesService', () => {
       });
     });
   });
+
+  describe('searchCasesPage', () => {
+    const query = { term: { 'cases.owner': 'securitySolution' } };
+
+    it('pages and sorts like a find, with the exact total, and keeps only case hits', async () => {
+      const searchMock = jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: `${CASE_SAVED_OBJECT}:1`,
+              _source: { cases: basicESCaseFields, references: [] },
+            },
+            { _id: 'cases-comments:2', _source: { 'cases-comments': {}, references: [] } },
+          ],
+          total: { value: 7, relation: 'eq' },
+        },
+      });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+
+      const { cases, total } = await service.searchCasesPage({
+        namespaces: ['space-1'],
+        query,
+        caseOptions: { page: 2, perPage: 5, sortField: 'created_at', sortOrder: 'desc' },
+      });
+
+      expect(cases.map(({ id }) => id)).toEqual(['1']);
+      expect(total).toBe(7);
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: [CASE_SAVED_OBJECT],
+          namespaces: ['space-1'],
+          query,
+          track_total_hits: true,
+          from: 5,
+          size: 5,
+          sort: { 'cases.created_at': { order: 'desc' } },
+        })
+      );
+    });
+  });
 });

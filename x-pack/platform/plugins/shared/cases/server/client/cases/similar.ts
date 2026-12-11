@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { intersection } from 'lodash';
 import Boom from '@hapi/boom';
 import type { ObservableType } from '../../../common/types/domain/observable/v1';
-import { OWNER_FIELD } from '../../../common/constants';
+import type { Similarity } from '../../../common/types/domain';
+import { MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import type { CasesSimilarResponse, SimilarCasesSearchRequest } from '../../../common/types/api';
 import {
   SimilarCasesSearchRequestSchema,
@@ -18,51 +18,51 @@ import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runti
 
 import { createCaseError } from '../../common/error';
 import type { CasesClient, CasesClientArgs } from '..';
-import { flattenCaseSavedObject } from '../../common/utils';
-import {
-  convertSortField,
-  buildFilter,
-  buildObservablesFieldsFilter,
-  combineFilters,
-} from '../utils';
+import { mergeObservablesPreview } from '../../common/utils';
+import { convertSortField } from '../utils';
 import { Operations } from '../../authorization';
-import { combineFilterWithAuthorizationFilter } from '../../authorization/utils';
-import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { getAvailableObservableTypesMap } from '../observable_types';
+import type { ObservableKey } from '../../services/observables';
+import { observableKey } from '../../services/observables';
+import { DEFAULT_PER_PAGE } from '../../routes/api';
+import { searchCasesByObservableKeys } from './search_cases_by_observables';
 
-interface Similarity {
-  typeKey: string;
-  value: string;
-}
+/** The keys, once each, in first-seen order. */
+const uniqueKeys = (observables: ObservableKey[]): ObservableKey[] => {
+  const unique = new Map<string, ObservableKey>();
+  for (const { typeKey, value } of observables) {
+    unique.set(observableKey({ typeKey, value }), { typeKey, value });
+  }
 
-const getSimilarities = (
-  a: CaseSavedObjectTransformed,
-  b: CaseSavedObjectTransformed,
-  availableObservableTypes: Map<string, ObservableType>
-): Similarity[] => {
-  const stringify = (observable: { typeKey: string; value: string }) =>
-    [observable.typeKey, observable.value].join(',');
-
-  const setA = new Set(a.attributes.observables.map(stringify));
-  const setB = new Set(b.attributes.observables.map(stringify));
-
-  const intersectingObservables: string[] = intersection([...setA], [...setB]);
-
-  return intersectingObservables
-    .map((item) => {
-      const [typeKey, value] = item.split(',');
-
-      return {
-        typeKey,
-        value,
-        typeLabel: availableObservableTypes.get(typeKey)?.label,
-      };
-    })
-    .filter((observable) => availableObservableTypes.has(observable.typeKey));
+  return [...unique.values()];
 };
 
 /**
- * Retrieves cases similar to a given Case
+ * The shared observables once each, in the source case's order, with their type labels. Types
+ * that are no longer configured are left out.
+ */
+const toSimilarities = (
+  observables: ObservableKey[],
+  sourceOrder: Map<string, number>,
+  availableObservableTypes: Map<string, ObservableType>
+): Similarity[] => {
+  const position = (key: ObservableKey) => sourceOrder.get(observableKey(key)) ?? sourceOrder.size;
+
+  return uniqueKeys(observables)
+    .sort((a, b) => position(a) - position(b))
+    .flatMap(({ typeKey, value }) => {
+      const type = availableObservableTypes.get(typeKey);
+      return type != null ? [{ typeKey, value, typeLabel: type.label }] : [];
+    });
+};
+
+/**
+ * Retrieves the cases that share at least one observable with a case, in either store.
+ *
+ * The source case's observables come from its field and its `cases-observables` objects, and every
+ * one of them is matched. Other cases match through their field or their objects; one case search
+ * pages and sorts both together. Each similar case lists up to 50 of the source observables it
+ * shares and how many it shares in all.
  */
 export const similar = async (
   caseId: string,
@@ -71,7 +71,7 @@ export const similar = async (
   casesClient: CasesClient
 ): Promise<CasesSimilarResponse> => {
   const {
-    services: { caseService, licensingService, attachmentService },
+    services: { caseService, licensingService, attachmentService, observableService },
     logger,
     authorization,
   } = clientArgs;
@@ -87,100 +87,96 @@ export const similar = async (
   try {
     const paramArgs = decodeWithExcessOrThrowZod(SimilarCasesSearchRequestSchema)(params);
     const retrievedCase = await caseService.getCase({ id: caseId });
+    const { owner } = retrievedCase.attributes;
+    // Before any search, so a user who cannot find cases is refused even without matches.
+    const authorizationFilter = await authorization.getAuthorizationFilter(Operations.findCases);
 
-    const availableObservableTypesMap = await getAvailableObservableTypesMap(
-      casesClient,
-      retrievedCase.attributes.owner
-    );
+    const [availableObservableTypesMap, typeKeys] = await Promise.all([
+      getAvailableObservableTypesMap(casesClient, owner),
+      observableService.getter.getKeysForCase(caseId),
+    ]);
 
-    const ownerFilter = buildFilter({
-      filters: retrievedCase.attributes.owner,
-      field: OWNER_FIELD,
-      operator: 'or',
-    });
+    // NOTE: skip non-existent observable types
+    const sourceKeys = uniqueKeys([
+      ...(retrievedCase.attributes.observables ?? []),
+      ...typeKeys,
+    ]).filter(({ typeKey }) => availableObservableTypesMap.has(typeKey));
 
-    const { filter: authorizationFilter, ensureSavedObjectsAreAuthorized } =
-      await authorization.getAuthorizationFilter(Operations.findCases);
-
-    const similarCasesFilter = buildObservablesFieldsFilter(
-      retrievedCase.attributes.observables.reduce(
-        (observableMap, observable) => {
-          // NOTE: skip non-existent observable types
-          if (!availableObservableTypesMap.has(observable.typeKey)) {
-            return observableMap;
-          }
-
-          if (!observableMap[observable.typeKey]) {
-            observableMap[observable.typeKey] = [];
-          }
-
-          observableMap[observable.typeKey].push(observable.value);
-
-          return observableMap;
-        },
-        {} as Record<string, string[]>
-      )
-    );
-
-    // NOTE: empty similar cases filter means that we are unable to show similar cases
-    // and should not combine it with general filters below.
-    if (!similarCasesFilter) {
+    // NOTE: a case without observables has no similar cases.
+    if (sourceKeys.length === 0) {
       return {
         cases: [],
         page: 1,
         per_page: paramArgs.perPage ?? 0,
         total: 0,
+        total_relation: 'eq',
       };
     }
 
-    const filters = combineFilters([similarCasesFilter, ownerFilter]);
-
-    const finalCasesFilter = combineFilterWithAuthorizationFilter(filters, authorizationFilter);
-
-    const cases = await caseService.findCases({
-      filter: finalCasesFilter,
-      sortField: convertSortField(paramArgs.sortField),
-      sortOrder: paramArgs.sortOrder,
-      search: `-"cases:${caseId}"`,
-      rootSearchFields: ['_id'],
-      page: paramArgs.page,
-      perPage: paramArgs.perPage,
-    });
-
-    ensureSavedObjectsAreAuthorized(
-      cases.saved_objects.map((caseSavedObject) => ({
-        id: caseSavedObject.id,
-        owner: caseSavedObject.attributes.owner,
-      }))
+    const { cases, total, totalRelation } = await searchCasesByObservableKeys(
+      {
+        keys: sourceKeys,
+        owner,
+        excludeCaseId: caseId,
+        authorizationFilter,
+        caseOptions: {
+          sortField: convertSortField(paramArgs.sortField),
+          // A find sorts ascending when no order is given, as similar cases always did.
+          sortOrder: paramArgs.sortOrder ?? 'asc',
+          page: paramArgs.page,
+          perPage: paramArgs.perPage,
+        },
+      },
+      clientArgs
     );
 
-    const commentTotals = await attachmentService.getter.getCaseAttatchmentStats({
-      caseIds: cases.saved_objects.map((caseSavedObject) => caseSavedObject.id),
-    });
+    const caseIds = cases.map(({ id }) => id);
+    const sourceOrder = new Map(sourceKeys.map((key, index) => [observableKey(key), index]));
+
+    const [commentTotals, typeMatches, observablesPreviews] = await Promise.all([
+      attachmentService.getter.getCaseAttatchmentStats({ caseIds }),
+      observableService.getter.getMatchesForCases({
+        caseIds,
+        keys: sourceKeys,
+        size: MAX_OBSERVABLES_PER_CASE,
+      }),
+      observableService.getter.getPreviews(cases),
+    ]);
 
     const res = {
-      cases: cases.saved_objects.map((so) => {
-        const { userComments, alerts, events } = commentTotals.get(so.id) ?? {
+      cases: cases.map((theCase) => {
+        const { userComments, alerts, events } = commentTotals.get(theCase.id) ?? {
           alerts: 0,
           userComments: 0,
           events: 0,
         };
+        const fieldMatches = uniqueKeys(theCase.observables).filter((observable) =>
+          sourceOrder.has(observableKey(observable))
+        );
+        const typeMatch = typeMatches.get(theCase.id);
+        const similarities = toSimilarities(
+          [...fieldMatches, ...(typeMatch?.observables ?? [])],
+          sourceOrder,
+          availableObservableTypesMap
+        );
 
         return {
-          ...flattenCaseSavedObject({
-            savedObject: so,
-            totalComment: userComments,
-            totalAlerts: alerts,
-            totalEvents: events,
-          }),
+          ...mergeObservablesPreview(theCase, observablesPreviews.get(theCase.id)),
+          totalComment: userComments,
+          totalAlerts: alerts,
+          totalEvents: events,
           similarities: {
-            observables: getSimilarities(retrievedCase, so, availableObservableTypesMap),
+            observables: similarities.slice(0, MAX_OBSERVABLES_PER_CASE),
+            // A key is in one store of a case, so the two add up; only the type's count goes
+            // past the matches it returned.
+            total_observables: fieldMatches.length + (typeMatch?.total ?? 0),
           },
         };
       }),
-      page: cases.page,
-      per_page: cases.per_page,
-      total: cases.total,
+      page: paramArgs.page ?? 1,
+      per_page: paramArgs.perPage ?? DEFAULT_PER_PAGE,
+      total,
+      total_relation: totalRelation,
     };
 
     return decodeOrThrowZod(CasesSimilarResponseSchema)(res);
