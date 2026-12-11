@@ -562,12 +562,7 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it('still writes a failed envelope when the coordinator throws something that is not an error', async () => {
-      let now = 1_000;
-      jest.spyOn(Date, 'now').mockImplementation(() => now);
-      huntCoordinatorMock.mockImplementation(() => {
-        now += 2_000;
-        return Promise.reject(undefined);
-      });
+      runForMs(2_000, () => Promise.reject(undefined) as never);
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
@@ -792,7 +787,10 @@ describe('registerHuntCoordinatorRoute', () => {
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed: ServerSentEventError (status 404, conversationNotFound)' },
+        body: {
+          message:
+            'Hunt coordinator failed: ServerSentEventError (status 404, conversationNotFound)',
+        },
       });
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("'conv-1' not found"));
       expect(response.ok).not.toHaveBeenCalled();

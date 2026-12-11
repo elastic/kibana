@@ -32,10 +32,7 @@ import { huntCoordinator } from '../../services/watches/hunt/hunt_coordinator';
 import type { HuntModels } from '../../services/watches/hunt/types';
 import { buildSseData } from '../../services/watches/hunt/common/sse_mapper';
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
-import {
-  describeError,
-  describeErrorKind,
-} from '../../step_types/report_worker_outcome/describe_error';
+import { describeError, describeErrorKind } from '../../lib/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
 import { envelopeBase, writeRunning, writeTerminal } from './lib/hunt_coordinator_result_store';
 import { huntEsClient } from './hunt_es_client';

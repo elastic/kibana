@@ -193,8 +193,8 @@ describe('describeErrorKind', () => {
       );
     });
 
-    it('drops an errCode that is not an identifier', () => {
-      const error = Object.assign(new Error('x'), { meta: { errCode: 'index [logs-app]' } });
+    it.each(['index [logs-app]', 'alice'])('drops the errCode %s', (errCode) => {
+      const error = Object.assign(new Error('x'), { meta: { errCode } });
 
       expect(describeErrorKind(error)).toBe('Error');
     });
@@ -239,7 +239,7 @@ describe('describeErrorKind', () => {
 
   it('keeps the kind within 800 characters, whatever the error carries', () => {
     const type = (prefix: string) => `${prefix}${'a'.repeat(50 - prefix.length)}_exception`;
-    const word = (prefix: string) => `${prefix}${'a'.repeat(63 - prefix.length)}`;
+    const word = (prefix: string) => `${prefix}${'a'.repeat(62 - prefix.length)}B`;
     const resp = (prefix: string) =>
       Object.assign(
         responseError(400, {
@@ -298,16 +298,19 @@ describe('describeErrorKind', () => {
       }
     );
 
-    it.each(['analyst_1', 'user_alice_pw123', 'Analyst'])('drops the code %s', (code) => {
+    it.each(['analyst_1', 'user_alice_pw123', 'Analyst', 'jsmith'])('drops the code %s', (code) => {
       expect(describeErrorKind(Object.assign(new Error('x'), { code }))).toBe('Error');
     });
 
-    it.each(['ECONNRESET', 'ERR_INVALID_ARG_TYPE', 'attachmentInvalid'])(
-      'keeps the code %s',
-      (code) => {
-        expect(describeErrorKind(Object.assign(new Error('x'), { code }))).toBe(`Error (${code})`);
-      }
-    );
+    it.each([
+      'ECONNRESET',
+      'ERR_INVALID_ARG_TYPE',
+      'UND_ERR_CONNECT_TIMEOUT',
+      'ABORT_ERR',
+      'attachmentInvalid',
+    ])('keeps the code %s', (code) => {
+      expect(describeErrorKind(Object.assign(new Error('x'), { code }))).toBe(`Error (${code})`);
+    });
   });
 
   describe('a subclass that does not set its name', () => {

@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-// Class names are PascalCase. Codes are camelCase or SCREAMING_CASE. Anything with a lower case
-// underscore or a dash, the usual shape of an index, user or id, is dropped.
+// Class names are PascalCase. Codes are camelCase with a hump (`conversationNotFound`) or
+// SCREAMING_CASE (`ECONNRESET`, `UND_ERR_CONNECT_TIMEOUT`). A single lower case word, or anything
+// with a lower case underscore or a dash, the usual shape of an index, user or id, is dropped.
 const CLASS_NAME = /^[A-Z][A-Za-z0-9]{0,63}$/;
-const CODE = /^(?:[a-z][A-Za-z0-9]{0,63}|E[A-Z0-9_]{1,30})$/;
+const CODE = /^(?:(?=[a-z][A-Za-z0-9]{0,63}$)[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9_]{1,30})$/;
 const ELASTICSEARCH_TYPE = /^[a-z][a-z0-9_]{0,50}_exception$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -131,10 +132,10 @@ const describeKind = (error: unknown): string => {
  * failures and nested causes), error codes, and the same for the errors it wraps. Safe for
  * results and warn logs: it never reads the message, which may name indices, users or ids.
  *
- * Each value is a shape check, not an allowlist: names must be PascalCase, codes camelCase or
- * SCREAMING_CASE, and
- * Elasticsearch types must end in `_exception`, so free text and most data-derived strings are
- * dropped. The result is capped at 800 characters. It never throws, because it runs inside failure handlers.
+ * Each value is a shape check, not an allowlist: names must be PascalCase, codes camelCase with a
+ * hump or SCREAMING_CASE, and Elasticsearch types must end in `_exception`, so free text and most
+ * data-derived strings are dropped. The result is capped at 800 characters. It never throws,
+ * because it runs inside failure handlers.
  */
 export const describeErrorKind = (error: unknown): string => {
   try {
