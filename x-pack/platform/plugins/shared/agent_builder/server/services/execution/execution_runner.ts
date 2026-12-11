@@ -554,8 +554,9 @@ export const collectAndWriteEvents = ({
       if (pendingEvents.length === 0) {
         return;
       }
-      // A streamed message is one chunk event per token: stored as is, the wrappers outweigh the
-      // text many times over. Followers only read a batch at a time, so nothing is lost.
+      // A streamed message arrives as many small chunk events, whose wrappers outweigh the text many
+      // times over when stored as is. Stored events are only read by polling, a batch at a time, so
+      // merging the chunks of a batch costs readers nothing.
       const batch = mergeAdjacentChunkEvents(pendingEvents);
       pendingEvents = [];
       await executionClient.appendEvents(execution.executionId, batch);
