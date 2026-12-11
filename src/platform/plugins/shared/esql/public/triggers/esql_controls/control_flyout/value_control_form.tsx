@@ -408,12 +408,12 @@ export function ValueControlForm({
           />
         </EuiFormRow>
       )}
-      <ControlLabel label={label} onLabelChange={onLabelChange} />
-
       <ControlSelectionType
         singleSelect={singleSelect}
         onSelectionTypeChange={onSelectionTypeChange}
       />
+
+      <ControlLabel label={label} onLabelChange={onLabelChange} />
     </>
   );
 }

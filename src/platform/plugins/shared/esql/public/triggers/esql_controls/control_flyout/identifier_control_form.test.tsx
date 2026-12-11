@@ -105,6 +105,25 @@ describe('IdentifierControlForm', () => {
       expect(valuesOptionsDropdown).toBeInTheDocument();
     });
 
+    it('should explain the variable and show a help text that follows the name prefix', async () => {
+      const { findByTestId, findByText } = render(
+        <IntlProvider locale="en">
+          <KibanaContextProvider services={services}>
+            <ESQLControlsFlyout {...defaultProps} />
+          </KibanaContextProvider>
+        </IntlProvider>
+      );
+      expect(
+        await findByText(/Create a variable that you can insert in your ES\|QL queries/)
+      ).toBeInTheDocument();
+      expect(
+        await findByText(/Variables starting with \?\? stand for field or function names/)
+      ).toBeInTheDocument();
+
+      fireEvent.change(await findByTestId('esqlVariableName'), { target: { value: '?value' } });
+      expect(await findByText(/Variables starting with \? stand for values/)).toBeInTheDocument();
+    });
+
     it('should call the onCreateControl callback, if no initialState is given', async () => {
       const onCreateControlSpy = jest.fn();
       const { findByTestId, findByTitle } = render(
