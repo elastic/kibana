@@ -110,7 +110,7 @@ describe('Connector catalog at start', () => {
       {
         xpack: {
           actions: {
-            catalog: { enabled: true },
+            catalog: { enabled: true, registryUrl: `http://127.0.0.1:${port}/catalog` },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',

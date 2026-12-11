@@ -41,6 +41,12 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "packageName": "kibana_connector_specs",
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -119,6 +125,12 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "packageName": "kibana_connector_specs",
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -306,6 +318,12 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "packageName": "kibana_connector_specs",
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -520,6 +538,12 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "packageName": "kibana_connector_specs",
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -835,7 +859,10 @@ describe('config validation', () => {
     });
 
     test('accepts true in development mode', () => {
-      const result = configSchema.validate({ catalog: { enabled: true } }, { dev: true });
+      const result = configSchema.validate(
+        { catalog: { enabled: true, registryUrl: 'https://catalog.test' } },
+        { dev: true }
+      );
       expect(result.catalog.enabled).toBe(true);
     });
 
@@ -854,6 +881,131 @@ describe('config validation', () => {
       expect(() => configSchema.validate({ catalog: { enabled: true } })).toThrow(
         '[catalog.enabled]: expected value to equal [false]'
       );
+    });
+  });
+
+  describe('catalog.registryUrl', () => {
+    test('is optional when the catalog is disabled', () => {
+      expect(
+        configSchema.validate({ catalog: { enabled: false } }).catalog.registryUrl
+      ).toBeUndefined();
+    });
+
+    test('is required when the catalog is enabled', () => {
+      expect(() => configSchema.validate({ catalog: { enabled: true } }, { dev: true })).toThrow(
+        'must specify [catalog.registryUrl] when [catalog.enabled] is true'
+      );
+    });
+
+    test.each(['http://catalog.test', 'https://catalog.test'])(
+      'accepts %s in development mode',
+      (registryUrl) => {
+        expect(
+          configSchema.validate({ catalog: { enabled: true, registryUrl } }, { dev: true }).catalog
+            .registryUrl
+        ).toBe(registryUrl);
+      }
+    );
+
+    test.each(['http://catalog.test', 'https://catalog.test'])(
+      'rejects %s outside development mode',
+      (registryUrl) => {
+        expect(() => configSchema.validate({ catalog: { registryUrl } }, { dev: false })).toThrow(
+          "[catalog.registryUrl]: a value wasn't expected to be present"
+        );
+      }
+    );
+
+    test('is optional outside development mode', () => {
+      expect(configSchema.validate({}, { dev: false }).catalog.registryUrl).toBeUndefined();
+    });
+
+    test('rejects a value that is not a URL', () => {
+      expect(() =>
+        configSchema.validate({ catalog: { registryUrl: 'catalog' } }, { dev: true })
+      ).toThrow('[catalog.registryUrl]: expected URI with scheme [https|http].');
+    });
+
+    test('rejects a URL that the URL parser cannot parse', () => {
+      expect(() =>
+        configSchema.validate(
+          { catalog: { registryUrl: 'http://catalog.test:65536/connectors' } },
+          { dev: true }
+        )
+      ).toThrow('[catalog.registryUrl]: must be a valid URL');
+    });
+  });
+
+  describe('catalog.packageName', () => {
+    test('defaults to kibana_connector_specs', () => {
+      expect(configSchema.validate({}).catalog.packageName).toBe('kibana_connector_specs');
+    });
+
+    test('accepts a custom name', () => {
+      expect(
+        configSchema.validate({ catalog: { packageName: 'my_specs' } }).catalog.packageName
+      ).toBe('my_specs');
+    });
+
+    test('rejects an empty or too long name', () => {
+      expect(() => configSchema.validate({ catalog: { packageName: '' } })).toThrow(
+        '[catalog.packageName]'
+      );
+      expect(() => configSchema.validate({ catalog: { packageName: 'a'.repeat(257) } })).toThrow(
+        '[catalog.packageName]'
+      );
+    });
+  });
+
+  describe('catalog limits', () => {
+    test('defaults to 30 seconds, 10 MB, and 1000 entries', () => {
+      const { catalog } = configSchema.validate({});
+
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(30_000);
+      expect(catalog.maxResponseContentLength.getValueInBytes()).toBe(10 * 1024 * 1024);
+      expect(catalog.maxManifestEntries).toBe(1000);
+    });
+
+    test('accepts custom limits', () => {
+      const { catalog } = configSchema.validate({
+        catalog: { responseTimeout: '2s', maxResponseContentLength: '1kb', maxManifestEntries: 5 },
+      });
+
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(2000);
+      expect(catalog.maxResponseContentLength.getValueInBytes()).toBe(1024);
+      expect(catalog.maxManifestEntries).toBe(5);
+    });
+
+    test('rejects an entry limit below 1', () => {
+      expect(() => configSchema.validate({ catalog: { maxManifestEntries: 0 } })).toThrow(
+        '[catalog.maxManifestEntries]: Value must be equal to or greater than [1].'
+      );
+    });
+
+    test('rejects a response size limit of 0 bytes', () => {
+      expect(() => configSchema.validate({ catalog: { maxResponseContentLength: '0b' } })).toThrow(
+        "[catalog.maxResponseContentLength]: Failed to parse value as byte value. Value must be either number of bytes, or follow the format <count>[b|kb|mb|gb] (e.g., '1024kb', '200mb', '1gb'), where the number is a safe positive integer."
+      );
+    });
+
+    test('rejects a response timeout below 1s', () => {
+      expect(() => configSchema.validate({ catalog: { responseTimeout: '0s' } })).toThrow(
+        '[catalog.responseTimeout]: Value must be equal to or greater than [PT1S]'
+      );
+    });
+
+    test('rejects a response timeout above 5m', () => {
+      expect(() => configSchema.validate({ catalog: { responseTimeout: '6m' } })).toThrow(
+        '[catalog.responseTimeout]: Value must be equal to or less than [PT5M]'
+      );
+    });
+
+    test.each([
+      ['1s', 1000],
+      ['5m', 5 * 60 * 1000],
+    ])('accepts a response timeout of %s', (responseTimeout, expectedMs) => {
+      const { catalog } = configSchema.validate({ catalog: { responseTimeout } });
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(expectedMs);
     });
   });
 

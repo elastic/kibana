@@ -6,7 +6,8 @@
  */
 
 import type { TypeOf } from '@kbn/config-schema';
-import { offeringBasedSchema, schema } from '@kbn/config-schema';
+import { ByteSizeValue, offeringBasedSchema, schema } from '@kbn/config-schema';
+import { duration as momentDuration } from 'moment';
 import type { Logger } from '@kbn/core/server';
 import { customHostSettingsSchema } from '@kbn/actions-utils';
 import {
@@ -102,6 +103,13 @@ export const defaultInboundEventsRateLimitConfig = {
 export const defaultInboundEventsLimitConfigs = {
   admission: defaultInboundEventsAdmissionConfig,
   rateLimit: defaultInboundEventsRateLimitConfig,
+};
+
+export const defaultCatalogConfigs = {
+  responseTimeout: momentDuration(30, 'seconds'),
+  maxResponseContentLength: ByteSizeValue.parse('10mb'),
+  maxManifestEntries: 1000,
+  packageName: 'kibana_connector_specs',
 };
 
 const inboundEventsAdmissionSchema = schema.object(
@@ -395,14 +403,58 @@ export const configSchema = schema.object({
   connectorSigningKeys: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
   }),
-  catalog: schema.object({
-    enabled: schema.conditional(
-      schema.contextRef('dev'),
-      true,
-      schema.boolean({ defaultValue: false }),
-      schema.oneOf([schema.literal(false)], { defaultValue: false })
-    ),
-  }),
+  catalog: schema.object(
+    {
+      enabled: schema.conditional(
+        schema.contextRef('dev'),
+        true,
+        schema.boolean({ defaultValue: false }),
+        schema.oneOf([schema.literal(false)], { defaultValue: false })
+      ),
+      registryUrl: schema.conditional(
+        schema.contextRef('dev'),
+        true,
+        schema.maybe(
+          schema.uri({
+            scheme: ['https', 'http'],
+            validate: (value) => {
+              try {
+                new URL(value);
+              } catch {
+                return 'must be a valid URL';
+              }
+            },
+          })
+        ),
+        schema.never()
+      ),
+      packageName: schema.string({
+        defaultValue: defaultCatalogConfigs.packageName,
+        minLength: 1,
+        maxLength: 256,
+      }),
+      responseTimeout: schema.duration({
+        defaultValue: defaultCatalogConfigs.responseTimeout,
+        min: '1s',
+        max: '5m',
+      }),
+      maxResponseContentLength: schema.byteSize({
+        defaultValue: defaultCatalogConfigs.maxResponseContentLength,
+        min: 1,
+      }),
+      maxManifestEntries: schema.number({
+        defaultValue: defaultCatalogConfigs.maxManifestEntries,
+        min: 1,
+      }),
+    },
+    {
+      validate({ enabled, registryUrl }) {
+        if (enabled && !registryUrl) {
+          return 'must specify [catalog.registryUrl] when [catalog.enabled] is true';
+        }
+      },
+    }
+  ),
 });
 
 export type ActionsConfig = TypeOf<typeof configSchema>;

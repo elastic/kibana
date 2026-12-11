@@ -9,6 +9,10 @@ import type { CatalogDefinitionRef } from './types';
 
 export const CONNECTOR_TYPE_CATALOG_INDEX = '.kibana_connector_type_catalog';
 export const CATALOG_MANIFEST_DOC_ID = 'manifest';
+export const CATALOG_MANIFEST_FILE_NAME = 'catalog.json';
+export const CATALOG_PACKAGE_ROOT = 'img/connector_catalog';
+export const CATALOG_PACKAGE_MAX_ENTRIES = 10_000;
+export const CATALOG_PACKAGE_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 
 export const getCatalogDefinitionDocId = ({ id, version }: CatalogDefinitionRef): string =>
   `definition:${id}@${version}`;

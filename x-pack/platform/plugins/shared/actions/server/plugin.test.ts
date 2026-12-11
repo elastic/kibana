@@ -47,7 +47,7 @@ import {
   USER_CONNECTOR_TOKEN_SAVED_OBJECT_TYPE,
 } from './constants/saved_objects';
 import { LeasePool } from './lib';
-import { defaultInboundEventsLimitConfigs } from './config';
+import { defaultCatalogConfigs, defaultInboundEventsLimitConfigs } from './config';
 import { registerConnectorEventTopics } from './inbound/register_connector_event_topics';
 import * as publishConnectorEvent from './inbound/publish_connector_event';
 import {
@@ -97,7 +97,7 @@ function getConfig(overrides = {}) {
       ...defaultInboundEventsLimitConfigs,
     },
     connectorSigningKeys: { enabled: false },
-    catalog: { enabled: false },
+    catalog: { enabled: false, ...defaultCatalogConfigs },
     ...overrides,
   };
 }
@@ -167,7 +167,7 @@ describe('Actions Plugin', () => {
           ...defaultInboundEventsLimitConfigs,
         },
         connectorSigningKeys: { enabled: false },
-        catalog: { enabled: false },
+        catalog: { enabled: false, ...defaultCatalogConfigs },
       });
       plugin = new ActionsPlugin(context);
       coreSetup = coreMock.createSetup();
@@ -646,7 +646,7 @@ describe('Actions Plugin', () => {
           ...defaultInboundEventsLimitConfigs,
         },
         connectorSigningKeys: { enabled: false },
-        catalog: { enabled: false },
+        catalog: { enabled: false, ...defaultCatalogConfigs },
       });
       plugin = new ActionsPlugin(context);
       coreSetup = coreMock.createSetup();
@@ -1490,7 +1490,7 @@ describe('Actions Plugin', () => {
                 ...defaultInboundEventsLimitConfigs,
               },
               connectorSigningKeys: { enabled: false },
-              catalog: { enabled: false },
+              catalog: { enabled: false, ...defaultCatalogConfigs },
             })
           );
           const enabledPluginSetup = await plugin.setup(coreSetup as any, pluginsSetup);
