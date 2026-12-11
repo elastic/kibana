@@ -41,10 +41,12 @@ export function escapeNot(str: string) {
 
 // See the Space rule in kuery.peg
 function escapeWhitespace(str: string) {
-  return str
-    .replace(/\t/g, '\\t')
-    .replace(/\r/g, '\\r')
-    // ANTLR reads \nother as an escaped "not" followed by "her".
-    .replace(/\n(?=ot)/gi, '\\u000a')
-    .replace(/\n/g, '\\n');
+  return (
+    str
+      .replace(/\t/g, '\\t')
+      .replace(/\r/g, '\\r')
+      // ANTLR reads \nother as an escaped "not" followed by "her".
+      .replace(/\n(?=ot)/gi, '\\u000a')
+      .replace(/\n/g, '\\n')
+  );
 }
