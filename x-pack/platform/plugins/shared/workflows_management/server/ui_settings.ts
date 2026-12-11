@@ -10,6 +10,7 @@ import type { CoreSetup } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import {
   WORKFLOWS_ERROR_PANEL_AI_DIAGNOSE_SETTING_ID,
+  WORKFLOWS_EXECUTION_TREE_ENABLED_SETTING_ID,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
   WORKFLOWS_GLOBAL_EXECUTIONS_VIEW_ENABLED_SETTING_ID,
   WORKFLOWS_LIBRARY_ENABLED_SETTING_ID,
@@ -126,6 +127,20 @@ export const registerUISettings = (
       }),
       schema: schema.boolean(),
       value: true,
+      readonly: true,
+      readonlyMode: 'ui',
+      requiresPageReload: true,
+    },
+    [WORKFLOWS_EXECUTION_TREE_ENABLED_SETTING_ID]: {
+      name: i18n.translate('workflows.uiSettings.executionTreeEnabled.name', {
+        defaultMessage: 'Workflow execution tree',
+      }),
+      description: i18n.translate('workflows.uiSettings.executionTreeEnabled.description', {
+        defaultMessage:
+          'Enables the diagram of the workflow runs started by other runs, opened from the execution flyout.',
+      }),
+      schema: schema.boolean(),
+      value: false,
       readonly: true,
       readonlyMode: 'ui',
       requiresPageReload: true,

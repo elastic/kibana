@@ -75,6 +75,14 @@ export const WORKFLOWS_GLOBAL_EXECUTIONS_VIEW_ENABLED_SETTING_ID =
   'workflowsManagement:globalExecutionsView:enabled';
 
 /**
+ * Global Advanced Setting gating the execution tree: the diagram of the runs connected
+ * through `workflow.execute` and `workflow.executeAsync` steps. Disabled by default until
+ * the feature is complete; operators can turn it on in kibana.yml.
+ */
+export const WORKFLOWS_EXECUTION_TREE_ENABLED_SETTING_ID =
+  'workflowsManagement:executionTree:enabled';
+
+/**
  * Gates the failed-step error panel "Diagnose with AI Agent" handoff.
  * Package assembly and CTA wiring ship regardless; default off until rollout.
  */

@@ -29,6 +29,7 @@ import type {
   BulkScheduleWorkflowResult,
   CreateWorkflowCommand,
   EsWorkflow,
+  EsWorkflowExecution,
   EsWorkflowStepExecution,
   GetAvailableConnectorsResponse,
   ResumeWorkflowExecutionResponseDto,
@@ -43,6 +44,7 @@ import type {
   WorkflowExecutionEngineModel,
   WorkflowExecutionEventDispatchMetadata,
   WorkflowExecutionListDto,
+  WorkflowExecutionTreeDto,
   WorkflowListDto,
   WorkflowYaml,
 } from '@kbn/workflows';
@@ -1576,6 +1578,53 @@ export class WorkflowsManagementApi {
       workflows.filter((_, index) => !permissions[index].read).map(({ id }) => id)
     );
     return children.filter(({ workflowId }) => !hiddenIds.has(workflowId));
+  }
+
+  /**
+   * The runs connected to an execution through sub-workflow steps. Runs of workflows the caller
+   * can't read, and managed runs when `includeManaged` is false, come back as hidden nodes.
+   */
+  public async getWorkflowExecutionTree(
+    executionId: string,
+    spaceId: string,
+    options: { includeManaged: boolean; request: KibanaRequest }
+  ): Promise<WorkflowExecutionTreeDto> {
+    const { includeManaged, request } = options;
+    await this.assertExecutionAccess(executionId, spaceId, 'read', request);
+    return this.workflowsService.getWorkflowExecutionTree(executionId, spaceId, {
+      getVisibleRunIds: async (runs: EsWorkflowExecution[]) => {
+        const workflows = await this.workflowsService.getWorkflowsByIds(
+          [...new Set(runs.map(({ workflowId }) => workflowId))],
+          spaceId,
+          { includeDeleted: true }
+        );
+        const access = await this.workflowsService.getAccessControl();
+        const permissions = await Promise.all(
+          workflows.map((workflow) => access.permissions(workflow, request))
+        );
+        const unreadableWorkflowIds = new Set(
+          workflows.filter((_, index) => !permissions[index].read).map(({ id }) => id)
+        );
+        return new Set(
+          runs
+            .filter(
+              ({ workflowId, managed }) =>
+                !unreadableWorkflowIds.has(workflowId) && (includeManaged || managed !== true)
+            )
+            .map(({ id }) => id)
+        );
+      },
+    });
+  }
+
+  /** Whether an execution has a parent or child executions that its tree can show. */
+  public async hasWorkflowExecutionRelatives(
+    executionId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<boolean> {
+    await this.assertExecutionAccess(executionId, spaceId, 'read', request);
+    return this.workflowsService.hasWorkflowExecutionRelatives(executionId, spaceId);
   }
 
   public async getExecutionStepExecutions(
