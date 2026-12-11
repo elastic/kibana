@@ -7,13 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosResponseHeaders, RawAxiosResponseHeaders } from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { paramOfLink } from './link_header';
-
-const tolerant = <T extends z.ZodType>(schema: T) => schema.nullish().catch(undefined);
-
-const RawUserSchema = lazySchema(() => z.looseObject({ login: tolerant(z.string()) }));
+import { RawUserSchema, tolerant, withoutUndefined } from './normalize';
+import type { GithubListResponse } from './pagination';
+import { paramOfLink } from './pagination';
 
 const RawGitIdentitySchema = lazySchema(() =>
   z.looseObject({ name: tolerant(z.string()), date: tolerant(z.string()) })
@@ -96,11 +93,6 @@ export interface TimelineEvent {
   source?: { repo: string; number: number; isPullRequest: boolean; url: string };
 }
 
-export interface TimelineResponse {
-  data: readonly object[];
-  headers: RawAxiosResponseHeaders | AxiosResponseHeaders;
-}
-
 export interface TimelinePage {
   events: TimelineEvent[];
   page: number;
@@ -119,9 +111,6 @@ const pageOfLink = (link: unknown, rel: string): number | undefined => {
   const page = Number(value);
   return Number.isInteger(page) && page >= 1 ? page : undefined;
 };
-
-const withoutUndefined = <T extends object>(value: T): T =>
-  Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 
 const toSource = (source: RawTimelineEvent['source']): TimelineEvent['source'] => {
   const issue = source?.issue;
@@ -204,7 +193,7 @@ export const normalizeTimelineEvent = (raw: object): TimelineEvent | undefined =
 };
 
 export const toTimelinePage = (
-  { data, headers }: TimelineResponse,
+  { data, headers }: GithubListResponse<object>,
   { page, eventTypes }: { page: number; eventTypes?: readonly string[] }
 ): TimelinePage => {
   const events = data.flatMap((raw) => {

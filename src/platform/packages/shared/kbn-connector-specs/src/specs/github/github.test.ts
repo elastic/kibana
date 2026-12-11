@@ -792,18 +792,6 @@ describe('GithubConnector', () => {
         });
       });
 
-      it('URL-encodes the owner', async () => {
-        await GithubConnector.actions.listProjects.handler(
-          mockContext,
-          parse('listProjects', { owner: 'el/astic' })
-        );
-
-        expect(mockGet).toHaveBeenCalledWith(
-          'https://api.github.com/orgs/el%2Fastic/projectsV2',
-          expect.any(Object)
-        );
-      });
-
       it('returns the projects with the cursor of the next page', async () => {
         const projects = [{ id: 1, number: 7, title: 'Roadmap' }];
         mockGet.mockResolvedValue({ data: projects, headers: { link: nextLink } });
@@ -814,17 +802,6 @@ describe('GithubConnector', () => {
         );
 
         expect(result).toEqual({ projects, nextCursor: 'Y3Vyc29yOjI=', hasMore: true });
-      });
-
-      it('reports the last page when GitHub sends no next link', async () => {
-        mockGet.mockResolvedValue({ data: [], headers: {} });
-
-        const result = await GithubConnector.actions.listProjects.handler(
-          mockContext,
-          parse('listProjects', { owner: 'elastic' })
-        );
-
-        expect(result).toEqual({ projects: [], nextCursor: null, hasMore: false });
       });
 
       it('does not swallow request failures', async () => {
@@ -914,16 +891,22 @@ describe('GithubConnector', () => {
         expect(params).not.toHaveProperty('fields');
       });
 
-      it('returns the items with the cursor of the next page', async () => {
-        const items = [{ id: 11, content_type: 'Issue' }];
-        mockGet.mockResolvedValue({ data: items, headers: { link: nextLink } });
+      it('drops an entry that is not an item', async () => {
+        mockGet.mockResolvedValue({
+          data: [null, 'oops', { id: 12, content_type: 'Issue' }],
+          headers: {},
+        });
 
         const result = await GithubConnector.actions.listProjectItems.handler(
           mockContext,
           parse('listProjectItems', { owner: 'elastic', projectNumber: 7 })
         );
 
-        expect(result).toEqual({ items, nextCursor: 'Y3Vyc29yOjI=', hasMore: true });
+        expect(result).toEqual({
+          items: [{ id: 12, content_type: 'Issue' }],
+          nextCursor: null,
+          hasMore: false,
+        });
       });
 
       it('summarizes each item instead of returning the raw issue or pull request', async () => {

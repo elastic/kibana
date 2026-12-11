@@ -8,6 +8,16 @@
  */
 
 import { toProjectItem } from './project_items';
+import type { ProjectItem } from './project_items';
+
+/** Maps an entry that must parse, so a test fails clearly when it does not. */
+const itemOf = (raw: object): ProjectItem => {
+  const item = toProjectItem(raw);
+  if (!item) {
+    throw new Error('Expected the entry to map to an item');
+  }
+  return item;
+};
 
 const user = (login: string) => ({
   login,
@@ -40,7 +50,7 @@ const itemBase = {
 
 describe('toProjectItem', () => {
   it('summarizes an issue and keeps the field values as GitHub returns them', () => {
-    const item = toProjectItem({
+    const item = itemOf({
       ...itemBase,
       content_type: 'Issue',
       content: {
@@ -93,7 +103,7 @@ describe('toProjectItem', () => {
   });
 
   it('takes the repository of an issue from repository_url when repository is missing', () => {
-    const { content } = toProjectItem({
+    const { content } = itemOf({
       ...itemBase,
       content_type: 'Issue',
       content: { number: 1, repository_url: 'https://api.github.com/repos/elastic/sep_horde' },
@@ -103,7 +113,7 @@ describe('toProjectItem', () => {
   });
 
   it('summarizes a pull request, with its repository from base.repo', () => {
-    const { content } = toProjectItem({
+    const { content } = itemOf({
       ...itemBase,
       content_type: 'PullRequest',
       content: {
@@ -136,7 +146,7 @@ describe('toProjectItem', () => {
   });
 
   it('summarizes a draft issue', () => {
-    const { content_type: contentType, content } = toProjectItem({
+    const { content_type: contentType, content } = itemOf({
       ...itemBase,
       content_type: 'DraftIssue',
       content: {
@@ -160,7 +170,7 @@ describe('toProjectItem', () => {
   });
 
   it('drops the fields with an unexpected type and keeps the item', () => {
-    const item = toProjectItem({
+    const item = itemOf({
       id: 7,
       content_type: 'Issue',
       creator: 'not-an-object',
@@ -176,7 +186,7 @@ describe('toProjectItem', () => {
   });
 
   it('returns an item without content when GitHub sends none', () => {
-    expect(toProjectItem({ id: 8, content_type: 'Issue', content: null })).toEqual({
+    expect(itemOf({ id: 8, content_type: 'Issue', content: null })).toEqual({
       id: 8,
       content_type: 'Issue',
     });
@@ -186,12 +196,12 @@ describe('toProjectItem', () => {
     ['an array', []],
     ['a string', 'item'],
     ['a number', 42],
-  ])('returns an empty item for %s', (_name, raw) => {
-    expect(toProjectItem(raw as object)).toEqual({});
+  ])('returns undefined for %s, so the entry is dropped', (_name, raw) => {
+    expect(toProjectItem(raw as object)).toBeUndefined();
   });
 
   it('leaves the repository out when repository_url is not a repository URL', () => {
-    const { content } = toProjectItem({
+    const { content } = itemOf({
       content: { number: 1, repository_url: 'https://api.github.com/orgs/elastic' },
     });
 
@@ -199,7 +209,7 @@ describe('toProjectItem', () => {
   });
 
   it('prefers repository over repository_url and base.repo', () => {
-    const { content } = toProjectItem({
+    const { content } = itemOf({
       content: {
         repository: { full_name: 'elastic/kibana' },
         repository_url: 'https://api.github.com/repos/elastic/other',
@@ -211,7 +221,7 @@ describe('toProjectItem', () => {
   });
 
   it('skips labels and assignees without a name', () => {
-    const { content } = toProjectItem({
+    const { content } = itemOf({
       content: {
         labels: [{ name: 'bug' }, { name: null }, { color: 'fff' }, ''],
         assignees: [{ login: 'dev' }, { login: null }],

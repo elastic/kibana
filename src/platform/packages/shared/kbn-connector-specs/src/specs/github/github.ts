@@ -21,7 +21,7 @@ import { UISchemas, type ConnectorSpec } from '../../connector_spec';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import { githubEvents } from './events';
 import { githubSkillFile } from './skills/github_skill';
-import { GITHUB_API_BASE, GITHUB_API_VERSION_HEADER } from './constants';
+import { GITHUB_API_BASE, GITHUB_API_VERSION_HEADER, GITHUB_MCP_SERVER_URL } from './constants';
 import { projectActions } from './projects';
 import { toTimelinePage } from './timeline';
 import type {
@@ -92,8 +92,6 @@ import {
   UpdateIssueInputSchema,
   UpdatePullRequestInputSchema,
 } from './types';
-
-const GITHUB_MCP_SERVER_URL = 'https://api.githubcopilot.com/mcp/';
 
 export const GithubConnector: ConnectorSpec = {
   metadata: {

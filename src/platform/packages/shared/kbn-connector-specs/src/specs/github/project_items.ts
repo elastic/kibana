@@ -8,11 +8,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { RawUserSchema, tolerant, withoutUndefined } from './normalize';
 
-/** A field with an unexpected type is dropped rather than failing the whole item. */
-const tolerant = <T extends z.ZodType>(schema: T) => schema.nullish().catch(undefined);
-
-const RawUserSchema = lazySchema(() => z.looseObject({ login: tolerant(z.string()) }));
 const RawRepositorySchema = lazySchema(() => z.looseObject({ full_name: tolerant(z.string()) }));
 
 const RawContentSchema = lazySchema(() =>
@@ -84,9 +81,6 @@ export interface ProjectItem {
 
 const REPOSITORY_URL_PATTERN = /\/repos\/([^/]+\/[^/]+)$/;
 
-const withoutUndefined = <T extends object>(value: T): T =>
-  Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
-
 /** Issues carry `repository` or `repository_url`; pull requests carry `base.repo`. */
 const repositoryOf = ({ repository, repository_url: url, base }: RawContent): string | undefined =>
   repository?.full_name ??
@@ -119,12 +113,13 @@ const toContent = (content: RawContent): ProjectItemContent =>
 /**
  * Keeps what a project item says about its issue, pull request or draft issue, and the field
  * values as GitHub returns them. Bodies, nested user objects and API URLs are left out: they are
- * most of the response and are available through getIssue and pullRequestRead.
+ * most of the response and are available through getIssue and pullRequestRead. Returns
+ * `undefined` for an entry that is not an object, so the caller can drop it.
  */
-export const toProjectItem = (raw: object): ProjectItem => {
+export const toProjectItem = (raw: object): ProjectItem | undefined => {
   const parsed = RawProjectItemSchema.safeParse(raw);
   if (!parsed.success) {
-    return {};
+    return undefined;
   }
   const { id, content_type: contentType, creator, content, fields } = parsed.data;
   return withoutUndefined({

@@ -7,6 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AxiosResponse } from 'axios';
+
+/** The parts of a GitHub list response that paging reads. */
+export type GithubListResponse<T> = Pick<AxiosResponse<T[]>, 'data' | 'headers'>;
+
 const LINK_PATTERN = /<([^>]+)>;\s*rel="([^"]+)"/g;
 
 /**
@@ -27,4 +32,23 @@ export const paramOfLink = (link: unknown, rel: string, param: string): string |
     }
   }
   return undefined;
+};
+
+export type CursorPage<K extends string, T> = Record<K, T[]> & {
+  /** Pass as `after` to read the next page, or `null` on the last page. */
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+
+/**
+ * Wraps one page of a cursor-paged list under `key`. GitHub pages these with `before`/`after`
+ * cursors held in the `Link` header; only the `after` cursor of `rel="next"` is read.
+ */
+export const toCursorPage = <K extends string, T>(
+  { data, headers }: GithubListResponse<T>,
+  key: K
+): CursorPage<K, T> => {
+  const nextCursor = paramOfLink(headers.link, 'next', 'after') || null;
+  // TypeScript widens a computed key to `string`, so the object needs the cast to keep `K`.
+  return { [key]: data, nextCursor, hasMore: nextCursor !== null } as CursorPage<K, T>;
 };
