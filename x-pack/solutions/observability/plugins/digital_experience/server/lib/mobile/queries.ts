@@ -21,10 +21,26 @@ export const withEnvironmentCounts = (query: ComposerQuery): ComposerQuery =>
     .pipe`SORT ${resultColumn('docs')} DESC`.pipe`LIMIT ${MAX_ENVIRONMENT_ROWS}`;
 
 /**
+ * A number of a version without a leading zero, and of at most 9 digits: `TO_VERSION` overflows
+ * past 2^31 - 1, which fails the query or nulls the rows it reads with it.
+ */
+const VERSION_NUMBER = '(0|[1-9][0-9]{0,8})';
+
+/**
  * A release the `version` type orders by number, e.g. `1.2` or `2.10.0`: dot-separated numbers
  * without leading zeros, nor a pre-release or build, so no beta beats it and `debug` can't.
  */
-export const RELEASE_VERSION_PATTERN = '(0|[1-9][0-9]*)([.](0|[1-9][0-9]*))*';
+export const RELEASE_VERSION_PATTERN = `${VERSION_NUMBER}([.]${VERSION_NUMBER})*`;
+
+const PRE_RELEASE_IDENTIFIER = `(${VERSION_NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)`;
+const BUILD_IDENTIFIER = '[0-9A-Za-z-]+';
+
+/**
+ * A version the `version` type orders as SemVer does, with a pre-release before its release, e.g.
+ * `1.2`, `3.0.0-beta.2` or `2.0.0+45`. It sorts every other value, e.g. `v2.1.0` or `debug`, after
+ * all of them, so a query sorting by version keeps those apart.
+ */
+export const VERSION_PATTERN = `${RELEASE_VERSION_PATTERN}(-${PRE_RELEASE_IDENTIFIER}([.]${PRE_RELEASE_IDENTIFIER})*)?([+]${BUILD_IDENTIFIER}([.]${BUILD_IDENTIFIER})*)?`;
 
 /**
  * Each application's newest release on any platform, compared as versions so `2.10.0` is after

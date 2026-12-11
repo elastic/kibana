@@ -6,16 +6,17 @@
  */
 
 import { esql } from '@elastic/esql';
-import { RELEASE_VERSION_PATTERN, withLatestReleases } from './queries';
+import { RELEASE_VERSION_PATTERN, VERSION_PATTERN, withLatestReleases } from './queries';
 
-// `RLIKE` matches the whole value, and the pattern only uses syntax Lucene and JS read alike.
+// `RLIKE` matches the whole value, and the patterns only use syntax Lucene and JS read alike.
 const isRelease = (version: string) => new RegExp(`^${RELEASE_VERSION_PATTERN}$`).test(version);
+const isVersion = (version: string) => new RegExp(`^${VERSION_PATTERN}$`).test(version);
 
 const toQuery = (compose: typeof withLatestReleases) =>
   compose(esql.from('logs-*')).toRequest().query;
 
 describe('RELEASE_VERSION_PATTERN', () => {
-  it.each(['0', '7', '1.2', '0.9.0', '2.10.0', '10.20.30', '1.2.3.4', '2026.11.23'])(
+  it.each(['0', '7', '1.2', '0.9.0', '2.10.0', '10.20.30', '1.2.3.4', '2026.11.23', '999999999.0'])(
     'compares %s as a version',
     (version) => {
       expect(isRelease(version)).toBe(true);
@@ -37,8 +38,46 @@ describe('RELEASE_VERSION_PATTERN', () => {
     ['a leading dot', '.1.2'],
     ['spaces', ' 1.2.3 '],
     ['a negative number', '-1.2'],
+    ['a number past 9 digits, which TO_VERSION overflows on', '1.2147483648'],
   ])('leaves out %s (%s)', (_, version) => {
     expect(isRelease(version)).toBe(false);
+  });
+});
+
+describe('VERSION_PATTERN', () => {
+  it.each([
+    '1.2',
+    '2.10.0',
+    '1.2.3.4',
+    '3.0.0-beta',
+    '1.0.0-alpha.10',
+    '1.0.0-0',
+    '1.0.0-0a',
+    '1.0.0-x-y',
+    '1.0.0--',
+    '1.0.0-build20241211130512',
+    '2.0.0+45',
+    '1.0.0+build.01',
+    '1.0.0-a+b-c',
+  ])('takes %s as a version the version type orders', (version) => {
+    expect(isVersion(version)).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['a debug build', 'debug'],
+    ['a prefixed release', 'v2.1.0'],
+    ['an underscore', '1.0.0_rc1'],
+    ['a pre-release with a leading zero', '1.0.0-rc.01'],
+    ['an empty pre-release', '1.0.0-'],
+    ['an empty pre-release part', '1.0.0-a..b'],
+    ['an underscore in the pre-release', '1.0.0-alpha_1'],
+    ['an empty build', '1.0.0+'],
+    ['a second build', '1.0.0+a+b'],
+    ['a build number in the text', '2024.05.1 (123)'],
+    ['a pre-release number past 9 digits, which TO_VERSION overflows on', '1.0.0-a.20241211130512'],
+  ])('leaves out %s (%s)', (_, version) => {
+    expect(isVersion(version)).toBe(false);
   });
 });
 
