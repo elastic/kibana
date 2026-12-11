@@ -17,6 +17,7 @@ import {
 import { isFieldValidatorKey, type FieldValidatorKey } from './field_validation_rules';
 import csvFields from './csv_fields.json';
 import tsvFields from './tsv_fields.json';
+import ndjsonFields from '../ndjson/ndjson_fields.json';
 
 export interface FieldOptionDefinition {
   /** Names the option in message ids and test subjects when its value is not suited to them. */
@@ -79,28 +80,33 @@ type FieldDefinitionJson = ReadonlyArray<
 const toFieldDefinitions = (fields: FieldDefinitionJson): readonly FieldDefinition[] =>
   fields.map(({ valueType, fieldSet, validator, ...definition }) => {
     if (!isFieldValueType(valueType)) {
-      throw new Error(
-        `CSV/TSV field definition ${definition.id} has unknown value type ${valueType}`
-      );
+      throw new Error(`Field definition ${definition.id} has unknown value type ${valueType}`);
     }
     if (fieldSet !== undefined && !isFieldSet(fieldSet)) {
-      throw new Error(
-        `CSV/TSV field definition ${definition.id} has unknown field set ${fieldSet}`
-      );
+      throw new Error(`Field definition ${definition.id} has unknown field set ${fieldSet}`);
     }
     if (validator === undefined) {
       return { ...definition, valueType, fieldSet };
     }
     if (!isFieldValidatorKey(validator)) {
-      throw new Error(
-        `CSV/TSV field definition ${definition.id} has unknown validator ${validator}`
-      );
+      throw new Error(`Field definition ${definition.id} has unknown validator ${validator}`);
     }
     return { ...definition, valueType, fieldSet, validator };
   });
 
 const CSV_FIELD_DEFINITIONS = toFieldDefinitions(csvFields);
 const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
+const NDJSON_FIELD_DEFINITIONS = toFieldDefinitions(ndjsonFields);
+
+/** One definition per field id across formats; the first format defining an id provides it. */
+const ALL_FIELD_DEFINITIONS: readonly FieldDefinition[] = [
+  ...CSV_FIELD_DEFINITIONS,
+  ...TSV_FIELD_DEFINITIONS,
+  ...NDJSON_FIELD_DEFINITIONS,
+].filter(
+  (definition, index, definitions) =>
+    definitions.findIndex(({ id }) => id === definition.id) === index
+);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
@@ -108,7 +114,6 @@ export const DELIMITER_FIELD_ID = 'delimiter';
 export const MODE_FIELD_ID = 'mode';
 export const HEADER_ROW_FIELD_ID = 'header_row';
 export const SKIP_ROWS_FIELD_ID = 'skip_rows';
-export const DATETIME_FORMAT_FIELD_ID = 'datetime_format';
 export const NULL_VALUE_FIELD_ID = 'null_value';
 export const ENCODING_FIELD_ID = 'encoding';
 export const QUOTE_FIELD_ID = 'quote';
@@ -121,16 +126,27 @@ export const getCsvTsvFieldDefinitions = (
   format: DatasetFormatFormValue
 ): readonly FieldDefinition[] => (format === 'tsv' ? TSV_FIELD_DEFINITIONS : CSV_FIELD_DEFINITIONS);
 
-/** Field definitions that configure the settings of a format; only the CSV-family formats have them. */
+const FIELD_DEFINITIONS_BY_FORMAT: Readonly<
+  Record<DatasetFormatFormValue, readonly FieldDefinition[]>
+> = {
+  csv: CSV_FIELD_DEFINITIONS,
+  tsv: TSV_FIELD_DEFINITIONS,
+  ndjson: NDJSON_FIELD_DEFINITIONS,
+  parquet: [],
+  '': [],
+};
+
+/** Field definitions that configure the settings of a format. */
 export const getFormatFieldDefinitions = (
   format: DatasetFormatFormValue
-): readonly FieldDefinition[] =>
-  format === 'csv' || format === 'tsv' ? getCsvTsvFieldDefinitions(format) : [];
+): readonly FieldDefinition[] => FIELD_DEFINITIONS_BY_FORMAT[format];
+
+/** The fields defined for any format, one definition per field id. */
+export const getAllFieldDefinitions = (): readonly FieldDefinition[] => ALL_FIELD_DEFINITIONS;
 
 /** Ids of the fields defined for any format. */
-export const getAllFieldDefinitionIds = (): readonly string[] => [
-  ...new Set([...CSV_FIELD_DEFINITIONS, ...TSV_FIELD_DEFINITIONS].map(({ id }) => id)),
-];
+export const getAllFieldDefinitionIds = (): readonly string[] =>
+  ALL_FIELD_DEFINITIONS.map(({ id }) => id);
 
 /** Returns the definition with the given id for a CSV-family format. */
 export const getCsvTsvFieldDefinition = (

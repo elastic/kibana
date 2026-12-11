@@ -5,6 +5,5 @@
  * 2.0.
  */
 
-export * from './datetime_format_select';
 export * from './partition_detection_select';
 export * from './schema_resolution_field';

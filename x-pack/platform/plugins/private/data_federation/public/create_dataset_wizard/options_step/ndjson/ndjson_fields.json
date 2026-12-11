@@ -1,0 +1,23 @@
+[
+  {
+    "id": "datetime_format",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Date and time format",
+    "helpText": "{defaultValue} by default (ISO-8601)",
+    "infoText": "Pattern used to parse date and time values. If your datetime format is not available, create a custom one.",
+    "placeholder": "Select or enter a datetime format",
+    "defaultValue": "strict_date_optional_time",
+    "options": [
+      {
+        "value": "strict_date_optional_time"
+      },
+      {
+        "value": "yyyy-MM-dd"
+      },
+      {
+        "value": "yyyy-MM-dd HH:mm:ss"
+      }
+    ]
+  }
+]

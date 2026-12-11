@@ -706,20 +706,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsDatetimeFormatLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDatetimeFormatLabel',
-    {
-      defaultMessage: 'Date and time format',
-    }
-  ),
-
-  settingsDatetimeFormatPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDatetimeFormatPlaceholder',
-    {
-      defaultMessage: 'Select or enter a datetime format',
-    }
-  ),
-
   // Additional settings (info icon tooltip) strings
   additionalSettingsInfoIconAriaLabel: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.additionalSettings.infoIconAriaLabel',
@@ -759,13 +745,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.maxErrorRatio.description',
     {
       defaultMessage: 'Maximum ratio of row errors before failing (0 to 1).',
-    }
-  ),
-  settingsDatetimeFormatNdjsonDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormatNdjson.description',
-    {
-      defaultMessage:
-        'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
     }
   ),
   settingsDatetimeFormatNdjsonAdvancedDescription: i18n.translate(

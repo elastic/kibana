@@ -14,7 +14,7 @@ import { getManagedSettingKeys } from '../dataset_form_initial_values';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import {
-  getCsvTsvFieldDefinitions,
+  getFormatFieldDefinitions,
   getFieldLabel,
   getFieldValueLabel,
 } from '../options_step/csv_tsv/csv_tsv_field_definitions';
@@ -42,7 +42,7 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
   ({
     dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
     additional: [
-      ...getCsvTsvFieldDefinitions(format).map((definition) => ({
+      ...getFormatFieldDefinitions(format).map((definition) => ({
         key: definition.id,
         label: getFieldLabel(definition),
       })),
@@ -96,7 +96,7 @@ const getValueLabelGetters = (
   format: DatasetFormatFormValue
 ): Partial<Record<string, (value: string) => string>> => ({
   ...Object.fromEntries(
-    getCsvTsvFieldDefinitions(format).map((definition) => [
+    getFormatFieldDefinitions(format).map((definition) => [
       definition.id,
       (value: string) => getFieldValueLabel(definition, value),
     ])

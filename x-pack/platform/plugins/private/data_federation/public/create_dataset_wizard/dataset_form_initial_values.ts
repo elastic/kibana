@@ -23,7 +23,7 @@ import {
 } from './create_dataset_form_state';
 import {
   getAllFieldDefinitionIds,
-  getCsvTsvFieldDefinitions,
+  getAllFieldDefinitions,
 } from './options_step/csv_tsv/csv_tsv_field_definitions';
 
 /** Unset settings, with an empty value for every field a definition configures. */
@@ -148,7 +148,7 @@ const settingsToFormValues = (
     // Read regardless of format, which a saved dataset may leave to detection.
     fieldValues: {
       ...defaults.fieldValues,
-      ...settingsToFieldValues(s, getCsvTsvFieldDefinitions(s.format ?? '')),
+      ...settingsToFieldValues(s, getAllFieldDefinitions()),
     },
     // API-only fields (segment_size) are not in the form.
   };

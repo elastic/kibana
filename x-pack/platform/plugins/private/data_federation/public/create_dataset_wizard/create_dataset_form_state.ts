@@ -327,14 +327,8 @@ export const buildDatasetSettingsFromFormValues = (
     if (maxErrorRatio !== undefined) applied.max_error_ratio = maxErrorRatio;
   }
 
-  const { format, fieldValues } = settings;
-  // NDJSON has no field definitions yet, so its datetime format is mapped here.
-  if (format === 'ndjson' && fieldValues.datetime_format) {
-    applied.datetime_format = fieldValues.datetime_format;
-  }
-
   const result: DatasetSettingsFile = {
-    ...fieldValuesToSettings(fieldValues, fieldDefinitions),
+    ...fieldValuesToSettings(settings.fieldValues, fieldDefinitions),
     ...applied,
   };
   return Object.keys(result).length > 0 ? result : undefined;
