@@ -10,9 +10,11 @@ import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugi
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
+import { esqlResponse } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import {
   createAlertRule,
   deleteAlertRule,
@@ -345,6 +347,24 @@ describe('alerts_service', () => {
 
     expect(disableRule).not.toHaveBeenCalled();
     expect(deleteRule).not.toHaveBeenCalled();
+  });
+
+  it('rejects a preview before querying ES if the scoped rule is still too long to save', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.esql.query.mockResolvedValue(esqlResponse([]));
+    const pageUrl = Array.from({ length: 6 }, (_, index) => ({
+      value: `/${index}`.padEnd(1000, 'x'),
+      exclude: false,
+    }));
+
+    await expect(
+      previewAlertRule({
+        esClient,
+        request: makeRequest(),
+        input: { templateId: 'error_group_spike', serviceName: 'shop', filters: { pageUrl } },
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 400 } });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
   });
 
   it('previews recent group values against threshold and flags breaching groups', async () => {

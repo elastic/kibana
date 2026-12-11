@@ -255,6 +255,30 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
   });
 
+  it('keeps scoped error alerts with long page filters valid and editable', () => {
+    const pageUrl = Array.from({ length: 10 }, (_, index) => {
+      const path = `/products/${index}/`.padEnd(320, 'x');
+      return { value: `${path}?ref=shop`, exclude: index === 9 };
+    });
+    const input = {
+      templateId: 'error_group_spike' as const,
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      errorGroupId: 'a'.repeat(64),
+      filters: { pageUrl },
+    };
+    const rule = buildAlertRuleData(input);
+    const parsed = createRuleDataSchema.safeParse(rule);
+    expect(parsed.success ? true : parsed.error.issues).toBe(true);
+    expect(rule.query.base).toContain(
+      'SHA256(filter_page_url) IN ("19cbb59f1d71b11b4f0ea3f60260490de51d983cf526ed6e33257f6ebd4e2a72"'
+    );
+    expect(rule.query.base).toContain(
+      'filter_page_url IS NULL OR NOT SHA256(filter_page_url) IN ("ffade3e5985413464c21c6a55f1cfe468c9d102989cd9a1b04f313d0e5192aef")'
+    );
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))).toMatchObject(input);
+  });
+
   it('applies the frame rules of the Errors tab to the stack trace in the query', () => {
     const { base } = buildAlertRuleData({
       templateId: 'error_group_spike',

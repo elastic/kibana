@@ -10,6 +10,7 @@ import type { ESQLAstExpression } from '@elastic/esql/types';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
+  MAX_ESQL_QUERY_LENGTH,
   MAX_NAME_LENGTH,
   noDataStrategy,
   recoveryStrategy,
@@ -711,13 +712,11 @@ export const buildAlertRuleData = (
         ? [`exception_type == ${escapeStringValue(input.errorType)}`]
         : []),
       ...esqlDocumentConditions(filters),
-      ...esqlLogConditions(filters),
     ];
-    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
     const group = ['application', ...groupBy, 'exception_type'];
     const sums =
       'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions)';
-    lines.push(
+    const aggregations = [
       ...errorGroupLines({
         countsBy: formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy, ['exception_type']),
         group,
@@ -734,9 +733,22 @@ export const buildAlertRuleData = (
         'error_group',
         'exception_type',
       ].join(', ')}`,
-      contextEval
-    );
-    baseQuery = lines.join('\n');
+      contextEval,
+    ];
+    const queryWithPages = (pageConditions: string[]) => {
+      const query = [...lines];
+      appendGroupEvalAndWhere(query, groupBy, browserGroupExpr, errorEvals, [
+        ...errorConditions,
+        ...pageConditions,
+      ]);
+      return [...query, ...aggregations].join('\n');
+    };
+    baseQuery = queryWithPages(esqlLogConditions(filters));
+    // Keep the original pages in view_url for links and editing. Hash only the duplicate WHERE
+    // values when the literal query won't fit, avoiding a per-event hash on ordinary rules.
+    if (baseQuery.length > MAX_ESQL_QUERY_LENGTH && filters.pageUrl?.length) {
+      baseQuery = queryWithPages(esqlLogConditions(filters, { hashPageUrls: true }));
+    }
     breachSegment = `WHERE value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     groupingFields = ['application', ...groupBy, 'error_group'];
     description = input.errorType

@@ -59,13 +59,14 @@ describe('jsErrorGroupsQuery', () => {
     expect(query).toMatch(/BY fingerprint \| SORT/);
   });
 
+  it('buckets both date and date_nanos timestamps in epoch milliseconds', () => {
+    expect(queryOf()).toContain(
+      `bucket = TO_INTEGER(LEAST(23::LONG, GREATEST(0::LONG, (TO_LONG(TO_DATETIME(@timestamp)) - ${RANGE.start}) * 24 / 3600000)))`
+    );
+  });
+
   it('counts the errors per bucket of the range per group, without the bucket in a key', () => {
     const query = queryOf();
-
-    // 24 equal parts of the hour, by integer arithmetic on the epoch milliseconds.
-    expect(query).toContain(
-      `bucket = TO_INTEGER(LEAST(23::LONG, GREATEST(0::LONG, (TO_LONG(@timestamp) - ${RANGE.start}) * 24 / 3600000)))`
-    );
     expect(query).toContain('bucket_0 = COUNT(*) WHERE bucket == 0');
     expect(query).toContain('bucket_23 = COUNT(*) WHERE bucket == 23');
     expect(query).toContain('bucket_23 = SUM(bucket_23)');

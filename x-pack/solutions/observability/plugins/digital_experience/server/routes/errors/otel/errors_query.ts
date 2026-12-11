@@ -167,4 +167,4 @@ export const jsErrorGroupsQuery = (
  * query and the response read the same bucket boundaries. An error at `end` itself is in the last.
  */
 const histogramBucket = (start: number, end: number) =>
-  esql.exp`TO_INTEGER(LEAST(${JS_ERROR_HISTOGRAM_BUCKETS - 1}::long, GREATEST(0::long, (TO_LONG(@timestamp) - ${start}) * ${JS_ERROR_HISTOGRAM_BUCKETS} / ${Math.max(end - start, 1)})))`;
+  esql.exp`TO_INTEGER(LEAST(${JS_ERROR_HISTOGRAM_BUCKETS - 1}::long, GREATEST(0::long, (TO_LONG(TO_DATETIME(@timestamp)) - ${start}) * ${JS_ERROR_HISTOGRAM_BUCKETS} / ${Math.max(end - start, 1)})))`;

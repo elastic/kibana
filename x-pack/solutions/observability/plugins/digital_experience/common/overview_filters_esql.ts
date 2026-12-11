@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
 import { matchedFilterValues } from './page_url';
@@ -78,15 +79,25 @@ const anyOf = (conditions: string[]): string =>
  * The conditions of one filter: any included value and none of the excluded. A document without
  * the field has none of the excluded values, as the searches' `must_not` keeps it too.
  */
-const filterConditions = (name: OverviewFilterName, filters: OverviewFilters): string[] => {
+const filterConditions = (
+  name: OverviewFilterName,
+  filters: OverviewFilters,
+  hashValues = false
+): string[] => {
   const partitioned = partitionFilterValues(filters[name] ?? []);
   const include = matchedFilterValues(name, partitioned.include);
   const exclude = matchedFilterValues(name, partitioned.exclude);
   const column = filterValueOf(name);
-  const matching = (values: string[]): string =>
-    isFreeTextFilter(name)
-      ? anyOf(values.map((text) => containsCondition(column, text)))
-      : `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  const matching = (values: string[]): string => {
+    if (isFreeTextFilter(name)) {
+      return anyOf(values.map((text) => containsCondition(column, text)));
+    }
+    if (hashValues) {
+      const hashes = values.map((value) => new Sha256().update(value, 'utf8').digest('hex'));
+      return `SHA256(${column}) IN (${hashes.map(escapeStringValue).join(', ')})`;
+    }
+    return `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  };
   return [
     ...(include.length > 0 ? [matching(include)] : []),
     ...(exclude.length > 0 ? [`(${column} IS NULL OR NOT ${matching(exclude)})`] : []),
@@ -132,8 +143,10 @@ export const esqlDocumentConditions = (filters: OverviewFilters): string[] =>
   );
 
 /** The selected page filter, which narrows the logs only, as `WHERE` conditions. */
-export const esqlLogConditions = (filters: OverviewFilters): string[] =>
-  LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+export const esqlLogConditions = (
+  filters: OverviewFilters,
+  { hashPageUrls = false } = {}
+): string[] => LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters, hashPageUrls));
 
 /** The selected filters on the URL text, which narrow the page loads only, as `WHERE` conditions. */
 export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>

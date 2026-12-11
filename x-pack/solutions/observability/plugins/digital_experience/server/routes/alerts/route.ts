@@ -358,10 +358,16 @@ export const alertsRouteRepository = {
     options: OPTIONS,
     security: READ_SECURITY,
     params: lazySchema(() => z.object({ body: alertRulePreviewBody() })),
-    handler: async ({ params, request, context }): Promise<AlertRulePreviewResponse> => {
+    handler: async ({
+      params,
+      request,
+      context,
+      getAlertsServices,
+    }): Promise<AlertRulePreviewResponse> => {
       const { elasticsearch } = await context.core;
       return previewAlertRule({
         esClient: elasticsearch.client.asCurrentUser,
+        publicBaseUrl: (await getAlertsServices()).publicBaseUrl,
         request,
         input: params.body,
       });
