@@ -529,6 +529,61 @@ groups:
           self: ga
           serverless: unavailable
 
+      - setting: xpack.security.serviceAccounts.bindingCleanup.interval
+        description: |
+          How often Task Manager runs service account binding cleanup. Use a whole number of seconds, at least `1m`. Configure the same interval on all {{kib}} instances. A pass across all spaces can take several runs.
+        datatype: string
+        default: 1h
+        applies_to:
+          stack: ga 9.7+
+          ech: ga 9.7+
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: unavailable
+
+      - setting: xpack.security.serviceAccounts.bindingCleanup.gracePeriod
+        description: |
+          The minimum age of a binding before cleanup considers it. The minimum value is `0ms`. Age alone does not cause deletion. Cleanup can remove a binding if the account or workload is missing. It can also remove bindings that predate the stored credential beyond the allowed clock skew. A changed grace period applies from the next run.
+        datatype: string
+        default: 24h
+        applies_to:
+          stack: ga 9.7+
+          ech: ga 9.7+
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: unavailable
+
+      - setting: xpack.security.serviceAccounts.bindingCleanup.dryRun
+        description: |
+          Set to `true` to preview which bindings cleanup would remove. Cleanup does not delete a binding or emit an unbind audit event in preview. It can still add a missing sort key to an older binding and save its progress. Switching back to `false` resumes the pass where it stopped.
+        datatype: bool
+        default: false
+        applies_to:
+          stack: ga 9.7+
+          ech: ga 9.7+
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: unavailable
+        example: |
+          To preview cleanup, set the following in `kibana.yml` on every instance that runs background tasks. A node still running with `false` can delete bindings during a rolling change.
+
+          ```yaml
+          xpack.security.serviceAccounts.bindingCleanup.dryRun: true
+          ```
+
+          Look for `Would remove the binding` in the {{kib}} server logs. Each message names the workload, space, service account, and reason. `Finished a pass` means cleanup reached the end of that pass. If slow calls hold all ten I/O slots on a node until a run reaches its time limit, cleanup logs a warning and resumes on a later run.
+
+          If you collect OpenTelemetry metrics, use the counters under `kibana.security.service_accounts.workload_bindings.`:
+
+          * `reaped` counts confirmed deletes and preview candidates separately. Filter on `kibana.service_account.binding_cleanup.dry_run=false` for confirmed deletes. A preview can count the same binding more than once.
+          * `retained` counts deletion candidates that changed or that {{kib}} could not verify. It does not count every live binding.
+          * `account_lookup.unknown` counts inconclusive account lookups. A failed lookup alone does not cause deletion.
+
+          Cleanup runs only when service accounts are enabled, the security license is active, and {{kib}} can encrypt saved objects. Cleanup removes the binding, not the workload or the account. For delete outcomes, refer to [Audit logs](/reference/kibana-audit-events.md).
+
   - group: Audit logging settings
     id: audit-logging-settings
     description: |

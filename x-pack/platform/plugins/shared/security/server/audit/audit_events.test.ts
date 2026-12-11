@@ -1043,7 +1043,6 @@ describe('#serviceAccountAuditEvent', () => {
       'because the service account was deleted and created again since the bind',
     ],
     ['workload_missing', 'because the workload no longer exists'],
-    ['workload_type_unregistered', 'because no plugin registers the workload type any more'],
   ] as const)('explains the %s reason in the message', (reason, explanation) => {
     expect(
       serviceAccountAuditEvent({

@@ -25,6 +25,7 @@ const COORDINATES = {
   workloadId: 'rule-id',
   spaceId: 'default',
 };
+const VERSION = 'opaque-version';
 
 const attributes = (
   overrides: Partial<WorkloadBindingAttributes> = {}
@@ -305,23 +306,23 @@ describe('WorkloadBindingStore', () => {
   });
 
   describe('#delete', () => {
-    it('reports a removed binding', async () => {
-      await expect(store.delete(COORDINATES)).resolves.toBe(true);
+    it('reports a removed binding and requires the verified version', async () => {
+      await expect(store.delete(COORDINATES, VERSION)).resolves.toBe(true);
       expect(client.delete).toHaveBeenCalledWith(
         SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         getWorkloadBindingId(COORDINATES),
-        { namespace: 'default', refresh: 'wait_for' }
+        { namespace: 'default', refresh: 'wait_for', version: VERSION }
       );
     });
 
     it('removes the binding from the workload’s own space', async () => {
       const coordinates = { ...COORDINATES, spaceId: 'marketing' };
-      await store.delete(coordinates);
+      await store.delete(coordinates, VERSION);
 
       expect(client.delete).toHaveBeenCalledWith(
         SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         getWorkloadBindingId(coordinates),
-        expect.objectContaining({ namespace: 'marketing' })
+        expect.objectContaining({ namespace: 'marketing', version: VERSION })
       );
     });
 
@@ -333,12 +334,12 @@ describe('WorkloadBindingStore', () => {
         )
       );
 
-      await expect(store.delete(COORDINATES)).resolves.toBe(false);
+      await expect(store.delete(COORDINATES, VERSION)).resolves.toBe(false);
     });
 
     it('propagates any other failure', async () => {
       client.delete.mockRejectedValue(new Error('cluster unavailable'));
-      await expect(store.delete(COORDINATES)).rejects.toThrow('cluster unavailable');
+      await expect(store.delete(COORDINATES, VERSION)).rejects.toThrow('cluster unavailable');
     });
   });
 
@@ -529,33 +530,35 @@ describe('WorkloadBindingStore', () => {
   });
 
   describe('#findPageForSweep', () => {
-    const findResponse = (objects: Array<Partial<WorkloadBindingAttributes>>) => ({
-      saved_objects: objects.map((overrides) => ({
+    const findResponse = (sortValues: Array<Array<string | number> | undefined>) => ({
+      saved_objects: sortValues.map((sort) => ({
         id: 'id',
         type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         references: [],
         score: 0,
-        attributes: attributes(overrides),
+        attributes: attributes(),
+        sort,
       })),
-      total: objects.length,
+      total: sortValues.length,
       page: 1,
-      per_page: objects.length,
+      per_page: sortValues.length,
     });
     const filterOf = () => toKqlExpression(client.find.mock.calls[0][0].filter as KueryNode);
 
     it('reads keyed bindings made before the cutoff, in binding key order, across all spaces', async () => {
-      client.find.mockResolvedValue(findResponse([{ bindingKey: 'a' }, { bindingKey: 'b' }]));
+      client.find.mockResolvedValue(findResponse([['a'], ['b']]));
 
-      const { bindings, nextAfterKey } = await store.findPageForSweep({
+      const hits = await store.findPageForSweep({
         cutoff: '2026-10-25T00:00:00.000Z',
         size: 100,
       });
 
+      const bindings = hits.map(({ binding }) => binding);
       expect(bindings).toEqual([
         expect.objectContaining(COORDINATES),
         expect.objectContaining(COORDINATES),
       ]);
-      expect(nextAfterKey).toBe('b');
+      expect(hits.map(({ sortKey }) => sortKey)).toEqual(['a', 'b']);
       // Neither the canary nor the key leaves the store on a binding.
       expect(bindings[0]).not.toHaveProperty('canary');
       expect(bindings[0]).not.toHaveProperty('bindingKey');
@@ -582,13 +585,49 @@ describe('WorkloadBindingStore', () => {
           afterKey: 'abc',
           size: 10,
         })
-      ).resolves.toEqual({ bindings: [], nextAfterKey: undefined });
+      ).resolves.toEqual([]);
 
-      expect(filterOf()).toContain('service-account-workload-binding.attributes.bindingKey > abc');
+      expect(client.find).toHaveBeenCalledWith(expect.objectContaining({ searchAfter: ['abc'] }));
+      expect(filterOf()).toBe(
+        '(service-account-workload-binding.attributes.boundAt < 2026-10-25T00\\:00\\:00.000Z AND service-account-workload-binding.attributes.bindingKey: *)'
+      );
     });
+
+    it.each([undefined, [], [42], ['b', 'extra']].map((sort) => ({ sort })))(
+      'refuses to advance a nonempty page with an invalid sort tuple: $sort',
+      async ({ sort }) => {
+        client.find.mockResolvedValue(findResponse([sort, ['valid-last-key']]));
+        await expect(
+          store.findPageForSweep({ cutoff: '2026-10-25T00:00:00.000Z', size: 10 })
+        ).rejects.toThrow('sort value');
+      }
+    );
   });
 
   describe('#findUnkeyedPage', () => {
+    it('returns bindings without exposing the stored canary', async () => {
+      client.find.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'id',
+            type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
+            references: [],
+            score: 0,
+            attributes: attributes(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        per_page: 100,
+      });
+      const [binding] = await store.findUnkeyedPage({
+        cutoff: '2026-10-25T00:00:00.000Z',
+        size: 100,
+      });
+      expect(binding).toEqual(expect.objectContaining(COORDINATES));
+      expect(binding).not.toHaveProperty('canary');
+    });
+
     it('reads bindings made before the cutoff that have no binding key', async () => {
       client.find.mockResolvedValue({ saved_objects: [], total: 0, page: 1, per_page: 0 });
 
@@ -641,17 +680,32 @@ describe('WorkloadBindingStore', () => {
       serviceAccountId: 'service-account-id',
       boundAt: '2026-08-21T00:00:00.000Z',
     };
-    const stored = (overrides: Partial<WorkloadBindingAttributes> = {}) =>
+    const stored = (
+      overrides: Partial<WorkloadBindingAttributes> = {},
+      version: string | null = VERSION
+    ) =>
       encryptedClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: getWorkloadBindingId(COORDINATES),
         type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         references: [],
         attributes: attributes(overrides),
+        ...(version === null ? {} : { version }),
       });
 
-    it('answers verified for the same account and bind time', async () => {
+    it('returns the version from the same decrypted read for an unchanged binding', async () => {
       stored();
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('verified');
+      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toEqual({
+        status: 'verified',
+        version: VERSION,
+      });
+    });
+
+    it.each([
+      ['missing', null],
+      ['empty', ''],
+    ])('keeps an unchanged binding with %s version metadata', async (_description, version) => {
+      stored({}, version);
+      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('unverified');
     });
 
     it.each([
