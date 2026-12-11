@@ -572,6 +572,7 @@ export class SecurityPlugin implements Plugin<
       clusterClient,
       session,
       getCurrentUser: core.security.authc.getCurrentUser,
+      getPrincipal: core.security.authc.getPrincipal,
       uiam,
     });
 
