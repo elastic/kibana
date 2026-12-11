@@ -12,6 +12,8 @@ import type { BulkActionsConfig, TimelineItem } from '@kbn/response-ops-alerts-t
 import { AlertTabContent, REMOVE_ALERTS_FROM_CASE_TEST_ID } from './alert_tab_content';
 
 interface MockAlertsTableProps {
+  ruleTypeIds?: string[];
+  consumers?: string[];
   additionalBulkActionItems?: BulkActionsConfig[];
   onRemoveFromCase?: (alertId: string) => void;
 }
@@ -23,6 +25,15 @@ const mockAlertsTable = jest.fn((_props: MockAlertsTableProps) => (
 jest.mock('@kbn/cases-plugin/common', () => ({
   ...jest.requireActual('@kbn/cases-plugin/common'),
   getManualAlertIds: () => ['alert-1', 'alert-2'],
+}));
+let mockFeatureIds: {
+  isLoading: boolean;
+  data?: { ruleTypeIds: string[]; featureIds: string[] };
+} = { isLoading: false, data: { ruleTypeIds: [], featureIds: [] } };
+
+jest.mock('@kbn/cases-plugin/public', () => ({
+  ...jest.requireActual('@kbn/cases-plugin/public'),
+  useGetFeatureIds: () => mockFeatureIds,
 }));
 jest.mock('../../../../detections/components/alerts_table', () => ({
   AlertsTable: (props: MockAlertsTableProps) => mockAlertsTable(props),
@@ -68,6 +79,32 @@ describe('AlertTabContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsEase = false;
+    mockFeatureIds = { isLoading: false, data: { ruleTypeIds: [], featureIds: [] } };
+  });
+
+  it('scopes the table to the rule types and consumers of the attached alerts', () => {
+    mockFeatureIds = {
+      isLoading: false,
+      data: { ruleTypeIds: ['.es-query'], featureIds: ['stackAlerts'] },
+    };
+    render(<AlertTabContent caseData={caseData} />);
+
+    expect(getTableProps()?.ruleTypeIds).toEqual(['.es-query']);
+    expect(getTableProps()?.consumers).toEqual(['stackAlerts']);
+  });
+
+  it('does not render the table while the alert rule types are loading', () => {
+    mockFeatureIds = { isLoading: true };
+    render(<AlertTabContent caseData={caseData} />);
+
+    expect(mockAlertsTable).not.toHaveBeenCalled();
+  });
+
+  it('keeps the default security scope when the attached alerts expose no rule types', () => {
+    render(<AlertTabContent caseData={caseData} />);
+
+    expect(getTableProps()?.ruleTypeIds).toBeUndefined();
+    expect(getTableProps()?.consumers).toBeUndefined();
   });
 
   it('passes the remove actions to the EASE alerts table', () => {

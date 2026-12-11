@@ -6,9 +6,9 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiProgress } from '@elastic/eui';
 import type { CommonAttachmentListViewProps } from '@kbn/cases-plugin/public';
-import { getRemoveFromCaseActions } from '@kbn/cases-plugin/public';
+import { getRemoveFromCaseActions, useGetFeatureIds } from '@kbn/cases-plugin/public';
 import type {
   AlertsTableOnLoadedProps,
   BulkActionsConfig,
@@ -68,6 +68,21 @@ export const AlertTabContent: React.FC<CommonAttachmentListViewProps> = ({
     [removeActions]
   );
 
+  // Alerts can be attached to a case by rules that are not security rules (e.g. stack rules created
+  // in Stack Management with the cases action). The table must be scoped to the attached alerts'
+  // rule types and consumers, otherwise it only matches security rules and shows nothing.
+  const { isLoading: isLoadingFeatureIds, data: featureIds } = useGetFeatureIds(
+    alertIds,
+    hasAlertsRead && !EASE && alertIds.length > 0
+  );
+  const attachedAlertsScope = useMemo(
+    () =>
+      featureIds?.ruleTypeIds.length
+        ? { ruleTypeIds: featureIds.ruleTypeIds, consumers: featureIds.featureIds }
+        : undefined,
+    [featureIds]
+  );
+
   if (!hasAlertsRead) {
     return (
       <NoPrivileges pageName="alerts" docLinkSelector={(docLinks) => docLinks.siem.privileges} />
@@ -85,6 +100,16 @@ export const AlertTabContent: React.FC<CommonAttachmentListViewProps> = ({
             titleSize="xs"
             body={<p>{ALERTS_EMPTY_DESCRIPTION}</p>}
           />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  if (isLoadingFeatureIds && !EASE) {
+    return (
+      <EuiFlexGroup>
+        <EuiFlexItem>
+          <EuiProgress size="xs" color="primary" />
         </EuiFlexItem>
       </EuiFlexGroup>
     );
@@ -108,6 +133,7 @@ export const AlertTabContent: React.FC<CommonAttachmentListViewProps> = ({
           query={alertIdsQuery}
           additionalBulkActionItems={removeBulkActionItems}
           onRemoveFromCase={removeActions?.onRemoveFromCase}
+          {...attachedAlertsScope}
         />
       )}
     </EuiFlexItem>
