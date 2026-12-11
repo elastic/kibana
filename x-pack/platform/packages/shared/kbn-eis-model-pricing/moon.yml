@@ -16,7 +16,8 @@ project:
   channel: ''
   owner: '@elastic/nightshift-context-and-research-team'
   sourceRoot: x-pack/platform/packages/shared/kbn-eis-model-pricing
-dependsOn: []
+dependsOn:
+  - '@kbn/std'
 tags:
   - shared-common
   - package

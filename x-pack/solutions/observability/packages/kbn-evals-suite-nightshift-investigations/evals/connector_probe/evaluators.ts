@@ -128,5 +128,8 @@ export const createConnectorProbeEvaluators = (
   connectorUsedEvaluator,
   createWithinTimeBudgetEvaluator(),
   createReferenceBehaviourEvaluator(evaluators),
+  evaluators.traceBasedEvaluators.inputTokens,
+  evaluators.traceBasedEvaluators.outputTokens,
+  evaluators.traceBasedEvaluators.latency,
   evaluators.traceBasedEvaluators.estimatedCost,
 ];
