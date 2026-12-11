@@ -10,7 +10,7 @@
 import type { Subscription } from 'rxjs';
 import { BehaviorSubject, Subject } from 'rxjs';
 
-import { coreServices } from '../../../services/kibana_services';
+import { dataService } from '../../../services/kibana_services';
 import { setStubKibanaServices } from '../../../services/mocks';
 import type { ValuesSourceFetchPlan } from '../types';
 import { fetchAndValidate$ } from './fetch_and_validate';
@@ -25,16 +25,19 @@ const buildApi = ({
   filters$,
   parentQuery$,
   projectRouting$,
+  searchSessionId$,
 }: {
   filters$: BehaviorSubject<unknown>;
   parentQuery$: BehaviorSubject<unknown>;
   projectRouting$?: BehaviorSubject<string | undefined>;
+  searchSessionId$?: BehaviorSubject<string | undefined>;
 }) => {
   const parentApi = {
     filters$,
     query$: parentQuery$,
     timeRange$: new BehaviorSubject({ from: 'now-15m', to: 'now' }),
     ...(projectRouting$ ? { projectRouting$ } : {}),
+    ...(searchSessionId$ ? { searchSessionId$, requestSearchSessionId: jest.fn() } : {}),
   };
   return {
     parentApi,
@@ -61,10 +64,9 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
   });
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
-      suggestions: [],
-      totalCardinality: 0,
-    });
+    fetchSpy = jest.spyOn(dataService.search, 'esql').mockResolvedValue({
+      rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: [] },
+    } as any);
   });
 
   afterEach(() => {
@@ -94,16 +96,16 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const firstBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
-    expect(firstBody.filter).toBeUndefined();
+    const [firstParams] = fetchSpy.mock.calls[0];
+    expect(firstParams.filter).toBeUndefined();
 
     filters$.next([phraseFilter('host', 'mainframe')]);
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    const secondBody = JSON.parse(fetchSpy.mock.calls[1][1].body);
-    expect(secondBody.filter).toBeDefined();
-    expect(JSON.stringify(secondBody.filter)).toContain('mainframe');
+    const [secondParams] = fetchSpy.mock.calls[1];
+    expect(secondParams.filter).toBeDefined();
+    expect(JSON.stringify(secondParams.filter)).toContain('mainframe');
 
     subscription.unsubscribe();
   }, 10000);
@@ -135,14 +137,11 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toMatchObject({
-      kind: 'esql',
-      esql: 'FROM logs-*\n| STATS BY host',
-    });
+    expect(fetchSpy.mock.calls[0][0]).toMatchObject({ query: 'FROM logs-*\n| STATS BY host' });
     subscription.unsubscribe();
   }, 10000);
 
-  it('forwards the parent CPS project routing into the fetch request body', async () => {
+  it('forwards the parent CPS project routing into the ES|QL search', async () => {
     const filters$ = new BehaviorSubject<unknown>([]);
     const parentQuery$ = new BehaviorSubject<unknown>(undefined);
     const projectRouting$ = new BehaviorSubject<string | undefined>('_alias:*');
@@ -167,8 +166,32 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
-    expect(body.projectRouting).toBe('_alias:*');
+    expect(fetchSpy.mock.calls[0][0].projectRouting).toBe('_alias:*');
+
+    subscription.unsubscribe();
+  }, 10000);
+
+  it('runs the ES|QL search in the parent search session', async () => {
+    const api = buildApi({
+      filters$: new BehaviorSubject<unknown>([]),
+      parentQuery$: new BehaviorSubject<unknown>(undefined),
+      searchSessionId$: new BehaviorSubject<string | undefined>('session-1'),
+    });
+
+    const { suggestions$ } = fetchAndValidate$({
+      api,
+      requestSize$: new BehaviorSubject<number>(10) as any,
+      runPastTimeout$: new BehaviorSubject<boolean>(false) as any,
+      selectedOptions$: new BehaviorSubject<unknown[]>([]) as any,
+      searchTechnique$: new BehaviorSubject<'wildcard' | 'prefix' | 'exact'>('wildcard') as any,
+      sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
+    });
+    const subscription = suggestions$.subscribe(() => {});
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][1].sessionId).toBe('session-1');
 
     subscription.unsubscribe();
   }, 10000);
@@ -196,7 +219,7 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(emitted).toEqual([]);
-    const signal: AbortSignal = fetchSpy.mock.calls[0][1].signal;
+    const signal: AbortSignal = fetchSpy.mock.calls[0][1].abortSignal;
     expect(signal.aborted).toBe(false);
 
     subscription.unsubscribe();
@@ -238,16 +261,16 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
       subscription.unsubscribe();
     });
 
-    it('should pass AbortSignal to HTTP fetch', () => {
+    it('should pass AbortSignal to the ES|QL search', () => {
       expect(fetchSpy).toHaveBeenCalled();
-      const fetchOptions = fetchSpy.mock.calls[0][1];
-      expect(fetchOptions.signal).toBeInstanceOf(AbortSignal);
-      expect(fetchOptions.signal.aborted).toBe(false);
+      const searchOptions = fetchSpy.mock.calls[0][1];
+      expect(searchOptions.abortSignal).toBeInstanceOf(AbortSignal);
+      expect(searchOptions.abortSignal.aborted).toBe(false);
     });
 
     it('should abort previous request when new request starts', async () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      const firstSignal: AbortSignal = fetchSpy.mock.calls[0][1].signal;
+      const firstSignal: AbortSignal = fetchSpy.mock.calls[0][1].abortSignal;
       expect(firstSignal.aborted).toBe(false);
 
       filters$.next([phraseFilter('host', 'mainframe')]);
@@ -258,7 +281,7 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 
     it('cancelRequests() should abort in-flight request', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      const signal: AbortSignal = fetchSpy.mock.calls[0][1].signal;
+      const signal: AbortSignal = fetchSpy.mock.calls[0][1].abortSignal;
       expect(signal.aborted).toBe(false);
 
       cancelRequests();
