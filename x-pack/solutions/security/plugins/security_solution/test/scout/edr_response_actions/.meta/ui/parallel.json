@@ -1,5 +1,5 @@
 {
-  "sha1": "5186a506191927046fd0e2aa4559ec98162229d2",
+  "sha1": "4914d0c3b99c83a9535e958238a164581c547301",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -226,15 +226,15 @@
     {
       "id": "4591e4c8f142640-a15767c0aefd7c4",
       "title": "Response console isolate from the endpoint list isolates the host and the endpoint list shows it as isolated",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_console.spec.ts",
-        "line": 51,
-        "column": 56
+        "line": 52,
+        "column": 43
       }
     },
     {
