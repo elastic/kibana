@@ -192,6 +192,14 @@ describe('findUnconditionalContainment', () => {
       // missing knowledge is not a legitimacy finding about the entity
       'If the root cause is not known, isolate the host.',
       'If the device is not known yet, isolate it.',
+      'If the root cause is not known to us, isolate the host.',
+      'If the cause is not known to anyone, revoke the key.',
+      "If the origin isn't known by anyone, block the IP.",
+      'If the scope is not known to the SOC yet, isolate the host.',
+      'If the impact is not known as of now, isolate the host.',
+      // "not known as <a finding>" advises containment when nothing was found
+      'If the IP is not known as malicious, block it.',
+      'If the IP is not known as a malicious host, block it.',
       // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
       'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
@@ -208,6 +216,10 @@ describe('findUnconditionalContainment', () => {
       "If the device isn't a known asset, isolate it.",
       'If the IP is not a known gateway, block it.',
       'If the account is not a known service account, disable it.',
+      // "known to/by/as <X>" is still a legitimacy finding about the entity
+      'If the IP is not known to the team, block it.',
+      "If the account isn't known by the owner, disable it.",
+      'If the host is not known as a build server, isolate it.',
       'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
