@@ -478,6 +478,16 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
     ),
   },
   {
+    key: 'linux.advanced.ransomware.canary',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.linux.advanced.ransomware.canary',
+      {
+        defaultMessage: 'Enable diagnostic ransomware canary protection. Default: true.',
+      }
+    ),
+  },
+  {
     key: 'mac.advanced.device_control.filter_images',
     first_supported_version: '9.2',
     documentation: i18n.translate(
