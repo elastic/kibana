@@ -113,6 +113,7 @@
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
+- [Check Point Firewall](/reference/connectors-kibana/check-point-firewall-action-type.md): Block IP addresses and subnets, manage groups, access rules and threat indicators, and publish and install policy on a Check Point Security Management Server.
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.

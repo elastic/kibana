@@ -627,4 +627,13 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.check_point_firewall',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
+        )
+    ),
+  ],
 ]);
