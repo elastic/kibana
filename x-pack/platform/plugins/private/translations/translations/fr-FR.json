@@ -28070,7 +28070,6 @@
     "xpack.elasticAssistant.assistant.settings.evaluationSettings.showTraceOptionsLabel": "Afficher les options de trace (pour usage interne uniquement)",
     "xpack.elasticAssistant.assistant.settings.flyout.cancelButtonTitle": "Annuler",
     "xpack.elasticAssistant.assistant.settings.flyout.saveButtonTitle": "Enregistrer",
-    "xpack.elasticAssistant.assistant.settings.genAiSettingsButton": "Paramètres de l'IA générative",
     "xpack.elasticAssistant.assistant.settings.installingText": "Installation...",
     "xpack.elasticAssistant.assistant.settings.installProductDocButtonLabel": "Installer",
     "xpack.elasticAssistant.assistant.settings.knowledgeBase": "Base de connaissances",
