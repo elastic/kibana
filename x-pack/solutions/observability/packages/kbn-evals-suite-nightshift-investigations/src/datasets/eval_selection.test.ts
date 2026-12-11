@@ -112,6 +112,12 @@ describe('resolveEvalSelection', () => {
     ).toThrow('Unknown dataset(s) in NIGHTSHIFT_DATASETS: synthetic-smoke');
   });
 
+  it('lists orcabench-regrade among available ids when a typo is rejected', () => {
+    expect(() =>
+      resolveEvalSelection({ ...WITH_SANDBOX, NIGHTSHIFT_DATASETS: 'orcabench-regrad' })
+    ).toThrow(/Available: .*orcabench-regrade/);
+  });
+
   it('selects stored investigations by default without overriding explicit dataset selections', () => {
     expect(
       resolveEvalSelection({ ...WITH_SANDBOX, NIGHTSHIFT_DATASET_NAME: 'stored' })

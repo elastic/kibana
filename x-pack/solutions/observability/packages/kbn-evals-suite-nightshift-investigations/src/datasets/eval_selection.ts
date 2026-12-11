@@ -59,6 +59,18 @@ export interface EvalSelection {
   storedDatasetIds: string[];
 }
 
+/** A selection with everything off except what `selected` turns on. */
+const selectOnly = (selected: Partial<EvalSelection>): EvalSelection => ({
+  runInvestigations: false,
+  runOrca: false,
+  runOrcaRegrade: false,
+  runConnectorProbes: false,
+  runWikiOptimize: false,
+  runReinforcement: false,
+  storedDatasetIds: [],
+  ...selected,
+});
+
 /** Parses `NIGHTSHIFT_DATASETS`; returns `undefined` when it is unset or selects `all`. */
 const parseRequestedIds = (requested: string | undefined): string[] | undefined => {
   const normalized = requested?.trim();
@@ -77,7 +89,7 @@ const parseRequestedIds = (requested: string | undefined): string[] | undefined 
   if (unknownIds.length > 0) {
     throw new Error(
       `Unknown dataset(s) in NIGHTSHIFT_DATASETS: ${unknownIds.join(', ')}. ` +
-        `Available: ${availableIds.join(', ')}, orcabench on its own, or "${ALL_DATASETS}".`
+        `Available: ${availableIds.join(', ')}, ${ORCA_REGRADE_DATASET_ID}, orcabench on its own, or "${ALL_DATASETS}".`
     );
   }
   return ids;
@@ -119,15 +131,7 @@ export const resolveEvalSelection = (
     if (!env.SANDBOX_API_KEY) {
       throw new Error('The reinforcement shard runs agent evals, so SANDBOX_API_KEY is required');
     }
-    return {
-      runInvestigations: false,
-      runOrca: false,
-      runOrcaRegrade: false,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: true,
-      storedDatasetIds: [],
-    };
+    return selectOnly({ runReinforcement: true });
   }
   if (env.NIGHTSHIFT_DATASETS?.trim() === ORCA_REGRADE_DATASET_ID) {
     if (!env.NIGHTSHIFT_ORCA_REGRADE_EXPERIMENT?.trim()) {
@@ -135,15 +139,7 @@ export const resolveEvalSelection = (
         `NIGHTSHIFT_DATASETS=${ORCA_REGRADE_DATASET_ID} requires NIGHTSHIFT_ORCA_REGRADE_EXPERIMENT, the experiment to re-grade`
       );
     }
-    return {
-      runInvestigations: false,
-      runOrca: false,
-      runOrcaRegrade: true,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: false,
-      storedDatasetIds: [],
-    };
+    return selectOnly({ runOrcaRegrade: true });
   }
   if (env.NIGHTSHIFT_DATASETS?.split(',').some((id) => id.trim() === ORCA_REGRADE_DATASET_ID)) {
     throw new Error(`Run ${ORCA_REGRADE_DATASET_ID} on its own`);
@@ -157,15 +153,7 @@ export const resolveEvalSelection = (
         'ORCA investigations require a Scout server started with the orcabench connector set'
       );
     }
-    return {
-      runInvestigations: false,
-      runOrca: true,
-      runOrcaRegrade: false,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: false,
-      storedDatasetIds: [],
-    };
+    return selectOnly({ runOrca: true });
   }
   const shardDatasetIds = storedDatasetIdsForShard(env.EVAL_SHARD_ID);
   if (shardDatasetIds.length > 0) {
@@ -173,15 +161,7 @@ export const resolveEvalSelection = (
       throw new Error(`The ${env.EVAL_SHARD_ID} shard requires SANDBOX_API_KEY`);
     }
     assertDefaultConnectorSet(env, `The ${env.EVAL_SHARD_ID} shard`);
-    return {
-      runInvestigations: false,
-      runOrca: false,
-      runOrcaRegrade: false,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: false,
-      storedDatasetIds: shardDatasetIds,
-    };
+    return selectOnly({ storedDatasetIds: shardDatasetIds });
   }
   if (env.NIGHTSHIFT_DATASETS?.split(',').some((id) => id.trim() === 'orcabench')) {
     throw new Error('Run orcabench on its own Scout server; it needs the orcabench connector set');
@@ -216,15 +196,7 @@ export const resolveEvalSelection = (
 
   if (!ids) {
     requiresSandbox(ALL_DATASETS);
-    return {
-      runOrca: false,
-      runOrcaRegrade: false,
-      runInvestigations: true,
-      runConnectorProbes: false,
-      runWikiOptimize: false,
-      runReinforcement: false,
-      storedDatasetIds: [],
-    };
+    return selectOnly({ runInvestigations: true });
   }
 
   const runInvestigations = ids.includes(INVESTIGATION_DATASET_ID);
@@ -239,13 +211,11 @@ export const resolveEvalSelection = (
     assertDefaultConnectorSet(env, `NIGHTSHIFT_DATASETS=${requested}`);
   }
 
-  return {
-    runOrca: false,
-    runOrcaRegrade: false,
+  return selectOnly({
     runInvestigations,
     runConnectorProbes,
     runWikiOptimize: ids.includes(WIKI_OPTIMIZE_DATASET_ID),
     runReinforcement,
     storedDatasetIds,
-  };
+  });
 };

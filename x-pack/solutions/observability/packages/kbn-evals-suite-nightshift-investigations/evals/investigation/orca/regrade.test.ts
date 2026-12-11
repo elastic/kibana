@@ -8,14 +8,15 @@
 import type { EvalsClient, EvaluationDataset } from '@kbn/evals';
 import { MAX_SCORES_PER_QUERY } from '@kbn/evals-common';
 import type { InvestigationExample, InvestigationTaskOutput } from '../types';
-import { NO_CONCLUSION_ERROR } from '../task';
 import {
-  buildOrcaRegradeDataset,
   loadStoredOrcaRuns,
   needsOrcaReport,
   resolveOrcaRegradeExperiment,
-  storeOrcaRegradeDataset,
+  selectOrcaRegradeExamples,
 } from './regrade';
+
+/** Mirrors `NO_CONCLUSION_ERROR` without importing the investigation task graph. */
+const NO_CONCLUSION_ERROR = 'Investigation finished without recording a conclusion';
 
 type Client = Pick<
   EvalsClient,
@@ -67,29 +68,35 @@ describe('ORCA re-grade', () => {
     );
   });
 
+  it('says when the experiment cannot be read, before the one-dataset check', async () => {
+    const client = clientWith([]);
+    jest.mocked(client.getExperimentStats).mockResolvedValue(null);
+    await expect(loadStoredOrcaRuns(client, 'missing')).rejects.toThrow('could not be read');
+  });
+
   it('refuses an experiment over several datasets', async () => {
     await expect(loadStoredOrcaRuns(clientWith([], ['one', 'two']), 'experiment')).rejects.toThrow(
       'one dataset'
     );
   });
 
-  it("takes each run's task from the pinned release under a dataset of its own", () => {
+  it('selects the release examples that match the stored runs', () => {
     const release = {
       name: 'nightshift/orca-bench-public755-v2',
       description: 'Public 755.',
       examples: ['a', 'b', 'c'].map((caseId) => ({
+        id: `release-${caseId}`,
         input: { question: caseId },
         metadata: { case_id: caseId, orca_expected: { events: [] } },
       })),
     } as EvaluationDataset<InvestigationExample>;
-    // An earlier release's run was asked a different question than the pinned release's.
     const outputs = new Map([['b', { case_id: 'b', query: 'b, as v1 asked it' }]]);
-    const dataset = buildOrcaRegradeDataset(release, outputs, 'experiment');
-    expect(dataset.name).toBe('nightshift/orca-bench-public755-v2/regrade-experiment');
-    expect(dataset.examples.map(({ metadata }) => metadata.case_id)).toEqual(['b']);
-    expect(dataset.examples[0].input.question).toBe('b, as v1 asked it');
+    const examples = selectOrcaRegradeExamples(release, outputs);
+    expect(examples.map(({ metadata }) => metadata.case_id)).toEqual(['b']);
+    // The release question stays on the example; the as-asked question is on the stored output.
+    expect(examples[0].input.question).toBe('b');
     expect(() =>
-      buildOrcaRegradeDataset(release, new Map([['z', { case_id: 'z', query: 'z' }]]), 'x')
+      selectOrcaRegradeExamples(release, new Map([['z', { case_id: 'z', query: 'z' }]]))
     ).toThrow('no task for 1 stored runs');
   });
 
@@ -105,35 +112,6 @@ describe('ORCA re-grade', () => {
     expect(run({ execution_error: 'Investigation round failed: boom' })).toBe(false);
     expect(run({ execution_error: NO_CONCLUSION_ERROR })).toBe(false);
     expect(run({ report_truncated: true })).toBe(false);
-  });
-
-  it("scores under the stored re-grade dataset's example ids, not the release's", async () => {
-    const dataset = {
-      name: 'nightshift/orca-bench-public755-v2/regrade-experiment',
-      description: 'Re-grade.',
-      examples: ['a', 'b'].map((caseId) => ({
-        id: `release-${caseId}`,
-        input: { question: caseId },
-        metadata: { case_id: caseId },
-      })),
-    } as EvaluationDataset<InvestigationExample>;
-    const client = {
-      upsertDataset: jest.fn().mockResolvedValue('regrade-dataset'),
-      getDatasetByName: jest.fn().mockResolvedValue({
-        examples: ['b', 'a'].map((caseId) => ({
-          id: `regrade-${caseId}`,
-          metadata: { case_id: caseId },
-        })),
-      }),
-    } as unknown as Pick<EvalsClient, 'getDatasetByName' | 'upsertDataset'>;
-    const stored = await storeOrcaRegradeDataset(client, dataset);
-    // The executor reads `id` off each example, which `InvestigationExample` doesn't declare.
-    expect((stored.examples as Array<{ id?: string }>).map(({ id }) => id)).toEqual([
-      'regrade-a',
-      'regrade-b',
-    ]);
-    // The release's ids are not sent with the examples it stores.
-    expect(jest.mocked(client.upsertDataset).mock.calls[0][0].examples[0]).not.toHaveProperty('id');
   });
 
   it('needs the experiment id', () => {

@@ -15,11 +15,10 @@ import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';
 import type { InvestigationTaskOutput } from './types';
 import {
-  buildOrcaRegradeDataset,
   loadStoredOrcaRuns,
   needsOrcaReport,
   resolveOrcaRegradeExperiment,
-  storeOrcaRegradeDataset,
+  selectOrcaRegradeExamples,
 } from './orca/regrade';
 import { assertScoresWithinQueryLimit } from './score_budget';
 
@@ -56,13 +55,10 @@ evaluate.describe(
         ).toBe(stored.taskModelId);
         // The pinned release, not the experiment's dataset, so earlier releases get orca_expected.
         const release = await loadOrcaDataset(evalsClient, run.release);
-        // Stored first, so each score is written under this dataset's own example ids.
-        const dataset = await storeOrcaRegradeDataset(
-          evalsClient,
-          buildOrcaRegradeDataset(release, stored.outputs, experimentId)
-        );
+        // Score into the release itself (like an ORCA slice) so evals compare can pair by dataset.
+        const examples = selectOrcaRegradeExamples(release, stored.outputs);
         const rubrics = await loadOrcaRubrics();
-        assertOrcaRubricsCover(dataset.examples, rubrics);
+        assertOrcaRubricsCover(examples, rubrics);
         const judgeConnector = orcaJudgeConnector(evaluationConnector);
         const evaluators = createOrcaEvaluators(
           {
@@ -73,7 +69,7 @@ evaluate.describe(
           { rubrics }
         );
         assertScoresWithinQueryLimit({
-          examples: dataset.examples.length,
+          examples: examples.length,
           repetitions: 1,
           evaluators: evaluators.length,
         });
@@ -82,14 +78,15 @@ evaluate.describe(
           log,
         };
         const concurrency = Math.min(8, requestedConcurrency);
-        evaluate.setTimeout(Math.ceil(dataset.examples.length / concurrency) * 10 * 60_000);
+        evaluate.setTimeout(Math.ceil(examples.length / concurrency) * 10 * 60_000);
         const reportRuns: InvestigationTaskOutput[] = [];
 
         const [experiment] = await executorClient.runExperiment(
           {
             name: 'Nightshift ORCA re-grade',
-            datasets: [dataset],
+            datasets: [release],
             trustUpstreamDataset: false,
+            selectExample: ({ metadata }) => stored.outputs.has(metadata.case_id),
             concurrency,
             metadata: {
               regraded_experiment: experimentId,
@@ -113,13 +110,13 @@ evaluate.describe(
           .poll(async () => (await evalsClient.getExperimentScores(experiment.id)).length, {
             timeout: 60_000,
           })
-          .toBe(dataset.examples.length * evaluators.length);
+          .toBe(examples.length * evaluators.length);
         assertOrcaReportsWritten(reportRuns);
         const reportsWritten = reportRuns.filter(
           ({ orca_report_md: report }) => report !== undefined
         ).length;
         log.info(
-          `Re-graded ${dataset.examples.length} runs of ${experimentId} as ${experiment.id}; wrote ${reportsWritten} of ${missingReports} missing report.md`
+          `Re-graded ${examples.length} runs of ${experimentId} as ${experiment.id}; wrote ${reportsWritten} of ${missingReports} missing report.md`
         );
       }
     );

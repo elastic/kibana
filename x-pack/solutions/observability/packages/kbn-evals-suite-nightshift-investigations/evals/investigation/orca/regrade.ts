@@ -41,8 +41,12 @@ export const loadStoredOrcaRuns = async (
   experimentId: string
 ): Promise<StoredOrcaRuns> => {
   const stats = await client.getExperimentStats(experimentId);
-  const datasetIds = [...new Set(stats?.stats.map(({ datasetId }) => datasetId))];
-  assert(stats && datasetIds.length === 1, `Experiment ${experimentId} must have one dataset`);
+  assert(
+    stats,
+    `Experiment ${experimentId} could not be read; check the id and the results profile`
+  );
+  const datasetIds = [...new Set(stats.stats.map(({ datasetId }) => datasetId))];
+  assert(datasetIds.length === 1, `Experiment ${experimentId} must have one dataset`);
   const [datasetId] = datasetIds;
   assert(stats.totalRepetitions <= 1, 'ORCA runs each task once; re-grade one repetition');
   const { examples } = await client.getExperimentDatasetExamples(experimentId, datasetId);
@@ -72,19 +76,16 @@ export const loadStoredOrcaRuns = async (
 };
 
 /**
- * The release's examples for the stored runs, under a dataset of their own: each example's
- * metadata comes from the pinned release, so runs of an earlier release get its `orca_expected`,
- * and its question is the one the run was given.
+ * The release examples that match the stored runs. Scores land on the release itself (like an
+ * ORCA slice), so `evals compare` can pair them with the source run by dataset id. The as-asked
+ * question stays on each run as `task.output.query`, which the report writer and fidelity judge
+ * read.
  */
-export const buildOrcaRegradeDataset = (
+export const selectOrcaRegradeExamples = (
   release: EvaluationDataset<InvestigationExample>,
-  outputs: ReadonlyMap<string, InvestigationTaskOutput>,
-  experimentId: string
-): EvaluationDataset<InvestigationExample> => {
-  const examples = release.examples.flatMap((example) => {
-    const output = outputs.get(example.metadata.case_id);
-    return output ? [{ ...example, input: { ...example.input, question: output.query } }] : [];
-  });
+  outputs: ReadonlyMap<string, InvestigationTaskOutput>
+): InvestigationExample[] => {
+  const examples = release.examples.filter(({ metadata }) => outputs.has(metadata.case_id));
   const missing = [...outputs.keys()].filter(
     (caseId) => !examples.some(({ metadata }) => metadata.case_id === caseId)
   );
@@ -92,47 +93,7 @@ export const buildOrcaRegradeDataset = (
     missing.length === 0,
     `${release.name} has no task for ${missing.length} stored runs, for example ${missing[0]}`
   );
-  return {
-    ...release,
-    name: `${release.name}/regrade-${experimentId}`,
-    description: `ORCA's graders on the stored runs of experiment ${experimentId}. ${release.description}`,
-    examples,
-  };
-};
-
-/**
- * Stores the re-grade dataset and returns it with the stored example ids. The executor writes each
- * score under its example's id, and the examples still carry the release's, which this dataset does
- * not have.
- */
-export const storeOrcaRegradeDataset = async (
-  client: Pick<EvalsClient, 'getDatasetByName' | 'upsertDataset'>,
-  dataset: EvaluationDataset<InvestigationExample>
-): Promise<EvaluationDataset<InvestigationExample>> => {
-  await client.upsertDataset({
-    name: dataset.name,
-    description: dataset.description,
-    tags: dataset.tags,
-    maturity: dataset.maturity,
-    examples: dataset.examples.map(({ input, output, metadata }) => ({ input, output, metadata })),
-  });
-  const stored = await client.getDatasetByName(dataset.name);
-  assert(stored, `ORCA re-grade dataset ${dataset.name} is missing after it was stored`);
-  const idsByCase = new Map(
-    stored.examples.map(({ id, metadata }) => [metadata?.case_id, id] as const)
-  );
-  assert(
-    stored.examples.length === dataset.examples.length &&
-      dataset.examples.every(({ metadata }) => idsByCase.has(metadata.case_id)),
-    `ORCA re-grade dataset ${dataset.name} does not hold exactly the stored runs' cases`
-  );
-  return {
-    ...dataset,
-    examples: dataset.examples.map((example) => ({
-      ...example,
-      id: idsByCase.get(example.metadata.case_id),
-    })),
-  };
+  return examples;
 };
 
 /** A stored run from before the report step, whose investigation ORCA can still grade. */

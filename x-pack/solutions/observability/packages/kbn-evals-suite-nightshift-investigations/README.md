@@ -1293,16 +1293,18 @@ scores 0 on both when the investigation found nothing at all and its report is e
 `orca_flags_hallucination`, to compare both graders on the same runs.
 
 **Re-grading.** `NIGHTSHIFT_DATASETS=orcabench-regrade` with `NIGHTSHIFT_ORCA_REGRADE_EXPERIMENT=<id>`
-re-scores a stored ORCA experiment without new investigations. It reads each run's stored output,
-keeps the question the run was asked, takes its task's metadata (and so `orca_expected`) from the
-release `NIGHTSHIFT_ORCA_RELEASE` names, writes `report.md` for runs stored before the report step,
-and records the ORCA scores as a new experiment on the dataset `<release>/regrade-<id>`. Pass the
+re-scores a stored ORCA experiment without new investigations. It reads each run's stored output
+(the as-asked question stays on `task.output.query`), takes each task's metadata (and so
+`orca_expected`) from the release `NIGHTSHIFT_ORCA_RELEASE` names, writes `report.md` for runs
+stored before the report step, and records the ORCA scores as a new experiment on that release
+dataset (like an ORCA slice), so `evals compare` can pair them with the source run. Pass the
 model that ran the experiment as `--model`: the new experiment is recorded under it, and it writes
 any missing reports. It needs no sandbox and no ORCA cluster, so the Scout hook sets up no
 connector set for it. Use a fresh `TEST_RUN_ID` for each re-grade, since the run ID names the new
 experiment. A sliced CI run (`orcabench-<i>-of-<n>`) stores one experiment per slice, so re-grade
-each slice's experiment in turn. A source experiment with 10,000 or more score documents is refused, since the score
-API returns no more.
+each slice's experiment in turn. There is no CI shard for it: the suite's CI jobs never select
+`orcabench-regrade`. A source experiment with 10,000 or more score documents is refused, since the
+score API returns no more.
 
 ```bash
 NIGHTSHIFT_DATASETS=orcabench-regrade NIGHTSHIFT_ORCA_RELEASE=public755 \
