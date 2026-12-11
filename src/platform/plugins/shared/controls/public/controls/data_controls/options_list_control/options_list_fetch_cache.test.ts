@@ -8,11 +8,17 @@
  */
 
 import { setStubKibanaServices } from '../../../services/mocks';
-import { coreServices } from '../../../services/kibana_services';
+import { coreServices, dataService } from '../../../services/kibana_services';
 import { OptionsListFetchCache } from './options_list_fetch_cache';
+
+const esqlResponse = (values: string[]) =>
+  ({
+    rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: values.map((v) => [v]) },
+  }) as unknown as Awaited<ReturnType<typeof dataService.search.esql>>;
 
 describe('OptionsListFetchCache', () => {
   let fetchSpy: jest.SpyInstance;
+  let esqlSpy: jest.SpyInstance;
 
   beforeAll(() => {
     setStubKibanaServices();
@@ -24,10 +30,12 @@ describe('OptionsListFetchCache', () => {
       totalCardinality: 1,
       invalidSelections: [],
     });
+    esqlSpy = jest.spyOn(dataService.search, 'esql').mockResolvedValue(esqlResponse(['a']));
   });
 
   afterEach(() => {
     fetchSpy.mockRestore();
+    esqlSpy.mockRestore();
   });
 
   const phraseFilter = (field: string, value: string) => ({
@@ -67,23 +75,24 @@ describe('OptionsListFetchCache', () => {
     invalidSelections: [] as string[],
   };
 
-  it('POSTs ES|QL requests to the unified fetch route with the pre-built filter', async () => {
-    fetchSpy.mockResolvedValueOnce(okSuggestionsResponse);
+  it('runs ES|QL requests in the browser with the pre-built filter and the search session', async () => {
     const cache = new OptionsListFetchCache();
     const filter = phraseFilter('host', 'mainframe');
 
-    await cache.runFetchRequest(baseEsqlRequest({ filter }), new AbortController().signal);
+    await cache.runFetchRequest(
+      baseEsqlRequest({ filter }),
+      new AbortController().signal,
+      'session-1'
+    );
 
-    expect(fetchSpy).toHaveBeenCalledWith('/internal/controls/optionsList/fetch', {
-      version: '1',
-      body: JSON.stringify(baseEsqlRequest({ filter })),
-      signal: expect.any(AbortSignal),
-      method: 'POST',
-    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(esqlSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'FROM logs | KEEP host', filter }),
+      { abortSignal: expect.any(AbortSignal), sessionId: 'session-1' }
+    );
   });
 
   it('refetches when the filter changes between calls', async () => {
-    fetchSpy.mockResolvedValue(okSuggestionsResponse);
     const cache = new OptionsListFetchCache();
 
     await cache.runFetchRequest(
@@ -95,22 +104,20 @@ describe('OptionsListFetchCache', () => {
       new AbortController().signal
     );
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(esqlSpy).toHaveBeenCalledTimes(2);
   });
 
   it('serves the cached response when called twice with the same filter', async () => {
-    fetchSpy.mockResolvedValueOnce(okSuggestionsResponse);
     const cache = new OptionsListFetchCache();
     const filter = phraseFilter('host', 'mainframe');
 
     await cache.runFetchRequest(baseEsqlRequest({ filter }), new AbortController().signal);
     await cache.runFetchRequest(baseEsqlRequest({ filter }), new AbortController().signal);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(esqlSpy).toHaveBeenCalledTimes(1);
   });
 
   it('refetches when the filter goes from undefined to a bool', async () => {
-    fetchSpy.mockResolvedValue(okSuggestionsResponse);
     const cache = new OptionsListFetchCache();
 
     await cache.runFetchRequest(
@@ -122,7 +129,7 @@ describe('OptionsListFetchCache', () => {
       new AbortController().signal
     );
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(esqlSpy).toHaveBeenCalledTimes(2);
   });
 
   describe('CPS project routing', () => {
@@ -159,7 +166,6 @@ describe('OptionsListFetchCache', () => {
     });
 
     it('refetches when the ES|QL project routing changes between calls', async () => {
-      fetchSpy.mockResolvedValue(okSuggestionsResponse);
       const cache = new OptionsListFetchCache();
 
       await cache.runFetchRequest(
@@ -171,17 +177,13 @@ describe('OptionsListFetchCache', () => {
         new AbortController().signal
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(esqlSpy).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('ignoreValidations', () => {
-    it('returns invalidSelections from the server response', async () => {
-      fetchSpy.mockResolvedValueOnce({
-        suggestions: [{ value: 'mainframe' }],
-        totalCardinality: 1,
-        invalidSelections: ['cloud'],
-      });
+    it('returns the selections missing from the ES|QL values as invalidSelections', async () => {
+      esqlSpy.mockResolvedValueOnce(esqlResponse(['mainframe']));
       const cache = new OptionsListFetchCache();
 
       const response = (await cache.runFetchRequest(
@@ -196,7 +198,6 @@ describe('OptionsListFetchCache', () => {
     });
 
     it('refetches when ignoreValidations is toggled so cache stays consistent', async () => {
-      fetchSpy.mockResolvedValue(okSuggestionsResponse);
       const cache = new OptionsListFetchCache();
       const selectedOptions = ['mainframe', 'cloud'];
 
@@ -209,11 +210,10 @@ describe('OptionsListFetchCache', () => {
         new AbortController().signal
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(esqlSpy).toHaveBeenCalledTimes(2);
     });
 
     it('caches across selection changes when validations are ignored', async () => {
-      fetchSpy.mockResolvedValueOnce(okSuggestionsResponse);
       const cache = new OptionsListFetchCache();
 
       await cache.runFetchRequest(
@@ -225,7 +225,7 @@ describe('OptionsListFetchCache', () => {
         new AbortController().signal
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(esqlSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

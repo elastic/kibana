@@ -159,7 +159,11 @@ export function fetchAndValidate$({
         const newAbortController = new AbortController();
         abortController = newAbortController;
         try {
-          const result = await requestCache.runFetchRequest(built.body, newAbortController.signal);
+          const result = await requestCache.runFetchRequest(
+            built.body,
+            newAbortController.signal,
+            fetchContext.searchSessionId
+          );
           if ('error' in result) {
             const err = (result as OptionsListFailureResponse).error;
             if (err === 'aborted') {

@@ -20,7 +20,7 @@ export const getEsqlColumnName = async (
   if (!query) return {};
   try {
     const result = await getESQLSingleColumnValues({
-      query,
+      query: `${query} | limit 0`,
       search: dataService.search,
       esqlVariables,
       timeRange: dataService.query.timefilter.timefilter.getTime(),
