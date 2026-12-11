@@ -293,7 +293,7 @@ export class ESQLSource
     const abortController = new AbortController();
     registerCancelCallback(() => abortController.abort());
 
-    const { rawResponse, requestParams } = await lastValueFrom(
+    const { rawResponse, requestParams, isCached } = await lastValueFrom(
       getData()
         .search.search(
           { params },
@@ -315,7 +315,7 @@ export class ESQLSource
         )
     );
 
-    requestResponder.ok({ json: rawResponse, requestParams });
+    requestResponder.ok({ json: rawResponse, requestParams, isCached });
 
     const esqlSearchResponse = rawResponse as unknown as ESQLSearchResponse;
     const resultsCount = esqlSearchResponse.values.length;

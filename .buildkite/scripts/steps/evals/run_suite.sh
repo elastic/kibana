@@ -144,9 +144,26 @@ on_exit() {
 
 trap on_exit EXIT
 
+# A run that names no models uses the suite's defaultModelGroups. Resolve them once here so connector
+# generation and the fanout matrix see the same explicit list. Fanout child steps inherit it.
+if [[ -z "${EVAL_MODEL_GROUPS:-}" && -z "${EVAL_PROJECT:-}" ]]; then
+  EVAL_MODEL_GROUPS="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '(.defaultModelGroups // []) | join(",")' 2>/dev/null || true)"
+  export EVAL_MODEL_GROUPS
+fi
+# `EVAL_MODEL_GROUPS=all` asks for every model. The connector generators read that as a model name,
+# so they get an empty list (every model) and the fanout matrix gets `all` back afterwards.
+EVAL_MODEL_GROUPS_ALL=""
+if [[ "${EVAL_MODEL_GROUPS:-}" == "all" ]]; then
+  EVAL_MODEL_GROUPS_ALL="true"
+  EVAL_MODEL_GROUPS=""
+fi
+
 # Generate OpenRouter connectors (or skip when only EIS models are requested).
 # This must run after bootstrap so Node is available for the generator script.
 source .buildkite/scripts/steps/evals/setup_connectors.sh
+if [[ "${EVAL_MODEL_GROUPS_ALL}" == "true" ]]; then
+  EVAL_MODEL_GROUPS="all"
+fi
 
 # Fan out into one Buildkite step per connector project when requested.
 # This is the only practical way to run all connector projects within the 1h job timeout.
@@ -159,6 +176,9 @@ EVAL_FANOUT_CONCURRENCY="${EVAL_FANOUT_CONCURRENCY:-${EVAL_SUITE_FANOUT_CONCURRE
 if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
   NEED_EIS_CONNECTORS="false"
   if [[ "${EVAL_INCLUDE_EIS_MODELS:-}" =~ ^(1|true)$ ]]; then
+    NEED_EIS_CONNECTORS="true"
+  fi
+  if [[ "${EVAL_MODEL_GROUPS:-}" == *"eis/"* ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
   # Fanout child steps only need EIS connectors when running an EIS project.
@@ -360,7 +380,7 @@ EOF
         if [[ "$fanout_preemptible" == "true" ]]; then
           cat >>"$FANOUT_PIPELINE_FILE" <<EOF
           preemptible: true
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         retry:
           automatic:
             - exit_status: "-1"
@@ -436,7 +456,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 
@@ -469,7 +489,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
         # Refresh baseline block + trigger (top-level — 2-space indent).
         # The trigger fires a fresh main eval run so the PR comment is updated
@@ -534,7 +554,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 

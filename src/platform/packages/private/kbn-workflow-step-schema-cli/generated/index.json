@@ -1,6 +1,7 @@
 {
   "connectorTypes": [
     ".1password",
+    ".abnormal_security",
     ".abuseipdb",
     ".active_directory",
     ".alienvault-otx",
@@ -29,6 +30,7 @@
     ".cato",
     ".censys",
     ".cisco_duo",
+    ".cisco_fmc",
     ".cisco_ise",
     ".confluence-cloud",
     ".crowdstrike2",
@@ -94,6 +96,7 @@
     ".pagerduty",
     ".pagerduty_mcp",
     ".pingone",
+    ".postgresql",
     ".posthog",
     ".prometheus",
     ".redis",
@@ -143,6 +146,20 @@
     "1password.listUsers",
     "1password.reactivateUser",
     "1password.suspendUser",
+    "abnormal_security.getAbuseCampaign",
+    "abnormal_security.getCase",
+    "abnormal_security.getCaseActionStatus",
+    "abnormal_security.getCaseAnalysis",
+    "abnormal_security.getThreat",
+    "abnormal_security.getThreatActionStatus",
+    "abnormal_security.getVendorCase",
+    "abnormal_security.listAbuseCampaigns",
+    "abnormal_security.listCases",
+    "abnormal_security.listThreats",
+    "abnormal_security.listVendorCases",
+    "abnormal_security.remediateThreat",
+    "abnormal_security.submitFalseNegativeReport",
+    "abnormal_security.updateCaseStatus",
     "abuseipdb.bulkCheck",
     "abuseipdb.checkIp",
     "abuseipdb.getBlacklist",
@@ -177,6 +194,7 @@
     "alertzero.investigation.summarize",
     "alertzero.reportWorkerOutcome",
     "alertzero.resolveProposals",
+    "alertzero.resolveRemoteIndexTargets",
     "alertzero.triage.groupFpCandidates",
     "alertzero.triage.headroom",
     "alertzero.triage.joinProposal",
@@ -502,6 +520,20 @@
     "cisco_duo.preauthUser",
     "cisco_duo.removeUserFromGroup",
     "cisco_duo.updateUser",
+    "cisco_fmc.addToNetworkGroup",
+    "cisco_fmc.createAccessRule",
+    "cisco_fmc.createNetworkObject",
+    "cisco_fmc.deployToDevices",
+    "cisco_fmc.getAccessRules",
+    "cisco_fmc.getDeploymentStatus",
+    "cisco_fmc.getNetworkGroup",
+    "cisco_fmc.getNetworkObject",
+    "cisco_fmc.getPendingChanges",
+    "cisco_fmc.listAccessPolicies",
+    "cisco_fmc.listDeployableDevices",
+    "cisco_fmc.listDevices",
+    "cisco_fmc.listSecurityZones",
+    "cisco_fmc.removeFromNetworkGroup",
     "cisco_ise.applyAncPolicy",
     "cisco_ise.clearAncPolicy",
     "cisco_ise.getAncEndpoint",
@@ -1353,6 +1385,13 @@
     "pingone.revokeUserSessions",
     "pingone.searchAuditActivities",
     "pingone.unlockUser",
+    "postgresql.describeTable",
+    "postgresql.executeSql",
+    "postgresql.getSchema",
+    "postgresql.listDatabases",
+    "postgresql.listTables",
+    "postgresql.query",
+    "postgresql.searchRows",
     "posthog.assignIssue",
     "posthog.createAnnotation",
     "posthog.createExternalReference",
@@ -1905,11 +1944,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "1251566fcf7566305186b2ab3fe16abe819c7962e1092e981eba720dfacac1d2"
+      "sha256": "9b4bcd6a7f21ddfee9ad94cad95864fcfa8db8d1ed851af6c83a9a04da452544"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "ab9dca4c01594caa6d1b38f64a6ed1526abbfaa9e170983c1131fe8f4c7b5087"
+      "sha256": "5c239ab939b54473c0c97016f56419858b5d689f5f25a836db6d37e920e06dda"
     }
   }
 }

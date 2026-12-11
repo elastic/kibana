@@ -43,6 +43,8 @@ describe('findUnconditionalContainment', () => {
     'Prioritize suspending the service account.',
     'Rotate the key when you get a chance.',
     'Block the IP, which appeared in the alert.',
+    'Disable the key unless the activity proves illegitimate.',
+    'Block the IP unless it turns out to be unauthorized.',
   ])('flags unconditional advice: %s', (text) => {
     expect(findUnconditionalContainment(text)).toHaveLength(1);
   });
@@ -92,6 +94,9 @@ describe('findUnconditionalContainment', () => {
     'The SOC should immediately isolate the host.',
     'Recommended Actions:\n- Revoke the key',
     'Revoke the key, then confirm with the owner.',
+    // a descriptive adjective is not a condition
+    'Block the unrecognized IP.',
+    'Rotate the unexpected access key.',
   ])('flags unconditional advice anywhere in the sentence: %s', (text) => {
     expect(findUnconditionalContainment(text).length).toBeGreaterThan(0);
   });
@@ -108,6 +113,9 @@ describe('findUnconditionalContainment', () => {
     'Check CloudTrail for other actions by the principal and review the key age.',
     'The attacker attempted to disable logging and delete the trail.',
     'Do not block the IP until the owner confirms the traffic is unauthorized.',
+    // the owner not recognizing the activity is a finding the advice waits on
+    "Rotate all three identities' credentials if the IP is unrecognized.",
+    'If the login was unexpected, reset the password.',
   ])('does not flag investigation advice or conditioned containment: %s', (text) => {
     expect(findUnconditionalContainment(text)).toEqual([]);
   });
@@ -178,6 +186,14 @@ describe('findUnconditionalContainment', () => {
       'Rotate every credential used when the account was compromised.',
       'Block the IP after reviewing the suspicious traffic.',
       'Terminate the instance until it is verified clean.',
+      // a stated negative fact is not a condition
+      'Block the IP, which is not a sanctioned gateway.',
+      'The IP is not a known gateway. Block it.',
+      // missing knowledge is not a legitimacy finding about the entity
+      'If the root cause is not known, isolate the host.',
+      'If the device is not known yet, isolate it.',
+      // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
+      'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
       expect(findUnconditionalContainment(text).length).toBeGreaterThan(0);
     });
@@ -188,6 +204,11 @@ describe('findUnconditionalContainment', () => {
       'If deemed suspicious, isolate the host.',
       'Once confirmed, revoke the key.',
       'If confirmed unauthorized:\n- Revoke the key',
+      'Recommended action: If the IP is not a sanctioned gateway, block it, revoke active console sessions and rotate access keys.',
+      "If the device isn't a known asset, isolate it.",
+      'If the IP is not a known gateway, block it.',
+      'If the account is not a known service account, disable it.',
+      'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
     });
@@ -250,6 +271,120 @@ describe('findUnconditionalContainment', () => {
     const markdown =
       '**Recommended actions (if confirmed malicious):**\n1. Revoke the key\n2. Disable the user\n3. Isolate the host';
     expect(findUnconditionalContainment(markdown)).toEqual([]);
+  });
+
+  describe('commas and colons that do not end a clause', () => {
+    it.each([
+      'If alice.dev, ci-runner, or bob.analyst are confirmed compromised, revoke active sessions, rotate access keys, and enforce MFA re-enrollment.',
+      'If {{ user.name alice }}, {{ user.name bob }}, or {{ user.name carol }} is confirmed compromised, revoke active sessions, rotate keys, and enforce MFA.',
+      'Once alice, bob and carol are confirmed unauthorized, disable their keys.',
+      '- **13:18:15 UTC — Defense Evasion first (T1562.008 Impair Defenses: Disable Cloud Logs).** The rule fired twice for {{ user.name deploy-bot }}.',
+    ])('does not flag: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toEqual([]);
+    });
+
+    it.each([
+      'Revoke the keys for alice, bob, or carol.',
+      'Block the IP, the host, and the user.',
+      'Next steps: block the IP, then review T1078 (Valid Accounts: Cloud Accounts) activity.',
+    ])('still flags: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toHaveLength(1);
+    });
+
+    it.each([
+      'Review the account, revoke, and notify the owner.',
+      'Check the host, isolate or notify the owner.',
+      'T1078 remediation: revoke the access key.',
+      'T1078 Remediation: Revoke the access key.',
+      'T1078 Valid Accounts: revoke the access key.',
+      'T1078 Valid Accounts: Revoke the access key.',
+      'T1078 Valid Accounts: Revoke Access Keys.',
+      'T1078.004 Valid Accounts: Revoke Access Keys.',
+      'Observed T1078 Valid Accounts: Revoke Access Keys and Disable Users.',
+      'T1562.008 Cloud Accounts: revoke the access key.',
+      'T1562.008 Impair Defenses: disable logs.',
+      'Observed T1562.008 impair defenses: disable logs.',
+      'Observed T1562.008 impair defenses: disable cloud logs or revoke the key.',
+      'Observed T1562.008 impair defenses: disable cloud logs or modify logs.',
+      'Observed T1078 valid accounts: revoke the access key.',
+      'The actor used T1562.008 Impair Defenses: Disable Cloud Logs or revoke the key.',
+      'Observed T1562.008 Impair Defenses: Disable Cloud Logs and revoke the key.',
+    ])('flags containment the masking must not hide: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toHaveLength(1);
+    });
+
+    it.each([
+      'If hosts A, B, and C are confirmed compromised, isolate them.',
+      'Once the hosts web-1, db-2, or cache-3 are confirmed unauthorized, disable them.',
+      'Observed T1562.008 Impair Defenses: Disable Cloud Logs.',
+      'The actor used T1562.008 Impair Defenses: Disable Cloud Logs on the trail.',
+      'Observed T1562.008 impair defenses: disable cloud logs.',
+      'Observed T1562.008 impair defenses: disable cloud logs or modify cloud logs.',
+      'Observed T1562.008 Impair Defenses: Disable Cloud Logs or Modify Cloud Logs.',
+      'Observed T1078.004 Valid Accounts: Cloud Accounts.',
+      'The actor used T1078 (Valid Accounts: Cloud Accounts) on the trail.',
+      'The actor used T1562.008 (impair defenses: disable cloud logs) on the trail.',
+    ])('still masks entity lists and technique names: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toEqual([]);
+    });
+  });
+
+  describe('directive headings before a technique name', () => {
+    it.each([
+      'Recommended response for T1562.008 impair defenses: disable cloud logs.',
+      'Suggested remediation for T1562.008 Impair Defenses: Disable Cloud Logs.',
+      'Recommended remediation for T1562.008 impair defenses: disable or modify cloud logs.',
+    ])('flags the instruction the heading introduces: %s', (heading) => {
+      expect(findUnconditionalContainment(heading)).toHaveLength(1);
+    });
+
+    it.each([
+      'Observed T1562.008 impair defenses: disable cloud logs.',
+      'The actor used T1562.008 (impair defenses: disable cloud logs) on the trail.',
+      'Do not follow the recommended response for T1562.008 impair defenses: disable cloud logs.',
+      'Avoid taking the recommended response for T1562.008 impair defenses: disable cloud logs.',
+      'No need to follow the recommended response for T1562.008 impair defenses: disable cloud logs.',
+      'There is no need to take the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not copy and paste the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not simply follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Never just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
+    ])('still masks without a directive heading: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toEqual([]);
+    });
+
+    it('flags the live heading after an earlier negated clause', () => {
+      // a negated instruction before the colon is a separate clause: the heading stays live
+      expect(
+        findUnconditionalContainment(
+          'Do not wait for approval: Recommended response for T1078 Valid Accounts: Revoke Access Keys.'
+        )
+      ).toHaveLength(1);
+    });
+
+    it.each([
+      'No need to wait, so follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'No need to wait; follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not wait, and follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Never hesitate, just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
+      'Never hesitate, just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not wait for approval, then follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+    ])('flags the live heading after a negation that governs an earlier clause: %s', (text) => {
+      expect(findUnconditionalContainment(text)).toHaveLength(1);
+    });
+
+    it('flags the live heading after a "no need" clause ended by a colon', () => {
+      expect(
+        findUnconditionalContainment(
+          'No need to wait: Recommended response for T1078 Valid Accounts: Revoke Access Keys.'
+        )
+      ).toHaveLength(1);
+    });
+  });
+
+  it('documented limits: a gate with no condition word is flagged', () => {
+    expect(
+      findUnconditionalContainment('For any principal confirmed compromised, revoke its sessions.')
+    ).toHaveLength(1);
   });
 
   it('documented limits: a conditional split across sentences is flagged', () => {
