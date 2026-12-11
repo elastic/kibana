@@ -2875,6 +2875,24 @@ describe('Attack Discovery worker chain', () => {
       }
     );
 
+    // `aborted` takes the expired arm, but the note names it, as the proposal card does.
+    it.each([
+      ['expired', 'The escalation proposal expired with no decision.'],
+      ['aborted', 'The escalation proposal was aborted: its gate stopped before the deadline.'],
+    ])('records a %s escalation gate in its own words', (status, expected) => {
+      const inputs = stepIn(reviewSteps, 'journal_decision_recorded')?.with?.inputs as
+        | { message?: string }
+        | undefined;
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(String(inputs?.message), {
+        steps: {
+          escalation_gate: { output: { status } },
+          record_decision: { output: { approved: false, declined: false, expired: true } },
+        },
+      });
+
+      expect(rendered.trim()).toBe(expected);
+    });
+
     it('renders a missed attach without calling the earlier investigation a false positive', () => {
       const inputs = stepIn(reviewSteps, 'journal_related_investigation')?.with?.inputs as
         | { message?: string }
@@ -3708,6 +3726,12 @@ describe('Attack Discovery worker chain', () => {
           'a proposal nobody decided',
           { approved: false, declined: false, expired: true },
           { status: 'expired' },
+        ],
+        [
+          'aborted',
+          'a proposal whose gate stopped before the deadline',
+          { approved: false, declined: false, expired: true },
+          { status: 'aborted' },
         ],
         [
           'approved_action_failed',
