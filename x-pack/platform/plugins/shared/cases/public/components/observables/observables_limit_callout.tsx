@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { isAtObservablesLimit, isNearObservablesLimit } from './observables_limit';
@@ -35,10 +35,15 @@ export const ObservablesLimitCallout = ({
   limit,
 }: ObservablesLimitCalloutProps) => {
   const state = getLimitState(totalObservables, limit);
-  // A callout that is there when the case opens is part of the page. One that appears after an
-  // add is its result, so screen readers announce it.
+  // A callout that is there when the case opens is part of the page. Once the state changes, every
+  // callout is the result of an add or a delete, even one back in the opening state, so screen
+  // readers announce it.
   const initialState = useRef(state).current;
-  const announceOnMount = state !== initialState;
+  const [hasStateChanged, setHasStateChanged] = useState(false);
+  if (!hasStateChanged && state !== initialState) {
+    setHasStateChanged(true);
+  }
+  const announceOnMount = hasStateChanged || state !== initialState;
 
   if (state === 'at') {
     return (

@@ -83,4 +83,20 @@ describe('ObservablesLimitCallout', () => {
       )
     );
   });
+
+  it('announces a callout that comes back to the state the case opened in', async () => {
+    const { rerender } = renderCallout(50, 50);
+
+    rerender(<ObservablesLimitCallout totalObservables={49} limit={50} />);
+    await waitFor(() =>
+      expect(queryAnnouncement(NEAR)).toHaveTextContent('This case holds 49 of 50 observables')
+    );
+
+    rerender(<ObservablesLimitCallout totalObservables={50} limit={50} />);
+    await waitFor(() =>
+      expect(queryAnnouncement(REACHED)).toHaveTextContent(
+        'This case holds the maximum of 50 observables'
+      )
+    );
+  });
 });
