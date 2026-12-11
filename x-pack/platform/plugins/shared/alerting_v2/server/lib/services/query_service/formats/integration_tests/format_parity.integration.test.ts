@@ -46,6 +46,13 @@ const MAPPINGS = {
     band: { type: 'double_range' },
     embedding: { type: 'dense_vector', dims: 3 },
     score: { type: 'dense_vector', dims: 1 },
+    rollup: {
+      type: 'aggregate_metric_double',
+      metrics: ['min', 'max', 'sum', 'value_count'],
+      default_metric: 'max',
+    },
+    latency: { type: 'histogram' },
+    digest: { type: 'tdigest' },
   },
 } as const;
 
@@ -77,6 +84,9 @@ const DOCUMENTS = [
     band: { gte: 0.1, lt: 15000000 },
     embedding: [0.3, 0.00001, 16777217],
     score: [0.2],
+    rollup: { min: 1, max: 15000000, sum: 0.00001, value_count: 3 },
+    latency: { values: [0.1, 0.25, 1], counts: [3, 7, 9] },
+    digest: { centroids: [0.5, 2.5], counts: [2, 9007199254740991] },
   },
   {
     host: 'host-b',
@@ -103,6 +113,9 @@ const DOCUMENTS = [
     window: { gte: '-0001-06-01T00:00:00Z', lte: '2026-01-01' },
     band: { gt: -1 },
     embedding: [-1.5, 0.1, 3.3333333],
+    rollup: { min: -2, max: 2, sum: 0, value_count: 1 },
+    latency: { values: [], counts: [] },
+    digest: { centroids: [], counts: [] },
   },
   {
     host: 'host-c',
@@ -173,7 +186,12 @@ describe('ES|QL response format parity (integration)', () => {
     await esServer.start();
 
     const client = esServer.getClient();
-    await client.indices.create({ index: INDEX, mappings: MAPPINGS });
+    // The client's mapping types do not model `tdigest` yet.
+    await client.transport.request({
+      method: 'PUT',
+      path: `/${INDEX}`,
+      body: { mappings: MAPPINGS },
+    });
     await client.bulk({
       index: INDEX,
       refresh: true,
@@ -241,6 +259,10 @@ describe('ES|QL response format parity (integration)', () => {
         band: '0.1..1.5E7',
         embedding: [0.3, 0.00001, 16777216],
         score: 0.2,
+        rollup: '{"min":1.0,"max":1.5E7,"sum":1.0E-5,"value_count":3}',
+        latency: '{"values":[0.1,0.25,1.0],"counts":[3,7,9]}',
+        digest:
+          '{"min":0.5,"max":2.5,"sum":2.2517998136852476E16,"centroids":[0.5,2.5],"counts":[2,9007199254740991]}',
         geohash_coarse: 's',
         geohash_fine: 'swbb5ftzdvd2',
         geotile_coarse: '0/0/0',
@@ -277,6 +299,9 @@ describe('ES|QL response format parity (integration)', () => {
         band: '-0.9999999999999999..Infinity',
         embedding: [-1.5, 0.1, 3.3333333],
         score: null,
+        rollup: '{"min":-2.0,"max":2.0,"sum":0.0,"value_count":1}',
+        latency: '{"values":[],"counts":[]}',
+        digest: '{"centroids":[],"counts":[]}',
         geohash_coarse: 'z',
         geohash_fine: 'zzzzzzzzzy0s',
         geotile_coarse: '0/0/0',
@@ -312,6 +337,9 @@ describe('ES|QL response format parity (integration)', () => {
         band: ['1.0..2.0', '3.0..4.0'],
         embedding: null,
         score: null,
+        rollup: null,
+        latency: null,
+        digest: null,
         geohash_coarse: null,
         geohash_fine: null,
         geotile_coarse: null,
