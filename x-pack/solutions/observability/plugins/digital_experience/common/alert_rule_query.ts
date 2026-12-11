@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { escapeRegExp } from 'lodash';
 import qs from 'query-string';
 import {
   getBreachEsqlQuery,
@@ -13,6 +14,7 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { getAlertTemplateDefaults } from './alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { MOBILE_FIELDS } from './mobile/fields';
 import { readOverviewFilters } from './overview_filters_param';
 import {
   ALERT_GROUP_BY_FIELDS,
@@ -64,8 +66,19 @@ const MIN_SAMPLES_PATTERN = /\bWHERE\s+samples\s*>=\s*(\d+)\s+(?:AND|OR)\s+value
 const LIMIT_PATTERN = /\|\s*LIMIT\s+(\d+)/gi;
 const RECOVERY_PATTERN = new RegExp(`\\|\\s*WHERE\\s+value\\s*(<=|>=)\\s*${NUMBER}\\s*$`, 'i');
 
+/** A mobile rule's condition on `field`, as `mobileDocumentConditions` writes its OS and release. */
+const mobileScopePattern = (field: string): RegExp =>
+  new RegExp(`(?<![\\w.])${escapeRegExp(field)}\\s*==\\s*${STRING}`);
+const OS_NAME_PATTERN = mobileScopePattern(MOBILE_FIELDS.osName);
+const RELEASE_PATTERN = mobileScopePattern(MOBILE_FIELDS.serviceVersion);
+
 const lastMatch = (query: string, pattern: RegExp): string | undefined =>
   [...query.matchAll(pattern)].at(-1)?.[1];
+
+const stringMatch = (query: string, pattern: RegExp): string | undefined => {
+  const match = pattern.exec(query)?.[1];
+  return match === undefined ? undefined : unescapeEsqlString(match);
+};
 
 const toNumber = (value: string | undefined): number | undefined => {
   if (value === undefined) {
@@ -168,9 +181,13 @@ export const parseAlertRuleQuery = (
   const withRecovery = recoveryThreshold !== undefined ? { recoveryThreshold } : {};
   const filters = params.filters ? readOverviewFilters(params.filters) : {};
   const withFilters = Object.keys(filters).length > 0 ? { filters } : {};
+  // From the query rather than the view link, whose filters a rule grouped by release builds in
+  // its ES|QL.
+  const osName = stringMatch(query, OS_NAME_PATTERN);
+  const release = stringMatch(query, RELEASE_PATTERN);
   const mobileScope = {
-    ...(params.osName ? { osName: params.osName } : {}),
-    ...(params.release ? { release: params.release } : {}),
+    ...(osName ? { osName } : {}),
+    ...(release ? { release } : {}),
   };
 
   switch (templateId) {

@@ -31,6 +31,9 @@ const PLACEHOLDER = i18n.translate('xpack.digitalExperience.overview.kuery.place
   defaultMessage: 'Filter by any field, e.g. user_agent.name : "Chrome"',
 });
 
+/** The height of the bar, which its skeleton and its place keep until it renders. */
+const BAR_BLOCK_SIZE = '32px';
+
 /**
  * The ad hoc data view of the OTel indices per data views service, kept for the page's life: the
  * Overview mounts the bar again when it is back from another tab, and a data view asks Elasticsearch
@@ -128,7 +131,7 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
     return (
       <EuiSkeletonRectangle
         width="100%"
-        height="32px"
+        height={BAR_BLOCK_SIZE}
         borderRadius="m"
         data-test-subj="digitalExperienceOverviewSearchBarLoading"
       />
@@ -140,6 +143,8 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
   // nearest positioned ancestor (`application_tab_toolbar.tsx`).
   const expandOnFocusCss = css({
     inlineSize: '100%',
+    // Unified Search renders the bar lazily, so it is empty for a moment after the skeleton.
+    minBlockSize: BAR_BLOCK_SIZE,
     '&:focus-within': {
       position: 'absolute',
       insetBlockStart: 0,

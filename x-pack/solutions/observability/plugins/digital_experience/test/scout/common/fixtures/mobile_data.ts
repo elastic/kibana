@@ -79,6 +79,10 @@ interface MobileDocument {
   sdkName?: string;
   sdkLanguage: string;
   osName?: string;
+  /** The resource `os.version`; none unless set. */
+  osVersion?: string;
+  /** The event's `network.connection.type`; none unless set. */
+  networkType?: string;
   version: string;
   /** Android `versionCode` and iOS `CFBundleVersion`, apart from the release as the SDKs send it. */
   buildId?: string;
@@ -237,15 +241,19 @@ const FREEZES: Array<{
 export const FREEZE_DEVICE_MODEL = 'SM-A145F';
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
-  // React Native, Android: `versionName` as the release, `versionCode` as the build.
-  ...['rn-a-1', 'rn-a-2'].map((sessionId, index) => ({
+  // React Native, Android: `versionName` as the release, `versionCode` as the build. Two Android
+  // versions, one session on Wi-Fi and one on a cellular connection.
+  ...[
+    { sessionId: 'rn-a-1', osVersion: '14', networkType: 'wifi' },
+    { sessionId: 'rn-a-2', osVersion: '15.0.1', networkType: 'cell' },
+  ].map((doc, index) => ({
     ...EDOT_MOBILE,
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
     buildId: '10',
     installationId: 'installation-rn-android',
-    sessionId,
+    ...doc,
     exception: index === 0,
   })),
   // A span of a session that has a log event too: still one session.
@@ -254,6 +262,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
+    osVersion: '15.0.1',
+    networkType: 'cell',
     buildId: '10',
     installationId: 'installation-rn-android',
     sessionId: 'rn-a-2',
@@ -266,6 +276,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iOS',
+    osVersion: '18.1',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-iphone',
     sessionId: 'RN-I-1',
@@ -275,6 +287,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iPadOS',
+    osVersion: '17.5',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-ipad',
     sessionId: 'RN-I-2',
@@ -526,6 +540,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         'telemetry.sdk.name': doc.sdkName ?? 'opentelemetry',
         'telemetry.sdk.language': doc.sdkLanguage,
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
+        ...(doc.osVersion ? { 'os.version': doc.osVersion } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
         ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
@@ -533,6 +548,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
     },
     attributes: {
       'session.id': doc.sessionId,
+      ...(doc.networkType ? { 'network.connection.type': doc.networkType } : {}),
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
       ...(doc.freeze
         ? {
@@ -619,6 +635,12 @@ export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
  * Android user has two), three crashed sessions on two users, three cold starts averaging 2 s and
  * one warm start of 400 ms.
  */
+/** The device model of the Android sessions of `SUMMARIES_APP`. */
+export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
+
+/** The country of the session of `SUMMARIES_APP`'s first Android crash, the only one with one. */
+export const SUMMARIES_COUNTRY = 'ES';
+
 export const SUMMARIES_EXPECTED = {
   sessions: 5,
   users: 4,
@@ -638,6 +660,27 @@ export const SUMMARIES_EXPECTED = {
   ],
   platforms: ['android', 'ios'],
   environments: [SUMMARIES_ENVIRONMENT],
+  /** The filter options of the sessions, the most first; one Android session has a country. */
+  filterOptions: {
+    release: [
+      { key: '2.0.0', count: 3 },
+      { key: '1.0.0', count: 2 },
+    ],
+    os: [
+      { key: 'Android', count: 3 },
+      { key: 'iOS', count: 2 },
+    ],
+    osVersion: [
+      { key: 'Android 15', count: 3 },
+      { key: 'iOS 18', count: 2 },
+    ],
+    device: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 3 }],
+    network: [
+      { key: 'wifi', count: 2 },
+      { key: 'cell', count: 1 },
+    ],
+    country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+  },
   /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
   freezeRates: {
     androidUsers: 2,
@@ -653,9 +696,6 @@ export const SUMMARIES_EXPECTED = {
     hangThresholds: [250],
   },
 };
-
-/** The device model of the Android sessions of `SUMMARIES_APP`. */
-export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
 
 const SUMMARIES_IOS_OS_VERSION = '18.1';
 
@@ -720,6 +760,8 @@ const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
  * crash whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm
  * start, an Android session with a crash, an ANR and a cold start, another session of the same
  * Android user with a crash of a second group and a cold start, and a crash-free Android session.
+ * The iOS crash and first Android crash sessions are on Wi-Fi, the second Android crash's on cell,
+ * and the first Android crash's in `SUMMARIES_COUNTRY`.
  * Of `SUMMARIES_BUSY_APP`: sessions in one minute with an exception in every tenth, and two cold
  * and two warm starts. Of `SUMMARIES_FINGERPRINTS_APP`: a crash or freeze per fingerprint case.
  */
@@ -751,7 +793,9 @@ const summariesEvents = (startMs: number) => {
   };
 
   return [
-    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click'),
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click', {
+      'network.connection.type': 'wifi',
+    }),
     log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 5 * SECOND_MS, 'app.widget.click'),
     log(
       iosCrash,
@@ -780,7 +824,10 @@ const summariesEvents = (startMs: number) => {
       'exception.type': 'Hang',
       'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
     }),
-    log(android1, sessions.android1, 0, 'app.widget.click'),
+    log(android1, sessions.android1, 0, 'app.widget.click', {
+      'network.connection.type': 'wifi',
+      'client.geo.country_iso_code': SUMMARIES_COUNTRY,
+    }),
     log(android1, sessions.android1, SECOND_MS, 'elastic.app.start', {
       'start.type': 'cold',
       'elastic.app.start.duration': 1000,
@@ -793,7 +840,7 @@ const summariesEvents = (startMs: number) => {
       'elastic.error.fatal': true,
       'exception.type': 'ApplicationNotResponding',
     }),
-    log(android1, sessions.android2, 0, 'app.widget.click'),
+    log(android1, sessions.android2, 0, 'app.widget.click', { 'network.connection.type': 'cell' }),
     log(android1, sessions.android2, SECOND_MS, 'elastic.app.start', {
       'start.type': 'cold',
       'elastic.app.start.duration': 3000,

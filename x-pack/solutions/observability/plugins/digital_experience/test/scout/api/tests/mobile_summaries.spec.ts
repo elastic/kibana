@@ -17,6 +17,7 @@ import type {
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
   MobileCrashRateResponse,
+  MobileFilterOptionsResponse,
   MobileFreezeRatesResponse,
   MobileFreezesResponse,
   MobileKpisResponse,
@@ -31,6 +32,7 @@ import {
   summariesFingerprintSession,
   SUMMARIES_ANDROID_DEVICE_MODEL,
   SUMMARIES_APP,
+  SUMMARIES_COUNTRY,
   SUMMARIES_CRASH_OFFSETS_MS,
   SUMMARIES_ENVIRONMENT,
   SUMMARIES_EXPECTED,
@@ -38,6 +40,7 @@ import {
   SUMMARIES_IOS_CRASH_SESSION,
   SUMMARIES_SERVICES,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -48,6 +51,7 @@ const {
   mobileAppStartsPath,
   mobileCrashGroupsPath,
   mobileCrashRatePath,
+  mobileFilterOptionsPath,
   mobileFreezeRatesPath,
   mobileFreezesPath,
   mobileKpisPath,
@@ -94,6 +98,19 @@ apiTest.describe(
       });
       expect(response).toHaveStatusCode(200);
       return response.body as MobileKpisResponse;
+    };
+
+    const getFilterOptions = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileFilterOptionsPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return (response.body as MobileFilterOptionsResponse).options;
     };
 
     const getCrashRate = async (
@@ -162,26 +179,58 @@ apiTest.describe(
           platforms: SUMMARIES_EXPECTED.platforms,
           environments: SUMMARIES_EXPECTED.environments,
         });
-        expect(kpis.releases).toStrictEqual(SUMMARIES_EXPECTED.releases);
-        expect(kpis.osNames).toStrictEqual(SUMMARIES_EXPECTED.osNames);
       }
     );
 
     apiTest(
-      'narrows the KPIs by the OS of the session, and the releases with it but not the OS names',
+      'lists the values of every filter from the summaries, each with its sessions',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-        const ios = await getKpis(apiClient, cookieHeader, { ...rangeQuery(1), osName: 'iOS' });
+        const options = await getFilterOptions(apiClient, cookieHeader, rangeQuery(1));
 
-        expect(ios.sessions.value).toBe(2);
-        expect(ios.releases).toStrictEqual([{ key: '1.0.0', count: 2 }]);
-        expect(ios.osNames).toStrictEqual(SUMMARIES_EXPECTED.osNames);
-        const release = await getKpis(apiClient, cookieHeader, {
+        expect(options).toStrictEqual(SUMMARIES_EXPECTED.filterOptions);
+      }
+    );
+
+    apiTest(
+      "narrows each filter's values by the other filters, but not by its own",
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const options = await getFilterOptions(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          release: '2.0.0',
+          filters: mobileFilters({ os: ['iOS'] }),
         });
-        expect(release.sessions.value).toBe(3);
+
+        expect(options.release).toStrictEqual([{ key: '1.0.0', count: 2 }]);
+        expect(options.os).toStrictEqual(SUMMARIES_EXPECTED.filterOptions.os);
+        expect(options.network).toStrictEqual([{ key: 'wifi', count: 1 }]);
+        expect(options.country).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'narrows the KPIs by each filter of the session, its values included or excluded',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const sessionsOf = async (filters: string) =>
+          (await getKpis(apiClient, cookieHeader, { ...rangeQuery(1), filters })).sessions.value;
+
+        expect(await sessionsOf(mobileFilters({ os: ['iOS'] }))).toBe(2);
+        expect(await sessionsOf(mobileFilters({}, { os: ['iOS'] }))).toBe(3);
+        expect(await sessionsOf(mobileFilters({ release: ['2.0.0'] }))).toBe(3);
+        expect(await sessionsOf(mobileFilters({ osVersion: ['iOS 18'] }))).toBe(2);
+        expect(await sessionsOf(mobileFilters({ device: [SUMMARIES_ANDROID_DEVICE_MODEL] }))).toBe(
+          3
+        );
+        expect(await sessionsOf(mobileFilters({ network: ['wifi', 'cell'] }))).toBe(3);
+        expect(await sessionsOf(mobileFilters({}, { country: [SUMMARIES_COUNTRY] }))).toBe(4);
+        expect(
+          await sessionsOf(
+            mobileFilters({ os: ['Android'], network: ['cell'] }, { release: ['1.0.0'] })
+          )
+        ).toBe(1);
       }
     );
 
@@ -303,6 +352,24 @@ apiTest.describe(
     );
 
     apiTest(
+      'lists only the included releases, and leaves the excluded ones out of the top and "Other"',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const releasesOf = async (filters: string) =>
+          (await getReleases(apiClient, cookieHeader, { ...rangeQuery(1), filters })).releases.map(
+            ({ release, sessions, isOther }) => ({ release, sessions, isOther })
+          );
+
+        expect(await releasesOf(mobileFilters({ release: ['1.0.0'] }))).toStrictEqual([
+          { release: '1.0.0', sessions: 2, isOther: false },
+        ]);
+        expect(await releasesOf(mobileFilters({}, { release: ['1.0.0'] }))).toStrictEqual([
+          { release: '2.0.0', sessions: 3, isOther: false },
+        ]);
+      }
+    );
+
+    apiTest(
       'answers the releases of the last 20 days, whose previous period is out of the summaries',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
@@ -369,11 +436,11 @@ apiTest.describe(
 
         const android = await getFreezeRates(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          osName: 'Android',
+          filters: mobileFilters({ os: ['Android'] }),
         });
         const ios = await getFreezeRates(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          osName: 'iOS',
+          filters: mobileFilters({ os: ['iOS'] }),
         });
 
         expect(android.devices).toHaveLength(1);
@@ -474,18 +541,36 @@ apiTest.describe(
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-        const { releases, osNames, environments } = await getCrashGroups(apiClient, cookieHeader, {
+        const all = await getCrashGroups(apiClient, cookieHeader, rangeQuery(1));
+        const { filterOptions, environments } = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          osName: 'iOS',
-          release: '2.0.0',
+          filters: mobileFilters({ os: ['iOS'], release: ['2.0.0'] }),
         });
 
-        // The releases of the iOS crashes, whatever the release filter
-        expect(releases).toStrictEqual([{ key: '1.0.0', count: 1 }]);
-        expect(osNames).toStrictEqual([
-          { key: 'Android', count: 2 },
-          { key: 'iOS', count: 1 },
-        ]);
+        // The network and country of each crash's session
+        expect(all.filterOptions).toStrictEqual({
+          release: [
+            { key: '2.0.0', count: 2 },
+            { key: '1.0.0', count: 1 },
+          ],
+          os: [
+            { key: 'Android', count: 2 },
+            { key: 'iOS', count: 1 },
+          ],
+          osVersion: [
+            { key: 'Android 15', count: 2 },
+            { key: 'iOS 18', count: 1 },
+          ],
+          device: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 2 }],
+          network: [
+            { key: 'wifi', count: 2 },
+            { key: 'cell', count: 1 },
+          ],
+          country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+        });
+        // The releases of the iOS crashes, whatever the release filter, and the OS of the 2.0.0 ones
+        expect(filterOptions.release).toStrictEqual([{ key: '1.0.0', count: 1 }]);
+        expect(filterOptions.os).toStrictEqual([{ key: 'Android', count: 2 }]);
         expect(environments).toStrictEqual([SUMMARIES_ENVIRONMENT]);
       }
     );
@@ -497,11 +582,11 @@ apiTest.describe(
 
         const ios = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          osName: 'iOS',
+          filters: mobileFilters({ os: ['iOS'] }),
         });
         const newest = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
-          release: '2.0.0',
+          filters: mobileFilters({ release: ['2.0.0'] }),
         });
 
         expect(ios.crashGroups.map(({ type }) => type)).toStrictEqual(['SIGSEGV']);
@@ -511,6 +596,28 @@ apiTest.describe(
         ]);
         // The summaries don't reach the lookback's start yet, so none is new by any release
         expect(newest.crashGroups.every(({ newInRelease }) => newInRelease === null)).toBe(true);
+      }
+    );
+
+    apiTest(
+      'narrows the crash groups by the network and country of the session that crashed',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const typesOf = async (filters: string) =>
+          (await getCrashGroups(apiClient, cookieHeader, { ...rangeQuery(1), filters })).crashGroups
+            .map(({ type }) => type)
+            .sort();
+
+        expect(await typesOf(mobileFilters({ network: ['cell'] }))).toStrictEqual([
+          'java.lang.NullPointerException',
+        ]);
+        expect(await typesOf(mobileFilters({ country: [SUMMARIES_COUNTRY] }))).toStrictEqual([
+          'java.lang.IllegalStateException',
+        ]);
+        expect(await typesOf(mobileFilters({}, { network: ['cell'] }))).toStrictEqual([
+          'SIGSEGV',
+          'java.lang.IllegalStateException',
+        ]);
       }
     );
 
@@ -589,7 +696,7 @@ apiTest.describe(
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-        const { crashGroups, osNames } = await getCrashGroups(apiClient, cookieHeader, {
+        const { crashGroups, filterOptions } = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
           kind: 'freezes',
         });
@@ -603,7 +710,7 @@ apiTest.describe(
           { users: 1, sessions: 1, events: 1 },
         ]);
         expect(crashGroups.map(({ type }) => type)).toContain('Hang');
-        expect(osNames.map(({ key }) => key).sort()).toStrictEqual(['Android', 'iOS']);
+        expect(filterOptions.os.map(({ key }) => key).sort()).toStrictEqual(['Android', 'iOS']);
       }
     );
 
@@ -766,8 +873,7 @@ apiTest.describe(
 
         [crashes, freezes].forEach((response) => {
           expect(response.crashGroups).toStrictEqual([]);
-          expect(response.releases).toStrictEqual([]);
-          expect(response.osNames).toStrictEqual([]);
+          expect(Object.values(response.filterOptions).flat()).toStrictEqual([]);
           expect(response.environments).toStrictEqual([]);
         });
       }
@@ -802,10 +908,11 @@ apiTest.describe(
 
         const kpis = await getKpis(apiClient, cookieHeader, rangeQuery(1));
 
+        const options = await getFilterOptions(apiClient, cookieHeader, rangeQuery(1));
+
         expect(kpis.hasData).toBe(false);
-        expect(kpis.releases).toStrictEqual([]);
-        expect(kpis.osNames).toStrictEqual([]);
         expect(kpis.environments).toStrictEqual([]);
+        expect(Object.values(options).flat()).toStrictEqual([]);
       }
     );
   }

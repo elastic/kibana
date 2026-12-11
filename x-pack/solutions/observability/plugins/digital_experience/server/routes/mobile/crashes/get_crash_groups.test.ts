@@ -15,7 +15,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { getCrashFilterOptions, getCrashGroups } from './get_crash_groups';
 import { LOCAL_INDICES } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -407,7 +407,10 @@ describe('getCrashGroups', () => {
       summariesFrom: SUMMARIES_FROM,
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'trailmap-android', release: '4.2.0' },
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: { release: [{ value: '4.2.0', exclude: false }] },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -449,7 +452,13 @@ describe('getCrashGroups', () => {
       summariesFrom: SUMMARIES_FROM,
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '4.2.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
     });
@@ -461,8 +470,8 @@ describe('getCrashGroups', () => {
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
         { terms: { kind: ['crash'] } },
-        { term: { 'os.name': 'Android' } },
-        { term: { release: '4.2.0' } },
+        { terms: { 'os.name': ['Android'] } },
+        { terms: { release: ['4.2.0'] } },
         { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
@@ -470,20 +479,20 @@ describe('getCrashGroups', () => {
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe")');
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
-        { term: { 'os.name': 'Android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { times: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(historyRequest)).not.toContainEqual({ term: { release: '4.2.0' } });
+    expect(filtersOf(historyRequest)).not.toContainEqual({ terms: { release: ['4.2.0'] } });
     // The newest release is the sessions' that started in the lookback, on any release.
     expect(filtersOf(latestRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
-        { term: { 'os.name': 'Android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { start_time: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(latestRequest)).not.toContainEqual({ term: { 'app.version': '4.2.0' } });
+    expect(filtersOf(latestRequest)).not.toContainEqual({ terms: { 'app.version': ['4.2.0'] } });
   });
 
   it.each([
@@ -754,47 +763,15 @@ describe('getCrashGroups', () => {
   });
 });
 
-describe('getCrashReleases', () => {
-  it('counts the crashes per release that crashed, whatever the release filter', async () => {
-    const { client, esClient } = createClient();
-    client.esql.query.mockResolvedValue(
-      esqlResponse([
-        { release: '8.5.0', events: 2 },
-        { release: '8.4.0', events: 1 },
-        { release: null, events: 4 },
-      ])
-    );
-
-    const releases = await getCrashReleases({
-      esClient,
-      indices: LOCAL_INDICES,
-      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
-      start: START,
-      end: END,
-    });
-
-    expect(releases).toEqual([
-      { key: '8.5.0', count: 2 },
-      { key: '8.4.0', count: 1 },
-    ]);
-    const [[request]] = client.esql.query.mock.calls;
-    expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
-    expect(request.query).toContain('STATS events = SUM(count) BY release = release');
-    expect(request.query).toContain('SORT events DESC, release DESC');
-    expect(filtersOf(request)).toContainEqual({ term: { 'os.name': 'iOS' } });
-    expect(filtersOf(request)).not.toContainEqual({ term: { release: '8.4.0' } });
-  });
-});
-
 describe('getCrashFilterOptions', () => {
-  it('lists the OS names and environments that crashed, whatever their own filters', async () => {
+  it('lists the values of every filter and the environments that crashed, each filter whatever its own', async () => {
     const { client, esClient } = createClient();
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
-        query.includes('BY os_name')
+        query.includes('STATS count = SUM(count) BY value')
           ? [
-              { os_name: 'iOS', events: 3 },
-              { os_name: null, events: 1 },
+              { value: query.includes('EVAL value = release |') ? '8.4.0' : 'iOS', count: 3 },
+              { value: null, count: 1 },
             ]
           : [
               {
@@ -805,27 +782,33 @@ describe('getCrashFilterOptions', () => {
             ]
       )
     );
+    const os = [{ value: 'iPadOS', exclude: false }];
+    const release = [{ value: '8.4.0', exclude: false }];
 
-    const options = await getCrashFilterOptions({
+    const { filterOptions, environments } = await getCrashFilterOptions({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'ride-ios', osName: 'iPadOS', release: '8.4.0' },
+      filters: { serviceName: 'ride-ios', filters: { os, release } },
       start: START,
       end: END,
       environment: 'staging',
     });
 
-    expect(options).toEqual({ osNames: [{ key: 'iOS', count: 3 }], environments: ['production'] });
-    const [[osRequest], [environmentsRequest]] = client.esql.query.mock.calls;
-    expect(osRequest.query).toContain('STATS events = SUM(count) BY os_name = os.name');
-    [osRequest, environmentsRequest].forEach((request) => {
-      expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
-      // On any OS and release
-      expect(filtersOf(request)).not.toContainEqual({ term: { 'os.name': 'iPadOS' } });
-      expect(filtersOf(request)).not.toContainEqual({ term: { release: '8.4.0' } });
-    });
-    // The OS picker follows the environment filter; the environment picker lists every environment.
-    expect(JSON.stringify(osRequest.filter)).toContain('staging');
-    expect(JSON.stringify(environmentsRequest.filter)).not.toContain('staging');
+    expect(filterOptions.release).toEqual([{ key: '8.4.0', count: 3 }]);
+    expect(filterOptions.os).toEqual([{ key: 'iOS', count: 3 }]);
+    expect(environments).toEqual(['production']);
+    const requests = client.esql.query.mock.calls.map(([request]) => request);
+    const releaseRequest = requests.find(({ query }) => query.includes('EVAL value = release |'));
+    const osRequest = requests.find(({ query }) => query.includes('EVAL value = `os.name`'));
+    const environmentsRequest = requests.find(({ query }) => query.includes('STATS docs ='));
+    requests.forEach((request) => expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN));
+    // Each filter's options follow the other filters and the environment, but not its own
+    expect(filtersOf(releaseRequest ?? {})).toContainEqual({ terms: { 'os.name': ['iPadOS'] } });
+    expect(filtersOf(releaseRequest ?? {})).not.toContainEqual({ terms: { release: ['8.4.0'] } });
+    expect(filtersOf(osRequest ?? {})).toContainEqual({ terms: { release: ['8.4.0'] } });
+    expect(filtersOf(osRequest ?? {})).not.toContainEqual({ terms: { 'os.name': ['iPadOS'] } });
+    expect(JSON.stringify(osRequest?.filter)).toContain('staging');
+    // The environment picker lists every environment, on any OS and release
+    expect(JSON.stringify(environmentsRequest?.filter)).not.toMatch(/staging|iPadOS|8\.4\.0/);
   });
 });

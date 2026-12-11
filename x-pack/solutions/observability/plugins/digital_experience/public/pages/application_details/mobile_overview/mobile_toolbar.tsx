@@ -5,31 +5,75 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { EuiButton } from '@elastic/eui';
+import { EuiButton, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import {
+  MOBILE_FILTERS_URL_PARAM,
+  MOBILE_FILTER_NAMES,
+  type MobileFilterName,
+} from '../../../../common/mobile/mobile_filters';
 import { ApplicationTabToolbar } from '../../../components/application_tab_toolbar';
-import { FacetFilter } from '../../../components/facet_filter';
+import { FilterPills } from '../../../components/filter_pills';
+import { MultiFacetFilter } from '../../../components/multi_facet_filter';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
   MOBILE_APPLICATION_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
-import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
-import type { FacetBucket } from '../../../../common/sessions';
-import type { MobileKpisResponse } from '../../../../common/types/mobile';
+import type { MobileFilterOptions } from '../../../../common/types/mobile';
 
-const OS_LABEL = i18n.translate('xpack.digitalExperience.mobile.filter.os', {
-  defaultMessage: 'OS',
-});
+const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
+  os: i18n.translate('xpack.digitalExperience.mobile.filter.os', {
+    defaultMessage: 'OS',
+  }),
+  osVersion: i18n.translate('xpack.digitalExperience.mobile.filter.osVersion', {
+    defaultMessage: 'OS version',
+  }),
+  release: i18n.translate('xpack.digitalExperience.mobile.filter.release', {
+    defaultMessage: 'Release',
+  }),
+  device: i18n.translate('xpack.digitalExperience.mobile.filter.device', {
+    defaultMessage: 'Device',
+  }),
+  network: i18n.translate('xpack.digitalExperience.mobile.filter.network', {
+    defaultMessage: 'Network',
+  }),
+  country: i18n.translate('xpack.digitalExperience.mobile.filter.country', {
+    defaultMessage: 'Country',
+  }),
+};
 
-const RELEASE_LABEL = i18n.translate('xpack.digitalExperience.mobile.filter.release', {
-  defaultMessage: 'Release',
-});
+/** What a filter leaves out, shown where its values are picked; a filter that narrows all has none. */
+const FILTER_NOTES: Partial<Record<MobileFilterName, string>> = {
+  network: i18n.translate('xpack.digitalExperience.mobile.filter.networkNote', {
+    defaultMessage:
+      'Keeps the sessions last on these connections: a session that changed connection counts on its last one, and so do its crashes.',
+  }),
+};
+
+const FILTER_EBT_ELEMENTS: Readonly<Record<MobileFilterName, string>> = {
+  os: MOBILE_APPLICATION_EBT_ELEMENTS.OS_FILTER,
+  osVersion: MOBILE_APPLICATION_EBT_ELEMENTS.OS_VERSION_FILTER,
+  release: MOBILE_APPLICATION_EBT_ELEMENTS.RELEASE_FILTER,
+  device: MOBILE_APPLICATION_EBT_ELEMENTS.DEVICE_FILTER,
+  network: MOBILE_APPLICATION_EBT_ELEMENTS.NETWORK_FILTER,
+  country: MOBILE_APPLICATION_EBT_ELEMENTS.COUNTRY_FILTER,
+};
+
+const FILTER_TEST_SUBJECTS: Readonly<Record<MobileFilterName, string>> = {
+  os: 'digitalExperienceMobileOsFilter',
+  osVersion: 'digitalExperienceMobileOsVersionFilter',
+  release: 'digitalExperienceMobileReleaseFilter',
+  device: 'digitalExperienceMobileDeviceFilter',
+  network: 'digitalExperienceMobileNetworkFilter',
+  country: 'digitalExperienceMobileCountryFilter',
+};
 
 const ClearFiltersButton = ({ onClear }: { onClear: () => void }) => (
   <EuiButton
@@ -46,16 +90,24 @@ const ClearFiltersButton = ({ onClear }: { onClear: () => void }) => (
   </EuiButton>
 );
 
-/** Whether a mobile tab is filtered, and the button that clears its filters when it is. */
-export const useMobileFilters = (): { isFiltered: boolean; clearFiltersButton?: ReactNode } => {
-  const { environment } = useEnvironment();
-  const { value: release } = useQueryParam('release');
-  const { value: osName } = useQueryParam('osName');
+/** Clears the environment and the page's filters, in one history entry so Back restores them all. */
+const useClearMobileFilters = (): (() => void) => {
   const updateUrlQuery = useUpdateUrlQuery();
-  const isFiltered = environment !== undefined || osName !== undefined || release !== undefined;
-  // One history entry, so Back restores every filter at once.
-  const clearFilters = () =>
-    updateUrlQuery({ environment: undefined, osName: undefined, release: undefined });
+  return useCallback(
+    () => updateUrlQuery({ environment: undefined, [MOBILE_FILTERS_URL_PARAM]: undefined }),
+    [updateUrlQuery]
+  );
+};
+
+/** Whether a mobile tab is filtered, and the button that clears its filters when it is. */
+export const useMobileFilterState = (): {
+  isFiltered: boolean;
+  clearFiltersButton?: ReactNode;
+} => {
+  const { environment } = useEnvironment();
+  const { hasActiveFilters } = useMobileFilters();
+  const clearFilters = useClearMobileFilters();
+  const isFiltered = environment !== undefined || hasActiveFilters;
   return {
     isFiltered,
     clearFiltersButton: isFiltered ? <ClearFiltersButton onClear={clearFilters} /> : undefined,
@@ -63,70 +115,75 @@ export const useMobileFilters = (): { isFiltered: boolean; clearFiltersButton?: 
 };
 
 /**
- * The toolbar every mobile tab shares: the environment, OS and release filters, kept in the URL so
- * a reload or a shared link keeps them, and the date picker. The options come from the KPIs,
- * unless a tab gives its own.
+ * The toolbar every mobile tab shares: the environment, release, OS, OS version, device, network
+ * and country filters, kept in the URL so a reload or a shared link keeps them, the date picker,
+ * and the selected values as pills below. Country shows once some session has one.
  */
 export function MobileToolbar({
-  kpis,
-  releaseOptions,
-  osOptions,
-  environmentOptions,
+  filterOptions,
+  environments,
   isLoading,
   onRefresh,
 }: {
-  kpis: MobileKpisResponse | undefined;
   /**
-   * The releases to pick from instead of the KPIs', `buckets` undefined until they load: the
-   * Crashes tab's, the releases that crashed, which its filter is on.
+   * The values to pick from per filter, `undefined` until they load: the sessions' on the
+   * Overview, the crashes' on the Crashes tab, which its release and OS filters are on.
    */
-  releaseOptions?: { buckets: FacetBucket[] | undefined };
-  /** The OS names to pick from instead of the KPIs', as `releaseOptions`. */
-  osOptions?: { buckets: FacetBucket[] | undefined };
-  /** The environments to pick from instead of the KPIs', `environments` undefined until they load. */
-  environmentOptions?: { environments: string[] | undefined };
+  filterOptions: MobileFilterOptions | undefined;
+  /** `undefined` until they load. */
+  environments: string[] | undefined;
   isLoading: boolean;
   onRefresh: () => void;
 }) {
-  // Never the KPIs' options when the tab has its own, even before they load or when they fail.
-  const releaseBuckets = releaseOptions ? releaseOptions.buckets : kpis?.releases;
-  const osBuckets = osOptions ? osOptions.buckets : kpis?.osNames;
-  const environments = environmentOptions ? environmentOptions.environments : kpis?.environments;
   const formatters = useFormatters();
-  const { value: release, setValue: setRelease } = useQueryParam('release');
-  const { value: osName, setValue: setOsName } = useQueryParam('osName');
+  const { filters, setFilter, hasActiveFilters } = useMobileFilters();
+  const clearFilters = useClearMobileFilters();
+  // GeoIP needs the ingest pipeline, so without it no session has a country to pick.
+  const isShown = (name: MobileFilterName): boolean =>
+    name !== 'country' ||
+    filterOptions === undefined ||
+    filterOptions.country.length > 0 ||
+    (filters.country?.length ?? 0) > 0;
 
   return (
-    // The filters keep their width when one is picked, and the date picker its place, so the page
-    // doesn't move.
-    <ApplicationTabToolbar
-      environments={environments}
-      isLoading={isLoading}
-      onRefresh={onRefresh}
-      filters={
+    <>
+      <ApplicationTabToolbar
+        environments={environments}
+        isLoading={isLoading}
+        onRefresh={onRefresh}
+        filters={MOBILE_FILTER_NAMES.filter(isShown).map((name) => {
+          const buckets = filterOptions?.[name];
+          return (
+            <MultiFacetFilter
+              key={name}
+              data-test-subj={FILTER_TEST_SUBJECTS[name]}
+              ebtElement={FILTER_EBT_ELEMENTS[name]}
+              label={FILTER_LABELS[name]}
+              note={FILTER_NOTES[name]}
+              buckets={buckets ?? []}
+              values={filters[name] ?? []}
+              onChange={(values) => setFilter(name, values)}
+              formatters={formatters}
+              isLoading={isLoading && !buckets}
+            />
+          );
+        })}
+      />
+      {hasActiveFilters && (
         <>
-          <FacetFilter
-            data-test-subj="digitalExperienceMobileOsFilter"
-            ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.OS_FILTER}
-            label={OS_LABEL}
-            buckets={osBuckets ?? []}
-            selected={osName}
-            onChange={setOsName}
-            formatters={formatters}
-            isLoading={isLoading && !osBuckets}
-          />
-          <FacetFilter
-            data-test-subj="digitalExperienceMobileReleaseFilter"
-            ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.RELEASE_FILTER}
-            label={RELEASE_LABEL}
-            buckets={releaseBuckets ?? []}
-            selected={release}
-            onChange={setRelease}
-            formatters={formatters}
-            isLoading={isLoading && !releaseBuckets}
+          <EuiSpacer size="s" />
+          <FilterPills
+            names={MOBILE_FILTER_NAMES}
+            labels={FILTER_LABELS}
+            ebtElements={FILTER_EBT_ELEMENTS}
+            clearEbtElement={MOBILE_APPLICATION_EBT_ELEMENTS.CLEAR_FILTERS}
+            testSubjPrefix="digitalExperienceMobileToolbar"
+            filters={filters}
+            setFilter={setFilter}
+            onClear={clearFilters}
           />
         </>
-      }
-    />
+      )}
+    </>
   );
 }

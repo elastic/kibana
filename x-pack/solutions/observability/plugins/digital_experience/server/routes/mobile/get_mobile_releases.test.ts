@@ -12,6 +12,7 @@ import {
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileReleases } from './get_mobile_releases';
 import { LOCAL_INDICES } from '../../../common/indices';
+import type { MobileFilters } from '../../../common/mobile/mobile_filters';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -65,11 +66,11 @@ const setup = ({
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
   } as never);
-  const run = (release?: string, osName?: string) =>
+  const run = (filters?: MobileFilters) =>
     getMobileReleases({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'shop-mobile', release, osName },
+      filters: { serviceName: 'shop-mobile', filters },
       ...range,
       environment: 'production',
       timeZone: 'America/New_York',
@@ -399,14 +400,46 @@ describe('getMobileReleases', () => {
   it('runs every query at once for the release filter, its only group', async () => {
     const { client, run, requests } = setup({ stats: [stats('2.0.0', 300, { exceptions: 3 })] });
 
-    const { releases } = await run('2.0.0');
+    const { releases } = await run({ release: [{ value: '2.0.0', exclude: false }] });
 
     expect(releases.map(({ release }) => release)).toEqual(['2.0.0']);
     // Stats, series, first seen and the freeze reports, without "Other"
     expect(client.esql.query).toHaveBeenCalledTimes(4);
     expect(requests('stats')[0].query).toContain('LIMIT 1');
-    expect(JSON.stringify(requests('stats')[0].filter)).toContain('"app.version":"2.0.0"');
+    expect(JSON.stringify(requests('stats')[0].filter)).toContain('"app.version":["2.0.0"]');
     expect(requests('series')[0].query).toContain('IN ("2.0.0")');
+  });
+
+  it('lists only the included releases, without "Other", however many there are', async () => {
+    const included = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
+    const { client, run, requests } = setup({
+      stats: included.map((release, index) => stats(release, 300 - index)),
+    });
+
+    const { releases } = await run({
+      release: included.map((value) => ({ value, exclude: false })),
+    });
+
+    expect(releases.map(({ release }) => release)).toEqual(included);
+    expect(releases.some(({ isOther }) => isOther)).toBe(false);
+    expect(client.esql.query).toHaveBeenCalledTimes(4);
+    expect(requests('stats')[0].query).toContain(`LIMIT ${included.length}`);
+    expect(requests('other')).toHaveLength(0);
+  });
+
+  it('narrows the top releases and "Other" by the excluded ones, which the scope leaves out', async () => {
+    const { run, requests } = setup({
+      stats: ['1', '2', '3', '4', '5', '6'].map((release) => stats(release, 100)),
+      other: [{ sessions: 40, users: 1, exceptions: 0 }],
+    });
+
+    const { releases } = await run({ release: [{ value: '9', exclude: true }] });
+
+    expect(releases.map(({ release }) => release)).toEqual(['5', '4', '3', '2', '1', '']);
+    expect(requests('stats')[0].query).toContain('LIMIT 6');
+    [requests('stats')[0], requests('other')[0]].forEach(({ filter }) =>
+      expect(JSON.stringify(filter)).toContain('{"must_not":[{"terms":{"app.version":["9"]}}]}')
+    );
   });
 
   it('gives each release its points by bucket, with crash and error rates where it has sessions', async () => {
@@ -560,14 +593,17 @@ describe('getMobileReleases', () => {
         firstSeen: [firstSeen('1.0', appFirst, appFirst)],
       });
 
-      await run('1.0', 'iOS');
+      await run({
+        release: [{ value: '1.0', exclude: false }],
+        os: [{ value: 'iOS', exclude: false }],
+      });
 
       const [{ query, filter }] = requests('firstSeen');
       expect(query).toContain('INLINE STATS app_first_seen = MIN(first_seen)');
       expect(query).toContain('first_seen = MIN(start_time)');
       const filters = JSON.stringify(filter);
       expect(filters).toContain('"service.name":"shop-mobile"');
-      expect(filters).toContain('"os.name":"iOS"');
+      expect(filters).toContain('"os.name":["iOS"]');
       expect(filters).toContain('production');
       expect(filters).not.toContain('app.version');
       expect(filters).not.toContain('start_time');

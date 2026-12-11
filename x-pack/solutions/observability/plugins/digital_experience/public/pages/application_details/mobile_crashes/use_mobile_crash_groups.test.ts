@@ -9,6 +9,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useMobileCrashGroup } from './use_mobile_crash_group';
@@ -16,6 +17,7 @@ import { useMobileCrashGroups } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('../../../hooks/use_query_param');
 jest.mock('../../../hooks/use_time_range');
 
@@ -29,10 +31,18 @@ const LIST = {
 };
 const DETAIL = { latestCrash: null, isPartial: false };
 
-let release: string | undefined;
+const mockMobileFilters = (param: string | undefined) =>
+  jest.mocked(useMobileFilters).mockReturnValue({
+    filters: {},
+    param,
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: param !== undefined,
+  });
 
 beforeEach(() => {
-  release = undefined;
+  mockMobileFilters(undefined);
   fetch
     .mockReset()
     .mockImplementation(async (endpoint: string) =>
@@ -49,10 +59,7 @@ beforeEach(() => {
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
-  jest.mocked(useQueryParam).mockImplementation((name) => ({
-    value: name === 'release' ? release : undefined,
-    setValue: jest.fn(),
-  }));
+  jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: jest.fn() });
 });
 
 describe('useMobileCrashGroups', () => {
@@ -60,7 +67,7 @@ describe('useMobileCrashGroups', () => {
     const { result, rerender } = renderHook(() => useMobileCrashGroups('trailmap-android'));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    release = '4.2.0';
+    mockMobileFilters('!((release))');
     rerender();
 
     expect(result.current.isLoading).toBe(true);

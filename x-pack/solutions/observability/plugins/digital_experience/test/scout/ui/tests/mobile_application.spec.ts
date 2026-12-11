@@ -17,6 +17,8 @@ import {
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
+const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
+
 /** A range whose previous period is always older than the summaries, so it has no comparison. */
 const NO_COMPARISON_TIME_RANGE = { rangeFrom: 'now-20d', rangeTo: 'now' };
 
@@ -103,7 +105,11 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       const kpisBefore = await digitalExperience.mobileKpis.boundingBox();
 
       await digitalExperience.selectMobileOs('iOS');
-      await expect(page).toHaveURL(/osName=iOS/);
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          os: include('iOS'),
+        });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
 
       // The picked OS lives in its capped button, so the toolbar keeps its height.
@@ -287,16 +293,73 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
 
     await test.step('narrows the URL and the data to the release', async () => {
       await digitalExperience.mobileReleaseFilter('2.0.0').click();
-      await expect(page).toHaveURL(/release=2\.0\.0/);
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          release: include('2.0.0'),
+        });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
       await expect(digitalExperience.mobileReleaseFilterRemove('2.0.0')).toBeVisible();
     });
 
     await test.step('takes the filter off from its pill', async () => {
       await digitalExperience.mobileReleaseFilterRemove('2.0.0').click();
-      await expect(page).not.toHaveURL(/release=/);
+      await expect(page).not.toHaveURL(/mobileFilters=/);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
       await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
+    });
+  });
+
+  test('filters every panel by OS version and network, kept on reload and Back, and clears them', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+    const allSessions = String(SUMMARIES_EXPECTED.sessions);
+    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+
+    await test.step('narrows the page to an OS version, then to a network too', async () => {
+      await digitalExperience.selectMobileFilterValue('OsVersion', 'Android 15');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+
+      await digitalExperience.selectMobileFilterValue('Network', 'cell');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          osVersion: include('Android 15'),
+          network: include('cell'),
+        });
+      await expect(digitalExperience.mobilePill('osVersion')).toBeVisible();
+      await expect(digitalExperience.mobilePill('network')).toBeVisible();
+    });
+
+    await test.step('keeps the filters on reload', async () => {
+      await page.reload();
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      await expect(digitalExperience.mobilePill('network')).toBeVisible();
+    });
+
+    await test.step('restores the previous filters with Back', async () => {
+      await page.goBack();
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobilePill('network')).toBeHidden();
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          osVersion: include('Android 15'),
+        });
+    });
+
+    await test.step('clears every filter at once', async () => {
+      await digitalExperience.mobileClearFilters.click();
+      await expect(page).not.toHaveURL(/mobileFilters=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+      await expect(digitalExperience.mobilePill('osVersion')).toBeHidden();
     });
   });
 });

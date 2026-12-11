@@ -23,6 +23,8 @@ const ROW = {
   os_name: 'iOS',
   os_version: '17.6.1',
   device_model: 'iPhone15,2',
+  network_type: 'wifi',
+  country_iso: 'ES',
   installation_id: 'install-1',
   environment: 'production',
   ios_reports: 2,
@@ -47,6 +49,8 @@ describe('toMobileCrashGroupDocuments', () => {
         release: '8.4.0',
         os: { name: 'iOS', version: '17.6.1' },
         device: { model: 'iPhone15,2' },
+        network: { connection_type: 'wifi' },
+        geo: { country_iso: 'ES' },
         app: { installation_id: 'install-1' },
         environment: 'production',
         platform: 'ios',
@@ -64,6 +68,17 @@ describe('toMobileCrashGroupDocuments', () => {
       javascript: true,
       kind: 'crash',
       platform: 'android',
+    });
+  });
+
+  it('has no network nor country for a group of a session without them', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, network_type: null, country_iso: '' },
+    ]);
+
+    expect(document).toMatchObject({
+      network: { connection_type: null },
+      geo: { country_iso: null },
     });
   });
 

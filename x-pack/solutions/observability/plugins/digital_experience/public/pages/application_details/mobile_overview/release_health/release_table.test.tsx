@@ -74,7 +74,7 @@ const RELEASES: MobileReleaseRow[] = [
   },
 ];
 
-const onSelectRelease = jest.fn();
+const onToggleRelease = jest.fn();
 
 /** The table with its sort kept above it, as the release health keeps it. */
 function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort'>) {
@@ -82,13 +82,13 @@ function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sor
   return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
 }
 
-const renderTable = (selectedRelease?: string) =>
+const renderTable = (selectedReleases: string[] = []) =>
   render(
     <SortedTable
       releases={RELEASES}
       colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
-      selectedRelease={selectedRelease}
-      onSelectRelease={onSelectRelease}
+      selectedReleases={selectedReleases}
+      onToggleRelease={onToggleRelease}
     />,
     {
       wrapper: ({ children }) => (
@@ -110,7 +110,7 @@ const releasesInOrder = () =>
     );
 
 beforeEach(() => {
-  onSelectRelease.mockClear();
+  onToggleRelease.mockClear();
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
 });
 
@@ -167,8 +167,8 @@ describe('ReleaseTable', () => {
           },
         ]}
         colors={new Map()}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
       />,
       {
         wrapper: ({ children }) => (
@@ -226,8 +226,8 @@ describe('ReleaseTable', () => {
       <SortedTable
         releases={releases}
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
       />,
       {
         wrapper: ({ children }) => (
@@ -260,8 +260,8 @@ describe('ReleaseTable', () => {
       <SortedTable
         releases={releases}
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
       />,
       {
         wrapper: ({ children }) => (
@@ -314,22 +314,27 @@ describe('ReleaseTable', () => {
     expect(coldStart('')).toHaveTextContent('Not enough data');
   });
 
-  it('filters by a release, and takes the filter off when it is selected', () => {
+  it('adds a release to the filter, and takes it off when it is selected', () => {
     const { unmount } = renderTable();
     fireEvent.click(within(row('1.5.0')).getByRole('button', { name: 'Filter by release 1.5.0' }));
-    expect(onSelectRelease).toHaveBeenLastCalledWith('1.5.0');
+    expect(onToggleRelease).toHaveBeenLastCalledWith('1.5.0');
     unmount();
 
-    // The selected release is a removable pill
-    renderTable('1.5.0');
+    // Each selected release is a removable pill; the others still add themselves.
+    renderTable(['1.5.0', '2.0.0']);
     fireEvent.click(
       within(row('1.5.0')).getByRole('button', { name: 'Stop filtering by release 1.5.0' })
     );
-    expect(onSelectRelease).toHaveBeenLastCalledWith(undefined);
+    expect(onToggleRelease).toHaveBeenLastCalledWith('1.5.0');
+    expect(
+      within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
+    ).toBeInTheDocument();
+    fireEvent.click(within(row('1.0.0')).getByRole('button', { name: 'Filter by release 1.0.0' }));
+    expect(onToggleRelease).toHaveBeenLastCalledWith('1.0.0');
   });
 
-  it('shows no share while filtered by a release, which would always read 100%', () => {
-    renderTable('2.0.0');
+  it('shows no share while filtered by releases, which would be of those only', () => {
+    renderTable(['2.0.0']);
 
     const sessionsCell = within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseSessions');
     expect(sessionsCell).toHaveTextContent('600');
@@ -362,8 +367,8 @@ describe('ReleaseTable', () => {
           },
         ]}
         colors={new Map()}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
       />,
       {
         wrapper: ({ children }) => (

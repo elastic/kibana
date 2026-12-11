@@ -165,7 +165,7 @@ export const sortReleases = (
     ['asc', 'asc', direction, 'desc']
   );
 
-// Without a total, e.g. filtered to one release, the share would always read 100%
+// Without a total, e.g. filtered to some releases, the share would be of those only
 const formatSessions = (
   sessions: number,
   totalSessions: number | undefined,
@@ -179,14 +179,14 @@ const releaseColumns = ({
   colors,
   formatters,
   totalSessions,
-  selectedRelease,
-  onSelectRelease,
+  selectedReleases,
+  onToggleRelease,
 }: {
   colors: ReadonlyMap<string, string>;
   formatters: Formatters;
   totalSessions: number | undefined;
-  selectedRelease: string | undefined;
-  onSelectRelease: (release: string | undefined) => void;
+  selectedReleases: readonly string[];
+  onToggleRelease: (release: string) => void;
 }): Array<EuiBasicTableColumn<MobileReleaseRow>> => [
   {
     field: 'release',
@@ -201,14 +201,14 @@ const releaseColumns = ({
         return <EuiHealth color={colors.get(release)}>{release}</EuiHealth>;
       }
       // A removable pill, so it's clear a click takes the filter off
-      if (release === selectedRelease) {
+      if (selectedReleases.includes(release)) {
         return (
           <EuiHealth color={colors.get(release)}>
             <EuiBadge
               color="hollow"
               iconType="cross"
               iconSide="right"
-              onClick={() => onSelectRelease(undefined)}
+              onClick={() => onToggleRelease(release)}
               onClickAriaLabel={filterLabel(release, true)}
               data-test-subj="digitalExperienceMobileReleaseFilterLink"
               {...getEbtProps({
@@ -226,7 +226,7 @@ const releaseColumns = ({
           <EuiLink
             color="text"
             aria-label={filterLabel(release, false)}
-            onClick={() => onSelectRelease(release)}
+            onClick={() => onToggleRelease(release)}
             data-test-subj="digitalExperienceMobileReleaseFilterLink"
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
@@ -351,24 +351,28 @@ const releaseColumns = ({
   },
 ];
 
-/** The releases with their sessions, users, rates and cold start; a release filters the page by it. */
+/**
+ * The releases with their sessions, users, rates and cold start; a release adds itself to the
+ * page's release filter, or takes itself off it.
+ */
 export function ReleaseTable({
   releases,
   colors,
-  selectedRelease,
-  onSelectRelease,
+  selectedReleases,
+  onToggleRelease,
   sort,
   onSort,
 }: {
   releases: MobileReleaseRow[];
   colors: ReadonlyMap<string, string>;
-  selectedRelease: string | undefined;
-  onSelectRelease: (release: string | undefined) => void;
+  /** The releases the page's filter includes. */
+  selectedReleases: readonly string[];
+  onToggleRelease: (release: string) => void;
   sort: ReleaseSort;
   onSort: (sort: ReleaseSort) => void;
 }) {
   const formatters = useFormatters();
-  const totalSessions = selectedRelease === undefined ? sumBy(releases, 'sessions') : undefined;
+  const totalSessions = selectedReleases.length === 0 ? sumBy(releases, 'sessions') : undefined;
   const items = useMemo(() => sortReleases(releases, sort), [releases, sort]);
 
   const onChange = ({ sort: nextSort }: Criteria<MobileReleaseRow>) => {
@@ -390,8 +394,8 @@ export function ReleaseTable({
           colors,
           formatters,
           totalSessions,
-          selectedRelease,
-          onSelectRelease,
+          selectedReleases,
+          onToggleRelease,
         })}
         sorting={{ sort }}
         onChange={onChange}

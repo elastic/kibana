@@ -38,7 +38,7 @@ jest.mock('./release_charts', () => ({
 jest.mock('../../../../hooks/use_time_range');
 
 const setTimeRange = jest.fn();
-const onSelectRelease = jest.fn();
+const onToggleRelease = jest.fn();
 
 beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({
@@ -77,13 +77,14 @@ const sectionOf = (state: Partial<MobileReleasesState>) => (
       refresh: jest.fn(),
       ...state,
     }}
-    selectedRelease="1.0.0"
-    onSelectRelease={onSelectRelease}
+    selectedReleases={SELECTED_RELEASES}
+    onToggleRelease={onToggleRelease}
     rankedReleases={RANKED_RELEASES}
   />
 );
 
 const RANKED_RELEASES = ['2.0.0', '1.0.0'];
+const SELECTED_RELEASES = ['1.0.0'];
 
 const renderSection = (state: Partial<MobileReleasesState>) =>
   render(sectionOf(state), {
@@ -105,11 +106,11 @@ describe('ReleaseHealth', () => {
     expect(screen.getByTestId('digitalExperienceMobileReleaseAdoptionChart')).toBeInTheDocument();
   });
 
-  it('lets the table filter by a release, and the charts narrow the time range', () => {
+  it('lets the table filter by releases, and the charts narrow the time range', () => {
     renderSection({ releases: RELEASES });
 
     expect(jest.mocked(ReleaseTable).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ selectedRelease: '1.0.0', onSelectRelease })
+      expect.objectContaining({ selectedReleases: SELECTED_RELEASES, onToggleRelease })
     );
     [ReleaseCrashRateChart, ReleaseErrorRateChart, ReleaseAdoptionChart].forEach((chart) =>
       expect(jest.mocked(chart).mock.calls.at(-1)?.[0]).toEqual(

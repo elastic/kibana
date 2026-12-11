@@ -68,6 +68,22 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');
   });
 
+  // As the session summaries do, so the network and country filters keep a session and its crashes alike
+  it("takes the network and country of each group's session, last seen on its records before the crashes", () => {
+    const sessionStats = query.indexOf('| INLINE STATS');
+    const crashesOnly = query.indexOf('| WHERE (event_name IN ("app.crash", "crash"))');
+
+    expect(query).toContain(
+      'EVAL attribute_rank = CASE(COALESCE(event_name IN ("app.crash", "crash"), FALSE), @timestamp - 100 years, @timestamp)'
+    );
+    expect(query).toContain('EVAL session_key = TO_LOWER(attributes.session.id)');
+    expect(query).toContain('BY resource.attributes.service.name, session_key');
+    expect(sessionStats).toBeGreaterThan(-1);
+    expect(sessionStats).toBeLessThan(crashesOnly);
+    expect(query).toContain('network_type = LAST(attribute_network_connection_type, crash_time)');
+    expect(query).toContain('country_iso = LAST(attribute_country_iso, crash_time)');
+  });
+
   it('reads the stored release and environment, as the source indices have no aliases', () => {
     expect(query).toContain('`resource.attributes.service.version`');
     expect(query).toContain('`resource.attributes.deployment.environment.name`');

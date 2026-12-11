@@ -16,6 +16,8 @@ import { useSessionsStatus } from '../../../application/sessions_status_provider
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
+import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -41,6 +43,7 @@ jest.mock('../../../hooks/use_applications_href', () => ({
   useApplicationsHref: () => '/app/digital_experience/?rangeFrom=now-7d&rangeTo=now',
 }));
 jest.mock('../../../hooks/use_application_links');
+jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('../../../hooks/use_share_action');
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_query_param');
@@ -87,8 +90,6 @@ const KPIS_STATE: MobileKpisState = {
     errorRate: { value: 0.25, previous: null, delta: null },
     coldStart: { value: 1800, previous: 1500, delta: 300, count: 42, previousCount: 30 },
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
-    releases: [{ key: '1.0.0', count: 4 }],
-    osNames: [{ key: 'Android', count: 2 }],
     platforms: ['android', 'ios'],
     environments: ['production'],
   },
@@ -97,6 +98,16 @@ const KPIS_STATE: MobileKpisState = {
   error: undefined,
   refresh: jest.fn(),
 };
+
+const mockFilters = (filters: MobileFilters) =>
+  jest.mocked(useMobileFilters).mockReturnValue({
+    filters,
+    param: undefined,
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: Object.keys(filters).length > 0,
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -118,10 +129,11 @@ beforeEach(() => {
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
-  jest.mocked(useQueryParam).mockImplementation((name) => ({
-    value: ({ osName: 'Android', release: '1.0.0' } as Record<string, string>)[name],
-    setValue: jest.fn(),
-  }));
+  jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: jest.fn() });
+  mockFilters({
+    os: [{ value: 'Android', exclude: false }],
+    release: [{ value: '1.0.0', exclude: false }],
+  });
   jest.mocked(useCreateAlertMenuItem).mockReturnValue(undefined);
   jest.mocked(useSessionsStatus).mockReturnValue({} as ReturnType<typeof useSessionsStatus>);
 });
@@ -271,9 +283,29 @@ describe('MobileApplicationPage', () => {
         environment: 'production',
         osName: 'Android',
         release: '1.0.0',
+        hasUnsupportedFilters: false,
       });
     }
   );
+
+  it("prefills no OS for several, and says the rule leaves out the filters it can't apply", () => {
+    mockFilters({
+      os: [
+        { value: 'Android', exclude: false },
+        { value: 'iOS', exclude: false },
+      ],
+      country: [{ value: 'ES', exclude: false }],
+    });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        osName: undefined,
+        release: undefined,
+        hasUnsupportedFilters: true,
+      })
+    );
+  });
 
   it('has no header Create alert on the Alerts tab', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);

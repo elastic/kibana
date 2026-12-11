@@ -264,6 +264,8 @@ apiTest.describe(
           crashGroups: [],
           releases: [],
           osNames: [],
+          osVersions: [],
+          networkTypes: [],
           environments: [],
           isPartial: true,
         });

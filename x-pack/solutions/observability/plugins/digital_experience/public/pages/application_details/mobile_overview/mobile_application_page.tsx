@@ -11,6 +11,7 @@ import { EuiPageSection } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
+import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import {
   MOBILE_APPLICATION_TAB_IDS,
   type ApplicationTabId,
@@ -22,7 +23,7 @@ import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -93,8 +94,7 @@ export function MobileApplicationPage({
   }, [readyKey, refreshKpis]);
   const isUnsupportedTab = !isMobileTab(selectedTab);
   const { environment } = useEnvironment();
-  const { value: osName } = useQueryParam('osName');
-  const { value: release } = useQueryParam('release');
+  const { filters } = useMobileFilters();
   const createAlertMenuItem = useCreateAlertMenuItem(
     tab !== 'alerts' && !isUnsupportedTab
       ? {
@@ -102,8 +102,7 @@ export function MobileApplicationPage({
           isMobile: true,
           templateId: 'mobile_crash_free_sessions',
           environment,
-          osName,
-          release,
+          ...toMobileAlertScope(filters),
         }
       : undefined
   );

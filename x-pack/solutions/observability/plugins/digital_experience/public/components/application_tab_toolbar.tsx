@@ -7,10 +7,17 @@
 
 import type { ReactNode, Ref } from 'react';
 import React from 'react';
+import type { CSSObject } from '@emotion/react';
 import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useEnvironment } from '../hooks/use_environment';
 import { EnvironmentFilter } from './environment_filter';
 import { TimeRangePicker } from './time_range_picker';
+
+/**
+ * As wide as their labels at least, so they fill the row up to the date picker, or all of it when
+ * they do not fit beside it, rather than truncate.
+ */
+const FILLING_FILTERS_CSS: CSSObject = { flexBasis: 'auto' };
 
 /** The environment picker and time range of an application's tab, shared with the Overview. */
 export function ApplicationTabToolbar({
@@ -42,12 +49,17 @@ export function ApplicationTabToolbar({
   isFiltersOnOwnRow?: boolean;
 }) {
   const { environment, setEnvironment } = useEnvironment();
+  // Without a leading item to fill the row, filters beyond the environment fill it.
+  const isFilling = leading === undefined && filters !== undefined;
 
   return (
     <div ref={containerRef} css={{ position: 'relative' }}>
       <EuiFlexGroup gutterSize="s" alignItems={leading ? 'flexStart' : 'center'} wrap>
         {leading}
-        <EuiFlexItem grow={isFiltersOnOwnRow}>
+        <EuiFlexItem
+          grow={isFiltersOnOwnRow || isFilling}
+          css={isFilling ? FILLING_FILTERS_CSS : undefined}
+        >
           {/* Compressed, as tall as the date picker beside it. */}
           <EuiFilterGroup compressed fullWidth={isFiltersOnOwnRow}>
             <EnvironmentFilter
