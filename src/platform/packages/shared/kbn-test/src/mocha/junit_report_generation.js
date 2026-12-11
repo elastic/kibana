@@ -14,10 +14,9 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { inspect } from 'util';
 
 import { ToolingLog } from '@kbn/tooling-log';
-import { getUniqueJunitReportPath } from '../report_path';
+import { escapeCdata, getUniqueJunitReportPath, XmlElement } from '@kbn/jest';
 
 import { getSnapshotOfRunnableLogs } from './log_cache';
-import { escapeCdata, XmlElement } from './xml';
 import { prettifyCommandLine } from '../prettify_command_line';
 import { isMochaTimeoutError } from './mocha_timeout';
 

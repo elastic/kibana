@@ -21,7 +21,6 @@ verifyDepsBeforeRun: false
 strictDepBuilds: true
 allowBuilds:
   # Allowed — the script does required work:
-  'chromedriver': true # downloads the chromedriver binary for functional tests
   'cypress': true # downloads the Cypress binary for functional tests
   'esbuild': true # downloads the platform esbuild binary (transitive via esbuild-register)
   'geckodriver': true # downloads the geckodriver binary for functional tests
@@ -105,7 +104,7 @@ overrides:
   'typescript': '6.0.3'
   'util': '0.12.5'
   'yauzl': '3.4.0'
-  'zod': '4.6.5'
+  'zod': '4.6.7'
   # END GENERATED OVERRIDES
   # pnpm-only pins: catalog: refs, drift pins, and scoped selectors with no
   # package.json#resolutions counterpart.
@@ -874,6 +873,7 @@ packages:
   - 'src/platform/packages/shared/kbn-lens-embeddable-utils'
   - 'src/platform/packages/shared/kbn-lens-test-helpers'
   - 'src/platform/packages/shared/kbn-licensing-types'
+  - 'src/platform/packages/shared/kbn-liquid-engine'
   - 'src/platform/packages/shared/kbn-lock-manager'
   - 'src/platform/packages/shared/kbn-logging'
   - 'src/platform/packages/shared/kbn-logging-mocks'
@@ -892,6 +892,7 @@ packages:
   - 'src/platform/packages/shared/kbn-management/settings/types'
   - 'src/platform/packages/shared/kbn-management/settings/utilities'
   - 'src/platform/packages/shared/kbn-management/storybook/config'
+  - 'src/platform/packages/shared/kbn-metrics-exemplars-common'
   - 'src/platform/packages/shared/kbn-monaco'
   - 'src/platform/packages/shared/kbn-object-utils'
   - 'src/platform/packages/shared/kbn-object-versioning'
@@ -1551,6 +1552,7 @@ packages:
   - 'x-pack/platform/plugins/shared/notifications'
   - 'x-pack/platform/plugins/shared/observability_ai_assistant'
   - 'x-pack/platform/plugins/shared/osquery'
+  - 'x-pack/platform/plugins/shared/package_registry'
   - 'x-pack/platform/plugins/shared/proposals'
   - 'x-pack/platform/plugins/shared/query_activity'
   - 'x-pack/platform/plugins/shared/rule_registry'
@@ -1579,6 +1581,7 @@ packages:
   - 'x-pack/platform/test_plugins/agent_builder_sml_test_types'
   - 'x-pack/platform/test_plugins/cloud_integration/saml_provider'
   - 'x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin'
+  - 'x-pack/platform/test_plugins/fleet_add_integration_modal_host'
   - 'x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test'
   - 'x-pack/platform/test_plugins/functional_embedded/iframe_embedded'
   - 'x-pack/platform/test_plugins/functional_execution_context/alerts'
