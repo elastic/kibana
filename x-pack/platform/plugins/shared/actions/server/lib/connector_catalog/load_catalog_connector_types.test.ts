@@ -536,6 +536,66 @@ describe('loadCatalogConnectorTypes', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
   });
 
+  it('does not mark an in-tree id unbuildable when its stored YAML fails to build', async () => {
+    registry.register(getConnectorType({ id: '.declarative-a', name: 'In tree' }));
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const storage = createStorage({
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0', 'id: [unclosed')],
+    });
+
+    await expect(load(storage)).resolves.toBe(0);
+
+    expect(registry.isVersioned('.declarative-a')).toBe(false);
+    expect(registry.get('.declarative-a').name).toBe('In tree');
+    expect(markUnbuildableVersion).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('.declarative-a'));
+  });
+
+  it.each([
+    [
+      'version',
+      createYaml('.declarative-a', '1.1'),
+      'holds a spec for ".declarative-a" version 1.1',
+    ],
+    [
+      'id',
+      createYaml('.declarative-other', '1.0'),
+      'holds a spec for ".declarative-other" version 1.0',
+    ],
+  ])(
+    'fails closed and marks the version unbuildable when the stored row has a different %s than its YAML',
+    async (_field, yaml, expectedMessage) => {
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: '2.0' },
+          { id: '.declarative-a', version: '1.0' },
+        ]),
+        definitions: [
+          createDefinition('.declarative-a', '2.0'),
+          createDefinition('.declarative-a', '1.0', yaml),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(expectedMessage));
+      expect(registry.get('.declarative-a', '2.0')).toBeDefined();
+      expect(registry.hasVersion('.declarative-a', '1.0')).toBe(false);
+      expect(() => registry.get('.declarative-a', '1.0')).toThrow(
+        expect.objectContaining({
+          constructor: SpecVersionUnavailableError,
+          reason: 'cannot_build',
+        })
+      );
+
+      const result = await executeConnector('.declarative-a', '1.0');
+      expect(result).toEqual(expect.objectContaining({ status: 'error', retry: false }));
+    }
+  );
+
   it('still throws when an existing id is registered again after the load', async () => {
     const storage = createStorage({
       manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
