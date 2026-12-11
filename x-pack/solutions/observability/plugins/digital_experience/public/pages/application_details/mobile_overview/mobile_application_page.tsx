@@ -32,6 +32,7 @@ import {
 } from '../../../labels';
 import { AlertsTab } from '../../alerts/alerts_tab';
 import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
+import { useCreateSloMenuItem } from '../../slos/use_create_slo_menu_item';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
@@ -106,6 +107,11 @@ export function MobileApplicationPage({
         }
       : undefined
   );
+  const createSloMenuItem = useCreateSloMenuItem(
+    isUnsupportedTab
+      ? undefined
+      : { serviceName, isMobile: true, templateId: 'crash_free_sessions' }
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -140,6 +146,7 @@ export function MobileApplicationPage({
                 ]
               : []),
             ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+            ...(createSloMenuItem ? [createSloMenuItem] : []),
           ],
         }}
         tabs={MOBILE_APPLICATION_TAB_IDS.map((id) => ({

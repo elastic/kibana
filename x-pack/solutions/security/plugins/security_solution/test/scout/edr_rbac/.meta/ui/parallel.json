@@ -1,5 +1,5 @@
 {
-  "sha1": "e26cafd10a796c70481dfa5020fe4350fb4c36ed",
+  "sha1": "d99c2616e153129e7f1fb04dab426276f84a75f3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -376,6 +376,110 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_platform_engineer.spec.ts",
         "line": 53,
         "column": 17
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-d6b80f5fec8e722",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 46,
+        "column": 15
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-f5919cedc5f8aa3",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager opens /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 46,
+        "column": 15
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-4f1b017ec0e21a2",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager can add an entry on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 54,
+        "column": 24
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-6ec4e10d147b7b5",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager can add an entry on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 54,
+        "column": 24
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-d8ff1083cc05d8a",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager can add an entry on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 54,
+        "column": 24
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-2afd5322a6c4ed6",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager can add an entry on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 54,
+        "column": 24
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-5d0ae275381045a",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager can add an entry on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 54,
+        "column": 24
+      }
+    },
+    {
+      "id": "2bcc2a4ecd347a5-7be7253dba7c89d",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as soc_manager is denied the Fleet app",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_soc_manager.spec.ts",
+        "line": 56,
+        "column": 56
       }
     },
     {
