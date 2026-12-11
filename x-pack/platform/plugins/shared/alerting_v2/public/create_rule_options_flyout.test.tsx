@@ -16,11 +16,9 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { applicationServiceMock, coreMock, uiSettingsServiceMock } from '@kbn/core/public/mocks';
 import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { AlertingV2KibanaServices } from './kibana_services';
-import { AGENT_BUILDER_NEW_CONVERSATION_PATH, CREATE_WITH_AGENT_INITIAL_PROMPT } from './constants';
 
 const createMockServices = (): AlertingV2KibanaServices => {
   const application = applicationServiceMock.createStartContract();
@@ -96,6 +94,11 @@ jest.mock('./components/action_policy/form_flyout/create_action_policy_form_flyo
 }));
 
 let mockCreateActionPolicyDisabledReason: string | undefined;
+const mockCreateWithAgent = jest.fn();
+jest.mock('./hooks/use_create_with_agent', () => ({
+  useCreateWithAgent: () => mockCreateWithAgent,
+}));
+
 jest.mock('./hooks/use_create_action_policy_disabled_reason', () => ({
   useCreateActionPolicyDisabledReason: () => mockCreateActionPolicyDisabledReason,
 }));
@@ -289,7 +292,7 @@ describe('CreateRuleOptionsFlyout', () => {
   });
 
   describe('selector → agent builder navigation', () => {
-    it('navigates to agent builder and closes when the AI option is clicked', async () => {
+    it('opens the agent builder side chat and closes when the AI option is clicked', async () => {
       const onClose = jest.fn();
       renderFlyout({ onClose });
       resolveServices(mockServices);
@@ -303,10 +306,7 @@ describe('CreateRuleOptionsFlyout', () => {
 
       fireEvent.click(screen.getByTestId('agentBtn'));
 
-      expect(mockServices.application.navigateToApp).toHaveBeenCalledWith(AGENT_BUILDER_APP_ID, {
-        path: AGENT_BUILDER_NEW_CONVERSATION_PATH,
-        state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
-      });
+      expect(mockCreateWithAgent).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 

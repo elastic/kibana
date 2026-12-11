@@ -20,7 +20,6 @@ import { i18n } from '@kbn/i18n';
 import type { History } from 'history';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
-import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import type {
   ComposeDiscoverFlyoutProps,
   RuleBuilderRegistryContract,
@@ -30,9 +29,12 @@ import { PluginStart } from '@kbn/core-di';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { untilPluginStartServicesReady, type AlertingV2KibanaServices } from './kibana_services';
 import { applyRuleBuilderRegistrations } from './rule_builder_registration';
-import { RuleCreateOptionsFlyout } from './components/rule_create_options/rule_create_options_flyout';
+import {
+  RuleCreateOptionsFlyout,
+  type RuleCreateOptionsFlyoutProps,
+} from './components/rule_create_options/rule_create_options_flyout';
 import { RulesApi } from './services/rules_api';
-import { CREATE_WITH_AGENT_INITIAL_PROMPT, AGENT_BUILDER_NEW_CONVERSATION_PATH } from './constants';
+import { useCreateWithAgent } from './hooks/use_create_with_agent';
 import { useCreateActionPolicyDisabledReason } from './hooks/use_create_action_policy_disabled_reason';
 import { getAlertingV2Locators } from './application/bind_locators_to_host';
 import { OBSERVABILITY_ALERTING_HOST } from '../common/locators';
@@ -100,6 +102,24 @@ const ActionPolicyAwareComposeDiscoverFlyout = ({
   );
 
   return <ComposeDiscoverFlyout {...props} services={actionPolicyAwareServices} />;
+};
+
+/**
+ * Wires the "Create with agent" option to the Agent Builder side chat. It renders inside the
+ * dependency injection context of the plugin container, which the hook needs and the outer
+ * component, mounted outside of the plugin application, does not have.
+ */
+const RuleCreateOptionsFlyoutWithAgent = ({
+  onAgentOpened,
+  ...props
+}: Omit<RuleCreateOptionsFlyoutProps, 'onCreateWithAgent'> & { onAgentOpened: () => void }) => {
+  const createWithAgent = useCreateWithAgent();
+  const onCreateWithAgent = useCallback(() => {
+    createWithAgent();
+    onAgentOpened();
+  }, [createWithAgent, onAgentOpened]);
+
+  return <RuleCreateOptionsFlyout {...props} onCreateWithAgent={onCreateWithAgent} />;
 };
 
 const noopSubscribe = () => () => {};
@@ -212,15 +232,6 @@ const CreateRuleOptionsFlyoutInner = ({
     };
   }, []);
 
-  const navigateToAgentBuilder = useCallback(() => {
-    if (!value?.services) return;
-    value.services.application.navigateToApp(AGENT_BUILDER_APP_ID, {
-      path: AGENT_BUILDER_NEW_CONVERSATION_PATH,
-      state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
-    });
-    onClose();
-  }, [value, onClose]);
-
   const handleHistoryBack = useCallback(() => {
     setStep({ type: 'selector' });
   }, []);
@@ -307,12 +318,13 @@ const CreateRuleOptionsFlyoutInner = ({
 
   return (
     <Context.Provider value={services.container}>
-      <RuleCreateOptionsFlyout
+      <RuleCreateOptionsFlyoutWithAgent
         historyKey={historyKey}
         retainOnCascade={isAuthoringStep}
         onClose={handlePickerClose}
         onCreateEsqlRule={() => setStep({ type: 'esql' })}
-        onCreateWithAgent={navigateToAgentBuilder}
+        onAgentOpened={onClose}
+        onCreateThresholdRule={() => setStep({ type: 'threshold' })}
         onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
         legacyRuleTypes={legacyPanelItems}
       />

@@ -17,7 +17,7 @@ import { RULES_CONTENT_LIST_ID } from '../../constants';
 import { useBreadcrumbs } from '../../hooks/use_breadcrumbs';
 import { useComposeDiscoverFlyout } from '../../hooks/use_compose_discover_flyout';
 import { useAlertingV2ExperimentalFeatures } from '../../hooks/use_alerting_v2_experimental_features';
-import { useNavigateToAgentBuilder } from '../../hooks/use_navigate_to_agent_builder';
+import { useCreateWithAgent } from '../../hooks/use_create_with_agent';
 import { RuleCreateOptionsPanel } from '../../components/rule_create_options/rule_create_options_panel';
 import { RuleCreateOptionsFlyout } from '../../components/rule_create_options/rule_create_options_flyout';
 import {
@@ -58,7 +58,7 @@ export const RulesListPage = () => {
     onDismiss: closeCreateOptionsFlyout,
   });
 
-  const navigateToAgentBuilder = useNavigateToAgentBuilder();
+  const createWithAgent = useCreateWithAgent();
   const showBuildSequence = useAlertingV2ExperimentalFeatures();
   const { rulesLocators } = useAlertingLocators();
   const navigateToSequenceBuilder = useCallback(() => {
@@ -74,7 +74,7 @@ export const RulesListPage = () => {
 
   const onCreateWithAgentFromOptionsFlyout = () => {
     closeCreateOptionsFlyout();
-    navigateToAgentBuilder();
+    createWithAgent();
   };
   const onBuildSequenceFromOptionsFlyout = useCallback(() => {
     closeCreateOptionsFlyout();
@@ -90,7 +90,7 @@ export const RulesListPage = () => {
   const emptyState = canWrite ? (
     <RuleCreateOptionsPanel
       onCreateEsqlRule={openCreateFlyout}
-      onCreateWithAgent={navigateToAgentBuilder}
+      onCreateWithAgent={createWithAgent}
       onCreateBuilderRule={onCreateBuilderRule}
     />
   ) : (
@@ -169,7 +169,7 @@ export const RulesListPage = () => {
           canWrite={canWrite}
           onCreateRule={openCreateOptionsFlyout}
           onCreateEsqlRule={openCreateFlyout}
-          onCreateWithAgent={navigateToAgentBuilder}
+          onCreateWithAgent={createWithAgent}
         />
         <UniversalAlertingIntroBanner />
         <ContentList emptyState={emptyState} data-test-subj="rulesList">

@@ -23,6 +23,8 @@ export class RulesListPage {
   public readonly createRuleButton: Locator;
   /** The "Create rule" options flyout opened from the header button. */
   public readonly createOptionsFlyout: Locator;
+  /** "With AI Agent" card of the create rule options flyout. */
+  public readonly createWithAgentCard: Locator;
   /** "What do you want to measure?" input of the create rule flyout (unified rule creation flag). */
   public readonly createRuleSearchInput: Locator;
   /** "Send to Agent" button in the footer of the create rule search dropdown. */
@@ -46,6 +48,7 @@ export class RulesListPage {
     this.contentList = new ContentListWrapper(this.page);
     this.createRuleButton = this.page.testSubj.locator('createRuleButton');
     this.createOptionsFlyout = this.page.testSubj.locator('ruleCreateOptionsFlyout');
+    this.createWithAgentCard = this.page.testSubj.locator('createWithAgentCard');
     this.createRuleSearchInput = this.page.testSubj.locator('ruleCreateSearchInput');
     this.createRuleSendToAgentButton = this.page.testSubj.locator('ruleCreateSearchSendToAgent');
     this.v1RulesTab = this.page.testSubj.locator('v1RulesTab');

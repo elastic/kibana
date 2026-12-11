@@ -18,6 +18,10 @@ import type { AlertingMountConfig } from './alerting_mount_config';
 export class ActionPoliciesListPage {
   /** Header "Create policy" button; hidden for read-only users. */
   public readonly createButton: Locator;
+  /** Chevron of the header split button that opens the extra create options. */
+  public readonly createMoreOptionsButton: Locator;
+  /** "Create with agent" item of the header split button menu. */
+  public readonly createWithAgentButton: Locator;
   /** Details flyout container; a privilege-independent anchor that it opened. */
   public readonly detailsFlyout: Locator;
   /** "Take action" button inside the details flyout footer. */
@@ -40,6 +44,10 @@ export class ActionPoliciesListPage {
     private readonly mountConfig: AlertingMountConfig
   ) {
     this.createButton = this.page.testSubj.locator('createActionPolicyButton');
+    this.createMoreOptionsButton = this.page.testSubj.locator(
+      'createActionPolicyButton-secondary-button'
+    );
+    this.createWithAgentButton = this.page.testSubj.locator('createActionPolicyWithAgentButton');
     this.detailsFlyout = this.page.testSubj.locator('actionPolicyDetailsFlyout');
     this.detailsFlyoutTakeActionButton = this.page.testSubj.locator(
       'detailsFlyoutTakeActionButton'

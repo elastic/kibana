@@ -967,10 +967,12 @@ describe('RulesListPage', () => {
 
     fireEvent.click(screen.getByTestId('createWithAgentButton'));
 
-    expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/elastic-ai-agent/conversations/new',
-      state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
+    expect(mockOpenChat).toHaveBeenCalledWith({
+      newConversation: true,
+      initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT,
+      autoSendInitialMessage: true,
     });
+    expect(mockNavigateToApp).not.toHaveBeenCalled();
   });
 
   it('still shows Create with AI Agent entry points when experimental features are disabled', async () => {
