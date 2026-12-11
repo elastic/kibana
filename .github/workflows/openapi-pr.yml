@@ -27,3 +27,36 @@ jobs:
       - uses: elastic/docs-actions/openapi/lint@v1
         with:
           spec-path: ${{ matrix.spec }}
+
+  example-coverage:
+    if: github.repository == 'elastic/kibana'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          - oas_docs/output/kibana.yaml
+          - oas_docs/output/kibana.serverless.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: oas_docs/output
+          persist-credentials: false
+
+      - name: Check out the base spec
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: oas_docs/output
+          persist-credentials: false
+
+      - uses: elastic/docs-actions/openapi/example-coverage@v1
+        with:
+          spec-path: ${{ matrix.spec }}
+          base-path: base/${{ matrix.spec }}
+          # Only warn about what authors can fix in the PR: a request body example and a 2xx response example.
+          warn-columns: Request,Response
