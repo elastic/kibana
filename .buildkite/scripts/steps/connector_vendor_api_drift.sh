@@ -129,6 +129,8 @@ refresh_pr=""
 mapfile -t refresh_connectors < <(jq -r '.refresh[]' "$SUMMARY_PATH")
 if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
   echo "+++ Refresh the artifacts of ${refresh_connectors[*]}"
+  # Connectors whose move to a newer version failed, though the description lists it
+  failed_moves=()
   # Each refresh is staged, so a failing one is undone without undoing the others
   for connector in "${refresh_connectors[@]}"; do
     # `--source name=url` for each source moving to a newer version the connector passes against
@@ -142,7 +144,8 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
       exit_code=1
       # A connector that failed to move to a newer version still refreshes the version it has
       if [[ ${#move_args[@]} -gt 0 ]] && node scripts/connector_vendor_api --connector "$connector" --refresh; then
-        echo "Moving $connector to the newer version failed; the PR refreshes its current version, though its description lists the move"
+        echo "Moving $connector to the newer version failed; the PR refreshes its current version instead"
+        failed_moves+=("$connector")
         git add -- "$SPECS_DIR"
       else
         echo "Refreshing $connector failed, leaving it out of the PR"
@@ -165,6 +168,14 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
     git config --global user.name kibanamachine
     git config --global user.email '42973632+kibanamachine@users.noreply.github.com'
     jq -r '.refreshPrBody' "$SUMMARY_PATH" > "$REPORT_DIR/refresh_pr_body.md"
+    # The description was written before the refresh, so it lists these moves as done
+    if [[ ${#failed_moves[@]} -gt 0 ]]; then
+      {
+        echo
+        echo "> [!WARNING]"
+        echo "> Moving these connectors to the newer version listed above failed, so this PR only refreshes the version they have: $(printf '`%s` ' "${failed_moves[@]}"). See the build log: $BUILDKITE_BUILD_URL"
+      } >> "$REPORT_DIR/refresh_pr_body.md"
+    fi
 
     # One bot PR, rebuilt from main on every run
     git checkout -B "$REFRESH_BRANCH"

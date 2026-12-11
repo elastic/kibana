@@ -534,10 +534,13 @@ const resolvePaths = (
         ? [named, ...schema.getPossibleTypes(named)]
         : [named];
     const keyPath = responsePath ? `${responsePath}/${segment}` : segment;
-    return (aliases?.get(keyPath) ?? [segment]).flatMap((name) => {
-      const owner = candidates.find((candidate) => Object.hasOwn(fieldsOf(candidate), name));
-      return owner
-        ? walk(
+    // Every type that has the field, as two union members can both have `name`, and a change to
+    // either concerns the query.
+    return (aliases?.get(keyPath) ?? [segment]).flatMap((name) =>
+      candidates
+        .filter((candidate) => Object.hasOwn(fieldsOf(candidate), name))
+        .flatMap((owner) =>
+          walk(
             {
               type: fieldsOf(owner)[name].type,
               coordinate: `${owner.name}.${name}`,
@@ -548,8 +551,8 @@ const resolvePaths = (
             index + 1,
             keyPath
           )
-        : [];
-    });
+        )
+    );
   };
   return walk({ type: start, selectionPath: '' }, 0, '');
 };
@@ -574,10 +577,11 @@ export const resolveGraphQLFieldUse = (
     resolvePaths(schema, field.type, path, false, aliases).filter(({ coordinate }) => coordinate);
   const resolvedRead = use.read.flatMap(withCoordinate);
   // A GraphQL response has only the fields the query selects, so those are what passes along.
-  const selected = (use.selected ?? []).flatMap((path) => {
-    const resolved = resolvePath(schema, field.type, path, true);
-    return resolved?.coordinate ? [{ path, ...resolved }] : [];
-  });
+  const selected = (use.selected ?? []).flatMap((path) =>
+    resolvePaths(schema, field.type, path, true).flatMap((resolved) =>
+      resolved.coordinate ? [{ path, ...resolved }] : []
+    )
+  );
   const passedPaths = [...use.copied, ...use.returned];
   const resolvedPassed = passedPaths.flatMap((path) =>
     resolvePaths(schema, field.type, path, false, aliases).flatMap((resolved) => {
@@ -597,7 +601,11 @@ export const resolveGraphQLFieldUse = (
           )
         )
       : [];
-  const read = resolvedRead.flatMap(({ coordinate }) => (coordinate ? [coordinate] : []));
+  // `''` is the root field itself, read where its result is a scalar.
+  const read = [
+    ...resolvedRead.flatMap(({ coordinate }) => (coordinate ? [coordinate] : [])),
+    ...(use.read.includes('') ? [`${rootType.name}.${rootField.path}`] : []),
+  ];
   const passed = [
     ...resolvedPassed.flatMap(({ coordinate }) => (coordinate ? [coordinate] : [])),
     ...reached,

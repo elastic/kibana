@@ -14,6 +14,8 @@ export interface NewerVersion {
   readonly current: string;
   /** The highest version the vendor's page names. */
   readonly latest: string;
+  /** Everything the pattern matched around that version in the page, for `{match}` in `next`. */
+  readonly match?: string;
 }
 
 const compareText = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
@@ -56,14 +58,16 @@ export const findNewerVersion = async (
     throw new Error(`${latest.pattern} finds no version in ${url}`);
   }
   const page = await fetchText(latest.url);
-  const versions = [...page.matchAll(new RegExp(latest.pattern, 'g'))].flatMap(([, version]) =>
-    version === undefined ? [] : [version]
+  const found = [...page.matchAll(new RegExp(latest.pattern, 'g'))].flatMap(([match, version]) =>
+    version === undefined ? [] : [{ version, match }]
   );
-  const [highest] = versions.sort((a, b) => compareVersions(b, a));
+  const [highest] = found.sort((a, b) => compareVersions(b.version, a.version));
   if (highest === undefined) {
     throw new Error(`${latest.pattern} finds no version in ${latest.url}`);
   }
-  return compareVersions(highest, current) > 0 ? { current, latest: highest } : undefined;
+  return compareVersions(highest.version, current) > 0
+    ? { current, latest: highest.version, match: highest.match }
+    : undefined;
 };
 
 type LatestSource = Pick<ManifestSource, 'url'> & {
@@ -77,12 +81,17 @@ export const versionIn = (
 ): string | undefined => new RegExp(latest.pattern).exec(url)?.[1];
 
 /**
- * The URL of a newer version of the source: `latest.next` with the version in it, or else the
- * source's URL with the version its pattern finds there replaced.
+ * The URL of a newer version of the source: `latest.next` with the version, and the text the
+ * pattern matched around it, in it, or else the source's URL with the version its pattern finds
+ * there replaced.
  */
-export const newerUrlOf = ({ url, latest }: LatestSource, version: string): string => {
+export const newerUrlOf = (
+  { url, latest }: LatestSource,
+  version: string,
+  match: string = version
+): string => {
   if (latest.next !== undefined) {
-    return latest.next.replaceAll('{version}', version);
+    return latest.next.replaceAll('{version}', version).replaceAll('{match}', match);
   }
   const [start, end] = new RegExp(latest.pattern, 'd').exec(url)?.indices?.[1] ?? [];
   if (start === undefined || end === undefined) {

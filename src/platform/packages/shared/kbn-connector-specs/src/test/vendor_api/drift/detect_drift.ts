@@ -903,7 +903,7 @@ export const detectDrift = async ({
       if (where) {
         moves[name] = {
           ...version,
-          url: newerUrlOf({ url, latest: where }, version.latest),
+          url: newerUrlOf({ url, latest: where }, version.latest, version.match),
           ...(where.sentByConnector ? { sentByConnector: true as const } : {}),
         };
       }

@@ -185,6 +185,9 @@ export const trackGraphQLFieldUse = (
     )
   );
   const results: Record<string, unknown> = { ...response.data };
+  // Scalar and null results can't be wrapped, so reading one is seen on `data`, as a read of the
+  // root field itself (the path `''`).
+  const scalarRoots = new Map<string, FieldUse>();
   for (const selection of fieldsOf(operation.selectionSet, fragments)) {
     // Introspection fields aren't the vendor's operations.
     if (selection.name.value.startsWith('__')) {
@@ -199,8 +202,32 @@ export const trackGraphQLFieldUse = (
     recordSelection(selection.selectionSet, { fragments, variables, use }, '', '');
     const key = selection.alias?.value ?? selection.name.value;
     if (key in results) {
-      results[key] = trackFieldUse(results[key], use);
+      const tracked = trackFieldUse(results[key], use);
+      if (tracked === results[key]) {
+        scalarRoots.set(key, use);
+      }
+      results[key] = tracked;
     }
   }
-  return { ...response, data: results };
+  const readRoot = (key: string | symbol) => {
+    if (typeof key === 'string') {
+      scalarRoots.get(key)?.read.add('');
+    }
+  };
+  const data = new Proxy(results, {
+    get(target, key, receiver) {
+      readRoot(key);
+      return Reflect.get(target, key, receiver);
+    },
+    has(target, key) {
+      readRoot(key);
+      return Reflect.has(target, key);
+    },
+    // A copy of `data` copies the scalars with it.
+    ownKeys(target) {
+      scalarRoots.forEach((use) => use.read.add(''));
+      return Reflect.ownKeys(target);
+    },
+  });
+  return { ...response, data };
 };

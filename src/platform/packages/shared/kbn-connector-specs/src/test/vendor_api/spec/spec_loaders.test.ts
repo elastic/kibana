@@ -35,12 +35,24 @@ describe('createSpecLoadersOnce', () => {
     expect((await loaders.vendor(SPEC_URL, fetchText)).document.paths).toBeDefined();
   });
 
-  it('loads a spec again when it is read another way', async () => {
+  // Drift names the manifest's format and recording doesn't, for formats told from the document
+  it('loads a spec once whether or not its format is named, when the document tells it', async () => {
     const fetchText = jest.fn(async () => SPEC);
     const loaders = createSpecLoadersOnce();
 
     await loaders.vendor(SPEC_URL, fetchText);
     await loaders.vendor(SPEC_URL, fetchText, { format: 'openapi' });
+
+    expect(fetchText).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads a spec again when it is read another way', async () => {
+    const fetchText = jest.fn(async () => SPEC);
+    const loaders = createSpecLoadersOnce();
+
+    await loaders.vendor(SPEC_URL, fetchText);
+    // A Markdown reference reads the URL as an index of pages, whatever comes of it here
+    await loaders.vendor(SPEC_URL, fetchText, { format: 'brave-markdown' }).catch(() => undefined);
 
     expect(fetchText).toHaveBeenCalledTimes(2);
   });

@@ -307,6 +307,36 @@ describe('resolveGraphQLFieldUse', () => {
     ).toMatchObject({ read: ['Item.title'], selectedFields: ['Item.title'] });
   });
 
+  // A change to either member's field concerns the query, whichever the response holds
+  it('finds a field of every union member that has it', () => {
+    const search = `
+      type Query { search: Result }
+      union Result = Issue | Board
+      type Issue { name: String, number: Int }
+      type Board { name: String }
+    `;
+    expect(
+      resolveGraphQLFieldUse(
+        search,
+        { method: 'query', path: 'search' },
+        { read: ['name'], copied: [], returned: [], selected: ['name'] }
+      )
+    ).toMatchObject({
+      read: ['Board.name', 'Issue.name'],
+      selectedFields: ['Board.name', 'Issue.name'],
+    });
+  });
+
+  it('reads a scalar root field as the root field itself', () => {
+    expect(
+      resolveGraphQLFieldUse(
+        before,
+        { method: 'query', path: 'old' },
+        { read: [''], copied: [], returned: [] }
+      )
+    ).toMatchObject({ read: ['Query.old'] });
+  });
+
   it('resolves the arguments sent to the fields below the root field', () => {
     const nested = `
       type Query { items: [Item!]! }

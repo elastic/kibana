@@ -147,6 +147,7 @@ describe('detectDrift', () => {
         totalActions: 1,
         followingSources: ['main'],
         capturedSources: [],
+        pinnedSources: [],
         unmatchedRequests: 0,
       },
       otherProblems: { snapshot: [], latest: [] },
@@ -651,7 +652,7 @@ components:
       expect(sources.extra).toEqual({
         status: 'not-compared',
         url: EXTRA_URL,
-        newerVersion: { current: 'v1', latest: 'v2' },
+        newerVersion: { current: 'v1', latest: 'v2', match: '/v2/' },
       });
     });
   });
