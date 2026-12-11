@@ -79,7 +79,8 @@ export const CI_ONLY_LABEL = i18n.translate('xpack.evals.leaderboard.ciOnlyLabel
 });
 
 export const CI_ONLY_HELP = i18n.translate('xpack.evals.leaderboard.ciOnlyHelp', {
-  defaultMessage: 'Ignore runs started from a laptop, which can include local changes or settings.',
+  defaultMessage:
+    'Only count Buildkite runs: the daily, weekly and on-demand pipelines, including builds started with the bk CLI. Runs started from a laptop are left out.',
 });
 
 // Verdict
