@@ -1599,6 +1599,23 @@ describe('MetricsGrid', () => {
   });
 
   describe('panel actions', () => {
+    it('uses the external Explore in Discover action when provided by the host', () => {
+      const exploreInDiscover = jest.fn();
+      renderMetricsGrid({
+        actions: {
+          ...actions,
+          exploreInDiscover,
+        },
+      });
+
+      expect(Chart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          onExploreInDiscoverTab: exploreInDiscover,
+        }),
+        expect.anything()
+      );
+    });
+
     it('classifies every default panel view action as shown, disabled, or incompatible', () => {
       // These default panel actions cannot become compatible with a Lens metric panel.
       const incompatibleWithMetricPanels = [
