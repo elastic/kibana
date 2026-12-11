@@ -518,7 +518,7 @@ describe('Workflow routes', () => {
 
   describe('GET:/internal/workflows/{id}/access_control/_profiles', () => {
     const key = 'GET:/internal/workflows/{id}/access_control/_profiles';
-    const createRequest = (authzResult: Record<string, boolean> = defaultAuthzResult) => {
+    const createProfilesRequest = (authzResult: Record<string, boolean> = defaultAuthzResult) => {
       const request = httpServerMock.createKibanaRequest({
         params: { id: 'wf-1' },
         spaceId: asSpaceId('default-space'),
@@ -535,7 +535,7 @@ describe('Workflow routes', () => {
         owner_id: 'owner',
         access_control: { access_mode: 'private', entries: [{ id: 'entry', role: 'viewer' }] },
       });
-      const request = createRequest();
+      const request = createProfilesRequest();
       const response = mockResponse();
 
       await routeHandlers[key].handler(createLicensingContext(), request, response);
@@ -558,7 +558,7 @@ describe('Workflow routes', () => {
       });
       const response = mockResponse();
 
-      await routeHandlers[key].handler(createLicensingContext(), createRequest(), response);
+      await routeHandlers[key].handler(createLicensingContext(), createProfilesRequest(), response);
 
       expect(mockBulkGetProfiles).toHaveBeenCalledWith({
         uids: new Set(['owner']),
@@ -571,7 +571,7 @@ describe('Workflow routes', () => {
       mockApi.getWorkflow.mockResolvedValue({ id: 'wf-1' });
       const response = mockResponse();
 
-      await routeHandlers[key].handler(createLicensingContext(), createRequest(), response);
+      await routeHandlers[key].handler(createLicensingContext(), createProfilesRequest(), response);
 
       expect(mockBulkGetProfiles).not.toHaveBeenCalled();
       expect(response.ok).toHaveBeenCalledWith({ body: [] });
@@ -581,7 +581,7 @@ describe('Workflow routes', () => {
       mockApi.getWorkflow.mockResolvedValue(null);
       const response = mockResponse();
 
-      await routeHandlers[key].handler(createLicensingContext(), createRequest(), response);
+      await routeHandlers[key].handler(createLicensingContext(), createProfilesRequest(), response);
 
       expect(mockBulkGetProfiles).not.toHaveBeenCalled();
       expect(response.notFound).toHaveBeenCalled();
@@ -592,7 +592,7 @@ describe('Workflow routes', () => {
 
       await routeHandlers[key].handler(
         createLicensingContext(),
-        createRequest({ [WorkflowsManagementApiActions.read]: false }),
+        createProfilesRequest({ [WorkflowsManagementApiActions.read]: false }),
         response
       );
 
