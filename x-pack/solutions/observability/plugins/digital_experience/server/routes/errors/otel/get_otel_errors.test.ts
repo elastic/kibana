@@ -12,6 +12,10 @@ import {
 import { getOtelErrors } from './get_otel_errors';
 
 const PARAMS = { serviceName: 'shop', start: 10, end: 20 };
+const HISTOGRAM_RANGE = {
+  start: '1970-01-01T00:00:00.010Z',
+  end: '1970-01-01T00:00:00.020Z',
+};
 
 describe('getOtelErrors', () => {
   it('groups the errors in ES|QL, in the application and environment, and searches the environments', async () => {
@@ -44,6 +48,8 @@ describe('getOtelErrors', () => {
           type: 'TypeError',
           message: 'x is undefined',
           stacktrace: 'TypeError: x is undefined\n    at app.js:10:5',
+          bucket_0: 2,
+          bucket_1: 3,
         },
         { fingerprint: 'b', events: 2, last_seen: '2021-01-18T12:20:00.000Z' },
       ])
@@ -60,6 +66,7 @@ describe('getOtelErrors', () => {
           message: 'x is undefined',
           count: 5,
           lastSeen: '2021-01-18T12:30:00.000Z',
+          histogram: [2, 3, ...Array(22).fill(0)],
         },
         {
           fingerprint: 'b',
@@ -68,10 +75,12 @@ describe('getOtelErrors', () => {
           message: null,
           count: 2,
           lastSeen: '2021-01-18T12:20:00.000Z',
+          histogram: Array(24).fill(0),
         },
       ],
       hasMoreErrors: false,
       environments: [],
+      histogramRange: HISTOGRAM_RANGE,
     });
   });
 
@@ -85,6 +94,7 @@ describe('getOtelErrors', () => {
       errors: [],
       hasMoreErrors: false,
       environments: [],
+      histogramRange: HISTOGRAM_RANGE,
     });
   });
 

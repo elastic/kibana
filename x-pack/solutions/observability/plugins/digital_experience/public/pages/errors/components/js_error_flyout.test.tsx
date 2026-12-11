@@ -23,6 +23,7 @@ const ERROR: JsErrorGroup = {
   message: 'x is undefined',
   count: 1200,
   lastSeen: '2021-01-18T12:30:00.000Z',
+  histogram: [0, 1200],
 };
 
 const Wrapper = ({ children }: { children: React.ReactNode }) => {

@@ -14,7 +14,7 @@ import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import type { JsErrorGroup } from '../../../../common/types/errors';
+import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
@@ -27,6 +27,7 @@ import {
 import { metricColumnPreset, timeColumnPreset } from '../../../utils/column_presets';
 import { useCreateAlert } from '../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
+import { ErrorHistogram } from './error_histogram';
 import { JsErrorFlyout } from './js_error_flyout';
 
 const TITLE = i18n.translate('xpack.digitalExperience.errors.table.title', {
@@ -53,6 +54,10 @@ const TRUNCATED_SUBTITLE = i18n.translate(
 
 const PAGE_SIZE = 10;
 
+const OVER_TIME_LABEL = i18n.translate('xpack.digitalExperience.errors.table.overTime', {
+  defaultMessage: 'Over time',
+});
+
 const ERROR_LABEL = i18n.translate('xpack.digitalExperience.errors.table.error', {
   defaultMessage: 'Error',
 });
@@ -75,6 +80,7 @@ export function JsErrorsPanel({
   maxRows,
   viewAllHref,
   hasMoreErrors = false,
+  histogramRange,
   alertContext,
 }: {
   errors: JsErrorGroup[];
@@ -85,6 +91,8 @@ export function JsErrorsPanel({
   viewAllHref?: string;
   /** Whether less frequent groups were left out; the full list then says so. */
   hasMoreErrors?: boolean;
+  /** The time range the groups' histograms cover; without it the table has no histogram column. */
+  histogramRange?: ApplicationErrorsResponse['histogramRange'];
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber, formatDate } = useFormatters();
@@ -133,6 +141,21 @@ export function JsErrorsPanel({
         );
       },
     },
+    ...(!isCompact && histogramRange
+      ? [
+          {
+            name: OVER_TIME_LABEL,
+            width: '150px',
+            render: (error: JsErrorGroup) => (
+              <ErrorHistogram
+                histogram={error.histogram}
+                range={histogramRange}
+                errorType={error.type ?? UNKNOWN_ERROR_TYPE_LABEL}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       field: 'count',
       name: OCCURRENCES_LABEL,

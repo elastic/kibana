@@ -118,6 +118,19 @@ export const OTEL_SHOP_USAGE = {
   ],
 } as const;
 
+/**
+ * A JS error group's histogram of the Errors tab: its 24 buckets, from the errors per bucket
+ * (`{ [index]: count }`). Over the hour of `TIME_RANGE` a bucket is 2.5 minutes.
+ */
+export const errorHistogram = (counts: Record<number, number>): number[] =>
+  Array.from({ length: 24 }, (_, index) => counts[index] ?? 0);
+
+/** What the Errors tab's histograms are split by: `TIME_RANGE` as the route returns it. */
+export const ERRORS_HISTOGRAM_RANGE = {
+  start: TIME_RANGE.rangeFrom,
+  end: TIME_RANGE.rangeTo,
+};
+
 /** The Errors tab of `OTEL_APPS.shop` inside `TIME_RANGE`. */
 export const OTEL_SHOP_ERRORS = [
   {
@@ -128,6 +141,8 @@ export const OTEL_SHOP_ERRORS = [
     message: 'x is undefined',
     count: 1,
     lastSeen: '2021-01-18T12:20:00.000Z',
+    // 12:20, the ninth bucket
+    histogram: errorHistogram({ 8: 1 }),
   },
 ] as const;
 

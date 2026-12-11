@@ -23,6 +23,7 @@ import {
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { EVENT_EXCEPTION, OTEL_LOGS_INDEX } from '../../../../common/otel_data';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
+import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
@@ -37,7 +38,11 @@ const COLUMNS = {
   message: 'message',
   stacktrace: 'stacktrace',
   noFramesMessage: 'no_frames_message',
+  bucket: 'bucket',
 } as const;
+
+/** The column of a group's errors in bucket `index` of the range. */
+export const histogramColumn = (index: number): `bucket_${number}` => `bucket_${index}`;
 
 /** The row of `jsErrorGroupsQuery`: one group of JS errors, by its fingerprint. */
 export interface JsErrorGroupRow {
@@ -48,6 +53,8 @@ export interface JsErrorGroupRow {
   [COLUMNS.type]?: string | null;
   [COLUMNS.message]?: string | null;
   [COLUMNS.stacktrace]?: string | null;
+  /** The errors per bucket of the range: `bucket_0` to `bucket_23`, see `histogramColumn`. */
+  [bucketColumn: `bucket_${number}`]: number | null | undefined;
 }
 
 /**
@@ -97,42 +104,54 @@ export const ERROR_GROUPS_LIMIT = ERROR_GROUPS_ROWS + 1;
  * every error: the errors of one bug share their frames per build and browser, and the range holds
  * far fewer of those than it has errors. An error without frames is counted by its message too (as
  * the fingerprint reads it, numbers aside), the one thing it has to group on.
+ *
+ * Each group also gets its errors per bucket (`JS_ERROR_HISTOGRAM_BUCKETS` equal ones of
+ * `[start, end)`) for a histogram, as a filtered count per bucket: a bucket in the key of the first
+ * count would multiply its groups by the number of buckets.
  */
-export const jsErrorGroupsQuery = (filters: OverviewFilters): ComposerQuery => {
-  const {
-    stackBody,
-    stackFrames,
-    fingerprint,
-    events,
-    lastSeen,
-    type,
-    message,
-    stacktrace,
-    noFramesMessage,
-  } = COLUMNS;
-  const { type: typeField, message: messageField, stacktrace: stacktraceField } = JS_ERROR_FIELDS;
-  const typeColumn = esql.col(typeField);
-  const messageColumn = esql.col(messageField);
-  const stacktraceColumn = esql.col(stacktraceField);
+export const jsErrorGroupsQuery = (
+  filters: OverviewFilters,
+  { start, end }: { start: number; end: number }
+): ComposerQuery => {
+  const { stackBody, stackFrames, fingerprint, noFramesMessage, bucket } = COLUMNS;
   const body = esql.col(stackBody);
+  const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
+  const bucketCounts = histogramIndexes.map(
+    (index) => `${histogramColumn(index)} = COUNT(*) WHERE ${bucket} == ${index}`
+  );
+  const bucketSums = histogramIndexes.map(
+    (index) => `${histogramColumn(index)} = SUM(${histogramColumn(index)})`
+  );
+  // The columns are quoted: the attributes' names have dots.
+  const [type, message, stacktrace] = [
+    JS_ERROR_FIELDS.type,
+    JS_ERROR_FIELDS.message,
+    JS_ERROR_FIELDS.stacktrace,
+  ].map((field) => `\`${field}\``);
   return (
     // The OTel attributes an index doesn't map read as null instead of failing the query.
     esql(errorDocuments(filters).join('\n')).addSetCommand('unmapped_fields', 'nullify')
-      .pipe`EVAL ${body} = ${jsErrorStackBody()}`.pipe`STATS ${esql.col(events)} = COUNT(*),
-        ${esql.col(lastSeen)} = MAX(@timestamp),
-        ${messageColumn} = LAST(${messageColumn}, @timestamp),
-        ${stacktraceColumn} = LAST(${stacktraceColumn}, @timestamp)
-        BY ${typeColumn}, ${body},
-        ${esql.col(noFramesMessage)} = CASE(${body} IS NULL OR ${body} == "", ${jsErrorMessageFrames()}, NULL)`
-      .pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorStackFrames(body)}`
-      .pipe`EVAL ${esql.col(fingerprint)} = ${jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage))}`
-      .pipe`STATS ${esql.col(events)} = SUM(${esql.col(events)}),
-        ${esql.col(lastSeen)} = MAX(${esql.col(lastSeen)}),
-        ${esql.col(type)} = LAST(${typeColumn}, ${esql.col(lastSeen)}),
-        ${esql.col(message)} = LAST(${messageColumn}, ${esql.col(lastSeen)}),
-        ${esql.col(stacktrace)} = LAST(${stacktraceColumn}, ${esql.col(lastSeen)})
-        BY ${esql.col(fingerprint)}`
-      .pipe`SORT ${esql.col(events)} DESC, ${esql.col(lastSeen)} DESC, ${esql.col(fingerprint)}`
-      .pipe`LIMIT ${ERROR_GROUPS_LIMIT}`
+      .pipe`EVAL ${body} = ${jsErrorStackBody()}`
+      .pipe`EVAL ${esql.col(noFramesMessage)} = CASE(${body} IS NULL OR ${body} == "", ${jsErrorMessageFrames()}, NULL),
+        ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
+      `STATS events = COUNT(*), last_seen = MAX(@timestamp),
+          ${message} = LAST(${message}, @timestamp), ${stacktrace} = LAST(${stacktrace}, @timestamp),
+          ${bucketCounts.join(', ')}
+          BY ${type}, ${stackBody}, ${noFramesMessage}`
+    ).pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorStackFrames(body)}`
+      .pipe`EVAL ${esql.col(fingerprint)} = ${jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage))}`.pipe(
+      `STATS events = SUM(events), last_seen = MAX(last_seen),
+          type = LAST(${type}, last_seen), message = LAST(${message}, last_seen),
+          stacktrace = LAST(${stacktrace}, last_seen), ${bucketSums.join(', ')}
+          BY ${fingerprint}`
+    ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`
   );
 };
+
+/**
+ * The bucket (0 to `JS_ERROR_HISTOGRAM_BUCKETS - 1`) an error falls in, as an ES|QL expression: the
+ * range is split into equal parts by integer arithmetic on the epoch milliseconds, so that every
+ * query and the response read the same bucket boundaries. An error at `end` itself is in the last.
+ */
+const histogramBucket = (start: number, end: number) =>
+  esql.exp`TO_INTEGER(LEAST(${JS_ERROR_HISTOGRAM_BUCKETS - 1}::long, GREATEST(0::long, (TO_LONG(@timestamp) - ${start}) * ${JS_ERROR_HISTOGRAM_BUCKETS} / ${Math.max(end - start, 1)})))`;

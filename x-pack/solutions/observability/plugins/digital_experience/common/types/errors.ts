@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+/** How many buckets the time range is split into for each group's histogram. */
+export const JS_ERROR_HISTOGRAM_BUCKETS = 24;
+
 /**
  * The JS errors of one type and stack trace, as a fingerprint reads them: the same bug thrown from
  * another build or browser is one group, whose line numbers, bundle hashes or trace format differ.
@@ -21,6 +24,11 @@ export interface JsErrorGroup {
   count: number;
   /** ISO time of the latest error, `null` without one. */
   lastSeen: string | null;
+  /**
+   * The errors per bucket over `histogramRange`, `JS_ERROR_HISTOGRAM_BUCKETS` equal ones from its
+   * start to its end.
+   */
+  histogram: number[];
 }
 
 /** The Errors tab of one EDOT Browser application over the time range and environment. */
@@ -32,4 +40,6 @@ export interface ApplicationErrorsResponse {
   hasMoreErrors: boolean;
   /** The environments of the application, whatever the `environment` filter, for the picker. */
   environments: string[];
+  /** The ISO time range that each group's `histogram` is split into buckets of. */
+  histogramRange: { start: string; end: string };
 }

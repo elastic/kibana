@@ -126,10 +126,12 @@ const ERRORS_RESPONSE: ApplicationErrorsResponse = {
       message: 'x is undefined',
       count: 2,
       lastSeen: '2021-01-18T12:30:00.000Z',
+      histogram: [0, 2],
     },
   ],
   hasMoreErrors: false,
   environments: ['production'],
+  histogramRange: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
 };
 
 /** The responses of every endpoint, the Overview's and its KPIs' with `pageLoads` page loads. */

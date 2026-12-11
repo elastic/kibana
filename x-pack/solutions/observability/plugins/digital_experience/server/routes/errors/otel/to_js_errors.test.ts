@@ -29,6 +29,8 @@ describe('toJsErrors', () => {
         type: 'TypeError',
         message: 'x is undefined',
         stacktrace: 'TypeError: x is undefined\n    at a.js:1:1',
+        bucket_0: 3,
+        bucket_23: 1,
       }),
       row({ fingerprint: 'b', events: 3, last_seen: '1970-01-01T00:00:05.000Z' }),
     ]);
@@ -41,6 +43,7 @@ describe('toJsErrors', () => {
         message: 'x is undefined',
         count: 4,
         lastSeen: new Date(7000).toISOString(),
+        histogram: [3, ...Array(22).fill(0), 1],
       },
       {
         fingerprint: 'b',
@@ -49,8 +52,15 @@ describe('toJsErrors', () => {
         message: null,
         count: 3,
         lastSeen: new Date(5000).toISOString(),
+        histogram: Array(24).fill(0),
       },
     ]);
+  });
+
+  it('reads a bucket the row has no count for, or a null one, as none', () => {
+    const [{ histogram }] = toJsErrors([row({ bucket_5: 2, bucket_6: null })]);
+
+    expect(histogram).toEqual(Array.from({ length: 24 }, (_, index) => (index === 5 ? 2 : 0)));
   });
 
   it('reads an empty or missing type, message and stack trace as none', () => {

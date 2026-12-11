@@ -9,7 +9,9 @@ import { errorsGroupsFilter, jsErrorGroupsQuery } from './errors_query';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
 
-const queryOf = (filters = {}) => jsErrorGroupsQuery(filters).toRequest().query;
+const RANGE = { start: Date.UTC(2021, 0, 18, 12), end: Date.UTC(2021, 0, 18, 13) };
+
+const queryOf = (filters = {}) => jsErrorGroupsQuery(filters, RANGE).toRequest().query;
 
 describe('jsErrorGroupsQuery', () => {
   it('groups the exception events of the local OTel logs by fingerprint, most frequent first', () => {
@@ -29,7 +31,7 @@ describe('jsErrorGroupsQuery', () => {
     // The first rule runs on every error; the others on the groups of the bodies and types.
     expect(query.match(/REPLACE\(`exception\.stacktrace`/g)).toHaveLength(1);
     expect(query).toContain('EVAL stack_body = REPLACE(`exception.stacktrace`');
-    expect(query).toContain('BY `exception.type`, stack_body, no_frames_message = CASE(');
+    expect(query).toContain('BY `exception.type`, stack_body, no_frames_message');
     expect(query).toContain('stack_frames = REPLACE(REPLACE(REPLACE(REPLACE(stack_body');
   });
 
@@ -47,6 +49,19 @@ describe('jsErrorGroupsQuery', () => {
     expect(query).toContain('message = LAST(`exception.message`, last_seen)');
     expect(query).toContain('stacktrace = LAST(`exception.stacktrace`, last_seen)');
     expect(query).toMatch(/BY fingerprint \| SORT/);
+  });
+
+  it('counts the errors per bucket of the range per group, without the bucket in a key', () => {
+    const query = queryOf();
+
+    // 24 equal parts of the hour, by integer arithmetic on the epoch milliseconds.
+    expect(query).toContain(
+      `bucket = TO_INTEGER(LEAST(23::LONG, GREATEST(0::LONG, (TO_LONG(@timestamp) - ${RANGE.start}) * 24 / 3600000)))`
+    );
+    expect(query).toContain('bucket_0 = COUNT(*) WHERE bucket == 0');
+    expect(query).toContain('bucket_23 = COUNT(*) WHERE bucket == 23');
+    expect(query).toContain('bucket_23 = SUM(bucket_23)');
+    expect(query).not.toMatch(/BY [^|]*bucket\b/);
   });
 
   it('reads an attribute an index does not map as missing', () => {

@@ -23,7 +23,9 @@ const {
   COMMON_HEADERS,
   DIGITAL_EXPERIENCE_ONLY_ROLE,
   OTEL_APPS,
+  ERRORS_HISTOGRAM_RANGE,
   OTEL_SHOP_ERRORS,
+  errorHistogram,
   STAGING_ENVIRONMENT,
   applicationTabPath,
 } = testData;
@@ -50,12 +52,13 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
     });
 
     expect(response).toHaveStatusCode(200);
-    const { serviceName, errors, hasMoreErrors, environments } =
+    const { serviceName, errors, hasMoreErrors, environments, histogramRange } =
       response.body as ApplicationErrorsResponse;
     expect(serviceName).toBe(OTEL_APPS.shop);
     expect(errors).toStrictEqual(OTEL_SHOP_ERRORS);
     expect(hasMoreErrors).toBe(false);
     expect(environments).toStrictEqual(['production']);
+    expect(histogramRange).toStrictEqual(ERRORS_HISTOGRAM_RANGE);
   });
 
   apiTest(
@@ -74,6 +77,7 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: [],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
 
       const staging = await apiClient.get(
@@ -87,6 +91,7 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: ['production'],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
     }
   );
@@ -107,6 +112,7 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
         errors: [],
         hasMoreErrors: false,
         environments: [STAGING_ENVIRONMENT],
+        histogramRange: ERRORS_HISTOGRAM_RANGE,
       });
     }
   );
@@ -131,6 +137,8 @@ apiTest.describe('Digital Experience errors API', { tag: DIGITAL_EXPERIENCE_TAGS
           message: 'x is undefined',
           count: 3,
           lastSeen: '2021-01-18T12:23:00.000Z',
+          // 12:21 and 12:22 are in the ninth bucket, 12:23 in the tenth
+          histogram: errorHistogram({ 8: 2, 9: 1 }),
         },
       ]);
     }

@@ -25,7 +25,7 @@ export const getOtelErrors = async ({
     runEsql<JsErrorGroupRow>(
       esClient,
       ERRORS_SEARCH_SPAN_NAME,
-      jsErrorGroupsQuery(filters),
+      jsErrorGroupsQuery(filters, searchParams),
       errorsGroupsFilter(searchParams)
     ),
     esClient.search(ERRORS_ENVIRONMENTS_SEARCH_SPAN_NAME, errorsEnvironmentsSearch(searchParams)),
@@ -34,6 +34,10 @@ export const getOtelErrors = async ({
     serviceName,
     errors: toJsErrors(rows),
     hasMoreErrors: toHasMoreErrors(rows),
+    histogramRange: {
+      start: new Date(searchParams.start).toISOString(),
+      end: new Date(searchParams.end).toISOString(),
+    },
     environments: sortEnvironments(
       withNotDefined(
         environmentsOf(aggregations),

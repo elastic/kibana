@@ -6,6 +6,7 @@
  */
 
 import type { EsClient } from '@kbn/scout-oblt';
+import { errorHistogram } from './constants';
 import {
   EXPECTED_JS_ERROR_FINGERPRINTS,
   JS_ERROR_CASES,
@@ -55,6 +56,8 @@ export const EXPECTED_BUG_GROUPS = [
     stacktrace: JS_ERROR_CASES.firefoxBuildB.stacktrace,
     message: JS_ERROR_CASES.firefoxBuildB.message,
     lastSeen: minute(4),
+    // Minutes 0, 1 and 2 are in the first 2.5 minutes, and minute 4 in the second
+    histogram: errorHistogram({ 0: 3, 1: 1 }),
   },
   {
     fingerprint: EXPECTED_JS_ERROR_FINGERPRINTS.noStacktrace5,
@@ -63,6 +66,7 @@ export const EXPECTED_BUG_GROUPS = [
     stacktrace: null,
     message: 'Request 7 timed out',
     lastSeen: minute(5),
+    histogram: errorHistogram({ 1: 1, 2: 1 }),
   },
   {
     fingerprint: EXPECTED_JS_ERROR_FINGERPRINTS.chromeOtherCaller,
@@ -71,6 +75,7 @@ export const EXPECTED_BUG_GROUPS = [
     stacktrace: JS_ERROR_CASES.chromeOtherCaller.stacktrace,
     message: JS_ERROR_CASES.chromeOtherCaller.message,
     lastSeen: minute(7),
+    histogram: errorHistogram({ 2: 1 }),
   },
   {
     fingerprint: EXPECTED_JS_ERROR_FINGERPRINTS.chromeOtherType,
@@ -79,6 +84,7 @@ export const EXPECTED_BUG_GROUPS = [
     stacktrace: JS_ERROR_CASES.chromeOtherType.stacktrace,
     message: JS_ERROR_CASES.chromeOtherType.message,
     lastSeen: minute(6),
+    histogram: errorHistogram({ 2: 1 }),
   },
 ] as const;
 
