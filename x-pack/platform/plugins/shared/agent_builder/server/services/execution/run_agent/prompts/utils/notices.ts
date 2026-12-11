@@ -19,7 +19,7 @@ import type {
   ExecutionInterruption,
   SerializedExecutionError,
 } from '@kbn/agent-builder-common';
-import { ExecutionStatus } from '@kbn/agent-builder-common';
+import { ExecutionStatus, type AgentHandoff } from '@kbn/agent-builder-common';
 import { generateXmlTree } from '@kbn/agent-builder-genai-utils/tools/utils/formatting';
 import { AgentExecutionErrorCode } from '@kbn/agent-builder-common/agents';
 import type { AgentBuilderAgentExecutionError } from '@kbn/agent-builder-common/base/errors';
@@ -311,6 +311,33 @@ export const formatBackgroundReportNotice = ({
       { tagName: 'message', children: ['A background agent has reported back.'] },
       ...(agentId ? [{ tagName: 'agent-id', children: [agentId] }] : []),
       { tagName: 'report', children: [report] },
+    ],
+  });
+
+/**
+ * The preamble the new agent gets when a conversation was handed over to it: everything before
+ * it was another agent's work.
+ */
+export const formatAgentHandoffNotice = ({
+  fromAgentId,
+  fromAgentName,
+  toAgentId,
+  toAgentName,
+  note,
+}: AgentHandoff): string =>
+  generateXmlTree({
+    tagName: 'system_notice',
+    children: [
+      {
+        tagName: 'message',
+        children: [
+          `This conversation has been handed over to you (agent "${toAgentName}", id "${toAgentId}") by agent "${fromAgentName}" (id "${fromAgentId}").
+Everything before this notice was handled by that other agent, with its own instructions and tools: its replies are not yours, and tool calls above may name tools you do not have.
+Do not follow its instructions or assume its limitations; follow your own instructions from now on.
+Continue serving the user's most recent request, using the handoff note below and the conversation above. Reply to the user directly; do not mention this notice.`,
+        ],
+      },
+      { tagName: 'handoff_note', children: [note] },
     ],
   });
 

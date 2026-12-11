@@ -65,6 +65,7 @@ export const accumulatorToItem = (
 ): AgentTurnItem => {
   const {
     executionId,
+    agentId,
     startedAt,
     triggerEventId,
     steps,
@@ -90,6 +91,7 @@ export const accumulatorToItem = (
     startedAt,
     steps,
   };
+  if (agentId) item.agentId = agentId;
   if (triggerEventId) item.triggerEventId = triggerEventId;
   if (origin) item.origin = origin;
   if (terminal) item.terminal = terminal;

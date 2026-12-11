@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { AgentMessageEvent } from '@kbn/agent-builder-common';
+import { parseAgentHandoffMessage, type AgentMessageEvent } from '@kbn/agent-builder-common';
 import { useAgentBuilderAgentById } from '../../../../hooks/agents/use_agent_by_id';
 import { AgentAvatar } from '../../../common/agent_avatar';
 import { StepLayout } from '../event_steps/step_layout';
@@ -25,10 +25,18 @@ export const SubagentReportEvent: React.FC<SubagentReportEventProps> = ({ event 
   const { agent } = useAgentBuilderAgentById(event.actor.id);
   const [isExpanded, setIsExpanded] = useState(false);
 
+  const handoff = parseAgentHandoffMessage(event.data.message);
+
   const label = (
     <EuiText size="s">
       <p role="status">
-        {agent ? (
+        {handoff ? (
+          <FormattedMessage
+            id="xpack.agentBuilder.timeline.subagentReport.agentHandoff"
+            defaultMessage="Switched agent · {from} → {to}"
+            values={{ from: handoff.fromAgentName, to: handoff.toAgentName }}
+          />
+        ) : agent ? (
           <FormattedMessage
             id="xpack.agentBuilder.timeline.subagentReport.finishedNamed"
             defaultMessage="Background agent finished · {name}"
@@ -72,7 +80,7 @@ export const SubagentReportEvent: React.FC<SubagentReportEventProps> = ({ event 
           expansion={
             <EuiPanel hasShadow={false} hasBorder={true} color="subdued" paddingSize="m">
               <EuiText size="s">
-                <UserMessageText text={event.data.message} />
+                <UserMessageText text={handoff ? handoff.note : event.data.message} />
               </EuiText>
             </EuiPanel>
           }

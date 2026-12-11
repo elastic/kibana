@@ -137,6 +137,7 @@ export const internalTools = {
   recall: 'recall',
   remember: 'remember',
   forget: 'forget',
+  switchAgent: 'switch_agent',
 };
 
 export const isAttachmentTool = (toolName: string) =>

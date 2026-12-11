@@ -245,6 +245,9 @@ export {
   type AgentUpdateRequest,
   type AgentDeleteRequest,
   type PromptRequest,
+  type AgentHandoff,
+  formatAgentHandoffMessage,
+  parseAgentHandoffMessage,
 } from './agents';
 export {
   CONVERSATION_ACCESS_CONTROL_MAX_ENTRIES,

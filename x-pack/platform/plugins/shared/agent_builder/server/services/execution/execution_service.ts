@@ -66,6 +66,7 @@ import { isVersionConflictError } from '../../utils/is_version_conflict_error';
 import type { AttachmentServiceStart } from '../attachments';
 import { taskTypes } from './task';
 import { reportToParent } from './utils/wake_parent';
+import { continueAgentHandoff } from './utils/agent_handoff';
 import { apiPrivileges } from '../../../common/features';
 import { AGENT_WORKLOAD_TYPE } from '../agents/service_account_binding';
 import { createAgentExecutionClient, type AgentExecutionClient } from './persistence';
@@ -187,7 +188,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     // A wake run acts as the owner of the sub-agent it reports; a task's request does not resolve to that user.
     const reportedExecutionId =
       args.mode === AgentExecutionMode.conversation
-        ? args.params.reportsBackgroundExecution
+        ? (args.params.reportsBackgroundExecution ?? args.params.handoffFromExecution)
         : undefined;
     const { conversationClient, parentExecution } = await this.resolveConversationClient({
       request,
@@ -854,6 +855,14 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
           uiSettings: this.deps.uiSettings,
           savedObjects: this.deps.savedObjects,
           taskManager: this.deps.taskManager,
+          logger: this.logger,
+        });
+        void continueAgentHandoff({
+          execution,
+          request,
+          executionClient,
+          conversationService: this.deps.conversationService,
+          executionService: this,
           logger: this.logger,
         });
       });

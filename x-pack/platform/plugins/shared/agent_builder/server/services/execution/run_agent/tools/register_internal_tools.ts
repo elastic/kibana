@@ -22,6 +22,7 @@ import { resolveAllowedSubagents } from '../../../agents/utils/resolve_allowed_s
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
 import { createSleepTool } from './sleep';
+import { createSwitchAgentTool } from './switch_agent';
 import { createLoadSkillTool } from './load_skill';
 import { createSearchRelevantSkillsTool } from './search_relevant_skills';
 import { createAskUserQuestionTool } from './ask_user_question';
@@ -217,6 +218,24 @@ export const registerInternalTools = async ({
         );
         tools.push(createSleepTool());
       }
+    }
+  }
+
+  // switch_agent — hand a stored, top-level conversation over to another agent.
+  if (
+    experimentalFeatures.agentSwitching &&
+    executionMode !== AgentExecutionMode.standalone &&
+    !parentExecutionId &&
+    !isThread &&
+    conversationAccess === 'readWrite' &&
+    parentConversationId
+  ) {
+    const currentAgentId = agentId ?? agentBuilderDefaultAgentId;
+    const availableAgents = (await agentRegistry.list())
+      .filter(({ id }) => id !== currentAgentId)
+      .map(({ id, name, description }) => ({ id, name, description }));
+    if (availableAgents.length > 0) {
+      tools.push(createSwitchAgentTool({ agentRegistry, currentAgentId, availableAgents }));
     }
   }
 
